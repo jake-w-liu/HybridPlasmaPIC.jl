@@ -1,0 +1,171 @@
+(julia = v"1.13.5", threads = 1, blas = 1)
+(T = Float64, g = 1.3333333333333333, policy = :full, coarse = (signed = -7.838706036655818e-5, final_rounding = 1.248517996765841e-7), fine = (signed = -1.703015830012422e-5, final_rounding = -3.5699694989066444e-7), order = 2.202523677809213)
+(T = Float32, g = 1.3333333333333333, policy = :full, coarse = (signed = -7.838795038284108e-5, final_rounding = 1.4064297715332685e-7), fine = (signed = -1.7029156747283558e-5, final_rounding = -3.430973415374794e-7), order = 2.2026249064247523)
+(T = Float32, g = 1.3333333333333333, policy = :last, coarse = (signed = -7.924315724050501e-5, final_rounding = 1.5851234091979194e-7), fine = (signed = -1.7565515390005615e-5, final_rounding = 2.0066637307358803e-7), order = 2.1735404545444323)
+(T = Float32, g = 1.3333333333333333, policy = :drift, coarse = (signed = -7.854343930802088e-5, final_rounding = -6.482143523056649e-7), fine = (signed = -3.0528742160473854e-5, final_rounding = 3.3455010983729494e-9), order = 1.3633226238798886)
+
+Acoustic 1.3333333333333333, input Float32: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95
+  Expression: order > 1.7
+   Evaluated: 1.3633226238798886 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90
+   [2] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90 [inlined]
+   [4] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95 [inlined]
+   [6] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 1.3333333333333333, policy = :carry, coarse = (signed = -7.911715400943375e-5, final_rounding = 1.3896084939402087e-6), fine = (signed = -1.6015922366441337e-5, final_rounding = -6.842144418817142e-7), order = 2.304483644451885)
+(T = Float64, g = 1.6666666666666667, policy = :full, coarse = (signed = -7.969717702005497e-5, final_rounding = 2.4771046380767103e-7), fine = (signed = -1.835167703101437e-5, final_rounding = 6.157501475367866e-8), order = 2.118616716073754)
+(T = Float32, g = 1.6666666666666667, policy = :full, coarse = (signed = -7.969815015884674e-5, final_rounding = 2.5663088809579904e-7), fine = (signed = -1.8350696129876276e-5, final_rounding = 6.854139911194324e-8), order = 2.1187114463544092)
+(T = Float32, g = 1.6666666666666667, policy = :last, coarse = (signed = -8.054814945424038e-5, final_rounding = -3.4346779687055573e-7), fine = (signed = -1.9687199564355495e-5, final_rounding = -2.437727404380752e-7), order = 2.032593536769701)
+(T = Float32, g = 1.6666666666666667, policy = :drift, coarse = (signed = -7.146440969529877e-5, final_rounding = -1.0748355694367717e-6), fine = (signed = -2.6631806997912122e-5, final_rounding = -9.631081492322835e-7), order = 1.4240746174994185)
+
+Acoustic 1.6666666666666667, input Float32: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95
+  Expression: order > 1.7
+   Evaluated: 1.4240746174994185 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90
+   [2] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90 [inlined]
+   [4] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95 [inlined]
+   [6] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 1.6666666666666667, policy = :carry, coarse = (signed = -8.04028615413177e-5, final_rounding = 5.425240001688536e-7), fine = (signed = -1.9721976223685544e-5, final_rounding = -4.404856617234998e-7), order = 2.0274427249202818)
+(T = Float64, g = 3.0, policy = :full, coarse = (signed = -8.755696506157484e-5, final_rounding = -4.388577312663955e-8), fine = (signed = -2.6253666135178655e-5, final_rounding = 2.218568034839663e-7), order = 1.7377030492424164)
+(T = Float32, g = 3.0, policy = :full, coarse = (signed = -8.7557854865139e-5, final_rounding = -2.809480836862832e-8), fine = (signed = -2.6252664492298905e-5, final_rounding = 2.3575632179806405e-7), order = 1.7377727541197188)
+(T = Float32, g = 3.0, policy = :last, coarse = (signed = -8.474392750934534e-5, final_rounding = 6.925789525213943e-7), fine = (signed = -2.663130300861738e-5, final_rounding = -1.3915018790555678e-6), order = 1.669986974801464)
+
+Acoustic 3.0, input Float32: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95
+  Expression: order > 1.7
+   Evaluated: 1.669986974801464 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90
+   [2] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90 [inlined]
+   [4] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95 [inlined]
+   [6] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 3.0, policy = :drift, coarse = (signed = -9.696554585492123e-5, final_rounding = -1.8799944816461078e-6), fine = (signed = -3.4562642445945535e-5, final_rounding = 1.2997602139019904e-7), order = 1.4882586935213746)
+
+Acoustic 3.0, input Float32: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95
+  Expression: order > 1.7
+   Evaluated: 1.4882586935213746 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90
+   [2] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90 [inlined]
+   [4] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95 [inlined]
+   [6] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 3.0, policy = :carry, coarse = (signed = -8.573497015595954e-5, final_rounding = -7.241011629188776e-7), fine = (signed = -2.7452058123822454e-5, final_rounding = -1.6314263306949073e-7), order = 1.6429694661400913)
+
+Acoustic 3.0, input Float32: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95
+  Expression: order > 1.7
+   Evaluated: 1.6429694661400913 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90
+   [2] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90 [inlined]
+   [4] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:95 [inlined]
+   [6] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, b = (1, -2, 3), D = 1, e = (0.0023575305875133887, 0.0005985868765050403, 0.00015042806738813086), ratio = (1.0, 0.9999999999999885, 0.9999999999999539), orders = (1.977643934639631, 1.9924868742002968))
+(T = Float32, b = (1, -2, 3), D = 2, e = (0.0042990263654656, 0.0010915407748033346, 0.0002743100052371994), ratio = (14.486440210043744, 7.2737113656236625, 6.525381545655052), orders = (1.9776439346396, 1.9924868742002277))
+(T = Float32, b = (1, -2, 3), D = 3, e = (0.012084323498218308, 0.0031430009331395725, 0.0007941777263742456), ratio = (3.0204808884016128, 2.6134511605519277, 2.5369997674619014), orders = (1.9429221051690073, 1.9846088959605805))
+(T = Float32, b = (1, 2, 3), D = 1, e = (0.0023575305875133887, 0.0005985868765050403, 0.00015042806738813086), ratio = (1.0, 0.9999999999999885, 0.9999999999999539), orders = (1.977643934639631, 1.9924868742002968))
+(T = Float32, b = (1, 2, 3), D = 2, e = (0.03250941068631652, 0.009197344403771679, 0.0023729106002133293), ratio = (2.6596912365041994, 2.893873856835098, 2.954959504672479), orders = (1.8215681341404166, 1.9545596167979844))
+(T = Float32, b = (1, 2, 3), D = 3, e = (0.27644872709882606, 0.11598453821654331, 0.03321739224224779), ratio = (5.999572153741236, 9.577196783697541, 10.829814337654717), orders = (1.2530794349225642, 1.8039217709908686))
+
+Guide (1, 2, 3), D=3, Float32: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:105
+  Expression: all(1.8 .< orders .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90
+   [2] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:99 [inlined]
+   [4] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:105 [inlined]
+   [6] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float64, b = (1, -2, 3), D = 1, e = (0.002357523377232461, 0.000598531686127092, 0.0001502107835481964), ratio = (1.0, 1.0, 0.9999999999999538), orders = (1.977772546513821, 1.99443923828699))
+(T = Float64, b = (1, -2, 3), D = 2, e = (0.004299013217306261, 0.0010914401335258977, 0.0002739137817643761), ratio = (14.489974815993557, 7.266527493913562, 6.437754463439387), orders = (1.977772546513792, 1.9944392382869272))
+(T = Float64, b = (1, -2, 3), D = 3, e = (0.012084305684583074, 0.0031428594908310403, 0.0007936019495617397), ratio = (3.0205845412588657, 2.6127687252902354, 2.527278859349705), orders = (1.9429849045479248, 1.9855902994267134))
+(T = Float64, b = (1, 2, 3), D = 1, e = (0.002357523377232461, 0.000598531686127092, 0.0001502107835481964), ratio = (1.0, 1.0, 0.9999999999999538), orders = (1.977772546513821, 1.99443923828699))
+(T = Float64, b = (1, 2, 3), D = 2, e = (0.03250939369675028, 0.009197244589442377, 0.002372585495908408), ratio = (2.6596938150292493, 2.893974199838104, 2.9567217113489157), orders = (1.821583037137501, 1.954741632059613))
+(T = Float64, b = (1, 2, 3), D = 3, e = (0.27644870928519083, 0.11598438140860717, 0.033216819773227824), ratio = (5.999576405978383, 9.577421638859638, 10.834176903224504), orders = (1.2530812924447674, 1.8039446841466777))
+
+Guide (1, 2, 3), D=3, Float64: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:105
+  Expression: all(1.8 .< orders .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:90
+   [2] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:99 [inlined]
+   [4] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:105 [inlined]
+   [6] macro expansion
+     @ <julia>\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                | Pass  Fail  Total  Time
+Independent perturbations                    |  185     7    192  4.7s
+  Acoustic 1.3333333333333333, input Float64 |    8            8  1.8s
+  Acoustic 1.3333333333333333, input Float32 |   15     1     16  1.4s
+  Acoustic 1.6666666666666667, input Float64 |    8            8  0.1s
+  Acoustic 1.6666666666666667, input Float32 |   15     1     16  0.2s
+  Acoustic 3.0, input Float64                |    8            8  0.1s
+  Acoustic 3.0, input Float32                |   13     3     16  0.2s
+  Guide (1, -2, 3), D=1, Float32             |   10           10  0.8s
+  Guide (1, -2, 3), D=2, Float32             |   10           10  0.0s
+  Guide (1, -2, 3), D=3, Float32             |   10           10  0.0s
+  Guide (1, 2, 3), D=1, Float32              |   10           10  0.0s
+  Guide (1, 2, 3), D=2, Float32              |   10           10  0.0s
+  Guide (1, 2, 3), D=3, Float32              |    9     1     10  0.0s
+  Guide (1, -2, 3), D=1, Float64             |   10           10  0.1s
+  Guide (1, -2, 3), D=2, Float64             |   10           10  0.0s
+  Guide (1, -2, 3), D=3, Float64             |   10           10  0.0s
+  Guide (1, 2, 3), D=1, Float64              |   10           10  0.0s
+  Guide (1, 2, 3), D=2, Float64              |   10           10  0.0s
+  Guide (1, 2, 3), D=3, Float64              |    9     1     10  0.0s
+RNG of the outermost testset: Random.Xoshiro(0xec45660f16cbc291, 0x6ed283cba7425160, 0x033fb18f30987bbb, 0x2a889521ef93fd25, 0x72b77d2b8c990d5b)
+ERROR: LoadError: Some tests did not pass: 185 passed, 7 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\sensitivity.jl:89
+Exit code 1

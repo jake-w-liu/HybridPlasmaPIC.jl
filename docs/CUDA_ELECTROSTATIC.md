@@ -94,7 +94,11 @@ continuation and performance. [Fusing the gather with each kick](../benchmark/me
 removed three marker buffers per species and two status downloads
 per step. All eight measured step medians decreased. The diagonal-wave mesh study passed
 with 8 and 32 stratified particles per cell. Its one-particle
-continuum comparison remains outside the required order interval.
+CIC continuum comparison remains outside the required order interval.
+[Independent particle calculations](../benchmark/measurements/cuda_wave_controls_2026_12_27/README.md#one-electron-per-cell)
+reproduced the second harmonic from deposition and gathering. With TSC
+at the same loading, the position and velocity orders were 1.7254–1.8994
+in both precisions across D1–3.
 
 ## Cartesian velocity bath
 

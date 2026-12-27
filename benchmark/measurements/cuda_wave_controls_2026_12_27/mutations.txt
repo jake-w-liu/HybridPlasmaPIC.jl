@@ -1,0 +1,6 @@
+(name = "force sign", D = 1, m = 32, errx = 0.3307710944879373, errv = 0.9947569115488628)
+(name = "missing geometric factor", D = 3, m = 32, errx = 0.26541996325903705, errv = 0.6878114659312267)
+(name = "gather at opening labels", D = 1, m = 32, errx = 0.0016950955479455576, errv = 0.006217906347265156)
+Test Summary:                          | Pass  Total  Time
+Cold electrostatic wrong-method checks |    3      3  1.8s
+Exit code 0

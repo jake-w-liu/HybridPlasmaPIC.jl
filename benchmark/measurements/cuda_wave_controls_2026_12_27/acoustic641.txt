@@ -1,0 +1,113 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, g = 1.3333334f0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9923012051311156, pressure = 0.9923050198283813, velocity = 0.12925595976982998, err = (density = 0.007698779967723168, pressure = 0.007694995072779709, velocity = 0.11698444470618585))
+(T = Float32, gamma = 1.3333333333333333, m = 8, steps = 64, linear = 0.9922896986450018, defect = 1.52916108416834e-5)
+(T = Float32, g = 1.3333334f0, n = 16, ppc = 4, amplitude = 0.0078125, density = 0.9993579939905483, pressure = 0.9993616634995444, velocity = 0.03631430345420525, err = (density = 0.0006419911082905516, pressure = 0.0006383514016166103, velocity = 0.03017844211986876))
+(T = Float32, gamma = 1.3333333333333333, m = 16, steps = 128, linear = 0.9993574348401616, defect = 4.198876210059765e-6)
+(T = Float32, g = 1.3333334f0, n = 32, ppc = 4, amplitude = 0.0078125, density = 0.999923014071155, pressure = 0.9999260036394251, velocity = 0.010642646158833983, err = (density = 7.697102768378095e-5, pressure = 7.401126173589567e-5, velocity = 0.007574712756731145))
+(T = Float32, gamma = 1.3333333333333333, m = 32, steps = 256, linear = 0.9999253200884782, defect = 2.3060173232059e-6)
+(T = Float32, g = 1.3333334f0, n = 64, ppc = 4, amplitude = 0.0078125, density = 0.9999797087073701, pressure = 0.9999823366593519, velocity = 0.0033995239935156844, err = (density = 2.0276391468732058e-5, pressure = 1.767824180909372e-5, velocity = 0.0018655671910345803))
+(T = Float32, gamma = 1.3333333333333333, m = 64, steps = 512, linear = 0.9999867825341594, defect = 7.073826789327775e-6)
+(T = Float32, gamma = 1.3333333333333333, quantity = :density, p = (3.5840046178237426, 3.060165901077641, 1.9245145867870794))
+(T = Float32, gamma = 1.3333333333333333, quantity = :pressure, p = (3.591497675856586, 3.1085341052166204, 2.065770012959032))
+(T = Float32, gamma = 1.3333333333333333, quantity = :velocity, p = (1.954726471292664, 1.9942552467684087, 2.0215768589037406))
+(T = Float32, g = 1.6666666f0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9922884123401665, pressure = 0.9922998564319634, velocity = 0.12925488922283246, err = (density = 0.007711579712547989, pressure = 0.007700151515321885, velocity = 0.11698336332221898))
+(T = Float32, gamma = 1.6666666666666667, m = 8, steps = 64, linear = 0.9922897043529463, defect = 1.0136306997976519e-5)
+(T = Float32, g = 1.6666666f0, n = 16, ppc = 4, amplitude = 0.0078125, density = 0.9993721014530387, pressure = 0.9993773063000116, velocity = 0.03629819146748567, err = (density = 0.0006278905996758288, pressure = 0.0006227016472736269, velocity = 0.03016231925290009))
+(T = Float32, gamma = 1.6666666666666667, m = 16, steps = 128, linear = 0.9993574414645379, defect = 1.984895111595275e-5)
+(T = Float32, g = 1.6666666f0, n = 32, ppc = 4, amplitude = 0.0078125, density = 0.999932523390354, pressure = 0.9999381784956792, velocity = 0.010636502149877805, err = (density = 6.746866236051474e-5, pressure = 6.182945160604358e-5, velocity = 0.007568557846038115))
+(T = Float32, gamma = 1.6666666666666667, m = 32, steps = 256, linear = 0.9999253269588341, defect = 1.283564346110655e-5)
+(T = Float32, g = 1.6666666f0, n = 64, ppc = 4, amplitude = 0.0078125, density = 0.9999781149909776, pressure = 0.9999833331258112, velocity = 0.0033976913787225845, err = (density = 2.1877061736952363e-5, pressure = 1.667482147404975e-5, velocity = 0.0018637236637990392))
+(T = Float32, gamma = 1.6666666666666667, m = 64, steps = 512, linear = 0.9999867894670831, defect = 8.674476105530182e-6)
+(T = Float32, gamma = 1.6666666666666667, quantity = :density, p = (3.6184413070394763, 3.218223749251723, 1.6247985733792734))
+
+Float32 gamma=1.6666666666666667: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:24
+  Expression: minimum(p) > 1.7
+   Evaluated: 1.6247985733792734 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:7
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:9 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:24 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, gamma = 1.6666666666666667, quantity = :pressure, p = (3.6282738331033717, 3.3321749808371024, 1.890622894186696))
+(T = Float32, gamma = 1.6666666666666667, quantity = :velocity, p = (1.955484102634833, 1.994657032553663, 2.0218304614895932))
+(T = Float32, g = 3.0f0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9922590120610023, pressure = 0.9922987391330023, velocity = 0.1292304289917764, err = (density = 0.007740973037836496, pressure = 0.007701275768158711, velocity = 0.11695891392813226))
+(T = Float32, gamma = 3, m = 8, steps = 64, linear = 0.9922896986450018, defect = 3.06865839995174e-5)
+(T = Float32, g = 3.0f0, n = 16, ppc = 4, amplitude = 0.0078125, density = 0.9993745204740595, pressure = 0.9993982051302415, velocity = 0.03626617564209067, err = (density = 0.0006254646247793039, pressure = 0.0006018097709195036, velocity = 0.03013031430775418))
+(T = Float32, gamma = 3, m = 16, steps = 128, linear = 0.9993574348401616, defect = 4.074050690716646e-5)
+(T = Float32, g = 3.0f0, n = 32, ppc = 4, amplitude = 0.0078125, density = 0.9999059796485127, pressure = 0.999922872223793, velocity = 0.01061917221852052, err = (density = 9.400545032611785e-5, pressure = 7.714267736802505e-5, velocity = 0.007551238816417683))
+(T = Float32, gamma = 3, m = 32, steps = 256, linear = 0.9999253200884782, defect = 1.93404399655428e-5)
+(T = Float32, g = 3.0f0, n = 64, ppc = 4, amplitude = 0.0078125, density = 0.9999651834028711, pressure = 0.9999807040980802, velocity = 0.0033789527615324987, err = (density = 3.480169596770111e-5, pressure = 1.9310803080818673e-5, velocity = 0.0018449959590513946))
+(T = Float32, gamma = 3, m = 64, steps = 512, linear = 0.9999867825341594, defect = 2.1599131288296824e-5)
+(T = Float32, gamma = 3, quantity = :density, p = (3.629514728652617, 2.7341119802086493, 1.4335867913105091))
+
+Float32 gamma=3: Test Failed at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:24
+  Expression: minimum(p) > 1.7
+   Evaluated: 1.4335867913105091 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:7
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:9 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:24 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, gamma = 3, quantity = :pressure, p = (3.6777180223301142, 2.9637064071676558, 1.9981210549465842))
+(T = Float32, gamma = 3, quantity = :velocity, p = (1.9567141919465134, 1.9964304727391147, 2.0330956883259206))
+(T = Float64, g = 1.3333333333333333, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.992287874348253, pressure = 0.9922927585144796, velocity = 0.1292570566244888, err = (density = 0.007712125651746948, pressure = 0.0077072414855203775, velocity = 0.11698551833876888))
+(T = Float64, gamma = 1.3333333333333333, m = 8, steps = 64, linear = 0.9922897108763109, defect = 3.0476381687183363e-6)
+(T = Float64, g = 1.3333333333333333, n = 16, ppc = 4, amplitude = 0.0078125, density = 0.9993541444475227, pressure = 0.999357515248205, velocity = 0.03631469066426206, err = (density = 0.0006458555524773146, pressure = 0.0006424847517949583, velocity = 0.030178806015107584))
+(T = Float64, gamma = 1.3333333333333333, m = 16, steps = 128, linear = 0.9993574490352527, defect = 3.3045877300130755e-6)
+(T = Float64, g = 1.3333333333333333, n = 32, ppc = 4, amplitude = 0.0078125, density = 0.9999216129396276, pressure = 0.9999243778181273, velocity = 0.01065830747384759, err = (density = 7.838706037244236e-5, pressure = 7.56221818727365e-5, velocity = 0.007590350710881614))
+(T = Float64, gamma = 1.3333333333333333, m = 32, steps = 256, linear = 0.9999253348106683, defect = 3.721871040696101e-6)
+(T = Float64, g = 1.3333333333333333, n = 64, ppc = 4, amplitude = 0.0078125, density = 0.9999829698417061, pressure = 0.9999855691372889, velocity = 0.0034176111759082447, err = (density = 1.7030158293906972e-5, pressure = 1.4430862711134473e-5, velocity = 0.001883630989623479))
+(T = Float64, gamma = 1.3333333333333333, m = 64, steps = 512, linear = 0.9999867973904235, defect = 3.82754871741664e-6)
+(T = Float64, gamma = 1.3333333333333333, quantity = :density, p = (3.5778451141758927, 3.0425241095764526, 2.202523678444199))
+(T = Float64, gamma = 1.3333333333333333, quantity = :pressure, p = (3.5844804745194283, 3.0867808348878314, 2.389651924841959))
+(T = Float64, gamma = 1.3333333333333333, quantity = :velocity, p = (1.954722315579108, 1.9912972768800818, 2.0106501834022126))
+(T = Float64, g = 1.6666666666666667, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9922869097804689, pressure = 0.9922973792881195, velocity = 0.12925230638434854, err = (density = 0.007713090219531149, pressure = 0.007702620711880548, velocity = 0.11698076809862862))
+(T = Float64, gamma = 1.6666666666666667, m = 8, steps = 64, linear = 0.9922897108763109, defect = 7.668411808547937e-6)
+(T = Float64, g = 1.6666666666666667, n = 16, ppc = 4, amplitude = 0.0078125, density = 0.9993528879944849, pressure = 0.9993598281428192, velocity = 0.03630984111772802, err = (density = 0.0006471120055151491, pressure = 0.0006401718571807935, velocity = 0.030173956468573543))
+(T = Float64, gamma = 1.6666666666666667, m = 16, steps = 128, linear = 0.9993574490352527, defect = 4.5610407678475795e-6)
+(T = Float64, g = 1.6666666666666667, n = 32, ppc = 4, amplitude = 0.0078125, density = 0.9999203028229857, pressure = 0.9999258831525633, velocity = 0.010653614979603515, err = (density = 7.96971770142818e-5, pressure = 7.411684743674485e-5, velocity = 0.007585658216637539))
+(T = Float64, gamma = 1.6666666666666667, m = 32, steps = 256, linear = 0.9999253348106683, defect = 5.031987682535544e-6)
+(T = Float64, g = 1.6666666666666667, n = 64, ppc = 4, amplitude = 0.0078125, density = 0.9999816483229714, pressure = 0.9999868595602495, velocity = 0.003412972974087173, err = (density = 1.8351677028571878e-5, pressure = 1.3140439750536359e-5, velocity = 0.0018789927878024074))
+(T = Float64, gamma = 1.6666666666666667, m = 64, steps = 512, linear = 0.9999867973904235, defect = 5.149067452081546e-6)
+(T = Float64, gamma = 1.6666666666666667, quantity = :density, p = (3.575221637992001, 3.0214149150470253, 2.1186167161612603))
+(T = Float64, gamma = 1.6666666666666667, quantity = :pressure, p = (3.5888182261175996, 3.1105858327676, 2.495787960689677))
+(T = Float64, gamma = 1.6666666666666667, quantity = :velocity, p = (1.9548955839794366, 1.99195760251077, 2.013314841051815))
+(T = Float64, g = 3.0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9922805898422977, pressure = 0.9923204115518869, velocity = 0.12922773494623152, err = (density = 0.007719410157702278, pressure = 0.007679588448113117, velocity = 0.1169561966605116))
+(T = Float64, gamma = 3, m = 8, steps = 64, linear = 0.9922897108763109, defect = 3.0700675575978664e-5)
+(T = Float64, g = 3.0, n = 16, ppc = 4, amplitude = 0.0078125, density = 0.9993452421072919, pressure = 0.9993684444469914, velocity = 0.0362857563565812, err = (density = 0.0006547578927080799, pressure = 0.0006315555530086447, velocity = 0.030149871707426723))
+(T = Float64, gamma = 3, m = 16, steps = 128, linear = 0.9993574490352527, defect = 1.220692796077838e-5)
+(T = Float64, g = 3.0, n = 32, ppc = 4, amplitude = 0.0078125, density = 0.9999124430349405, pressure = 0.9999297905225706, velocity = 0.010630537492648995, err = (density = 8.755696505946542e-5, pressure = 7.020947742941708e-5, velocity = 0.007562580729683019))
+(T = Float64, gamma = 3, m = 32, steps = 256, linear = 0.9999253348106683, defect = 1.2891775727719157e-5)
+(T = Float64, g = 3.0, n = 64, ppc = 4, amplitude = 0.0078125, density = 0.9999737463338716, pressure = 0.9999895315150287, velocity = 0.003390220524762, err = (density = 2.6253666128406294e-5, pressure = 1.0468484971326575e-5, velocity = 0.0018562403384772344))
+(T = Float64, gamma = 3, m = 64, steps = 512, linear = 0.9999867973904235, defect = 1.3051056551915963e-5)
+(T = Float64, gamma = 3, quantity = :density, p = (3.5594571643671813, 2.902667692364856, 1.7377030495798145))
+(T = Float64, gamma = 3, quantity = :pressure, p = (3.6040474511553273, 3.169171947056235, 2.745613123558879))
+(T = Float64, gamma = 3, quantity = :velocity, p = (1.9557445333102252, 1.995201320164291, 2.0264951210940296))
+Test Summary:                               | Pass  Fail  Total     Time
+Quarter-period mode at eight steps per cell |  106     2    108  1m41.4s
+  Float32 gamma=1.3333333333333333          |   18           18    39.3s
+  Float32 gamma=1.6666666666666667          |   17     1     18    10.0s
+  Float32 gamma=3                           |   17     1     18     9.4s
+  Float64 gamma=1.3333333333333333          |   18           18    27.7s
+  Float64 gamma=1.6666666666666667          |   18           18     7.4s
+  Float64 gamma=3                           |   18           18     7.7s
+RNG of the outermost testset: Random.Xoshiro(0x6c9896b116d38ff4, 0xa5c542931a1ba900, 0x28514bd10bf27086, 0x49bc1cb4215fbd4e, 0x2ba3a26c8a80eab4)
+ERROR: LoadError: Some tests did not pass: 106 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\cuda_wave_controls_2026_12_27\acoustic.jl:6
+exit = 1

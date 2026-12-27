@@ -66,6 +66,9 @@ include independent pressure values, a cold ion sound wave, replay
 and transfer counts. At a quarter period, the density and pressure
 spatial order checks remain open. An independent discrete calculation
 reproduces the sign change of the density error.
+[Using eight steps per cell](../benchmark/measurements/cuda_wave_controls_2026_12_27/README.md#quarter-period-ion-sound-wave)
+resolved the Float64 order failures. The two Float32 density orders
+of 1.625 and 1.434 still missed the target on both CUDA versions.
 
 Keep the original quadratic path when continuing an existing schema.
 With the new policy, ideal, dissipative, and charge-weighted mixture
@@ -328,7 +331,9 @@ moments. The [workstation results](../benchmark/measurements/cuda_paired_faces_2
 include a coupled diagonal wave, both restart formats and copy
 traces. The original mixed-sign mesh study missed four pointwise
 order checks on the coarsest pair. The discrete symbols explain
-the cancellation. The original checks remain open.
+the cancellation. An [independent five-point calculation](../benchmark/measurements/cuda_wave_controls_2026_12_27/README.md)
+also reproduced the coarse misses and showed the effect of rounding
+the Float32 input on finer meshes. The original checks remain open.
 
 ## Harmonic heat flux
 
