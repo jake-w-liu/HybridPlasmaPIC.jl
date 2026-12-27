@@ -570,9 +570,48 @@ end
     return value, _ch_supported(value) && !_CH._deposition_product_lost(Te, n, value)
 end
 
+# A positive normal density n and reference n0 give n/n0 = r*2^e
+# with 1/2 < r < 2. Split gamma*e into an integer and its FMA
+# remainder. Computing a single exp2(gamma*log2(n/n0)) instead loses
+# the fractional contribution when the binary powers are far apart.
+struct _CXScaledPressure
+    amplitude::Float64
+    amplitude_power::Int32
+    reference::Float64
+    reference_power::Int32
+    gamma::Float64
+end
+
+function _cx_power_law(p)
+    a, ae = iszero(p.pe0) ? (Float64(p.pe0), Int32(0)) : _ch_pressure_fraction(Float64(p.pe0))
+    b, be = _ch_pressure_fraction(Float64(p.n0))
+    return _CXScaledPressure(a, ae, b, be, Float64(p.gamma))
+end
+
+@inline function _ch_pressure_result(law::_CXScaledPressure, n::Float64, ops)
+    _ch_zero(law.amplitude) && return law.amplitude, true
+    a, ae = _ch_pressure_fraction(n)
+    r = _CH._scalar_div(ops, a, law.reference)
+    residual = _ch_pressure_fma(ops, -r, law.reference, a)
+    relative = _CH._scalar_div(ops, residual, a)
+    e = Float64(ae - law.reference_power)
+    # |e| <= 2045 and 1 < gamma <= 3, including Float32 inputs.
+    k = unsafe_trunc(Int32, _CH._scalar_mul(ops, e, law.gamma))
+    frac = _ch_pressure_fma(ops, e, law.gamma, -Float64(k))
+    power = r^law.gamma
+    corrected = _ch_pressure_fma(ops, power, _CH._scalar_mul(ops, law.gamma, relative), power)
+    scaled = _CH._scalar_mul(ops, corrected, _CH._scalar_mul(ops, law.amplitude, exp2(frac)))
+    value = ldexp(scaled, law.amplitude_power + k)
+    return value, _ch_supported(value) && value > 0.0
+end
+
 # The intermediate ratio can overflow or underflow Float32 while the
 # resulting pressure is normal. Round only the final physical value.
-@inline function _ch_pressure_result(law::_CHQuadraticPressure, n::Float32, ops)
+@inline function _ch_pressure_result(
+    law::Union{_CHQuadraticPressure,_CXScaledPressure},
+    n::Float32,
+    ops,
+)
     wide, valid = _ch_pressure_result(law, Float64(n), ops)
     value = Float32(wide)
     return value, valid && _ch_supported(value) && (_ch_zero(wide) || !_ch_zero(value))

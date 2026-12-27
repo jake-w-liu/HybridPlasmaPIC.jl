@@ -28,12 +28,27 @@ function _CH.cuda_hybrid_stepper(
     pe = nothing,
     heat_operator = nothing,
     species_drag = nothing,
+    polytropic_power = nothing,
 )
-    if heat_operator === :paired_faces ||
+    if polytropic_power !== nothing ||
+       heat_operator === :paired_faces ||
        length(n) != 1 ||
        shape isa Union{_CH.NGP,_CH.PCS} ||
        (!isempty(L) && first(L) isa Float32)
-        return _cx_stepper(n, L, model, species; dt, NB, shape, B, pe, heat_operator, species_drag)
+        return _cx_stepper(
+            n,
+            L,
+            model,
+            species;
+            dt,
+            NB,
+            shape,
+            B,
+            pe,
+            heat_operator,
+            species_drag,
+            polytropic_power,
+        )
     end
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||

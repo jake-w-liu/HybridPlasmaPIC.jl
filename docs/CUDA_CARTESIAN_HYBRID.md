@@ -3,7 +3,7 @@
 ## Model
 
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
-isothermal, quadratic, algebraic CGL, adiabatic and conducting paths use three velocities and Float32 or
+isothermal, polytropic, algebraic CGL, adiabatic and conducting paths use three velocities and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select
 `NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
 Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md) for its original closures,
@@ -21,7 +21,7 @@ dB/dt = -curl E           dv/dt = (q/m) (E - R + v × B)
 ```
 
 For the second law pass `PolytropicElectrons(pe0, n0, T(2))`.
-The exponent must be exactly two. The solver carries the reference
+The default polytropic path requires exactly two. It carries the reference
 pressure and density in the grid precision and uses the same scaled
 mantissas and ratio correction as the D1 quadratic kernel. For Float32
 it evaluates the scaled product in Float64 before rounding the result.
@@ -35,6 +35,43 @@ keeps the transformed components until all three outputs have been
 formed. In D1, Bx must be constant. In higher dimensions supply a
 solenoidal initial field. The solver does not clean an inconsistent
 initial B. Check it with `cuda_hybrid_host_diagnostics`.
+
+## Scaled polytropic pressure
+
+For a different power use `polytropic_power=:scaled`. For example,
+given a matching Float32 population on the device,
+
+```julia
+closure = PolytropicElectrons(0.125f0, 1f0, Float32(5/3))
+st = cuda_hybrid_stepper((32, 16), (32f0, 16f0), HybridModel(closure), ions;
+    dt=1f0/128, polytropic_power=:scaled, shape=TSC())
+```
+
+This selects the Cartesian implementation in all three dimensions.
+The reference pressure may be zero. Otherwise both it and the reference
+density must be positive normal values in the grid precision. The
+exponent γ must satisfy 1 < γ ≤ 3 both before and after conversion.
+Use a positive density floor. The pressure is p₀(n/n₀)^γ. Its
+represented internal energy uses the exact stored grid sum of p times
+the exact volume divided by the represented γ minus one.
+
+The device divides the binary fractions of n and n₀, retaining the
+division residual for a first-order correction. If the difference of
+binary exponents is e, split eγ into an integer and a remainder
+computed with fused multiply-add. Evaluate the bounded fractional
+power in Float64 and combine the integer exponent with that of p₀
+before rescaling. Float32 rounds only the final pressure. Nonzero
+pressure must finish in the normal range. The [physical tests](../benchmark/measurements/cuda_polytropic_power_2026_12_27/README.md)
+include independent pressure values, a cold ion sound wave, replay
+and transfer counts. At a quarter period, the density and pressure
+spatial order checks remain open. An independent discrete calculation
+reproduces the sign change of the density error.
+
+Keep the original quadratic path when continuing an existing schema.
+With the new policy, ideal, dissipative, and charge-weighted mixture
+states use schemas 17, 18 and 19. The receiver checks the saved power,
+arithmetic policy and pressure as part of constitutive replay. As with
+other prescribed closures, resistive losses do not heat these electrons.
 
 ## Algebraic CGL pressure
 

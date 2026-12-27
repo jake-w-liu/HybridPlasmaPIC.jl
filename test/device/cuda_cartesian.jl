@@ -43,6 +43,7 @@ function cartesian_case(
     η = 0.0,
     ηH = 0.0,
     mixture = false,
+    polytropic_power = nothing,
 )
     D = length(n)
     L = ntuple(d -> T(n[d] * (1 + d / 8)), D)
@@ -91,6 +92,7 @@ function cartesian_case(
         shape,
         NB,
         B = map(resident, B),
+        polytropic_power,
         drag...,
         pressure_input...,
     )
@@ -136,7 +138,21 @@ function cartesian_case(
     @test collect(values(report.energy)) ≈ collect(values(expected)) atol = atol rtol = atol
     @test report.divergence_max <= atol
     saved = cuda_hybrid_host_snapshot(st)
-    if closure isa PolytropicElectrons
+    if polytropic_power === :scaled
+        @test saved.schema === (mixture ? 19 : dissipative ? 18 : 17)
+        law = saved.configuration.pressure
+        @test law.gamma === closure.γ
+        @test law.policy === :scaled_power_v1
+        Q = Rational{BigInt}
+        exact = sum(Q, saved.fields.pe) * prod(Q, g.dx) / (Q(law.gamma) - 1)
+        @test report.represented_electron_internal_exact == exact
+        @test report.represented_electron_internal === T(exact)
+        for (p, density) in zip(saved.fields.pe, saved.fields.n)
+            expected =
+                T(BigFloat(closure.pe0) * (BigFloat(density) / closure.n0)^BigFloat(closure.γ))
+            @test abs(p - expected) <= 3eps(expected)
+        end
+    elseif closure isa PolytropicElectrons
         @test saved.schema === (mixture ? 6 : dissipative ? 4 : 2)
         @test saved.configuration.pressure.gamma === T(2)
         exact = sum(Rational{BigInt}, saved.fields.pe) * prod(Rational{BigInt}, g.dx)
@@ -202,6 +218,17 @@ function cartesian_case(
         @test isequal(saved, cuda_hybrid_host_snapshot(st))
         if closure isa PolytropicElectrons
             pressure = saved.configuration.pressure
+            if polytropic_power === :scaled
+                for edited in (
+                    (; pressure..., gamma = nextfloat(pressure.gamma)),
+                    (; pressure..., policy = :other),
+                )
+                    badconfig = (; saved.configuration..., pressure = edited)
+                    serialize(raw, (; saved..., configuration = badconfig))
+                    @test_throws ArgumentError load_checkpoint!(st, raw)
+                    @test isequal(saved, cuda_hybrid_host_snapshot(st))
+                end
+            end
             changed = (; pressure..., n0 = nextfloat(pressure.n0))
             configuration = (; saved.configuration..., pressure = changed)
             for bad in ((; saved..., configuration), (; saved..., schema = 1))
@@ -311,6 +338,8 @@ function cartesian_case(
         @test isequal(saved, cuda_hybrid_host_snapshot(st))
     end
 end
+
+include("support/cuda_polytropic_power.jl")
 
 @testset "Cartesian CGL predictor, force and history $n $T $shape" for (n, T, shape) in (
     ((9,), Float32, NGP()),

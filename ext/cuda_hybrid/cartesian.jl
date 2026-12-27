@@ -146,9 +146,22 @@ _cx_closure(T, closure) = throw(
     ),
 )
 
+# The exponent stored in the grid precision defines both the pressure
+# and its internal energy. Preserve the original quadratic layouts when
+# no arithmetic policy was supplied.
+function _cx_scaled_pressure(T, closure)
+    pe0, n0, gamma = T(closure.pe0), T(closure.n0), T(closure.γ)
+    iszero(closure.pe0) || _cx_normal(pe0, "reference pressure")
+    _cx_normal(n0, "reference density")
+    1 < closure.γ <= 3 && 1 < gamma <= 3 ||
+        throw(ArgumentError("scaled CUDA pressure requires 1 < gamma <= 3 at both precisions"))
+    return (pressure = (; policy = :scaled_power_v1, pe0, n0, gamma),)
+end
+
 function _cx_law(c)
     haskey(c, :Te) && return c.Te
     p = c.pressure
+    p.policy === :scaled_power_v1 && return _cx_power_law(p)
     return _ch_quadratic_law(Float64(p.pe0), Float64(p.n0))
 end
 
@@ -162,6 +175,9 @@ function _cx_schema(c)
         end
         _cx_paired(law) && return law.policy === :isotropic_paired_faces ? 15 : 16
         return law.policy === :isotropic_spectral ? 8 : 9
+    end
+    if haskey(c, :pressure) && c.pressure.policy === :scaled_power_v1
+        return 17 + _cx_diffusive(c) + _cx_mixture(c)
     end
     return (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
 end
@@ -283,6 +299,7 @@ function _cx_stepper(
     pe = nothing,
     heat_operator = nothing,
     species_drag = nothing,
+    polytropic_power = nothing,
 )
     D = length(n)
     Sys.WORD_SIZE == 64 &&
@@ -300,7 +317,13 @@ function _cx_stepper(
     shape isa Union{_CH.NGP,_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("unsupported CUDA hybrid particle shape"))
     iszero(model.de2) || throw(ArgumentError("Cartesian CUDA hybrid requires massless electrons"))
-    closure = _cx_closure(T, model.closure)
+    closure = if polytropic_power === nothing
+        _cx_closure(T, model.closure)
+    else
+        polytropic_power === :scaled && model.closure isa _CH.PolytropicElectrons ||
+            throw(ArgumentError("polytropic_power requires :scaled and PolytropicElectrons"))
+        _cx_scaled_pressure(T, model.closure)
+    end
     if _cx_cgl(closure)
         B === nothing && throw(ArgumentError("Cartesian CGL requires an initial magnetic field"))
         iszero(model.η) && iszero(model.ηH) ||

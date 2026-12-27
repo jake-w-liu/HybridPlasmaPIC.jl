@@ -1,0 +1,259 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, g = 1.3333334f0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9965651242127912, pressure = 0.9965708462586897, velocity = 0.20657817488172678, err = (density = 0.003434860886047608, pressure = 0.0034291686424712253, velocity = 0.10856105639027214))
+(T = Float32, g = 1.3333334f0, n = 16, ppc = 4, amplitude = 0.0078125, density = 1.0005125127224466, pressure = 1.0005148335322902, velocity = 0.07789132961013784, err = (density = 0.0005125276236077614, pressure = 0.0005148186311292324, velocity = 0.028823677930636754))
+(T = Float32, g = 1.3333334f0, n = 32, ppc = 4, amplitude = 0.0078125, density = 1.0002248110695646, pressure = 1.0002278006378347, velocity = 0.03187900961107729, err = (density = 0.00022482597072581711, pressure = 0.0002277857366737024, velocity = 0.007337804122185255))
+(T = Float32, g = 1.3333334f0, n = 64, ppc = 4, amplitude = 0.0078125, density = 1.0000544609954645, pressure = 1.0000568920934478, velocity = 0.014104482188180938, err = (density = 5.447589662566088e-5, pressure = 5.687719228686383e-5, velocity = 0.0018329671245368127))
+(T = Float32, g = 1.3333333333333333, k = :density, orders = [2.7445500017035958, 1.1888210655785711, 2.045118755657169])
+
+Float32 gamma=1.3333333333333333: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.1888210655785711 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 1.3333333333333333, k = :pressure, orders = [2.735722685750053, 1.176386852981221, 2.0017552582813307])
+
+Float32 gamma=1.3333333333333333: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.176386852981221 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 1.3333333333333333, k = :velocity, orders = [1.9131803228456623, 1.9738341381882898, 2.0011674828816095])
+(T = Float32, g = 1.6666666f0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9965729850075139, pressure = 0.9965817317010062, velocity = 0.20656606718596054, err = (density = 0.003427007045200603, pressure = 0.003418276246279106, velocity = 0.10854893850338909))
+(T = Float32, g = 1.6666666f0, n = 16, ppc = 4, amplitude = 0.0078125, density = 1.0005152315002896, pressure = 1.0005228728572018, velocity = 0.07787914336276837, err = (density = 0.0005152394475751443, pressure = 0.0005228649099164873, velocity = 0.02881148111423866))
+(T = Float32, g = 1.6666666f0, n = 32, ppc = 4, amplitude = 0.0078125, density = 1.0002151024792332, pressure = 1.0002202379320895, velocity = 0.031879071354565, err = (density = 0.00021511042651867207, pressure = 0.00022022998480419886, velocity = 0.007337855116462774))
+(T = Float32, g = 1.6666666f0, n = 64, ppc = 4, amplitude = 0.0078125, density = 1.0000588730475868, pressure = 1.000063673524772, velocity = 0.014098948073647371, err = (density = 5.8880994872279047e-5, pressure = 6.366557748682666e-5, velocity = 0.0018274221730338863))
+(T = Float32, g = 1.6666666666666667, k = :density, orders = [2.733634199848988, 1.2601655981095563, 1.8692035017101836])
+
+Float32 gamma=1.6666666666666667: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.2601655981095563 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 1.6666666666666667, k = :pressure, orders = [2.7087588348281524, 1.2474273440334789, 1.7904254520564291])
+
+Float32 gamma=1.6666666666666667: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.2474273440334789 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 1.6666666666666667, k = :velocity, orders = [1.9136298856908223, 1.9732135027087832, 2.005548453899692])
+(T = Float32, g = 3.0f0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9965625623655804, pressure = 0.9966032431118969, velocity = 0.20654748369707976, err = (density = 0.0034374227332584217, pressure = 0.003396771789264119, velocity = 0.10853036520562512))
+(T = Float32, g = 3.0f0, n = 16, ppc = 4, amplitude = 0.0078125, density = 1.0005101967631929, pressure = 1.0005337417570048, velocity = 0.07785482060285204, err = (density = 0.0005102116643540544, pressure = 0.0005337268558438524, velocity = 0.028787168923350953))
+(T = Float32, g = 3.0f0, n = 32, ppc = 4, amplitude = 0.0078125, density = 1.0001962480788262, pressure = 1.0002133469586132, velocity = 0.03186605483271211, err = (density = 0.00019626297998742714, pressure = 0.00021333205745222017, velocity = 0.0073248493438200744))
+(T = Float32, g = 3.0f0, n = 64, ppc = 4, amplitude = 0.0078125, density = 1.0000526545042314, pressure = 1.000068712319831, velocity = 0.014072999631753206, err = (density = 5.2669405392613555e-5, pressure = 6.869741867010504e-5, velocity = 0.0018014845681090814))
+(T = Float32, g = 3, k = :density, orders = [2.7521594978145556, 1.3783078111242655, 1.897750993293556])
+
+Float32 gamma=3: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.3783078111242655 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 3, k = :pressure, orders = [2.669990783402752, 1.323000830026052, 1.634772980653827])
+
+Float32 gamma=3: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.323000830026052 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float32, g = 3, k = :velocity, orders = [1.9146009250563056, 1.9745549220461043, 2.0236127933563774])
+(T = Float64, g = 1.3333333333333333, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.996569251708937, pressure = 0.9965741955259367, velocity = 0.20657371183759213, err = (density = 0.003430748291063046, pressure = 0.0034258044740632654, velocity = 0.10855657150803152))
+(T = Float64, g = 1.3333333333333333, n = 16, ppc = 4, amplitude = 0.0078125, density = 1.0005136175416423, pressure = 1.0005169909466423, velocity = 0.07788850634446147, err = (density = 0.0005136175416422528, pressure = 0.0005169909466422595, velocity = 0.028820832017043455))
+(T = Float64, g = 1.3333333333333333, n = 32, ppc = 4, amplitude = 0.0078125, density = 1.0002164929468575, pressure = 1.00021925702254, velocity = 0.031883630390676446, err = (density = 0.00021649294685754938, pressure = 0.00021925702254010915, velocity = 0.0073424018677641575))
+(T = Float64, g = 1.3333333333333333, n = 64, ppc = 4, amplitude = 0.0078125, density = 1.0000569920534774, pressure = 1.000059591045409, velocity = 0.014104777939581991, err = (density = 5.6992053477422644e-5, pressure = 5.959104540909088e-5, velocity = 0.0018332396538620656))
+(T = Float64, g = 1.3333333333333333, k = :density, orders = [2.739756900420042, 1.2463744518094813, 1.9254873436398048])
+
+Float64 gamma=1.3333333333333333: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.2463744518094813 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float64, g = 1.3333333333333333, k = :pressure, orders = [2.7282318908104255, 1.2375159656035848, 1.8794555891389564])
+
+Float64 gamma=1.3333333333333333: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.2375159656035848 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float64, g = 1.3333333333333333, k = :velocity, orders = [1.9132631728078175, 1.9727880007294585, 2.001856681501207])
+(T = Float64, g = 1.6666666666666667, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.9965682771867862, pressure = 0.9965788732652772, velocity = 0.20656935407621424, err = (density = 0.0034317228132138, pressure = 0.0034211267347228347, velocity = 0.10855221374665364))
+(T = Float64, g = 1.6666666666666667, n = 16, ppc = 4, amplitude = 0.0078125, density = 1.0005123543127121, pressure = 1.0005192974721722, velocity = 0.07788372620247871, err = (density = 0.0005123543127121266, pressure = 0.0005192974721721644, velocity = 0.0288160518750607))
+(T = Float64, g = 1.6666666666666667, n = 32, ppc = 4, amplitude = 0.0078125, density = 1.000215180830639, pressure = 1.0002207586482532, velocity = 0.031878946530758935, err = (density = 0.00021518083063898352, pressure = 0.00022075864825321645, velocity = 0.007337718007846647))
+(T = Float64, g = 1.6666666666666667, n = 64, ppc = 4, amplitude = 0.0078125, density = 1.0000556700159515, pressure = 1.000060880395559, velocity = 0.014100140390295508, err = (density = 5.567001595152554e-5, pressure = 6.088039555907088e-5, velocity = 0.001828602104575583))
+(T = Float64, g = 1.6666666666666667, k = :density, orders = [2.7437192887479007, 1.2515922731699567, 1.9505771595851553])
+
+Float64 gamma=1.6666666666666667: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.2515922731699567 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float64, g = 1.6666666666666667, k = :pressure, orders = [2.719838441518965, 1.234091245939393, 1.8584203191480073])
+
+Float64 gamma=1.6666666666666667: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.234091245939393 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float64, g = 1.6666666666666667, k = :velocity, orders = [1.9134445590510556, 1.9734693162427048, 2.0045902767465265])
+(T = Float64, g = 3.0, n = 8, ppc = 4, amplitude = 0.0078125, density = 0.996561874009516, pressure = 0.9966021626286068, velocity = 0.20654665961674085, err = (density = 0.0034381259904839867, pressure = 0.0033978373713932086, velocity = 0.10852951928718024))
+(T = Float64, g = 3.0, n = 16, ppc = 4, amplitude = 0.0078125, density = 1.0005046640661015, pressure = 1.000527849059969, velocity = 0.07785988987589469, err = (density = 0.0005046640661015012, pressure = 0.0005278490599689434, velocity = 0.028792215548476677))
+(T = Float64, g = 3.0, n = 32, ppc = 4, amplitude = 0.0078125, density = 1.0002073083727538, pressure = 1.0002246374477808, velocity = 0.03185585919472117, err = (density = 0.00020730837275384495, pressure = 0.00022463744778078443, velocity = 0.007314630671808882))
+(T = Float64, g = 3.0, n = 64, ppc = 4, amplitude = 0.0078125, density = 1.0000477647633026, pressure = 1.0000635443669097, velocity = 0.014077364165135244, err = (density = 4.7764763302593494e-5, pressure = 6.354436690969578e-5, velocity = 0.0018058258794153188))
+(T = Float64, g = 3, k = :density, orders = [2.7682271431694616, 1.2835449801371666, 2.117759764583133])
+
+Float64 gamma=3: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.2835449801371666 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float64, g = 3, k = :pressure, orders = [2.686419452676395, 1.2325269958942922, 1.821762305892167])
+
+Float64 gamma=3: Test Failed at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64
+  Expression: minimum(orders) > 1.7
+   Evaluated: 1.2325269958942922 > 1.7
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:57
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:59 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:64 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(T = Float64, g = 3, k = :velocity, orders = [1.914336786189642, 1.9768218807498255, 2.0181262294775912])
+Test Summary:                                    | Pass  Fail  Total   Time
+Convergence of the fundamental ion acoustic mode |   72    12     84  51.5s
+  Float32 gamma=1.3333333333333333               |   12     2     14  29.1s
+  Float32 gamma=1.6666666666666667               |   12     2     14   1.0s
+  Float32 gamma=3                                |   12     2     14   1.2s
+  Float64 gamma=1.3333333333333333               |   12     2     14  17.8s
+  Float64 gamma=1.6666666666666667               |   12     2     14   1.0s
+  Float64 gamma=3                                |   12     2     14   1.3s
+RNG of the outermost testset: Random.Xoshiro(0xf5f1af60ff33d08a, 0x5d31afbb42ca2205, 0x37061e386e516ba8, 0x30c7ba5ecec7dcf0, 0x761b6e4496a05b71)
+ERROR: LoadError: Some tests did not pass: 72 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\cuda_polytropic_power_2026_12_27\acoustic.jl:56
+exit = 1

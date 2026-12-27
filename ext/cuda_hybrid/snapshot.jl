@@ -205,7 +205,8 @@ function _CH.cuda_hybrid_host_diagnostics(
     thermal === nothing || return merge(result, _cht_host_energy(s))
     pressure === nothing && live === nothing && return result
     represented = prod(_CH._exact_rational, g.dx) * _CH._exact_float_sum(s.fields.pe)
-    live === nothing || (represented /= _CH._exact_rational(live.gamma) - 1)
+    law = live === nothing ? pressure : live
+    represented /= _CH._exact_rational(law.gamma) - 1
     return merge(
         result,
         (

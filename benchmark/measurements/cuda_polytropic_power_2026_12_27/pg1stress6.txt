@@ -1,0 +1,8 @@
+(julia = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, count = 32768, rejected = 12133, rescued = 5426, mismatches = 0, median = 0.0, worst = 0.0, maxcase = nothing)
+Test Summary:                                        | Pass  Total  Time
+Device power with large cancelling exponents Float32 |    3      3  2.8s
+(T = Float64, count = 32768, rejected = 12134, rescued = 6011, mismatches = 0, median = 0.0, worst = 3.0, maxcase = (i = 3484, row = (n = 1.74665655245801e148, pe0 = 2.3764262156884907e-108, n0 = 4.8291356816703555e83, gamma = 1.6666666666666667), ref = 0.9400577140358366, value = 0.9400577140358369))
+Test Summary:                                        | Pass  Total  Time
+Device power with large cancelling exponents Float64 |    3      3  1.0s
+exit = 0

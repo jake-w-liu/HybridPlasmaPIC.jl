@@ -7,6 +7,7 @@
 # and charge-weighted drag schemas, including their stored histories.
 # Use heat for the isotropic and tensor spectral conduction schemas only.
 # Use paired for the corresponding paired-face states, before and after stepping.
+# Use power for scaled polytropes with ideal, resistive and mixed Ohm terms.
 # Use limited for the harmonic and Spitzer spectral conduction schemas.
 # Use cgl for Cartesian algebraic gyrotropic initial and advanced states.
 using HybridPlasmaPIC
@@ -20,10 +21,12 @@ function solver(n, T, shape, family; empty = false)
     D = length(n)
     L = T.(n)
     p = ParticleSet{D,T}(empty ? 0 : 2prod(n))
+    scaled = family in (:power, :power_resistive, :power_drag)
     if !empty
         p.weight .= T(1 / 2)
         for (i, I) in enumerate(CartesianIndices(n)), j = 1:2
             row = 2i - 2 + j
+            scaled && (p.weight[row] += T(mod(i, 5) / 64))
             for d = 1:D
                 p.x[d][row] = I[d] - 1 + T(j) / 4
             end
@@ -106,7 +109,23 @@ function solver(n, T, shape, family; empty = false)
     elseif family == :cgl
         model = HybridModel(CGLElectrons(T(1 / 16), T(1 / 32), one(T), T(1 / 2)))
         return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B, NB = 2)
-    elseif family == :drag
+    elseif family in (:power, :power_resistive)
+        model = HybridModel(
+            PolytropicElectrons(T(3 / 32), T(5 / 4), T(5 / 3));
+            η = family === :power ? 0.0 : 1 / 64,
+        )
+        return cuda_hybrid_stepper(
+            n,
+            L,
+            model,
+            ions;
+            shape,
+            dt = T(1 / 128),
+            B,
+            NB = 2,
+            polytropic_power = :scaled,
+        )
+    elseif family in (:drag, :power_drag)
         v = (p.v[1], p.v[2], -p.v[3])
         second = ParticleSet{D,T}(
             map(device, p.x),
@@ -117,7 +136,9 @@ function solver(n, T, shape, family; empty = false)
             T(2),
             T(5),
         )
-        model = HybridModel(PolytropicElectrons(T(1 / 16), one(T), T(2)); η = 1 / 64, ηH = 1 / 1024)
+        gamma = scaled ? T(4 / 3) : T(2)
+        model =
+            HybridModel(PolytropicElectrons(T(1 / 16), one(T), gamma); η = 1 / 64, ηH = 1 / 1024)
         return cuda_hybrid_stepper(
             n,
             L,
@@ -127,6 +148,7 @@ function solver(n, T, shape, family; empty = false)
             dt = T(1 / 128),
             B,
             species_drag = :charge_weighted,
+            (scaled ? (; polytropic_power = :scaled) : (;))...,
             NB = 2,
         )
     end
@@ -207,15 +229,30 @@ end
 (
     length(ARGS) == 2 || (
         length(ARGS) == 3 &&
-        last(ARGS) in ("extended", "historical", "heat", "limited", "cgl", "paired")
+        last(ARGS) in ("extended", "historical", "heat", "limited", "cgl", "paired", "power")
     )
 ) && first(ARGS) in ("write", "read") || error(
-    "expected write|read, directory and optional extended, heat, limited, paired, cgl or historical",
+    "expected write|read, directory and optional extended, heat, limited, paired, power, cgl or historical",
 )
 mode, directory = ARGS[1:2]
 if mode == "write"
     ispath(directory) && error("provide a new directory")
     mkpath(directory)
+end
+if length(ARGS) == 3 && last(ARGS) == "power"
+    println((; cuda = Base.pkgversion(CUDA), julia = VERSION, gpu = CUDA.name(CUDA.device())))
+    for T in (Float32, Float64), first_step in (false, true)
+        subdir = joinpath(directory, string(T, first_step ? "-primed" : "-initial"))
+        mode == "write" && mkpath(subdir)
+        for (n, shape, family) in (
+            ((16,), CIC(), :power),
+            ((8, 7), TSC(), :power_resistive),
+            ((5, 4, 3), PCS(), :power_drag),
+        )
+            continuation(mode, subdir, n, T, shape, family; first_step)
+        end
+    end
+    exit()
 end
 if length(ARGS) == 3 && last(ARGS) == "paired"
     println((; cuda = Base.pkgversion(CUDA), julia = VERSION, gpu = CUDA.name(CUDA.device())))
