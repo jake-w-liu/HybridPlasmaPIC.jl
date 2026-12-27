@@ -590,7 +590,9 @@ function _implicit_em_failure(st, reason, cause = nothing)
         cause,
     )
 end
-_implicit_pic_residual!(out, st::ImplicitEMPICStepper, z) = _implicit_em_residual!(out, st, z)
+_implicit_pic_residual!(out, st::_AbstractImplicitEM, z) = _implicit_em_residual!(out, st, z, false)
+_implicit_pic_final_residual!(out, st::_AbstractImplicitEM, z) =
+    _implicit_em_residual!(out, st, z, true)
 _implicit_pic_failure(st::_AbstractImplicitEM, reason, cause = nothing) =
     _implicit_em_failure(st, reason, cause)
 _implicit_pic_trial(::_AbstractImplicitEM, reason) = _ImplicitEMTrialError(reason)
@@ -696,6 +698,7 @@ function _implicit_em_residual!(
     out::Vector{T},
     st::ImplicitEMPICStepper{D,T},
     z::Vector{T},
+    final::Bool = false,
 ) where {D,T}
     w, g = st.work, st.g
     _implicit_em_unpack!(w, g, z)
@@ -711,7 +714,7 @@ function _implicit_em_residual!(
     _implicit_em_midpoint!(w)
     curl!(w.curlE, w.midpoint.E, g)
     curl!(w.curlB, w.midpoint.B, g)
-    return _implicit_em_defects!(out, st, z) do mid, Ep, Bp
+    return _implicit_em_defects!(out, st, z, final) do mid, Ep, Bp
         gather_vector!(Ep, w.midpoint.E, mid, g, st.shape)
         gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
     end
@@ -760,7 +763,7 @@ function _implicit_em_midpoint!(w)
     return nothing
 end
 
-function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z) where {D,T}
+function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, final) where {D,T}
     w = st.work
     all(a -> all(isfinite, a), (w.curlE..., w.curlB...)) ||
         throw(_ImplicitEMTrialError(:curl_range))
@@ -803,22 +806,36 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z) wh
         i += 3n
         offset += n
     end
+    # Newton needs the signed rows of the raw unknowns. On the final pass also
+    # bound the rows of the projected fields we will publish. The curls and
+    # current already use those fields, so only the endpoint term changes.
     emax, bmax = zero(T), zero(T)
     for c = 1:3, I in eachindex(w.old.E[c])
         i += 1
-        fields = (z[i], w.old.E[c][I], w.curlB[c][I], w.endpoint.J[c][I])
-        value = _implicit_em_ampere_defect(fields..., w.h, st.c, w.electric_scale, nearest)
+        args =
+            (w.old.E[c][I], w.curlB[c][I], w.endpoint.J[c][I], w.h, st.c, w.electric_scale, nearest)
+        value = _implicit_em_ampere_defect(z[i], args...)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
         emax = max(emax, abs(value))
+        if final && w.endpoint.E[c][I] != z[i]
+            physical = _implicit_em_ampere_defect(w.endpoint.E[c][I], args...)
+            isfinite(physical) || throw(_ImplicitEMTrialError(:residual_range))
+            emax = max(emax, abs(physical))
+        end
     end
     for c = 1:3, I in eachindex(w.old.B[c])
         i += 1
-        old, rate = w.old.B[c][I], -w.curlE[c][I]
-        value = _implicit_pic_defect(z[i], old, w.h, rate, w.magnetic_scale, nearest)
+        args = (w.old.B[c][I], w.h, -w.curlE[c][I], w.magnetic_scale, nearest)
+        value = _implicit_pic_defect(z[i], args...)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
         bmax = max(bmax, abs(value))
+        if final && w.endpoint.B[c][I] != z[i]
+            physical = _implicit_pic_defect(w.endpoint.B[c][I], args...)
+            isfinite(physical) || throw(_ImplicitEMTrialError(:residual_range))
+            bmax = max(bmax, abs(physical))
+        end
     end
     return vmax, emax, bmax
 end

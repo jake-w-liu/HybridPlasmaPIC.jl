@@ -152,6 +152,12 @@ uses at most `min(memory, 6prod(grid.n))` vectors on every rank.
 
 A fresh residual, the continuity, Gauss and magnetic-divergence gates and
 the exact rational work and momentum reductions precede publication.
+The final [Maxwell check](IMPLICIT_EM.md#actual-coupled-map) uses the
+larger residual for the raw and projected endpoint on each pencil before
+the global maximum. It reuses the same curls, current and reductions.
+A failure on one pencil rejects the step on every rank, preserving the
+previous work report. Earlier schema 1 reports retain their saved raw
+norms on restore.
 The report separates particle, interpolation, current-correction and
 field work. A smaller solver tolerance need not remove correction work.
 The zero-duration call validates without advancing the clock. If no rank

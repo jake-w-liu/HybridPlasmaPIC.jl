@@ -155,7 +155,7 @@ function _implicit_return_forces!(
     return nothing
 end
 
-function HPIC._implicit_pic_residual!(out, st::DistributedImplicitEMPIC{T}, z) where {T}
+function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, final::Bool) where {T}
     w, g, context = st.work, st.g, _PENCIL_IMPLICIT_CONTEXT
     endpoint, midpoint, moving, nearby = _implicit_trial(st, "trial orbits") do
         HPIC._implicit_em_unpack!(w, g, z)
@@ -230,7 +230,7 @@ function HPIC._implicit_pic_residual!(out, st::DistributedImplicitEMPIC{T}, z) w
             offset == length(w.Ep[1]) + 1 ||
                 throw(ArgumentError("implicit force count differs"))
         end
-        HPIC._implicit_em_defects!(Returns(nothing), out, st, z)
+        HPIC._implicit_em_defects!(Returns(nothing), out, st, z, final)
     end
     return map(value -> HPIC._implicit_pic_max(st, value), metrics)
 end

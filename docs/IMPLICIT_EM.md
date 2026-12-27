@@ -82,9 +82,21 @@ evaluation:
    gathered at the particle midpoints for a Boris-form velocity update and
    used in the curls.
 
-Projecting inside the residual keeps the Gauss and `div B` defects at FFT
-rounding. There is no projection after the solve, so the raw unknown matches
-the published fields only to the nonlinear tolerance.
+Newton and GMRES use signed Maxwell rows for the raw trial fields. The
+midpoint curls and the current already use the projected endpoint. For
+the final check evaluate these same rows twice, once at the raw unknown
+and once at the projected fields that would be published.
+
+```text
+rE(F) = [F − E₀ − h(c² curl Bmid − J)] / electric_scale
+rB(F) = [F − B₀ + h curl Emid] / magnetic_scale
+```
+
+The report's `electric_residual` and `magnetic_residual` each give the
+larger infinity norm of the two evaluations. Both must pass the original
+nonlinear tolerance. A projection can increase the largest component
+even when the unprojected rows pass. A failure at this stage raises
+`ImplicitEMConvergenceError` with reason `:final_residual` before publication.
 
 The solver is the bounded Newton / forward-difference Jv / restarted GMRES /
 Armijo algorithm shared with the synchronous implicit hybrid stepper, with the same
@@ -159,7 +171,22 @@ opening density. If the cached and redeposited endpoint charges differ
 within tolerance, each must satisfy Gauss's law. Restore copies the saved
 state verbatim. Payloads from other explicit or hybrid steppers are rejected.
 
+The endpoint check keeps the existing checkpoint schemas. Earlier reports
+contain only the raw Maxwell norms. Restore retains the saved report
+because the opening fields needed to repeat the check are absent. The
+next step checks both pairs of fields.
+
 ## Tests and limits
+
+The [shared Maxwell check](../test/support/implicit_em.jl) uses a neutral
+pair at every cell center on a 5³ grid. An oblique velocity wave with
+wave vector proportional to (1, 1, 2) makes either the raw or projected
+Ampère row larger, depending on the velocity direction. Starting from
+zero fields and accepting the initial Newton guess gives an independent
+comparison of `h J` with `E₁ + h J`. A subsequent longitudinal magnetic
+perturbation passes the divergence gate but fails Faraday's law at the
+projected endpoint. The test checks rollback of the previous work report,
+particles, fields and clock, then retries with a smaller perturbation.
 
 At `7da6b5fc`, a vacuum wave could finish a step and then fail its
 first diagnostic at the new magnetic scale. On three cells per axis

@@ -3,8 +3,23 @@ using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("../support/implicit_em.jl")
 
-# One model type serves every test. Two axes are the fewest on which the electric field has
+@testset "Raw and projected Maxwell residuals in $T" for T in (Float32, Float64)
+    g = FourierGrid(ROW_CELLS, T.(ROW_LENGTHS))
+    function set_by!(a, amplitude)
+        for i in CartesianIndices(a)
+            a[i] = amplitude * cospi(2(i[2] - 1) / 5)
+        end
+    end
+    for mixed in (false, true)
+        ps = row_plasma(T, mixed)
+        st = ImplicitEMPICStepper(g, CIC(), ps; c = 2, mobile = [true, false])
+        check_maxwell_rows!(st, ps, mixed, set_by!, identity, () -> saved_state(st, ps))
+    end
+end
+
+# Two axes are the fewest on which the electric field has
 # a rotation and a divergence and the magnetic field can lose its zero divergence.
 const CELLS, LENGTHS, C, STEP = (5, 3), (2.5, 2.0), 2.0, 1 / 2
 const SPACING = LENGTHS ./ CELLS

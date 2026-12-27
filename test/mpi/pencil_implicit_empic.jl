@@ -1,6 +1,7 @@
 # Synchronous Maxwell and particle rows are coupled across physical pencils.
 using HybridPlasmaPIC, Test, Main.TestSupport
 include("../support/pencil_fields.jl")
+include("../support/implicit_em.jl")
 
 const COMM = MPI.COMM_WORLD
 const RANKS = Int(MPI.Comm_size(COMM))
@@ -32,6 +33,18 @@ function shared_directory(f)
         return f(directory)
     finally
         MPI.Barrier(COMM)
+    end
+end
+
+@testset "Raw and projected pencil Maxwell residuals in $T" for T in (Float32, Float64)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(ROW_CELLS, T.(ROW_LENGTHS); process_grid = layout)
+    set_by!(a, amplitude) = fill_cells!(cell -> amplitude * cospi(2cell[2] / 5), a)
+    global_max(x) = MPI.Allreduce(x, max, COMM)
+    for mixed in (false, true)
+        ps = row_plasma(T, mixed; empty = RANK != 0)
+        st = distributed_implicit_empic(g, ps; c = 2, mobile = [true, false])
+        check_maxwell_rows!(st, ps, mixed, set_by!, global_max, () -> state(st))
     end
 end
 

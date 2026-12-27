@@ -233,6 +233,18 @@ check the adjacent timestep and preservation of existing files
 for both movers, with and without subcycles and correction. Each
 runtime passed 1,022 step and 1,160 restart assertions.
 
+An independent P18 check found that Newton could accept the raw
+spectral field vectors while the projected fields violated Ampère
+or Faraday. The [final check](IMPLICIT_EM.md) now requires both
+sets of rows in serial and on physical CPU pencils. A unit-spacing
+129 × 9 × 3 vacuum example had reported zero magnetic residual even
+though projection changed the longitudinal mode by 64 tolerances.
+The new charged and vacuum controls include Float32 and Float64,
+failure after an earlier accepted step, rollback and retry.
+The serial model and Krylov run passed 590 checks. Two-rank tests
+passed, and a four-rank Microsoft MPI run with Julia 1.13.5 passed
+408, 336, 312 and 320 checks at `c78cc29a` plus this change.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
