@@ -230,6 +230,15 @@ on request on a hosted Mac with a virtual Apple GPU. At `bc945d8f` the
 passed 1,409 assertions with Julia 1.13.5 and Metal.jl 1.13.0 on the
 Apple Paravirtual device, including the restart and representability guards.
 
+The earlier [December 27 run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52045899060/job/160925295488)
+found a malformed interval that failed the half-kick check before
+the expected RK4 check. The replay now checks the tableau first.
+The [corrected clock and friction run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52048364058/job/160933241022)
+passed 1,569 hybrid checks. The [primitive follow-up](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52049600577/job/160937258010)
+at `be09fb41` passed all 3,651 assertions in seven test groups, including
+the same 1,569 hybrid checks and 284 standalone particle checks.
+Both runs used Julia 1.13.5 and Metal.jl 1.13.0 on Apple Paravirtual.
+
 The hosted runner does not establish physical Apple GPU qualification.
 The pressure limits at both ends of the normal Float32 range and the
 speed, memory use and transfers on physical hardware remain open.

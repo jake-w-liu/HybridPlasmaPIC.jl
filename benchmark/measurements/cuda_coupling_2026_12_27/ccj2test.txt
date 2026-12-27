@@ -1,0 +1,11 @@
+[testset] depth=2 seconds=9.9 compile=6.7 name=Public periodic CUDA coupling Float32 (5,)
+[testset] depth=2 seconds=7.8 compile=5.0 name=Public periodic CUDA coupling Float32 (2, 5)
+[testset] depth=2 seconds=8.5 compile=5.5 name=Public periodic CUDA coupling Float32 (3, 2, 4)
+[testset] depth=2 seconds=6.9 compile=4.2 name=Public periodic CUDA coupling Float64 (5,)
+[testset] depth=2 seconds=7.9 compile=4.9 name=Public periodic CUDA coupling Float64 (2, 5)
+[testset] depth=2 seconds=8.1 compile=4.8 name=Public periodic CUDA coupling Float64 (3, 2, 4)
+[testset] depth=1 seconds=69.4 compile=35.4 name=device/cuda_coupling.jl
+[testset] depth=0 seconds=69.9 compile=35.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1772   1772  1m09.9s
+exit = 0

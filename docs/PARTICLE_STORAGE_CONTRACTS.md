@@ -52,6 +52,57 @@ ranks about a predictable rejection before deposition and reduction.
 
 Tests: `test/coupling/moments.jl` and, on MPI ranks, `test/mpi/replicated_hybrid.jl`.
 
+## CUDA gather and deposition
+
+The public `deposit_scalar!`, `gather_scalar!` and `gather_vector!`
+operate on collocated periodic `FourierGrid` metadata and dense
+`CuArray` storage with `CUDA.DeviceMemory`. Use the same Float32
+or Float64 precision for the grid, particles, scalar values and
+fields. D1 through D3 support NGP, CIC, TSC and PCS. The active
+device and context must own every array. Calls use the current CUDA
+stream and synchronize before returning. An axis can have at most
+the largest consecutive integer in grid precision. Counts are
+limited to 2³¹−3 for both total nodes and particles.
+
+```julia
+# With a device population ions and a compatible host FourierGrid g
+deposited = CUDA.CuArray{Float32,2,CUDA.DeviceMemory}(undef, g.n)
+deposit_scalar!(deposited, ions, ions.weight, g, PCS())
+samples = similar(ions.weight)
+gather_scalar!(samples, deposited, ions, g, PCS())
+```
+
+Deposit overwrites the grid with the sum of the supplied scalar
+values times the stencil weights. Divide by cell volume separately
+to obtain a physical density. Gather outputs can replace velocity
+arrays. Each must be independent of all field inputs, positions
+and other outputs. The deposit output must be independent of all
+particle arrays and source values. Repeated read-only fields
+are allowed. Independent storage is required even for different
+wrappers of the same allocation.
+
+Each finite coordinate is reduced modulo its period before scaling
+by cell width. The chart and shape use grid precision. Both directions
+form the tensor products in Float64 and round the result to storage
+precision. Nonfinite contributions and a nonzero product or result
+lost to zero reject the call before publication. These checks operate
+on the represented stencil. They cannot certify an ideal tail that
+was already lost when forming a one-dimensional shape weight.
+
+The scatter uses Float64 atomic additions. For a node with k nonzero
+contributions, the usual order-dependent absolute error bound is
+`γ_(k−1) Σ |term|` before the final cast, where `γ_j = j u / (1−j u)`,
+u = 2⁻⁵³ and j u < 1, assuming ordinary rounding without overflow
+or underflow. Repeated visits on short axes count separately.
+Cancellation can make a relative tolerance inappropriate.
+
+Gather uses one candidate per output. Deposit uses a Float64 grid
+and, for Float32, one additional Float32 grid. A 24-byte status
+record returns to the host before publication. Empty gather returns
+after the layout checks. The [device results](../benchmark/measurements/cuda_coupling_2026_12_27/README.md)
+cover extremes, adjoint work, rollback, caller streams and transfer
+counts.
+
 ## Metal gather and deposition
 
 The standalone Float32 operations support NGP, CIC and TSC. They recheck

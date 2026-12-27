@@ -1,0 +1,23 @@
+Expression: abs(sum(Float64, deposit) - sum(Float64, vals)) <= (32 * eps(T)) * sum(abs, Float64.(vals))
+  ArgumentError: reducing over an empty collection is not allowed; consider supplying `init` to the reducer
+  Expression: gather_vector!(outputs, mesh, gpu, g, shape) === outputs
+  Reason: unsupported allocation of an object with references (Core.Box)
+  Expression: gather_scalar!(scalar, mesh[1], gpu, g, shape) === scalar
+  Expression: Array(scalar) == Array(outputs[1])
+  Expression: maximum(abs, f - force[c]; init = 0.0) <= 32 * eps(T)
+  Expression: abs(marker - grid) <= (64 * eps(T)) * sum(abs, Float64.(vals))
+  Expression: gather_vector!(out, (good, good, bad), ps, g, CIC())
+  Expression: gather_vector!(out, fields, ps, g, NGP())
+Test Summary:                                           | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                         |  654   846    266   1766  1m26.2s
+  device/cuda_coupling.jl                               |  654   846    266   1766  1m25.7s
+    Public periodic CUDA coupling Float32 (5,)          |  104   140     44    288    14.0s
+    Public periodic CUDA coupling Float32 (2, 5)        |  104   140     44    288    10.6s
+    Public periodic CUDA coupling Float32 (3, 2, 4)     |  104   140     44    288    10.3s
+    Public periodic CUDA coupling Float64 (5,)          |  104   140     44    288     9.1s
+    Public periodic CUDA coupling Float64 (2, 5)        |  104   140     44    288     9.5s
+    Public periodic CUDA coupling Float64 (3, 2, 4)     |  104   140     44    288     9.9s
+    Public CUDA coupling is atomic on rejection Float32 |   15     3      1     19     0.9s
+    Public CUDA coupling is atomic on rejection Float64 |   15     3      1     19     0.7s
+ERROR: LoadError: Some tests did not pass: 654 passed, 846 failed, 266 errored, 0 broken.
+exit = 1

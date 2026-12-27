@@ -1,0 +1,371 @@
+(julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, m = 8, markers = 4096, live = 270336)
+(trial = 1, name = :separate, time = 0.0035022, cpu_bytes = 10480, gpu_bytes = 49224)
+(trial = 1, name = :vector, time = 0.0012753, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 1, name = :deposit, time = 0.0035148, cpu_bytes = 4800, gpu_bytes = 6168)
+(trial = 2, name = :deposit, time = 0.00085, cpu_bytes = 4800, gpu_bytes = 6168)
+(trial = 2, name = :separate, time = 0.0009055, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 2, name = :vector, time = 0.0007767, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 3, name = :vector, time = 0.0007041, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 3, name = :deposit, time = 0.0003271, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 3, name = :separate, time = 0.0012231, cpu_bytes = 10480, gpu_bytes = 49224)
+(trial = 4, name = :separate, time = 0.000867, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 4, name = :vector, time = 0.0005904, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 4, name = :deposit, time = 0.0024191, cpu_bytes = 4800, gpu_bytes = 6168)
+(trial = 5, name = :deposit, time = 0.0004721, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 5, name = :separate, time = 0.001481, cpu_bytes = 10496, gpu_bytes = 49224)
+(trial = 5, name = :vector, time = 0.0007036, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 6, name = :vector, time = 0.0005488, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 6, name = :deposit, time = 0.0003193, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 6, name = :separate, time = 0.0008908, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 7, name = :separate, time = 0.0008565, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 7, name = :vector, time = 0.0006625, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 7, name = :deposit, time = 0.0004794, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 8, name = :deposit, time = 0.0006988, cpu_bytes = 4800, gpu_bytes = 6168)
+(trial = 8, name = :separate, time = 0.0009646, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 8, name = :vector, time = 0.0007229, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 9, name = :vector, time = 0.0009287, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 9, name = :deposit, time = 0.0003685, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 9, name = :separate, time = 0.0009913, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 10, name = :separate, time = 0.0008063, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 10, name = :vector, time = 0.0006322, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 10, name = :deposit, time = 0.0003951, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 11, name = :deposit, time = 0.0005258, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 11, name = :separate, time = 0.0010985, cpu_bytes = 10480, gpu_bytes = 49224)
+(trial = 11, name = :vector, time = 0.0008697, cpu_bytes = 7792, gpu_bytes = 49176)
+(trial = 12, name = :vector, time = 0.0008796, cpu_bytes = 7792, gpu_bytes = 49176)
+(trial = 12, name = :deposit, time = 0.0005083, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 12, name = :separate, time = 0.0014505, cpu_bytes = 10496, gpu_bytes = 49224)
+(trial = 13, name = :separate, time = 0.0010192, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 13, name = :vector, time = 0.0009232, cpu_bytes = 7776, gpu_bytes = 49176)
+(trial = 13, name = :deposit, time = 0.0005116, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 14, name = :deposit, time = 0.0003712, cpu_bytes = 4784, gpu_bytes = 6168)
+(trial = 14, name = :separate, time = 0.0007867, cpu_bytes = 10464, gpu_bytes = 49224)
+(trial = 14, name = :vector, time = 0.0010896, cpu_bytes = 7792, gpu_bytes = 49176)
+(trial = 15, name = :vector, time = 0.0007716, cpu_bytes = 7792, gpu_bytes = 49176)
+(trial = 15, name = :deposit, time = 0.0005997, cpu_bytes = 4800, gpu_bytes = 6168)
+(trial = 15, name = :separate, time = 0.0007676, cpu_bytes = 10464, gpu_bytes = 49224)
+(name = :separate, downloaded = 72, calls = 3, uploaded = 8, internal = 49152)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float32}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :vector, downloaded = 24, calls = 1, uploaded = 8, internal = 49152)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float32}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :deposit, downloaded = 24, calls = 1, uploaded = 8, internal = 2048)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float32}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(T = Float32, m = 32, markers = 262144, live = 17301504)
+(trial = 1, name = :separate, time = 0.0177772, cpu_bytes = 10480, gpu_bytes = 3145800)
+(trial = 1, name = :vector, time = 0.0098225, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 1, name = :deposit, time = 0.0055208, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 2, name = :deposit, time = 0.0048383, cpu_bytes = 4800, gpu_bytes = 393240)
+(trial = 2, name = :separate, time = 0.0176838, cpu_bytes = 10464, gpu_bytes = 3145800)
+(trial = 2, name = :vector, time = 0.0100415, cpu_bytes = 7792, gpu_bytes = 3145752)
+(trial = 3, name = :vector, time = 0.0143111, cpu_bytes = 7792, gpu_bytes = 3145752)
+(trial = 3, name = :deposit, time = 0.0053826, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 3, name = :separate, time = 0.0175623, cpu_bytes = 10496, gpu_bytes = 3145800)
+(trial = 4, name = :separate, time = 0.0175077, cpu_bytes = 10480, gpu_bytes = 3145800)
+(trial = 4, name = :vector, time = 0.0098626, cpu_bytes = 7792, gpu_bytes = 3145752)
+(trial = 4, name = :deposit, time = 0.0054993, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 5, name = :deposit, time = 0.0049037, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 5, name = :separate, time = 0.0174627, cpu_bytes = 10480, gpu_bytes = 3145800)
+(trial = 5, name = :vector, time = 0.0100403, cpu_bytes = 7792, gpu_bytes = 3145752)
+(trial = 6, name = :vector, time = 0.0099813, cpu_bytes = 7792, gpu_bytes = 3145752)
+(trial = 6, name = :deposit, time = 0.0055183, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 6, name = :separate, time = 0.0175639, cpu_bytes = 10480, gpu_bytes = 3145800)
+(trial = 7, name = :separate, time = 0.0177013, cpu_bytes = 10480, gpu_bytes = 3145800)
+(trial = 7, name = :vector, time = 0.0101626, cpu_bytes = 7792, gpu_bytes = 3145752)
+(trial = 7, name = :deposit, time = 0.005839, cpu_bytes = 4800, gpu_bytes = 393240)
+(trial = 8, name = :deposit, time = 0.0049677, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 8, name = :separate, time = 0.0223929, cpu_bytes = 10480, gpu_bytes = 3145800)
+(trial = 8, name = :vector, time = 0.0083401, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 9, name = :vector, time = 0.0048673, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 9, name = :deposit, time = 0.0017901, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 9, name = :separate, time = 0.0051822, cpu_bytes = 10464, gpu_bytes = 3145800)
+(trial = 10, name = :separate, time = 0.0053538, cpu_bytes = 10464, gpu_bytes = 3145800)
+(trial = 10, name = :vector, time = 0.0049373, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 10, name = :deposit, time = 0.0017396, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 11, name = :deposit, time = 0.0017506, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 11, name = :separate, time = 0.0052775, cpu_bytes = 10464, gpu_bytes = 3145800)
+(trial = 11, name = :vector, time = 0.004894, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 12, name = :vector, time = 0.0049534, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 12, name = :deposit, time = 0.0018262, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 12, name = :separate, time = 0.0053502, cpu_bytes = 10464, gpu_bytes = 3145800)
+(trial = 13, name = :separate, time = 0.0061634, cpu_bytes = 10464, gpu_bytes = 3145800)
+(trial = 13, name = :vector, time = 0.0048895, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 13, name = :deposit, time = 0.001714, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 14, name = :deposit, time = 0.0016447, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 14, name = :separate, time = 0.0050785, cpu_bytes = 10464, gpu_bytes = 3145800)
+(trial = 14, name = :vector, time = 0.0048056, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 15, name = :vector, time = 0.0048523, cpu_bytes = 7776, gpu_bytes = 3145752)
+(trial = 15, name = :deposit, time = 0.00172, cpu_bytes = 4784, gpu_bytes = 393240)
+(trial = 15, name = :separate, time = 0.0052693, cpu_bytes = 10464, gpu_bytes = 3145800)
+(name = :separate, downloaded = 72, calls = 3, uploaded = 8, internal = 3145728)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float32}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :vector, downloaded = 24, calls = 1, uploaded = 8, internal = 3145728)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float32}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :deposit, downloaded = 24, calls = 1, uploaded = 8, internal = 131072)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float32}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(T = Float64, m = 8, markers = 4096, live = 491520)
+(trial = 1, name = :separate, time = 0.0007577, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 1, name = :vector, time = 0.0004631, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 1, name = :deposit, time = 0.0002832, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 2, name = :deposit, time = 0.00024, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 2, name = :separate, time = 0.0006157, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 2, name = :vector, time = 0.000445, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 3, name = :vector, time = 0.0004948, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 3, name = :deposit, time = 0.0002526, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 3, name = :separate, time = 0.000615, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 4, name = :separate, time = 0.0006571, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 4, name = :vector, time = 0.000487, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 4, name = :deposit, time = 0.0003058, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 5, name = :deposit, time = 0.0003703, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 5, name = :separate, time = 0.000642, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 5, name = :vector, time = 0.0004581, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 6, name = :vector, time = 0.0004661, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 6, name = :deposit, time = 0.0002572, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 6, name = :separate, time = 0.0006139, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 7, name = :separate, time = 0.0007535, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 7, name = :vector, time = 0.0004804, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 7, name = :deposit, time = 0.0003685, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 8, name = :deposit, time = 0.0002806, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 8, name = :separate, time = 0.0006179, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 8, name = :vector, time = 0.0004622, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 9, name = :vector, time = 0.0004396, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 9, name = :deposit, time = 0.0002536, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 9, name = :separate, time = 0.0007562, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 10, name = :separate, time = 0.0007321, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 10, name = :vector, time = 0.0004878, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 10, name = :deposit, time = 0.0003261, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 11, name = :deposit, time = 0.0003455, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 11, name = :separate, time = 0.0008064, cpu_bytes = 10640, gpu_bytes = 98376)
+(trial = 11, name = :vector, time = 0.0004747, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 12, name = :vector, time = 0.0004631, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 12, name = :deposit, time = 0.0003393, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 12, name = :separate, time = 0.0007612, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 13, name = :separate, time = 0.0006397, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 13, name = :vector, time = 0.0004849, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 13, name = :deposit, time = 0.0003169, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 14, name = :deposit, time = 0.000295, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 14, name = :separate, time = 0.0006597, cpu_bytes = 10656, gpu_bytes = 98376)
+(trial = 14, name = :vector, time = 0.0004803, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 15, name = :vector, time = 0.0004827, cpu_bytes = 7984, gpu_bytes = 98328)
+(trial = 15, name = :deposit, time = 0.00026, cpu_bytes = 4432, gpu_bytes = 4120)
+(trial = 15, name = :separate, time = 0.0006465, cpu_bytes = 10656, gpu_bytes = 98376)
+(name = :separate, downloaded = 72, calls = 3, uploaded = 8, internal = 98304)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float64}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :vector, downloaded = 24, calls = 1, uploaded = 8, internal = 98304)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float64}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :deposit, downloaded = 24, calls = 1, uploaded = 8, internal = 4096)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float64}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(T = Float64, m = 32, markers = 262144, live = 31457280)
+(trial = 1, name = :separate, time = 0.0055389, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 1, name = :vector, time = 0.0048345, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 1, name = :deposit, time = 0.0018215, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 2, name = :deposit, time = 0.0018475, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 2, name = :separate, time = 0.0056399, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 2, name = :vector, time = 0.0048406, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 3, name = :vector, time = 0.0048667, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 3, name = :deposit, time = 0.0020204, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 3, name = :separate, time = 0.0055262, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 4, name = :separate, time = 0.0056667, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 4, name = :vector, time = 0.0048834, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 4, name = :deposit, time = 0.0019424, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 5, name = :deposit, time = 0.001844, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 5, name = :separate, time = 0.005571, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 5, name = :vector, time = 0.004996, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 6, name = :vector, time = 0.0048509, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 6, name = :deposit, time = 0.0018376, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 6, name = :separate, time = 0.0057536, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 7, name = :separate, time = 0.0056896, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 7, name = :vector, time = 0.004992, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 7, name = :deposit, time = 0.0018885, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 8, name = :deposit, time = 0.001986, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 8, name = :separate, time = 0.0056676, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 8, name = :vector, time = 0.0058884, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 9, name = :vector, time = 0.0048752, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 9, name = :deposit, time = 0.0017746, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 9, name = :separate, time = 0.0056615, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 10, name = :separate, time = 0.0055969, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 10, name = :vector, time = 0.0049935, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 10, name = :deposit, time = 0.0019462, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 11, name = :deposit, time = 0.0018164, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 11, name = :separate, time = 0.0056093, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 11, name = :vector, time = 0.0056837, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 12, name = :vector, time = 0.0049084, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 12, name = :deposit, time = 0.0019498, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 12, name = :separate, time = 0.0057724, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 13, name = :separate, time = 0.0055854, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 13, name = :vector, time = 0.0049852, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 13, name = :deposit, time = 0.0019143, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 14, name = :deposit, time = 0.0018334, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 14, name = :separate, time = 0.0066901, cpu_bytes = 10656, gpu_bytes = 6291528)
+(trial = 14, name = :vector, time = 0.0048886, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 15, name = :vector, time = 0.0048389, cpu_bytes = 7840, gpu_bytes = 6291480)
+(trial = 15, name = :deposit, time = 0.0018984, cpu_bytes = 4432, gpu_bytes = 262168)
+(trial = 15, name = :separate, time = 0.0055704, cpu_bytes = 10656, gpu_bytes = 6291528)
+(name = :separate, downloaded = 72, calls = 3, uploaded = 8, internal = 6291456)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float64}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :vector, downloaded = 24, calls = 1, uploaded = 8, internal = 6291456)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float64}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+(name = :deposit, downloaded = 24, calls = 1, uploaded = 8, internal = 262144)
+
+Scalar and vector coupling: Test Failed at <checkout>\benchmark\cuda_coupling.jl:96
+  Expression: trace.downloaded == 24 * trace.calls && iszero(trace.uploaded)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sample(T::Type{Float64}, m::Int64)
+     @ Main <checkout>\benchmark\cuda_coupling.jl:96
+   [3] macro expansion
+     @ <checkout>\benchmark\cuda_coupling.jl:104 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\cuda_coupling.jl:103
+Test Summary:              | Pass  Fail  Total   Time
+Scalar and vector coupling |   48    12     60  16.8s
+RNG of the outermost testset: Random.Xoshiro(0x54be368d23c8da3c, 0xf233e32285a8b43a, 0x9fa388133263a1ce, 0xc52f2562dd4755dd, 0xadd58e08bda878fb)
+ERROR: LoadError: Some tests did not pass: 48 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\cuda_coupling.jl:102
+exit = 1
