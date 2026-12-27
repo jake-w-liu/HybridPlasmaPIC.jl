@@ -35,7 +35,9 @@ charges. The external reservoir supplies at most `pair_capacity` pairs at a
 constant total domain rate. Crossed source deadlines are served at accepted
 integer-time endpoints with homogeneous counter-generated positions and
 the prescribed common full-time velocity. New rows enter the previous fast
-half phase using the accepted endpoint fields. See `docs/PAIRED_EMPIC.md`.
+half phase using the accepted endpoint fields. Set initial E and B before
+`init!`. The solver owns the physical fields after initialization.
+See `docs/PAIRED_EMPIC.md`.
 """
 mutable struct PairedEMPICStepper{D,T,M,P,W} <: AbstractIntegrator
     const inner::M
@@ -61,6 +63,7 @@ mutable struct PairedEMPICStepper{D,T,M,P,W} <: AbstractIntegrator
     const busy::Threads.Atomic{Bool}
     initialized::Bool
     clock::Tuple{T,Int,T,T}
+    field_sha256::NTuple{32,UInt8}
     born::Int
     last_birth::_PairedEMPICBirthReport{T}
 end
@@ -172,6 +175,7 @@ function PairedEMPICStepper(
         Threads.Atomic{Bool}(false),
         false,
         (zero(T), 0, zero(T), zero(T)),
+        ntuple(_ -> 0x00, 32),
         0,
         _paired_empic_zero_report(zero(T)),
     )
@@ -185,6 +189,24 @@ end
 
 _paired_empic_clock(es) = (es.time[], es.step[], es.last_dt[], es.last_sub_dt[])
 _paired_empic_arrays(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+
+# The native physical arrays have fixed axes and precision. Hash their
+# represented bits in checkpoint order, including signed zeros. Scratch
+# arrays can change during diagnostics or an unsuccessful trial.
+function _paired_empic_field_sha256(fields)
+    context = SHA.SHA2_256_CTX()
+    for a in (fields.E..., fields.B..., fields.J..., fields.rho_n, fields.rho_np1)
+        SHA.update!(context, reinterpret(UInt8, vec(a)))
+    end
+    digest = SHA.digest!(context)
+    return ntuple(i -> digest[i], Val(32))
+end
+
+function _paired_empic_check_fields(fields, expected)
+    expected === _paired_empic_field_sha256(fields) ||
+        throw(ArgumentError("paired EMPIC physical fields differ from the accepted state"))
+    return nothing
+end
 
 function _paired_empic_id(st, pair, row)
     offset = st.id_namespace === :shared ? 2 * UInt64(pair - 1) + UInt64(row) : UInt64(pair)
@@ -309,6 +331,10 @@ function _paired_empic_binding(st, species; values = true)
     st.born == _paired_empic_due(st, st.clock[1]) ||
         throw(ArgumentError("paired EMPIC physical clock and reservoir differ"))
     _empic_collection_validate_phase(es)
+    if st.initialized
+        _empic_collection_require_finite_fields(es)
+        _paired_empic_check_fields(es, st.field_sha256)
+    end
     return charges
 end
 
@@ -355,9 +381,11 @@ function init!(st::PairedEMPICStepper, species::AbstractVector = st.species)
         target = _empic_collection_charge_target(es, native, charges)
         _paired_empic_charge!(stage.rho_n, st.work.charge, stage, st.work.staged, target)
         _empic_collection_initialize_fields!(stage)
+        digest = _paired_empic_field_sha256(stage)
         sizehint!(native.owners, 2; shrink = false)
         _empic_collection_publish!(es, native; particles = false)
         append!(native.owners, st.species)
+        st.field_sha256 = digest
         native.initialized[] = true
         st.initialized = true
         return st
@@ -524,6 +552,7 @@ function _paired_empic_live_births!(st)
 end
 
 function _paired_empic_publish!(st, native, born, report)
+    digest = _paired_empic_field_sha256(native.stage)
     if !iszero(report.born)
         for (ps, staged) in zip(st.rows, native.staged), a in _paired_empic_arrays(ps)
             sizehint!(a, nparticles(staged); shrink = false)
@@ -536,6 +565,7 @@ function _paired_empic_publish!(st, native, born, report)
         end
     end
     _empic_collection_publish!(st.inner, native; particles = iszero(report.born))
+    st.field_sha256 = digest
     st.clock = _paired_empic_clock(st.inner)
     st.born = born
     st.last_birth = report
@@ -548,7 +578,6 @@ function step!(st::PairedEMPICStepper{D,T}, species::AbstractVector, dt::Real) w
         charges = _paired_empic_binding(st, species)
         st.initialized || throw(ArgumentError("initialize paired EMPIC before stepping"))
         es, work = st.inner, st.work
-        _empic_collection_require_finite_fields(es)
         _paired_empic_live_births!(st)
         context = "paired EMPIC step"
         full = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
@@ -611,7 +640,6 @@ function electromagnetic_diagnostics(st::PairedEMPICStepper, species::AbstractVe
     try
         _paired_empic_binding(st, species)
         st.initialized || throw(ArgumentError("initialize paired EMPIC before diagnostics"))
-        _empic_collection_require_finite_fields(st.inner)
         _paired_empic_live_births!(st)
         report = st.last_birth
         return merge(

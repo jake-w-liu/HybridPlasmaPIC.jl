@@ -1,5 +1,6 @@
-const _PAIRED_EMPIC_CHECKPOINT_FIELDS =
+const _PAIRED_EMPIC_V1_FIELDS =
     (:integrator, :schema, :phase, :configuration, :born, :last_birth, :inner)
+const _PAIRED_EMPIC_CHECKPOINT_FIELDS = (_PAIRED_EMPIC_V1_FIELDS..., :field_sha256)
 
 function _paired_empic_configuration(st)
     return (
@@ -25,12 +26,13 @@ function _checkpoint_state(st::PairedEMPICStepper, species::AbstractVector)
     st.initialized || throw(ArgumentError("initialize paired EMPIC before saving"))
     return (
         integrator = :paired_empic,
-        schema = 1,
+        schema = 2,
         phase = :integer_positions_previous_fast_half_velocities,
         configuration = _paired_empic_configuration(st),
         born = st.born,
         last_birth = deepcopy(st.last_birth),
         inner = _checkpoint_state(st.inner, st.species),
+        field_sha256 = st.field_sha256,
     )
 end
 
@@ -62,9 +64,11 @@ end
 
 function _validate_checkpoint_state(s, st::PairedEMPICStepper{D,T}) where {D,T}
     s isa NamedTuple &&
-        keys(s) === _PAIRED_EMPIC_CHECKPOINT_FIELDS &&
+        (
+            (keys(s) === _PAIRED_EMPIC_V1_FIELDS && s.schema === 1) ||
+            (keys(s) === _PAIRED_EMPIC_CHECKPOINT_FIELDS && s.schema === 2)
+        ) &&
         s.integrator === :paired_empic &&
-        s.schema === 1 &&
         s.phase === :integer_positions_previous_fast_half_velocities ||
         throw(ArgumentError("unsupported paired EMPIC checkpoint family/schema/phase"))
     config = _paired_empic_configuration(st)
@@ -99,6 +103,7 @@ function _validate_checkpoint_state(s, st::PairedEMPICStepper{D,T}) where {D,T}
             throw(ArgumentError("paired EMPIC checkpoint fields alias private replay storage"))
     end
     _paired_empic_replay(st, s, populations, opened)
+    s.schema === 2 && _paired_empic_check_fields(inner.fields, s.field_sha256)
     return nothing
 end
 
@@ -121,9 +126,13 @@ end
 function _restore_checkpoint_state!(st::PairedEMPICStepper, species::AbstractVector, s)
     _paired_empic_binding(st, species; values = false)
     _validate_checkpoint_state(s, st)
+    # Schema 1 has no independent copy of the accepted field digest. It
+    # inherits all earlier checks and acquires a digest on successful load.
+    digest = s.schema === 1 ? _paired_empic_field_sha256(s.inner.fields) : s.field_sha256
     report = deepcopy(s.last_birth)
     _restore_checkpoint_state!(st.inner, st.species, s.inner)
     st.clock = _paired_empic_clock(st.inner)
+    st.field_sha256 = digest
     st.born = s.born
     st.last_birth = report
     st.initialized = true

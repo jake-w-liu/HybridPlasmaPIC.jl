@@ -1,6 +1,8 @@
 # Pairs of opposite charges that an external reservoir adds to a periodic electromagnetic
 # plasma. A pair enters at one point at the end of the step in which it is due.
 using HybridPlasmaPIC, Test, Main.TestSupport
+using Serialization: serialize
+using HybridPlasmaPIC.SHA: sha256
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -214,6 +216,75 @@ end
     end
 end
 
+@testset "The accepted fields survive even a step with no newborns" begin
+    fresh() = init!(paired(; pair_rate = 0))
+    h = 1 / 16
+    message = "physical fields differ from the accepted state"
+    record(st) = deepcopy(H._checkpoint_state(st, st.species))
+    arrays(f) = (f.E..., f.B..., f.J..., f.rho_n, f.rho_np1)
+    without_digest(s) = Base.structdiff(s, (; field_sha256 = nothing))
+    st = step!(fresh(), h)
+    accepted = record(st)
+    @test accepted.schema === 2
+    bytes = reduce(vcat, (reinterpret(UInt8, vec(a)) for a in arrays(accepted.inner.fields)))
+    @test accepted.field_sha256 === Tuple(sha256(bytes))
+    before = saved_state(st)
+    for a in arrays(st.inner)
+        original = a[1]
+        a[1] = -original # Detect even the change from +0 to -0.
+        @test_throws message step!(st, 0)
+        @test_throws message step!(st, h)
+        @test_throws message electromagnetic_diagnostics(st)
+        @test !st.busy[]
+        a[1] = original
+        @test isempty(differences(saved_state(st), before))
+    end
+    check_restart(
+        fresh,
+        st -> step!(st, h);
+        refused = [
+            message => put(raise, :inner, :fields, :E, 1, 2),
+            message => put(raise, :inner, :fields, :B, 3, 1),
+            message => put(raise, :inner, :fields, :J, 2, 1),
+            message => put(raise, :inner, :fields, :rho_n, 1),
+            message => put(nothing, :field_sha256),
+            "unsupported paired EMPIC checkpoint" => without_digest,
+            "unsupported paired EMPIC checkpoint" => put(1, :schema),
+        ],
+    )
+    in_directory() do directory
+        file = joinpath(directory, "state")
+        archive_run(file, st; rng_seed = 1)
+        meta = H.load_run(file).meta
+        original = read(file)
+        st.inner.E[1][2] += 50
+        @test_throws message save_checkpoint(file, st)
+        @test_throws message archive_run(file, st; rng_seed = 1)
+        @test read(file) == original
+        # Loading an intact archive can replace damaged live fields.
+        load_archive!(st, file)
+        @test isempty(differences(saved_state(st), before))
+        altered = put(raise, :inner, :fields, :E, 1, 2)(accepted)
+        H.save_run(file, altered, meta)
+        check_rejected(() -> load_archive!(st, file), message, st)
+
+        # Schema 1 lacks the digest. Preserve its charge and birth checks.
+        old = merge(without_digest(accepted), (schema = 1,))
+        wrong = put(raise, :inner, :fields, :rho_np1, 1)(old)
+        serialize(file, wrong)
+        check_rejected(() -> load_checkpoint!(st, file), "density differs from replay", st)
+        next = saved_state(step!(st, h))
+        for (write!, load!) in
+            ((serialize, load_checkpoint!), ((p, s) -> H.save_run(p, s, meta), load_archive!))
+            write!(file, old)
+            restored = fresh()
+            load!(restored, file)
+            @test isempty(differences(saved_state(restored), before))
+            @test isempty(differences(saved_state(step!(restored, h)), next))
+        end
+    end
+end
+
 @testset "Restart, rejected steps and invalid input" begin
     # Two fine steps of length 2floatmin() form the earliest possible
     # opening of the next batch. The much larger last step hides that time.
@@ -256,7 +327,7 @@ end
         () -> popfirst!(runs),
         st -> step!(st, 1 / 16);
         refused = [
-            "unsupported paired EMPIC checkpoint" => put(2, :schema),
+            "unsupported paired EMPIC checkpoint" => put(3, :schema),
             "source configuration differs" => put(UInt64(12), :configuration, :seed),
             "birth receipt or count differs" => put(5, :born),
             "requires native synchronous EMPIC state" => put((;), :inner),
