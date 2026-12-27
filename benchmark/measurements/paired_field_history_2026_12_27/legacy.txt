@@ -1,0 +1,8 @@
+(T = Float32, name = "DC", active = 0.0f0, cont = 0.0f0, v = Float32[-0.125])
+(T = Float32, name = "Nyquist", active = 0.0f0, cont = 0.0f0, v = Float32[0.125])
+(T = Float32, name = "active", active = 314.15927f0, cont = 0.0f0, v = Float32[-6.25])
+(T = Float32, j = 70, amplitude = 3.4183578f8, E = Float32[0.0, 32.0, 0.0, -32.0], active = 201.06194f0, relative = 9.361220544242019e-8, sample = "valid ordinary record")
+(T = Float64, name = "DC", active = 0.0, cont = 0.0, v = [-0.125])
+(T = Float64, name = "Nyquist", active = 0.0, cont = 0.0, v = [0.125])
+(T = Float64, name = "active", active = 314.1592653589793, cont = 0.0, v = [-6.25])
+(T = Float64, j = 76, amplitude = 1.868993845358756e17, E = [0.0, -32.0, 0.0, 32.0], active = 201.06192982974676, relative = 1.7121511705062654e-16, sample = "valid ordinary record")

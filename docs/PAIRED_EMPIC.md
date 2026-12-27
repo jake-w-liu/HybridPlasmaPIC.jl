@@ -32,6 +32,9 @@ direction to draw the pair's common position. A rejected
 step leaves the same IDs and coordinates available on retry. The wrapper
 owns the inner collection and its particle phase. Supply optional starting
 electric and magnetic fields through `st.inner` before initialization.
+After `init!` treat the physical fields as read-only. The wrapper checks
+them before reporting diagnostics, stepping (even by zero) or writing
+a file. An intact restart can still replace damaged live fields.
 
 ## Accepted time and charge
 
@@ -67,15 +70,33 @@ It checks the count, positions, carried velocities and signed transfer. A
 changed receipt or newborn row cannot be reported or replaced by another step.
 Earlier batches have already moved and are outside this reconstruction.
 Their count must still fit the number of earlier macro steps times the
-per-step limit. This is an upper bound because their durations are absent.
+per-step limit. The opening time must allow all earlier fast additions
+from zero, each at least `2floatmin(T)` and strictly advancing the clock.
+This [lower bound](../benchmark/measurements/reaction_order_2026_12_27/README.md)
+applies even when a large final step rounds away the opening time.
+The individual durations of earlier batches are absent.
 
 ## Restart and qualification
 
-Raw checkpoints and checksummed archives use paired EMPIC schema 1. Restore
+Raw checkpoints and checksummed archives write paired EMPIC schema 2. Restore
 requires matching source configuration, initial marker metadata and native
 collection axes, shape and subcycles. It checks the accepted clock and ID
 sequence, re-deposits signed endpoint charge, and replays the latest
 batch's positions, carried velocities and phase receipt from the saved fields.
+At initialization and each accepted endpoint the solver records a
+SHA-256 digest of the three components each of `E`, `B` and `J`, followed by
+`rho_n` and `rho_np1`. The digest covers the stored bits of these eleven
+arrays in Julia's native order, including signed zeros. It also covers
+steps with no births, when replaying the latest batch cannot detect a
+field change. [Measurements and restart checks](../benchmark/measurements/paired_field_history_2026_12_27/README.md)
+cover both file formats.
+
+Schema 1 has no field digest. Its reader applies the clock, particle,
+density and birth checks above and starts tracking field values at import.
+It cannot recover missing evidence of an earlier edit. The digest detects
+changes relative to a saved value. It cannot establish Gauss's law or
+detect edits that also replace the digest.
+
 For a fresh restart destination, construct with the initial inventory and use
 `load_checkpoint!(st, path)` or `load_archive!(st, path)`. Archive metadata's
 `rng_seed` is provenance. The source uses its saved `seed` for continuation.

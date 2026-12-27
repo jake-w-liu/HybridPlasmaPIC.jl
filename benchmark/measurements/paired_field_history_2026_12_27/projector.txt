@@ -1,0 +1,8 @@
+(T = Float32, name = "DC", active = 0.0f0, cont = 0.0f0, v = Float32[-0.125])
+(T = Float32, name = "Nyquist", active = 0.0f0, cont = 0.0f0, v = Float32[0.125])
+(T = Float32, name = "active", active = 314.15927f0, cont = 0.0f0, v = Float32[-6.25])
+no cancellation sample
+(T = Float64, name = "DC", active = 0.0, cont = 0.0, v = [-0.125])
+(T = Float64, name = "Nyquist", active = 0.0, cont = 0.0, v = [0.125])
+(T = Float64, name = "active", active = 314.1592653589793, cont = 0.0, v = [-6.25])
+no cancellation sample

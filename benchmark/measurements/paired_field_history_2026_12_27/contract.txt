@@ -1,0 +1,25 @@
+27 December 2026. Extend the accepted field history of paired EMPIC
+without changing the dynamics or the 1D, 2D and 3D benchmark inputs.
+Use the source after 765221de and 73622f12, before any change to the
+spectral projector. Run one Julia 1.13.5 thread and one FFTW thread.
+
+On a unit line of four cells, change one component of E in a raw record
+after a step with no births. Include a uniform shift, a Nyquist pattern
+and a sine mode with amplitude 50. Compare the derivative with the
+represented charge, then observe the velocity after another step of
+length 1/8. The prescribed fields are before initialization only.
+Check signed zeros, all eleven physical arrays, archive and raw file
+restores, rejection of changed live fields before publication, and
+restoring an intact record over a damaged destination.
+
+Preserve the schema 1 reader, including all existing validations.
+Require equal particle and field arrays, reports and next accepted
+state of each historical model. Check each newly written schema 2 file
+in both formats from a new Julia process. The digest binds the accepted
+values. It does not certify the Gauss constraint, detect modifications
+that also recompute the digest, or recover missing schema 1 history.
+
+Record setup, diagnostics, evolution, both file operation pairs, file
+sizes, memory and process peak. Keep one warm-up and seven observations
+per model on both builds. Investigate median timing ratios above 1.5.
+Measure the extra field pass separately on the production grid sizes.

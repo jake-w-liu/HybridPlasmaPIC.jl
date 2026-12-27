@@ -1,0 +1,27 @@
+Focused paired tests
+[testset] depth=2 seconds=4.5 compile=4.5 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=2.2 compile=2.0 name=Every operation locks the model and releases it
+[testset] depth=2 seconds=2.3 compile=1.1 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=2.4 compile=0.6 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=13.2 compile=9.7 name=models/paired_empic.jl
+[testset] depth=0 seconds=13.4 compile=9.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  360    360  13.4s
+
+Schema 2 refusals and legacy record values
+(T = Float32, name = "DC", active = 0.0f0, cont = 0.0f0, v = Float32[-0.125])
+(T = Float32, name = "Nyquist", active = 0.0f0, cont = 0.0f0, v = Float32[0.125])
+(T = Float32, name = "active", active = 314.15927f0, cont = 0.0f0, v = Float32[-6.25])
+(T = Float32, j = 70, amplitude = 3.4183578f8, E = Float32[0.0, 32.0, 0.0, -32.0], active = 201.06194f0, relative = 9.361220544242019e-8, sample = "valid ordinary record")
+(T = Float64, name = "DC", active = 0.0, cont = 0.0, v = [-0.125])
+(T = Float64, name = "Nyquist", active = 0.0, cont = 0.0, v = [0.125])
+(T = Float64, name = "active", active = 314.1592653589793, cont = 0.0, v = [-6.25])
+(T = Float64, j = 76, amplitude = 1.868993845358756e17, E = [0.0, -32.0, 0.0, 32.0], active = 201.06192982974676, relative = 1.7121511705062654e-16, sample = "valid ordinary record")
+
+Schema 1 migration and schema 2 replay
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive
+pair_line imported schema 1 checkpoint and archive, including the next step
+pair_plane imported schema 1 checkpoint and archive, including the next step
+pair_box imported schema 1 checkpoint and archive, including the next step

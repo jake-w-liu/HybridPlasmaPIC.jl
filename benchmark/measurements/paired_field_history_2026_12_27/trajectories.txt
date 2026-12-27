@@ -1,0 +1,21 @@
+schema-1
+(name = :pair_line, setup = (ms = 3.3555, bytes = 3008996), steps = [(ms = 33.4892, bytes = 6367680), (ms = 11.7295, bytes = 5155512), (ms = 12.186, bytes = 5523008), (ms = 16.5513, bytes = 5892704), (ms = 12.859, bytes = 6260048)], diagnostics = (ms = 0.9707, bytes = 232252))
+(name = :pair_line, save = (ms = 18.048000000000002, bytes = 2929333), load = (ms = 6.8935, bytes = 5811123), file_bytes = 758641, peak_bytes = 0x0000000057ea3000)
+(name = :pair_plane, setup = (ms = 8.981, bytes = 8717165), steps = [(ms = 48.3465, bytes = 24570221), (ms = 46.603899999999996, bytes = 26334450), (ms = 41.5469, bytes = 28668842), (ms = 45.319199999999995, bytes = 31003138), (ms = 426.44300000000004, bytes = 33969504)], diagnostics = (ms = 0.78, bytes = 420676))
+(name = :pair_plane, save = (ms = 32.4983, bytes = 12858171), load = (ms = 16.9353, bytes = 15051487), file_bytes = 529175, peak_bytes = 0x0000000062fad000)
+(name = :pair_box, setup = (ms = 122.2046, bytes = 68008887), steps = [(ms = 437.2077, bytes = 221251322), (ms = 914.5692, bytes = 243569546), (ms = 955.8624, bytes = 267297858), (ms = 956.7683999999999, bytes = 291005162), (ms = 1395.7887, bytes = 314725194)], diagnostics = (ms = 1.2454, bytes = 548764))
+(name = :pair_box, save = (ms = 222.788, bytes = 114008168), load = (ms = 594.6232, bytes = 118060869), file_bytes = 1021869, peak_bytes = 0x0000000073816000)
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive
+
+schema-2
+(name = :pair_line, setup = (ms = 3.3722000000000003, bytes = 3010324), steps = [(ms = 35.1242, bytes = 6368112), (ms = 238.3383, bytes = 5790502), (ms = 10.5097, bytes = 5523680), (ms = 11.3697, bytes = 5893536), (ms = 12.1537, bytes = 6260768)], diagnostics = (ms = 1.0597, bytes = 232588))
+(name = :pair_line, save = (ms = 19.657999999999998, bytes = 2926766), load = (ms = 7.430199999999999, bytes = 5812243), file_bytes = 758795, peak_bytes = 0x0000000051826000)
+(name = :pair_plane, setup = (ms = 12.8482, bytes = 8718365), steps = [(ms = 45.5791, bytes = 24571837), (ms = 35.485299999999995, bytes = 26336002), (ms = 52.8537, bytes = 28670346), (ms = 43.3038, bytes = 31004690), (ms = 374.084, bytes = 33337794)], diagnostics = (ms = 0.896, bytes = 421556))
+(name = :pair_plane, save = (ms = 29.3058, bytes = 12860651), load = (ms = 19.5017, bytes = 15053359), file_bytes = 529329, peak_bytes = 0x000000005b3bb000)
+(name = :pair_box, setup = (ms = 146.78459999999998, bytes = 68010599), steps = [(ms = 881.1119, bytes = 221252586), (ms = 872.8487, bytes = 243570874), (ms = 1137.5267, bytes = 267299122), (ms = 873.3676, bytes = 291006554), (ms = 1129.0535, bytes = 314726506)], diagnostics = (ms = 2.5171, bytes = 549276))
+(name = :pair_box, save = (ms = 509.21459999999996, bytes = 114010072), load = (ms = 512.0853, bytes = 118067004), file_bytes = 1022023, peak_bytes = 0x000000006a44c000)
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive

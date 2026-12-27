@@ -1,0 +1,15 @@
+[testset] depth=2 seconds=4.1 compile=4.1 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=5.3 compile=5.2 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=1.1 compile=1.1 name=A co-moving atom needs neither a clock draw nor an exact event search
+[testset] depth=2 seconds=1.9 compile=1.7 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=2.4 compile=1.8 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=1.1 compile=0.6 name=Common-weight survivors keep seed rows ahead of ordered births
+[testset] depth=2 seconds=5.5 compile=3.2 name=A run with recombination continues from a file
+[testset] depth=1 seconds=26.2 compile=21.8 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=2.6 compile=2.6 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=1.5 compile=0.3 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=2.5 compile=0.7 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=8.5 compile=5.0 name=models/paired_empic.jl
+[testset] depth=0 seconds=35.1 compile=27.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  691    691  35.1s
