@@ -1,0 +1,6 @@
+(version = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(q = 1, fixed = 1.0, err = "ArgumentError: CUDA hybrid implicit Yee charge rejected category 5 at index 1, component 1")
+(q = 1, fixed = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0], err = "ArgumentError: CUDA hybrid implicit Yee charge rejected category 5 at index 1, component 1")
+(q = -1, fixed = 1.0, err = "ArgumentError: CUDA hybrid implicit Yee charge rejected category 5 at index 1, component 1")
+(q = -1, fixed = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0], err = "ArgumentError: CUDA hybrid implicit Yee charge rejected category 5 at index 1, component 1")
+exit = 0

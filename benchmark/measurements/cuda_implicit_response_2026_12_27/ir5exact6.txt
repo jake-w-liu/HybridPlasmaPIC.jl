@@ -1,0 +1,6 @@
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(rows = 2048, accepted = 1528, refused = 520)
+(recovered = 520, retained = 1528)
+Test Summary:                                                |  Pass  Total  Time
+Compare physical device bounds with exact represented inputs | 22011  22011  6.6s
+exit = 0

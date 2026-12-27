@@ -31,6 +31,18 @@ function evaluate!(output, E0, E, B0, B, I, coeff, loads)
     return nothing
 end
 
+# Use the identical retry marker and bins as the production code.
+# Preserve all rows already accepted by the first pass.
+function add_terms!(digits, rho, terms)
+    i = (CUDA.blockIdx().x - 1) * CUDA.blockDim().x + CUDA.threadIdx().x
+    if i <= COUNT && isnan(rho[i])
+        for j in axes(terms, 2)
+            X._cyp_bin_add!(digits, COUNT, i, terms[i, j])
+        end
+    end
+    return nothing
+end
+
 function check()
     rng = Xoshiro(0xc1aae)
     value() = ldexp(rand(rng, Bool) ? 1 + rand(rng) : -1 - rand(rng), rand(rng, -320:320))
@@ -83,6 +95,31 @@ function check()
     end
     @test accepted >= COUNT ÷ 2
     println((; rows = COUNT, accepted, refused = COUNT - accepted))
+    rho = dev([a[i, 6] == 1 ? a[i, 5] : NaN for i = 1:COUNT])
+    digits = CUDA.zeros(Int64, X._CYP_BINS * COUNT)
+    status = CUDA.zeros(Int64, 5)
+    CUDA.@sync CUDA.@cuda threads = 128 blocks = cld(COUNT, 128) add_terms!(digits, rho, dev(loads))
+    CUDA.@sync CUDA.@cuda threads = 128 blocks = cld(COUNT, 128) X._ciy_charge_finish!(
+        status,
+        rho,
+        digits,
+        0,
+        1.0,
+        1.0e-13,
+        1.0e-11,
+        COUNT,
+    )
+    @test all(iszero, Array(status))
+    recovered = Array(rho)
+    for i = 1:COUNT
+        if a[i, 6] == 1
+            @test recovered[i] === a[i, 5]
+        else
+            exact = sum(Q, view(loads, i, :))
+            @test recovered[i] === Float64(BigFloat(exact; precision = 1024))
+        end
+    end
+    println((; recovered = COUNT - accepted, retained = accepted))
 end
 println((; julia = VERSION, cuda = pkgversion(CUDA), gpu = CUDA.name(CUDA.device())))
 @testset "Compare physical device bounds with exact represented inputs" begin

@@ -16,6 +16,9 @@ function _ciy_keys!(status, keys, x, L, dx, n, count)
         if valid
             @inbounds keys[p] = (UInt64(_cie_cell(cell, n)) << 32) | UInt64(p)
         else
+            # Sort past the end of the last bin. The final status check
+            # rejects this transaction before the charge is used.
+            @inbounds keys[p] = typemax(UInt64)
             _ch_flag!(status, 3, p, 1)
         end
     end
@@ -41,6 +44,14 @@ end
     corrected = CUDA.add_rn(main, CUDA.add_rn(lost, lo))
     gap = _ciy_difference((main, lower, upper), _ciy_exact(corrected))
     return corrected, _ciy_charge_resolved(corrected, _ciy_abs_bound(gap), dx, atol, rtol)
+end
+
+@inline function _ciy_charge_part(x, w, q, L, dx, n, k)
+    _, f, located = _cye_location(_CH.PCS(), x, L, dx, n)
+    nodes, _, resolved = _dyee_pcs_weights(f, _cye_sum, _cye_product)
+    _, load, loaded = _cye_charge_density(q, w, dx)
+    part, multiplied = _cye_product(nodes[k], load)
+    return part, located && resolved && loaded && multiplied
 end
 
 function _ciy_charge!(
@@ -70,16 +81,17 @@ function _ciy_charge!(
                 bin = _cie_cell(i - 1 + 2 - k, n)
                 for row = offsets[bin]:(offsets[bin+1]-1)
                     p = _cie_row(keys[row])
-                    _, f, located = _cye_location(_CH.PCS(), x[p], L, dx, n)
-                    nodes, _, resolved = _dyee_pcs_weights(f, _cye_sum, _cye_product)
-                    _, load, loaded = _cye_charge_density(q, w[p], dx)
-                    part, multiplied = _cye_product(nodes[k], load)
+                    part, valid = _ciy_charge_part(x[p], w[p], q, L, dx, n, k)
                     _, lost = _cx_two_sum(density, part)
                     density, added = _cye_sum(density, part)
                     tail, rest = _cx_two_sum(tail, lost)
                     lo, hi = CUDA.add_rm(lo, rest), CUDA.add_rp(hi, rest)
                     added &= isfinite(lo) && isfinite(hi)
-                    if !(located && resolved && loaded && multiplied && added)
+                    if !(valid && added)
+                        # A later population can execute before the host
+                        # checks the failure. Supply valid private scratch.
+                        rho[i] = 0.0
+                        errors[1][i], errors[2][i], errors[3][i] = 0.0, 0.0, 0.0
                         _ch_flag!(status, 5, p, 1)
                         return nothing
                     end
@@ -87,12 +99,72 @@ function _ciy_charge!(
             end
             if last
                 density, ok = _ciy_charge_total(density, tail, lo, hi, dx, atol, rtol)
-                ok || _ch_flag!(status, 5, i, 1)
+                if !ok
+                    density = NaN
+                    _ciy_maximum!(status, 4, Float64(i))
+                    _ciy_maximum!(status, 5, Float64(n + 1 - i))
+                end
             else
                 errors[1][i], errors[2][i], errors[3][i] = tail, lo, hi
             end
             rho[i] = density
         end
+    end
+    return nothing
+end
+
+# Retry only nodes for which the secondary sum could not certify the
+# result. The original keys and offsets for every population are still
+# live. Each contribution was checked in the ordered pass.
+function _ciy_charge_digits!(
+    status,
+    digits,
+    rho,
+    source,
+    offset,
+    x,
+    w,
+    q,
+    keys,
+    offsets,
+    L,
+    dx,
+    n,
+    width,
+)
+    j = _ch_index()
+    i = j + offset
+    @inbounds if j <= width && isnan(rho[i])
+        if source !== nothing
+            seed = source isa Float64 ? source : source[i]
+            _cyp_bin_add!(digits, width, j, seed)
+        end
+        for k = 1:4
+            bin = _cie_cell(i - 1 + 2 - k, n)
+            for row = offsets[bin]:(offsets[bin+1]-1)
+                p = _cie_row(keys[row])
+                part, valid = _ciy_charge_part(x[p], w[p], q, L, dx, n, k)
+                if !valid
+                    _ch_flag!(status, 5, p, 1)
+                    return nothing
+                end
+                _cyp_bin_add!(digits, width, j, part)
+            end
+        end
+    end
+    return nothing
+end
+
+function _ciy_charge_finish!(status, rho, digits, offset, dx, atol, rtol, width)
+    j = _ch_index()
+    i = j + offset
+    @inbounds if j <= width && isnan(rho[i])
+        value = _cyp_bin_value(digits, width, j)
+        # The bin converter refuses nonzero subnormal and overflowing sums.
+        # A normal nearest rounding costs at most half a spacing.
+        error = CUDA.mul_rp(abs(value), eps(Float64) / 2)
+        _ciy_charge_resolved(value, error, dx, atol, rtol) || _ch_flag!(status, 5, i, 1)
+        rho[i] = value
     end
     return nothing
 end

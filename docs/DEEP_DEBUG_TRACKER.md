@@ -312,6 +312,16 @@ work, collisional EMPIC caps and antenna pulse clocks have additional
 history checks. Julia 1.13.5 passed 4,193 bounds-checked assertions
 in the six affected groups at `5ed25dc9` with the fixes.
 
+The P18 CUDA charge check at `54e29700` rejected a valid alternating
+background under six widely separated signed deposits. An exceptional
+device pass now sums those nodes in signed bins. All 520 previously
+unresolved arithmetic samples matched the high-precision reference,
+and all 1,528 earlier certified samples kept their bits. The
+[device tests and cost measurements](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#retrying-unresolved-nodes)
+cover both releases and include the initial incorrect overflow stimulus.
+[CI at 54e29700](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52076998387)
+passed all eleven jobs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

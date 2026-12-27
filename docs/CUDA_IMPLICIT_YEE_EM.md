@@ -66,8 +66,13 @@ both the configured constraint tolerance and
 `16eps(Float64) * max(1, abs(dx * rho))`. Otherwise it tests a
 compensated value against the same limits. This check covers the
 represented shape contributions. It uses the three midpoint electric
-buffers, which are free during the two deposits. Unresolved sums
-reject before publication. The [cancellation examples](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#charge-across-species)
+buffers, which are free during the two deposits. If the bounds remain
+too wide, the solver revisits those nodes on the GPU using the same
+sorted markers. Signed base-2²⁴ bins sum the represented terms exactly
+before a single rounding. The retry uses at most 8,192 nodes at a time
+(5.625 MiB of temporary digits) and admits fewer than 2³⁸ markers in
+total. Out-of-range terms, unrepresentable sums and values that still
+fail the tolerance check reject before publication. The [cancellation examples](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#charge-across-species)
 include a nonneutral periodic background.
 
 ## Proper velocity

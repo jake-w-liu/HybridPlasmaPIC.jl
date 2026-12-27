@@ -155,6 +155,47 @@ At `4485f25f` with this charge change the four device test groups passed
 The reader also matched 96 checks for each of the earlier
 [original](ir4original.txt) and [response](ir4response.txt) file sets.
 
+### Retrying unresolved nodes
+
+With six species, unit charge magnitudes and weights 3 × 2ᵏ at
+k = 200, 140, 80 on both signs, the floating-point bounds at
+[54e29700](ir5before.txt) rejected both backgrounds. In the
+[retry run](ir5proof.txt) a uniform unit background failed neutrality
+and alternating ±1 gave the exact profile and longitudinal field ±1/2.
+Both species orders agreed. Run [scales.jl](scales.jl) from the root.
+
+The [arithmetic test](arithmetic.jl) now also checks the retry.
+It recovered all 520 unresolved rows with the nearest Float64 to
+the rational reference evaluated at 1,024 bits. The other 1,528
+retained their original bits. Both runs passed 22,011 checks on the
+RTX PRO 4000 ([6.4.1](ir5exact641.txt), [6.6.0](ir5exact6.txt)).
+The bins address cancellation between finite represented terms.
+They cannot recover information lost in forming a term.
+
+An [initial overflow test](ir5dev641.txt) used unit charge and
+`floatmax()`. That product is finite and neutrality correctly failed.
+The test now checks that outcome as well as overflow with double the
+charge. Both [6.4.1](ir5bdev641.txt) and [6.6.0](ir5dev6.txt) passed
+2,390 checks, including a retry across the 8,192-node tile boundary.
+The [original](ir5original.txt) and [response](ir5response.txt)
+readers each matched all 96 comparisons on 6.6.0.
+
+On the same shared workstation the physical CUDA.jl 6.4.1 wave test
+used Julia 1.13.5 with one thread and 16 particles per cell. Run
+`julia --startup-file=no -t1 benchmark/cuda_implicit_wave.jl --cost`
+from the root. Below are medians of 15 synchronized steps after three
+warmups, with host allocation per step. Both runs used six iterations.
+
+| Cells | [54e29700](ir5costa.txt) ms | [Retry](ir5costb.txt) ms | Host bytes before → after | Device bytes both |
+| ---: | ---: | ---: | ---: | ---: |
+| 256 | 8.9829 | 8.7140 | 278,136 → 276,488 | 232 |
+| 4,096 | 10.7337 | 11.3738 | 366,808 → 365,208 | 2,536 |
+
+Batching the status reads across populations cut CUPTI downloads on
+step 19 from 35 to 31 (1,048 to 888 bytes) at both sizes. Each step
+uploaded eight bytes once. This wave stayed on the ordinary path.
+Timing moved in opposite directions at the two sizes.
+
 ## Reproduction
 
 Use fresh processes with this checkout and the desired CUDA.jl release

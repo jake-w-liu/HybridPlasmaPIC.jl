@@ -485,20 +485,83 @@ end
 
 _ciy_public(species) = [(only(ps.x), ps.v) for ps in species]
 
+# A PCS cloud on n >= 6 touches any one node at most once. At most
+# 2^38 signed 24-bit digits including the background reach each bin.
+# Tile an exceptional interval to bound temporary storage even on a
+# long line. No charge or marker arrays leave device memory.
+function _ciy_retry_charge!(st, rho, orbits, lower, upper)
+    (; n, dx, L, background_charge, atol, rtol) = st.configuration
+    budget = (1 << 38) - 1
+    for count in st.counts
+        budget -= count
+        budget >= 0 || throw(ArgumentError("implicit Yee charge bin capacity exceeded"))
+    end
+    tile = min(upper - lower + 1, 8192)
+    digits = _CHStatus(undef, tile * _CYP_BINS)
+    label = "implicit Yee charge retry"
+    try
+        for start = lower:tile:upper
+            width = min(tile, upper - start + 1)
+            fill!(digits, Int64(0))
+            fill!(st.status, Int64(0))
+            source = st.fixed_charge === nothing ? background_charge : st.fixed_charge
+            for (ps, w, (x, _)) in zip(st.species, st.motion, orbits)
+                isempty(x) && continue
+                _ch_enqueue!(
+                    st,
+                    label,
+                    _ciy_charge_digits!,
+                    width,
+                    digits,
+                    rho,
+                    source,
+                    start - 1,
+                    x,
+                    ps.weight,
+                    ps.q,
+                    w.keys,
+                    w.offsets,
+                    L,
+                    dx,
+                    n,
+                )
+                source = nothing
+            end
+            _ch_enqueue!(
+                st,
+                label,
+                _ciy_charge_finish!,
+                width,
+                rho,
+                digits,
+                start - 1,
+                dx,
+                atol,
+                rtol,
+            )
+            _ch_status!(st.status, st.stream, label)
+        end
+    finally
+        CUDA.unsafe_free!(digits)
+    end
+    return nothing
+end
+
 function _ciy_charge!(st, rho, orbits)
     (; n, L, dx, background_charge, atol, rtol) = st.configuration
     # Deposits run before the trial or after the final Maxwell check.
     # The three midpoint electric arrays have no live values here.
     remaining = count(!iszero, st.counts)
+    remaining > 0 && fill!(st.status, Int64(0))
     # The first nonempty population reads the seed directly. Later
     # populations continue in place in the existing deterministic order.
     source = st.fixed_charge === nothing ? background_charge : st.fixed_charge
     for (ps, w, (x, _)) in zip(st.species, st.motion, orbits)
         isempty(x) && continue
-        _ch_launch!(st, "implicit Yee cells", _ciy_keys!, length(x), w.keys, x, L, dx, n)
+        _ch_enqueue!(st, "implicit Yee cells", _ciy_keys!, length(x), w.keys, x, L, dx, n)
         sort!(w.keys)
-        _ch_launch!(st, "implicit Yee offsets", _cie_offsets!, n + 1, w.offsets, w.keys)
-        _ch_launch!(
+        _ch_enqueue!(st, "implicit Yee offsets", _cie_offsets!, n + 1, w.offsets, w.keys)
+        _ch_enqueue!(
             st,
             "implicit Yee charge",
             _ciy_charge!,
@@ -521,7 +584,12 @@ function _ciy_charge!(st, rho, orbits)
         remaining -= 1
         source = rho
     end
-    if source !== rho
+    if source === rho
+        upper, reversed = _ciy_norms(st, "implicit Yee charge")
+        if upper > 0
+            _ciy_retry_charge!(st, rho, orbits, n + 1 - Int(reversed), Int(upper))
+        end
+    else
         source isa Float64 ? fill!(rho, source) : copyto!(rho, source)
     end
     mean_charge = sum(rho) / n

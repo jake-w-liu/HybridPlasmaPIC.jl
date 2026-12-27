@@ -1,0 +1,82 @@
+[testset] depth=2 seconds=23.0 compile=19.9 name=Stationary nodal charge drives only the longitudinal constraint
+[testset] depth=2 seconds=11.6 compile=8.1 name=Two charged signs and fixed nodes, schema 9
+[testset] depth=2 seconds=3.9 compile=3.4 name=Two charged signs and fixed nodes, schema 10
+[testset] depth=2 seconds=6.1 compile=3.9 name=Two charged signs and fixed nodes, schema 11
+[testset] depth=2 seconds=3.3 compile=2.9 name=Two charged signs and fixed nodes, schema 12
+[testset] depth=2 seconds=5.7 compile=3.4 name=Two charged signs and fixed nodes, schema 13
+[testset] depth=2 seconds=3.1 compile=2.8 name=Two charged signs and fixed nodes, schema 14
+[testset] depth=2 seconds=5.9 compile=3.8 name=Two charged signs and fixed nodes, schema 15
+[testset] depth=2 seconds=3.6 compile=3.3 name=Two charged signs and fixed nodes, schema 16
+[testset] depth=2 seconds=4.3 compile=3.8 name=Fixed charge survives cancellation across populations
+
+Signed charge retry across scales and tile boundaries: Test Failed at <checkout>\test\device\cuda_implicit_fixed_charge.jl:207
+  Expression: step!(st)
+    Expected: "implicit Yee charge"
+     Message: "ArgumentError: CUDA implicit Yee requires neutral periodic charge"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\device\cuda_implicit_fixed_charge.jl:172
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\device\cuda_implicit_fixed_charge.jl:207 [inlined]
+[testset] depth=2 seconds=6.0 compile=3.1 name=Signed charge retry across scales and tile boundaries
+[testset] depth=1 seconds=83.0 compile=59.1 name=device/cuda_implicit_fixed_charge.jl
+[testset] depth=2 seconds=2.7 compile=2.4 name=The initial periodic mean binds the first opening, schema 1
+[testset] depth=2 seconds=2.7 compile=2.4 name=The initial periodic mean binds the first opening, schema 2
+[testset] depth=2 seconds=2.5 compile=2.2 name=The initial periodic mean binds the first opening, schema 3
+[testset] depth=2 seconds=2.7 compile=2.4 name=The initial periodic mean binds the first opening, schema 4
+[testset] depth=2 seconds=2.7 compile=2.3 name=The initial periodic mean binds the first opening, schema 5
+[testset] depth=2 seconds=2.7 compile=2.4 name=The initial periodic mean binds the first opening, schema 6
+[testset] depth=2 seconds=2.5 compile=2.2 name=The initial periodic mean binds the first opening, schema 7
+[testset] depth=2 seconds=2.6 compile=2.3 name=The initial periodic mean binds the first opening, schema 8
+[testset] depth=2 seconds=2.1 compile=1.1 name=The first periodic interval must admit its field coefficients
+[testset] depth=1 seconds=23.2 compile=19.6 name=device/cuda_implicit_origin.jl
+[testset] depth=2 seconds=17.8 compile=17.7 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false
+[testset] depth=2 seconds=2.0 compile=1.8 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true
+[testset] depth=2 seconds=2.2 compile=1.5 name=Changed-count reconstruction and rejected replay preserve the destination
+[testset] depth=2 seconds=2.8 compile=1.4 name=Opening clock and detached variable-step replay
+[testset] depth=2 seconds=3.1 compile=2.8 name=Multi-cell PCS impulses, both signs and both seams, variable=false
+[testset] depth=2 seconds=3.1 compile=2.7 name=Multi-cell PCS impulses, both signs and both seams, variable=true
+[testset] depth=2 seconds=8.3 compile=8.0 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.8 compile=2.4 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.8 compile=2.4 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.9 compile=2.5 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.5 compile=1.8 name=Frozen magnetic rotation and uniform cold plasma response
+[testset] depth=2 seconds=3.5 compile=2.8 name=Magnetic rotation with oblique field and both velocity laws
+[testset] depth=2 seconds=13.6 compile=10.8 name=Response policy, variable interval and retained trajectory
+[testset] depth=2 seconds=2.6 compile=2.5 name=The opening of step two was an admitted duration
+[testset] depth=1 seconds=76.4 compile=66.5 name=device/cuda_implicit_yee_em.jl
+[testset] depth=2 seconds=1.9 compile=1.9 name=Signed full-period currents 2 -1
+[testset] depth=2 seconds=3.1 compile=2.8 name=Integer and partial turns false false false
+[testset] depth=2 seconds=2.7 compile=2.5 name=Integer and partial turns false false true
+[testset] depth=2 seconds=2.6 compile=2.3 name=Integer and partial turns false true false
+[testset] depth=2 seconds=2.9 compile=2.6 name=Integer and partial turns false true true
+[testset] depth=2 seconds=2.8 compile=2.4 name=Integer and partial turns true false false
+[testset] depth=2 seconds=2.8 compile=2.4 name=Integer and partial turns true false true
+[testset] depth=2 seconds=2.9 compile=2.5 name=Integer and partial turns true true false
+[testset] depth=2 seconds=3.2 compile=2.8 name=Integer and partial turns true true true
+[testset] depth=1 seconds=25.9 compile=23.0 name=device/cuda_implicit_yee_em_turns.jl
+[testset] depth=0 seconds=209.1 compile=168.8 name=HybridPlasmaPIC
+Test Summary:                                                       | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                     | 2388     1   2389  3m29.1s
+  device/cuda_implicit_fixed_charge.jl                              |  260     1    261  1m23.0s
+    Stationary nodal charge drives only the longitudinal constraint |   28           28    23.0s
+    Two charged signs and fixed nodes, schema 9                     |   26           26    11.6s
+    Two charged signs and fixed nodes, schema 10                    |   26           26     3.9s
+    Two charged signs and fixed nodes, schema 11                    |   26           26     6.1s
+    Two charged signs and fixed nodes, schema 12                    |   26           26     3.3s
+    Two charged signs and fixed nodes, schema 13                    |   26           26     5.7s
+    Two charged signs and fixed nodes, schema 14                    |   26           26     3.1s
+    Two charged signs and fixed nodes, schema 15                    |   26           26     5.9s
+    Two charged signs and fixed nodes, schema 16                    |   26           26     3.6s
+    Fixed charge survives cancellation across populations           |   16           16     4.3s
+    Signed charge retry across scales and tile boundaries           |    8     1      9     6.0s
+  device/cuda_implicit_origin.jl                                    |  134          134    23.2s
+  device/cuda_implicit_yee_em.jl                                    | 1593         1593  1m16.4s
+  device/cuda_implicit_yee_em_turns.jl                              |  401          401    25.9s
+ERROR: LoadError: Some tests did not pass: 2388 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1

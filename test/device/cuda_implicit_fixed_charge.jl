@@ -167,3 +167,49 @@ end
         @test all(iszero, snapshot(neutral).fields.rho)
     end
 end
+
+@testset "Signed charge retry across scales and tile boundaries" begin
+    for n in (8, 8194)
+        function model(fixed)
+            ps = map(((1, 200), (1, 140), (1, 80), (-1, 200), (-1, 140), (-1, 80))) do (q, k)
+                p = ParticleSet{1,Float64}(n; q = 2q, m = 1)
+                p.x[1] .= 0:(n-1)
+                p.weight .= 1.5 * exp2(Float64(k))
+                return resident(p)
+            end
+            return cuda_implicit_yee_em_stepper(
+                (n,),
+                (Float64(n),),
+                collect(ps);
+                dt = 0.25,
+                background_charge = fixed,
+            )
+        end
+        @test_throws "neutral periodic charge" init!(model(1.0))
+        bg = (-1.0) .^ (0:(n-1))
+        st = init!(model(device(bg)))
+        s = snapshot(st)
+        @test s.fields.rho == bg
+        @test maximum(abs, s.fields.E[1] - bg ./ 2) < 1e-12
+        if n == 8
+            mktempdir() do dir
+                path = joinpath(dir, "balanced")
+                archive_run(path, st; rng_seed = 50)
+                dest = model(device(bg))
+                load_archive!(dest, path)
+                @test isequal(snapshot(dest), s)
+            end
+            # The second population fails after an earlier valid one.
+            # A third population must see defined scratch and cannot
+            # publish. Repairing the input recovers the original state.
+            original = Array(st.species[2].weight)
+            fill!(st.species[2].weight, 0x1p140)
+            @test_throws "neutral periodic charge" step!(st)
+            # With q = 2 this marker has an unrepresentable amplitude.
+            fill!(st.species[2].weight, floatmax())
+            @test_throws "implicit Yee charge" step!(st)
+            copyto!(st.species[2].weight, original)
+            @test isequal(snapshot(st), s)
+        end
+    end
+end
