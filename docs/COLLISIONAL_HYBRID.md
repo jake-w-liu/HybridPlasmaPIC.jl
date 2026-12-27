@@ -80,7 +80,14 @@ density must stay finite and at least `nfloor` at every deposit. See
 ## Timestep, RNG and failures
 
 Zero `dt` leaves the state, RNG and priming intact. By default every other
-`dt` must equal the configured step.
+`dt` must equal the configured step. Both clocks must match the result
+of repeatedly adding this step in storage precision. The live check
+uses the same replay as the checkpoint reader. For example, six
+Float64 additions of 0.1 give 0.6, one representable value below the
+product. All closures check that the live and rollback random streams
+have independent mutable storage before drawing. The [clock, RNG and
+wave tests](../benchmark/measurements/collisional_hybrid_clock_2026_12_27/README.md)
+include repairs of damaged live state and fresh-process restarts.
 
 With `variable_intervals=true`, each call may use a different positive
 interval `h`. After a previous interval `p` the Boris kick spans `p/2 + h/2`;

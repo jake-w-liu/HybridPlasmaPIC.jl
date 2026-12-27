@@ -257,10 +257,10 @@ function _validate_collisional_rng_pair(live, candidate, context::AbstractString
     _validate_collisional_rng(candidate)
     live === candidate &&
         throw(ArgumentError("$context live and candidate RNGs must be independent"))
-    for a in _collisional_rng_buffers(live), b in _collisional_rng_buffers(candidate)
-        _particle_arrays_mightalias(a, b) &&
-            throw(ArgumentError("$context RNG recurrence and caches must be independent"))
-    end
+    # Mapping over the mixed buffer types keeps all nine comparisons allocation-free.
+    a, b = _collisional_rng_buffers(live), _collisional_rng_buffers(candidate)
+    any(map(u -> any(map(v -> _particle_arrays_mightalias(u, v), b)), a)) &&
+        throw(ArgumentError("$context RNG recurrence and caches must be independent"))
     return nothing
 end
 
@@ -422,6 +422,9 @@ function _validate_collisional_fields(st::CollisionalHybridStepper)
     # positivity and independence checks before saving or mutating either state.
     _evolves_pressure(st.model.closure) && _validate_pressure_step_state(st.inner, st.species)
     _validate_collisional_force_storage(st, st.transaction.Eforce)
+    # Every closure draws from the live stream. Rollback needs an independent
+    # snapshot even when the field update itself has no persistent pressure.
+    _validate_collisional_rng_pair(st.rng, st.transaction.rng, "collisional hybrid rollback")
     _validate_collisional_cgl_storage(st, st.model.closure)
     _validate_collisional_phase_work(st, st.phase_work)
     return nothing
@@ -472,7 +475,6 @@ function _validate_collisional_cgl_storage(st, ::CGLElectrons)
             ),
         )
     end
-    _validate_collisional_rng_pair(st.rng, w.rng, "collisional CGL rollback")
     # Enumerate logical snapshot roles: the graph deliberately permits the same
     # Array owner to recur, but two rollback roles cannot share that storage.
     buffers = (saved..., w.x..., w.v..., _collisional_rng_buffers(w.rng)...)
@@ -531,7 +533,6 @@ function _validate_collisional_binding(st::CollisionalHybridStepper, species)
     # The bound vector holds the same validated objects with a concrete eltype.
     _validate_collisional_populations(st.species, st.grid)
     _validate_collisional_fields(st)
-    _validate_collisional_rng(st.rng)
     _validate_electron_ion_binding(st)
     return nothing
 end
@@ -548,6 +549,10 @@ function _validate_collisional_boundary(st::CollisionalHybridStepper)
             st.source_count == 0 ? iszero(inner.last_dt[]) && iszero(st.source_time) :
             isequal(inner.last_dt[], st.dt) && st.dt <= st.source_time
         ) || throw(ArgumentError("collisional timestep history does not match its fixed dt"))
+        # Both clocks can agree on an unreachable time. Apply the same rounded
+        # additions as the checkpoint reader before consuming any random draws.
+        isequal(st.source_time, _fixed_step_replayed_time(st.dt, st.source_count)) ||
+            throw(ArgumentError("fixed collisional source clock differs from replay"))
     else
         _validate_collisional_variable_boundary(
             st.intervals,

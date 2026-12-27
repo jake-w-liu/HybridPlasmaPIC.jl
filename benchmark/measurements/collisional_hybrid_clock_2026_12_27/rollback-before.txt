@@ -1,0 +1,2 @@
+(alg = Random.Xoshiro, failure = "ArgumentError: collide_coulomb!: relative velocity exceeds numeric range", changed = true, t = 0.0, preserved = true)
+(alg = Random.MersenneTwister, failure = "ArgumentError: collide_coulomb!: relative velocity exceeds numeric range", changed = true, t = 0.0, preserved = true)

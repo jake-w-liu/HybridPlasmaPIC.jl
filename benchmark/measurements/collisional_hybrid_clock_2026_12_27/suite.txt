@@ -1,0 +1,11 @@
+[testset] depth=2 seconds=6.0 compile=6.0 name=Every step follows the documented stages, fixed
+[testset] depth=2 seconds=1.7 compile=1.7 name=Every step follows the documented stages, tensor
+[testset] depth=2 seconds=8.7 compile=8.6 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=2.7 compile=2.6 name=Fixed source and field clocks replay the accepted additions
+[testset] depth=2 seconds=2.7 compile=2.3 name=The synchronized opening reaches the midpoint by a single half kick
+[testset] depth=2 seconds=1.7 compile=1.4 name=A step that fails late changes nothing, not even the random numbers
+[testset] depth=2 seconds=5.1 compile=2.0 name=Restart
+[testset] depth=1 seconds=31.8 compile=26.9 name=integrators/collisional_hybrid.jl
+[testset] depth=0 seconds=32.1 compile=27.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  284    284  32.1s

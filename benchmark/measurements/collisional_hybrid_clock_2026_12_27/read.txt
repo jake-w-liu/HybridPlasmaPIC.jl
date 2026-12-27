@@ -1,0 +1,5 @@
+(n = 4, h = 0.1, name = "raw", opening = "b7f3d5b8285f6159357acf3b66f61d8d4f68b6a5ca27f144832506daabbae05f", closing = "fc9251d94195dbaa47f430bef9ee77ad66cb83b3e95465fea2cbfc693cad30e3", before = 0.6, after = 0.7)
+(n = 4, h = 0.1, name = "archive", opening = "b7f3d5b8285f6159357acf3b66f61d8d4f68b6a5ca27f144832506daabbae05f", closing = "fc9251d94195dbaa47f430bef9ee77ad66cb83b3e95465fea2cbfc693cad30e3", before = 0.6, after = 0.7)
+(n = 1024, h = 0.0078125, name = "raw", opening = "494028e606452591332e2abd1109bf0d644d80b80f05a5e9c277bab7ed5f96a9", closing = "a2a3fa1f4083f3970a5ea39bc2421fe06acc2ef20cc1f98d1d10bf2a874b6ffb", before = 0.046875, after = 0.0546875)
+(n = 1024, h = 0.0078125, name = "archive", opening = "494028e606452591332e2abd1109bf0d644d80b80f05a5e9c277bab7ed5f96a9", closing = "a2a3fa1f4083f3970a5ea39bc2421fe06acc2ef20cc1f98d1d10bf2a874b6ffb", before = 0.046875, after = 0.0546875)
+(peak = 0x000000002d599000, version = v"1.13.5")

@@ -78,6 +78,28 @@ end
     @test H._checkpoint_state(st, species).schema == schema
 end
 
+@testset "Fixed source and field clocks replay the accepted additions" begin
+    st, species = start(:fixed)
+    for _ = 1:6
+        advance!(st, species)
+    end
+    # Six additions give 0.6. Multiplication gives the next larger Float64.
+    @test st.inner.time[] == st.source_time == 0.6
+    before = saved_state(st, species)
+    for (time, count) in ((6CAP, 6), (0.6, 7))
+        st.inner.time[] = st.source_time = time
+        st.inner.step[] = st.source_count = count
+        @test_throws "fixed collisional source clock differs from replay" advance!(st, species)
+        @test st.inner.time[] == st.source_time == time
+        @test st.inner.step[] == st.source_count == count
+        st.inner.time[] = st.source_time = 0.6
+        st.inner.step[] = st.source_count = 6
+        @test isempty(differences(saved_state(st, species), before))
+    end
+    advance!(st, species)
+    @test st.inner.time[] == st.source_time == 0.7
+end
+
 @testset "The clocks of unequal intervals" begin
     st, species = start(:two_sided)
     @test H.collisional_hybrid_phase(st, species) === nothing
@@ -215,6 +237,25 @@ end
         @test isempty(differences(contents(st.inner.fields, species), contents(known.fields, ions)))
         @test next(st.rng) == next(CASES.fixed[5].rng)
     end
+end
+
+@testset "The collision stream has an independent backup, $name" for name in keys(CASES)
+    st, species = start(name)
+    before = saved_state(st, species)
+    backup = st.transaction.rng
+    st.transaction.rng = st.rng
+    @test_throws "live and candidate RNGs must be independent" advance!(st, species)
+    st.transaction.rng = backup
+    @test isempty(differences(saved_state(st, species), before))
+    if backup isa MersenneTwister
+        cache = backup.vals
+        backup.vals = st.rng.vals
+        @test_throws "RNG recurrence and caches must be independent" advance!(st, species)
+        backup.vals = cache
+        @test isempty(differences(saved_state(st, species), before))
+    end
+    advance!(st, species)
+    @test isempty(differences(saved_state(st, species), saved_state(started(name)...)))
 end
 
 @testset "A step that fails late changes nothing, not even the random numbers" begin
