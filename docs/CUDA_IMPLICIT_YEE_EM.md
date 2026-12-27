@@ -486,6 +486,13 @@ fixed and variable modes at h = 1/8. At h = 1/16 in the alternating run
 the shorter solve downloaded 1,024 bytes and uploaded eight. The two
 schedules advance through different intermediate states.
 
+A [later coefficient comparison](../benchmark/measurements/cuda_implicit_coefficients_2026_12_27/README.md)
+reuses the reference interval and safely scales coefficients for changes
+by a power of two. Other changes retain exact rational evaluation.
+At h = 1/8 this reduced median host allocation by 4,288 bytes per
+variable step at both sizes. The fixed policy and checkpoint layouts
+are unchanged. Full step times varied under concurrent load.
+
 ## Multiple periodic turns
 
 Set `max_periods=P` with integer P greater than one and leave

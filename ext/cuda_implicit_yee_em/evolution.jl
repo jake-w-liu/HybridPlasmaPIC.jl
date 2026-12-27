@@ -63,6 +63,8 @@ end
 
 mutable struct _ResidentCUDAImplicitYee{C,F,M} <: _CH.CUDAImplicitYeeEMPICStepper
     const configuration::C
+    # Derived once from the immutable configuration, including on restore.
+    const reference_courant::Float64
     const fixed_charge::Union{Nothing,_CHF}
     const g::_CUDAYeeEMGrid
     const species::Vector{_CHParticle}
@@ -135,9 +137,38 @@ _ciy_schema(cfg) =
     8Int(cfg.background_charge === :nodal) +
     16Int(haskey(cfg, :max_periods))
 
-function _ciy_factors(cfg, h)
+# All four coefficients are linear in the duration. Rounding commutes
+# with a binary shift if the old and new values are strictly inside the
+# normal range. At its lower boundary the spacings can differ. A zero
+# kick is exact because the factory rejects underflow for nonzero q.
+function _ciy_scaled_factors(cfg, h, reference)
+    if h == cfg.dt
+        return (; dt = h, cfg.magnetic, cfg.electric, cfg.kicks, courant = reference)
+    end
+    isfinite(h) && h >= floatmin(Float64) && significand(h) == significand(cfg.dt) || return nothing
+    shift = exponent(h) - exponent(cfg.dt)
+    interior(x) = floatmin(Float64) < abs(x) < Inf
+    safe(x) = iszero(x) || (interior(x) && interior(ldexp(x, shift)))
+    all(safe, (cfg.magnetic, cfg.electric, reference)) && all(safe, cfg.kicks) || return nothing
+    electric = ldexp(cfg.electric, shift)
+    electric / 2 >= floatmin(Float64) || return nothing
+    courant = ldexp(reference, shift)
+    # Only a larger step can decrease the smallest transverse inverse.
+    if shift > 0
+        peak = sinpi(fld(cfg.n, 2) / cfg.n)
+        _ch_positive("implicit Yee transverse inverse", inv(1 + abs2(courant * peak)))
+    end
+    kicks = map(x -> ldexp(x, shift), cfg.kicks)
+    return (; dt = h, magnetic = ldexp(cfg.magnetic, shift), electric, kicks, courant)
+end
+
+function _ciy_factors(cfg, h, reference = nothing)
     if !_ciy_variable(cfg)
         return (; cfg.dt, cfg.magnetic, cfg.electric, cfg.kicks, courant = nothing)
+    end
+    if reference !== nothing
+        scaled = _ciy_scaled_factors(cfg, h, reference)
+        scaled === nothing || return scaled
     end
     factors = _ciy_coefficients(h, cfg.dx, cfg.c, cfg.species)
     return (; factors..., courant = _ciy_courant(cfg.n, cfg.dx, h, cfg.c))
@@ -195,6 +226,7 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
     end
     return _ResidentCUDAImplicitYee(
         cfg,
+        courant,
         fixed_charge,
         g,
         owners,
@@ -725,7 +757,7 @@ end
 # For every candidate velocity, solve the complete sourced Maxwell block
 # before gathering the actual midpoint fields. Only velocities iterate.
 function _ciy_solve!(st, openings, h)
-    factors = _ciy_factors(st.configuration, h)
+    factors = _ciy_factors(st.configuration, h, st.reference_courant)
     (; atol, rtol, max_iterations) = st.configuration
     for iteration = 1:max_iterations
         first_trial = iteration == 1

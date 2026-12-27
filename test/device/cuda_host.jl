@@ -450,3 +450,34 @@ end
         )
     end
 end
+
+@testset "Binary changes of the periodic implicit Yee interval" begin
+    function config(dt, dx, c, species)
+        factors = E._ciy_coefficients(dt, dx, c, species)
+        return (; n = 8, dx, c, species, variable_dt = true, factors...),
+        E._ciy_courant(8, dx, dt, c)
+    end
+    species = ((-2.0, 3.0), (0.0, 0.7), (0.25, 1.1))
+    cfg, reference = config(1 / 1024, 0.75, 1.25, species)
+    for shift in (-960, -4, -1, 0, 1, 3, 470)
+        h = ldexp(cfg.dt, shift)
+        original = E._ciy_factors(cfg, h)
+        @test E._ciy_scaled_factors(cfg, h, reference) === original
+        @test E._ciy_factors(cfg, h, reference) === original
+        for nearby in (prevfloat(h), nextfloat(h))
+            @test E._ciy_scaled_factors(cfg, nearby, reference) === nothing
+            @test E._ciy_factors(cfg, nearby, reference) === E._ciy_factors(cfg, nearby)
+        end
+    end
+    ordinary, unit = config(1.0, 1.0, 1.0, ((0.5, 1.0),))
+    small = 2floatmin()
+    lower, edge = config(small, 1.0, 1.0, ordinary.species)
+    @test E._ciy_scaled_factors(ordinary, small, unit) === nothing
+    @test E._ciy_scaled_factors(lower, 1.0, edge) === nothing
+    @test E._ciy_factors(ordinary, small, unit).kicks == (floatmin(),)
+    @test E._ciy_factors(lower, 1.0, edge) === E._ciy_factors(ordinary, 1.0)
+    for h in (floatmin(), ldexp(1.0, 512))
+        @test_throws ArgumentError E._ciy_factors(ordinary, h)
+        @test_throws ArgumentError E._ciy_factors(ordinary, h, unit)
+    end
+end
