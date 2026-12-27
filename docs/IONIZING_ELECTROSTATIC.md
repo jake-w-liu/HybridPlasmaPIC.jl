@@ -728,6 +728,38 @@ newborns must match surviving primaries in order, with the same positions
 and weights. Reused products also record the cooled primary velocities.
 Identical rows cannot be distinguished further. Earlier batches have moved.
 
+The source clock may use unequal intervals. The saved last interval must
+reach the represented time from a possible earlier clock, allowing at least
+`2floatmin(T)` for every preceding step. A large final interval can still
+round away the preceding time. For a fed or exhausted Maxwellian bath
+the saved opening time must meet this bound itself. The cold cell
+reservoir also retains exact elapsed times. They must lie on the grid
+of representable duration sums. The first interval fixes its exact
+elapsed time, and a two-interval total must split into two resolved
+durations with the saved rounded sum. Longer histories have a cumulative
+rounding bound because the earlier individual steps are absent.
+
+One seed electron permits at most `2^k - 1` births in `k` steps. Without
+recombination, the earlier weights must also admit a partition into ordered
+batches of distinct primaries. Each new electron becomes eligible in the
+next batch. The unequal-weight recombination record supplies the actual
+steps. Its replay applies each removal and surviving weight before matching
+that step's ordered births. Within each step the removal events must
+follow the electron storage order, which compaction preserves. The
+order matters because it determines the order of atoms available to
+future ionization. These checks constrain counts and weight order.
+They cannot reconstruct missing past positions or draws.
+
+Both file writers and readers redeposit the closing populations and solve
+Poisson in private work arrays. The saved density must match exactly. An
+electric component with no nonzero derivative modes must vanish. For other
+components the allowed maximum difference between FFT plans is
+`256eps(T) * max(maximum(abs, E_replay[d]), (maximum(ne) - minimum(ne)) / k_min[d])`,
+where `k_min[d] = 2π / L[d]`. This scale accounts for cancellation in the
+transform and the largest component of the Poisson multiplier. Restore
+copies the original field values verbatim. This verification adds one
+deposition and field solve per file operation.
+
 | Schema | `source_policy` | Source |
 |---:|---|---|
 | 1 | `:cold_post_drift_backprime` | stationary target |
@@ -860,6 +892,10 @@ inventory. Both file writers must reject it and leave an existing file
 intact.
 
 ## Measured step and restart costs
+
+[The December 27 replay](../benchmark/measurements/reaction_history_2026_12_27/README.md)
+checks the additional history and field validation, including old files
+written with a different FFT plan, and reports the paired costs.
 
 [The benchmark](../benchmark/ionizing_electrostatic.jl) starts 65,536
 Float64 electrons and as many ions in 1,024 periodic cells with `dt = 1/256`.

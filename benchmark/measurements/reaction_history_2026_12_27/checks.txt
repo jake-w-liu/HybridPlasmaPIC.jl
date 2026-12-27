@@ -1,0 +1,208 @@
+Prior raw records before corrections
+(1, 1, 1, UInt64[0x0000000000000001, 0x0000000000000003])
+(2, 2, 1, UInt64[0x0000000000000001, 0x0000000000000003, 0x0000000000000005])
+(3, 2, 0, UInt64[0x0000000000000001, 0x0000000000000003, 0x0000000000000005])
+cold fewer intervals LOADED (step = 2, events = 2, last = 0)
+cold fewer intervals advanced (3, 2, 0.0)
+cold impossible E LOADED (step = 3, events = 2, last = 0)
+cold impossible E advanced (4, 2, -25.0)
+(1, 1, 1, [(step = 1, weight = 1.0)])
+(2, 2, 1, [(step = 1, weight = 1.0), (step = 2, weight = 1.0)])
+(3, 2, 0, [(step = 1, weight = 1.0), (step = 2, weight = 1.0)])
+(4, 2, 0, [(step = 1, weight = 1.0), (step = 2, weight = 1.0)])
+partial two previous in one interval LOADED (step = 4, events = 2, last = 0)
+partial two previous in one interval advanced (5, 2, 0.0)
+damaged history published by save_checkpoint
+damaged history published by #7
+impossible clock LOADED (step = 2, events = 0, last = 0)
+impossible clock advanced (3, 0, 0.0)
+generic advance at step 0 = -12.5
+generic advance at step 1 = -25.0
+generic advance at step 2 = -25.0
+
+Prior swapped weights and unavailable primaries, pairs initially [1, 2]
+(partial = false, ws = (0.5, 2.5), loaded = true, advanced = 3)
+(partial = false, ws = (2.0, 1.0), loaded = true, advanced = 3)
+(partial = true, ws = (0.5, 2.5), loaded = true, advanced = 3)
+(partial = true, ws = (2.0, 1.0), loaded = true, advanced = 3)
+
+Before edits, serial tests with bounds checking
+[testset] depth=2 seconds=1.3 compile=1.3 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=2.0 compile=2.0 name=Refused collisions change nothing
+[testset] depth=2 seconds=1.1 compile=1.1 name=Refused ionization changes nothing
+[testset] depth=1 seconds=9.4 compile=9.1 name=particles/collisions.jl
+[testset] depth=1 seconds=2.1 compile=1.9 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=4.7 compile=4.6 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=3.0 compile=2.9 name=A refused step changes nothing
+[testset] depth=2 seconds=1.1 compile=1.0 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=7.0 compile=4.0 name=A run continues from a file
+[testset] depth=2 seconds=1.1 compile=1.1 name=Invalid particles, targets and laws are refused
+[testset] depth=1 seconds=20.8 compile=17.2 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.6 compile=1.6 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=5.5 compile=3.8 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=11.7 compile=9.7 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.1 compile=1.0 name=A gas gives no more than it has
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=8.6 compile=5.8 name=A run with a gas continues from a file
+[testset] depth=1 seconds=15.4 compile=12.1 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.6 compile=1.5 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=1.4 compile=1.2 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=5.4 compile=3.4 name=A run with recombination continues from a file
+[testset] depth=1 seconds=12.7 compile=10.3 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=2.3 compile=2.3 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=1.6 compile=0.5 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=5.3 compile=3.8 name=models/paired_empic.jl
+[testset] depth=0 seconds=77.7 compile=64.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4844   4844  1m17.7s
+
+After edits, serial tests with bounds checking
+[testset] depth=2 seconds=1.3 compile=1.3 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.5 compile=1.4 name=Refused collisions change nothing
+[testset] depth=2 seconds=1.0 compile=1.0 name=Refused ionization changes nothing
+[testset] depth=1 seconds=7.7 compile=7.3 name=particles/collisions.jl
+[testset] depth=1 seconds=2.1 compile=2.0 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=5.2 compile=5.2 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=3.3 compile=3.1 name=A refused step changes nothing
+[testset] depth=2 seconds=1.1 compile=1.1 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=10.5 compile=4.4 name=A run continues from a file
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid particles, targets and laws are refused
+[testset] depth=1 seconds=25.7 compile=18.4 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=1.7 compile=1.6 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.6 compile=1.6 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=7.0 compile=4.2 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=13.0 compile=9.9 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.3 compile=1.1 name=A gas gives no more than it has
+[testset] depth=2 seconds=1.4 compile=1.4 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=10.2 compile=5.8 name=A run with a gas continues from a file
+[testset] depth=1 seconds=17.0 compile=12.1 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.9 compile=1.8 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=1.6 compile=1.3 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=7.4 compile=4.1 name=A run with recombination continues from a file
+[testset] depth=1 seconds=15.2 compile=11.3 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=2.6 compile=2.6 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=2.7 compile=0.5 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=6.8 compile=4.1 name=models/paired_empic.jl
+[testset] depth=0 seconds=87.8 compile=65.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4876   4876  1m27.8s
+
+Four-rank namespace and transport checks
+[testset] depth=2 seconds=2.2 compile=2.2 name=Halos and ghost moments cross ranks as in the serial exchange
+[testset] depth=2 seconds=1.0 compile=0.9 name=Diagnostics combine the values of all ranks
+[testset] depth=2 seconds=1.1 compile=1.0 name=Ions move to the rank that owns their position
+[testset] depth=2 seconds=4.0 compile=3.6 name=Pair IDs on four ranks, shared
+[testset] depth=1 seconds=10.4 compile=9.1 name=mpi/transport.jl
+[testset] depth=0 seconds=10.5 compile=9.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  125    125  10.5s
+[testset] depth=1 seconds=13.0 compile=0.1 name=mpi
+[testset] depth=0 seconds=13.3 compile=0.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |    1      1  13.3s
+
+
+Clock-specific prior probe
+(kind = :bath, steps = 2, shift = 0, valid = true, loaded = true, advanced = 3)
+(kind = :bath, steps = 2, shift = 0, valid = false, loaded = true, advanced = 3)
+(kind = :cell, steps = 2, shift = 1, valid = true, loaded = true, advanced = 3)
+(kind = :cell, steps = 2, shift = 1, valid = false, loaded = true, advanced = 3)
+(kind = :cell, steps = 3, shift = 1, valid = true, loaded = true, advanced = 4)
+(kind = :cell, steps = 3, shift = 1, valid = false, loaded = true, advanced = 4)
+(kind = :cell, steps = 3, shift = 2, valid = true, loaded = true, advanced = 4)
+(kind = :cell, steps = 3, shift = 2, valid = false, loaded = true, advanced = 4)
+Peak bytes 529788928
+
+Clock-specific candidate probe
+(kind = :bath, steps = 2, shift = 0, valid = true, loaded = true, advanced = 3)
+(kind = :bath, steps = 2, shift = 0, valid = false, loaded = false, error = "ArgumentError: Maxwellian bath clock differs from its latest accepted interval")
+(kind = :cell, steps = 2, shift = 1, valid = true, loaded = true, advanced = 3)
+(kind = :cell, steps = 2, shift = 1, valid = false, loaded = false, error = "ArgumentError: cold cell reservoir clock differs from the last accepted interval")
+(kind = :cell, steps = 3, shift = 1, valid = true, loaded = true, advanced = 4)
+(kind = :cell, steps = 3, shift = 1, valid = false, loaded = false, error = "ArgumentError: cold cell reservoir clock differs from the last accepted interval")
+(kind = :cell, steps = 3, shift = 2, valid = true, loaded = true, advanced = 4)
+(kind = :cell, steps = 3, shift = 2, valid = false, loaded = false, error = "ArgumentError: cold cell reservoir clock differs from the last accepted interval")
+Peak bytes 547000320
+
+Accepted finite exact pairs of represented durations
+(T = Float32, valid_exact_pairs = 32767)
+(T = Float64, valid_exact_pairs = 32768)
+Peak bytes 368046080
+
+Prior alternate FFT plan writer
+(T = Float32, policy = "NO_SIMD", step = 3, events = 63, last = 33)
+(T = Float64, policy = "NO_SIMD", step = 3, events = 63, last = 33)
+
+Independent histories and alternate FFT plan reader
+(checked = 3528, valid = 894, invalid = 2634)
+(T = Float32, policy = "default after NO_SIMD", delta = 3.7252903f-9, ratio = 1.7364465f0, first_postload_step = 4, exact_restore = true, next_agrees = true)
+(T = Float64, policy = "default after NO_SIMD", delta = 6.938893903907228e-18, ratio = 1.3557557202908581, first_postload_step = 4, exact_restore = true, next_agrees = true)
+Peak bytes 496164864
+
+
+Cell and Maxwellian follow-up tests with bounds checking
+[testset] depth=2 seconds=8.1 compile=8.1 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.9 compile=1.9 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=7.7 compile=5.8 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=21.3 compile=19.0 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.7 compile=1.7 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.1 compile=0.9 name=A gas gives no more than it has
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=10.9 compile=6.7 name=A run with a gas continues from a file
+[testset] depth=1 seconds=18.8 compile=13.9 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=0 seconds=40.5 compile=33.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1047   1047  40.5s
+
+
+Swapped recombinations and paired atom origins on prior code
+removals Tuple{UInt64, UInt64}[(0x0000000000000001, 0x0000000000000004), (0x0000000000000002, 0x0000000000000005)]
+(swapped = false, loaded = true, advanced = 2, born = 1, newborn_ion_vy = -1.0)
+(swapped = true, loaded = true, advanced = 2, born = 1, newborn_ion_vy = 1.0)
+Peak bytes 462610432
+
+Same donor probe on the correction
+removals Tuple{UInt64, UInt64}[(0x0000000000000001, 0x0000000000000004), (0x0000000000000002, 0x0000000000000005)]
+(swapped = false, loaded = true, advanced = 2, born = 1, newborn_ion_vy = -1.0)
+(swapped = true, loaded = false, error = "ArgumentError: partial recombination events violate electron order")
+Peak bytes 465616896
+
+Seven serial files after all donor and clock changes
+[testset] depth=2 seconds=1.0 compile=1.0 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.3 compile=1.3 name=Refused collisions change nothing
+[testset] depth=1 seconds=7.0 compile=6.7 name=particles/collisions.jl
+[testset] depth=1 seconds=1.7 compile=1.6 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=4.4 compile=4.3 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=3.1 compile=2.9 name=A refused step changes nothing
+[testset] depth=2 seconds=1.1 compile=1.0 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=7.5 compile=4.3 name=A run continues from a file
+[testset] depth=2 seconds=1.2 compile=1.1 name=Invalid particles, targets and laws are refused
+[testset] depth=1 seconds=20.8 compile=16.9 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.5 compile=1.5 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=5.2 compile=3.9 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=10.7 compile=9.0 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=8.0 compile=5.6 name=A run with a gas continues from a file
+[testset] depth=1 seconds=14.1 compile=11.2 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.6 compile=1.5 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=1.5 compile=1.3 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=1.6 compile=1.0 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=5.1 compile=2.8 name=A run with recombination continues from a file
+[testset] depth=1 seconds=13.9 compile=10.4 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=2.3 compile=2.3 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=1.7 compile=0.5 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=5.3 compile=3.8 name=models/paired_empic.jl
+[testset] depth=0 seconds=73.7 compile=59.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4910   4910  1m13.7s
+
+
+Charged Fourier mode, prior writer and reader
+(T = Float32, prior = true, field_error = 1.2841276653130507e-8, kick_error = 5.8007015857342026e-8, limit = 7.6293945f-6, refused = false)
+(T = Float64, prior = true, field_error = 0.0, kick_error = 2.220446049250313e-16, limit = 1.4210854715202004e-14, refused = false)
+
+Charged Fourier mode, final writer and reader
+(T = Float32, prior = false, field_error = 1.2841276653130507e-8, kick_error = 5.8007015857342026e-8, limit = 7.6293945f-6, refused = true)
+(T = Float64, prior = false, field_error = 0.0, kick_error = 2.220446049250313e-16, limit = 1.4210854715202004e-14, refused = true)
