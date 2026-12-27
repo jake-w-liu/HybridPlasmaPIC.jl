@@ -1,0 +1,13 @@
+[testset] depth=2 seconds=43.7 compile=33.7 name=One-sided gradient ensembles Float64 (7,) CIC()
+[testset] depth=2 seconds=31.4 compile=21.2 name=One-sided gradient ensembles Float32 (6,) PCS()
+[testset] depth=2 seconds=24.9 compile=16.4 name=One-sided gradient ensembles Float32 (5, 2) NGP()
+[testset] depth=2 seconds=25.4 compile=16.1 name=One-sided gradient ensembles Float64 (4, 5) TSC()
+[testset] depth=2 seconds=26.7 compile=17.7 name=One-sided gradient ensembles Float32 (4, 3, 5) CIC()
+[testset] depth=2 seconds=25.6 compile=16.7 name=One-sided gradient ensembles Float64 (3, 4, 2) PCS()
+[testset] depth=2 seconds=2.8 compile=2.4 name=Paired differences at the temperature rounding floor Float32
+[testset] depth=2 seconds=2.9 compile=2.4 name=Paired differences at the temperature rounding floor Float64
+[testset] depth=1 seconds=200.7 compile=128.6 name=device/cuda_cartesian_faces.jl
+[testset] depth=0 seconds=201.2 compile=129.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  461    461  3m21.2s
+exit = 0

@@ -1,0 +1,214 @@
+using HybridPlasmaPIC, Test
+using Serialization: serialize
+import CUDA
+CUDA.functional() && CUDA.cuFFT.functional() || error("NVIDIA GPU and cuFFT required")
+CUDA.allowscalar(false)
+
+const cu = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+resident(a::Array{T,D}) where {D,T} = CUDA.CuArray{T,D,CUDA.DeviceMemory}(a)
+resident(ps::ParticleSet{D,T}) where {D,T} = ParticleSet{D,T}(
+    map(resident, ps.x),
+    map(resident, ps.v),
+    resident(ps.weight),
+    resident(ps.id),
+    resident(ps.tag),
+    ps.q,
+    ps.m,
+)
+
+function ions(T, n::NTuple{D}, dx, count = prod(n)) where {D}
+    ps = ParticleSet{D,T}(count; m = T(1024))
+    for i = 1:count
+        I = CartesianIndices(n)[i]
+        for d = 1:D
+            ps.x[d][i] = T(I[d] - 1) * dx[d]
+        end
+        ps.weight[i] = T(prod(dx))
+    end
+    return resident(ps)
+end
+
+# Enumerate the 2^D choices of a one-sided gradient at every vertex.
+# Project each with the local tensor and distribute its variational
+# derivative back to all nodes of that simplex. No face averaging or
+# complex buffers are shared with the device calculation.
+function reference(p::Array{T,D}, n, B, dx, k, r) where {T,D}
+    grid = CartesianIndices(p)
+    temp = Float64.(p) ./ n
+    rate = zeros(size(p))
+    loss = 0.0
+    for I in grid
+        b = [Float64(a[I]) for a in B]
+        norm2 = sum(abs2, b)
+        for signs in Iterators.product(ntuple(_ -> (-1, 1), D)...)
+            neighbors = ntuple(D) do d
+                CartesianIndex(ntuple(j -> j == d ? mod1(I[j] + signs[d], size(p, j)) : I[j], D))
+            end
+            slope = [signs[d] * (temp[neighbors[d]] - temp[I]) / dx[d] for d = 1:D]
+            along = sum(slope[d] * b[d] for d = 1:D)
+            for d = 1:D
+                flux = r * slope[d] + (k == r ? 0.0 : (k - r) * b[d] * along / norm2)
+                loss += slope[d] * flux / (1 << D)
+                a = signs[d] * flux / (dx[d] * (1 << D))
+                rate[I] += a
+                rate[neighbors[d]] -= a
+            end
+        end
+    end
+    return rate, loss
+end
+
+function heating(st, p, n, B)
+    return cu._ch_scope(st) do
+        rate = st.work.adiabatic.rates[1]
+        active = cu._cx_heat!(st, rate, resident(p), resident(n), map(resident, B))
+        @test active
+        Array(rate)
+    end
+end
+
+@testset "One-sided gradient ensembles $T $n $shape" for (T, n, shape) in (
+    (Float64, (7,), CIC()),
+    (Float32, (6,), PCS()),
+    (Float32, (5, 2), NGP()),
+    (Float64, (4, 5), TSC()),
+    (Float32, (4, 3, 5), CIC()),
+    (Float64, (3, 4, 2), PCS()),
+)
+    D = length(n)
+    dx = ntuple(d -> T((d + 1) / 2), D)
+    L = dx .* n
+    p = reshape(T[1 + mod(3i, 11) / 16 for i = 1:prod(n)], n)
+    density = reshape(T[1 + mod(i, 5) / 8 for i = 1:prod(n)], n)
+    directions = ntuple(d -> reshape(T[(mod(i * d + d^2, 9) - 3.5) / 4 for i = 1:prod(n)], n), 3)
+    # The local tensor is tested below on fully varying directions.
+    # For plasma evolution each component must be transverse to its variation.
+    guide = ntuple(3) do d
+        axis = mod1(d + 1, D)
+        [T(axis == d ? 0.5 : (mod(I[axis] * d + d^2, 9) - 3.5) / 8) for I in CartesianIndices(n)]
+    end
+    zeroB = ntuple(_ -> zeros(T, n), 3)
+    dt = T(1 / 64)
+    for (k, r) in ((0.125, 0.125), (0.125, 0.0), (0.0, 0.125))
+        B = k == r ? zeroB : directions
+        c =
+            k == r ? ConductingElectrons(T(2); κ = T(k)) :
+            FieldAlignedConductingElectrons(T(2); κ_parallel = T(k), κ_perpendicular = T(r))
+        make(count = prod(n); field = k == r ? zeroB : guide, operator = :paired_faces) =
+            cuda_hybrid_stepper(
+                n,
+                L,
+                HybridModel(c),
+                ions(T, n, dx, count);
+                dt,
+                shape,
+                B = map(resident, field),
+                pe = resident(p),
+                heat_operator = operator,
+                NB = 2,
+            )
+        if k != r
+            @test_throws "nonzero magnetic direction" make(; field = zeroB)
+        end
+        st = init!(make())
+        s0 = cuda_hybrid_host_snapshot(st)
+        @test s0.schema == (k == r ? 15 : 16)
+        rate = heating(st, p, density, B)
+        exact, loss = reference(p, density, B, dx, k, r)
+        @test maximum(abs, rate - exact) <= 8eps(T) * max(1, maximum(abs, exact))
+        @test abs(sum(Float64, rate)) <= 8eps(T) * sum(abs, exact)
+        @test loss > 0
+        @test isapprox(sum(rate .* (Float64.(p) ./ density)), -loss; rtol = 64eps(T))
+        @test all(iszero, heating(st, 2 .* density, density, B))
+        if k != r
+            @test_throws "Cartesian paired heat" heating(st, p, density, zeroB)
+            @test heating(st, p, density, B) == rate
+        end
+        @test isequal(cuda_hybrid_host_snapshot(st), s0)
+        for h in (dt, dt / 2)
+            @test step!(st; dt = h) === st
+        end
+        s = cuda_hybrid_host_snapshot(st)
+        @test s.fields.pe != p && minimum(s.fields.pe) > 0
+        @test s.step == 2 && s.last_dt == dt / 2
+        mktempdir() do dir
+            raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+            save_checkpoint(raw, st)
+            archive_run(archive, st; rng_seed = 0)
+            resumed = cuda_hybrid_host_snapshot(step!(st))
+            for (read!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                fresh = make(1)
+                read!(fresh, path)
+                @test isequal(cuda_hybrid_host_snapshot(fresh), s)
+                next = cuda_hybrid_host_snapshot(step!(fresh))
+                @test next.fields.pe ≈ resumed.fields.pe atol = 32eps(T) rtol = 0
+                @test all(
+                    map(
+                        (a, b) -> maximum(abs, a - b) <= 32eps(T),
+                        only(next.species).v,
+                        only(resumed.species).v,
+                    ),
+                )
+            end
+            @test_throws ArgumentError load_checkpoint!(make(; operator = :spectral), raw)
+            bad = deepcopy(s)
+            bad.opening.pe[1] += T(1 / 16)
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(cuda_hybrid_host_snapshot(st), resumed)
+        end
+    end
+end
+
+@testset "Paired differences at the temperature rounding floor $T" for T in (Float32, Float64)
+    p = T[1, 1+eps(T)]
+    n = T[1+eps(T), 1+2eps(T)]
+    @test p[1] / n[1] == p[2] / n[2]
+    Q = Rational{BigInt}
+    expected = T((Q(p[2]) / Q(n[2]) - Q(p[1]) / Q(n[1])) / 4)
+    @test expected > 0
+    model = HybridModel(ConductingElectrons(T(2); κ = T(1 / 8)))
+    st = init!(
+        cuda_hybrid_stepper(
+            (2,),
+            (T(2),),
+            model,
+            ions(T, (2,), (one(T),));
+            dt = T(1 / 32),
+            pe = resident(p),
+            shape = NGP(),
+            heat_operator = :paired_faces,
+        ),
+    )
+    @test heating(st, p, n, ntuple(_ -> zeros(T, 2), 3)) ≈ T[expected, -expected] rtol = 8eps(T) atol =
+        0
+    s = cuda_hybrid_host_snapshot(st)
+    @test_throws "strict RK4 diffusion bound" step!(st; dt = T(6))
+    @test isequal(cuda_hybrid_host_snapshot(st), s)
+    @test step!(st) === st
+end
+
+@testset "Face heat requires constant conduction" begin
+    T = Float64
+    for c in (
+        EvolvingElectrons(2.0),
+        IsothermalElectrons(1.0),
+        FluxLimitedConductingElectrons{Float64}(
+            2.0;
+            kappa = 0.125,
+            conductivity = :constant,
+            reference_temperature = 1.0,
+            electron_mass = 0.5,
+            alpha = 0.125,
+        ),
+    )
+        @test_throws "constant conductivity" cuda_hybrid_stepper(
+            (2,),
+            (2.0,),
+            HybridModel(c),
+            ions(T, (2,), (1.0,));
+            dt = 1 / 32,
+            heat_operator = :paired_faces,
+        )
+    end
+end

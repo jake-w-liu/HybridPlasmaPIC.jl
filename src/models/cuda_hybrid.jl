@@ -9,7 +9,10 @@ D1–3/3V with NGP, CIC, TSC or PCS. Provide initial device pressure through
 ideal Ohm with `ConductingElectrons`, `FieldAlignedConductingElectrons`,
 `FluxLimitedConductingElectrons`, `FieldAlignedFluxLimitedConductingElectrons`
 or `FieldAlignedSpitzerConductingElectrons`. Harmonic caps include the
-out-of-plane components of the field-aligned flux. Algebraic
+out-of-plane components of the field-aligned flux. For constant
+`ConductingElectrons` and `FieldAlignedConductingElectrons`, select
+`heat_operator = :paired_faces` to use conservative nearest-face
+differences for heat and spectral derivatives for the other terms. Algebraic
 `CGLElectrons` takes a device magnetic seed, recomputes the pressure
 tensor at every RK4 stage and requires ideal Ohm coefficients.
 Isothermal and quadratic

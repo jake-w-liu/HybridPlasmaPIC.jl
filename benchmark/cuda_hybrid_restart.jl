@@ -6,6 +6,7 @@
 # Append extended to both invocations to also check the evolving pressure
 # and charge-weighted drag schemas, including their stored histories.
 # Use heat for the isotropic and tensor spectral conduction schemas only.
+# Use paired for the corresponding paired-face states, before and after stepping.
 # Use limited for the harmonic and Spitzer spectral conduction schemas.
 # Use cgl for Cartesian algebraic gyrotropic initial and advanced states.
 using HybridPlasmaPIC
@@ -47,10 +48,12 @@ function solver(n, T, shape, family; empty = false)
         device(zeros(T, n)),
         device([T(cospi(2 * (I[1] - 1) / n[1]) / 32) for I in CartesianIndices(n)]),
     )
-    if family in (:adiabatic, :isotropic, :tensor, :limited, :spitzer, :aligned, :aligned_spitzer)
-        closure = if family == :isotropic
+    paired = family in (:scalar_faces, :tensor_faces)
+    if paired ||
+       family in (:adiabatic, :isotropic, :tensor, :limited, :spitzer, :aligned, :aligned_spitzer)
+        closure = if family in (:isotropic, :scalar_faces)
             ConductingElectrons(T(5 / 3); κ = T(1 / 16))
-        elseif family == :tensor
+        elseif family in (:tensor, :tensor_faces)
             FieldAlignedConductingElectrons(
                 T(5 / 3);
                 κ_parallel = T(1 / 8),
@@ -87,7 +90,19 @@ function solver(n, T, shape, family; empty = false)
         end
         model = HybridModel(closure)
         pe = device([T(1 / 4 + sinpi(2 * (I[D] - 1) / n[D]) / 32) for I in CartesianIndices(n)])
-        return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B, pe, NB = 2)
+        heat_operator = paired ? :paired_faces : nothing
+        return cuda_hybrid_stepper(
+            n,
+            L,
+            model,
+            ions;
+            shape,
+            dt = T(1 / 128),
+            B,
+            pe,
+            NB = 2,
+            heat_operator,
+        )
     elseif family == :cgl
         model = HybridModel(CGLElectrons(T(1 / 16), T(1 / 32), one(T), T(1 / 2)))
         return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B, NB = 2)
@@ -190,14 +205,30 @@ function continuation(mode, dir, n, T, shape, family = :isothermal; first_step =
 end
 
 (
-    length(ARGS) == 2 ||
-    (length(ARGS) == 3 && last(ARGS) in ("extended", "historical", "heat", "limited", "cgl"))
-) && first(ARGS) in ("write", "read") ||
-    error("expected write|read, directory and optional extended, heat, limited, cgl or historical")
+    length(ARGS) == 2 || (
+        length(ARGS) == 3 &&
+        last(ARGS) in ("extended", "historical", "heat", "limited", "cgl", "paired")
+    )
+) && first(ARGS) in ("write", "read") || error(
+    "expected write|read, directory and optional extended, heat, limited, paired, cgl or historical",
+)
 mode, directory = ARGS[1:2]
 if mode == "write"
     ispath(directory) && error("provide a new directory")
     mkpath(directory)
+end
+if length(ARGS) == 3 && last(ARGS) == "paired"
+    println((; cuda = Base.pkgversion(CUDA), julia = VERSION, gpu = CUDA.name(CUDA.device())))
+    for T in (Float32, Float64), first_step in (false, true)
+        subdir = joinpath(directory, string(T, first_step ? "-primed" : "-initial"))
+        mode == "write" && mkpath(subdir)
+        for (n, shape) in (((16,), CIC()), ((8, 7), TSC()), ((5, 4, 3), PCS()))
+            for family in (:scalar_faces, :tensor_faces)
+                continuation(mode, subdir, n, T, shape, family; first_step)
+            end
+        end
+    end
+    exit()
 end
 if length(ARGS) == 3 && last(ARGS) == "cgl"
     println((; cuda = Base.pkgversion(CUDA), julia = VERSION, gpu = CUDA.name(CUDA.device())))

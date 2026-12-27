@@ -2,6 +2,7 @@
 # the odd derivative and the even-axis Nyquist mode. Only the odd
 # components form a vector. Each Nyquist mode uses its own diagonal Kdd.
 include("cartesian_limiter.jl")
+include("cartesian_faces.jl")
 _cx_conducting(c) = haskey(c, :adiabatic) && haskey(c.adiabatic, :parallel)
 
 function _cx_heat_metadata(m, config)
@@ -9,6 +10,11 @@ function _cx_heat_metadata(m, config)
     c = config.adiabatic
     bound = max(c.parallel, c.perpendicular)
     iszero(bound) && return nothing
+    if _cx_paired(c)
+        Q = _CH._exact_rational
+        rate = Q(c.gamma - 1) * Q(bound) * sum(dx -> 4 / Q(dx)^2, m.dx)
+        return (; wave = nothing, rate, tensor = c.parallel != c.perpendicular)
+    end
     wave = map(k -> maximum(abs, k), m.kfull)
     all(_ch_supported, wave) || throw(ArgumentError("CUDA heat requires normal Fourier modes"))
     Q = _CH._exact_rational
@@ -22,6 +28,11 @@ function _cx_heat_interval(st, n, h)
     Q = _CH._exact_rational
     c = st.configuration.adiabatic
     _cx_limited(c) && c.spitzer && return nothing
+    if _cx_paired(c)
+        Q(h) * heat.rate < (557 // 200) * Q(minimum(n)) ||
+            throw(ArgumentError("CUDA hybrid paired faces exceed the strict RK4 diffusion bound"))
+        return nothing
+    end
     Q(h) * heat.rate < (557 // 200) * Q(minimum(n)) ||
         throw(ArgumentError("CUDA hybrid spectral heat exceeds the strict RK4 diffusion bound"))
     return nothing
@@ -252,6 +263,7 @@ function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB)
     heat = st.g.heat
     heat === nothing && return false
     c = st.configuration.adiabatic
+    _cx_paired(c) && return _cx_paired_heat!(st, rate, p, n, B, c)
     limited = _cx_limited(c)
     center = limited ? _cx_heat_scale(st, p, n, h) : nothing
     limited && center === nothing && return false

@@ -216,6 +216,68 @@ and archived restores across these two runtimes matched the saved state
 apart from reader provenance. The largest absolute physical difference
 after the next step was 4.45 × 10⁻¹⁶ rounded up.
 
+## Paired face conduction
+
+Choose `heat_operator = :paired_faces` with `ConductingElectrons` or
+`FieldAlignedConductingElectrons` and supply `pe` as for spectral heat.
+The operator is available in D1–3 with Float32 and Float64. It uses the
+Cartesian solver even for Float64 D1 CIC or TSC. The specialized D1
+`:faces` operator and its history stay separate. Varying conductivity
+and heat caps do not use this option.
+
+At each site let Θ = p/n. Let g⁺ and g⁻ be the forward and backward
+slopes in the positive coordinate directions. Set z = (g⁺ + g⁻)/2
+and a = (g⁺ − g⁻)/2. With the local tensor K defined above, form
+w = Kz and q = diag(K)a. For a face from site i to its neighbor j
+in direction d the positive temperature-gradient flux is
+
+```text
+F_d(i+1/2) = [(w_d + q_d)_i + (w_d − q_d)_j] / 2
+pressure rate = (γ − 1) Σ_d [F_d(i+1/2) − F_d(i−1/2)] / dx_d .
+```
+
+Both cells use the same pair of contributions. The total heat source
+telescopes in exact arithmetic. Summation by parts gives
+
+```text
+−Σ Θ rate / (γ − 1) = Σ [zᵀKz + Σ_d K_dd a_d²] ≥ 0 .
+```
+
+One can also obtain this quadratic form by averaging over the 2ᴰ
+independent choices of one-sided slopes. This is the basis of the
+[independent tests](../test/device/cuda_cartesian_faces.jl). In the
+isotropic case the kernel directly uses the ordinary face slope.
+The diagonal term damps an alternating temperature even when its
+centered derivative vanishes, provided K has a positive diagonal in
+that direction. Positive semidefiniteness does not imply a discrete
+maximum principle. A negative trial pressure rejects the step.
+
+Each stage uses two kernels and the complex FFT inputs already owned
+by the solver. The first stores the two signed contributions in the
+real and imaginary slots of one array per axis. The second averages
+the pairs and takes their divergence. Differences of ratios, tensor
+projections and divergence use Float64 arithmetic. Stored contributions
+and rates use field precision. Native range checks apply to intermediates
+as well as stored values. No thermal FFT or global mean subtraction is
+needed. The frozen-density diffusion bound is
+
+```text
+h (γ − 1) max(κ∥,κ⊥) Σ_d 4/dx_d² < (557/200) min(n) .
+```
+
+Here h is the magnetic substep. The bound follows by replacing K by
+its largest eigenvalue in the quadratic form and bounding each
+periodic first difference by 2/dx. The Hall and advection limits
+still apply separately.
+
+Schemas 15 and 16 record the isotropic and field-aligned face
+policies. Restore replays all RK4 stages with the stored opening
+moments. The [workstation results](../benchmark/measurements/cuda_paired_faces_2026_12_27/README.md)
+include a coupled diagonal wave, both restart formats and copy
+traces. The original mixed-sign mesh study missed four pointwise
+order checks on the coarsest pair. The discrete symbols explain
+the cancellation. The original checks remain open.
+
 ## Harmonic heat flux
 
 For ideal Ohm and evolving scalar pressure, choose

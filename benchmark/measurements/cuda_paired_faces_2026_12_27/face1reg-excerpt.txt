@@ -1,0 +1,40 @@
+  ArgumentError: CUDA hybrid requires constant axial field in D1
+  ArgumentError: CUDA hybrid requires constant axial field in D1
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid Cartesian paired heat rejected category 10 at index 1, component 7
+    Expected: Cartesian paired heat
+  No exception thrown
+  ArgumentError: CUDA hybrid per-particle Boris certificate rejected category 4 at index 11, component 0
+Test Summary:                                                    | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                                  |  349     9     11    369  3m18.9s
+  device/cuda_cartesian_faces.jl                                 |  349     9     11    369  3m18.4s
+    One-sided gradient ensembles Float64 (7,) CIC()              |   23            1     24    40.2s
+    One-sided gradient ensembles Float32 (6,) PCS()              |   23            1     24    28.0s
+    One-sided gradient ensembles Float32 (5, 2) NGP()            |   72     2      2     76    25.8s
+    One-sided gradient ensembles Float64 (4, 5) TSC()            |   72     2      2     76    25.1s
+    One-sided gradient ensembles Float32 (4, 3, 5) CIC()         |   72     2      2     76    25.8s
+    One-sided gradient ensembles Float64 (3, 4, 2) PCS()         |   70     3      3     76    25.4s
+    Paired differences at the temperature rounding floor Float32 |    7                   7     2.7s
+    Paired differences at the temperature rounding floor Float64 |    7                   7     2.8s
+    Face heat requires constant conduction                       |    3                   3     0.3s
+exit = 1

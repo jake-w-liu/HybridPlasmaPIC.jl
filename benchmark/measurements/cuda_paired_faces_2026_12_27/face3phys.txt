@@ -1,0 +1,135 @@
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, D = 1, m = 8, discrete = 3.32357279683726e-8, continuum = 0.0023575300553290574)
+(T = Float32, D = 1, m = 16, discrete = 1.1155033177723261e-7, continuum = 0.0005985858121363846)
+(T = Float32, D = 1, m = 32, discrete = 4.1535860161034943e-7, continuum = 0.0001504296639411179)
+(errors = (0.0023575300553290574, 0.0005985858121363846, 0.0001504296639411179), orders = [1.9776461742781883, 1.9924689970747875])
+(T = Float32, D = 1, NB = 1, h = 2.5f0, discrete = 3.9736429924275285e-8, temporal = 0.005237447292215647)
+(T = Float32, D = 1, NB = 2, h = 2.5f0, discrete = 9.080395102500916e-9, temporal = 0.00019251015842658425)
+(T = Float32, D = 1, NB = 4, h = 2.5f0, discrete = 4.4185694880738424e-8, temporal = 9.285480387033473e-6)
+(errors = (0.005237447292215647, 0.00019251015842658425, 9.285480387033473e-6), orders = [4.765857338681909, 4.373814215761824])
+(T = Float32, D = 1, NB = 1, coupled_error = 4.9640258792393865e-8)
+(T = Float32, D = 1, NB = 2, coupled_error = 4.954991283945276e-8)
+(T = Float32, D = 2, m = 8, discrete = 7.542667221360766e-8, continuum = 0.0002967642250931296)
+(T = Float32, D = 2, m = 16, discrete = 2.6981605751041915e-7, continuum = 0.00015006229313969943)
+(T = Float32, D = 2, m = 32, discrete = 1.0308335628428367e-6, continuum = 4.203632506490085e-5)
+(errors = (0.0002967642250931296, 0.00015006229313969943, 4.203632506490085e-5), orders = [0.9837556759455763, 1.8358530542858098])
+
+Paired conduction: Test Failed at <checkout>\benchmark\cuda_paired_conduction.jl:47
+  Expression: all(low .< orders .< high)
+   Evaluated: all(Bool[0, 1])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_orders(errors::Tuple{Float64, Float64, Float64}, low::Float64, high::Float64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:47
+   [3] space(T::Type, D::Int64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:77
+   [4] macro expansion
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:189 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:188
+(T = Float32, D = 2, NB = 1, h = 1.25f0, discrete = 0.0, temporal = 0.00130122623485307)
+(T = Float32, D = 2, NB = 2, h = 1.25f0, discrete = 7.564929305203805e-8, temporal = 5.4773903310101346e-5)
+(T = Float32, D = 2, NB = 4, h = 1.25f0, discrete = 8.625626657376984e-9, temporal = 2.798653065960721e-6)
+(errors = (0.00130122623485307, 5.4773903310101346e-5, 2.798653065960721e-6), orders = [4.570239310970358, 4.290684133759029])
+(T = Float32, D = 2, NB = 1, coupled_error = 5.455935014886393e-8)
+(T = Float32, D = 2, NB = 2, coupled_error = 6.682293807180884e-8)
+(T = Float32, D = 3, m = 8, discrete = 1.4531540087903139e-7, continuum = 0.004000796685862645)
+(T = Float32, D = 3, m = 16, discrete = 5.325001917189098e-7, continuum = 0.0012026268345595448)
+(T = Float32, D = 3, m = 32, discrete = 2.0036786940458295e-6, continuum = 0.0003130275112868397)
+(errors = (0.004000796685862645, 0.0012026268345595448, 0.0003130275112868397), orders = [1.7340982597977956, 1.9418276921979782])
+
+Paired conduction: Test Failed at <checkout>\benchmark\cuda_paired_conduction.jl:47
+  Expression: all(low .< orders .< high)
+   Evaluated: all(Bool[0, 1])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_orders(errors::Tuple{Float64, Float64, Float64}, low::Float64, high::Float64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:47
+   [3] space(T::Type, D::Int64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:77
+   [4] macro expansion
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:189 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:188
+(T = Float32, D = 3, NB = 1, h = 0.8333333f0, discrete = 2.0374955056468025e-9, temporal = 0.001301224046585947)
+(T = Float32, D = 3, NB = 2, h = 0.8333333f0, discrete = 7.346683994491343e-8, temporal = 5.4771715042978286e-5)
+(T = Float32, D = 3, NB = 4, h = 0.8333333f0, discrete = 1.0813608453119627e-8, temporal = 2.796464798837661e-6)
+(errors = (0.001301224046585947, 5.4771715042978286e-5, 2.796464798837661e-6), orders = [4.57029452292057, 4.291754980273126])
+(T = Float32, D = 3, NB = 1, coupled_error = 4.749946880266975e-8)
+(T = Float32, D = 3, NB = 2, coupled_error = 4.7113872581050487e-8)
+(T = Float64, D = 1, m = 8, discrete = 6.245004513516506e-17, continuum = 0.002357523377232461)
+(T = Float64, D = 1, m = 16, discrete = 2.0816681711721685e-16, continuum = 0.000598531686127092)
+(T = Float64, D = 1, m = 32, discrete = 1.5334955527634975e-15, continuum = 0.0001502107835481964)
+(errors = (0.002357523377232461, 0.000598531686127092, 0.0001502107835481964), orders = [1.977772546513821, 1.99443923828699])
+(T = Float64, D = 1, NB = 1, h = 2.5, discrete = 1.1102230246251565e-16, temporal = 0.0052374075557857225)
+(T = Float64, D = 1, NB = 2, h = 2.5, discrete = 0.0, temporal = 0.00019250107803148175)
+(T = Float64, D = 1, NB = 4, h = 2.5, discrete = 1.1102230246251565e-16, temporal = 9.241294692263757e-6)
+(errors = (0.0052374075557857225, 0.00019250107803148175, 9.241294692263757e-6), orders = [4.765914444149699, 4.3806277295602225])
+(T = Float64, D = 1, NB = 1, coupled_error = 0.0)
+(T = Float64, D = 1, NB = 2, coupled_error = 1.1102230246251565e-16)
+(T = Float64, D = 2, m = 8, discrete = 1.6653345369377348e-16, continuum = 0.000296688798420916)
+(T = Float64, D = 2, m = 16, discrete = 4.926614671774132e-16, continuum = 0.00015020106019554558)
+(T = Float64, D = 2, m = 32, discrete = 3.7192471324942744e-15, continuum = 4.254803182072997e-5)
+(errors = (0.000296688798420916, 0.00015020106019554558, 4.254803182072997e-5), orders = [0.9820554622763294, 1.8197306935267787])
+
+Paired conduction: Test Failed at <checkout>\benchmark\cuda_paired_conduction.jl:47
+  Expression: all(low .< orders .< high)
+   Evaluated: all(Bool[0, 1])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_orders(errors::Tuple{Float64, Float64, Float64}, low::Float64, high::Float64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:47
+   [3] space(T::Type, D::Int64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:77
+   [4] macro expansion
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:189 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:188
+(T = Float64, D = 2, NB = 1, h = 1.25, discrete = 0.0, temporal = 0.00130122623485307)
+(T = Float64, D = 2, NB = 2, h = 1.25, discrete = 0.0, temporal = 5.469825401704931e-5)
+(T = Float64, D = 2, NB = 4, h = 1.25, discrete = 0.0, temporal = 2.807278692618098e-6)
+(errors = (0.00130122623485307, 5.469825401704931e-5, 2.807278692618098e-6), orders = [4.5722332221158055, 4.284250582903542])
+(T = Float64, D = 2, NB = 1, coupled_error = 0.0)
+(T = Float64, D = 2, NB = 2, coupled_error = 0.0)
+(T = Float64, D = 3, m = 8, discrete = 2.7755575615628914e-16, continuum = 0.004000651370461822)
+(T = Float64, D = 3, m = 16, discrete = 9.71445146547012e-16, continuum = 0.0012028846871939836)
+(T = Float64, D = 3, m = 32, discrete = 7.174816296640074e-15, continuum = 0.00031401439798611763)
+(errors = (0.004000651370461822, 0.0012028846871939836, 0.00031401439798611763), orders = [1.7337365658445032, 1.9375957319920536])
+
+Paired conduction: Test Failed at <checkout>\benchmark\cuda_paired_conduction.jl:47
+  Expression: all(low .< orders .< high)
+   Evaluated: all(Bool[0, 1])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_orders(errors::Tuple{Float64, Float64, Float64}, low::Float64, high::Float64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:47
+   [3] space(T::Type, D::Int64)
+     @ Main <checkout>\benchmark\cuda_paired_conduction.jl:77
+   [4] macro expansion
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:189 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <checkout>\benchmark\cuda_paired_conduction.jl:188
+(T = Float64, D = 3, NB = 1, h = 0.8333333333333334, discrete = 0.0, temporal = 0.00130122623485307)
+(T = Float64, D = 3, NB = 2, h = 0.8333333333333334, discrete = 0.0, temporal = 5.469825401704931e-5)
+(T = Float64, D = 3, NB = 4, h = 0.8333333333333334, discrete = 0.0, temporal = 2.807278692618098e-6)
+(errors = (0.00130122623485307, 5.469825401704931e-5, 2.807278692618098e-6), orders = [4.5722332221158055, 4.284250582903542])
+(T = Float64, D = 3, NB = 1, coupled_error = 0.0)
+(T = Float64, D = 3, NB = 2, coupled_error = 0.0)
+Test Summary:     | Pass  Fail  Total     Time
+Paired conduction |  164     4    168  1m36.8s
+RNG of the outermost testset: Random.Xoshiro(0x0eaf15f77bec47bf, 0xba2828ca562d80f7, 0xc1da54160138ffff, 0x2016a3e032cb7166, 0xe709afe5e821e469)
+ERROR: LoadError: Some tests did not pass: 164 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\cuda_paired_conduction.jl:186
+exit = 1

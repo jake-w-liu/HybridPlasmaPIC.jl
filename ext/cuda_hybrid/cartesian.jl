@@ -159,6 +159,7 @@ function _cx_schema(c)
         if _cx_limited(law)
             return 10 + 2 * (law.policy === :field_aligned_harmonic_spectral) + law.spitzer
         end
+        _cx_paired(law) && return law.policy === :isotropic_paired_faces ? 15 : 16
         return law.policy === :isotropic_spectral ? 8 : 9
     end
     return (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
@@ -304,9 +305,17 @@ function _cx_stepper(
         iszero(model.η) && iszero(model.ηH) ||
             throw(ArgumentError("Cartesian CGL requires ideal Ohm"))
     end
-    heat_operator === nothing ||
-        (_cx_conducting(closure) && heat_operator === :spectral) ||
-        throw(ArgumentError("Cartesian CUDA heat_operator requires spectral conduction"))
+    if heat_operator === :paired_faces
+        _cx_conducting(closure) && !_cx_limited(closure.adiabatic) ||
+            throw(ArgumentError("CUDA paired faces require a constant conductivity closure"))
+        a = closure.adiabatic
+        policy =
+            a.policy === :isotropic_spectral ? :isotropic_paired_faces : :field_aligned_paired_faces
+        closure = (; adiabatic = (; a..., policy))
+    elseif heat_operator !== nothing
+        _cx_conducting(closure) && heat_operator === :spectral ||
+            throw(ArgumentError("Cartesian CUDA heat_operator requires :spectral or :paired_faces"))
+    end
     if _cx_live(closure)
         iszero(model.η) && iszero(model.ηH) ||
             throw(ArgumentError("Cartesian electron pressure evolution requires ideal Ohm"))

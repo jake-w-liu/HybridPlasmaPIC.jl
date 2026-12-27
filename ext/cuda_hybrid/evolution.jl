@@ -29,7 +29,10 @@ function _CH.cuda_hybrid_stepper(
     heat_operator = nothing,
     species_drag = nothing,
 )
-    if length(n) != 1 || shape isa Union{_CH.NGP,_CH.PCS} || (!isempty(L) && first(L) isa Float32)
+    if heat_operator === :paired_faces ||
+       length(n) != 1 ||
+       shape isa Union{_CH.NGP,_CH.PCS} ||
+       (!isempty(L) && first(L) isa Float32)
         return _cx_stepper(n, L, model, species; dt, NB, shape, B, pe, heat_operator, species_drag)
     end
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))
