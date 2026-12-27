@@ -125,6 +125,15 @@ remain outstanding.
 - Hosted CI jobs and how a revision is qualified: [CI](CI.md).
 - Continuation notes: [handoff](CLAUDE_HANDOFF.md).
 
+At `efc898ae` both workstation suites had 16,638 passing checks and
+two errors. The D3 primitive test invoked the Boris kernel without
+its new position remainder argument. Passing `nothing` exercises
+the original uncompensated motion in that test. The focused physical
+suite passed 2,137 checks on CUDA.jl 6.4.1 and 6.6.0 after the repair.
+The earlier [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/2962f46e-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/2962f46e-6.txt)
+full runs passed 15,322 checks each at `2962f46e`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -418,6 +418,7 @@ function check_cuda_motion(T, count, D)
             kick,
             h,
             Tuple(L),
+            nothing,
             count,
         )
     end
