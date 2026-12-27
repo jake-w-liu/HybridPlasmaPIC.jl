@@ -40,6 +40,7 @@ mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
     step::Int
     last_dt::T
     last_dissipation::Union{Nothing,_CXBound}
+    legacy_heat_interval::Bool
 end
 
 _cx_array(T, n) = CUDA.CuArray{T,length(n),CUDA.DeviceMemory}(undef, n)
@@ -450,6 +451,7 @@ function _cx_stepper(
                 0,
                 zero(T),
                 nothing,
+                false,
             )
             _cx_storage(st, rows)
             _cx_values(st, rows)
@@ -781,7 +783,17 @@ function _cx_boundary(st, species)
     _cx_field_values(st, st.fields)
 end
 
-function _cx_commit!(st, rows, bindings, motion, time, step, last, rates = nothing)
+function _cx_commit!(
+    st,
+    rows,
+    bindings,
+    motion,
+    time,
+    step,
+    last,
+    rates = nothing,
+    legacy_heat_interval = false,
+)
     for (ps, r) in zip(st.species, rows)
         ps.x, ps.v, ps.weight, ps.id, ps.tag = r.x, r.v, r.weight, r.id, r.tag
     end
@@ -790,6 +802,7 @@ function _cx_commit!(st, rows, bindings, motion, time, step, last, rates = nothi
     st.fields, st.candidate = st.candidate, st.fields
     st.time, st.step, st.last_dt = time, step, last
     st.last_dissipation = rates
+    st.legacy_heat_interval = legacy_heat_interval
     st.initialized = true
     st.primed = step != 0
     return st

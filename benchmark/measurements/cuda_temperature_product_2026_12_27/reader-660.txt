@@ -1,0 +1,20 @@
+Julia 1.13.5 CUDA.jl 6.6.0 NVIDIA RTX PRO 4000 Blackwell threads 1
+case=normal op=paired_faces policy=2 expected=-1.626303251155192e-17 rate=[-1.626303251155192e-17, 1.626303251155192e-17] k1=[-1.626303251155192e-17, 1.626303251155192e-17] first_pressure=0.9999999999999999
+case=rounding op=paired_faces policy=2 expected=1.2325951644078301e-32 rate=[1.2325951644078301e-32, -1.2325951644078301e-32] k1=[1.2325951644078301e-32, -1.2325951644078301e-32] first_pressure=1.0
+case=endpoint op=paired_faces policy=2 expected=-1.626303251155192e-17 rate=[-1.626303251155192e-17, 1.626303251155192e-17] k1=[-1.626303251155192e-17, 1.626303251155192e-17] first_pressure=0.9999999999999999
+case=normal op=spectral policy=2 expected=-4.012742431276803e-17 rate=[-4.012742431276804e-17, 4.012742431276804e-17] k1=[-4.012742431276804e-17, 4.012742431276804e-17] first_pressure=0.9999999999999999
+case=rounding op=spectral policy=2 expected=3.041306664850245e-32 rate=[3.041306664850245e-32, -3.041306664850245e-32] k1=[3.041306664850245e-32, -3.041306664850245e-32] first_pressure=1.0
+case=endpoint op=spectral policy=2 expected=-4.012742431276803e-17 rate=[-4.012742431276804e-17, 4.012742431276804e-17] k1=[-4.012742431276804e-17, 4.012742431276804e-17] first_pressure=0.9999999999999999
+Test Summary:             | Pass  Total   Time
+Temperature product range |  150    150  29.7s
+Exponent sweep rows=5085 maximum relative error=0.0
+Test Summary:  | Pass  Total  Time
+Exponent sweep |    2      2  0.9s
+Test Summary:                                  | Pass  Total  Time
+Tiny normal temperature products, paired_faces |   11     11  0.4s
+Test Summary:                              | Pass  Total  Time
+Tiny normal temperature products, spectral |   11     11  0.1s
+Test Summary:                                     | Pass  Total  Time
+Temperature product interval replay, paired_faces |   10     10  2.0s
+Test Summary:                                 | Pass  Total  Time
+Temperature product interval replay, spectral |   10     10  1.1s

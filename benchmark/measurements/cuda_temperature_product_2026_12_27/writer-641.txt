@@ -1,0 +1,216 @@
+Julia 1.13.5 CUDA.jl 6.4.1 NVIDIA RTX PRO 4000 Blackwell threads 1
+case=normal op=paired_faces policy=1 expected=-1.626303251155192e-17 rate=[-1.626303251155192e-17, 1.626303251155192e-17] k1=[-1.626303251155192e-17, 1.626303251155192e-17] first_pressure=0.9999999999999999
+case=rounding op=paired_faces policy=1 expected=1.2325951644078301e-32 rate=[0.0, 0.0] k1=[0.0, 0.0] first_pressure=1.0
+
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+  Expression: isapprox(rate, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [1.2325951644078301e-32, -1.2325951644078301e-32]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+  Expression: isapprox(k1, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [1.2325951644078301e-32, -1.2325951644078301e-32]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+case=endpoint op=paired_faces policy=1 expected=-1.626303251155192e-17 rate=[0.0, 0.0] k1=[0.0, 0.0] first_pressure=1.0
+
+paired_faces endpoint: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+  Expression: isapprox(rate, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [-1.626303251155192e-17, 1.626303251155192e-17]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+
+paired_faces endpoint: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+  Expression: isapprox(k1, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [-1.626303251155192e-17, 1.626303251155192e-17]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+
+paired_faces endpoint: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:88
+  Expression: advanced.fields.pe == if label == :rounding
+        p
+    else
+        [prevfloat(scale), p[2]]
+    end
+   Evaluated: [1.4916681462400413e-154, 1.4916681670784046e-154] == [1.4916681462400412e-154, 1.4916681670784046e-154]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:88
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+case=normal op=spectral policy=1 expected=-4.012742431276803e-17 rate=[-4.012742431276804e-17, 4.012742431276804e-17] k1=[-4.012742431276804e-17, 4.012742431276804e-17] first_pressure=0.9999999999999999
+case=rounding op=spectral policy=1 expected=3.041306664850245e-32 rate=[0.0, 0.0] k1=[0.0, 0.0] first_pressure=1.0
+
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+  Expression: isapprox(rate, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [3.041306664850245e-32, -3.041306664850245e-32]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+  Expression: isapprox(k1, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [3.041306664850245e-32, -3.041306664850245e-32]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+case=endpoint op=spectral policy=1 expected=-4.012742431276803e-17 rate=[0.0, 0.0] k1=[0.0, 0.0] first_pressure=1.0
+
+spectral endpoint: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+  Expression: isapprox(rate, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [-4.012742431276803e-17, 4.012742431276803e-17]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:86
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+
+spectral endpoint: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+  Expression: isapprox(k1, [expected, -expected]; rtol = 8 * eps(Float64), atol = 0)
+   Evaluated: isapprox([0.0, 0.0], [-4.012742431276803e-17, 4.012742431276803e-17]; rtol = 1.7763568394002505e-15, atol = 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:87
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+
+spectral endpoint: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:88
+  Expression: advanced.fields.pe == if label == :rounding
+        p
+    else
+        [prevfloat(scale), p[2]]
+    end
+   Evaluated: [1.4916681462400413e-154, 1.4916681670784046e-154] == [1.4916681462400412e-154, 1.4916681670784046e-154]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] run(label::Symbol, operator::Symbol)
+     @ Main <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:88
+   [3] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:95 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:93
+Test Summary:             | Pass  Fail  Total   Time
+Temperature product range |   20    10     30  33.0s
+  paired_faces normal     |    5            5  28.4s
+  paired_faces rounding   |    3     2      5   1.0s
+  paired_faces endpoint   |    2     3      5   0.1s
+  spectral normal         |    5            5   3.2s
+  spectral rounding       |    3     2      5   0.1s
+  spectral endpoint       |    2     3      5   0.2s
+RNG of the outermost testset: Random.Xoshiro(0xb28769b5e7ca2a61, 0x0354cc38fa77eaac, 0x8ebe262ff6ea4886, 0x13f568351a54a10e, 0x11f266c46215bc65)
+ERROR: LoadError: Some tests did not pass: 20 passed, 10 failed, 0 errored, 0 broken.
+in expression starting at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:92

@@ -188,6 +188,82 @@ end
     @test step!(st) === st
 end
 
+function two_cell_heat(operator, p, n, dt)
+    ps = ions(Float64, (2,), (1.0,))
+    copyto!(ps.weight, n)
+    model = HybridModel(ConductingElectrons(2.0; κ = 0.125); nfloor = minimum(n) / 2)
+    return init!(
+        cuda_hybrid_stepper(
+            (2,),
+            (2.0,),
+            model,
+            ps;
+            dt,
+            shape = NGP(),
+            pe = resident(p),
+            heat_operator = operator,
+        ),
+    )
+end
+
+@testset "Tiny normal temperature products, $operator" for operator in (:paired_faces, :spectral)
+    # The two rounded quotients coincide. Before cancellation, each cross
+    # product is normal but their exact difference is only 2^-1104.
+    scale = 0x1.0p-500
+    p = [scale, nextfloat(scale)]
+    n = [nextfloat(scale), nextfloat(scale, 2)]
+    Q = Rational{BigInt}
+    delta = Float64(Q(p[2]) / Q(n[2]) - Q(p[1]) / Q(n[1]))
+    # With two unit cells the alternating mode sees the second difference
+    # or the full Fourier Nyquist symbol. Its amplitude is delta/2.
+    rate = delta * (operator === :paired_faces ? 4 : pi^2) / 16
+    expected = [rate, -rate]
+    st = two_cell_heat(operator, p, n, scale / 32)
+    B = ntuple(_ -> zeros(2), 3)
+    @test_throws ArgumentError heating(st, p .* 0x1.0p-24, n, B)
+    for s in (0x1.0p-11, 1.0, 0x1.0p15)
+        @test heating(st, s .* p, s .* n, B) ≈ expected rtol = 8eps(Float64) atol = 0
+    end
+    @test heating(st, reverse(p), reverse(n), B) ≈ -expected rtol = 8eps(Float64) atol = 0
+    @test step!(st) === st
+    @test Array(st.work.adiabatic.rates[1]) ≈ expected rtol = 8eps(Float64) atol = 0
+end
+
+@testset "Temperature product interval replay, $operator" for operator in (:paired_faces, :spectral)
+    # The pressure at the first node drops one representable value. The
+    # earlier law lost 3x² scale² and stored zero rates at all four stages.
+    scale = 0x1.0p-511
+    x = 1.25 * 0x1.0p-28
+    p = scale .* [1.0, 1 + 3x]
+    n = scale .* [1 - x, 1 + 2x]
+    dt = scale * (operator === :paired_faces ? 5 : 2)
+    st = two_cell_heat(operator, p, n, dt)
+    saved = cuda_hybrid_host_snapshot(step!(st))
+    @test saved.policy === 2
+    @test saved.fields.pe == [prevfloat(scale), p[2]]
+    relabelled = (; saved..., policy = 1)
+    mktempdir() do dir
+        path = joinpath(dir, "history")
+        serialize(path, relabelled)
+        @test_throws "pressure replay" load_checkpoint!(st, path)
+        @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        old = (; relabelled..., fields = (; saved.fields..., pe = p))
+        serialize(path, old)
+        load_checkpoint!(st, path)
+        @test isequal(old, cuda_hybrid_host_snapshot(st))
+        @test step!(st; dt = 0) === st
+        @test_throws "strict RK4 diffusion bound" step!(st; dt = 10dt)
+        archive = joinpath(dir, "resaved")
+        archive_run(archive, st; rng_seed = 0)
+        fresh = two_cell_heat(operator, p, n, dt)
+        load_archive!(fresh, archive)
+        @test isequal(old, cuda_hybrid_host_snapshot(fresh))
+        next = cuda_hybrid_host_snapshot(step!(fresh))
+        @test next.policy === 2
+        @test next.fields.pe == saved.fields.pe
+    end
+end
+
 @testset "Face heat requires constant conduction" begin
     T = Float64
     for c in (

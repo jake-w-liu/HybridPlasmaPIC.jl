@@ -17,8 +17,9 @@ _cx_paired(c) = c.policy === :isotropic_paired_faces || c.policy === :field_alig
     return l, r
 end
 
-@inline function _cx_face_slope(status, i, p, n, a, b, dx)
-    @inbounds v, ok = _cx_deviation(Float64(p[b]), Float64(n[b]), Float64(p[a]), Float64(n[a]))
+@inline function _cx_face_slope(status, i, p, n, a, b, dx, legacy)
+    @inbounds v, ok =
+        _cx_deviation(Float64(p[b]), Float64(n[b]), Float64(p[a]), Float64(n[a]), legacy)
     g = CUDA.div_rn(v, Float64(dx))
     ok && _ch_supported(g) && (iszero(v) || !iszero(g)) || _ch_flag!(status, 10, i, 8)
     return g
@@ -47,14 +48,26 @@ end
 
 # Reuse the complex transform inputs. Each element holds the positive-
 # and negative-side contributions of one cell in the +d orientation.
-function _cx_face_fluxes!(status, flux, p, n, B, dx::NTuple{D}, k1, k2, tensor, count) where {D}
+function _cx_face_fluxes!(
+    status,
+    flux,
+    p,
+    n,
+    B,
+    dx::NTuple{D},
+    k1,
+    k2,
+    tensor,
+    legacy,
+    count,
+) where {D}
     i = _ch_index()
     if i <= count
         @inbounds begin
             slopes = ntuple(Val(D)) do d
                 l, r = _cx_face_indices(i, p, d)
-                x = _cx_face_slope(status, i, p, n, i, r, dx[d])
-                y = _cx_face_slope(status, i, p, n, l, i, dx[d])
+                x = _cx_face_slope(status, i, p, n, i, r, dx[d], legacy)
+                y = _cx_face_slope(status, i, p, n, l, i, dx[d], legacy)
                 tensor isa Val{true} ?
                 complex(_cx_face_mean(status, i, x, y), _cx_face_mean(status, i, x, -y)) :
                 complex(x, y)
@@ -106,7 +119,7 @@ function _cx_face_divergence!(status, rate, flux, dx, factor, count)
     return nothing
 end
 
-function _cx_paired_heat!(st, rate, p, n, B, c)
+function _cx_paired_heat!(st, rate, p, n, B, c, legacy)
     count = length(p)
     buffers = ntuple(i -> st.fourier.inputs[i], ndims(p))
     fill!(st.status, Int64(0))
@@ -123,6 +136,7 @@ function _cx_paired_heat!(st, rate, p, n, B, c)
         Float64(c.parallel),
         Float64(c.perpendicular),
         Val(st.g.heat.tensor),
+        legacy,
     )
     _ch_enqueue!(
         st,

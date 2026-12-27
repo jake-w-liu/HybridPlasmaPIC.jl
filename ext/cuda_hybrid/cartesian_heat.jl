@@ -57,32 +57,44 @@ end
 # Subtract the temperature at the first cell on this coordinate line.
 # Kahan's difference of products retains a gradient even when p/n and
 # p0/n0 round to the same number. Reject unresolved intermediate range.
-@inline function _cx_deviation(p, n, p0, n0)
+@inline function _cx_deviation(p, n, p0, n0, legacy)
     T = typeof(p)
     p == p0 && n == n0 && return zero(T), true
     a, b, c, d = Float64(p), Float64(n), Float64(p0), Float64(n0)
+    direct = CUDA.mul_rn(a, d)
     cross, ok = _cht_product(c, b)
+    denominator, valid = _cht_product(b, d)
+    # A normal 106-bit product can have a residual below Float64 range.
+    # Keep the original product checks, then lift both products and the
+    # denominator by the same exact power of two before cancellation.
+    # Below 2^-915 each positive normal factor is < 2^107. The lift
+    # keeps even the lowest bit of a product near 2^-1022 normal.
+    if !legacy && min(direct, cross) >= floatmin(Float64) && max(direct, cross) < 0x1.0p-915
+        a = CUDA.mul_rn(a, 0x1.0p128)
+        b = CUDA.mul_rn(b, 0x1.0p128)
+        cross = CUDA.mul_rn(cross, 0x1.0p128)
+        denominator = CUDA.mul_rn(denominator, 0x1.0p128)
+    end
     first = fma(a, d, -cross)
     tail = fma(-c, b, cross)
     numerator = CUDA.add_rn(first, tail)
-    denominator, valid = _cht_product(b, d)
     value = T(CUDA.div_rn(numerator, denominator))
     resolved =
         ok &&
         valid &&
         _cht_add_ok(first, tail, numerator) &&
-        (iszero(a) || abs(a * d) >= floatmin(Float64)) &&
+        (iszero(a) || abs(direct) >= floatmin(Float64)) &&
         _ch_supported(value) &&
         (iszero(numerator) || !iszero(value))
     return value, resolved
 end
 
-function _cx_thermal_input!(status, out, p, n, stride, extent, count)
+function _cx_thermal_input!(status, out, p, n, stride, extent, legacy, count)
     i = _ch_index()
     if i <= count
         start = i - ((i - 1) ÷ stride % extent) * stride
         @inbounds begin
-            z, valid = _cx_deviation(p[i], n[i], p[start], n[start])
+            z, valid = _cx_deviation(p[i], n[i], p[start], n[start], legacy)
             valid || _ch_flag!(status, 10, i, 8)
             out[i] = complex(z)
         end
@@ -259,11 +271,11 @@ function _cx_heat_mode!(status, out, inputs, ik, nyquist, tensor, count)
     return nothing
 end
 
-function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB)
+function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, legacy = false)
     heat = st.g.heat
     heat === nothing && return false
     c = st.configuration.adiabatic
-    _cx_paired(c) && return _cx_paired_heat!(st, rate, p, n, B, c)
+    _cx_paired(c) && return _cx_paired_heat!(st, rate, p, n, B, c, legacy)
     limited = _cx_limited(c)
     center = limited ? _cx_heat_scale(st, p, n, h) : nothing
     limited && center === nothing && return false
@@ -284,6 +296,7 @@ function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB)
             n,
             stride,
             size(p, d),
+            legacy,
         )
         stride *= size(p, d)
         LinearAlgebra.mul!(buf, fft.forward, buf)

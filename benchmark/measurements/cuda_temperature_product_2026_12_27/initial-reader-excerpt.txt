@@ -1,0 +1,56 @@
+Julia 1.13.5 CUDA.jl 6.4.1 NVIDIA RTX PRO 4000 Blackwell threads 1
+case=normal op=paired_faces policy=2 expected=-1.626303251155192e-17 rate=[-1.626303251155192e-17, 1.626303251155192e-17] k1=[-1.626303251155192e-17, 1.626303251155192e-17] first_pressure=0.9999999999999999
+case=rounding op=paired_faces policy=2 expected=1.2325951644078301e-32 rate=[1.2325951644078301e-32, -1.2325951644078301e-32] k1=[1.2325951644078301e-32, -1.2325951644078301e-32] first_pressure=1.0
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:66
+  Expression: step!(fresh; dt = 10dt)
+    Expected: ArgumentError
+  No exception thrown
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:67
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(fresh))
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:71
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(again))
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:75
+  Expression: continued.time == 2dt && continued.step == 2
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:66
+  Expression: step!(fresh; dt = 10dt)
+    Expected: ArgumentError
+  No exception thrown
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:67
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(fresh))
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:71
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(again))
+paired_faces rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:75
+  Expression: continued.time == 2dt && continued.step == 2
+case=endpoint op=paired_faces policy=2 expected=-1.626303251155192e-17 rate=[-1.626303251155192e-17, 1.626303251155192e-17] k1=[-1.626303251155192e-17, 1.626303251155192e-17] first_pressure=0.9999999999999999
+case=normal op=spectral policy=2 expected=-4.012742431276803e-17 rate=[-4.012742431276804e-17, 4.012742431276804e-17] k1=[-4.012742431276804e-17, 4.012742431276804e-17] first_pressure=0.9999999999999999
+case=rounding op=spectral policy=2 expected=3.041306664850245e-32 rate=[3.041306664850245e-32, -3.041306664850245e-32] k1=[3.041306664850245e-32, -3.041306664850245e-32] first_pressure=1.0
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:66
+  Expression: step!(fresh; dt = 10dt)
+    Expected: ArgumentError
+  No exception thrown
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:67
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(fresh))
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:71
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(again))
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:75
+  Expression: continued.time == 2dt && continued.step == 2
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:66
+  Expression: step!(fresh; dt = 10dt)
+    Expected: ArgumentError
+  No exception thrown
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:67
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(fresh))
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:71
+  Expression: isequal(restored, cuda_hybrid_host_snapshot(again))
+spectral rounding: Test Failed at <temporary>\hpic-audit47-c0519a36-743f-4490-864d-dc29cbeac668\temperature.jl:75
+  Expression: continued.time == 2dt && continued.step == 2
+case=endpoint op=spectral policy=2 expected=-4.012742431276803e-17 rate=[-4.012742431276804e-17, 4.012742431276804e-17] k1=[-4.012742431276804e-17, 4.012742431276804e-17] first_pressure=0.9999999999999999
+Test Summary:             | Pass  Fail  Total   Time
+Temperature product range |  126    16    142  38.8s
+  paired_faces normal     |   21           21  31.7s
+  paired_faces rounding   |   13     8     21   2.4s
+  paired_faces endpoint   |   29           29   0.4s
+  spectral normal         |   21           21   3.7s
+  spectral rounding       |   13     8     21   0.4s
+  spectral endpoint       |   29           29   0.3s
+ERROR: LoadError: Some tests did not pass: 126 passed, 16 failed, 0 errored, 0 broken.

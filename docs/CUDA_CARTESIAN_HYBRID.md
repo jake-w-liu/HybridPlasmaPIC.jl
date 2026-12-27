@@ -168,6 +168,11 @@ plane, and permit a zero field.
 The solver subtracts the temperature at the beginning of each coordinate
 line before transforming. A compensated difference of products keeps
 slopes that would disappear if the two ratios were rounded separately.
+Both spectral and paired face conduction use this subtraction. If both
+positive cross products are normal and below 2⁻⁹¹⁵, the implementation
+multiplies them and the denominator by 2¹²⁸ before cancellation. This
+keeps the low bits of a product of two Float64 significands in range.
+The original checks on the cross products and denominator still apply.
 The directional FFTs reuse the three complex input buffers. Heat occupies
 the stage pressure rate until the adiabatic term is added. The mean
 heat is removed before that addition. Only scalar reductions and
@@ -191,6 +196,16 @@ entire field interval and checks the carried state before publication.
 This history supports restart and represented internal energy. Separate
 integrated conduction and adiabatic work ledgers remain specific to
 the specialized thermal solver.
+
+Active Float64 Cartesian heat uses checkpoint `policy = 2` for this
+temperature difference in schemas 8–13 and 15–16. A file with
+`policy = 1` must reproduce the stored endpoint with the earlier
+arithmetic. Reading and saving it again preserves that policy, including
+after a zero interval or a rejected step. A successful initialization or
+positive interval selects the new arithmetic. Float32, inactive heat
+and the separate D1 thermal solver keep their previous policies. The
+[two-cell replay](../benchmark/measurements/cuda_temperature_product_2026_12_27/README.md)
+shows how losing a product residual can change the stored pressure.
 
 The [physical tests](../test/device/cuda_cartesian.jl) compare two changed
 steps and both restored trajectories with serial Fourier evolution. They
