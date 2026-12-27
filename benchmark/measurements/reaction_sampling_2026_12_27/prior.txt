@@ -1,0 +1,54 @@
+none                     7.6 ms      0.02 MB      0 created      0 removed
+(name = :none, setup = (ms = 6.3514, bytes = 7665788), steps = [(ms = 12.2834, bytes = 20080), (ms = 9.2499, bytes = 20080), (ms = 7.3689, bytes = 20080), (ms = 7.4938, bytes = 20080), (ms = 7.5753, bytes = 20080)], diagnostics = (ms = 1.3725, bytes = 43232))
+(name = :none, save = (ms = 20.4238, bytes = 192949), load = (ms = 7.8568999999999996, bytes = 13863625), file_bytes = 6850320, peak_bytes = 0x000000004991a000)
+gas                     15.4 ms      0.75 MB   1588 created      0 removed
+(name = :gas, setup = (ms = 5.5864, bytes = 7665924), steps = [(ms = 15.448599999999999, bytes = 3725636), (ms = 15.6192, bytes = 765903), (ms = 15.0765, bytes = 754543), (ms = 15.448, bytes = 772623), (ms = 16.2719, bytes = 769895)], diagnostics = (ms = 1.2524000000000002, bytes = 62464))
+(name = :gas, save = (ms = 19.1443, bytes = 305679), load = (ms = 11.9404, bytes = 28742588), file_bytes = 7842582, peak_bytes = 0x000000004d02f000)
+unequal_pairs           24.6 ms     14.97 MB      0 created    285 removed
+(name = :unequal_pairs, setup = (ms = 8.968399999999999, bytes = 12385334), steps = [(ms = 23.5469, bytes = 15583840), (ms = 62.0882, bytes = 15817848), (ms = 24.5712, bytes = 15270505), (ms = 25.6986, bytes = 16375048), (ms = 24.6161, bytes = 14968273)], diagnostics = (ms = 2.8514, bytes = 55192))
+(name = :unequal_pairs, save = (ms = 262.3617, bytes = 144390420), load = (ms = 140.27120000000002, bytes = 162201726), file_bytes = 9220983, peak_bytes = 0x000000004d02f000)
+mixed_atoms             58.1 ms     19.19 MB     17 created    548 removed
+(name = :mixed_atoms, setup = (ms = 7.9764, bytes = 11862216), steps = [(ms = 35.5864, bytes = 19185963), (ms = 151.8783, bytes = 24238315), (ms = 48.8692, bytes = 29003313), (ms = 59.460300000000004, bytes = 34100543), (ms = 58.1485, bytes = 39273903)], diagnostics = (ms = 77.37769999999999, bytes = 57028248))
+(name = :mixed_atoms, save = (ms = 298.716, bytes = 180524084), load = (ms = 278.8091, bytes = 187665784), file_bytes = 9238726, peak_bytes = 0x000000004df98000)
+atoms_in_cells          71.3 ms     22.47 MB     32 created    547 removed
+(name = :atoms_in_cells, setup = (ms = 10.5149, bytes = 11862232), steps = [(ms = 142.7278, bytes = 22467817), (ms = 41.677600000000005, bytes = 30219723), (ms = 52.5739, bytes = 37259432), (ms = 71.28750000000001, bytes = 44707527), (ms = 75.00410000000001, bytes = 52453870)], diagnostics = (ms = 62.814800000000005, bytes = 56852440))
+(name = :atoms_in_cells, save = (ms = 237.3304, bytes = 181237109), load = (ms = 309.5596, bytes = 189453703), file_bytes = 9242550, peak_bytes = 0x0000000054073000)
+atoms_on_paths         107.7 ms     27.65 MB     18 created    541 removed
+(name = :atoms_on_paths, setup = (ms = 7.995699999999999, bytes = 11862408), steps = [(ms = 46.9206, bytes = 27645013), (ms = 66.44369999999999, bytes = 40853373), (ms = 218.2497, bytes = 54402018), (ms = 110.4869, bytes = 67256759), (ms = 107.7374, bytes = 81314303)], diagnostics = (ms = 60.428000000000004, bytes = 56858416))
+(name = :atoms_on_paths, save = (ms = 739.0061, bytes = 374658993), load = (ms = 886.4367, bytes = 382800515), file_bytes = 9248439, peak_bytes = 0x0000000064b77000)
+moving_cells            29.6 ms     13.52 MB   1463 created      0 removed
+(name = :moving_cells, setup = (ms = 6.4947, bytes = 8633817), steps = [(ms = 28.1282, bytes = 16582274), (ms = 29.5974, bytes = 13975421), (ms = 27.671, bytes = 13678494), (ms = 31.6342, bytes = 13817501), (ms = 41.947900000000004, bytes = 13518814)], diagnostics = (ms = 37.9989, bytes = 51961622))
+(name = :moving_cells, save = (ms = 108.48140000000001, bytes = 62167678), load = (ms = 60.42, bytes = 75670939), file_bytes = 8190114, peak_bytes = 0x0000000064b77000)
+moving_warm_cells      129.8 ms     87.32 MB   1593 created      0 removed
+(name = :moving_warm_cells, setup = (ms = 13.2406, bytes = 17350111), steps = [(ms = 107.1482, bytes = 87318978), (ms = 147.8314, bytes = 88983781), (ms = 300.4117, bytes = 91500798), (ms = 128.529, bytes = 92725445), (ms = 129.7668, bytes = 91395598)], diagnostics = (ms = 63.657500000000006, bytes = 45209535))
+(name = :moving_warm_cells, save = (ms = 653.9879, bytes = 235011751), load = (ms = 471.8879, bytes = 248466189), file_bytes = 8961233, peak_bytes = 0x0000000064b77000)
+equal_pairs             19.4 ms     11.44 MB      0 created    540 removed
+(name = :equal_pairs, setup = (ms = 12.1128, bytes = 13961512), steps = [(ms = 19.3704, bytes = 11824494), (ms = 19.7895, bytes = 11683662), (ms = 18.615, bytes = 11601671), (ms = 19.4568, bytes = 11573639), (ms = 18.2204, bytes = 11438038)], diagnostics = (ms = 3.9680999999999997, bytes = 3203158))
+(name = :equal_pairs, save = (ms = 54.1202, bytes = 51433850), load = (ms = 43.568799999999996, bytes = 61433823), file_bytes = 6709113, peak_bytes = 0x0000000064b77000)
+finite_mass            167.9 ms    104.48 MB   1569 created      0 removed
+(name = :finite_mass, setup = (ms = 5.862, bytes = 7668276), steps = [(ms = 229.18869999999998, bytes = 113618002), (ms = 167.9388, bytes = 106437661), (ms = 338.8958, bytes = 104480029), (ms = 123.933, bytes = 106234317), (ms = 125.0785, bytes = 108862341)], diagnostics = (ms = 1.3481999999999998, bytes = 69160))
+(name = :finite_mass, save = (ms = 135.4983, bytes = 137274674), load = (ms = 129.7456, bytes = 165789367), file_bytes = 7952039, peak_bytes = 0x000000006e1ce000)
+warm_gas                18.3 ms      3.00 MB   1736 created      0 removed
+(name = :warm_gas, setup = (ms = 4.0020999999999995, bytes = 7676924), steps = [(ms = 18.2825, bytes = 6160251), (ms = 18.0459, bytes = 3206022), (ms = 17.9077, bytes = 2999095), (ms = 19.278, bytes = 3363774), (ms = 18.9101, bytes = 3139607)], diagnostics = (ms = 2.8047, bytes = 84839))
+(name = :warm_gas, save = (ms = 43.2436, bytes = 20539451), load = (ms = 34.3067, bytes = 49369616), file_bytes = 8200095, peak_bytes = 0x00000000707ac000)
+streams                 20.1 ms      1.43 MB   1631 created      0 removed
+(name = :streams, setup = (ms = 5.9157, bytes = 7668076), steps = [(ms = 19.137, bytes = 4401752), (ms = 19.872, bytes = 1498915), (ms = 20.3839, bytes = 1426668), (ms = 20.148200000000003, bytes = 1602187), (ms = 21.075699999999998, bytes = 1438892)], diagnostics = (ms = 2.3658, bytes = 89032))
+(name = :streams, save = (ms = 24.390700000000002, bytes = 4133092), load = (ms = 16.9987, bytes = 32712329), file_bytes = 7956891, peak_bytes = 0x00000000707ac000)
+table                   21.2 ms      1.05 MB   2170 created      0 removed
+(name = :table, setup = (ms = 6.1425, bytes = 7668476), steps = [(ms = 20.3174, bytes = 4065761), (ms = 21.2412, bytes = 1088148), (ms = 21.9327, bytes = 1061196), (ms = 21.013299999999997, bytes = 1076076), (ms = 21.6651, bytes = 1054916)], diagnostics = (ms = 1.3453, bytes = 62464))
+(name = :table, save = (ms = 19.3477, bytes = 336062), load = (ms = 126.6109, bytes = 29582709), file_bytes = 8250291, peak_bytes = 0x00000000707ac000)
+warm_cells              40.3 ms     20.71 MB   1655 created      0 removed
+(name = :warm_cells, setup = (ms = 11.2721, bytes = 17185665), steps = [(ms = 38.9902, bytes = 24760771), (ms = 38.1878, bytes = 21534942), (ms = 40.338, bytes = 20711591), (ms = 41.3268, bytes = 21380918), (ms = 323.31530000000004, bytes = 21079087)], diagnostics = (ms = 32.5242, bytes = 16771010))
+(name = :warm_cells, save = (ms = 203.1178, bytes = 125748449), load = (ms = 168.23499999999999, bytes = 147564060), file_bytes = 8486818, peak_bytes = 0x00000000707ac000)
+cells                   22.4 ms      8.03 MB   1467 created      0 removed
+(name = :cells, setup = (ms = 4.455500000000001, bytes = 8108577), steps = [(ms = 22.3768, bytes = 11245150), (ms = 22.269299999999998, bytes = 8495113), (ms = 22.4712, bytes = 8205626), (ms = 22.3876, bytes = 8372793), (ms = 23.5522, bytes = 8032658)], diagnostics = (ms = 13.1842, bytes = 16417172))
+(name = :cells, save = (ms = 238.6321, bytes = 33592239), load = (ms = 42.0616, bytes = 59908995), file_bytes = 7984242, peak_bytes = 0x00000000707ac000)
+elastic                 10.6 ms      0.03 MB      0 created      0 removed
+(name = :elastic, setup = (ms = 5.576700000000001, bytes = 7667196), steps = [(ms = 9.8745, bytes = 34400), (ms = 10.6609, bytes = 34392), (ms = 10.018799999999999, bytes = 34416), (ms = 10.5694, bytes = 40024), (ms = 11.3149, bytes = 37224)], diagnostics = (ms = 1.0334999999999999, bytes = 52952))
+(name = :elastic, save = (ms = 16.2963, bytes = 213989), load = (ms = 6.9514, bytes = 13883864), file_bytes = 6851096, peak_bytes = 0x00000000707ac000)
+elastic_gas             10.1 ms      0.06 MB      0 created      0 removed
+(name = :elastic_gas, setup = (ms = 6.0729, bytes = 7678348), steps = [(ms = 10.177, bytes = 63760), (ms = 9.6903, bytes = 63912), (ms = 9.9746, bytes = 69504), (ms = 10.340300000000001, bytes = 69592), (ms = 10.0797, bytes = 66880)], diagnostics = (ms = 1.0402, bytes = 90176))
+(name = :elastic_gas, save = (ms = 16.146, bytes = 246325), load = (ms = 8.382900000000001, bytes = 13914447), file_bytes = 6851166, peak_bytes = 0x00000000707ac000)
+atoms                   23.5 ms     15.09 MB      0 created    285 removed
+(name = :atoms, setup = (ms = 7.677899999999999, bytes = 12385734), steps = [(ms = 23.162200000000002, bytes = 15795740), (ms = 24.796200000000002, bytes = 16127428), (ms = 23.484, bytes = 15388030), (ms = 23.3292, bytes = 16880900), (ms = 23.7385, bytes = 15085878)], diagnostics = (ms = 51.375499999999995, bytes = 50480216))
+(name = :atoms, save = (ms = 209.2929, bytes = 179614916), load = (ms = 364.2784, bytes = 191268049), file_bytes = 9538534, peak_bytes = 0x00000000707ac000)

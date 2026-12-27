@@ -1,0 +1,136 @@
+Initial sampler
+(T = Float32, cell = false, seed = 121, draw = (2.3493423f0, 0.26366365f0, -0.14760742f0), thermal = 1.7014118f38, expected = (2.295787f38, 4.4860045f37, -2.51141f37), report = (message = "ArgumentError: sampled Maxwellian ionization targets must be finite", rollback = true))
+(T = Float32, cell = true, seed = 121, draw = (2.3493423f0, 0.26366365f0, -0.14760742f0), thermal = 1.7014118f38, expected = (2.295787f38, 4.4860045f37, -2.51141f37), report = (message = "ArgumentError: sampled Maxwellian ionization targets must be finite", rollback = true))
+(T = Float64, cell = false, seed = 121, draw = (2.349342353265145, 0.2636636538400074, -0.14760740909720296), thermal = 8.98846567431158e307, expected = (1.2128517425218567e308, 2.369931702104477e307, -1.3267641299442756e307), report = (message = "ArgumentError: sampled Maxwellian ionization targets must be finite", rollback = true))
+(T = Float64, cell = true, seed = 121, draw = (2.349342353265145, 0.2636636538400074, -0.14760740909720296), thermal = 8.98846567431158e307, expected = (1.2128517425218567e308, 2.369931702104477e307, -1.3267641299442756e307), report = (message = "ArgumentError: sampled Maxwellian ionization targets must be finite", rollback = true))
+
+Revised sampler
+(T = Float32, cell = false, seed = 121, draw = (2.3493423f0, 0.26366365f0, -0.14760742f0), thermal = 1.7014118f38, expected = (2.295787f38, 4.4860045f37, -2.51141f37), report = "one exactly conservative pair, raw and archive restore OK")
+(T = Float32, cell = true, seed = 121, draw = (2.3493423f0, 0.26366365f0, -0.14760742f0), thermal = 1.7014118f38, expected = (2.295787f38, 4.4860045f37, -2.51141f37), report = "one exactly conservative pair, raw and archive restore OK")
+(T = Float64, cell = false, seed = 121, draw = (2.349342353265145, 0.2636636538400074, -0.14760740909720296), thermal = 8.98846567431158e307, expected = (1.2128517425218567e308, 2.369931702104477e307, -1.3267641299442756e307), report = "one exactly conservative pair, raw and archive restore OK")
+(T = Float64, cell = true, seed = 121, draw = (2.349342353265145, 0.2636636538400074, -0.14760740909720296), thermal = 8.98846567431158e307, expected = (1.2128517425218567e308, 2.369931702104477e307, -1.3267641299442756e307), report = "one exactly conservative pair, raw and archive restore OK")
+
+Public restart and rollback checks
+(T = Float32, cell = false, exact = (2.295787f38, 4.4860045f37, -2.51141f37), pair = true, raw = true, archive = true, rollback = true)
+(T = Float32, cell = true, exact = (2.295787f38, 4.4860045f37, -2.51141f37), pair = true, raw = true, archive = true, rollback = true)
+(T = Float64, cell = false, exact = (1.2128517425218567e308, 2.369931702104477e307, -1.3267641299442756e307), pair = true, raw = true, archive = true, rollback = true)
+(T = Float64, cell = true, exact = (1.2128517425218567e308, 2.369931702104477e307, -1.3267641299442756e307), pair = true, raw = true, archive = true, rollback = true)
+
+Focused tests
+[testset] depth=2 seconds=1.2 compile=1.2 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=2.1 compile=2.1 name=Refused collisions change nothing
+[testset] depth=2 seconds=1.2 compile=1.2 name=Refused ionization changes nothing
+[testset] depth=1 seconds=8.6 compile=8.2 name=particles/collisions.jl
+[testset] depth=1 seconds=2.1 compile=2.0 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Migration reads views and rejects invalid populations without changes
+[testset] depth=1 seconds=3.0 compile=2.9 name=particles/migration.jl
+[testset] depth=2 seconds=5.6 compile=5.6 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=3.8 compile=3.6 name=A refused step changes nothing
+[testset] depth=2 seconds=1.0 compile=1.0 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=8.1 compile=4.5 name=A run continues from a file
+[testset] depth=2 seconds=1.1 compile=1.0 name=Invalid particles, targets and laws are refused
+[testset] depth=1 seconds=23.8 compile=19.4 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=1.6 compile=1.6 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.7 compile=1.7 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=6.7 compile=4.8 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=12.8 compile=10.7 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.2 compile=1.0 name=A gas gives no more than it has
+[testset] depth=2 seconds=4.9 compile=4.7 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=1.7 compile=1.5 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.0 compile=0.9 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=8.3 compile=5.2 name=A run with a gas continues from a file
+[testset] depth=1 seconds=20.9 compile=16.7 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.7 compile=1.6 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=2.1 compile=1.9 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=1.8 compile=1.2 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=5.0 compile=2.9 name=A run with recombination continues from a file
+[testset] depth=1 seconds=15.1 compile=11.9 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=1.2 compile=1.1 name=The field of a charge is exact, Float32 on (4, 3, 2) cells
+[testset] depth=2 seconds=1.3 compile=1.2 name=Electrons in 1-D with PCS follow a second leapfrog
+[testset] depth=2 seconds=1.4 compile=1.4 name=Electrons in 2-D with NGP follow a second leapfrog
+[testset] depth=2 seconds=1.7 compile=1.6 name=Populations in 2-D with TSC follow a second leapfrog
+[testset] depth=2 seconds=2.4 compile=2.1 name=Populations in 3-D with CIC follow a second leapfrog
+[testset] depth=2 seconds=5.3 compile=2.1 name=A restart continues the run and refuses the records of another one
+[testset] depth=1 seconds=16.9 compile=12.1 name=models/electrostatic.jl
+[testset] depth=2 seconds=2.4 compile=2.4 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=1.8 compile=0.5 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=5.7 compile=4.0 name=models/paired_empic.jl
+[testset] depth=0 seconds=109.2 compile=88.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 5439   5439  1m49.2s
+
+Case 49
+running 49_reaction_statistics ... part 1 took 11.0 s
+part 2 took 39.5 s
+part 3 took 3.0 s
+part 4 took 5.9 s
+part 5 took 1.7 s
+part 6 took 18.8 s
+part 7 took 0.8 s
+part 8 took 8.5 s
+part 9 took 0.0 s
+pass (102.65s)
+[PASS] 49_reaction_statistics / recombination_0.5 error=0.0020675659179688055 tolerance=0.01
+[PASS] 49_reaction_statistics / recombination_1 error=0.00368499755859375 tolerance=0.01
+[PASS] 49_reaction_statistics / recombination_charge error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / recombination_ids error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / avalanche_0.25_level_0 error=0.002112690372691961 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_1 error=0.003292282331196106 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_2 error=0.0009223024248931622 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_3 error=0.0012699790681953427 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_4 error=0.0008319153152013051 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_stock error=0.0012986813860325584 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_0 error=0.0008003075305148682 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_1 error=0.001484009872396247 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_2 error=0.0006564213483514214 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_3 error=0.0009038040866716224 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_4 error=0.0004363196035591932 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_stock error=0.0018498842153074244 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_0 error=0.0005049134014059042 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_1 error=0.0002798033205773376 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_2 error=0.00012696970881986847 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_3 error=0.00041141529997440474 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_4 error=0.0003132749279621261 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_stock error=0.0013708202766838224 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_neutrals error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / avalanche_ions error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / avalanche_ids error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / equilibrium_drift error=0.0008311883894545022 tolerance=0.01
+[PASS] 49_reaction_statistics / equilibrium_temperature error=0.0015232828879144355 tolerance=0.01
+[PASS] 49_reaction_statistics / equilibrium_shape error=0.0026954990668497823 tolerance=0.01
+[PASS] 49_reaction_statistics / cooling_1 error=0.0011268278704759105 tolerance=0.01
+[PASS] 49_reaction_statistics / cooling_2 error=0.0029234169347980288 tolerance=0.01
+[PASS] 49_reaction_statistics / cooling_4 error=0.002609077097930642 tolerance=0.01
+[PASS] 49_reaction_statistics / threshold_massive_0.75 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_massive_1.0 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_massive_1.0625 error=0.8371671555840522 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_1.25 error=0.7739097644579372 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_1.5 error=0.7102364323303283 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_2.0 error=1.9090552638143061 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_3.0 error=0.3859912845166968 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_0.75 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_finite_1.0 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_finite_1.0625 error=0.6635280256979369 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_1.25 error=0.12709611234641732 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_1.5 error=0.6838574175490225 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_2.0 error=0.5350314590032539 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_3.0 error=0.13877171771710595 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_0.25 error=0.43290310809492305 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_0.25 error=1.0682824075483661 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_0.75 error=0.1923060893514237 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_0.75 error=0.526998196807171 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_1.0 error=1.5331378579591843 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_1.0 error=1.8216703193947759 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_1.5 error=0.6074167583127293 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_1.5 error=0.4519507376830011 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_3.0 error=0.16796924256463222 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_3.0 error=0.5664836029729692 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_events error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / recoil_directions_electrons error=1.5636121919390067 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_directions_ion error=1.446589308423773 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_independence error=0.11326046192261434 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_energy_primary error=0.28914993469576133 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_energy_secondary error=1.032749124858224 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_energy_ion error=0.6454526652511476 tolerance=4.5
+[PASS] 49_reaction_statistics / elastic_events error=0.5804633918324275 tolerance=4.5
+[PASS] 49_reaction_statistics / elastic_directions error=2.0548730689572396 tolerance=4.5

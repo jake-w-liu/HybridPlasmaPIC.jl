@@ -264,7 +264,12 @@ At the source opening the bath fixes `U_b = P/M` and per-component thermal
 speed `v_t = sqrt(2Θ/(3M))`. Every electron, in slot order, draws a target
 `u = U_b + v_t*randn(3)` whether or not it is eligible; eligibility and the
 hazard `(N/V)*σ(K*)*|v - u|` then follow the single-target rule, and both
-newborns start at `u`. When `Θ = 0` no normal draws are taken and the result
+newborns start at `u`. In both homogeneous and cell baths, a nonfinite
+component is recomputed with a fused multiply-add using the same draw.
+This recovers a finite target when the drift offsets an overflowing
+thermal contribution. A nonfinite final target rejects the whole step,
+preserving the previous RNG state.
+When `Θ = 0` no normal draws are taken and the result
 equals a single stream at `U0`. Because each primary samples its own target,
 the per-step probability is `E[1 - exp(-λ dt)]`, not `1 - exp(-E[λ] dt)`
 (first order in the optical depth). Primary recoil goes to the target frame
@@ -896,6 +901,9 @@ intact.
 [The December 27 replay](../benchmark/measurements/reaction_history_2026_12_27/README.md)
 checks the additional history and field validation, including old files
 written with a different FFT plan, and reports the paired costs.
+[The follow-up](../benchmark/measurements/reaction_sampling_2026_12_27/README.md)
+checks the range of the Maxwellian draw and measures the cost of saving
+and restoring 6 and 48 consecutive mixed-weight birth batches.
 
 [The benchmark](../benchmark/ionizing_electrostatic.jl) starts 65,536
 Float64 electrons and as many ions in 1,024 periodic cells with `dt = 1/256`.

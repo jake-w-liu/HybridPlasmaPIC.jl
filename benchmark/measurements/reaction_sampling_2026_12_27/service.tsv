@@ -1,0 +1,11 @@
+name	quantity	prior	current	ratio
+warm_cells	ms	338.46680000000003	322.7758	0.95364
+warm_cells	gc_ms	76.12910000000001	71.0013	0.93264
+warm_cells	excluding_gc_ms	278.4511	248.7095	0.89319
+warm_cells	bytes	125729578	125743338	1.00011
+warm_cells	peak_bytes	1251401728	1261162496	1.0078
+finite_mass	ms	223.89790000000002	334.3265	1.49321
+finite_mass	gc_ms	0.0	116.24239999999999
+finite_mass	excluding_gc_ms	193.2679	214.1321	1.10795
+finite_mass	bytes	165787328	165799872	1.00008
+finite_mass	peak_bytes	1581580288	1554075648	0.98261

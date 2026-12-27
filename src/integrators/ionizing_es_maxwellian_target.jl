@@ -503,7 +503,7 @@ function _ionizing_es_sample_target(
     u = if iszero(thermal)
         drift
     else
-        ntuple(c -> drift[c] + thermal * randn(rng, T), Val(3))
+        ntuple(c -> _neutral_sample(drift[c], thermal, randn(rng, T)), Val(3))
     end
     all(isfinite, u) || throw(ArgumentError("sampled Maxwellian ionization targets must be finite"))
     bounds = batch.bounds

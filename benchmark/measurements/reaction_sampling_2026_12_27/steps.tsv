@@ -1,0 +1,21 @@
+name	quantity	prior	current	ratio
+gas	step_ms	15.900500000000001	21.8321	1.37304
+gas	step_bytes	754223	754255	1.00004
+gas	gc_ms	0.0	0.0
+gas	excluding_gc_ms	15.900500000000001	21.8321	1.37304
+moving_cells	step_ms	29.0231	32.0114	1.10296
+moving_cells	step_bytes	13518718	13518702	1.0
+moving_cells	gc_ms	0.0	0.0
+moving_cells	excluding_gc_ms	29.0231	32.0114	1.10296
+warm_gas	step_ms	20.272	22.2477	1.09746
+warm_gas	step_bytes	2998951	2999143	1.00006
+warm_gas	gc_ms	0.0	0.0
+warm_gas	excluding_gc_ms	20.272	22.2477	1.09746
+warm_cells	step_ms	42.523900000000005	43.764900000000004	1.02918
+warm_cells	step_bytes	20711783	20711527	0.99999
+warm_cells	gc_ms	0.0	0.0
+warm_cells	excluding_gc_ms	42.523900000000005	43.764900000000004	1.02918
+moving_warm_cells	step_ms	132.1657	158.8649	1.20201
+moving_warm_cells	step_bytes	87318834	87318770	1.0
+moving_warm_cells	gc_ms	0.0	0.0
+moving_warm_cells	excluding_gc_ms	132.1657	147.5384	1.11631

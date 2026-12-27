@@ -1,0 +1,161 @@
+prior-replay
+none repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+unequal_pairs repeated the next step from the checkpoint and the archive
+mixed_atoms repeated the next step from the checkpoint and the archive
+atoms_in_cells repeated the next step from the checkpoint and the archive
+atoms_on_paths repeated the next step from the checkpoint and the archive
+moving_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+equal_pairs repeated the next step from the checkpoint and the archive
+finite_mass repeated the next step from the checkpoint and the archive
+warm_gas repeated the next step from the checkpoint and the archive
+streams repeated the next step from the checkpoint and the archive
+table repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+cells repeated the next step from the checkpoint and the archive
+elastic repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+atoms repeated the next step from the checkpoint and the archive
+
+before-replay
+none repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+unequal_pairs repeated the next step from the checkpoint and the archive
+mixed_atoms repeated the next step from the checkpoint and the archive
+atoms_in_cells repeated the next step from the checkpoint and the archive
+atoms_on_paths repeated the next step from the checkpoint and the archive
+moving_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+equal_pairs repeated the next step from the checkpoint and the archive
+finite_mass repeated the next step from the checkpoint and the archive
+warm_gas repeated the next step from the checkpoint and the archive
+streams repeated the next step from the checkpoint and the archive
+table repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+cells repeated the next step from the checkpoint and the archive
+elastic repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+atoms repeated the next step from the checkpoint and the archive
+
+final-replay
+none repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+unequal_pairs repeated the next step from the checkpoint and the archive
+mixed_atoms repeated the next step from the checkpoint and the archive
+atoms_in_cells repeated the next step from the checkpoint and the archive
+atoms_on_paths repeated the next step from the checkpoint and the archive
+moving_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+equal_pairs repeated the next step from the checkpoint and the archive
+finite_mass repeated the next step from the checkpoint and the archive
+warm_gas repeated the next step from the checkpoint and the archive
+streams repeated the next step from the checkpoint and the archive
+table repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+cells repeated the next step from the checkpoint and the archive
+elastic repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+atoms repeated the next step from the checkpoint and the archive
+
+verify-prior
+(T = Float32, policy = "NO_SIMD", step = 3, events = 63, last = 33)
+(T = Float64, policy = "NO_SIMD", step = 3, events = 63, last = 33)
+
+verify-before
+(T = Float32, policy = "default after NO_SIMD", delta = 3.7252903f-9, ratio = 1.7364465f0, first_postload_step = 4, exact_restore = true, next_agrees = true)
+(T = Float64, policy = "default after NO_SIMD", delta = 6.938893903907228e-18, ratio = 1.3557557202908581, first_postload_step = 4, exact_restore = true, next_agrees = true)
+(checked = 3528, valid = 894, invalid = 2634)
+(name = "atoms", field_median_ms = 1.1908, field_min_bytes = 12624)
+atoms matched all saved values, diagnostics and next step across builds
+(name = "atoms_in_cells", field_median_ms = 1.952, field_min_bytes = 12624)
+atoms_in_cells matched all saved values, diagnostics and next step across builds
+(name = "atoms_on_paths", field_median_ms = 1.0917, field_min_bytes = 12624)
+atoms_on_paths matched all saved values, diagnostics and next step across builds
+(name = "cells", field_median_ms = 1.3319, field_min_bytes = 12624)
+cells matched all saved values, diagnostics and next step across builds
+(name = "elastic", field_median_ms = 1.2168999999999999, field_min_bytes = 12624)
+elastic matched all saved values, diagnostics and next step across builds
+(name = "elastic_gas", field_median_ms = 1.3706, field_min_bytes = 12624)
+elastic_gas matched all saved values, diagnostics and next step across builds
+(name = "equal_pairs", field_median_ms = 1.1035000000000001, field_min_bytes = 12624)
+equal_pairs matched all saved values, diagnostics and next step across builds
+(name = "finite_mass", field_median_ms = 1.3245, field_min_bytes = 12624)
+finite_mass matched all saved values, diagnostics and next step across builds
+(name = "gas", field_median_ms = 1.3282999999999998, field_min_bytes = 12624)
+gas matched all saved values, diagnostics and next step across builds
+(name = "mixed_atoms", field_median_ms = 1.1019999999999999, field_min_bytes = 12624)
+mixed_atoms matched all saved values, diagnostics and next step across builds
+(name = "moving_cells", field_median_ms = 1.3031, field_min_bytes = 12624)
+moving_cells matched all saved values, diagnostics and next step across builds
+(name = "moving_warm_cells", field_median_ms = 1.5382, field_min_bytes = 12624)
+moving_warm_cells matched all saved values, diagnostics and next step across builds
+(name = "none", field_median_ms = 1.1775, field_min_bytes = 12624)
+none matched all saved values, diagnostics and next step across builds
+(name = "streams", field_median_ms = 1.6023999999999998, field_min_bytes = 12624)
+streams matched all saved values, diagnostics and next step across builds
+(name = "table", field_median_ms = 1.7274, field_min_bytes = 12624)
+table matched all saved values, diagnostics and next step across builds
+(name = "unequal_pairs", field_median_ms = 1.3091000000000002, field_min_bytes = 12624)
+unequal_pairs matched all saved values, diagnostics and next step across builds
+(name = "warm_cells", field_median_ms = 1.3427, field_min_bytes = 12624)
+warm_cells matched all saved values, diagnostics and next step across builds
+(name = "warm_gas", field_median_ms = 1.685, field_min_bytes = 12624)
+warm_gas matched all saved values, diagnostics and next step across builds
+
+final-verify
+(T = Float32, policy = "default after NO_SIMD", delta = 3.7252903f-9, ratio = 1.7364465f0, first_postload_step = 4, exact_restore = true, next_agrees = true)
+(T = Float64, policy = "default after NO_SIMD", delta = 6.938893903907228e-18, ratio = 1.3557557202908581, first_postload_step = 4, exact_restore = true, next_agrees = true)
+(checked = 3528, valid = 894, invalid = 2634)
+(name = "atoms", field_median_ms = 2.7518, field_min_bytes = 12624)
+atoms matched all saved values, diagnostics and next step across builds
+(name = "atoms_in_cells", field_median_ms = 1.109, field_min_bytes = 12624)
+atoms_in_cells matched all saved values, diagnostics and next step across builds
+(name = "atoms_on_paths", field_median_ms = 1.0901999999999998, field_min_bytes = 12624)
+atoms_on_paths matched all saved values, diagnostics and next step across builds
+(name = "cells", field_median_ms = 1.2953999999999999, field_min_bytes = 12624)
+cells matched all saved values, diagnostics and next step across builds
+(name = "elastic", field_median_ms = 1.5195, field_min_bytes = 12624)
+elastic matched all saved values, diagnostics and next step across builds
+(name = "elastic_gas", field_median_ms = 2.0091, field_min_bytes = 12624)
+elastic_gas matched all saved values, diagnostics and next step across builds
+(name = "equal_pairs", field_median_ms = 1.2627000000000002, field_min_bytes = 12624)
+equal_pairs matched all saved values, diagnostics and next step across builds
+(name = "finite_mass", field_median_ms = 1.4152, field_min_bytes = 12624)
+finite_mass matched all saved values, diagnostics and next step across builds
+(name = "gas", field_median_ms = 1.5202, field_min_bytes = 12624)
+gas matched all saved values, diagnostics and next step across builds
+(name = "mixed_atoms", field_median_ms = 1.1691, field_min_bytes = 12624)
+mixed_atoms matched all saved values, diagnostics and next step across builds
+(name = "moving_cells", field_median_ms = 3.2594999999999996, field_min_bytes = 12624)
+moving_cells matched all saved values, diagnostics and next step across builds
+(name = "moving_warm_cells", field_median_ms = 2.2331, field_min_bytes = 12624)
+moving_warm_cells matched all saved values, diagnostics and next step across builds
+(name = "none", field_median_ms = 1.2981, field_min_bytes = 12624)
+none matched all saved values, diagnostics and next step across builds
+(name = "streams", field_median_ms = 1.3825, field_min_bytes = 12624)
+streams matched all saved values, diagnostics and next step across builds
+(name = "table", field_median_ms = 1.4779, field_min_bytes = 12624)
+table matched all saved values, diagnostics and next step across builds
+(name = "unequal_pairs", field_median_ms = 1.1602999999999999, field_min_bytes = 12624)
+unequal_pairs matched all saved values, diagnostics and next step across builds
+(name = "warm_cells", field_median_ms = 3.2798, field_min_bytes = 12624)
+warm_cells matched all saved values, diagnostics and next step across builds
+(name = "warm_gas", field_median_ms = 1.4495, field_min_bytes = 12624)
+warm_gas matched all saved values, diagnostics and next step across builds
+
+prior-mixed-replay
+6 repeated the next step from the checkpoint and the archive
+48 repeated the next step from the checkpoint and the archive
+
+current-mixed-replay
+6 repeated the next step from the checkpoint and the archive
+48 repeated the next step from the checkpoint and the archive
+
+cross
+6 mixed-weight raw state, diagnostics and next step agreed across builds.
+48 mixed-weight raw state, diagnostics and next step agreed across builds.
+
+prior-mixed-under-current
+6 repeated the next step from the checkpoint and the archive
+48 repeated the next step from the checkpoint and the archive

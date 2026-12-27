@@ -215,6 +215,47 @@ const BATHS = [
     bath(8, (0, 0, 0), 2) bath(10, (0.125, 0.25, 0), 20)
 ]
 
+@testset "Drift brings a thermal draw back into range, $T" for T in (Float32, Float64)
+    # With neutral mass 1/512 and energy 3v/4 the thermal speed is v.
+    # The first draw is about 2.349. Only the product exceeds floatmax.
+    g = FourierGrid((4,), (one(T),))
+    v, inventory = ldexp(one(T), exponent(floatmax(T))), 128floatmin(T)
+    energy = T(0.75) * v
+    rng = Xoshiro(121)
+    draws = ntuple(_ -> randn(rng, T), 3)
+    wind = (-v, zero(T), zero(T))
+    target = T.(Q.(wind) .+ Q(v) .* Q.(draws))
+    @test !isfinite(v * draws[1]) && all(isfinite, target)
+    for cells in (false, true)
+        function fresh(drift)
+            species = together(g, [(1 / 8,)]; speed = 0, weight = inventory / 64)
+            foreach(ps -> ps.m = T(1 / 1024), species)
+            options = if cells
+                (; neutral_cell_baths = fill(bath(inventory, drift, energy), 4))
+            else
+                (;
+                    neutral_inventory = inventory,
+                    neutral_velocity = drift,
+                    neutral_thermal_energy = energy,
+                )
+            end
+            return started(g, species; cross_section = 8, E_iz = 0, rng = Xoshiro(121), options...)
+        end
+        run = fresh(wind)
+        before = deepcopy(run[2])
+        dt = T(1 / 8)
+        step!(run..., dt)
+        check_batch(run..., before, [(1, target)], dt)
+        restored = fresh(wind)
+        H._restore_checkpoint_state!(restored..., H._checkpoint_state(run...))
+        @test isempty(differences(saved_state(restored...), saved_state(run...)))
+
+        # Without the opposing wind the final draw really does exceed the range.
+        failed = fresh((v, zero(T), zero(T)))
+        check_rejected(() -> step!(failed..., dt), "targets must be finite", failed...)
+    end
+end
+
 @testset "Electrons ionize the gas of their cell" begin
     dt, E_iz, species = 1 / 32, 1 / 16, plasma(PLANE, 40)
     before = moved(PLANE, species, dt)
