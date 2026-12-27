@@ -38,6 +38,24 @@ the remaining gaps are 1.952% and 1.647%. With each reference's own
 denominator the published zero-flux gaps are 1.957% and 1.711%.
 The original comparison still fails.
 
+## Flux jumps and energy
+
+Across the base, mesh, timestep, marker and birth refinements, every
+individual signed residual in [the 20 Hall runs](../../../validation/41_open_hall_shock/run_51974675496/seeds.txt)
+was negative. The four-seed means thus pass without cancellation of
+opposite signs. The magnetic flux estimate uses the mean ion flow.
+Faraday flux uses the transverse electric field. The energy measure
+subtracts magnetic penalty work from the midpoint of the cumulative
+residual interval and divides by the net energy of particle exchanges.
+
+| Relative residual | Fine mesh mean | Range over 20 runs | Limit on the absolute mean |
+| --- | ---: | ---: | ---: |
+| Mass flux | −1.611% | −1.874% to −0.491% | 5% |
+| Magnetic flux | −2.600% | −2.943% to −1.509% | 5% |
+| Momentum flux | −2.127% | −2.400% to −1.517% | 5% |
+| Faraday flux | −2.235% | −2.578% to −1.115% | 5% |
+| Created energy | −0.353% | −0.578% to −0.227% | 2% |
+
 ## Restart corruption and continuation
 
 [restart.jl](restart.jl) uses seed 1 and the resistive shock driver with
@@ -78,7 +96,7 @@ can be independently reconstructed.
 Run from this directory. `profiles.jl` needs only Julia. For the two
 restart processes, use projects with HybridPlasmaPIC and MPI. Point
 `OLD` to the project with the source before the repair at `6ae2c612`
-and `NEW` to the repaired version. Use the same initially empty scratch
+and `NEW` to the repair at `b8eef1a5`. Use the same initially empty scratch
 directory `DIR`. The logs record the digests of the two relevant source
 files during concurrent work on this checkout. The recorded environment
 was Julia 1.13.5 on Windows with an Intel Core Ultra 7 265K. Set

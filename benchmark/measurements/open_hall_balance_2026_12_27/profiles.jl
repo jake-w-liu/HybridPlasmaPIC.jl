@@ -64,7 +64,8 @@ function balances()
     for family in ("base", "mesh", "steps", "markers", "births")
         samples = map(1:4) do seed
             row = only(filter(startswith("resistive $family seed=$seed "), lines))
-            jumps, energy = match(r"jumps = \[([^\]]+)\], created_energy = ([^,]+)", row).captures
+            jumps, energy =
+                match(r"jumps = \[([^\]]+)\], created_energy = ([^,]+)", row).captures
             [parse.(Float64, split(jumps, ", "))..., parse(Float64, energy)]
         end
         @assert all(x -> length(x) == 5 && all(isfinite, x), samples)
