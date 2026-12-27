@@ -482,6 +482,23 @@ function _collisional_rollback_disjoint(a, others)
     return nothing
 end
 
+_collisional_rollback_friction_disjoint(a, ::Nothing) = nothing
+function _collisional_rollback_friction_disjoint(a, f::_SpeciesFriction)
+    _collisional_rollback_disjoint(a, f.density)
+    for vectors in (f.flux, f.recoil, f.saved), v in vectors
+        _collisional_rollback_disjoint(a, v)
+    end
+    _collisional_rollback_disjoint(a, (f.current..., f.share, f.field..., f.heat))
+    _collisional_rollback_disjoint(a, (f.resistivity, f.saved_resistivity))
+    _collisional_rollback_disjoint(a, (f.ratio,))
+    f.saved_field === nothing || _collisional_rollback_disjoint(a, f.saved_field)
+    v = f.viscosity
+    if v !== nothing
+        _collisional_rollback_disjoint(a, (v.slopes..., v.stress..., v.work, v.heat))
+    end
+    return nothing
+end
+
 function _validate_collisional_rollback_group(st, buffers, live)
     inner, w = st.inner, st.inner.pressure_work
     gathers = (inner.Ep..., inner.Bp..., inner.vpred..., inner.xmid..., inner.work)
@@ -503,6 +520,7 @@ function _validate_collisional_rollback_group(st, buffers, live)
         _collisional_rollback_disjoint(a, gathers)
         _collisional_rollback_disjoint(a, fields)
         _collisional_rollback_disjoint(a, stages)
+        _collisional_rollback_friction_disjoint(a, inner.friction)
         st.phase_work === nothing || _collisional_rollback_disjoint(a, st.phase_work)
         if w !== nothing
             _collisional_rollback_disjoint(a, (w.x0..., w.v0...))
@@ -513,6 +531,42 @@ function _validate_collisional_rollback_group(st, buffers, live)
             if w.Eforce !== nothing
                 forces = (w.Eforce..., w.saved_Eforce..., st.transaction.Eforce...)
                 _collisional_rollback_disjoint(a, forces)
+            end
+        end
+    end
+    return nothing
+end
+
+# The inner step has its own copy of the force *after* the opening scatter.
+# A failed outer step still needs every ion's recoil from before that scatter.
+_validate_collisional_friction_rollback(st, ::Nothing, live, saved, particles) = nothing
+function _validate_collisional_friction_rollback(st, f::_SpeciesFriction, live, saved, particles)
+    w = st.transaction
+    # On the first save the outer owner allocates these copies from scratch.
+    if !isempty(w.recoil)
+        length(w.recoil) == length(f.recoil) && size(w.resistivity) == size(f.resistivity) ||
+            throw(DimensionMismatch("collisional friction rollback layout differs"))
+    end
+    if w.friction_field !== nothing
+        all(a -> size(a) == st.grid.n, w.friction_field) ||
+            throw(DimensionMismatch("collisional friction field rollback must match the grid"))
+    end
+    fields = w.friction_field === nothing ? (w.resistivity,) : (w.resistivity, w.friction_field...)
+    _validate_collisional_rollback_group(st, fields, live)
+    for a in fields
+        _collisional_rollback_disjoint(a, particles)
+        _collisional_rollback_disjoint(a, saved)
+    end
+    for (i, recoil) in enumerate(w.recoil)
+        _validate_collisional_rollback_group(st, recoil, live)
+        for a in recoil
+            size(a) == st.grid.n ||
+                throw(DimensionMismatch("collisional recoil rollback must match the grid"))
+            _collisional_rollback_disjoint(a, particles)
+            _collisional_rollback_disjoint(a, saved)
+            _collisional_rollback_disjoint(a, fields)
+            for j = 1:(i-1)
+                _collisional_rollback_disjoint(a, w.recoil[j])
             end
         end
     end
@@ -536,6 +590,7 @@ function _validate_collisional_scalar_rollback(st, ::ElectronClosure)
     end
     _validate_collisional_rollback_group(st, particles, live)
     _validate_collisional_rollback_group(st, saved, live)
+    _validate_collisional_friction_rollback(st, inner.friction, live, saved, particles)
     return nothing
 end
 
@@ -584,9 +639,16 @@ end
 _validate_collisional_force_storage(st, ::Nothing) = nothing
 function _validate_collisional_force_storage(st, saved::NTuple{3})
     _validate_transport_force_storage(st.inner, st.species, saved)
-    for a in saved, b in _collisional_force(st)
-        _particle_arrays_mightalias(a, b) &&
-            throw(ArgumentError("collisional force rollback must have independent storage"))
+    for a in saved
+        for b in _collisional_force(st)
+            _particle_arrays_mightalias(a, b) &&
+                throw(ArgumentError("collisional force rollback must have independent storage"))
+        end
+        _collisional_rollback_friction_disjoint(a, st.inner.friction)
+        st.phase_work === nothing || _collisional_rollback_disjoint(a, st.phase_work)
+        for cell in st.workspace.populations
+            _collisional_rollback_disjoint(a, cell.velocity)
+        end
     end
     return nothing
 end

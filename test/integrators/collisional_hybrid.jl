@@ -312,6 +312,79 @@ end
     @test isempty(differences(saved_state(st, species), saved_state(started(name)...)))
 end
 
+@testset "Separate rollback for each species' friction, $physics" for physics in (
+    LOSSES,
+    (; resistivity = 0.001),
+)
+    function setup()
+        st, species = start(:two_sided; inner = model(:two_sided; physics))
+        advance!(st, species, 0.01)
+        return st, species
+    end
+    st, species = setup()
+    record = deepcopy(H._checkpoint_state(st, species))
+    advance!(st, species, 0.005)
+    H._restore_checkpoint_state!(st, species, record)
+    before = saved_state(st, species)
+    w, f = st.transaction, st.inner.friction
+    owned = w.recoil[1]
+    for other in (w.recoil[2], f.recoil[2], f.saved[1], w.fields.B, w.Eforce)
+        w.recoil[1] = other
+        @test_throws "rollback" init!(st, species)
+        @test_throws "rollback" advance!(st, species, 0.005)
+        @test_throws "rollback" H._restore_checkpoint_state!(st, species, record)
+        w.recoil[1] = owned
+        @test isempty(differences(saved_state(st, species), before))
+    end
+    if !isempty(w.resistivity)
+        value = w.resistivity
+        w.resistivity = w.fields.n
+        @test_throws "rollback" init!(st, species)
+        w.resistivity = value
+    else
+        field = w.friction_field
+        w.friction_field = w.fields.B
+        @test_throws "rollback" init!(st, species)
+        w.friction_field = field
+    end
+    @test isempty(differences(saved_state(st, species), before))
+    expected, ions = setup()
+    advance!(expected, ions, 0.005)
+    advance!(st, species, 0.005)
+    @test isempty(differences(saved_state(st, species), saved_state(expected, ions)))
+end
+
+@testset "A grid-sized marker array cannot back up the force or friction" begin
+    inner = hybrid(LINE, HEATED, NGP(); LOSSES...)
+    ions = map([(1, 1), (2, 4)]) do (q, m)
+        ps = ParticleSet{1,Float64}(3; q, m)
+        ps.x[1] .= (0:2) .+ (q - 1) / 2
+        fill!(ps.v[1], q == 1 ? 0.05 : -0.05)
+        fill!(ps.weight, 0.5)
+        ps
+    end
+    st, species = start(:two_sided; inner, species = ions)
+    advance!(st, species, 1 / 1024)
+    # The midpoint of the next drift would leave a node below the density floor.
+    species[1].v[1][1] = 10
+    w = st.transaction
+    force, velocity, recoil = w.Eforce, w.v, w.recoil[1]
+    before = saved_state(st, species)
+    w.Eforce = st.phase_work
+    @test_throws "rollback" advance!(st, species, 0.05)
+    w.Eforce = inner.friction.recoil[1]
+    @test_throws "rollback" advance!(st, species, 0.05)
+    w.Eforce = force
+    w.recoil[1] = w.v
+    @test_throws "rollback" advance!(st, species, 0.05)
+    w.recoil[1] = recoil
+    w.v = inner.friction.recoil[2]
+    @test_throws "rollback" advance!(st, species, 0.05)
+    w.v = velocity
+    @test_throws "midpoint density" advance!(st, species, 0.05)
+    @test isempty(differences(saved_state(st, species), before))
+end
+
 @testset "A step that fails late changes nothing, not even the random numbers" begin
     # Two protons with opposite velocities along the magnetic field are alone in the last cell.
     # Collisions in the other cells have drawn numbers when their relative velocity overflows.

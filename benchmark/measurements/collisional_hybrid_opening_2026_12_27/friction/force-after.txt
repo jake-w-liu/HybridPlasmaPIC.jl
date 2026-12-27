@@ -1,0 +1,5 @@
+(which = :clean, failed = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.05", different = ())
+(which = :force_phase, failed = "ArgumentError: collisional rollback requires independent storage", different = ())
+(which = :recoil_particle, failed = "ArgumentError: collisional rollback requires independent storage", different = ())
+(which = :particle_recoil, failed = "ArgumentError: collisional rollback requires independent storage", different = ())
+(which = :force_recoil, failed = "ArgumentError: collisional rollback requires independent storage", different = ())

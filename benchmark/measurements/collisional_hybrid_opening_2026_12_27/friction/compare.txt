@@ -1,0 +1,3 @@
+(kind = :constant, entries = 138, changes = String[], padding = 9117:9120, changed_bytes = [9117, 9118])
+(kind = :coulomb, entries = 134, changes = String[], padding = 8969:8972, changed_bytes = [8969, 8970])
+(kind = :isothermal, entries = 129, changes = String[], padding = 8753:8756, changed_bytes = [8753, 8754])

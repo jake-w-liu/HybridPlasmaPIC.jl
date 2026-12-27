@@ -1,0 +1,5 @@
+(which = :clean, failed = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.05", different = ())
+(which = :force_phase, failed = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.05", different = (:force,))
+(which = :recoil_particle, failed = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.05", different = (:recoil,))
+(which = :particle_recoil, failed = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.05", different = (:v,))
+(which = :force_recoil, failed = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.05", different = (:recoil, :force))

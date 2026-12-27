@@ -107,7 +107,10 @@ exclusively; independent wrappers need independent inner states and storage.
 
 A failed step restores particle x/v, every public field (including pressure
 and the transport force), the friction of each ion species, clock, source ledger and RNG in place, so a retry
-draws the same numbers. Private scratch may change. The standalone
+draws the same numbers. Before a new start, step or restore, the wrapper
+checks that the [friction and force backups](../benchmark/measurements/collisional_hybrid_opening_2026_12_27/friction/README.md)
+remain separate from live fields, particle buffers and each other.
+Private scratch may change. The standalone
 `collide_coulomb!` is weaker: it publishes no velocities on failure but may
 advance its RNG.
 
