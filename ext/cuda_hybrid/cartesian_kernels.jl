@@ -49,32 +49,39 @@ function _cx_particles!(status, x, v, weight, L, offsets, primed, count)
     return nothing
 end
 
+@inline function _cx_force_at(status, field, x::NTuple{D}, dx, n, shape, p) where {D}
+    # Use the same represented weights and wide products as scatter. A
+    # tensor weight below Float32 range can still give a normal force.
+    st = map(_cx_stencil(status, shape, x, p, dx, n)) do (base, weights)
+        (base, map(Float64, weights))
+    end
+    stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
+    result = _CH._gather_vector_stencil(
+        st,
+        n,
+        stamp,
+        Float64,
+        Val(:periodic),
+        Val(false),
+        _CUDARNOps(),
+    ) do idx
+        @inbounds map(Float64, (field[1][idx...], field[2][idx...], field[3][idx...]))
+    end
+    return ntuple(Val(3)) do c
+        value = eltype(field[c])(result[c])
+        if !_ch_supported(value) || (!iszero(result[c]) && iszero(value))
+            _ch_flag!(status, 3, p, c)
+        end
+        value
+    end
+end
+
 function _cx_gather!(status, out, field, x::NTuple{D}, dx, n, shape, count) where {D}
     p = _ch_index()
     if p <= count
-        # Use the same represented weights and wide products as scatter. A
-        # tensor weight below Float32 range can still give a normal force.
-        st = map(_cx_stencil(status, shape, x, p, dx, n)) do (base, weights)
-            (base, map(Float64, weights))
-        end
-        stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
-        result = _CH._gather_vector_stencil(
-            st,
-            n,
-            stamp,
-            Float64,
-            Val(:periodic),
-            Val(false),
-            _CUDARNOps(),
-        ) do idx
-            @inbounds map(Float64, (field[1][idx...], field[2][idx...], field[3][idx...]))
-        end
+        force = _cx_force_at(status, field, x, dx, n, shape, p)
         @inbounds for c = 1:3
-            value = eltype(out[c])(result[c])
-            if !_ch_supported(value) || (!iszero(result[c]) && iszero(value))
-                _ch_flag!(status, 3, p, c)
-            end
-            out[c][p] = value
+            out[c][p] = force[c]
         end
     end
     return nothing

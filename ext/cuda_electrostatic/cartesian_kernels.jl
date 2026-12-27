@@ -105,15 +105,16 @@ function _cex_poisson!(status, out, source, k::NTuple{D}, component, count) wher
     return nothing
 end
 
-function _cex_velocity!(status, out, v, field, kick, count)
+function _cex_velocity!(status, out, v, x, E, dx, n, shape, kick, count)
     p = _ch_index()
     if p <= count
+        field = _cx_force_at(status, E, x, dx, n, shape, p)
         @inbounds for d = 1:3
             a = v[d][p]
-            dv = CUDA.mul_rn(kick, field[d][p])
+            dv = CUDA.mul_rn(kick, field[d])
             b = CUDA.add_rn(a, dv)
             if !_ch_supported(dv) ||
-               _CH._deposition_product_lost(kick, field[d][p], dv) ||
+               _CH._deposition_product_lost(kick, field[d], dv) ||
                !_cht_add_ok(a, dv, b)
                 _ch_flag!(status, 4, p, d)
             end

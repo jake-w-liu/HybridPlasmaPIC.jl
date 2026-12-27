@@ -1,0 +1,29 @@
+[testset] depth=2 seconds=12.4 compile=10.4 name=Cartesian CUDA electrostatic (7,) Float32 NGP()
+[testset] depth=2 seconds=2.0 compile=1.7 name=Cartesian CUDA electrostatic (7,) Float32 CIC()
+[testset] depth=2 seconds=2.5 compile=2.1 name=Cartesian CUDA electrostatic (7,) Float32 TSC()
+[testset] depth=2 seconds=2.0 compile=1.6 name=Cartesian CUDA electrostatic (7,) Float32 PCS()
+[testset] depth=2 seconds=7.2 compile=5.5 name=Cartesian CUDA electrostatic (7,) Float64 NGP()
+[testset] depth=2 seconds=2.0 compile=1.6 name=Cartesian CUDA electrostatic (7,) Float64 PCS()
+[testset] depth=2 seconds=9.0 compile=7.4 name=Cartesian CUDA electrostatic (6, 5) Float32 NGP()
+[testset] depth=2 seconds=2.5 compile=2.1 name=Cartesian CUDA electrostatic (6, 5) Float32 CIC()
+[testset] depth=2 seconds=2.9 compile=2.4 name=Cartesian CUDA electrostatic (6, 5) Float32 TSC()
+[testset] depth=2 seconds=2.4 compile=2.0 name=Cartesian CUDA electrostatic (6, 5) Float32 PCS()
+[testset] depth=2 seconds=7.2 compile=5.6 name=Cartesian CUDA electrostatic (6, 5) Float64 NGP()
+[testset] depth=2 seconds=2.2 compile=1.8 name=Cartesian CUDA electrostatic (6, 5) Float64 CIC()
+[testset] depth=2 seconds=2.3 compile=1.9 name=Cartesian CUDA electrostatic (6, 5) Float64 TSC()
+[testset] depth=2 seconds=2.4 compile=2.0 name=Cartesian CUDA electrostatic (6, 5) Float64 PCS()
+[testset] depth=2 seconds=9.6 compile=8.0 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 NGP()
+[testset] depth=2 seconds=2.6 compile=2.2 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=2.7 compile=2.2 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=2.4 compile=1.9 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 PCS()
+[testset] depth=2 seconds=8.7 compile=7.3 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 NGP()
+[testset] depth=2 seconds=2.4 compile=2.0 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 CIC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 TSC()
+[testset] depth=2 seconds=2.9 compile=2.4 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 PCS()
+[testset] depth=2 seconds=8.8 compile=7.9 name=Cartesian electrostatic restart and rollback
+[testset] depth=2 seconds=2.8 compile=2.7 name=Cartesian electrostatic admission and projected modes
+[testset] depth=1 seconds=321.7 compile=90.7 name=device/cuda_electrostatic_cartesian.jl
+[testset] depth=0 seconds=322.1 compile=91.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2785   2785  5m22.1s
+exit = 0

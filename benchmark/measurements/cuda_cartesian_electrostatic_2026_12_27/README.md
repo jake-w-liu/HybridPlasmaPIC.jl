@@ -115,3 +115,39 @@ julia --startup-file=no -t1 --project=cuda6 benchmark/cuda_cartesian_electrostat
 julia --startup-file=no -t1 --project=cuda641 benchmark/cuda_cartesian_electrostatic.jl --cost
 julia --startup-file=no -t1 --project=cuda641 benchmark/cuda_cartesian_electrostatic.jl --single
 ```
+
+## Gathering into a kick
+
+The new kernel gathers the three electric components directly into
+the half kick. The two force reads in a step no longer
+write and reread three per-particle buffers. Scatter, Poisson and
+the final kick keep one device error record. A failed deposition
+still rejects the step before publication.
+
+These paired measurements compare the original `13843fad` solver
+with the fused version. The first pair ran [original](cepa.txt) then
+[fused](cepb.txt), the reverse pair [fused](cepc.txt) then
+[original](cepd.txt). Both used the same `--cost` driver on 6.4.1,
+with the original solver overlaid on `6ae2c612` and the fused version
+on `13843fad`. Each arrow runs from original to fused. Durations are
+medians of 31 steps per process.
+
+| Cube side and precision | Step ms, first pair | Step ms, reverse pair | Host bytes per step, first pair | Device setup bytes, both pairs |
+| --- | ---: | ---: | ---: | ---: |
+| 4 Float32 | 0.999 → 0.887 | 1.127 → 0.898 | 37024 → 32592 | 16972 → 15436 |
+| 4 Float64 | 1.165 → 0.768 | 0.999 → 0.877 | 32352 → 28496 | 20352 → 17280 |
+| 16 Float32 | 1.358 → 1.133 | 1.265 → 1.023 | 39120 → 34640 | 1081580 → 983276 |
+| 16 Float64 | 1.196 → 1.165 | 1.209 → 0.955 | 34448 → 30464 | 1294784 → 1098176 |
+
+Device allocations during the step were unchanged. Status downloads
+fell from five to three per step. The two scalar transfers remained.
+Peak RSS fell from 1.760 to 1.678 GB in the first pair and from
+1.793 to 1.772 GB in the reverse pair. Some individual archive,
+diagnostic and setup times increased. Other GPU and CPU work was
+active, and these short samples do not measure sustained throughput.
+
+The [original on 6.6.0](cext6.txt) passed all 2,785 Cartesian tests.
+The [fused solver and primitive suite on 6.4.1](ceopt1.txt)
+passed all 4,922 checks with bounds checking. The fused reader on
+6.6.0 passed [176 historical checks](ceoptrd.txt) against the original
+6.4.1 writer. The [fused diagonal wave](ceoptwave.txt) passed all 132 checks.

@@ -28,7 +28,6 @@ _cex_fields(T, n) = (; rho = _cx_array(T, n), E = _cx_vectors(T, n))
 _cex_motion(::Val{D}, T, k) where {D} = (
     x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
     v = _cx_vectors(T, (k,)),
-    E = _cx_vectors(T, (k,)),
     offsets = T === Float32 ? _cx_offset_buffers(Val(D), k) : nothing,
 )
 
@@ -168,7 +167,7 @@ function _cex_storage(st, species; rebind = false)
         append!(arrays, leaves)
         w = st.motion[i]
         tails = w.offsets === nothing ? () : (w.offsets.accepted..., w.offsets.proposed...)
-        for a in (w.x..., w.v..., w.E..., tails...)
+        for a in (w.x..., w.v..., tails...)
             _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), ctx, dev)
             push!(arrays, a)
         end
@@ -277,17 +276,20 @@ function _cex_scatter!(st, f, rows, positions; replay = false)
         end
     end
     replay && _ch_enqueue!(st, label, _ces_check_charge!, count, lower, upper, f.rho)
-    _ch_status!(st.status, st.stream, label)
+    # Ordinary scatter and the following solve use the same error
+    # record. A replay checks charge before overwriting its bounds.
+    replay && _ch_status!(st.status, st.stream, label)
     return nothing
 end
 
-function _cex_poisson_solve!(st::_CartesianES{T}, f) where {T}
+function _cex_poisson_solve!(st::_CartesianES{T}, f; finish = true) where {T}
     fft = st.fourier
     count = length(f.rho)
     safe = _CH.SpectralOperators._fft_safe_magnitude(T, count, st.g.gain)
-    scale = _CH.SpectralOperators._fft_input_scale(maximum(abs, f.rho), safe)
-    label = "electrostatic Poisson"
-    fill!(st.status, Int64(0))
+    magnitude = maximum(abs, f.rho)
+    isfinite(magnitude) || _ch_status!(st.status, st.stream, "electrostatic scatter")
+    scale = _CH.SpectralOperators._fft_input_scale(magnitude, safe)
+    label = "electrostatic scatter and Poisson"
     _ch_enqueue!(st, label, _ch_fft_copy!, count, fft.input, f.rho, scale)
     LinearAlgebra.mul!(fft.input, fft.forward, fft.input)
     for d = 1:3
@@ -308,7 +310,7 @@ function _cex_poisson_solve!(st::_CartesianES{T}, f) where {T}
             scale,
         )
     end
-    _ch_status!(st.status, st.stream, label)
+    finish && _ch_status!(st.status, st.stream, label)
     return nothing
 end
 
@@ -350,14 +352,27 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
 end
 
 function _cex_kick!(st, f, opening)
-    label = opening ? "electrostatic kick and drift" : "electrostatic final kick"
-    fill!(st.status, Int64(0))
+    label =
+        opening ? "electrostatic kick and drift" : "electrostatic scatter, Poisson and final kick"
+    opening && fill!(st.status, Int64(0))
     for (s, ps) in enumerate(st.species)
         w = st.motion[s]
         x, v = opening ? (ps.x, ps.v) : (w.x, w.v)
         np = length(ps.weight)
-        _ch_enqueue!(st, label, _cx_gather!, np, w.E, f.E, x, st.g.dx, st.g.n, st.shape)
-        _ch_enqueue!(st, label, _cex_velocity!, np, w.v, v, w.E, st.configuration.half_kick[s])
+        _ch_enqueue!(
+            st,
+            label,
+            _cex_velocity!,
+            np,
+            w.v,
+            v,
+            x,
+            f.E,
+            st.g.dx,
+            st.g.n,
+            st.shape,
+            st.configuration.half_kick[s],
+        )
         opening &&
             _ch_enqueue!(st, label, _cex_drift!, np, w.x, ps.x, w.v, w.offsets, st.g.L, st.dt)
     end
@@ -383,7 +398,7 @@ function _CH.step!(
             D = length(st.g.n)
             _cex_kick!(st, st.fields, true)
             _cex_scatter!(st, st.candidate, st.species, map(w -> w.x, st.motion))
-            _cex_poisson_solve!(st, st.candidate)
+            _cex_poisson_solve!(st, st.candidate; finish = false)
             _cex_kick!(st, st.candidate, false)
             rows = P[
                 _CH.ParticleSet{D,T}(w.x, w.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for

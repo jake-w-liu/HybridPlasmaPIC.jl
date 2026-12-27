@@ -88,7 +88,9 @@ a fresh device solve of the saved charge. A changed transform plan
 that breaks this check requires separate compatibility work. The
 [physical checks](../benchmark/measurements/cuda_cartesian_electrostatic_2026_12_27/README.md)
 cover all 22 Cartesian dispatches, changed counts, cross-runtime
-continuation and performance. The diagonal-wave mesh study passed
+continuation and performance. [Fusing the gather with each kick](../benchmark/measurements/cuda_cartesian_electrostatic_2026_12_27/README.md#gathering-into-a-kick)
+removed three marker buffers per species and two status downloads
+per step. All eight measured step medians decreased. The diagonal-wave mesh study passed
 with 8 and 32 stratified particles per cell. Its one-particle
 continuum comparison remains outside the required order interval.
 
