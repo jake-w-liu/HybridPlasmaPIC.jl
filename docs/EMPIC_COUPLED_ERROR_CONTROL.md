@@ -107,7 +107,13 @@ fixed_stable = (; fixed..., source_projection=:stable_v1)
 
 Pass the chosen proposal as `error_control`. This policy uses
 [signed charge recovery](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-between-populations)
-where populations nearly cancel. It sums mobile currents across all
+where populations nearly cancel. It includes cumulative cancellation
+across three or more contributions. [Restart tests](../benchmark/measurements/cumulative_charge_2026_12_27/README.md#a-tracer-and-saved-endpoints)
+show that a saved `stable_v1` endpoint carrying the old charge error
+can fail replay. In that case recompute from consistent initial data.
+Schemas 4–35 keep their previous arithmetic.
+
+The policy sums mobile currents across all
 populations before rounding. The vector solver uses a double-double
 estimate with a rounding bound and an exact sum wherever that bound
 cannot certify the result. The planar solver sums both transverse

@@ -1,0 +1,115 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", args = ["cost"])
+(T = Float32, dims = (128,), mode = :pair, bytes = 2840, us = 734.14, trials = [722.62, 719.4200000000001, 747.14, 758.36, 734.14, 760.78, 733.52], origin = 0.11334348f0)
+(T = Float32, dims = (128,), mode = :warm, bytes = 3104, us = 990.16, trials = [1012.54, 991.04, 989.22, 992.06, 990.16, 987.26, 983.58], origin = 0.06890154f0)
+(T = Float32, dims = (128,), mode = :cascade, bytes = 3056, us = 1486.56, trials = [1462.58, 1483.32, 1511.74, 1489.3, 1524.86, 1486.56, 1468.78], origin = -1.0f0)
+
+Successive partial cancellations: Test Failed at benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+  Expression: iszero(first(rho))
+   Evaluated: iszero(-1.0f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] deposit(::Type{Float32}, dims::Tuple{Int64}, mode::Symbol)
+     @ Main benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+   [3] macro expansion
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:142 [inlined]
+   [4] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:139
+(T = Float32, dims = (16, 16), mode = :pair, bytes = 4631, us = 1625.88, trials = [1611.96, 1814.78, 1850.28, 1645.4, 1625.88, 1625.3, 1568.6399999999999], origin = 0.009913683f0)
+(T = Float32, dims = (16, 16), mode = :warm, bytes = 4799, us = 3117.98, trials = [3118.48, 3107.76, 3090.6200000000003, 3209.48, 3117.98, 3094.62, 3163.1600000000003], origin = -0.08664101f0)
+(T = Float32, dims = (16, 16), mode = :cascade, bytes = 0, us = 1998.7, trials = [2004.22, 1990.42, 2007.72, 2017.4999999999998, 1998.7, 1991.16, 1993.6], origin = -1.0f0)
+
+Successive partial cancellations: Test Failed at benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+  Expression: iszero(first(rho))
+   Evaluated: iszero(-1.0f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] deposit(::Type{Float32}, dims::Tuple{Int64, Int64}, mode::Symbol)
+     @ Main benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+   [3] macro expansion
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:142 [inlined]
+   [4] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:139
+(T = Float32, dims = (8, 8, 8), mode = :pair, bytes = 7391, us = 3567.94, trials = [2620.14, 2644.06, 2759.08, 3594.94, 3567.94, 3606.2, 3609.7799999999997], origin = -0.07659596f0)
+(T = Float32, dims = (8, 8, 8), mode = :warm, bytes = 8791, us = 7149.099999999999, trials = [7105.38, 7290.2, 7149.099999999999, 7137.46, 7313.28, 7333.22, 7071.84], origin = -0.121821105f0)
+(T = Float32, dims = (8, 8, 8), mode = :cascade, bytes = 8799, us = 5470.96, trials = [6097.76, 5470.96, 5305.62, 5191.48, 5217.5, 7085.18, 6668.64], origin = -1.0f0)
+
+Successive partial cancellations: Test Failed at benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+  Expression: iszero(first(rho))
+   Evaluated: iszero(-1.0f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] deposit(::Type{Float32}, dims::Tuple{Int64, Int64, Int64}, mode::Symbol)
+     @ Main benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+   [3] macro expansion
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:142 [inlined]
+   [4] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:139
+(T = Float64, dims = (128,), mode = :pair, bytes = 0, us = 271.54, trials = [275.29999999999995, 274.4, 271.6, 271.18, 270.92, 271.54, 269.70000000000005], origin = 0.3002542811207898)
+(T = Float64, dims = (128,), mode = :warm, bytes = 0, us = 1337.62, trials = [1349.02, 1324.0, 1334.28, 1337.62, 1340.6200000000001, 1321.68, 1352.02], origin = 0.25350903955476745)
+(T = Float64, dims = (128,), mode = :cascade, bytes = 0, us = 1374.82, trials = [1388.28, 1367.26, 1384.74, 1374.82, 1375.4199999999998, 1354.76, 1348.26], origin = -1.0)
+
+Successive partial cancellations: Test Failed at benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+  Expression: iszero(first(rho))
+   Evaluated: iszero(-1.0)
+  Stacktrace:
+   [1] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] deposit(::Type{Float64}, dims::Tuple{Int64}, mode::Symbol)
+     @ Main benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+   [3] macro expansion
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:142 [inlined]
+   [4] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:139
+(T = Float64, dims = (16, 16), mode = :pair, bytes = 0, us = 1077.62, trials = [1099.3400000000001, 1074.08, 1121.48, 1085.0, 1068.9199999999998, 1072.6, 1077.62], origin = -0.12278613889149659)
+(T = Float64, dims = (16, 16), mode = :warm, bytes = 0, us = 1457.74, trials = [1429.08, 1608.06, 1457.74, 1414.54, 1406.26, 1487.56, 1499.9], origin = -0.46438413105659593)
+(T = Float64, dims = (16, 16), mode = :cascade, bytes = 0, us = 2190.7400000000002, trials = [2209.68, 2171.4, 2139.62, 2196.98, 2190.7400000000002, 2182.86, 2196.6], origin = -1.0)
+
+Successive partial cancellations: Test Failed at benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+  Expression: iszero(first(rho))
+   Evaluated: iszero(-1.0)
+  Stacktrace:
+   [1] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] deposit(::Type{Float64}, dims::Tuple{Int64, Int64}, mode::Symbol)
+     @ Main benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+   [3] macro expansion
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:142 [inlined]
+   [4] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:139
+(T = Float64, dims = (8, 8, 8), mode = :pair, bytes = 0, us = 2350.02, trials = [1875.6399999999999, 1837.04, 2313.14, 2350.02, 2373.12, 2452.64, 2534.02], origin = 0.10665779060984171)
+(T = Float64, dims = (8, 8, 8), mode = :warm, bytes = 0, us = 3586.2400000000002, trials = [3546.6600000000003, 3643.44, 3580.78, 3586.2400000000002, 3577.18, 3808.62, 4194.24], origin = 0.21766421553654647)
+(T = Float64, dims = (8, 8, 8), mode = :cascade, bytes = 0, us = 3571.3, trials = [3574.32, 3551.3799999999997, 3571.3, 3580.46, 3568.4399999999996, 3494.62, 3585.7], origin = -1.0)
+
+Successive partial cancellations: Test Failed at benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+  Expression: iszero(first(rho))
+   Evaluated: iszero(-1.0)
+  Stacktrace:
+   [1] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] deposit(::Type{Float64}, dims::Tuple{Int64, Int64, Int64}, mode::Symbol)
+     @ Main benchmark\measurements\cumulative_charge_2026_12_27\check.jl:60
+   [3] macro expansion
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:142 [inlined]
+   [4] macro expansion
+     @ <julia-depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ benchmark\measurements\cumulative_charge_2026_12_27\check.jl:139
+(peak_bytes = 896507904,)
+Test Summary:                    | Pass  Fail  Total   Time
+Successive partial cancellations |   18     6     24  16.4s
+RNG of the outermost testset: Xoshiro(0x23459594260e648f, 0x397f2dcfc4768120, 0x8226483a0d3653d6, 0x1346d5e4390b6e6f, 0xe172616344d19026)
+ERROR: LoadError: Some tests did not pass: 18 passed, 6 failed, 0 errored, 0 broken.
+in expression starting at benchmark\measurements\cumulative_charge_2026_12_27\check.jl:138

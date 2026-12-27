@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", args = ["write", "<work>/history"])
+(T = Float32, mode = :legacy, action = "write", rho = Float32[-0.6666667, 0.33333334, 0.33333334], velocity = -0.008614514f0)
+(T = Float32, mode = :stable, action = "write", rho = Float32[-0.6666667, 0.33333334, 0.33333334], velocity = -0.008614514f0)
+(T = Float32, mode = :permuted, action = "write", rho = Float32[0.0, 0.0, 0.0], velocity = 0.0f0)
+(T = Float64, mode = :legacy, action = "write", rho = [-0.6666666666666666, 0.3333333333333333, 0.3333333333333333], velocity = -0.008614513990965501)
+(T = Float64, mode = :stable, action = "write", rho = [-0.6666666666666666, 0.3333333333333333, 0.3333333333333333], velocity = -0.008614513990965501)
+(T = Float64, mode = :permuted, action = "write", rho = [0.0, 0.0, 0.0], velocity = 0.0)
+(peak_bytes = 912879616,)
+Test Summary:                    | Pass  Total   Time
+Successive partial cancellations |    6      6  50.9s

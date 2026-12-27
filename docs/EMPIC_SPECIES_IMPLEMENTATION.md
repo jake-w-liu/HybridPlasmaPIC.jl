@@ -298,9 +298,15 @@ reject nonfinite charge. Code: `_empic_reconcile_charge!` and
 ### Cancellation between populations
 
 A small signed source can disappear before the uniform correction.
-For the built-in shapes, the unmetered host sum now flags a node
-when adding a population reduces the magnitude of its nonzero
-partial charge by a factor of at least `1/sqrt(eps(T))`. The replay
+For the built-in shapes the unmetered host sum flags a node if
+the partial charge after an addition has magnitude at most
+`sqrt(eps(T))` times a nonzero scale. For two terms the scale is
+the magnitude of the previous partial charge. For three or more
+terms, counting any nonzero background, it is the running sum of
+absolute contributions including the latest addition. This catches
+[several moderate cancellations](../benchmark/measurements/cumulative_charge_2026_12_27/README.md)
+that together hide a unit of charge. It costs one extra grid for
+these larger sums. The replay
 combines all signed marker terms at that node with exact represented
 shape factors, divides by the exact volume, adds the background and
 rounds once. A perfectly mirrored pair can cancel without extra storage.

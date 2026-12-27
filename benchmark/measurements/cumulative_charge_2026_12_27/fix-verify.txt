@@ -1,0 +1,36 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", args = ["read", "<work>/history"])
+(T = Float32, mode = :legacy, action = "read", rho = Float32[-0.6666667, 0.33333334, 0.33333334], velocity = -0.012920901f0)
+(T = Float32, mode = :stable, action = "read", rho = Float32[0.0, 0.0, 0.0], velocity = 0.0f0)
+(T = Float32, mode = :permuted, action = "read", rho = Float32[0.0, 0.0, 0.0], velocity = 0.0f0)
+(T = Float64, mode = :legacy, action = "read", rho = [-0.6666666666666666, 0.3333333333333333, 0.3333333333333333], velocity = -0.012920901339753325)
+(T = Float64, mode = :stable, action = "read", rho = [0.0, 0.0, 0.0], velocity = 0.0)
+(T = Float64, mode = :permuted, action = "read", rho = [0.0, 0.0, 0.0], velocity = 0.0)
+(peak_bytes = 915832832,)
+Test Summary:                    | Pass  Total   Time
+Successive partial cancellations |   24     24  45.5s
+(VERSION = v"1.13.5", cpu = "arrowlake-s", args = ["explicit", "implicit", "legacy", "stable"])
+(T = Float32, mode = :explicit, rho = Float32[0.0, 0.0, 0.0], field = Float32[0.0, 0.0, 0.0], velocity = 0.0f0)
+(T = Float32, mode = :implicit, rho = Float32[0.0, 0.0, 0.0], field = Float32[0.0, 0.0, 0.0], velocity = 0.0f0)
+(T = Float32, mode = :legacy, rho = Float32[-0.6666667, 0.33333334, 0.33333334], field = Float32[0.0, -0.27566445, 0.27566445], velocity = -0.008614514f0)
+(T = Float32, mode = :stable, rho = Float32[0.0, 0.0, 0.0], field = Float32[0.0, 0.0, 0.0], velocity = 0.0f0)
+(T = Float64, mode = :explicit, rho = [0.0, 0.0, 0.0], field = [0.0, 0.0, 0.0], velocity = 0.0)
+(T = Float64, mode = :implicit, rho = [0.0, 0.0, 0.0], field = [0.0, 0.0, 0.0], velocity = 0.0)
+(T = Float64, mode = :legacy, rho = [-0.6666666666666666, 0.3333333333333333, 0.3333333333333333], field = [0.0, -0.27566444771089604, 0.27566444771089604], velocity = -0.008614513990965501)
+(T = Float64, mode = :stable, rho = [0.0, 0.0, 0.0], field = [0.0, 0.0, 0.0], velocity = 0.0)
+(peak_bytes = 932409344,)
+Test Summary:                    | Pass  Total   Time
+Successive partial cancellations |   86     86  14.6s
+[testset] depth=2 seconds=1.6 compile=1.5 name=Moments are rounded once if the volume overflows
+[testset] depth=2 seconds=1.0 compile=1.0 name=Moments are rounded once if a part of the volume overflows
+[testset] depth=2 seconds=2.5 compile=2.5 name=A shape may have coefficients of any real type
+[testset] depth=2 seconds=2.3 compile=2.3 name=Pressure outside the range of its parts
+[testset] depth=2 seconds=3.3 compile=1.8 name=The moments of all species are rounded once, Float32
+[testset] depth=2 seconds=2.7 compile=1.6 name=The moments of all species are rounded once, Float64
+[testset] depth=2 seconds=1.1 compile=0.6 name=A complete gather rounds each component once in Float64
+[testset] depth=2 seconds=2.5 compile=2.5 name=Refused moments leave all arrays as they are
+[testset] depth=2 seconds=5.1 compile=5.1 name=Small signed sources at a common position
+[testset] depth=1 seconds=25.6 compile=22.0 name=coupling/moments.jl
+[testset] depth=0 seconds=25.8 compile=22.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  861    861  25.8s
+(final_peak = 1012752384,)

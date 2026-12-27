@@ -298,3 +298,49 @@ end
         @test all(==(large), rho[2:end])
     end
 end
+
+@testset "Successive partial cancellations of charge, $T" for T in (Float32, Float64)
+    p = precision(T)
+    a, b, c = ldexp.(one(T), (p, round(Int, 2p / 3), round(Int, p / 3)))
+    for D = 1:3
+        spacing = ntuple(_ -> one(T), D)
+        # All clouds coincide. The unit weight rounds away next to a.
+        # Each subtraction removes about a third of a significand.
+        firstrow, g = cloud(T[a, 1], spacing)
+        second = first(cloud(T[(a-b)/2], spacing; q = -2))
+        third = first(cloud(T[b-c], spacing; q = -1))
+        fourth = first(cloud(T[c+1], spacing; q = -1))
+        species = [firstrow, second, third, fourth]
+        rho = zeros(T, g.n)
+        density = similar(rho)
+        H._charge_density_sum!(rho, density, species, g, NGP(); cancellation = false)
+        @test first(rho) == -1
+        for shape in (NGP(), CIC(), TSC(), PCS()), sign in (-one(T), one(T))
+            fourth.weight[1] = c + 1
+            H._charge_density_sum!(rho, density, species, g, shape; sign)
+            @test iszero(rho)
+            fourth.weight[1] = c
+            reference = sign .* T.(only(eachcol(shares(shape, fourth, g))))
+            for rows in (species, reverse(species))
+                H._charge_density_sum!(rho, density, rows, g, shape; sign)
+                @test isapprox(vec(rho), reference; rtol = 8eps(T), atol = 0)
+                @test isequal(density, density!(similar(rho), last(rows), g, shape))
+            end
+        end
+    end
+    # The uniform background can also supply the first large term.
+    middle = ldexp(one(T), div(p, 2) + 2)
+    e, g = cloud(T[a-middle, 1/4], (one(T),); q = -1)
+    f = first(cloud(T[middle-16], (one(T),); q = -1))
+    rho = zeros(T, g.n)
+    H._charge_density_sum!(rho, similar(rho), [e, f], g, NGP(); background = a)
+    @test rho == T[15.75, a]
+    # This residual exceeds the threshold for any single partial sum
+    # but falls below the threshold for the absolute contributions.
+    residual = round(T(1.5) * sqrt(eps(T)) * a)
+    positive = first(cloud(T[a, 1], (one(T),)))
+    e.weight .= (a / 2, 0)
+    f.weight[1] = a / 2 - residual
+    H._charge_density_sum!(rho, similar(rho), [positive, e, f], g, NGP())
+    @test rho == T[residual+1, 0]
+end

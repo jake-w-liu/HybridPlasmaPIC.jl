@@ -861,6 +861,13 @@ function _charge_density_sum!(
 ) where {D,T}
     fill!(rho, background)
     check = cancellation && T <: _IEEEFloat && shape isa Union{NGP,CIC,TSC,PCS}
+    # Several moderate cancellations can erase a small term without any
+    # single addition losing half a significand. With three or more terms
+    # keep the absolute sum at each node. It bounds every previous partial
+    # charge. A single pair needs only the existing partial-charge test.
+    magnitude = if check && length(species) + !iszero(background) > 2
+        fill(abs(background), size(rho))
+    end
     pending = nothing
     eligible, lost = isfinite(sign) && isfinite(background), false
     for ps in species
@@ -871,7 +878,12 @@ function _charge_density_sum!(
         @inbounds for I in eachindex(rho)
             contribution = charge * density[I]
             value = rho[I] + contribution
-            if check && !iszero(rho[I]) && abs(value) <= sqrt(eps(T)) * abs(rho[I])
+            scale = abs(rho[I])
+            if magnitude !== nothing
+                magnitude[I] += abs(contribution)
+                scale = magnitude[I]
+            end
+            if check && !iszero(scale) && abs(value) <= sqrt(eps(T)) * scale
                 if pending === nothing
                     check = !_mirrored_charges(species, background)
                     check && (pending = Array{_DyadicSum}(undef, size(rho)))
