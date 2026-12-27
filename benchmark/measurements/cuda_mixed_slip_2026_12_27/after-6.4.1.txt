@@ -1,0 +1,27 @@
+Test Summary: | Pass  Total     Time
+CUDA friction |  144    144  1m35.4s
+Julia 1.13.5 CUDA 6.4.1 NVIDIA RTX PRO 4000 Blackwell
+case (4, 4) Float32 0.0625 n=(6.0f0, 6.0f0) u=(1.6666667f0, 1.6666667f0) G=(0.0f0, 0.0f0) slips=((0.0f0, 0.0f0), (0.0f0, 0.0f0)) E=(0.0f0, 0.0f0)
+  historical restored and advanced old-2-Float32-0.0625.raw
+  after restart E=(0.0f0, 0.0f0) G=(0.0f0, 0.0f0)
+case (4, 4) Float32 1.048576e6 n=(6.0f0, 6.0f0) u=(1.6666667f0, 1.6666667f0) G=(0.0f0, 0.0f0) slips=((0.0f0, 0.0f0), (0.0f0, 0.0f0)) E=(0.0f0, 0.0f0)
+  historical restored and advanced old-2-Float32-1.048576e6.raw
+  after restart E=(0.0f0, 0.0f0) G=(0.0f0, 0.0f0)
+case (4,) Float64 0.0625 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=[(0.0, 0.0), (0.0, 0.0)] E=(0.0, 0.0)
+  historical restored and advanced old-1-Float64-0.0625.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)
+case (4,) Float64 2.81474976710656e14 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=[(0.0, 0.0), (0.0, 0.0)] E=(0.0, 0.0)
+  historical restored and advanced old-1-Float64-2.81474976710656e14.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)
+case (4, 4) Float64 0.0625 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=((0.0, 0.0), (0.0, 0.0)) E=(0.0, 0.0)
+  historical restored and advanced old-2-Float64-0.0625.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)
+case (4, 4) Float64 2.81474976710656e14 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=((0.0, 0.0), (0.0, 0.0)) E=(0.0, 0.0)
+  historical restored and advanced old-2-Float64-2.81474976710656e14.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)
+Test Summary:                                    | Pass  Total  Time
+Scaled determinant against represented rationals |  540    540  0.9s
+Test Summary:                                    | Pass  Total  Time
+Scaled determinant against represented rationals |  540    540  0.8s
+Julia 1.13.5 CUDA 6.4.1 NVIDIA RTX PRO 4000 Blackwell
+96 / 96 exact reloads

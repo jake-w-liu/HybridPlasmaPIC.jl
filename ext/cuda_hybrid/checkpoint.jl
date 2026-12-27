@@ -643,8 +643,83 @@ end
 # accumulation orders can change a tiny residual by its entire magnitude.
 # Bound the absolute change instead, using the sum of absolute terms from
 # that same stencil and the Float64 order bound used for the density.
-@inline function _ch_initial_slip(part, n, v, u)
-    return CUDA.mul_rn(n, CUDA.mul_rn(part, CUDA.sub_rn(v, u)))
+@inline _ch_initial_slip(part, n, d) = CUDA.mul_rn(n, CUDA.mul_rn(part, d))
+
+# If a scatter interval crosses a rounding boundary we can still bound
+# the centered mean. Use the saved u as a fixed origin on replay. The
+# fused residual avoids subtracting large rounded velocity sums.
+@inline function _ch_centered_interval(a, b, left, right, u)
+    lo = CUDA.fma_rn(-u, u < 0 ? a : b, left)
+    hi = CUDA.fma_rn(-u, u < 0 ? b : a, right)
+    return prevfloat(lo), nextfloat(hi)
+end
+
+@inline function _ch_flux_reference!(policy, i, c, a, b, left, right, u)
+    ref = policy.ref
+    @inbounds begin
+        first = iszero(ref.density[i])
+        lo, hi = _ch_centered_interval(a, b, left, right, u)
+        policy.lo[c][i] = first ? lo : prevfloat(CUDA.add_rn(policy.lo[c][i], lo))
+        policy.hi[c][i] = first ? hi : nextfloat(CUDA.add_rn(policy.hi[c][i], hi))
+        _ch_center!(ref, i, c, b, left, first, a != b || left != right)
+    end
+end
+
+# A second scatter for an unprimed mixture compares each slip with
+# the completed total flux. A unique scatter gets an exact comparison.
+@inline function _ch_mixed_slip(
+    policy,
+    i,
+    c,
+    a,
+    b,
+    left,
+    right,
+    vmin,
+    vmax,
+    n,
+    u,
+    part,
+    s,
+    gl,
+    gh,
+    old,
+)
+    @inbounds uncertain = isinf(policy.ref.flux[c][i])
+    if !uncertain && a == b && left == right && gl == gh
+        delta, valid = _ch_mixed_velocity(policy.ref, i, c, left, a, gl, n, vmin, u)
+        return valid && s == _ch_initial_slip(part, n, delta)
+    end
+    old && return true
+    # A shift by at most four epsilons per new reference can make the
+    # distance to the completed mean exceed the two-species threshold.
+    # Bound (f - d*u)/d - Σ(f_j - d_j*u)/n directly. Rounding a centered
+    # drift or the sum of densities costs a further O(k*eps) relative
+    # to the spread, where k is the number of populations.
+    spread = CUDA.mul_rn(policy.scale, abs(u))
+    if CUDA.sub_rn(vmin, u) <= spread && CUDA.sub_rn(vmax, u) >= -spread
+        l, h = _ch_centered_interval(a, b, left, right, u)
+        @inbounds begin
+            l = CUDA.sub_rn(CUDA.div_rn(l, l < 0 ? a : b), CUDA.div_rn(policy.hi[c][i], n))
+            h = CUDA.sub_rn(CUDA.div_rn(h, h > 0 ? a : b), CUDA.div_rn(policy.lo[c][i], n))
+        end
+        pad = CUDA.mul_rn(policy.scale, spread)
+        lo = _ch_initial_slip(part, n, prevfloat(CUDA.sub_rn(l, pad)))
+        hi = _ch_initial_slip(part, n, nextfloat(CUDA.add_rn(h, pad)))
+        lo <= s <= hi && return true
+    end
+    radius = _ch_drift_radius(u)
+    (CUDA.sub_rn(vmin, u) > radius || CUDA.sub_rn(vmax, u) < -radius) && return false
+    # Enclose the true difference for uncertain atomic sums. The two
+    # outward-rounded velocity quotients bound the inputs. The scaled
+    # determinant, denominator product, division and final conversion
+    # use fewer than eight units of relative roundoff for normal drifts.
+    l = CUDA.sub_rn(prevfloat(vmin), nextfloat(CUDA.div_rn(gh, n)))
+    h = CUDA.sub_rn(nextfloat(vmax), prevfloat(CUDA.div_rn(gl, n)))
+    margin = 8eps(typeof(n))
+    lo = CUDA.sub_rn(l, CUDA.mul_rn(margin, abs(l)))
+    hi = CUDA.add_rn(h, CUDA.mul_rn(margin, abs(h)))
+    return _ch_initial_slip(part, n, lo) <= s <= _ch_initial_slip(part, n, hi)
 end
 
 function _ch_flux_bounds!(
@@ -689,26 +764,48 @@ function _ch_flux_bounds!(
                 low <= high || _ch_flag!(status, 5, i, c + 1)
                 left = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(low, Float64(volume))))
                 right = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(high, Float64(volume))))
-                lower[c][i] = CUDA.add_rn(lower[c][i], left)
-                upper[c][i] = CUDA.add_rn(upper[c][i], right)
-                if part !== nothing && a > 0
+                if part === nothing
+                    lower[c][i] = CUDA.add_rn(lower[c][i], left)
+                    upper[c][i] = CUDA.add_rn(upper[c][i], right)
+                end
+                if policy !== nothing && b > 0
+                    if part === nothing
+                        _ch_flux_reference!(policy, i, c, a, b, left, right, ui[c][i])
+                        continue
+                    end
+                    iszero(a) && continue
                     vmin = CUDA.div_rn(left, left < 0 ? a : b)
                     vmax = CUDA.div_rn(right, right > 0 ? a : b)
-                    lo = _ch_initial_slip(part[i], n[i], vmin, ui[c][i])
-                    hi = _ch_initial_slip(part[i], n[i], vmax, ui[c][i])
-                    old = lo <= slip[c][i] <= hi
-                    if policy.active[i] == 1
-                        # A legacy file used flux/charge even in a one-carrier
-                        # cell. The corrected map returns exactly zero there.
-                        # Require one consistent map for the entire snapshot.
-                        exact = isone(part[i]) && iszero(slip[c][i])
-                        exact || old || _ch_flag!(status, 5, i, c + 1)
-                        if old != exact
-                            slot = old ? 1 : 2
-                            CUDA.atomic_cas!(pointer(policy.required, slot), Int64(0), Int64(1))
-                        end
-                    else
-                        old || _ch_flag!(status, 5, i, c + 1)
+                    s, u = slip[c][i], ui[c][i]
+                    lo = _ch_initial_slip(part[i], n[i], CUDA.sub_rn(vmin, u))
+                    hi = _ch_initial_slip(part[i], n[i], CUDA.sub_rn(vmax, u))
+                    old = lo <= s <= hi
+                    single = policy.active[i] == 1
+                    prior = single ? isone(part[i]) && iszero(s) : old
+                    current =
+                        single ? prior :
+                        _ch_mixed_slip(
+                            policy,
+                            i,
+                            c,
+                            a,
+                            b,
+                            left,
+                            right,
+                            vmin,
+                            vmax,
+                            n[i],
+                            u,
+                            part[i],
+                            s,
+                            lower[c][i],
+                            upper[c][i],
+                            old,
+                        )
+                    # One arithmetic policy must explain the entire grid,
+                    # including files predating either zero-slip correction.
+                    for (slot, ok) in enumerate((old, prior, current))
+                        ok || CUDA.atomic_cas!(pointer(policy.rejected, slot), Int64(0), Int64(1))
                     end
                 end
             end
@@ -720,7 +817,10 @@ end
 function _ch_check_velocity!(status, lower, upper, n, ui, policy, count)
     i = _ch_index()
     if i == 1 && policy !== nothing
-        @inbounds policy.required[1] == 1 && policy.required[2] == 1 && _ch_flag!(status, 5, i, 1)
+        @inbounds policy.rejected[1] == 1 &&
+                  policy.rejected[2] == 1 &&
+                  policy.rejected[3] == 1 &&
+                  _ch_flag!(status, 5, i, 1)
     end
     if i <= count
         @inbounds begin
@@ -744,16 +844,24 @@ function _ch_replay_initial_velocity!(st, species, f, volume)
     label = "checkpoint initial velocity replay"
     # The charge replay just used w.pe for the occupancy count. It stays
     # live until all species have passed the flux and slip checks.
-    policy =
-        f.friction === nothing ? nothing :
-        (active = w.pe, required = fill!(similar(st.status, 2), Int64(0)))
+    policy = if f.friction !== nothing
+        fill!(w.ninv, zero(eltype(w.ninv)))
+        (
+            active = w.pe,
+            rejected = fill!(similar(st.status), Int64(0)),
+            scale = (8 * (length(species) + 2)) * eps(eltype(f.n)),
+            ref = _ch_friction_reference(w, w.frozen_ui),
+            lo = w.E,
+            hi = w.J,
+        )
+    end
     fill!(st.status, Int64(0))
     foreach(a -> fill!(a, zero(eltype(a))), (lower..., upper...))
-    for (s, ps) in enumerate(species)
+    for pass = 1:(policy === nothing ? 1 : 2), (s, ps) in enumerate(species)
         isempty(ps.weight) && continue
         foreach(a -> fill!(a, 0.0), raw)
         _ch_checkpoint_scatter!(st, label, ps, raw)
-        friction = f.friction
+        friction = pass == 1 ? nothing : f.friction
         _ch_enqueue!(
             st,
             label,

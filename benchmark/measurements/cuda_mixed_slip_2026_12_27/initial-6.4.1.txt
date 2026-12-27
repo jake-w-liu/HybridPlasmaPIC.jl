@@ -1,0 +1,21 @@
+Test Summary: | Pass  Total     Time
+CUDA friction |  110    110  1m33.7s
+Julia 1.13.5 CUDA 6.4.1 NVIDIA RTX PRO 4000 Blackwell
+case (4, 4) Float32 0.0625 n=(6.0f0, 6.0f0) u=(1.6666667f0, 1.6666667f0) G=(0.0f0, 0.0f0) slips=((0.0f0, 0.0f0), (0.0f0, 0.0f0)) E=(0.0f0, 0.0f0)
+  historical verified from <temporary>\old-2-Float32-0.0625.raw
+  after restart E=(0.0f0, 0.0f0) G=(0.0f0, 0.0f0)
+case (4, 4) Float32 1.048576e6 n=(6.0f0, 6.0f0) u=(1.6666667f0, 1.6666667f0) G=(0.0f0, 0.0f0) slips=((0.0f0, 0.0f0), (0.0f0, 0.0f0)) E=(0.0f0, 0.0f0)
+  historical verified from <temporary>\old-2-Float32-1.048576e6.raw
+  after restart E=(0.0f0, 0.0f0) G=(0.0f0, 0.0f0)
+case (4,) Float64 0.0625 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=[(0.0, 0.0), (0.0, 0.0)] E=(0.0, 0.0)
+  historical verified from <temporary>\old-1-Float64-0.0625.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)
+case (4,) Float64 2.81474976710656e14 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=[(0.0, 0.0), (0.0, 0.0)] E=(0.0, 0.0)
+  historical verified from <temporary>\old-1-Float64-2.81474976710656e14.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)
+case (4, 4) Float64 0.0625 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=((0.0, 0.0), (0.0, 0.0)) E=(0.0, 0.0)
+  historical verified from <temporary>\old-2-Float64-0.0625.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)
+case (4, 4) Float64 2.81474976710656e14 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(0.0, 0.0) slips=((0.0, 0.0), (0.0, 0.0)) E=(0.0, 0.0)
+  historical verified from <temporary>\old-2-Float64-2.81474976710656e14.raw
+  after restart E=(0.0, 0.0) G=(0.0, 0.0)

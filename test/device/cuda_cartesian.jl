@@ -1280,3 +1280,119 @@ end
         end
     end
 end
+
+@testset "Co-moving ion mixtures and resolved small drifts $n $T" for (n, T) in (
+    ((4,), Float64),
+    ((4, 4), Float32),
+    ((4, 4), Float64),
+)
+    D = length(n)
+    L = map(T, n)
+    model = HybridModel(IsothermalElectrons(zero(T)); η = T(1 / 16))
+    function build(kind)
+        charges = kind === :midpoint ? [1, 2, 4] : kind === :reordered ? [2, 1] : [1, 2]
+        ions = map(charges) do q
+            ps = ParticleSet{D,T}(2prod(n); q = T(q), m = T(q))
+            for (p, I) in enumerate(CartesianIndices(n)), b = 1:2
+                j = 2(p - 1) + b
+                for d = 1:D
+                    ps.x[d][j] = I[d] - 1
+                end
+                if kind === :rounded_total
+                    # Each flux/density is exactly 3/4. Rounding their
+                    # sums independently destroys that identity.
+                    density = q == 1 ? one(T) : T(1 / 2) + 2eps(T)
+                    ps.weight[j] = b == 1 ? density / q : zero(T)
+                    ps.v[3][j] = T(3 / 4)
+                elseif kind in (:one_sided, :reordered)
+                    # Γ rounds to 2. Both ions feel the relative drift.
+                    ps.weight[j] = b == 1 ? one(T) / q : zero(T)
+                    ps.v[3][j] = q == 1 ? one(T) : nextfloat(one(T))
+                elseif kind === :midpoint
+                    # The second flux is halfway between grid numbers.
+                    # The third speed is close to the first, but more
+                    # than four epsilons away from the completed mean.
+                    ps.weight[j] = (q == 4 ? T(1 / 8) : one(T)) / (2q)
+                    ps.v[3][j] =
+                        q == 1 ? one(T) :
+                        q == 2 ? one(T) - 4eps(T) + (b - 1) * eps(T) / 2 : one(T) + 4eps(T)
+                else
+                    # Each species has density 3 and flux 5. Perturb
+                    # the two fluxes oppositely by a single spacing.
+                    ps.weight[j] = T(b / q)
+                    ps.v[3][j] = T(b)
+                    if kind === :drift && b == 2
+                        ps.v[3][j] += (q == 1 ? -1 : 1) * eps(T(5)) / 2
+                    end
+                end
+            end
+            return resident(ps)
+        end
+        cuda_hybrid_stepper(n, L, model, ions; dt = T(1 / 32), species_drag = :charge_weighted)
+    end
+    for kind in (:common, :rounded_total, :drift, :one_sided, :reordered, :midpoint)
+        kind === :midpoint && T !== Float32 && continue
+        st = init!(build(kind))
+        s = cuda_hybrid_host_snapshot(st)
+        if kind === :drift
+            for (i, sign) in enumerate((-1, 1))
+                expected = sign * 2 * (2i / 3) * eps(T(5))
+                @test all(v -> isapprox(v, expected; rtol = 4eps(T)), s.friction.slips[i][3])
+            end
+        elseif kind in (:one_sided, :reordered)
+            order = kind === :reordered ? (4, -2) : (-2, 4)
+            for (i, k) in enumerate(order)
+                @test all(v -> isapprox(v, k * eps(T) / 3; rtol = 4eps(T)), s.friction.slips[i][3])
+            end
+            @test all(v -> isapprox(v, eps(T) / 3; rtol = 4eps(T)), s.friction.field[3])
+        elseif kind === :midpoint
+            # n = 17/8, P = 7/2, n*v₃ - Γ = 12ε.
+            @test all(v -> isapprox(v, 204eps(T) / 7; rtol = 4eps(T)), s.friction.slips[3][3])
+        else
+            @test all(a -> all(iszero, a), Iterators.flatten(s.friction.slips))
+            @test all(a -> all(iszero, a), s.friction.field)
+            @test all(a -> all(iszero, a), s.fields.E)
+        end
+        mktempdir() do dir
+            file = joinpath(dir, "raw")
+            save_checkpoint(file, st)
+            reader = load_checkpoint!(build(kind), file)
+            @test isequal(cuda_hybrid_host_snapshot(reader), s)
+            next = cuda_hybrid_host_snapshot(step!(reader))
+            function reject_zero(source, accepted)
+                damaged = deepcopy(source)
+                damaged.fields.E[3][1] = 0
+                damaged.friction.field[3][1] = 0
+                for r in damaged.friction.slips
+                    r[3][1] = 0
+                end
+                serialize(file, damaged)
+                @test_throws "initial velocity replay" load_checkpoint!(reader, file)
+                @test isequal(cuda_hybrid_host_snapshot(reader), accepted)
+            end
+            if kind in (:common, :rounded_total)
+                @test all(a -> all(iszero, a), next.fields.E)
+            elseif T === Float32
+                # A small physical slip cannot vanish at any node,
+                # even if the combined force is changed to match.
+                reject_zero(s, next)
+            end
+            if T === Float32 && kind === :common
+                # The previous rule used 5/3 minus 10*inv(6). A complete
+                # historical payload is valid, a mixture of rules is not.
+                legacy = deepcopy(s)
+                d = T(5) / T(3) - T(10) * inv(T(6))
+                for i = 1:2
+                    speed = T(2i / 3) * d
+                    fill!(legacy.friction.slips[i][3], 6speed)
+                    legacy.friction.field[3] .+= 3speed
+                end
+                legacy.fields.E[3] .= legacy.friction.field[3] ./ 16
+                serialize(file, legacy)
+                load_checkpoint!(reader, file)
+                @test isequal(cuda_hybrid_host_snapshot(reader), legacy)
+                reject_zero(legacy, legacy)
+            end
+        end
+    end
+end

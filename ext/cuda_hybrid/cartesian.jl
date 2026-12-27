@@ -597,8 +597,10 @@ function _cx_moments!(st, n, ui, drag, species, positions, velocities)
             ps.q,
             st.configuration.charge_ratios[s],
             st.g.volume,
+            _ch_friction_reference(st.work),
         )
     end
+    current = drag === nothing ? nothing : Base.tail(raw)
     _ch_launch!(
         st,
         "density/ion velocity",
@@ -607,6 +609,7 @@ function _cx_moments!(st, n, ui, drag, species, positions, velocities)
         n,
         ui,
         st.configuration.nfloor,
+        current,
     )
     drag === nothing && return nothing
     for s in eachindex(species)
@@ -620,6 +623,8 @@ function _cx_moments!(st, n, ui, drag, species, positions, velocities)
             drag.field,
             n,
             ui,
+            current,
+            _ch_friction_reference(st.work),
             drag.total,
             st.configuration.charge_ratios[s],
         )

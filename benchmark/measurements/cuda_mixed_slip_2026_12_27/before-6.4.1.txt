@@ -1,0 +1,16 @@
+Julia 1.13.5 CUDA 6.4.1 NVIDIA RTX PRO 4000 Blackwell
+case (4, 4) Float32 0.0625 n=(6.0f0, 6.0f0) u=(1.6666667f0, 1.6666667f0) G=(-7.1525574f-7, -7.1525574f-7) slips=((-4.7683716f-7, -4.7683716f-7), (-9.536743f-7, -9.536743f-7)) E=(-4.4703484f-8, -4.4703484f-8)
+  after restart E=(-4.4703484f-8, -4.4703484f-8) G=(-7.1525574f-7, -7.1525574f-7)
+case (4, 4) Float32 1.048576e6 n=(6.0f0, 6.0f0) u=(1.6666667f0, 1.6666667f0) G=(-7.1525574f-7, -7.1525574f-7) slips=((-4.7683716f-7, -4.7683716f-7), (-9.536743f-7, -9.536743f-7)) E=(-0.75f0, -0.75f0)
+  after restart E=(-0.75f0, -0.75f0) G=(-7.1525574f-7, -7.1525574f-7)
+case (4,) Float64 0.0625 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(1.3322676295501878e-15, 1.3322676295501878e-15) slips=[(8.881784197001252e-16, 8.881784197001252e-16), (1.7763568394002505e-15, 1.7763568394002505e-15)] E=(8.326672684688674e-17, 8.326672684688674e-17)
+  after restart E=(8.326672684688674e-17, 8.326672684688674e-17) G=(1.3322676295501878e-15, 1.3322676295501878e-15)
+case (4,) Float64 2.81474976710656e14 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(1.3322676295501878e-15, 1.3322676295501878e-15) slips=[(8.881784197001252e-16, 8.881784197001252e-16), (1.7763568394002505e-15, 1.7763568394002505e-15)] E=(0.375, 0.375)
+  after restart E=(0.375, 0.375) G=(1.3322676295501878e-15, 1.3322676295501878e-15)
+case (4, 4) Float64 0.0625 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(1.3322676295501878e-15, 1.3322676295501878e-15) slips=((8.881784197001252e-16, 8.881784197001252e-16), (1.7763568394002505e-15, 1.7763568394002505e-15)) E=(8.326672684688674e-17, 8.326672684688674e-17)
+  after restart E=(8.326672684688674e-17, 8.326672684688674e-17) G=(1.3322676295501878e-15, 1.3322676295501878e-15)
+case (4, 4) Float64 2.81474976710656e14 n=(6.0, 6.0) u=(1.6666666666666665, 1.6666666666666665) G=(1.3322676295501878e-15, 1.3322676295501878e-15) slips=((8.881784197001252e-16, 8.881784197001252e-16), (1.7763568394002505e-15, 1.7763568394002505e-15)) E=(0.375, 0.375)
+  after restart E=(0.375, 0.375) G=(1.3322676295501878e-15, 1.3322676295501878e-15)
+replay Float32 NGP() init ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 5 at index 1, component 1 load accepted resave accepted advance ArgumentError: CUDA hybrid electrostatic scatter, Poisson and final kick rejected category 5 at index 1, component 1
+replay Float64 NGP() init ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 5 at index 1, component 1 load accepted resave accepted advance ArgumentError: CUDA hybrid electrostatic scatter, Poisson and final kick rejected category 5 at index 1, component 1
+replay Float64 CIC() init ArgumentError: CUDA hybrid electrostatic charge assembly rejected category 5 at index 1, component 1 load accepted resave accepted advance ArgumentError: CUDA hybrid electrostatic charge assembly rejected category 5 at index 1, component 1

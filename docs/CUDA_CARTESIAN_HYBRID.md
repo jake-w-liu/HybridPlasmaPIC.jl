@@ -357,6 +357,35 @@ old division rule or the exact identity consistently across the grid.
 [The device comparison](../benchmark/measurements/cuda_single_slip_2026_12_27/README.md)
 includes a historical payload and a rejected mixture of the two rules.
 
+### Equal velocities across species
+
+Two populated species can have the same velocity even when division
+by the density rounds differently from multiplication by its reciprocal.
+Also, summing species densities and fluxes separately can change their
+ratio. For nearby velocities the D1 and Cartesian solvers accumulate
+the mean velocity relative to the species with the largest charge
+density so far. If another species has a larger charge density, the
+mean shifts to its frame. This preserves the contribution of a small
+population in either order. A component with a common exact velocity
+has zero slip for every species.
+
+Write (ρ, f) and (r, g) for the charge density and flux of the incoming
+and reference species. For speeds within four machine epsilons times
+the reference speed, the difference is (r f − ρ g) / (r ρ). Float32
+products fit in Float64. Float64 products use scaled significands and
+a fused correction. The same formula against the total density and
+flux resolves a species close to the mean of a wider distribution.
+
+The [physical comparison](../benchmark/measurements/cuda_mixed_slip_2026_12_27/README.md)
+checks both effects. An unprimed mixture repeats the signed scatter
+to check each slip against the completed mean. Unique deposited values
+give an exact check. When atomic summation order can change a grid
+value, the reader also bounds the sum of f − ρ u around the saved bulk
+velocity u. The reader accepts the two earlier rules when a single rule
+explains the whole file within the permitted atomic order. Primed records
+retain their charge, combined friction and constitutive checks because
+the predictor velocities are no longer present.
+
 ## Example
 
 ```julia

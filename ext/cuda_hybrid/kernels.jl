@@ -299,8 +299,69 @@ function _ch_accumulate!(status, out, raw, q, dx, count)
     return nothing
 end
 
+# While the magnetic and pressure arrays are scratch, keep the moments
+# of the largest species and a charge-weighted mean relative to it.
+_ch_friction_reference(w, shift = w.E) =
+    (density = w.ninv, flux = w.trial, weight = w.gradp[1], shift = shift)
+
+# A small physical drift may vanish when Γ and n are added separately.
+# For nearby velocities accumulate mean(u) - u_ref directly. If the new
+# population is larger than the reference, use its velocity as the new
+# origin. The minor population then retains its weight in either order.
+# NaN selects the ordinary solver for well separated velocities.
+@inline function _ch_center!(ref, i, c, d, f, first, uncertain = false)
+    @inbounds begin
+        r = first ? zero(d) : ref.density[i]
+        w = first ? zero(d) : ref.weight[i]
+        n = CUDA.add_rn(w, d)
+        if uncertain || (!first && isinf(ref.flux[c][i]))
+            # The unprimed reader has a nontrivial scatter interval.
+            ref.flux[c][i] = oftype(d, Inf)
+        elseif first
+            ref.flux[c][i] = f
+            ref.shift[c][i] = zero(d)
+        else
+            g, mean = ref.flux[c][i], ref.shift[c][i]
+            if !isnan(mean) && !(iszero(f) && iszero(g))
+                v, u = CUDA.div_rn(f, d), CUDA.div_rn(g, r)
+                if iszero(f) ||
+                   iszero(g) ||
+                   !_ch_supported(v) ||
+                   !_ch_supported(u) ||
+                   iszero(v) ||
+                   iszero(u) ||
+                   abs(CUDA.sub_rn(v, u)) > _ch_drift_radius(u)
+                    mean = oftype(d, NaN)
+                else
+                    delta, valid = _ch_close_drift(f, d, g, r)
+                    change = d > r ? CUDA.sub_rn(mean, delta) : CUDA.sub_rn(delta, mean)
+                    weight = CUDA.div_rn(d > r ? w : d, n)
+                    base = d > r ? zero(d) : mean
+                    mean = CUDA.fma_rn(weight, change, base)
+                    if !valid || (
+                        !iszero(change) && (
+                            !_ch_supported(weight) ||
+                            iszero(weight) ||
+                            (iszero(base) && iszero(mean))
+                        )
+                    )
+                        mean = oftype(d, Inf)
+                    end
+                end
+            end
+            ref.shift[c][i] = mean
+            d > r && (ref.flux[c][i] = f)
+        end
+        if c == 3
+            ref.weight[i] = n
+            ref.density[i] = max(d, r)
+        end
+    end
+    return nothing
+end
+
 # The densities of charge q n_s and of its flux for one species, and the sum of ratio q n_s.
-function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, count)
+function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, ref, count)
     i = _ch_index()
     if i <= count
         ops = _CUDARNOps()
@@ -310,16 +371,17 @@ function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, c
             T = typeof(q)
             charge = _CH._scalar_mul(ops, q, T(_CH._scalar_div(ops, raw[1][i], Float64(dx))))
             density[i] = charge
+            previous = total[i]
             for c = 1:3
                 moved = _CH._scalar_mul(ops, q, T(_CH._scalar_div(ops, raw[c+1][i], Float64(dx))))
                 _ch_supported(moved) || _ch_flag!(status, 5, i, c + 1)
                 flux[c][i] = moved
+                charge > 0 && _ch_center!(ref, i, c, charge, moved, iszero(previous))
             end
             contribution = _CH._scalar_mul(ops, ratio, charge)
             # Ratios and charges are positive. Keep the unsigned sum in
             # the magnitude. A negative sign marks two or more occupied
             # species, including when the smaller term rounds out of it.
-            previous = total[i]
             mixed = previous < 0 || (previous > 0 && charge > 0)
             updated = _CH._scalar_add(ops, abs(previous), contribution)
             total[i] = mixed ? -updated : updated
@@ -339,9 +401,64 @@ end
     return share, _ch_supported(numerator) && _ch_supported(share) && share > 0
 end
 
+# In a co-moving mixture, f / ρ and Γ * inv(n) can differ even when
+# n*f == ρ*Γ. Resolve close velocities from their stored fluxes, without
+# suppressing small physical differences. Every Float32 product is exact
+# in Float64. For Float64 scale the two quotients to the same binade
+# before forming the determinant with the low part of the second product.
+@inline function _ch_close_drift(f::Float32, ρ, Γ, n)
+    det = CUDA.sub_rn(CUDA.mul_rn(Float64(n), Float64(f)), CUDA.mul_rn(Float64(ρ), Float64(Γ)))
+    delta = Float32(CUDA.div_rn(det, CUDA.mul_rn(Float64(n), Float64(ρ))))
+    return delta, iszero(det) || !iszero(delta)
+end
+
+@inline function _ch_close_drift(f::Float64, ρ, Γ, n)
+    x, xe = _ch_pressure_fraction(abs(f))
+    y, ye = _ch_pressure_fraction(ρ)
+    u, ue = _ch_pressure_fraction(abs(Γ))
+    v, ve = _ch_pressure_fraction(n)
+    exponent = ue - ve
+    scaled = ldexp(x, xe - ye - exponent)
+    p = CUDA.mul_rn(u, y)
+    det = CUDA.add_rn(CUDA.fma_rn(scaled, v, -p), CUDA.fma_rn(-u, y, p))
+    delta = ldexp(CUDA.div_rn(det, CUDA.mul_rn(y, v)), exponent)
+    return signbit(f) ? -delta : delta, iszero(det) || !iszero(delta)
+end
+
+@inline _ch_drift_radius(u::T) where {T} = CUDA.mul_rn(4eps(T), abs(u))
+
+@inline function _ch_relative_velocity(f, ρ, Γ, n, v, u)
+    d = CUDA.sub_rn(v, u)
+    if !iszero(f) && !iszero(Γ) && abs(d) <= _ch_drift_radius(u)
+        return _ch_close_drift(f, ρ, Γ, n)
+    end
+    return d, true
+end
+
+@inline function _ch_mixed_velocity(ref, i, c, f, d, Γ, n, v, u)
+    @inbounds mean = ref.shift[c][i]
+    isnan(mean) && return _ch_relative_velocity(f, d, Γ, n, v, u)
+    @inbounds g, r = ref.flux[c][i], ref.density[i]
+    iszero(f) && iszero(g) && return zero(f), true
+    delta, valid = _ch_close_drift(f, d, g, r)
+    return CUDA.sub_rn(delta, mean), valid && isfinite(mean)
+end
+
 # Replace these densities by the part a = ratio n/total and the vector w = a n (u_s - u_i), and
 # add q n_s w/n to the field of the friction. A cell without ions of the species has w = 0.
-function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count)
+function _ch_mix_friction!(
+    status,
+    part,
+    slip,
+    field,
+    n,
+    ui,
+    current,
+    reference,
+    total,
+    ratio,
+    count,
+)
     i = _ch_index()
     if i <= count
         ops = _CUDARNOps()
@@ -353,18 +470,28 @@ function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count
             part[i] = share
             for c = 1:3
                 value = zero(charge)
-                # With exactly one occupied species u_s = u_i, even if
-                # flux/charge differs from flux * inv(charge) by an ulp.
                 if mixed && charge > 0
                     flux = slip[c][i]
                     velocity = _CH._scalar_div(ops, flux, charge)
-                    delta = _CH._scalar_sub(ops, velocity, ui[c][i])
+                    Γ = typeof(charge)(current[c][i])
+                    delta, resolved = _ch_mixed_velocity(
+                        reference,
+                        i,
+                        c,
+                        flux,
+                        charge,
+                        Γ,
+                        n[i],
+                        velocity,
+                        ui[c][i],
+                    )
                     # A lost intermediate can hide a normal force after
                     # multiplication by density and resistivity.
                     speed = _CH._scalar_mul(ops, share, delta)
                     added = _CH._scalar_mul(ops, charge, speed)
                     value = _CH._scalar_mul(ops, n[i], speed)
-                    if !_ch_supported(velocity) ||
+                    if !resolved ||
+                       !_ch_supported(velocity) ||
                        (!_ch_zero(flux) && _ch_zero(velocity)) ||
                        !_ch_supported(delta) ||
                        !_ch_supported(speed) ||
@@ -384,7 +511,7 @@ function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count
     return nothing
 end
 
-function _ch_normalize!(status, n, u, nfloor, count)
+function _ch_normalize!(status, n, u, nfloor, current, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -395,6 +522,9 @@ function _ch_normalize!(status, n, u, nfloor, count)
             inv = _CH._hybrid_density_inverse(n[i], eltype(n), _CUDARNOps())
             _ch_supported(inv) && inv > 0 || _ch_flag!(status, 5, i, 5)
             for c = 1:3
+                # Reuse the raw scatter buffers for the total flux Γ
+                # once the last population has been accumulated.
+                current === nothing || (current[c][i] = Float64(u[c][i]))
                 value = _CH._ion_moment_value(u[c][i], inv, _CUDARNOps())
                 _CH._deposition_product_lost(u[c][i], inv, value) && _ch_flag!(status, 5, i, c + 1)
                 _ch_supported(value) || _ch_flag!(status, 5, i, c + 1)

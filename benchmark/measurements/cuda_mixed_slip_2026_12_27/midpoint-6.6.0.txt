@@ -1,0 +1,25 @@
+Julia 1.13.5 CUDA 6.6.0 NVIDIA RTX PRO 4000 Blackwell
+Float32 a=4 b=2 d=0.0078125 u-1/eps=-2.0 slip/eps=(2.639135f0, -5.361067f0, 21.195877f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=2 b=3 d=0.0078125 u-1/eps=-1.0 slip/eps=(1.309218f0, -2.7012324f0, 21.195877f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=3 b=3 d=0.0078125 u-1/eps=-1.0 slip/eps=(1.9715892f0, -4.036324f0, 23.845362f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=3 d=0.0078125 u-1/eps=-2.0 slip/eps=(2.6339605f0, -5.3714156f0, 26.494848f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=2 b=4 d=0.0078125 u-1/eps=-1.0 slip/eps=(1.3040433f0, -2.711582f0, 26.494844f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=3 b=4 d=0.0078125 u-1/eps=-1.0 slip/eps=(1.9664143f0, -4.046674f0, 29.14433f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=4 d=0.0078125 u-1/eps=-2.0 slip/eps=(2.6287854f0, -5.381766f0, 31.793814f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=3 d=0.0625 u-1/eps=-1.5 slip/eps=(2.419471f0, -5.6322107f0, 25.384615f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=2 b=4 d=0.0625 u-1/eps=-0.5 slip/eps=(1.1105769f0, -3.0144231f0, 25.384615f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=3 b=4 d=0.0625 u-1/eps=-0.5 slip/eps=(1.7451923f0, -4.362981f0, 27.923077f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=4 d=0.0625 u-1/eps=-1.5 slip/eps=(2.3798075f0, -5.711539f0, 30.461538f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=2 d=0.125 u-1/eps=-2.0 slip/eps=(2.2767856f0, -5.7678576f0, 19.428572f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=2 b=3 d=0.125 u-1/eps=-1.0 slip/eps=(0.9866072f0, -3.1875f0, 19.428572f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=3 b=3 d=0.125 u-1/eps=-1.0 slip/eps=(1.59375f0, -4.553571f0, 21.857145f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=3 d=0.125 u-1/eps=-2.0 slip/eps=(2.200893f0, -5.919643f0, 24.285713f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=2 b=4 d=0.125 u-1/eps=-1.0 slip/eps=(0.91071427f0, -3.3392859f0, 24.285715f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=3 b=4 d=0.125 u-1/eps=-1.0 slip/eps=(1.5178572f0, -4.705357f0, 26.714287f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=4 d=0.125 u-1/eps=-2.0 slip/eps=(2.125f0, -6.0714283f0, 29.142857f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=2 b=3 d=0.25 u-1/eps=-1.0 slip/eps=(0.703125f0, -3.65625f0, 18.0f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=3 d=0.25 u-1/eps=-1.5 slip/eps=(1.828125f0, -6.46875f0, 22.5f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=3 b=4 d=0.25 u-1/eps=-1.0 slip/eps=(1.125f0, -5.34375f0, 24.75f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=4 d=0.25 u-1/eps=-1.5 slip/eps=(1.6875f0, -6.7499995f0, 27.0f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+Float32 a=4 b=4 d=0.5 u-1/eps=-0.5 slip/eps=(0.99999994f0, -8.0f0, 24.0f0) err=ArgumentError: CUDA hybrid checkpoint initial velocity replay rejected category 5 at index 1, component 1
+73 / 96 exact reloads

@@ -252,9 +252,20 @@ function _ch_moments!(st, n, u, friction, positions, velocities, species)
             ps.q,
             ratios[s],
             st.g.dx[1],
+            _ch_friction_reference(st.work),
         )
     end
-    _ch_launch!(st, "density/ion velocity", _ch_normalize!, st.g.n[1], n, u, st.model.nfloor)
+    current = friction === nothing ? nothing : Base.tail(st.work.raw)
+    _ch_launch!(
+        st,
+        "density/ion velocity",
+        _ch_normalize!,
+        st.g.n[1],
+        n,
+        u,
+        st.model.nfloor,
+        current,
+    )
     friction === nothing && return nothing
     for (s, ratio) in enumerate(ratios)
         _ch_launch!(
@@ -267,6 +278,8 @@ function _ch_moments!(st, n, u, friction, positions, velocities, species)
             friction.field,
             n,
             u,
+            current,
+            _ch_friction_reference(st.work),
             friction.total,
             ratio,
         )
