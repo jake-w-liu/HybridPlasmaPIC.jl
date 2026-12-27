@@ -40,12 +40,51 @@ mutable struct Stages
     numbers::Vector{Any}
     place::NTuple{3,Int}
 end
-Base.copy!(a::Stages, b::Stages) = (a.numbers = copy(b.numbers); a.place = b.place; a)
+function Base.copy!(a::Stages, b::Stages)
+    a.numbers = deepcopy(b.numbers)
+    a.place = b.place
+    return a
+end
 H._validate_collisional_rng(::Stages) = nothing
+function H._collisional_rng_buffers(stages::Stages)
+    # The stage queue changes even for counter streams. The independent
+    # reference generator also mutates its key and unread words.
+    buffers = AbstractVector[stages.numbers]
+    for stream in stages.numbers
+        stream isa Documented && push!(buffers, stream.key, stream.unread)
+    end
+    return Tuple(buffers)
+end
 function H._coulomb_cell_rng(::Nothing, stages::Stages, cell, a, b)
     (a, b, cell) > stages.place || popfirst!(stages.numbers)
     stages.place = (a, b, cell)
     return H._coulomb_cell_rng(nothing, first(stages.numbers), cell, a, b)
+end
+
+@testset "The serial reference can roll back every stage" begin
+    for policy in (SHA, PHILOX)
+        live = Stages([random_numbers((s, 0, 1), policy) for s in (5, 6)], (0, 0, 0))
+        saved = copy!(Stages([], (0, 0, 0)), live)
+        @test isnothing(H._validate_collisional_rng_pair(live, saved, "serial reference"))
+        @test_throws "independent" H._validate_collisional_rng_pair(
+            live,
+            Stages(live.numbers, live.place),
+            "serial reference",
+        )
+        if policy === SHA
+            shared = Stages(copy(live.numbers), live.place)
+            @test_throws "independent" H._validate_collisional_rng_pair(
+                live,
+                shared,
+                "serial reference",
+            )
+        end
+        draw() = rand(H._coulomb_cell_rng(nothing, live, 1, 1, 1), Float64)
+        first_pair = (draw(), draw())
+        @test length(live.numbers) == 1 && length(saved.numbers) == 2
+        copy!(live, saved)
+        @test (draw(), draw()) == first_pair
+    end
 end
 
 "Return the serial model for `colliding`."

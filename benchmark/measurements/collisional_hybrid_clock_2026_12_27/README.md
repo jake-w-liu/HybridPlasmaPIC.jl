@@ -209,6 +209,26 @@ for one Xoshiro sweep with zero allocated bytes. The Philox sweeps
 took 5.03–7.17 ms with 80 allocated bytes. The entry points differ.
 Xoshiro uses the public driver while Philox uses the prepared kernel.
 
+## Integrated checks of RNG consumers
+
+At `7b3efdc9` the [local selection](q12cpu1.txt) passed all 5,512
+checks for moments, collisional and ionizing integrators and slab pairs
+and electromagnetic state. [GitHub group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52063811653/job/160982862609)
+then found that the serial test reference for the distributed hybrid
+model supplied its own stage RNG without a storage inventory. The
+reference now exposes the queue and mutable key and unread words for
+each stream. Its rollback copy isolates those words as well as the
+queue. Additional checks deliberately share the queue and the nested
+state and repeat two draws after rollback.
+
+The first local trial put the new draw check before its method
+definition. After reordering, [four local ranks](stage2mpi.txt)
+passed 313, 313, 283 and 283 checks at `3bbfae65` with the revised
+reference. The Julia 1.13.5 processes used Microsoft MPI 10.1, one
+thread each, optimization level zero and the test selection
+`mpi/pencil_collisional_hybrid.jl`. The production RNG checks
+and comparison tolerances are unchanged.
+
 ## Reproduction
 
 Start in this directory for the clock checks. Set `JULIA_PROJECT` to
