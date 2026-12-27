@@ -551,3 +551,14 @@ end
     ps[1].m = 2
     @test_throws "charges and masses are fixed" step!(st, ps, 1)
 end
+
+@testset "Ionization cannot add more than the closing field energy" begin
+    species = together(UNIT, [(1 / 8,)]; speed = 0)
+    species[1].v[2][1] = 1
+    run = started(UNIT, species; neutral_inventory = 2, cross_section = CERTAIN, E_iz = 1 / 8)
+    foreach(_ -> step!(run..., 1 / 16), 1:2)
+    st = first(run)
+    @test (st.last.events, st.total.events) == (1, 2)
+    @test all(a -> all(iszero, a), st.inner.E)
+    check_damage(run, "ionization field work exceeds" => put(Q(1), :last, :field_rounding))
+end

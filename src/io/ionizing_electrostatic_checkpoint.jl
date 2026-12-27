@@ -866,6 +866,10 @@ function _validate_ionizing_es_checkpoint(
         impact === nothing ? nothing :
         _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i, history)
     if s.last.events > 0
+        # The energy before redepositing the newborns cannot be negative.
+        s.last.field_rounding <= 0 ||
+            s.last.field_rounding <= _ionizing_es_field_energy(s.inner.E, st.inner.g) ||
+            throw(ArgumentError("ionization field work exceeds the closing field energy"))
         if replay === nothing && maxwell === nothing && !(cell_stock isa _IonizingESCellStock)
             uses = feedback === nothing ? nothing : recombination.product_uses
             _ionizing_es_validate_legacy_primaries(e, last_e, uses)
@@ -1134,6 +1138,9 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
                 ),
             )
     end
+    last.events != total.events ||
+        last.field_work == total.field_work ||
+        throw(ArgumentError("no earlier removals can account for the cumulative field work"))
     if !isempty(recent)
         energy_after =
             _ionizing_es_field_energy(phase.inner.E, st.inner.g) - phase.last.field_rounding

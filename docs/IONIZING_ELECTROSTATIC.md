@@ -784,6 +784,10 @@ removed and enough electrons survived to produce the remaining births.
 agreed on 68,384 small histories. These checks constrain counts and weight order.
 They cannot reconstruct missing past positions or draws.
 
+The latest field work must leave a nonnegative field energy before the
+birth deposit. If every recorded recombination occurred on the last step,
+the cumulative removal work must equal that step's work.
+
 Both file writers and readers redeposit the closing populations and solve
 Poisson in private work arrays. The saved density must match exactly. An
 electric component with no nonzero derivative modes must vanish. For other

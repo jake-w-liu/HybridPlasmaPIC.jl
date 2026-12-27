@@ -646,3 +646,24 @@ end
     run = started(UNIT, pair; base..., recombination = law(CERTAIN))
     check_rejected(() -> step!(run..., 1), "residual weight must be exactly", run...)
 end
+
+@testset "The only recombination fixes the total field work" begin
+    for recombination in (
+        (rate = 1, weight = 1, rng = Xoshiro(12)),
+        (rate = 1, policy = :unequal_weight, rng = Xoshiro(12)),
+    )
+        run = started(
+            UNIT,
+            together(UNIT, [(1 / 8,)]; speed = 0);
+            cross_section = 0,
+            neutral_inventory = 0,
+            E_iz = 1 / 8,
+            recombination,
+        )
+        step!(run..., 1 / 64)
+        step!(run..., 1.0)
+        receipt = diagnostics(run)
+        @test receipt.last.events == receipt.total.events == 1
+        check_damage(run, "no earlier removals" => put(Q(100), :total, :field_work))
+    end
+end
