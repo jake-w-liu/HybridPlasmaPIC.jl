@@ -1,0 +1,117 @@
+Julia 1.13.5 threads 1
+Float32 Aφ n=8 RMS (0.3332279674434602, 0.6602167515256833) orders ()
+Float32 Aφ n=16 RMS (0.27733418326028336, 0.7919098584828399) orders (0.26488404055519765, -0.2623964763664681)
+
+Both tangential currents and coupled axial profiles: Test Failed at <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104
+  Expression: all((>)(1.6), rates)
+   Evaluated: all(Base.Fix2{typeof(>), Float64}(>, 1.6), (0.26488404055519765, -0.2623964763664681))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:96
+Float32 Aθ n=8 RMS (1.469128341929061, 2.9662990046319964) orders ()
+Float32 Aθ n=16 RMS (1.1125211804616295, 3.186318474392874) orders (0.4011276313994757, -0.10322644267649206)
+
+Both tangential currents and coupled axial profiles: Test Failed at <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104
+  Expression: all((>)(1.6), rates)
+   Evaluated: all(Base.Fix2{typeof(>), Float64}(>, 1.6), (0.4011276313994757, -0.10322644267649206))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:96
+Float64 Aφ n=8 RMS (0.3332279680380508, 0.6602167566042002) orders ()
+Float64 Aφ n=16 RMS (0.2773341588702535, 0.7919097927783648) orders (0.26488417000662157, -0.26239634556908276)
+
+Both tangential currents and coupled axial profiles: Test Failed at <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104
+  Expression: all((>)(1.6), rates)
+   Evaluated: all(Base.Fix2{typeof(>), Float64}(>, 1.6), (0.26488417000662157, -0.26239634556908276))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:96
+Float64 Aφ n=32 RMS (0.20535490367165984, 0.8271424675719022) orders (0.43350592424620876, -0.06279974070172051)
+
+Both tangential currents and coupled axial profiles: Test Failed at <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104
+  Expression: all((>)(1.6), rates)
+   Evaluated: all(Base.Fix2{typeof(>), Float64}(>, 1.6), (0.43350592424620876, -0.06279974070172051))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:96
+Float64 Aθ n=8 RMS (1.4691283703337, 2.9662990495986343) orders ()
+Float64 Aθ n=16 RMS (1.1125211735798006, 3.1863184654657455) orders (0.4011276682172607, -0.10322641676442158)
+
+Both tangential currents and coupled axial profiles: Test Failed at <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104
+  Expression: all((>)(1.6), rates)
+   Evaluated: all(Base.Fix2{typeof(>), Float64}(>, 1.6), (0.4011276682172607, -0.10322641676442158))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:96
+Float64 Aθ n=32 RMS (0.7993021382311146, 3.2209561997955944) orders (0.47701994007308846, -0.015598574111322852)
+
+Both tangential currents and coupled axial profiles: Test Failed at <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104
+  Expression: all((>)(1.6), rates)
+   Evaluated: all(Base.Fix2{typeof(>), Float64}(>, 1.6), (0.47701994007308846, -0.015598574111322852))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:104 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:96
+(power = 1, mode = 0, c = 0.001, n = 4) RMS, relative (0.00958153824135126, 0.060209301991501214) orders ()
+(power = 1, mode = 0, c = 0.001, n = 8) RMS, relative (0.003074942529502434, 0.01908466239909873) orders (1.6396978411923726, 1.6575727262894522)
+(power = 1, mode = 0, c = 0.001, n = 16) RMS, relative (0.0009791965996414189, 0.006058866708055239) orders (1.6508889935687854, 1.655293793536906)
+(power = 1, mode = 0, c = 0.0005, n = 4) RMS, relative (0.00958162699819814, 0.06020985972948264) orders ()
+(power = 1, mode = 0, c = 0.0005, n = 8) RMS, relative (0.003074982907769476, 0.019084913007227942) orders (1.6396922608094473, 1.657567145906527)
+(power = 1, mode = 0, c = 0.0005, n = 16) RMS, relative (0.0009792079281987977, 0.006058936804519195) orders (1.65089124725037, 1.6552960472184906)
+(power = 2, mode = 2, c = 0.001, n = 4) RMS, relative (0.037649769477057275, 0.40290496052129815) orders ()
+(power = 2, mode = 2, c = 0.001, n = 8) RMS, relative (0.018754452672332337, 0.20163578352043174) orders (1.0054078713782622, 0.9986878768455542)
+(power = 2, mode = 2, c = 0.001, n = 16) RMS, relative (0.009283183849569629, 0.09983602603320914) orders (1.0145415643440707, 1.0141192769824774)
+(power = 2, mode = 2, c = 0.0005, n = 4) RMS, relative (0.037649744008444, 0.4029046879716712) orders ()
+(power = 2, mode = 2, c = 0.0005, n = 8) RMS, relative (0.01875444800402672, 0.20163573332981954) orders (1.0054072545621577, 0.9986872600294497)
+(power = 2, mode = 2, c = 0.0005, n = 16) RMS, relative (0.009283183492351734, 0.09983602219150832) orders (1.0145412607474922, 1.0141189733858988)
+(power = 3, mode = 0, c = 0.001, n = 4) RMS, relative (0.025410025244051792, 0.20469718394696754) orders ()
+(power = 3, mode = 0, c = 0.001, n = 8) RMS, relative (0.008050109483077855, 0.06466049088252727) orders (1.658317499252986, 1.6625348899889125)
+(power = 3, mode = 0, c = 0.001, n = 16) RMS, relative (0.002224154002489322, 0.017863060780458438) orders (1.8557517192331834, 1.8559051570090122)
+(power = 3, mode = 0, c = 0.0005, n = 4) RMS, relative (0.025409819901890764, 0.20469552975883887) orders ()
+(power = 3, mode = 0, c = 0.0005, n = 8) RMS, relative (0.008050063661582124, 0.06466012283282395) orders (1.6583140524668987, 1.6625314432028253)
+(power = 3, mode = 0, c = 0.0005, n = 16) RMS, relative (0.002224146183525999, 0.01786299798327042) orders (1.8557485791116457, 1.8559020168874738)
+(power = 4, mode = 2, c = 0.001, n = 4) RMS, relative (0.037595563703349044, 0.4385657962688634) orders ()
+(power = 4, mode = 2, c = 0.001, n = 8) RMS, relative (0.01780913411995119, 0.2075151419378589) orders (1.0779450588428041, 1.0795766899786314)
+(power = 4, mode = 2, c = 0.001, n = 16) RMS, relative (0.008591081949452205, 0.10009318634177225) orders (1.0517056353000747, 1.0518728419600634)
+(power = 4, mode = 2, c = 0.0005, n = 4) RMS, relative (0.03759550871686546, 0.43856515483172076) orders ()
+(power = 4, mode = 2, c = 0.0005, n = 8) RMS, relative (0.017809121532037543, 0.20751499526129005) orders (1.0779439685167773, 1.0795755996526049)
+(power = 4, mode = 2, c = 0.0005, n = 16) RMS, relative (0.008591080522467672, 0.10009316971622619) orders (1.05170485520167, 1.0518720618616586)
+Peak process bytes 876462080
+Test Summary:                                       | Pass  Fail  Total   Time
+Both tangential currents and coupled axial profiles |   34     6     40  12.9s
+RNG of the outermost testset: Random.Xoshiro(0xaae06d514a263d5b, 0x1081ce793ade5281, 0x10596f5ecedcfa30, 0x26d11370a6ae94fa, 0x3ddc8dab93d82aa4)

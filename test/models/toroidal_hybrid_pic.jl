@@ -1,4 +1,4 @@
-using HybridPlasmaPIC, LinearAlgebra, Random, Test, Main.TestSupport
+using HybridPlasmaPIC, LinearAlgebra, Random, Serialization, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const snapshot = toroidal_hybrid_snapshot
 const report = toroidal_hybrid_diagnostics
@@ -7,6 +7,61 @@ Base.Experimental.@compiler_options optimize = 0
 function edges(g::ToroidalGrid{T}) where {T}
     n, m, l = gridsize(g)
     return (zeros(T, n, m, l), zeros(T, n + 1, m, l), zeros(T, n + 1, m, l))
+end
+
+# Construct the matrices independently using geometric distances rather
+# than the implementation's reduced coefficients and compact stencil.
+function radial_weights(n, theta)
+    r = collect(1:n+1) .- 0.5
+    z = theta ? r .^ 2 : r
+    wall = theta ? n^2 : n
+    D = zeros(n, n)
+    P = zeros(n, n - 1)
+    for i = 2:n
+        left, right = z[i] - z[i-1], z[i+1] - z[i]
+        D[i, i-1] = 2right / (left + right)
+        D[i, i] = -2
+        if i < n
+            D[i, i+1] = 2left / (left + right)
+        else
+            ghost = (z[i+1] - wall) / (wall - z[i])
+            D[i, i] -= ghost * 2left / (left + right)
+        end
+        if !theta && i == 2
+            P[i, 1] = r[i]
+        else
+            b = theta ? min(i, n - 1) : i - 1
+            w = (r[i]^2 - (b - 1)^2) / (b^2 - (b - 1)^2)
+            P[i, b-1] = (1 - w) * r[i] / (b - 1)
+            P[i, b] = w * r[i] / b
+        end
+    end
+    W = Diagonal(1 .- (1 .- (r[1:n] ./ r[n]) .^ 2) .^ 3)
+    share = theta ? 0.5 : ((n - 1)^2 - (n - 1.5)^2) / (2 * (n - 1))
+    return share * P' * W * D / (D[n, n] + D[n-1, n])
+end
+
+@testset "Tangential line integrals up to the PEC in $T" for T in (Float32, Float64)
+    # A Cartesian y,z field on the zero-angle rays samples both tangents.
+    for n in (3, 4, 8)
+        g = ToroidalGrid(3.5, 1.25, n, 7, 9; T)
+        kt, kp = radial_weights(n, true), radial_weights(n, false)
+        for cell = 1:n
+            u = Float64.(collect(1:n) .== cell)
+            field = [(zero(T), T(u[i]), T(u[i])) for i = 1:n, j = 1:7, k = 1:9]
+            _, et, ep = H._tg_integrals(g, field)
+            for b = 1:n-1
+                r = b * g.dr
+                R = g.R0 + r * cos(g.dθ / 2)
+                avg = (u[b] + u[b+1]) / 2
+                mean = avg + kt[b, cell]
+                area = avg + (u[b+1] - u[b]) / (8b) + kp[b, cell]
+                @test et[b+1, 1, 1] / (2r * sin(g.dθ / 2)) ≈ mean atol = 16eps(T)
+                @test ep[b+1, 1, 1] / (2R * sin(g.dφ / 2)) ≈ area atol = 16eps(T)
+            end
+            @test all(iszero, et[end, :, :]) && all(iszero, ep[end, :, :])
+        end
+    end
 end
 
 @testset "Oriented fluxes of a uniform vertical field in $T" for T in (Float32, Float64)
@@ -292,10 +347,52 @@ end
         s -> step!(s, s.step == 0 ? 1 / 128 : 1 / 64);
         refused = [
             "replayed step" => change,
-            "schema" => s -> merge(s, (schema = 2,)),
+            "schema" => s -> merge(s, (schema = 3,)),
+            "schema" => s -> merge(s, (schema = 1,)),
+            "phase" => s -> merge(s, (phase = :cartesian_ions_edge_potential_rk4,)),
             "inventory" => s -> merge(s, (configuration = merge(s.configuration, (m = 1.0,)),)),
             "clock" => s -> merge(s, (time = nextfloat(s.time),)),
             "aliases" => s -> merge(s, (opening = s.state,)),
         ],
     )
+end
+
+@testset "A schema 1 opening survives until the first new step" begin
+    in_directory() do dir
+        raw, archive = joinpath(dir, "old"), joinpath(dir, "archive")
+        st = step!(fresh(), 1 / 128)
+        save_checkpoint(raw, st)
+        current = deserialize(raw)
+        @test current.schema === 2
+        legacy = H._tg_rk4(
+            st.mesh,
+            toroidal_metrics(st.mesh),
+            st.configuration,
+            st.opening,
+            st.last_dt,
+            true,
+        )
+        @test !isequal(legacy, current.state)
+        old =
+            merge(current, (schema = 1, phase = :cartesian_ions_edge_potential_rk4, state = legacy))
+        serialize(raw, merge(old, (state = current.state,)))
+        check_rejected(() -> load_checkpoint!(st, raw), "replayed step", st)
+        serialize(raw, old)
+        load_checkpoint!(st, raw)
+        @test isequal(st.state, legacy)
+        step!(st, 0)
+        check_rejected(() -> step!(st, -1), "nonnegative", st)
+        archive_run(archive, st)
+        @test isequal(load_run(archive).state, old)
+        restored = fresh()
+        load_archive!(restored, archive)
+        @test isequal(report(st), report(restored))
+        expected = H._tg_rk4(st.mesh, toroidal_metrics(st.mesh), st.configuration, legacy, 1 / 64)
+        for model in (st, restored)
+            step!(model, 1 / 64)
+            @test isequal(model.state, expected)
+            save_checkpoint(raw, model)
+            @test deserialize(raw).schema === 2
+        end
+    end
 end

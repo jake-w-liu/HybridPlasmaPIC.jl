@@ -29,7 +29,8 @@ covers dividing schedules, persistent deadlines and older checkpoints.
 For a circular torus, the [3D mapped hybrid](docs/TOROIDAL_GRID_HYBRID.md)
 couples Cartesian ion motion with a cold electron fluid on a toroidal
 grid. It supports confined trajectories and stationary conducting walls.
-The guide reports slow current convergence near the wall.
+The corrected wall transfer improves current convergence. The guide
+reports the measured tradeoffs in induction accuracy and step cost.
 
 ## Install
 

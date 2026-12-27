@@ -11,12 +11,16 @@ const _TG_KEYS = (
     :opening_time,
 )
 
+_tg_phase(legacy) =
+    legacy ? :cartesian_ions_edge_potential_rk4 : :cartesian_ions_edge_potential_pec_rk4
+
 function _tg_replay(st::ToroidalHybridPIC{T}, metrics, s) where {T}
     _validate_checkpoint_container(s, _TG_KEYS)
+    legacy = s.schema === 1
     keys(s) == _TG_KEYS &&
         s.integrator === :toroidal_grid_hybrid &&
-        s.schema === 1 &&
-        s.phase === :cartesian_ions_edge_potential_rk4 ||
+        (legacy || s.schema === 2) &&
+        s.phase === _tg_phase(legacy) ||
         throw(ArgumentError("toroidal hybrid checkpoint schema or phase differs"))
     typeof(s.configuration) === typeof(st.configuration) &&
         isequal(s.configuration, st.configuration) ||
@@ -36,18 +40,23 @@ function _tg_replay(st::ToroidalHybridPIC{T}, metrics, s) where {T}
             s.state.v,
             s.state.potential...,
         )) && throw(ArgumentError("toroidal hybrid checkpoint aliases the opening state"))
-        replay = _tg_rk4(st.mesh, metrics, st.configuration, opening, s.last_dt)
+        replay = _tg_rk4(st.mesh, metrics, st.configuration, opening, s.last_dt, legacy)
         isequal(replay, s.state) ||
             throw(ArgumentError("toroidal hybrid checkpoint differs from the replayed step"))
+        # An old trajectory must also admit the new endpoint fields.
+        legacy && _tg_endpoint(st.mesh, metrics, st.configuration, s.state)
     end
     return nothing
 end
 
 function _tg_record(st, metrics)
+    # A save before the next accepted step retains the previous step's
+    # replay law. Public diagnostics and all new steps use the corrected K.
+    legacy = st._legacy_opening
     record = (;
         integrator = :toroidal_grid_hybrid,
-        schema = 1,
-        phase = :cartesian_ions_edge_potential_rk4,
+        schema = legacy ? 1 : 2,
+        phase = _tg_phase(legacy),
         st.configuration,
         st.state,
         st.opening,
@@ -77,6 +86,7 @@ function _tg_restore!(st, s)
             s.time,
             s.step,
             s.last_dt,
+            s.schema === 1 && !iszero(s.step),
         )
     end
 end

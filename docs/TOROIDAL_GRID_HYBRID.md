@@ -91,12 +91,13 @@ At rest this gives a cold equilibrium at any admitted ion density.
 
 K maps a Cartesian cell field to edge integrals using the chord between
 edge endpoints. It averages neighbouring cells on each angular coordinate.
-The θ edges use equal radial shares. For φ edges at b Δr the inner share
+The base θ transfer uses equal radial shares. For φ edges at b Δr the inner share
 of the dual meridional annulus is
 [b² − (b−1/2)²]/(2b), and the outer share is its complement.
-The single axial φ edge takes the mean over the first ring. Wall
-tangential integrals vanish. The same entries implement Kᵀ, with one
-summed contribution at the axis. The physical B used for forces comes
+Both tangential transfers include the [PEC correction](#tangential-current-at-the-conductor).
+The single axial φ edge takes the mean over the first ring. Wall tangential
+integrals vanish. The same entries implement Kᵀ, with one summed
+contribution at the axis. The physical B used for forces comes
 from averaging the opposing face values Φ/S in each coordinate and
 rotating to Cartesian components at the cell centre. The first ring uses
 only its outer radial face for Bᵣ.
@@ -123,6 +124,89 @@ cancels it because (J − Jᵢ) · E = 0 cell by cell. These are spatial
 identities in exact arithmetic. Time integration introduces energy error,
 and floating-point rounding affects both identities. The solver does not
 enforce a separate discrete charge-continuity equation or exact angular momentum.
+
+### Tangential current at the conductor
+
+Setting both wall integrals to zero removes one edge from each tangential
+component of Kᵀ at the last cell. With the base transfer alone, its current
+approaches half the physical value for a smooth, nonzero wall current.
+The correction acts on the interior edges only. It preserves the PEC
+condition on the wall and changes both the induction and the force.
+
+For one angular stencil let f be the Cartesian field projected on the
+unit chord direction at successive radial centres. Index interior edges
+by b = 1,…,n−1 and centres by i = 1,…,n. Write xᵢ = i − 1/2 for the
+centre radius in cell widths. Add the following term to the radial
+interpolation before multiplying by the chord length.
+
+```text
+ΔK f = −(λ/4) Pᵀ W D f
+sᵢ = (xᵢ/xₙ)²                  Wᵢᵢ = 1 − (1 − sᵢ)³
+```
+
+The weight is cubic in normalized enclosed volume. It vanishes as r²
+at the axis, reaches one at the last centre and has zero first and
+second derivatives there. Applying D before W keeps a varying taper
+out of the field difference. In a [rejected version](../benchmark/measurements/toroidal_grid_pec_2026_12_27/linear.txt)
+differencing their product gave a 16.5% induction error for a field
+that vanishes linearly at the wall.
+
+D takes a radial second difference at centres 2 through n. The first
+row is zero. The two tangential components already have different
+measures. For θ the chord contains r and the base weights split
+equally. A difference in r² then preserves fields affine in enclosed
+area. For φ the base transfer already splits by area. Here we take a
+difference in r, which preserves radially affine fields. Continue each
+tangential component linearly through its zero wall value in the
+corresponding coordinate.
+
+```text
+(D f)ᵢ = (1 + αᵢ) fᵢ₋₁ − 2fᵢ + (1 − αᵢ) fᵢ₊₁       fₙ₊₁ = −γ fₙ
+θ     αᵢ = 1/(2i−1)              γ = (n+1/4)/(n−1/4)
+φ     αᵢ = 0                      γ = 1
+```
+
+P maps edge loads q to centre loads. Here q includes the chord
+length. Divide qᵦ by b to remove the leading radial measure, reconstruct
+linearly in squared radius at xᵢ² and multiply by xᵢ. For θ, where the
+axis edge collapses, use the bracketing interior edges i−1 and i.
+At n extrapolate from the two interior neighbours n−2
+and n−1. For φ use the two inner annuli i−2 and i−1 throughout,
+continuing the same stencil used at the wall. At i = 2 only the first
+annulus is available, so extend its load per radial measure as a
+constant. Neither construction changes the single axial φ degree of
+freedom. These are numerical choices. PEC alone specifies the trace.
+
+To normalize the correction, set A = 1 − αₙ₋₁, B = 2 + γ(1 − αₙ).
+For y = W P q, the added load at the last centre is
+λ(B yₙ − A yₙ₋₁)/4. The base θ transfer provides half the last
+edge load. The base φ transfer provides 1/2 + δ with δ = 1/[8(n−1)].
+Choose λ to supply the missing share of a smooth wall load.
+
+```text
+λθ = 2/(B − A)                 λφ = 1 − 2δ
+```
+
+After factoring out the common mesh measure, y at the two centres
+approximates the smooth load there to second order. Since B − 3A
+is O(Δr) and Wₙ₋₁ = 1 + O(Δr³), the added load extrapolates the
+missing share to the wall with an O(Δr²) error. Together with the
+base share at a − Δr this gives the value at a − Δr/2 to second
+order. Omitting δ from the φ normalization would leave a first-order
+term. This argument concerns smooth fields with a resolved geometry.
+
+The code forms the radial coefficients once per edge radius in each
+transfer. The same entries appear in both directions. In particular,
+the virtual work added by one angular stencil is
+
+```text
+qᵀ ΔK f = −(λ/4) (Pq)ᵀ W D f = [−(λ/4) Dᵀ W P q]ᵀ f .
+```
+
+This equality is independent of Ohm's law. Summing the stencils preserves
+the magnetic and particle power identity above. The induction error still
+depends on the field profile. A second-order line interpolation error
+can give a first-order local error after differencing to the wall.
 
 ### Range of moments and energy
 
@@ -165,7 +249,7 @@ this model. The [annulus](TOROIDAL_ANNULUS_HYBRID.md) and
 [axisymmetric solid mesh](TOROIDAL_SOLID_POISSON.md) have separate laws.
 
 One operation at a time owns the solver. All candidate arrays and endpoint
-diagnostics are built before publication. [Schema 1](../src/io/toroidal_hybrid_checkpoint.jl)
+diagnostics are built before publication. [Schema 2](../src/io/toroidal_hybrid_checkpoint.jl)
 stores the mesh parameters, fixed ion inventory and physical parameters,
 the Cartesian and potential states at the opening and closing of the last
 step, and its clock. Operations compare the live time, step count, last
@@ -177,7 +261,54 @@ and a checksum. Use trusted files and the same floating-point environment.
 Saving verifies the opening by replay. A new step uses the accepted
 endpoint and replaces the previous opening after success.
 
-## December 27 CPU measurements
+Schema 1 used the base radial transfer. Its reader validates the old
+step with that transfer and checks that the endpoint also admits the
+corrected fields. A save before another accepted step retains schema 1
+for that opening. New diagnostics and new steps use the corrected
+operator. Once the next step succeeds, both formats write schema 2.
+An unadvanced record has no step to replay and can be saved immediately
+as schema 2. The corrected trajectory can differ from continuation in
+the old executable.
+
+## Checks after the PEC correction
+
+The [comparison](../benchmark/measurements/toroidal_grid_pec_2026_12_27/README.md)
+keeps the [parent](../benchmark/measurements/toroidal_grid_pec_2026_12_27/parent.txt),
+[revised measurements](../benchmark/measurements/toroidal_grid_pec_2026_12_27/final.txt)
+and unsuccessful trials. On the same n × 4n × 4n meshes, the original
+manufactured current now converges at orders 1.75 and 1.87 including
+the wall. The interior orders were 1.71 and 1.85. These are absolute
+volume-weighted L² errors. The last column is relative error in the
+coupled axial-flow induction test.
+
+| n | J all cells, old → new | J interior, old → new | Peak J error on first ring, old → new | Live induction, old → new |
+|---:|---:|---:|---:|---:|
+| 4 | 8.496 → 1.369 | 1.407 → 1.294 | 0.256 → 0.502 | 20.47% → 30.05% |
+| 8 | 6.480 → 0.406 | 0.414 → 0.395 | 0.0776 → 0.160 | 6.466% → 7.689% |
+| 16 | 4.681 → 0.111 | 0.111 → 0.109 | 0.0248 → 0.0471 | 1.786% → 1.834% |
+
+At fixed resolution the first-ring peak error and the induction error
+increased. Both continued to meet their refinement gates. Two additional
+potential modes on unequal angular grids gave outer-ring RMS orders from
+1.72 to 1.89. These tests divide the wall integral by the shell volume
+before taking its square root. A smaller shell alone cannot improve the
+result. In an [independent mixed mode](../benchmark/measurements/toroidal_grid_pec_2026_12_27/mixed.jl)
+at R₀ = 2.75, a = 1 and μ = 1.3 the wall RMS errors were 0.164, 0.0479
+and 0.0130 at n = 8, 16 and 32.
+
+The [four flow profiles](../benchmark/measurements/toroidal_grid_pec_2026_12_27/modes.jl)
+include a linear zero at the wall. Its n = 16 induction error rose from
+0.606% to 0.693%. For harmonic 2 the quadratic zero gave 5.66% error
+at n = 16, up from 2.15%, with order 1.41 on the last doubling. The
+quartic zero improved from 2.28% to 1.74%, with order 1.88. These
+[face-centred comparisons](../benchmark/measurements/toroidal_grid_pec_2026_12_27/faces.txt)
+do not establish second-order induction for all flows.
+On the original n = 8 study, the five-sample median step
+increased from 14.83 to 16.66 ms, and allocation increased by 6,736 bytes.
+Long-time stability, matched-error costs, further closure and boundary
+models and distributed or device qualification remain open.
+
+## December 27 CPU measurements before the PEC correction
 
 The [source fingerprints](../benchmark/measurements/toroidal_grid_2026_12_27/sources.txt)
 identify the working tree after `3086ee84`. Julia 1.13.5 ran with one thread
@@ -307,9 +438,9 @@ timings alone cannot establish a speed gain.
 | Archive save | 91.219 | 76.183 | 22,070,168 | 19,716,808 |
 | Archive restore | 17.584 | 15.858 | 21,126,776 | 18,773,432 |
 
-### Why the PEC current error approaches half order
+### Why the schema 1 PEC current error approaches half order
 
-The particle containment fix leaves the PEC field approximation
+The earlier particle containment fix left the PEC field approximation
 unchanged. At the outermost cell the tangential part of Kᵀ receives only
 the adjacent interior edge. Its radial share tends to 1/2. For the smooth
 manufactured field above the resulting toroidal current error therefore
@@ -331,6 +462,7 @@ were 16.757, 18.292, 18.719 and 18.841. The finer n = 32 case was within
 0.31% of the limit. This identifies a persistent local wall bias.
 
 ```sh
+# Use the historical source at 5cd17e8a to reproduce the half-order limit.
 julia --startup-file=no -t1 --project=. benchmark/measurements/toroidal_grid_2026_12_27/admission/wall_limit.jl
 ```
 

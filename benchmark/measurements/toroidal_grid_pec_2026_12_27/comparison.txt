@@ -1,0 +1,12 @@
+current orders [0.39073169509718153, 0.46918306743172045] → [1.752621540040504, 1.871391259021215]
+setup ms (3.6118, 3.66) bytes (4695147, 4696491)
+step ms (14.825700000000001, 16.6647) bytes (14783625, 14790361)
+diagnostics ms (2.6584, 2.8230999999999997) bytes (2362278, 2363574)
+raw_save ms (34.3082, 33.8117) bytes (15636456, 15643096)
+raw_restore ms (17.354100000000003, 18.1036) bytes (17391185, 17397889)
+archive_save ms (95.58850000000001, 99.1) bytes (19717672, 19724424)
+archive_restore ms (20.7844, 20.886499999999998) bytes (18773368, 18780152)
+process peak bytes after refinement 990003200
+process peak bytes after refinement 916647936
+Test Summary:                                     | Pass  Total  Time
+All-cell current, complete calls and process peak |   47     47  1.0s

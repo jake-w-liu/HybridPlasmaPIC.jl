@@ -124,9 +124,8 @@ function _tg_curl(g, edges)
     return br, bt, bp
 end
 
-# K converts Cartesian cell values to oriented edge integrals. Each call
-# below is one matrix entry, shared by K and Kᵀ. The vector is the Cartesian
-# endpoint difference, so the integral of a constant vector is exact.
+# K converts Cartesian cell values to oriented edge integrals. Each entry
+# uses the Cartesian chord of its edge and is shared by K and Kᵀ.
 @inline function _tg_entry!(edges, field, d, edge, cell, coefficient, ::Val{false})
     edges[d][edge] += _tg_dot(coefficient, field[cell])
 end
@@ -134,8 +133,58 @@ end
     field[cell] = field[cell] .+ coefficient .* edges[d][edge]
 end
 
-function _tg_transfer!(edges, field, g::ToroidalGrid{T}, transpose) where {T}
+# Tangential interpolation at interior edge b uses cells b-1:b+3. PEC
+# deletes the wall edge, so the base shares alone give about half of a
+# smooth tangential current at the last centre. Build the radial part of
+# K once for every radius and use exactly the same entries for Kᵀ.
+function _tg_tangential_rows(::Type{T}, n, legacy) where {T}
+    rows = zeros(T, 2, 5, n - 1)
+    for b = 1:n-1
+        # Split the φ dual annulus by area. Equal shares give 5/4 of
+        # a constant axial current in the first ring.
+        shift = one(T) / (8b)
+        rows[1, 2, b] = rows[1, 3, b] = T(0.5)
+        rows[2, 2, b] = T(0.5) - shift
+        rows[2, 3, b] = T(0.5) + shift
+    end
+    legacy && return rows
+    # Add -λ Pᵀ W D / 4. D takes a second difference in enclosed
+    # meridional area for θ and in radius for φ. Continue linearly
+    # through a zero tangential field at the wall in each coordinate.
+    # See docs/TOROIDAL_GRID_HYBRID.md for the two normalizations.
+    ghost = (n + T(0.25)) / (n - T(0.25))
+    theta_scale = 2 / (1 + ghost * (1 - one(T) / (2n - 1)) + one(T) / (2n - 3))
+    phi_scale = one(T) - one(T) / (4 * (n - 1))
+    for i = 2:n
+        r = i - T(0.5)
+        s = (r / (n - T(0.5)))^2
+        weight = s * (3 - s * (3 - s))
+        for d = 1:2
+            theta = d == 1
+            scale = theta ? theta_scale : phi_scale
+            offset = theta ? one(T) / (2i - 1) : zero(T)
+            diagonal = i == n ? -2 - (theta ? ghost : one(T)) * (1 - offset) : -T(2)
+            # P reconstructs the load per radial measure in r². The
+            # θ stencil straddles the centre up to the last cell. The
+            # φ stencil takes the two inner annuli where available.
+            lo = theta && i < n ? i - 1 : max(1, i - 2)
+            upper = !theta && i == 2 ? zero(T) : (r - lo) * (r + lo) / (2lo + 1)
+            for b = lo:lo+1
+                p = (b == lo ? 1 - upper : upper) * r / b
+                f = -scale * weight * p / 4
+                slot = i - b + 2
+                rows[d, slot-1, b] += f * (1 + offset)
+                rows[d, slot, b] += f * diagonal
+                i < n && (rows[d, slot+1, b] += f * (1 - offset))
+            end
+        end
+    end
+    return rows
+end
+
+function _tg_transfer!(edges, field, g::ToroidalGrid{T}, transpose, legacy) where {T}
     n, m, l = gridsize(g)
+    rows = _tg_tangential_rows(T, n, legacy)
     for k = 1:l
         km = _tg_prev(k, l)
         sp, cp = sincos(g.φ[k] - g.dφ / 2)
@@ -166,15 +215,24 @@ function _tg_transfer!(edges, field, g::ToroidalGrid{T}, transpose) where {T}
                 r = (i - 1) * g.dr
                 theta = poloidal .* r
                 phi = tangent .* ((g.R0 + r * cl) * chord / 2)
-                for p in (i - 1, i)
-                    for b in (km, k)
-                        _tg_entry!(edges, field, 2, e, CartesianIndex(p, j, b), theta, transpose)
+                cells = legacy ? (i-1:i) : (max(1, i - 2):min(n, i + 2))
+                for p in cells
+                    t = 2rows[1, p-i+3, i-1]
+                    share = rows[2, p-i+3, i-1]
+                    if !iszero(t)
+                        for b in (km, k)
+                            _tg_entry!(
+                                edges,
+                                field,
+                                2,
+                                e,
+                                CartesianIndex(p, j, b),
+                                theta .* t,
+                                transpose,
+                            )
+                        end
                     end
-                    # Split the dual meridian annulus at r by area. For r = b dr
-                    # the inner fraction is [b² - (b-1/2)²] / (2b). Halving
-                    # it instead gives 5/4 of a constant axial current in ring 1.
-                    correction = one(T) / (8 * (i - 1))
-                    share = p == i ? T(0.5) + correction : T(0.5) - correction
+                    iszero(share) && continue
                     for a in (jm, j)
                         _tg_entry!(
                             edges,
@@ -193,9 +251,9 @@ function _tg_transfer!(edges, field, g::ToroidalGrid{T}, transpose) where {T}
     return nothing
 end
 
-function _tg_integrals(g, field)
+function _tg_integrals(g, field, legacy = false)
     edges = _tg_edges(g)
-    _tg_transfer!(edges, field, g, Val(false))
+    _tg_transfer!(edges, field, g, Val(false), legacy)
     for k in eachindex(g.φ)
         edges[3][1, :, k] .= edges[3][1, 1, k]
     end
@@ -203,7 +261,7 @@ function _tg_integrals(g, field)
 end
 
 # J = V⁻¹ Kᵀ curlᵀ H Φ / μ. Axis φ has only one degree of freedom.
-function _tg_ampere(g::ToroidalGrid{T}, metrics, flux, mu) where {T}
+function _tg_ampere(g::ToroidalGrid{T}, metrics, flux, mu, legacy = false) where {T}
     n, m, l = gridsize(g)
     hr, ht, hp = map((f, h) -> f .* h ./ mu, flux, metrics.hodge)
     jr, jt, jp = _tg_edges(g)
@@ -218,7 +276,7 @@ function _tg_ampere(g::ToroidalGrid{T}, metrics, flux, mu) where {T}
         end
     end
     current = fill(_tg_zero(T), gridsize(g))
-    _tg_transfer!((jr, jt, jp), current, g, Val(true))
+    _tg_transfer!((jr, jt, jp), current, g, Val(true), legacy)
     for k = 1:l, j = 1:m, i = 1:n
         current[i, j, k] = current[i, j, k] ./ metrics.volume[i, j]
     end

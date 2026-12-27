@@ -26,6 +26,7 @@ mutable struct ToroidalHybridPIC{T,C} <: AbstractIntegrator
     state::_TGState{T}
     _accepted::_TGState{T}
     opening::Union{Nothing,_TGState{T}}
+    _legacy_opening::Bool
     time::T
     step::Int
     last_dt::T
@@ -60,13 +61,13 @@ function _tg_flux(g, metrics, config, potential)
     return flux
 end
 
-function _tg_rhs(g::ToroidalGrid{T}, metrics, config, s) where {T}
+function _tg_rhs(g::ToroidalGrid{T}, metrics, config, s, legacy = false) where {T}
     _tg_validate_state(g, config, s)
     shapes = [_tg_shape(g, x) for x in s.x]
     density, ion_current = _tg_moments(g, metrics, config, shapes, s.v)
     flux = _tg_flux(g, metrics, config, s.potential)
     magnetic = _tg_magnetic(g, metrics, flux)
-    current = _tg_ampere(g, metrics, flux, config.permeability)
+    current = _tg_ampere(g, metrics, flux, config.permeability, legacy)
     electric = similar(magnetic)
     for cell in eachindex(density)
         rho = density[cell] + config.background_charge_density
@@ -83,7 +84,7 @@ function _tg_rhs(g::ToroidalGrid{T}, metrics, config, s) where {T}
         all(isfinite, acceleration[p]) ||
             throw(ArgumentError("toroidal ion acceleration is outside its range"))
     end
-    potential = _tg_integrals(g, electric)
+    potential = _tg_integrals(g, electric, legacy)
     for a in potential
         a .*= -1
     end
@@ -202,8 +203,8 @@ function _tg_budget(g::ToroidalGrid{T}, metrics, config, s, fields) where {T}
     return result
 end
 
-function _tg_endpoint(g, metrics, config, s)
-    fields = _tg_rhs(g, metrics, config, s)
+function _tg_endpoint(g, metrics, config, s, legacy = false)
+    fields = _tg_rhs(g, metrics, config, s, legacy)
     return _tg_budget(g, metrics, config, s, fields)
 end
 
@@ -260,6 +261,7 @@ function ToroidalHybridPIC(
         state,
         deepcopy(state),
         nothing,
+        false,
         zero(T),
         0,
         zero(T),
@@ -326,8 +328,8 @@ function _tg_stage(s, h, rates...)
     return (; potential, x, v)
 end
 
-function _tg_rk4(g, metrics, config, old, h)
-    rhs(s) = _tg_rhs(g, metrics, config, s).rate
+function _tg_rk4(g, metrics, config, old, h, legacy = false)
+    rhs(s) = _tg_rhs(g, metrics, config, s, legacy).rate
     a = rhs(old)
     b = rhs(_tg_stage(old, h / 2, a))
     c = rhs(_tg_stage(old, h / 2, b))
@@ -339,13 +341,14 @@ function _tg_rk4(g, metrics, config, old, h)
             throw(ArgumentError("toroidal ion flight cannot exclude a wall contact"))
     end
     result = _tg_stage(old, h, a, b, c, d)
-    _tg_endpoint(g, metrics, config, result)
+    _tg_endpoint(g, metrics, config, result, legacy)
     return result
 end
 
-function _tg_publish!(st, state, opening, opening_time, time, step, dt)
+function _tg_publish!(st, state, opening, opening_time, time, step, dt, legacy = false)
     accepted = deepcopy(state)
     st.state, st._accepted, st.opening = state, accepted, opening
+    st._legacy_opening = legacy
     st.opening_time, st.time, st.step, st.last_dt = opening_time, time, step, dt
     st._accepted_clock = (time, step, dt, opening_time)
     return st

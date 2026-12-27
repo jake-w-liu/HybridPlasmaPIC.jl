@@ -1,0 +1,9 @@
+src/fields/toroidal_grid_operators.jl clean true
+src/models/toroidal_hybrid_pic.jl clean true
+src/io/toroidal_hybrid_checkpoint.jl clean true
+test/models/toroidal_hybrid_pic.jl clean true
+benchmark/measurements/toroidal_grid_pec_2026_12_27\challenges.jl clean true
+benchmark/measurements/toroidal_grid_pec_2026_12_27\compare.jl clean true
+benchmark/measurements/toroidal_grid_pec_2026_12_27\migrate.jl clean true
+benchmark/measurements/toroidal_grid_pec_2026_12_27\mixed.jl clean true
+benchmark/measurements/toroidal_grid_pec_2026_12_27\modes.jl clean true

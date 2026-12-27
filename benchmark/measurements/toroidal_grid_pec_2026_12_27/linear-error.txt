@@ -1,0 +1,3 @@
+ERROR: LoadError: Some tests did not pass: 38 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\toroidal_grid_pec_2026_12_27\modes.jl:95
+in expression starting at <temporary>\hpic-audit44-d9b9ad1a76284bb6a97cd2dd9488b876\combined.jl:15

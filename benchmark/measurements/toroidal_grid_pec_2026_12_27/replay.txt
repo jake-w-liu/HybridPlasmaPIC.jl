@@ -1,0 +1,47 @@
+=== benchmark/toroidal_grid_hybrid.jl ===
+raw replay matched all checkpoint values
+archive replay matched all checkpoint values
+=== benchmark/measurements/toroidal_grid_2026_12_27/public.jl ===
+Test Summary:                                                   | Pass  Total  Time
+Public API, unadvanced replay, atomic publication and inference |   30     30  6.5s
+=== benchmark/measurements/toroidal_grid_2026_12_27/admission/check.jl ===
+Julia 1.13.5 CPU arrowlake-s threads 1
+Float32 exterior/interior counts, stationary and moving [569 455; 518 506]
+Float64 exterior/interior counts, stationary and moving [565 459; 534 490]
+n	case	trial	seconds	allocated_bytes	process_peak_bytes
+4	tiny	1	0.0026299	2521063	913981440
+4	regular	1	0.0019234	1909592	913981440
+4	regular	2	0.0019607	1909592	913981440
+4	tiny	2	0.0042581	2612896	913981440
+4	tiny	3	0.0028973	2691312	913981440
+4	regular	3	0.0019748	1909688	913981440
+4	regular	4	0.0019099	1909672	913981440
+4	tiny	4	0.0027702	2689800	913981440
+4	tiny	5	0.0026815	2689752	913981440
+4	regular	5	0.0020124	1909704	913981440
+8	tiny	1	0.0183777	15416217	913981440
+8	regular	1	0.0163871	14790297	913981440
+8	regular	2	0.0180777	14790409	913981440
+8	tiny	2	0.0226392	15176609	913981440
+8	tiny	3	0.0184166	15333361	913981440
+8	regular	3	0.0166761	14790329	917843968
+8	regular	4	0.0159345	14790409	934944768
+8	tiny	4	0.0203261	15569377	952573952
+8	tiny	5	0.1504172	15568145	971419648
+8	regular	5	0.0158945	14790361	971419648
+Test Summary:                                             | Pass  Total  Time
+Cartesian shell against 256-bit norms and isolated marker | 4122   4122  1.3s
+=== benchmark/measurements/toroidal_grid_pec_2026_12_27/mixed.jl ===
+n=8 RMS B, J, wall J (0.00891236172179615, 0.10568358105546138, 0.1635268264274512) orders ()
+n=16 RMS B, J, wall J (0.002257998909810077, 0.02877234757045182, 0.04793777093160062) orders (1.980762998285277, 1.8769964155847667, 1.7702925964684708)
+n=32 RMS B, J, wall J (0.0005663056365847402, 0.007371444023517822, 0.01297533393118373) orders (1.9953919950379264, 1.9646637693187257, 1.88539115833237)
+Peak process bytes 993718272
+Test Summary:                              | Pass  Total  Time
+Mixed mode and unequal angular resolutions |    5      5  0.8s
+=== benchmark/measurements/toroidal_grid_pec_2026_12_27/challenges.jl ===
+reference virtual-work discrepancy 3.410605131648481e-13 last-edge error 0.0
+missing correction virtual-work discrepancy 1.1368683772161603e-13 last-edge error 1.2409374999999998
+old transpose virtual-work discrepancy 459.40824954992024 last-edge error 0.0
+even ghost virtual-work discrepancy 1.2505552149377763e-12 last-edge error 0.8272916666666664
+Test Summary:                                                | Pass  Total  Time
+Virtual work and last-edge impulse discriminate three faults |   11     11  2.5s

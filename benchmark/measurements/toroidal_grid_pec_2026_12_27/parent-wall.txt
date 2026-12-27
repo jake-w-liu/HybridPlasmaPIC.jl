@@ -1,0 +1,7 @@
+Limiting coefficient 18.89920585483935
+n=4 scaled wall error 16.757340983860082 relative discrepancy 0.11333094561911561
+n=8 scaled wall error 18.291570704877007 relative discrepancy 0.032151358878751646
+n=16 scaled wall error 18.71943444403721 relative discrepancy 0.009512114539781624
+n=32 scaled wall error 18.841202697768225 relative discrepancy 0.0030690790669531953
+Test Summary:              | Pass  Total  Time
+Leading wall current error |    6      6  3.4s
