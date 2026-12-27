@@ -1038,6 +1038,51 @@ function _validate_ionizing_es_ballistic(
     return nothing
 end
 
+# Common-weight records lack step numbers. The latest receipt fixes the
+# last batch. In each batch seed electrons may be unsorted, but precede
+# all births, whose IDs increase in storage order.
+function _ionizing_es_removal_batches(phase, events, latest)
+    isempty(events) && return nothing
+    first_id = phase.initial_nextid
+    ordered(a, b) = a < first_id || a < b
+    earlier = length(events) - latest
+    for j = (earlier+2):length(events)
+        ordered(events[j-1].ids[1], events[j].ids[1]) ||
+            throw(ArgumentError("common-weight recombination events violate electron order"))
+    end
+    iszero(earlier) && return nothing
+
+    # Pack each earlier step from the end with the longest ordered suffix.
+    # Postponing a removal preserves its IDs and only increases the number
+    # of primaries available to preceding steps. Thus if any assignment
+    # works, this one does. Skip the empty prefix without iterating the clock.
+    steps = phase.step - 1
+    needed = phase.total.events - phase.last.events
+    seeds = phase.initial_counts[1]
+    while earlier > 0
+        steps > 0 || throw(ArgumentError("too few steps for ordered recombination batches"))
+        stop = earlier
+        highest = zero(UInt64)
+        while earlier > 0
+            ids = events[earlier].ids
+            earlier == stop || ordered(ids[1], events[earlier+1].ids[1]) || break
+            highest = max(highest, ids...)
+            earlier -= 1
+        end
+        # B pairs born before this step leave seeds+B-stop electrons
+        # after removal, each able to ionize once. Both removed IDs must
+        # already exist, including the higher ordinal of two different pairs.
+        ordinal = highest < first_id ? 0 : Int((highest - first_id) >> 1) + 1
+        needed = max(ordinal, Int(cld(widen(needed) + stop - seeds, 2)))
+        steps -= 1
+    end
+    # Each of the remaining steps can at most double the population.
+    iszero(needed) ||
+        (seeds > 0 && (steps >= 8sizeof(Int) - 1 || cld(needed, seeds) < (1 << steps))) ||
+        throw(ArgumentError("common-weight recombination needs births before their removal"))
+    return nothing
+end
+
 function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     events, last, total = saved.events, saved.last, saved.total
     rec = st.recombination
@@ -1076,6 +1121,7 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
         all(event -> all(<(first_last_id), event.ids), events) || throw(
             ArgumentError("recombination event removed an ID allocated in the final birth batch"),
         )
+        _ionizing_es_removal_batches(phase, events, last.events)
     end
     recent = view(events, length(events)-last.events+1:length(events))
     for (receipt, records) in ((last, recent), (total, events))

@@ -770,7 +770,12 @@ population's survivors on entry and on restart. Seeds can start with
 unsorted IDs. Every surviving seed must precede the surviving births,
 whose IDs increase in append order. [Reversing two rows](../benchmark/measurements/reaction_order_2026_12_27/README.md)
 changed which electron recombined on the next step.
-These checks constrain counts and weight order.
+The common-weight file gives only the last removal count and the full
+ordered list. The reader works backward through the longest permissible
+suffixes of that list. It checks that each ID already existed when
+removed and enough electrons survived to produce the remaining births.
+[Exhaustive forward enumeration](../benchmark/measurements/ionization_history_2026_12_27/ordering.jl)
+agreed on 68,384 small histories. These checks constrain counts and weight order.
 They cannot reconstruct missing past positions or draws.
 
 Both file writers and readers redeposit the closing populations and solve

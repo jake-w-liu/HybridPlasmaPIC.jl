@@ -410,6 +410,65 @@ end
     check_restart(born, (st, ps) -> step!(st, ps, 1 / 8); refused)
 end
 
+@testset "Common-weight removals need older births and follow electron order" begin
+    function born()
+        # Each seed electron starts two cells from the seed ions. The
+        # only ions it can remove in step two were born in step one.
+        electrons = [(x, (0, 1, 0), 1) for x in (1 / 16, 5 / 16)]
+        ions = [(x, (0, 0, 0), 1) for x in (9 / 16, 13 / 16)]
+        species = rows(electrons, ions)
+        species[1].id .= (2, 1) # Keep unsorted seed IDs admissible.
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = 2,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+            recombination = (rate = CERTAIN, weight = 1, rng = Xoshiro(8)),
+        )
+        step!(run..., 1 / 16)
+        return run
+    end
+    advance(st, ps) = step!(st, ps, 1 / 16)
+    function birth_first(record)
+        # Exchange a survivor and a removed seed. The partition still
+        # covers all IDs but the removed electron 5 now precedes seed 1.
+        changed = put(UInt64(2), :source, :inner, :species, 1, :id, 1)(record)
+        return put(UInt64(5), :events, 1, :ids, 1)(changed)
+    end
+    history = born()
+    empty_batch = history[1].recombination.last
+    message = "needs births before their removal"
+    function no_primaries(record)
+        # Removing just the seeds in step one would leave no electrons
+        # to make the two pairs, even though all removed IDs existed.
+        record.source.inner.species[2].id .= (6, 8)
+        for k = 1:2
+            event = record.events[k]
+            ids = (event.ids[1], UInt64(2 + k))
+            record.events[k] = (; event..., ids)
+        end
+        return (; record..., last = empty_batch)
+    end
+    check_restart(
+        born,
+        advance;
+        refused = [
+            message => put(empty_batch, :last),
+            message => no_primaries,
+            "events violate electron order" => birth_first,
+        ],
+    )
+    advance(history...)
+    @test getfield.(history[1].recombination.events, :ids) == [(2, 6), (1, 8)]
+    @test history[2][1].id == [5, 7]
+    advance(history...)
+    # The first two steps cannot accommodate two separate batches of
+    # removals if both need a newborn. The third step has no removals.
+    @test (history[1].step, history[1].recombination.last.events) == (3, 0)
+    check_damage(history, message => birth_first)
+end
+
 @testset "A run with recombination continues from a file" begin
     function source(recombination; weight = 1 .+ (1:16) ./ 16, options...)
         settings = (; neutral_inventory = 64, cross_section = 1 / 8, E_iz = 1 / 8, recombination)
