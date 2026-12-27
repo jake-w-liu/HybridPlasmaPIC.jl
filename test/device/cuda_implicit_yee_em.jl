@@ -648,3 +648,5 @@ end
     @test_throws "iteration budget" step!(fail)
     @test isequal(snapshot(fail), initial)
 end
+
+include("support/cuda_implicit_response.jl")

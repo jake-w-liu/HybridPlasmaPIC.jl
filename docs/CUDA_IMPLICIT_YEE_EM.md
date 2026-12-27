@@ -137,7 +137,7 @@ v1 - v0 = dt (q/m) (Ē_orbit + u × B̄_orbit).
 ```
 
 Gather Ex, By and Bz on faces, Ey and Ez on nodes. Bx is constant.
-Iterate velocities by bounded Picard substitution starting at v0.
+By default iterate velocities by bounded Picard substitution starting at v0.
 Accept the current trial only if its actual Lorentz, Ampère and Faraday
 defects divided by `max(1, abs(opening component))` are each at most
 `atol + rtol` (defaults `1e-13` and `1e-11`). The final unprojected Gauss
@@ -150,6 +150,46 @@ large plasma frequency can prevent Picard convergence. A failed
 admission or exhausted `max_iterations` (default 48) leaves the prior
 boundary intact. A zero step validates without advancing. The default
 requires positive intervals to match the configured timestep.
+
+### Local response preconditioner
+
+Set `response_frequency=0` to treat magnetic rotation implicitly
+inside each velocity prediction. A positive value Ω also approximates
+the feedback of the current on the electric field. In a cold uniform
+plasma choose the angular frequency with Ω² = Σ nₛ qₛ²/mₛ in these
+normalized units. The default `nothing` retains plain Picard.
+
+Write u for the stored velocity or proper velocity. Let g = 2 in
+the classical model and γ₀ + γ₁ in the relativistic model. Freeze g,
+the current orbit weights and its gathered magnetic field B. With
+κ = h q/m, a = 1 + 2(hΩ/2)²/g and t = κ B/g, solve for the change δ
+to the trial endpoint using the original signed Lorentz defect R.
+
+```text
+a δ − δ × t = −R
+δ = −[a R + R × t + t (t ⋅ R)/a] / (a² + |t|²)
+```
+
+The force kernel rescales the three-component system before squaring.
+It divides out large rotation factors before forming t. Each new trial
+traces new particle paths and solves the entire Maxwell problem again.
+The correction changes the predictor only. Acceptance still requires
+the original Lorentz, Maxwell, Gauss and continuity gates. Large Ω can
+stall the prediction and a local response cannot guarantee convergence
+for nonuniform waves.
+
+The policy adds 32 to each corresponding schema. Both Ω and its
+reference coefficient belong to the fixed configuration. A different
+duration recalculates the squared response, which must be positive
+and normal when Ω is positive. A second step must also have a valid
+first duration. The original schemas do not acquire new fields.
+
+In the [charged circular-mode test](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md)
+with 1,024 cells and 16 steps, the number of complete trials fell
+from 96 to 32 at b = 0.25 and from 288 to 32 at b = 8. Both field
+and particle time orders lay between 1.9579 and 2.0000. The test
+includes a separate tolerance sweep, proper-velocity rotation,
+restart and failed-iteration controls.
 
 ### Variable intervals
 

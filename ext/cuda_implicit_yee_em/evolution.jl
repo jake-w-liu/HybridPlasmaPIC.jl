@@ -135,7 +135,24 @@ _ciy_schema(cfg) =
     2Int(_ciy_long(cfg)) +
     4Int(_ciy_rel(cfg) !== nothing) +
     8Int(cfg.background_charge === :nodal) +
-    16Int(haskey(cfg, :max_periods))
+    16Int(haskey(cfg, :max_periods)) +
+    32Int(haskey(cfg, :response_frequency))
+
+# The optional local response only changes the next iterate. Round the
+# dimensionless cold-plasma susceptibility once per distinct duration.
+function _ciy_response(h, frequency)
+    iszero(frequency) && return 0.0
+    Q = _CH._exact_rational
+    return _ch_positive(
+        "implicit Yee response",
+        _CH._from_exact(Float64, (Q(h) * Q(frequency) / 2)^2),
+    )
+end
+
+function _ciy_response_at(cfg, h)
+    haskey(cfg, :response_frequency) || return nothing
+    return h == cfg.dt ? cfg.response : _ciy_response(h, cfg.response_frequency)
+end
 
 # All four coefficients are linear in the duration. Rounding commutes
 # with a binary shift if the old and new values are strictly inside the
@@ -193,7 +210,10 @@ function _ciy_clock(cfg, time, step, interval)
     iszero(prior) && return isequal(start, 0.0)
     # At step two, the opening time is itself the first duration.
     # A normal duration can still give an unrepresentable coefficient.
-    prior == 1 && start != cfg.dt && _ciy_factors(cfg, start)
+    if prior == 1 && start != cfg.dt
+        _ciy_factors(cfg, start)
+        _ciy_response_at(cfg, start)
+    end
     # Every earlier accepted interval was at least floatmin. That minimum
     # is exactly additive through 2^53 steps. Later additions must advance.
     count = min(prior, Int(1) << precision(Float64))
@@ -274,6 +294,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     atol::Real = 1e-13,
     rtol::Real = 1e-11,
     max_iterations::Integer = 48,
+    response_frequency::Union{Nothing,Real} = nothing,
 )
     Sys.WORD_SIZE == 64 &&
         length(cells) == 1 &&
@@ -349,6 +370,12 @@ function _CH.cuda_implicit_yee_em_stepper(
     max_crossings > 0 && (cfg = (; cfg..., max_crossings = Int(max_crossings)))
     if max_periods > 1
         cfg = (; cfg..., max_crossings = Int(max_periods) * n, max_periods = Int(max_periods))
+    end
+    if response_frequency !== nothing
+        frequency = _cye_signed(response_frequency, "implicit response frequency")
+        !(response_frequency isa Bool) && frequency >= 0 ||
+            throw(ArgumentError("CUDA implicit Yee requires a nonnegative response frequency"))
+        cfg = (; cfg..., response_frequency = frequency, response = _ciy_response(h, frequency))
     end
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA implicit Yee requires a functional CUDA device and cuFFT"))
@@ -642,7 +669,7 @@ function _ciy_fields!(st, factors)
     return nothing
 end
 
-function _ciy_trial!(st, openings, factors, first_trial)
+function _ciy_trial!(st, openings, factors, first_trial, response)
     (; n, L, dx) = st.configuration
     (; dt, kicks) = factors
     long = _ciy_long(st.configuration)
@@ -710,6 +737,7 @@ function _ciy_trial!(st, openings, factors, first_trial)
             dt,
             n,
             _ciy_rel(st.configuration),
+            response,
         )
     end
     return first(_ciy_norms(st, "implicit Yee field solve and particle residual"))
@@ -758,10 +786,11 @@ end
 # before gathering the actual midpoint fields. Only velocities iterate.
 function _ciy_solve!(st, openings, h)
     factors = _ciy_factors(st.configuration, h, st.reference_courant)
+    response = _ciy_response_at(st.configuration, h)
     (; atol, rtol, max_iterations) = st.configuration
     for iteration = 1:max_iterations
         first_trial = iteration == 1
-        velocity = _ciy_trial!(st, openings, factors, first_trial)
+        velocity = _ciy_trial!(st, openings, factors, first_trial, response)
         if velocity <= atol + rtol
             # The first trial reads the immutable opening velocities directly.
             # Only a first-trial acceptance needs a distinct endpoint copy.

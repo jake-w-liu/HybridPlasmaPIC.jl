@@ -1,0 +1,11 @@
+Test Summary:                                             | Pass  Total   Time
+Frozen magnetic rotation and uniform cold plasma response |  156    156  20.2s
+Test Summary:                                               | Pass  Total  Time
+Magnetic rotation with oblique field and both velocity laws |   12     12  6.2s
+Test Summary:                                              | Pass  Total   Time
+Response policy, variable interval and retained trajectory |  208    208  27.7s
+Test Summary:                                    | Pass  Total  Time
+The opening of step two was an admitted duration |    4      4  2.1s
+Test Summary:                                              | Pass  Total  Time
+Large magnetic response preserves a stationary equilibrium |   24     24  0.5s
+exit = 0

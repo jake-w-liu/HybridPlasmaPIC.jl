@@ -107,7 +107,7 @@ end
 @inline function _ciy_kinematics(v0, v1, p, ::Nothing)
     @inbounds begin
         u = ntuple(d -> _cie_midpoint(v0[d][p], v1[d][p]), Val(3))
-        return u, true
+        return u, true, 2.0
     end
 end
 
@@ -125,7 +125,7 @@ end
     divided = map(x -> _cye_rel_div(x, g), total)
     u = map(first, divided)
     _, _, subluminal = _cye_rel_beta(u, c)
-    return u, ok && _ch_supported(g) && all(last, divided) && subluminal
+    return u, ok && _ch_supported(g) && all(last, divided) && subluminal, g
 end
 
 function _ciy_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, rel, count)
@@ -208,6 +208,42 @@ end
     return value, multiplied && added
 end
 
+# Freeze the orbit, B and gamma sum g. With a = 1 + 2 response / g
+# and t = kick B / g, solve a delta - delta x t = -defect. Rescale
+# both coefficients before taking any squares. This is only a predictor.
+# The actual Maxwell and Lorentz residuals never use the approximation.
+@inline function _ciy_response_step(defect, b, kick, g, response)
+    a = CUDA.add_rn(1.0, CUDA.mul_rn(response, CUDA.div_rn(2.0, g)))
+    rotation = CUDA.div_rn(kick, g)
+    # When |kick/g| exceeds one, divide both sides by its magnitude
+    # before forming the cross product. Even a finite field and kick
+    # can have a product larger than Float64.
+    diagonal, t = if abs(rotation) > 1.0
+        CUDA.div_rn(a, abs(rotation)), signbit(rotation) ? map(-, b) : b
+    else
+        a, map(x -> CUDA.mul_rn(rotation, x), b)
+    end
+    scale = max(diagonal, abs(t[1]), abs(t[2]), abs(t[3]))
+    l = CUDA.div_rn(diagonal, scale)
+    u = map(x -> CUDA.div_rn(x, scale), t)
+    r = map(x -> CUDA.div_rn(-x, a), defect)
+    l2 = CUDA.mul_rn(l, l)
+    denom = CUDA.add_rn(l2, _cye_rel_norm2(u))
+    dot = CUDA.add_rn(
+        CUDA.mul_rn(u[1], r[1]),
+        CUDA.add_rn(CUDA.mul_rn(u[2], r[2]), CUDA.mul_rn(u[3], r[3])),
+    )
+    return ntuple(Val(3)) do i
+        j, k = _cye_next(i, 3), _cye_previous(i, 3)
+        cross = CUDA.sub_rn(CUDA.mul_rn(r[j], u[k]), CUDA.mul_rn(r[k], u[j]))
+        num = CUDA.add_rn(
+            CUDA.mul_rn(u[i], dot),
+            CUDA.add_rn(CUDA.mul_rn(l2, r[i]), CUDA.mul_rn(l, cross)),
+        )
+        CUDA.div_rn(num, denom)
+    end
+end
+
 function _ciy_force!(
     status,
     prediction,
@@ -224,6 +260,7 @@ function _ciy_force!(
     h,
     n,
     rel,
+    response,
     count,
 )
     p = _ch_index()
@@ -231,7 +268,8 @@ function _ciy_force!(
         @inbounds begin
             a = data[p]
             e, b, gathered = _ciy_gather(E, B, a, n)
-            v, kinematics = _ciy_kinematics(v0, v1, p, rel)
+            v, kinematics, g = _ciy_kinematics(v0, v1, p, rel)
+            defects = (0.0, 0.0, 0.0)
             charge, loaded = _cye_product(q, weights[p])
             mass, weighted = _cye_product(m, weights[p])
             valid = kinematics && gathered && loaded && weighted
@@ -243,12 +281,17 @@ function _ciy_force!(
                 rotation, rotok = _cye_sum(l, -r)
                 force, fok = _cye_sum(e[d], rotation)
                 change, cok = _cye_product(kick, force)
-                predicted, pok = _cye_sum(v0[d][p], change)
                 dv, dok = _cye_sum(v1[d][p], -v0[d][p])
                 defect, ok = _cye_sum(dv, -change)
-                valid &= lok && rok && rotok && fok && cok && pok && dok && ok
+                valid &= lok && rok && rotok && fok && cok && dok && ok
                 norm = max(norm, CUDA.div_rn(abs(defect), max(1.0, abs(v0[d][p]))))
-                prediction[d][p] = predicted
+                if response === nothing
+                    predicted, pok = _cye_sum(v0[d][p], change)
+                    prediction[d][p] = predicted
+                    valid &= pok
+                else
+                    defects = Base.setindex(defects, defect, d)
+                end
 
                 momentum, mok = _cye_product(mass, dv)
                 kinetic, kok = _ciy_add_product(kinetic, momentum, v[d])
@@ -257,6 +300,14 @@ function _ciy_force!(
                 particle, wok = _ciy_add_product(particle, electric, distance)
                 path, pathok = _ciy_add_product(path, electric, d == 1 ? a.path : distance)
                 valid &= mok && kok && eok && distok && wok && pathok
+            end
+            if response !== nothing
+                update = _ciy_response_step(defects, b, kick, g, response)
+                for d = 1:3
+                    predicted, pok = _cye_sum(v1[d][p], update[d])
+                    prediction[d][p] = predicted
+                    valid &= pok
+                end
             end
             if !valid
                 _ch_flag!(status, 5, p, 4)
