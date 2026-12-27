@@ -1,0 +1,305 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s")
+(T = Float32, D = 1, count = 32768, mode = :warm, bytes = 0, us = 837.24, trials = [829.16, 883.72, 830.58, 845.48, 848.1600000000001, 837.24, 821.0600000000001], occupied = -0.1716072f0, norm = 0.8849148f0)
+(T = Float32, D = 1, count = 32768, mode = :cold, bytes = 0, us = 808.58, trials = [820.24, 820.6400000000001, 805.3599999999999, 811.8399999999999, 808.0600000000001, 804.8, 808.58], occupied = 0.0f0, norm = 0.0f0)
+(T = Float32, D = 1, count = 32768, mode = :extreme, bytes = 0, us = 863.4599999999999, trials = [905.54, 973.12, 836.26, 863.4599999999999, 893.2600000000001, 842.38, 819.4], occupied = 0.0f0, norm = 0.8678431f0)
+(T = Float32, D = 1, reference = -0.17160767f0, observed = 0.0f0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+  Expression: first(rho) == T(exact)
+   Evaluated: 0.0f0 == -0.17160767f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(::Type{Float32}, dims::Tuple{Int64}, mode::Symbol)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:111 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float32, D = 2, count = 32768, mode = :warm, bytes = 0, us = 1987.2999999999997, trials = [2048.16, 2015.8, 1987.2999999999997, 1977.24, 1961.28, 1961.58, 2042.16], occupied = 0.04651171f0, norm = 1.3263208f0)
+(T = Float32, D = 2, count = 32768, mode = :cold, bytes = 0, us = 1679.82, trials = [2076.72, 1730.14, 1849.0199999999998, 1637.58, 1679.82, 1613.32, 1611.8], occupied = 0.0f0, norm = 0.0f0)
+(T = Float32, D = 2, count = 32768, mode = :extreme, bytes = 0, us = 1624.1399999999999, trials = [1624.1399999999999, 1656.18, 1625.84, 1638.3200000000002, 1615.0600000000002, 1605.8200000000002, 1608.42], occupied = 0.0f0, norm = 1.3256879f0)
+(T = Float32, D = 2, reference = 0.046512086f0, observed = 0.0f0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+  Expression: first(rho) == T(exact)
+   Evaluated: 0.0f0 == 0.046512086f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(::Type{Float32}, dims::Tuple{Int64, Int64}, mode::Symbol)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:111 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float32, D = 3, count = 32768, mode = :warm, bytes = 0, us = 3421.9600000000005, trials = [3422.2200000000003, 3424.94, 3427.06, 3415.32, 3421.9600000000005, 3419.72, 3413.46], occupied = 0.0015671253f0, norm = 2.1631792f0)
+(T = Float32, D = 3, count = 32768, mode = :cold, bytes = 0, us = 4493.46, trials = [4493.46, 4442.96, 4455.7, 4767.96, 4442.16, 4568.78, 4535.88], occupied = 0.0f0, norm = 0.0f0)
+(T = Float32, D = 3, count = 32768, mode = :extreme, bytes = 0, us = 3520.14, trials = [3431.4200000000005, 3678.78, 3491.7200000000003, 3653.02, 3674.94, 3414.52, 3520.14], occupied = 0.0f0, norm = 2.16431f0)
+(T = Float32, D = 3, reference = 0.0015666771f0, observed = 0.0f0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+  Expression: first(rho) == T(exact)
+   Evaluated: 0.0f0 == 0.0015666771f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(::Type{Float32}, dims::Tuple{Int64, Int64, Int64}, mode::Symbol)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:111 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float64, D = 1, count = 32768, mode = :warm, bytes = 0, us = 890.32, trials = [904.4200000000001, 890.32, 888.1, 886.6199999999999, 896.6, 882.0, 897.32], occupied = -0.09567930741449038, norm = 0.7816717731559412)
+(T = Float64, D = 1, count = 32768, mode = :cold, bytes = 0, us = 562.46, trials = [562.46, 672.22, 575.9, 561.24, 548.54, 543.4399999999999, 568.74], occupied = 0.0, norm = 0.0)
+(T = Float64, D = 1, count = 32768, mode = :extreme, bytes = 0, us = 732.12, trials = [765.2199999999999, 745.16, 732.12, 724.36, 718.2199999999999, 702.5400000000001, 767.94], occupied = 0.0, norm = 0.7758790177646001)
+(T = Float64, D = 1, reference = -0.09567930741448949, observed = 0.0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+  Expression: first(rho) == T(exact)
+   Evaluated: 0.0 == -0.09567930741448949
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(::Type{Float64}, dims::Tuple{Int64}, mode::Symbol)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:111 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float64, D = 2, count = 32768, mode = :warm, bytes = 0, us = 1413.74, trials = [1780.38, 1467.96, 1422.22, 1410.42, 1400.54, 1405.9, 1413.74], occupied = -0.07087419059728195, norm = 1.1827189593541712)
+(T = Float64, D = 2, count = 32768, mode = :cold, bytes = 0, us = 2128.42, trials = [2141.36, 2124.86, 2135.68, 2128.42, 2133.94, 2123.34, 2125.52], occupied = 0.0, norm = 0.0)
+(T = Float64, D = 2, count = 32768, mode = :extreme, bytes = 0, us = 2134.44, trials = [2139.96, 2155.92, 2147.52, 2125.1800000000003, 2110.3, 2134.44, 2111.08], occupied = 0.0, norm = 1.1810825869590533)
+(T = Float64, D = 2, reference = -0.0708741905972828, observed = 0.0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+  Expression: first(rho) == T(exact)
+   Evaluated: 0.0 == -0.0708741905972828
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(::Type{Float64}, dims::Tuple{Int64, Int64}, mode::Symbol)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:111 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float64, D = 3, count = 32768, mode = :warm, bytes = 0, us = 4705.12, trials = [4728.84, 4705.12, 4684.62, 5214.76, 4698.42, 4647.14, 5032.46], occupied = -0.028110390235122407, norm = 2.1092288569379405)
+(T = Float64, D = 3, count = 32768, mode = :cold, bytes = 0, us = 3613.1000000000004, trials = [3522.0, 3537.0, 3620.2999999999997, 4517.0599999999995, 3613.1000000000004, 3605.12, 4085.28], occupied = 0.0, norm = 0.0)
+(T = Float64, D = 3, count = 32768, mode = :extreme, bytes = 0, us = 4729.280000000001, trials = [4761.06, 4750.4400000000005, 4683.26, 4711.5, 4831.1, 4729.280000000001, 4607.900000000001], occupied = 0.0, norm = 2.1090472388329986)
+(T = Float64, D = 3, reference = -0.028110390235122008, observed = 0.0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+  Expression: first(rho) == T(exact)
+   Evaluated: 0.0 == -0.028110390235122008
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(::Type{Float64}, dims::Tuple{Int64, Int64, Int64}, mode::Symbol)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:69
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:111 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float32, implicit = false, charge = Float32[1.3333334, -0.6666667, -0.6666667], electric = Float32[0.0, 0.5513289, -0.5513289], probe_vx = 0.008614514f0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+  Expression: all(iszero, a.E)
+   Evaluated: all(iszero, (Float32[0.0, 0.5513289, -0.5513289], Float32[0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float32}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+  Expression: iszero(a.rho_np1)
+   Evaluated: iszero(Float32[1.3333334, -0.6666667, -0.6666667])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float32}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+  Expression: iszero(force)
+   Evaluated: iszero(0.008614514f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float32}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float32, implicit = true, charge = Float32[1.3333334, -0.6666667, -0.6666667], electric = Float32[0.0, 0.5513289, -0.5513289], probe_vx = 0.017224362f0)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+  Expression: all(iszero, a.E)
+   Evaluated: all(iszero, (Float32[0.0, 0.5513289, -0.5513289], Float32[0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float32}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+  Expression: iszero(a.rho_np1)
+   Evaluated: iszero(Float32[1.3333334, -0.6666667, -0.6666667])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float32}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+  Expression: iszero(force)
+   Evaluated: iszero(0.017224362f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float32}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float64, implicit = false, charge = [1.3333333333333333, -0.6666666666666666, -0.6666666666666666], electric = [0.0, 0.5513288954217921, -0.5513288954217921], probe_vx = 0.008614513990965501)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+  Expression: all(iszero, a.E)
+   Evaluated: all(iszero, ([0.0, 0.5513288954217921, -0.5513288954217921], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float64}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+  Expression: iszero(a.rho_np1)
+   Evaluated: iszero([1.3333333333333333, -0.6666666666666666, -0.6666666666666666])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float64}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+  Expression: iszero(force)
+   Evaluated: iszero(0.008614513990965501)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float64}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+(T = Float64, implicit = true, charge = [1.3333333333333333, -0.6666666666666666, -0.6666666666666666], electric = [0.0, 0.5513288954217921, -0.5513288954217921], probe_vx = 0.017224391116473323)
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+  Expression: all(iszero, a.E)
+   Evaluated: all(iszero, ([0.0, 0.5513288954217921, -0.5513288954217921], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float64}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:100
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+  Expression: iszero(a.rho_np1)
+   Evaluated: iszero([1.3333333333333333, -0.6666666666666666, -0.6666666666666666])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float64}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:101
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+
+Signed charge in a cold or warm plasma: Test Failed at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+  Expression: iszero(force)
+   Evaluated: iszero(0.017224391116473323)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] field(::Type{Float64}, implicit::Bool)
+     @ Main <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:102
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:114 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:107
+Test Summary:                          | Pass  Fail  Total   Time
+Signed charge in a cold or warm plasma |   24    18     42  34.0s
+RNG of the outermost testset: Xoshiro(0x132a4f63ab1bda47, 0x7456c842f4368e01, 0xf6aa26a2297e46e2, 0x6686c3a8276a6ef8, 0x0f30c2f06b1fef7c)
+ERROR: LoadError: Some tests did not pass: 24 passed, 18 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\signed_charge_2026_12_27\check.jl:106
+exit = 1

@@ -512,8 +512,17 @@ function _empic_collection_opening_charge!(stage, work, target, first_interval::
     return _empic_collection_charge!(stage.rho_n, stage, work, target)
 end
 
-function _empic_charge_sum!(rho, density, species, g, shape, background, target)
-    _charge_density_sum!(rho, density, species, g, shape; background = background)
+function _empic_charge_sum!(
+    rho,
+    density,
+    species,
+    g,
+    shape,
+    background,
+    target;
+    cancellation = true,
+)
+    _charge_density_sum!(rho, density, species, g, shape; background, cancellation)
     all(isfinite, rho) ||
         throw(ArgumentError("electromagnetic deposited charge exceeds numeric range"))
     shift = (_exact_float_sum(rho) - target) / length(rho)

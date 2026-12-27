@@ -266,3 +266,35 @@ end
     check_inputs(refused...)
     @test isempty(differences(contents(arrays...), before))
 end
+
+@testset "Small signed sources at a common position" begin
+    for T in (Float32, Float64), D = 1:3
+        large = ldexp(one(T), precision(T))
+        spacing = ntuple(_ -> one(T), D)
+        electrons, g = cloud(T[large, 1, 1], spacing; q = -1)
+        ions = first(cloud(T[1, 1, large], spacing))
+        single = first(cloud(T[1], spacing))
+        rho = zeros(T, g.n)
+        density = similar(rho)
+        for shape in (NGP(), CIC(), TSC(), PCS()), sign in (-one(T), one(T))
+            ions.weight[1] = one(T)
+            H._charge_density_sum!(rho, density, [electrons, ions], g, shape; sign)
+            @test iszero(rho)
+            # Lose just one marker. The other two clouds cancel exactly.
+            # The mesh has only two cells in each direction, so the wider
+            # splines can contribute repeatedly to the same wrapped site.
+            ions.weight[1] = zero(T)
+            reference = density!(similar(rho), single, g, shape)
+            for species in ([electrons, ions], [ions, electrons])
+                H._charge_density_sum!(rho, density, species, g, shape; sign)
+                @test isapprox(rho, -sign .* reference; rtol = 8eps(T), atol = 0)
+                @test isequal(density, density!(similar(rho), last(species), g, shape))
+            end
+        end
+        # An apparently exact zero can also hide a nonzero background
+        # residual. The sole occupied NGP site holds two excess electrons.
+        H._charge_density_sum!(rho, density, [electrons], g, NGP(); background = large)
+        @test first(rho) == -2
+        @test all(==(large), rho[2:end])
+    end
+end

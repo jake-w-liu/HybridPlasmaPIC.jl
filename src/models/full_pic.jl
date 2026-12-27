@@ -291,27 +291,9 @@ function _empic_raw_charge_density!(
     if mobile
         return _charge_density_sum!(rho, ne, (ions, e), es.g, es.shape)
     end
-    state = _density_with_range!(ne, e, es.g, es.shape)
-    eligible = state.eligible && isfinite(es.n0)
-    lost = state.lost
-    @inbounds for I in eachindex(rho)
-        value = es.n0 - ne[I]
-        lost |= _deposition_range_lost(value)
-        rho[I] = value
-    end
-    if eligible && lost
-        # Preserve the ordinary electron-density scratch. The complete charge
-        # replay reads original particle operands and combines before conversion.
-        exact = _exact_moment(e, (e.weight,), es.g, es.shape, one(T))
-        background = _exact_rational(es.n0)
-        for I in eachindex(exact)
-            exact[I] = background - exact[I]
-        end
-        for I in eachindex(rho)
-            rho[I] = _from_exact(T, exact[I])
-        end
-    end
-    return (; eligible, lost)
+    # The electron population has unit negative charge. Use the same
+    # cancellation and range treatment for a uniform positive background.
+    return _charge_density_sum!(rho, ne, (e,), es.g, es.shape; background = es.n0)
 end
 
 function _empic_charge_shift_bounds(

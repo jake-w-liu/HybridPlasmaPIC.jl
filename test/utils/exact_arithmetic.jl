@@ -191,6 +191,31 @@ end
     @test_throws "requires finite" H._add_product!(triple, one(T), one(T), T(NaN))
 end
 
+@testset "Signed factors through the C long boundary" begin
+    x, y, scratch = BigInt(), BigInt(), BigInt()
+    cases = Int64[
+        typemin(Int64),
+        -(1 << 53)+1,
+        -(1 << 32)-1,
+        -(1 << 31)-1,
+        -(1 << 31),
+        -1,
+        0,
+        1,
+        (1<<31)-1,
+        1<<31,
+        (1<<32)-1,
+        1<<32,
+        (1<<53)-1,
+        typemax(Int64),
+    ]
+    for a in cases, b in cases
+        @test H._set_int64!(x, a) == a
+        @test H._mul_int64!(y, x, b) == widemul(a, b)
+        @test H._mul_int64!(x, x, b, scratch) == widemul(a, b)
+    end
+end
+
 @testset "Sums of integers with powers of two are exact" begin
     rng = Xoshiro(139)
     total, exact, term = H._DyadicSum(), Q(0), BigInt()

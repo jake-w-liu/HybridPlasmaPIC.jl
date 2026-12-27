@@ -640,3 +640,54 @@ end
         check_inputs("nonreentrant" => after((st, _) -> st.busy = true, action!))
     end
 end
+
+@testset "A cold neutral plasma has no self-acceleration" begin
+    for T in (Float32, Float64), coupled in (false, true)
+        g = FourierGrid((3,), (T(3),))
+        function cold()
+            large = ldexp(one(T), precision(T))
+            e = ParticleSet{1,T}(3; q = -1, m = 1)
+            i = ParticleSet{1,T}(3; q = 1, m = 1)
+            probe = ParticleSet{1,T}(1; q = 1, m = 1)
+            e.id .= 1:3
+            i.id .= 4:6
+            probe.id .= 7
+            e.weight .= T[large, 1, 1]
+            i.weight .= reverse(e.weight)
+            probe.weight .= 0
+            species = [e, i, probe]
+            for ps in species
+                foreach(a -> fill!(a, zero(T)), (ps.x..., ps.v...))
+            end
+            probe.x[1][1] = one(T)
+            mobile = [false, false, true]
+            if coupled
+                st = ImplicitEMPICStepper(g, CIC(), species; c = 1, mobile)
+                return init!(st, species), species
+            end
+            return init_empic!(EMPIC(g, species; c = 1, mobile), species), species
+        end
+        function stationary(st, species)
+            fields = coupled ? st.fields : st
+            @test iszero(fields.rho_np1)
+            @test all(iszero, fields.E) && all(iszero, fields.B)
+            @test only(only(species[3].x)) == 1
+            @test all(iszero, species[3].v)
+        end
+        advance!(st, species) =
+            coupled ? step!(st, species, T(1 / 32)) : step_empic!(st, species, T(1 / 32))
+        run = cold()
+        stationary(run...)
+        advance!(run...)
+        stationary(run...)
+        mktempdir() do dir
+            path = joinpath(dir, "cold")
+            save_checkpoint(path, run...)
+            restored = cold()
+            load_checkpoint!(restored..., path)
+            stationary(restored...)
+            advance!(restored...)
+            stationary(restored...)
+        end
+    end
+end

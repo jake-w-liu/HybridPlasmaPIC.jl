@@ -648,10 +648,24 @@ function _dyadic_add!(total::_DyadicSum, term::BigInt, power::Int)
 end
 
 # GMP takes a C long, which has 32 bits on Windows.
-@inline _set_int64!(x::BigInt, a::Int64) =
-    Clong === Int64 ? Base.GMP.MPZ.set_si!(x, a) : Base.GMP.MPZ.set!(x, BigInt(a))
-@inline _mul_int64!(x::BigInt, a::BigInt, b::Int64) =
-    Clong === Int64 ? Base.GMP.MPZ.mul_si!(x, a, b) : Base.GMP.MPZ.mul!(x, a, BigInt(b))
+@inline _fits_clong(a::Int64) = typemin(Clong) <= a <= typemax(Clong)
+@inline function _set_int64!(x::BigInt, a::Int64)
+    mpz = Base.GMP.MPZ
+    _fits_clong(a) && return mpz.set_si!(x, a)
+    # Signed high word and unsigned low word also cover typemin(Int64).
+    mpz.set_si!(x, a >> 32)
+    mpz.mul_2exp!(x, 32)
+    return mpz.add_ui!(x, a % UInt32)
+end
+@inline function _mul_int64!(x::BigInt, a::BigInt, b::Int64)
+    _fits_clong(b) && return Base.GMP.MPZ.mul_si!(x, a, b)
+    return Base.GMP.MPZ.mul!(x, a, BigInt(b))
+end
+# Stencil loops can reuse a separate multiplier when the word does not fit.
+@inline function _mul_int64!(x::BigInt, a::BigInt, b::Int64, scratch::BigInt)
+    _fits_clong(b) && return Base.GMP.MPZ.mul_si!(x, a, b)
+    return Base.GMP.MPZ.mul!(x, a, _set_int64!(scratch, b))
+end
 
 function _exact_rational(total::_DyadicSum)
     iszero(total.integer) && return zero(Rational{BigInt})

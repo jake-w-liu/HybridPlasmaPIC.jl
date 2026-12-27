@@ -763,6 +763,83 @@ function density!(
     return nout
 end
 
+# A mirrored pair with identical represented positions and weights
+# deposits exactly zero. It needs no recovery even on a full cold mesh.
+function _mirrored_charges(species, background)
+    iszero(background) && length(species) == 2 || return false
+    a, b = species
+    return a.q == -b.q && a.x == b.x && a.weight == b.weight
+end
+
+# Test the stencil address before expanding any dyadic products. One
+# scratch integer serves every selected marker and periodic image.
+function _add_cancelled_charge!(pending, bases, ps::ParticleSet{D}, g, shape) where {D}
+    q, eq = _dyadic_parts(ps.q)
+    iszero(q) && return nothing
+    term, scratch = BigInt(), BigInt()
+    stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
+    @inbounds for p = 1:nparticles(ps)
+        stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
+        if bases !== nothing
+            base = ntuple(d -> _wrapped_cell(stencil[d][1], g.n[d]), Val(D))
+            bases[base...] || continue
+        end
+        for c in stamp
+            o = Tuple(c)
+            node = _stencil_node_index(stencil, g.n, o, Val(:periodic))
+            isassigned(pending, node...) || continue
+            w, ew = _dyadic_parts(ps.weight[p])
+            power = eq + ew
+            _mul_int64!(term, _set_int64!(term, q), w, scratch)
+            for d = 1:D
+                factor, e = _dyadic_parts(stencil[d][2][o[d]])
+                _mul_int64!(term, term, factor, scratch)
+                power += e
+            end
+            _dyadic_add!(pending[node...], term, power)
+        end
+    end
+    return nothing
+end
+
+# Revisit only nodes where opposite populations lost at least half the
+# significand. Sum signed marker terms before dividing by the volume and
+# before adding the background. The density scratch remains untouched.
+function _recover_charge_rows!(
+    rho::Array{T},
+    pending,
+    species,
+    g,
+    shape,
+    sign,
+    background,
+) where {T}
+    # In two and three dimensions mark the periodic stencil origins
+    # that can reach a selected node. Other particles need one lookup.
+    bases = if ndims(rho) > 1
+        active = fill(false, g.n)
+        stamp = CartesianIndices(map(_ -> width(shape), g.n))
+        for node in CartesianIndices(pending)
+            isassigned(pending, node) || continue
+            for offset in stamp
+                base = map(_wrapped_cell, Tuple(node - offset), g.n)
+                active[base...] = true
+            end
+        end
+        active
+    end
+    for ps in species
+        _add_cancelled_charge!(pending, bases, ps, g, shape)
+    end
+    scale = _exact_rational(sign) / prod(_exact_rational, g.dx)
+    offset = _exact_rational(background)
+    for i in eachindex(pending)
+        isassigned(pending, i) || continue
+        rho[i] = _from_exact(T, offset + scale * _exact_rational(pending[i]))
+    end
+    return nothing
+end
+
 # Sum arbitrary species charge before rounding a range-sensitive total. The ES
 # electron-equivalent source uses sign=-1; EM uses sign=+1. Ordinary arithmetic
 # retains the established per-species deposition and accumulation order.
@@ -774,8 +851,11 @@ function _charge_density_sum!(
     shape;
     sign::T = one(T),
     background::T = zero(T),
+    cancellation::Bool = true,
 ) where {D,T}
     fill!(rho, background)
+    check = cancellation && T <: _IEEEFloat && shape isa Union{NGP,CIC,TSC,PCS}
+    pending = nothing
     eligible, lost = isfinite(sign) && isfinite(background), false
     for ps in species
         state = _density_with_range!(density, ps, g, shape)
@@ -785,13 +865,23 @@ function _charge_density_sum!(
         @inbounds for I in eachindex(rho)
             contribution = charge * density[I]
             value = rho[I] + contribution
+            if check && !iszero(rho[I]) && abs(value) <= sqrt(eps(T)) * abs(rho[I])
+                if pending === nothing
+                    check = !_mirrored_charges(species, background)
+                    check && (pending = Array{_DyadicSum}(undef, size(rho)))
+                end
+                check && !isassigned(pending, I) && (pending[I] = _DyadicSum())
+            end
             lost |=
                 _deposition_product_lost(charge, density[I], contribution) ||
                 _deposition_range_lost(value)
             rho[I] = value
         end
     end
-    if eligible && lost
+    # The scalar electromagnetic API also accepts signed marker
+    # weights. Those can cancel within just one population.
+    signed = check && species isa Tuple && any(ps -> any(<(zero(T)), ps.weight), species)
+    if eligible && (lost || signed)
         exact = fill(_exact_rational(background), size(rho))
         for ps in species
             iszero(ps.q) && continue
@@ -803,6 +893,8 @@ function _charge_density_sum!(
         for I in eachindex(rho)
             rho[I] = _from_exact(T, exact[I])
         end
+    elseif eligible && pending !== nothing
+        _recover_charge_rows!(rho, pending, species, g, shape, sign, background)
     end
     return (; eligible, lost)
 end

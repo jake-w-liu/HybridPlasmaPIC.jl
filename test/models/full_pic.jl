@@ -395,3 +395,19 @@ end
     es.rho_np1[1] = 1
     @test !all(isfinite, H._esirkepov_Jx!(es, 1.0, 0.0))
 end
+
+@testset "Opposite weights in one species cancel before the uniform charge correction" begin
+    for T in (Float32, Float64), Model in (EMPIC1D, EMPIC)
+        g = FourierGrid((2,), (T(2),))
+        large = ldexp(one(T), precision(T))
+        e = ParticleSet{1,T}(3; q = -1, m = 1)
+        e.weight .= T[large, 1, -large]
+        e.x[1] .= zero(T)
+        es = Model(g, 1; n0 = 0, shape = NGP())
+        init_empic!(es, e)
+        @test es.rho_n == T[-1, 0]
+        e.weight .= T[large, -large, 1]
+        init_empic!(es, e)
+        @test es.rho_n == T[-1, 0]
+    end
+end

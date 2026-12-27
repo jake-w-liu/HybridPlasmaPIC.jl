@@ -294,12 +294,30 @@ reject nonfinite charge. Code: `_empic_reconcile_charge!` and
 `src/models/empic_collection.jl`. Validation case 20
 (`validation/20_empic_transverse_dispersion_2d`) checks continuity to `1e-8`.
 
-**Limit.** The shift corrects only the total (DC). Local deposition error from
-strong weighted cancellation remains. For example, three colocated NGP particles
-with weights `[2^p, 1, -2^p]` (`p = precision(T)`) deposit raw `[0, 0]` on two
-cells; reconciliation gives `[-0.5, -0.5]` where the exact answer is `[-1, 0]`.
-Corrected capture also allocates a few kB per call, where raw capture allocates
-nothing.
+### Cancellation between populations
+
+A small signed source can disappear before the uniform correction.
+For the built-in shapes, the unmetered host sum now flags a node
+when adding a population reduces the magnitude of its nonzero
+partial charge by a factor of at least `1/sqrt(eps(T))`. The replay
+combines all signed marker terms at that node with exact represented
+shape factors, divides by the exact volume, adds the background and
+rounds once. A perfectly mirrored pair can cancel without extra storage.
+The scalar interface also handles signed marker weights, for which the
+whole charge deposit uses exact sums. Three colocated NGP electrons
+with weights `[2^p, 1, -2^p]` and `p = precision(T)` now deposit
+`[-1, 0]` on two unit cells. Previously the uniform correction gave
+`[-0.5, -0.5]`.
+
+[Physical and numerical checks](../benchmark/measurements/signed_charge_2026_12_27/README.md)
+cover Float32 and Float64, the implicit spectral solver and the raw
+electrostatic source. A uniform correction still cannot repair every
+local rounding error. Earlier metered schedules keep their original
+source arithmetic for replay. Existing unmetered files retain their
+layout. Corrections can change subsequent steps, and the persistent
+reader refuses an incompatible stored endpoint when its fresh
+charge deposit disagrees. Recompute such states from an earlier
+consistent checkpoint.
 
 ## Numerical range limits
 

@@ -516,7 +516,17 @@ function _ec_source!(
     meter::_EMPICCoupledMeter,
 )
     _ec_charge!(meter, :deposits, _ec_count_particles(species))
-    return _empic_charge_sum!(rho, stage.ne, species, stage.g, stage.shape, stage.n0, target)
+    # Accepted controller histories replay their original stage arithmetic.
+    return _empic_charge_sum!(
+        rho,
+        stage.ne,
+        species,
+        stage.g,
+        stage.shape,
+        stage.n0,
+        target;
+        cancellation = false,
+    )
 end
 function _ec_current!(stage::EMPIC, species, mobile, meter)
     _ec_charge!(meter, :deposits, Base.checked_mul(3, _ec_count_particles(species, mobile)))

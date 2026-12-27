@@ -50,6 +50,12 @@ marker carrying both nonzero weight and nonzero charge, the two densities
 must agree and both currents and their work must vanish. These tests cannot
 detect every edit to a transverse current in a charged plasma.
 
+The endpoint charge includes [recovery of signed contributions](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-between-populations)
+at nodes with severe cancellation. A [cold plasma test](../benchmark/measurements/signed_charge_2026_12_27/README.md)
+checks that a zero-weight tracer stays stationary through restart,
+including when a different marker ordering changes a separately
+rounded population density.
+
 An advancing step requires a positive `dt` that increases the clock.
 A zero-duration call validates the boundary without advancing. A later
 step may use a different `dt` without any phase conversion. Particles, E
