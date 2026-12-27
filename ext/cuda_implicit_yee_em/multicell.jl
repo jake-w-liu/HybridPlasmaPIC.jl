@@ -51,26 +51,48 @@ end
     return left, right, inverse, crossed < 0 ? -travel : travel, valid
 end
 
+# Reduce the flight before adding the starting coordinate. Use the
+# nearest turn so that both signs of a small remainder retain precision.
+# The fused subtraction also resolves flights just beyond the last turn
+# even when division rounded the quotient to the integer limit.
+@inline function _ciy_wrap_flight(x, distance, L, limit, n)
+    magnitude = abs(distance)
+    if magnitude < L
+        endpoint = CUDA.add_rn(x, distance)
+        wrapped, winding = _cye_wrap(endpoint, L)
+        return wrapped, winding, _ch_supported(endpoint)
+    elseif magnitude == L
+        return x, distance > 0 ? 1 : -1, true
+    end
+    limit > n || return 0.0, 0, false
+    budget = limit ÷ n
+    quotient = CUDA.div_rn(magnitude, L)
+    quotient <= budget || return 0.0, 0, false
+    turns = round(Int, quotient)
+    tail = fma(-Float64(turns), L, magnitude)
+    _ch_supported(tail) && (turns < budget || tail <= 0) || return 0.0, 0, false
+    signed = distance < 0 ? -turns : turns
+    iszero(tail) && return x, signed, true
+    endpoint = CUDA.add_rn(x, distance < 0 ? -tail : tail)
+    wrapped, winding = _cye_wrap(endpoint, L)
+    return wrapped, signed + winding, _ch_supported(endpoint)
+end
+
 function _ciy_long_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, rel, limit, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
             v, kinematics = _ciy_kinematics(v0, v1, p, rel)
             distance, drifted = _cye_product(h, v[1])
-            endpoint = CUDA.add_rn(x0[p], distance)
-            exact_turn = abs(distance) == L
+            wrapped, winding, within = _ciy_wrap_flight(x0[p], distance, L, limit, n)
             if !(
                 kinematics &&
                 drifted &&
-                abs(distance) <= L &&
                 all(_ch_supported, v) &&
-                (exact_turn || _ch_supported(endpoint))
+                within &&
+                _ch_supported(wrapped) &&
+                0 <= wrapped < L
             )
-                _ch_flag!(status, 4, p, 1)
-                return nothing
-            end
-            wrapped, winding = exact_turn ? (x0[p], distance > 0 ? 1 : -1) : _cye_wrap(endpoint, L)
-            if !(_ch_supported(wrapped) && 0 <= wrapped < L)
                 _ch_flag!(status, 4, p, 1)
                 return nothing
             end
@@ -115,16 +137,16 @@ end
 # The integral over a complete chart is (1,11,11,1)/24 at the
 # nodes and (1,4,1)/6 on the faces. A fixed offset sees at most
 # four charts, even on an orbit which winds through the entire mesh.
-@inline function _ciy_long_weights(a, offset)
-    j = offset - a.shift + 2
-    k = j - a.span
+@inline function _ciy_long_weights(a, offset, shift = a.shift, span = a.span)
+    j = offset - shift + 2
+    k = j - span
     @inbounds begin
         s = 1 <= j <= 4 ? a.left.nodes[j] : 0.0
         f = 1 <= j <= 3 ? a.left.faces[j] : 0.0
         s += 1 <= k <= 4 ? a.right.nodes[k] : 0.0
         f += 1 <= k <= 3 ? a.right.faces[k] : 0.0
     end
-    if a.span > 1
+    if span > 1
         # For component t of the PCS stencil the chart is j-t.
         # Include only the interior 0 < j-t < span.
         first, second = k < 1 < j, k < 2 < j
@@ -137,17 +159,49 @@ end
     return s, f
 end
 
+# Each group of n consecutive whole charts contributes exactly one
+# node and one face integral at every periodic index. Strip these groups
+# without disturbing either end cut. The remainder has support no wider
+# than n + 4, so at most two of its terms can hit any one grid location.
+@inline function _ciy_fold_weights(a, j, n)
+    turns = (a.span - 1) ÷ n
+    span = a.span - turns * n
+    shift = a.shift < 0 ? -span : 0
+    first = shift - 1
+    last = shift + span + 2
+    k = first + _cie_cell(j - first, n) - 1
+    uniform = CUDA.mul_rn(Float64(turns), a.inverse)
+    s = f = uniform
+    if k <= last
+        t, u = _ciy_long_weights(a, k, shift, span)
+        s += t
+        f += u
+        if k + n <= last
+            t, u = _ciy_long_weights(a, k + n, shift, span)
+            s += t
+            f += u
+        end
+    end
+    return s, f
+end
+
 function _ciy_long_impulse!(status, I, data, keys, offsets, limit, n)
     i = _ch_index()
     if i <= n
         @inbounds begin
             ix, iy, iz = I[1][i], I[2][i], I[3][i]
-            for j = (-limit-1):(limit+2)
+            radius = min(limit, n)
+            for j = (-radius-1):(radius+2)
                 bin = _cie_cell(i - 1 - j, n)
                 for row = offsets[bin]:(offsets[bin+1]-1)
                     a = data[_cie_row(keys[row])]
-                    a.shift - 1 <= j <= a.shift + a.span + 2 || continue
-                    s, f = _ciy_long_weights(a, j)
+                    if a.span > n
+                        0 <= j < n || continue
+                        s, f = _ciy_fold_weights(a, j, n)
+                    else
+                        a.shift - 1 <= j <= a.shift + a.span + 2 || continue
+                        s, f = _ciy_long_weights(a, j)
+                    end
                     ix, ox = _ciy_add_product(ix, a.load[1], f)
                     iy, oy = _ciy_add_product(iy, a.load[2], s)
                     iz, oz = _ciy_add_product(iz, a.load[3], s)
@@ -168,9 +222,10 @@ end
     valid = true
     @inbounds begin
         bx = B[1][_cie_cell(a.cell, n)]
-        for j = (a.shift-1):(a.shift+a.span+2)
+        offsets = a.span > n ? (0:n-1) : ((a.shift-1):(a.shift+a.span+2))
+        for j in offsets
             i = _cie_cell(a.cell + j, n)
-            s, f = _ciy_long_weights(a, j)
+            s, f = a.span > n ? _ciy_fold_weights(a, j, n) : _ciy_long_weights(a, j)
             ex, ok1 = _ciy_add_product(ex, E[1][i], f)
             ey, ok2 = _ciy_add_product(ey, E[2][i], s)
             ez, ok3 = _ciy_add_product(ez, E[3][i], s)

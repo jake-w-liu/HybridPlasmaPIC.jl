@@ -52,3 +52,31 @@ function fast_case()
     p[2].v[1] .= (-4.375, 2.25)
     return p
 end
+
+function winding_sample()
+    p = signed_case()
+    p[1].v[1] .= (48.375, 0.4, -38.25, 0.25)
+    p[2].v[1] .= (-44.375, 21.25)
+    return p
+end
+
+function winding_model(ps = winding_sample(); variable, proper, nodal, limit = 4)
+    speed = proper ? 96.0 : C
+    mode = proper ? :relativistic : :nonrelativistic
+    background = nodal ? device([1 / 32; -1 / 32; zeros(N - 2)]) : 0.0
+    return cuda_implicit_yee_em_stepper(
+        (N,),
+        (L,),
+        map(resident, ps);
+        dt = H,
+        c = speed,
+        E = map(device, E0),
+        B = map(device, B0),
+        mean_electric_x = 1 / 8,
+        background_charge = background,
+        rtol = 1e-12,
+        max_periods = limit,
+        kinematics = mode,
+        variable_dt = variable,
+    )
+end

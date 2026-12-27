@@ -7,7 +7,7 @@ CUDA.allowscalar(false)
 include("../test/device/support/cuda_implicit_yee_em.jl")
 
 const DX = 1 / 8
-function beam(n, ppc, speed, h, limit)
+function beam(n, ppc, speed, h, limit; periods = 1)
     p = ParticleSet{1,Float64}(n * ppc; q = -1, m = 1)
     p.x[1] .= ((0:(n*ppc-1)) .+ 1 / 2) .* (DX / ppc)
     p.v[1] .= speed
@@ -19,6 +19,7 @@ function beam(n, ppc, speed, h, limit)
             resident(p);
             dt = h,
             max_crossings = limit,
+            max_periods = periods,
             c = 16.0,
             background_charge = 1.0,
             atol = 5e-14,
@@ -71,7 +72,15 @@ function quadrature(a, h)
     for (old, p) in zip(a.opening.particles, a.species), j in eachindex(p.weight)
         x = old[1][j] / dx
         y = only(p.x)[j] / dx
-        u = ntuple(d -> (old[d+1][j] + p.v[d][j]) / 2, 3)
+        mover = get(a.configuration, :relativistic_mover, nothing)
+        denominator = if mover === nothing
+            2.0
+        else
+            g0 = sqrt(1 + sum(d -> old[d+1][j]^2, 1:3) / mover^2)
+            g1 = sqrt(1 + sum(d -> p.v[d][j]^2, 1:3) / mover^2)
+            g0 + g1
+        end
+        u = ntuple(d -> (old[d+1][j] + p.v[d][j]) / denominator, 3)
         y += n * round(Int, (x + h * u[1] / dx - y) / n)
         push!(spans, floor(Int, y) - floor(Int, x))
         charge = p.q * p.weight[j]
@@ -145,13 +154,74 @@ function science()
     end
 end
 
+function turn_science()
+    @testset "Lifted diagonal current with complete turns" begin
+        for n in (6, 9), s in (-1, 1), proper in (false, true)
+            p = ParticleSet{1,Float64}(8; q = -1, m = 1)
+            p.x[1] .= (0, 1 / 8, 0.5, 1.75, n - 0.5, n - 0.25, 3 / 8, n - 0.75)
+            p.v[1] .= s .* (0.0, 0.25, 1.5, -2.5, n - 0.25, n + 0.2, 3n + 0.7, -2n - 0.3)
+            p.v[2] .= 0.5
+            p.v[3] .= -0.25
+            p.weight .= 1 / 1024
+            st = init!(
+                cuda_implicit_yee_em_stepper(
+                    (n,),
+                    (Float64(n),),
+                    resident(p);
+                    dt = 1.0,
+                    c = 96.0,
+                    max_periods = 4,
+                    background_charge = sum(p.weight) / n,
+                    kinematics = proper ? :relativistic : :nonrelativistic,
+                ),
+            )
+            a = snapshot(step!(st))
+            spans = quadrature(a, 1.0)
+            @test maximum(abs, spans) > 2n
+            @test minimum(spans) < -n && maximum(spans) > n
+            @test max(a.latest.gauss, a.latest.continuity) < 1e-11
+            w = cuda_implicit_yee_em_host_diagnostics(st).latest.work
+            @test abs(w.assembly_defect) < 1e-12
+            @test abs(w.energy_defect) < 1e-10
+            println((;
+                n,
+                s,
+                proper,
+                a.latest.gauss,
+                a.latest.continuity,
+                work = Float64(w.energy_defect),
+            ))
+        end
+    end
+    @testset "Multi-period plasma oscillator" begin
+        for s in (-1, 1)
+            errors = map((4, 8, 16, 32)) do steps
+                h = 1 / steps
+                st = beam(8, 1, s * 12.0, h, 0; periods = 4)
+                for _ = 1:steps
+                    step!(st)
+                end
+                check_beam(st, s * 12.0, h)
+            end
+            orders = log2.(errors[1:end-1] ./ errors[2:end])
+            println((; s, orders))
+            @test all(1.94 .< orders .< 2.06)
+        end
+    end
+end
+
 function costs(n, policy, pair, dir)
     # The first two policies are paired on the same slow beam. The last
     # beam crosses up to five interfaces and has no short-path counterpart.
     limit = policy === :short ? 0 : 6
     speed = policy === :fast ? 4.5 : 0.25
     h = 1 / 8
-    setup() = beam(n, 8, speed, h, limit)
+    periods = policy === :four ? 4 : policy === :large_budget ? 65536 : 1
+    if periods > 1
+        limit = 0
+        speed = 20n * DX
+    end
+    setup() = beam(n, 8, speed, h, limit; periods)
     function sample(f, op, trial)
         r = CUDA.@timed f()
         println((;
@@ -223,6 +293,17 @@ elseif ARGS == ["--cost"]
             end
         end
     end
+elseif ARGS == ["--turns"]
+    turn_science()
+elseif ARGS == ["--turn-cost"]
+    @testset "Same beam with two different turn budgets" begin
+        for pair = 1:2,
+            policy in (pair == 1 ? (:four, :large_budget) : (:large_budget, :four)),
+            n in (16, 64)
+
+            mktempdir(dir -> costs(n, policy, pair, dir))
+        end
+    end
 else
-    error("pass --cost or no arguments")
+    error("pass --cost, --turns, --turn-cost or no arguments")
 end

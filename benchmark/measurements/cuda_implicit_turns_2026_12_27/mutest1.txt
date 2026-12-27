@@ -1,0 +1,14 @@
+[testset] depth=2 seconds=22.9 compile=16.6 name=Signed full-period currents 2 -1
+[testset] depth=2 seconds=5.6 compile=4.6 name=Integer and partial turns false false false
+[testset] depth=2 seconds=2.6 compile=2.1 name=Integer and partial turns false false true
+[testset] depth=2 seconds=3.9 compile=2.1 name=Integer and partial turns false true false
+[testset] depth=2 seconds=2.0 compile=1.6 name=Integer and partial turns false true true
+[testset] depth=2 seconds=2.4 compile=1.9 name=Integer and partial turns true false false
+[testset] depth=2 seconds=2.1 compile=1.8 name=Integer and partial turns true false true
+[testset] depth=2 seconds=2.1 compile=1.8 name=Integer and partial turns true true false
+[testset] depth=2 seconds=1.9 compile=1.5 name=Integer and partial turns true true true
+[testset] depth=1 seconds=66.7 compile=39.9 name=device/cuda_implicit_yee_em_turns.jl
+[testset] depth=0 seconds=67.1 compile=40.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  401    401  1m07.1s
+exit = 0

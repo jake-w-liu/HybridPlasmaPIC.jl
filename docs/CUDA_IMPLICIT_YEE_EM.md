@@ -337,10 +337,11 @@ The memory pool reserved 32 MiB in all four traces. Its high water
 covers the timed steps and excludes driver and external library storage.
 Process peak including compilation increased from 1.618 to 1.645 GB.
 
-These results cover one GPU. Isolated repetitions, wider clouds,
-displacements beyond one period, relativistic and subcycled orbits,
-PEC walls, higher dimensions, Metal and distributed ownership of this
-discretization require separate work. P18 and M034 remain open.
+These results cover one GPU. Additional tests below cover longer
+paths and proper velocity. The [PEC solver](CUDA_YEE_PEC_PARTICLES.md#implicit-midpoint)
+also supports subcycled reflected orbits. Wider clouds, higher
+dimensions, Metal and distributed ownership of this discretization
+require separate work. P18 and M034 remain open.
 
 ## Separating particle loading from time and mesh errors
 
@@ -462,6 +463,42 @@ compilation, were 1.820 and 1.848 GB. CUPTI saw identical transfers for
 fixed and variable modes at h = 1/8. At h = 1/16 in the alternating run
 the shorter solve downloaded 1,024 bytes and uploaded eight. The two
 schedules advance through different intermediate states.
+
+## Multiple periodic turns
+
+Set `max_periods=P` with integer P greater than one and leave
+`max_crossings` at zero. The bound is P complete periods per trial
+in either direction. The product nP must fit the device cell index
+limit. A failed trial rejects the step. This option does not divide
+the interval into separate field advances.
+
+For a flight longer than L, reduce the signed longitudinal distance
+by the nearest integer number of periods with a fused multiply-add.
+Then add the remaining distance to the starting coordinate. A whole
+number of turns returns to the exact starting point. The impulse and
+particle work still include the complete lifted distance. The sign of
+the remainder at the limit distinguishes an overrun even when the
+quotient rounds to P.
+
+For a trajectory crossing C > n interfaces, the two end cuts enclose
+C − 1 whole cells. Every n consecutive whole cells add one integrated
+basis weight to every periodic node and face before normalization.
+Sum these groups analytically, then evaluate the two cuts and the
+remaining cells. At most two of the remaining contributions reach
+any one node. Both current deposition and Lorentz interpolation use
+the same folded weights. The ordered deposition scans at most 2n + 4
+opening bins per output cell, independently of P. Storage remains
+linear in particles and cells.
+
+Schemas 19 and 20 cover classical fixed and variable intervals, 23 and
+24 store proper momenta, and 27, 28, 31 and 32 add fixed nodal charge
+in the same order. The reader checks the saved budget and repeats
+the closing solve. The [physical study](../benchmark/measurements/cuda_implicit_turns_2026_12_27/README.md)
+covers 65,536 whole turns in both directions, an independent
+piecewise Gauss quadrature and a cold beam with temporal orders
+1.994–2.000. Fresh readers continued all eight schemas across CUDA.jl
+versions. The smaller `max_crossings` policy below retains its
+one-period bound and original record format.
 
 ## Multi-cell periodic paths
 

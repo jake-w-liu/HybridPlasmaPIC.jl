@@ -104,7 +104,8 @@ _ciy_schema(cfg) =
     Int(_ciy_variable(cfg)) +
     2Int(_ciy_long(cfg)) +
     4Int(_ciy_rel(cfg) !== nothing) +
-    8Int(cfg.background_charge === :nodal)
+    8Int(cfg.background_charge === :nodal) +
+    16Int(haskey(cfg, :max_periods))
 
 function _ciy_factors(cfg, h)
     if !_ciy_variable(cfg)
@@ -205,6 +206,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     dt::Real,
     variable_dt::Bool = false,
     max_crossings::Integer = 0,
+    max_periods::Integer = 1,
     kinematics::Symbol = :nonrelativistic,
     c::Real = 1,
     background_charge = 0,
@@ -227,6 +229,11 @@ function _CH.cuda_implicit_yee_em_stepper(
     n = Int(only(cells))
     !(max_crossings isa Bool) && 0 <= max_crossings <= n ||
         throw(ArgumentError("CUDA implicit Yee max_crossings must be an integer from zero to n"))
+    !(max_periods isa Bool) && 1 <= max_periods <= _CH_INDEX_LIMIT ÷ n ||
+        throw(ArgumentError("CUDA implicit Yee period budget exceeds the lifted cell index range"))
+    max_periods == 1 ||
+        max_crossings == 0 ||
+        throw(ArgumentError("choose either max_periods or a crossing limit within one period"))
     L = _ch_positive("implicit Yee length", only(lengths))
     dx = _ch_positive("implicit Yee spacing", L / n)
     _ch_positive("implicit Yee half cell", dx / 2)
@@ -282,6 +289,9 @@ function _CH.cuda_implicit_yee_em_stepper(
     end
     variable_dt && (cfg = (; cfg..., variable_dt = true))
     max_crossings > 0 && (cfg = (; cfg..., max_crossings = Int(max_crossings)))
+    if max_periods > 1
+        cfg = (; cfg..., max_crossings = Int(max_periods) * n, max_periods = Int(max_periods))
+    end
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA implicit Yee requires a functional CUDA device and cuFFT"))
     ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])

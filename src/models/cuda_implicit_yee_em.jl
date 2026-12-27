@@ -7,7 +7,7 @@ one NVIDIA device. Construct with [`cuda_implicit_yee_em_stepper`](@ref).
 abstract type CUDAImplicitYeeEMPICStepper <: AbstractIntegrator end
 
 """
-    cuda_implicit_yee_em_stepper((n,), (L,), species; dt, variable_dt=false, max_crossings=0, c=1,
+    cuda_implicit_yee_em_stepper((n,), (L,), species; dt, variable_dt=false, max_crossings=0, max_periods=1, c=1,
         kinematics=:nonrelativistic, background_charge=0, mean_electric_x=0, E=nothing, B=nothing,
         atol=1e-13, rtol=1e-11, max_iterations=48)
 
@@ -26,6 +26,9 @@ Omitting the keyword uses the constructor duration. Zero leaves the state unchan
 By default each trial drift must be strictly shorter than half a cell.
 Choose `max_crossings=K` with `1 ≤ K ≤ n` to integrate up to K chart crossings
 and at most one full period per trial using ordered PCS current and gather.
+For multiple windings choose `max_periods=P` with P > 1 and leave
+`max_crossings` at zero. A trial can then travel up to P periods in either
+direction. The product nP must fit the device grid index limit.
 See `docs/CUDA_IMPLICIT_YEE_EM.md` for the orbit and nonlinear solve limits.
 """
 cuda_implicit_yee_em_stepper(args...; kwargs...) =
