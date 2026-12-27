@@ -48,24 +48,6 @@ function _cex_assemble!(status, rho, raw, q, volume, count)
     return nothing
 end
 
-# For a fixed nonnegative scatter the replay order can vary. Apply the
-# envelope before rounding to the grid precision and changing charge sign.
-function _cex_bounds!(status, lower, upper, raw, q, volume, delta, count)
-    i = _ch_index()
-    if i <= count
-        @inbounds begin
-            value = raw[i]
-            lo = CUDA.mul_rn(min(value, floatmax(Float64)), 1.0 - delta)
-            hi = CUDA.mul_rn(value, 1.0 + delta)
-            a, b = q < 0 ? (hi, lo) : (lo, hi)
-            l, _ = _cex_charge(lower[i], q, a, volume)
-            u, _ = _cex_charge(upper[i], q, b, volume)
-            lower[i], upper[i] = l.value, u.value
-        end
-    end
-    return nothing
-end
-
 # The odd derivative sets a Nyquist wave number to zero on its own
 # axis only. A mode with a resolved transverse component still contributes.
 function _cex_poisson!(status, out, source, k::NTuple{D}, component, count) where {D}

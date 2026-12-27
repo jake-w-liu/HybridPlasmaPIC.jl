@@ -262,7 +262,7 @@ function _cex_scatter!(st, f, rows, positions; replay = false)
             _ch_enqueue!(
                 st,
                 label,
-                _cex_bounds!,
+                _ces_charge_interval!,
                 count,
                 lower,
                 upper,

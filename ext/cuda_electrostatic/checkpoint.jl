@@ -477,20 +477,46 @@ function _ces_restore_coulomb!(st, saved, restored, motion)
     return phase
 end
 
-# Two orderings of a positive atomic sum can differ. Bound that difference
-# before applying the monotone, separately rounded division, charge product
-# and species sum. A negative charge reverses the interval.
-function _ces_charge_interval!(status, lower, upper, raw, q, dx, delta, count)
+# Replay admits differences in the order of the positive Float64 scatter.
+# Intersect each range with the representable results of the forward solve
+# *before* applying the next operation. E.g. a subnormal charge increment
+# is still invalid when a large background rounds it out of the sum.
+function _ces_charge_interval!(status, lower, upper, raw, q::T, volume, delta, count) where {T}
     i = _ch_index()
     if i <= count
         @inbounds begin
             value = raw[i]
+            iszero(value) && return nothing
+            if !isfinite(value) && iszero(delta)
+                _ch_flag!(status, 5, i, 1)
+                return nothing
+            end
             lo = CUDA.mul_rn(min(value, floatmax(Float64)), 1.0 - delta)
             hi = CUDA.mul_rn(value, 1.0 + delta)
-            a, b = q < 0 ? (hi, lo) : (lo, hi)
-            ops = _CUDARNOps()
-            lower[i] = _CH._charge_moment_parts(lower[i], q, CUDA.div_rn(a, dx), ops).value
-            upper[i] = _CH._charge_moment_parts(upper[i], q, CUDA.div_rn(b, dx), ops).value
+            # A nonzero raw sum requires a positive normal density and
+            # nonzero q requires a normal increment. Either endpoint may
+            # fall outside this domain even for a valid saved state.
+            a = max(floatmin(T), T(CUDA.div_rn(lo, Float64(volume))))
+            b = min(floatmax(T), T(CUDA.div_rn(hi, Float64(volume))))
+            l = max(floatmin(T), CUDA.mul_rn(abs(q), a))
+            u = min(floatmax(T), CUDA.mul_rn(abs(q), b))
+            if !(a <= b && l <= u)
+                _ch_flag!(status, 5, i, 1)
+                return nothing
+            end
+            x, y = q < 0 ? (-u, -l) : (l, u)
+            first = max(-floatmax(T), CUDA.add_rn(lower[i], x))
+            last = min(floatmax(T), CUDA.add_rn(upper[i], y))
+            # Exact cancellation is admissible. Move a subnormal endpoint
+            # inward to the nearest supported number on that side.
+            if !_ch_supported(first) && isfinite(first)
+                first = signbit(first) ? zero(T) : floatmin(T)
+            end
+            if !_ch_supported(last) && isfinite(last)
+                last = signbit(last) ? -floatmin(T) : zero(T)
+            end
+            first <= last || _ch_flag!(status, 5, i, 1)
+            lower[i], upper[i] = first, last
         end
     end
     return nothing

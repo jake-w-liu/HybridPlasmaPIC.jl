@@ -616,8 +616,17 @@ each sum has relative error at most γ = ku/(1 − ku) against the sum
 of the represented contributions. The ratio between orders is bounded
 by (1 + γ)/(1 − γ), which fits inside 1 + 4ku at the admitted counts.
 Replay propagates both endpoints through division by the cell width,
-the signed charge product and the ordered species sum. This permits
-cancellation between species while detecting a charge offset that
+the signed charge product and the ordered species sum. Both the Cartesian
+and D1 paths intersect the range after each operation with the values
+admitted by the forward kernel. Nonempty positive scatter requires
+normal density and normal charged increments. A partial sum may also be
+zero by cancellation. These checks catch an illegal intermediate value
+even if the next addition would round it away. A valid result on the
+normal boundary is retained when only one end of the envelope would
+underflow. The [device regression](../test/device/cuda_electrostatic_replay.jl)
+covers both charge signs, intermediate sums and unchanged files after
+rejection. The enclosure allows cancellation between species while
+detecting a charge offset that
 the periodic Poisson operator cannot see. The check uses the resident
 candidate fields and deposit buffer. Paired births keep the separate
 coincident-row check described above.
