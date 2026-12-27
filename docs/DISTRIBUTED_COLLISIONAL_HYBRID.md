@@ -207,8 +207,12 @@ passed 9/10 on both wider layouts. Its alternating-step error was
 2.065% in each case, consistent with the failed serial check.
 The [initial Boris half kick experiment](../benchmark/measurements/collisional_hybrid_opening_2026_12_27/README.md)
 measures the wave in serial. The four-rank test compares the new split with
-the serial steps and checks restart across process grids. Its distributed
-weak order remains unmeasured.
+the serial steps and checks restart across process grids.
+The [distributed wave](../benchmark/measurements/pencil_hybrid_order_2026_12_27/README.md#initial-boris-half-kick)
+also passed all ten checks at 8,192 markers per x slice on two, four
+and eight ranks. The equal-step order was 2.049 ± 0.048. With alternating
+intervals the order was 2.059 ± 0.035 and the error was 1.104%.
+These figures apply to the new opening policy only.
 
 ## Cost of a step
 

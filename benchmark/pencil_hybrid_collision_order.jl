@@ -4,6 +4,7 @@
 # to repeat this same grid on two or four ranks.
 #   mpiexec -n 2 julia -t1 --project=ENV benchmark/pencil_hybrid_collision_order.jl direct
 #   mpiexec -n 2 julia -t1 --project=ENV benchmark/pencil_hybrid_collision_order.jl joined
+#   mpiexec -n 2 julia -t1 --project=ENV benchmark/pencil_hybrid_collision_order.jl opening 8192
 # Optionally append the number of markers of each species per x slice.
 # Each seed's eight complex observations and whole-run costs go to stdout.
 using HybridPlasmaPIC, PencilFFTs
@@ -110,7 +111,13 @@ end
 
 function wave_order(grid, per_slice, policy)
     comm = grid.fft.comm
-    model = policy === :coulomb_boris_coulomb ? :pencil_boris : :pencil_joined
+    model = if policy === :coulomb_boris_coulomb
+        :pencil_boris
+    elseif policy === :coulomb_joined_boris_coulomb
+        :pencil_joined_boris
+    else
+        :pencil_joined
+    end
     (; rate, times, seeds) = _SPLIT_SETTING
     reference = _split_reference(:hybrid, WAVE.k, grid.dx[1], rate, times)
     rows, table = Any[], Any[]
@@ -144,10 +151,16 @@ end
 
 function main(args)
     1 <= length(args) <= 3 &&
-        args[1] in ("direct", "joined") &&
+        args[1] in ("direct", "joined", "opening") &&
         (length(args) < 3 || args[3] == "ywide") ||
-        error("expected direct or joined, then optional markers per x slice and ywide")
-    policy = args[1] == "direct" ? :coulomb_boris_coulomb : :coulomb_field_coulomb
+        error("expected direct, joined or opening, then optional markers per x slice and ywide")
+    policy = if args[1] == "opening"
+        :coulomb_joined_boris_coulomb
+    elseif args[1] == "direct"
+        :coulomb_boris_coulomb
+    else
+        :coulomb_field_coulomb
+    end
     per_slice = length(args) >= 2 ? parse(Int, args[2]) : PER_SLICE
     comm = MPI.COMM_WORLD
     ranks = MPI.Comm_size(comm)

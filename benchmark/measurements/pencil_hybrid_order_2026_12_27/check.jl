@@ -44,18 +44,23 @@ same(a, b) = isapprox(a, b; rtol = 2e-11, atol = 1e-13)
 
 function check_run(ranks, population; method = "direct", suffix = "")
     file = "$method-$ranks-$population$suffix.txt"
-    mode = method == "direct" ? "boris" : "joined"
+    mode, policy = if method == "opening"
+        ("joined_boris", ":coulomb_joined_boris_coulomb")
+    elseif method == "direct"
+        ("boris", ":coulomb_boris_coulomb")
+    elseif method == "joined"
+        ("joined", ":coulomb_field_coulomb")
+    else
+        error("unknown kick policy")
+    end
     rows = readlines(joinpath(@__DIR__, file))
     reference = target()
     @test number(first(rows), "ranks") == ranks
     @test number(first(rows), "per_slice") == population
     if !isempty(suffix)
         @test occursin("cells = (4, 4, 2)", first(rows))
-        @test occursin(
-            mode == "boris" ? ":coulomb_boris_coulomb" : ":coulomb_field_coulomb",
-            first(rows),
-        )
     end
+    @test occursin(policy, first(rows))
     samples = filter(startswith("(name = "), rows)
     fits = filter(startswith("(family = "), rows)
     metrics = filter(startswith("(metric = "), rows)
@@ -106,6 +111,12 @@ function check_run(ranks, population; method = "direct", suffix = "")
 end
 
 @testset "Reproduce each reported decision, including failures" begin
+    for n in (2, 4)
+        @test check_run(n, 8192; method = "opening") == 10
+    end
+    for n in (4, 8)
+        @test check_run(n, 8192; method = "opening", suffix = "-ywide") == 10
+    end
     check_run(2, 4096)
     @test check_run(2, 8192) == 10
     @test check_run(4, 8192) == 10
@@ -131,7 +142,8 @@ end
         @test diff <= 256eps()
     end
     compare_ranks("direct", 2, 4, "")
-    for method in ("direct", "joined")
+    compare_ranks("opening", 2, 4, "")
+    for method in ("direct", "joined", "opening")
         compare_ranks(method, 4, 8, "-ywide")
     end
 end

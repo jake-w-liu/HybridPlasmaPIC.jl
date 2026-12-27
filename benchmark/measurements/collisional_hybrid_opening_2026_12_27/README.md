@@ -120,8 +120,8 @@ The [four-rank suite](pencil.txt) passed 370, 370, 330 and
 the SHA stream. It compares with serial stepping, live repartition,
 file restore and a change of rank count. The distinct integrator and
 collision keys are both tested. The suite also covers the Philox
-stream on other cases. Distributed weak order for the new policy
-remains unmeasured. A [separate rollback test](rollback/README.md)
+stream on other cases. The [distributed wave](../pencil_hybrid_order_2026_12_27/README.md#initial-boris-half-kick)
+passed all ten weak-order checks on both meshes and all four layouts. A [separate rollback test](rollback/README.md)
 covers particle and field snapshots.
 
 ## Reproduction

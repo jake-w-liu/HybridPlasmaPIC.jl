@@ -129,6 +129,41 @@ MPICH_jll 5.0.4+0 on AMD EPYC 9V74 CPUs except for the four-rank
 direct run on an Intel Xeon Platinum 8573C. Runner and revision
 changes preclude a scaling claim.
 
+## Initial Boris half kick
+
+The `opening` policy applies a forward Boris half kick on the first
+interval. Subsequent kicks use joined intervals. This changes the
+initial staggering that produces the large alternating-step error
+above. At 8,192 markers per species per x slice all four runs passed
+all ten original checks. Each run retained 176 histories. The reported
+times sum the slowest rank for each history, with one Julia thread per
+rank on a shared Windows machine. They include concurrent workloads.
+
+| Mesh and ranks | Equal order | Alternating order | Alternating error | Time | Peak per process |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [4 × 2 × 4, 2](opening-2-8192.txt) | 2.04917 ± 0.04768 | 2.05927 ± 0.03496 | 1.10394% | 539.51 s | 1.261 GB |
+| [4 × 2 × 4, 4](opening-4-8192.txt) | 2.04917 ± 0.04768 | 2.05927 ± 0.03496 | 1.10394% | 381.83 s | 1.230 GB |
+| [4 × 4 × 2, 4](opening-4-8192-ywide.txt) | 2.04920 ± 0.04769 | 2.05934 ± 0.03496 | 1.10388% | 387.39 s | 1.233 GB |
+| [4 × 4 × 2, 8](opening-8-8192-ywide.txt) | 2.04920 ± 0.04769 | 2.05934 ± 0.03496 | 1.10388% | 416.10 s | 1.201 GB |
+
+The equal-step error was 0.8318% on each mesh. The one-sided order
+was 1.313 ± 0.037 and the Takizuka–Abe order was 0.977–0.978, with
+standard error below 0.070. The [independent check](verify-opening.txt)
+reproduced all decisions, including both earlier joined failures.
+Across ranks at fixed mesh, the largest difference in a measured
+component was 6.21 × 10⁻¹⁷.
+
+The solver was `1291924a` with the updated [driver](../../pencil_hybrid_collision_order.jl).
+The scratch copy resolved the two includes from the checkout root.
+Julia 1.13.5 used MPI.jl 0.20.29, Microsoft MPI 10.1,
+PencilArrays 0.19.13 and PencilFFTs 0.15.4. Repeat the first command
+with two and four ranks and the second with four and eight.
+
+```sh
+mpiexec -n 2 julia --startup-file=no -t1 --heap-size-hint=1300M benchmark/pencil_hybrid_collision_order.jl opening 8192
+mpiexec -n 4 julia --startup-file=no -t1 --heap-size-hint=1300M benchmark/pencil_hybrid_collision_order.jl opening 8192 ywide
+```
+
 ## Conditional means
 
 The [serial calculation](../../hybrid_collision_order.jl) replaces
