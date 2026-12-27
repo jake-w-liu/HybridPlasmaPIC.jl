@@ -29,7 +29,7 @@ function initial(I, D, m, s, P)
     return A * cospi(2angle / m)
 end
 
-function cold(D, m, T, h; empty = false, shape = CIC(), P = 1)
+function cold(D, m, T, h; empty = false, shape = CIC(), P = 1, velocity_bath = nothing)
     n = ntuple(_ -> m, D)
     L = ntuple(_ -> T(8), D)
     dx = T(8 / m)
@@ -48,14 +48,22 @@ function cold(D, m, T, h; empty = false, shape = CIC(), P = 1)
         end
     end
     return init!(
-        cuda_electrostatic_stepper(n, L, resident(ps); dt = T(h), shape, background_charge = 1),
+        cuda_electrostatic_stepper(
+            n,
+            L,
+            resident(ps);
+            dt = T(h),
+            shape,
+            background_charge = 1,
+            velocity_bath,
+        ),
     )
 end
 
 # Enumerate CIC vertex multiplicities by the number b of upper faces.
 # For phase l the wavevector has D identical components 2πl/L.
 # The electrostatic acceleration is minus the interpolated field.
-function reduced_rk4(D, m, steps)
+function reduced_rk4(D, m, steps; drag = 0.0)
     dx = 8 / m
     kernel = [
         sum(l -> 2sinpi(2l * (i - j) / m) / (D * (2π * l / 8)), 1:((m-1)÷2)) / m for i = 1:m,
@@ -69,7 +77,7 @@ function reduced_rk4(D, m, steps)
         rho = [1 - sum(b -> coeff[mod1(i - b, m), b+1], 0:D) for i = 1:m]
         E = kernel * rho
         dv = [-sum(b -> coeff[j, b+1] * E[mod1(j + b, m)], 0:D) for j = 1:m]
-        return hcat(z[:, 2], dv)
+        return hcat(z[:, 2], dv .- drag .* z[:, 2])
     end
     z = hcat(zeros(m), [wave(j, D, m) for j = 0:m-1])
     h = 1 / steps
@@ -83,8 +91,8 @@ function reduced_rk4(D, m, steps)
     return z
 end
 
-function trajectory(D, m, T, steps, reference, P = 1)
-    st = cold(D, m, T, 1 / steps; P)
+function trajectory(D, m, T, steps, reference, P = 1; velocity_bath = nothing)
+    st = cold(D, m, T, 1 / steps; P, velocity_bath)
     for _ = 1:steps
         step!(st)
     end
@@ -211,9 +219,9 @@ function exchange(mode, dir)
     end
 end
 
-function costs(m, T, dir)
+function costs(m, T, dir; velocity_bath = nothing)
     n = (m, m, m)
-    setup() = cold(3, m, T, 1 / 32)
+    setup() = cold(3, m, T, 1 / 32; velocity_bath)
     function sample(f, op, trial)
         r = CUDA.@timed f()
         println((; n, T, op, trial, r.time, r.cpu_bytes, r.gpu_bytes, peak = Sys.maxrss()))
@@ -261,6 +269,139 @@ function costs(m, T, dir)
     flush(stdout)
 end
 
+# A full drag stage follows the field step. The resulting Lie splitting
+# is first order. The same map with half a drag before the first step
+# and the extra half removed at the end is the symmetric composition.
+function damped_refinement(D, T)
+    drag = 1 / 2
+    bath = (frequency = drag, temperature = 0, seed = 13)
+    m = 8
+    ref = reduced_rk4(D, m, 512; drag)
+    @test maximum(abs, ref - reduced_rk4(D, m, 256; drag)) < 1e-12
+    for symmetric in (false, true)
+        errors = map((8, 16, 32)) do steps
+            h = 1 / steps
+            st = cold(D, m, T, h; velocity_bath = bath)
+            factor = symmetric ? exp(-drag * h / 2) : 1.0
+            if symmetric
+                for v in only(st.species).v
+                    v .*= T(factor)
+                end
+                init!(st)
+            end
+            for _ = 1:steps
+                step!(st)
+            end
+            s = cuda_electrostatic_host_snapshot(st)
+            @test s.step == steps && s.time == 1
+            @test s.bath_source.last_work < 0 && s.bath_source.total_work < 0
+            ps = only(s.species)
+            error = 0.0
+            for (i, I) in enumerate(CartesianIndices(ntuple(_ -> m, D))), d = 1:D
+                j = 1 + mod(sum(Tuple(I)) - D, m)
+                u = Float64(ps.x[d][i]) - (I[d] - 0.5)
+                v = Float64(ps.v[d][i]) / factor
+                error = max(error, abs(u - ref[j, 1]), abs(v - ref[j, 2]))
+            end
+            return error / A
+        end
+        orders = (log2(errors[1] / errors[2]), log2(errors[2] / errors[3]))
+        println((; D, T, symmetric, errors, orders))
+        flush(stdout)
+        target = symmetric ? 2.0 : 1.0
+        @test all(p -> abs(p - target) < 0.15, orders)
+    end
+end
+
+function thermal_population(D, T, shape, count, seed)
+    n = ntuple(_ -> 4, D)
+    L = ntuple(_ -> T(4), D)
+    p = ParticleSet{D,T}(count; q = zero(T), m = T(2))
+    fill!(p.weight, T(1 / 4))
+    for d = 1:3
+        fill!(p.v[d], T((d - 2) / 4))
+    end
+    return init!(
+        cuda_electrostatic_stepper(
+            n,
+            L,
+            resident(p);
+            dt = T(1 / 8),
+            shape,
+            velocity_bath = (frequency = 1.5, temperature = 1 / 2, seed),
+        ),
+    )
+end
+
+function bath_ensemble(D, T)
+    # Distinct seeds for fit and held-out ensembles. The lag-four
+    # covariance uses the known continuous means at each endpoint.
+    for (label, seed) in ((:fit, 311), (:held, 932))
+        count = 32768
+        st = thermal_population(D, T, PCS(), count, seed + D)
+        for _ = 1:4
+            step!(st)
+        end
+        v = only(cuda_electrostatic_host_snapshot(st).species).v
+        for _ = 1:4
+            step!(st)
+        end
+        s = cuda_electrostatic_host_snapshot(st)
+        w = only(s.species).v
+        a = exp(-1.5 / 2)
+        var1, var2 = (1 - a^2) / 4, (1 - a^4) / 4
+        covariance = a * var1
+        peak = 0.0
+        for d = 1:3
+            x = Float64.(v[d]) .- a * ((d - 2) / 4)
+            y = Float64.(w[d]) .- a^2 * ((d - 2) / 4)
+            for (z, variance) in ((x, var1), (y, var2))
+                peak = max(peak, abs(mean(z)) * sqrt(count / variance))
+                peak = max(peak, abs(mean(abs2, z) / variance - 1) * sqrt(count / 2))
+            end
+            peak = max(
+                peak,
+                abs(mean(x .* y) - covariance) * sqrt(count / (var1 * var2 + covariance^2)),
+            )
+        end
+        energy = sum(a -> sum(x -> Float64(x)^2, a), w) / 4
+        defect = s.bath_source.total_work - (energy - count / 32)
+        println((; D, T, label, seed = seed + D, count, peak, defect))
+        flush(stdout)
+        @test peak < 5
+        @test abs(defect) < 64eps(Float64) * energy
+    end
+end
+
+function bath_exchange(mode, dir)
+    for D = 1:3, T in (Float32, Float64), shape in (NGP(), CIC(), TSC(), PCS())
+        D == 1 && T === Float64 && shape isa Union{CIC,TSC} && continue
+        writer = mode == "write-bath"
+        st = thermal_population(D, T, shape, writer ? 257 : 0, 18 + D)
+        raw = joinpath(dir, string(D, "-", T, "-", nameof(typeof(shape))))
+        archive = raw * "-archive"
+        if writer
+            step!(st)
+            step!(st)
+            save_checkpoint(raw, st)
+            archive_run(archive, st; rng_seed = 18 + D)
+            serialize(raw * "-reference", cuda_electrostatic_host_snapshot(step!(st)))
+        else
+            same(x, y) = isequal(merge(x, (; runtime = nothing)), merge(y, (; runtime = nothing)))
+            for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                load!(st, path)
+                @test same(cuda_electrostatic_host_snapshot(st), deserialize(raw))
+                @test same(
+                    cuda_electrostatic_host_snapshot(step!(st)),
+                    deserialize(raw * "-reference"),
+                )
+            end
+        end
+        println((; mode, D, T, shape))
+        flush(stdout)
+    end
+end
+
 if isempty(ARGS) || ARGS == ["--single"]
     @testset "CIC diagonal plasma oscillations" begin
         for D = 1:3, T in (Float32, Float64)
@@ -273,10 +414,23 @@ elseif ARGS == ["--loading"]
             loading(D, T)
         end
     end
-elseif ARGS == ["--cost"]
+elseif ARGS == ["--bath"]
+    @testset "Damped plasma and Ornstein-Uhlenbeck ensembles" begin
+        for D = 1:3, T in (Float32, Float64)
+            damped_refinement(D, T)
+            bath_ensemble(D, T)
+        end
+    end
+elseif length(ARGS) == 2 && first(ARGS) in ("write-bath", "read-bath")
+    @testset "Cross-runtime Cartesian velocity baths" begin
+        bath_exchange(ARGS...)
+    end
+elseif ARGS == ["--cost"] || ARGS == ["--bath-cost"]
     @testset "Cold plasma costs and continuation" begin
         for m in (4, 16), T in (Float32, Float64)
-            mktempdir(dir -> costs(m, T, dir))
+            bath =
+                first(ARGS) == "--cost" ? nothing : (frequency = 2, temperature = 1 / 4, seed = 17)
+            mktempdir(dir -> costs(m, T, dir; velocity_bath = bath))
         end
     end
 elseif length(ARGS) == 2 && first(ARGS) in ("write", "read")
@@ -284,5 +438,7 @@ elseif length(ARGS) == 2 && first(ARGS) in ("write", "read")
         exchange(ARGS...)
     end
 else
-    error("expected no arguments, --single, --loading, --cost or write/read DIR")
+    error(
+        "expected no arguments, --single, --loading, --cost, --bath, --bath-cost, write/read DIR or write-bath/read-bath DIR",
+    )
 end

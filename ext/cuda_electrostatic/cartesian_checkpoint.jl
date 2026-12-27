@@ -1,24 +1,24 @@
 function _cex_host_state(s, st::_CartesianES{T}) where {T}
     c = st.configuration
     D = length(c.n)
-    _ch_keys(
-        s,
-        (
-            :integrator,
-            :schema,
-            :configuration,
-            :phase,
-            :initialized,
-            :time,
-            :step,
-            :species,
-            :fields,
-            :offsets,
-            :runtime,
-        ),
+    settings = _ces_bath(c)
+    inventory = (
+        :integrator,
+        :schema,
+        :configuration,
+        :phase,
+        :initialized,
+        :time,
+        :step,
+        :species,
+        :fields,
+        :offsets,
+        :runtime,
     )
+    settings === nothing || (inventory = (inventory..., :bath_source, :bath_opening))
+    _ch_keys(s, inventory)
     s.integrator === :cuda_electrostatic_cartesian &&
-        s.schema === 1 &&
+        s.schema === (settings === nothing ? 1 : 2) &&
         typeof(s.configuration) === typeof(c) &&
         isequal(s.configuration, c) &&
         s.phase === :synchronized_integer &&
@@ -29,6 +29,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     all(v -> v isa String && !isempty(v), values(s.runtime)) ||
         throw(ArgumentError("invalid CUDA electrostatic runtime provenance"))
     arrays = _cx_host_particles(s.species, c, Val(D), T)
+    settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
     if T === Float32
         _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.step != 0, Val(D))
     else
@@ -59,7 +60,14 @@ function _cex_metadata(st)
     return nothing
 end
 
-function _cex_replay!(st, rows, s)
+function _cex_replay!(st, rows, motion, s)
+    if haskey(s, :bath_source) && !iszero(s.step)
+        b = s.bath_source
+        step = _CH._counter_cell_word("CUDA electrostatic bath step", s.step, 1)
+        total = _cex_bath_transfer!(st, rows, motion, b.epoch, step; replay = true)
+        isequal(total, (b.last_work, b.last_momentum...)) ||
+            throw(ArgumentError("Cartesian electrostatic bath transfer differs on replay"))
+    end
     f = st.candidate
     copyto!(f.rho, s.fields.rho)
     _cex_scatter!(st, f, rows, map(ps -> ps.x, rows); replay = true)
@@ -75,7 +83,7 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
         _cex_metadata(st)
         saved = (
             integrator = :cuda_electrostatic_cartesian,
-            schema = 1,
+            schema = st.bath === nothing ? 1 : 2,
             configuration = st.configuration,
             phase = :synchronized_integer,
             initialized = st.initialized,
@@ -86,8 +94,12 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
             offsets = T === Float32 ? map(m -> map(Array, m.offsets.accepted), st.motion) : nothing,
             runtime = _ch_runtime(st),
         )
+        if st.bath !== nothing
+            opening = iszero(st.step) ? nothing : map(w -> map(Array, w.bath.before), st.motion)
+            saved = merge(saved, (; bath_source = st.bath, bath_opening = opening))
+        end
         _cex_host_state(saved, st)
-        checkpoint && _cex_replay!(st, st.species, saved)
+        checkpoint && _cex_replay!(st, st.species, st.motion, saved)
         return saved
     end
 end
@@ -138,7 +150,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
     volume = prod(Q, g.dx)
     electric = volume * _CH._field_square_sum_exact(E) / 2
     charge = _CH._exact_float_sum(rho)
-    return (
+    report = (
         time = s.time,
         step = s.step,
         phase = s.phase,
@@ -151,6 +163,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
         electric_mean = map(a -> _CH._exact_float_sum(a) / length(a), E),
         projected_gauss_error = error,
     )
+    return haskey(s, :bath_source) ? merge(report, (; bath_source = s.bath_source)) : report
 end
 
 function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
@@ -170,15 +183,23 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
                 r.m,
             ) for r in s.species
         ]
-        motion = [_cex_motion(Val(D), T, length(ps.weight)) for ps in rows]
+        settings = _ces_bath(st.configuration)
+        motion = [
+            _cex_motion(Val(D), T, length(ps.weight), settings, i) for (i, ps) in enumerate(rows)
+        ]
+        if settings !== nothing && !iszero(s.step)
+            for (w, before) in zip(motion, s.bath_opening)
+                foreach(copyto!, w.bath.before, before)
+            end
+        end
         if T === Float32
             for (w, offsets) in zip(motion, s.offsets)
                 foreach(copyto!, w.offsets.accepted, offsets)
             end
         end
         _cex_values(st, rows, motion, s.step != 0)
-        _cex_replay!(st, rows, s)
-        _cex_prepare(st, rows, motion, s.time, s.step)
+        _cex_replay!(st, rows, motion, s)
+        _cex_prepare(st, rows, motion, s.time, s.step, get(s, :bath_source, nothing))
     end
     return _cex_publish!(st, prepared)
 end

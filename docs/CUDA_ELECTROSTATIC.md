@@ -6,7 +6,8 @@ can move in one, two or three periodic dimensions, with three velocity
 components, Float32 or Float64 storage, and matched NGP, CIC, TSC or
 PCS scatter and gather. The solver accepts a uniform fixed background
 charge and ordered positive, negative and neutral mobile species.
-The D1 Float64 CIC and TSC solver also supports sources, including a
+A homogeneous velocity bath is available throughout. The D1 Float64
+CIC and TSC solver also supports other sources, including a
 finite pair supply, and separate proper-velocity evolution.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
 storage.
@@ -58,7 +59,8 @@ s = cuda_electrostatic_host_snapshot(st)
 
 D1 Float64 CIC and TSC retain their existing schema family and
 `fields.Ex` interface. All other cases use
-`:cuda_electrostatic_cartesian` schema 1. Device fields and detached
+`:cuda_electrostatic_cartesian` schema 1 without a source or schema 2
+with a velocity bath. Device fields and detached
 snapshots have `fields.rho` and a three-tuple `fields.E`. Inactive
 components are zero. Velocity Verlet first gathers the electric field,
 kicks for half the fixed interval and drifts. After depositing the
@@ -93,6 +95,43 @@ removed three marker buffers per species and two status downloads
 per step. All eight measured step medians decreased. The diagonal-wave mesh study passed
 with 8 and 32 stratified particles per cell. Its one-particle
 continuum comparison remains outside the required order interval.
+
+## Cartesian velocity bath
+
+All four shapes and both storage precisions in D1–3 accept
+`velocity_bath=(frequency=ν, temperature=θ, seed=seed)`. In the D2
+example above, add this keyword when constructing the stepper.
+The [bath convention](#prescribed-velocity-bath) gives the map,
+normalizations and Philox counter. The map acts on all three velocity
+components after the two field kicks. The source leaves the accepted
+positions, Float32 displacement remainders and electric fields unchanged
+for this step. A later drift uses the new velocities.
+
+The device computes the bath map with Float64 coefficients and normal
+draws. It rounds the result to the particle type before computing
+mass-weighted impulse and kinetic work. A nonzero result lost to zero
+or rounded into subnormal storage, a nonfinite sample or a rejected
+transfer discards the complete proposal. Each active species keeps two
+additional triples of velocity buffers and a four-Float64 transfer
+buffer. The old witness is spare space after publication. Each
+nonempty active species returns one 32-byte transfer and bounded
+status data. Inactive species retain the field update and have empty
+bath buffers.
+
+Cartesian schema 2 includes `bath_source` and `bath_opening`. After
+a positive step the latter stores the pre-bath velocities by species.
+It is absent as a physical history at initialization (`nothing`).
+Save and restore recompute the last draws and transfers on the
+device and require exact agreement with both the accepted velocities
+and the last ledger entries. Restore checks the cumulative arithmetic
+but cannot reconstruct earlier baths from this single witness. Step
+addresses are row-based, so reordering particles changes future draws.
+
+The [damped wave and temperature study](../benchmark/measurements/cuda_cartesian_bath_2026_12_27/README.md)
+compares endpoint splitting with an independent continuous-time solve.
+The production update is first order when the source is present. A
+separate experiment with half-drag corrections at the ends of the
+measurement interval tests a symmetric composition for zero temperature.
 
 The rest of this guide describes the specialized D1 Float64 paths.
 

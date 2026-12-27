@@ -1,0 +1,10 @@
+[testset] depth=2 seconds=22.2 compile=18.1 name=Cartesian bath and electric endpoint, 1, Float32
+[testset] depth=2 seconds=16.4 compile=13.0 name=Cartesian bath and electric endpoint, 2, Float64
+[testset] depth=2 seconds=14.7 compile=11.6 name=Cartesian bath and electric endpoint, 3, Float32
+[testset] depth=2 seconds=12.8 compile=9.9 name=Cartesian bath and electric endpoint, 3, Float64
+[testset] depth=2 seconds=8.1 compile=6.4 name=Bath moments, identity and late rejection
+[testset] depth=1 seconds=94.2 compile=62.9 name=device/cuda_electrostatic_cartesian_bath.jl
+[testset] depth=0 seconds=94.7 compile=63.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  458    458  1m34.7s
+exit = 0

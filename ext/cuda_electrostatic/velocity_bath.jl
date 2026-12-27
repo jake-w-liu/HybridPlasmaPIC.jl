@@ -83,7 +83,7 @@ function _ces_bath_configuration(settings, dt, species)
         frequencies = map(f -> _ces_bath_nonnegative(f, "frequency"), frequencies)
     end
     coefficients = ntuple(count) do s
-        _ces_bath_coefficients(frequencies[s], temperature, species[s].m, dt)
+        _ces_bath_coefficients(frequencies[s], temperature, Float64(species[s].m), Float64(dt))
     end
     return (;
         policy = :homogeneous_ornstein_uhlenbeck_philox_row_v1,
@@ -321,6 +321,10 @@ function _ces_apply_bath!(st, species, counter_step::UInt32)
         )
         total = map(+, total, _ces_bath_sum!(st, motion.bath.transfer, receipt))
     end
+    return _ces_bath_update(st, total, counter_step)
+end
+
+function _ces_bath_update(st, total, counter_step)
     last_work, last_momentum = first(total), Base.tail(total)
     previous_work, previous_momentum = st.bath.total_work, st.bath.total_momentum
     total_work = previous_work + last_work

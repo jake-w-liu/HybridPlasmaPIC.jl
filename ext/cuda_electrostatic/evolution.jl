@@ -179,8 +179,9 @@ end
 
 Create a periodic resident single-device D1–D3/3V electrostatic solver
 with Float32 or Float64 storage and matched NGP, CIC, TSC or PCS charge
-deposition and electric force gathering. Source and proper-velocity
-options require D1 Float64 CIC or TSC.
+deposition and electric force gathering. A homogeneous velocity bath is available on
+each Cartesian grid. Other sources and proper velocity require D1
+Float64 CIC or TSC.
 Every positive step advances synchronized positions, velocities and fields
 with velocity Verlet and an actual resident cuFFT Poisson solve. The electric
 operator projects modes with no resolved derivative on any axis.
@@ -222,13 +223,12 @@ function _CH.cuda_electrostatic_stepper(
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
     if length(n) != 1 || shape isa Union{_CH.NGP,_CH.PCS} || (!isempty(L) && first(L) isa Float32)
-        all(isnothing, (velocity_bath, coulomb, pair_supply, photoionization, relativistic_c)) ||
-            throw(
-                ArgumentError(
-                    "CUDA electrostatic sources and relativistic motion require D1 Float64 CIC or TSC",
-                ),
-            )
-        return _cex_stepper(n, L, species; dt, background_charge, shape)
+        all(isnothing, (coulomb, pair_supply, photoionization, relativistic_c)) || throw(
+            ArgumentError(
+                "CUDA Coulomb, pair sources and relativistic motion require D1 Float64 CIC or TSC",
+            ),
+        )
+        return _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath)
     end
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("CUDA electrostatic requires one integer count and Float64 length"))
