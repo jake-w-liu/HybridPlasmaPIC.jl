@@ -54,6 +54,18 @@ charge density nor its DC correction. The completed trajectory current belongs
 to the elapsed interval. Newborns begin trajectories and contribute interval
 current on the next accepted step.
 
+On that first drift, two large opposite species currents can cancel and
+erase a smaller current from the existing plasma. For each component at
+each node, the stepper compares the deposited current with the sum of
+absolute midpoint contributions from each population. If its magnitude
+is at most `sqrt(eps(T))` times either nonzero sum, the stepper recomputes
+that component from both populations together. It accumulates the exact
+products of represented charges, weights, velocities and stencil weights,
+then divides by the cell volume and rounds once. This check precedes the
+Fourier continuity correction and also covers cancellations within a
+population. Ordinary components retain the native accumulation order.
+The screen does not guarantee correct rounding of every current.
+
 The wrapper reconstructs closing integer-time magnetic field from the carried
 magnetic half phase and closing electric field. It then backward-primes each
 newborn's prescribed full-time velocity by half of the last fast interval. This
@@ -96,6 +108,12 @@ density and birth checks above and starts tracking field values at import.
 It cannot recover missing evidence of an earlier edit. The digest detects
 changes relative to a saved value. It cannot establish Gauss's law or
 detect edits that also replace the digest.
+
+The [midpoint current comparison](../benchmark/measurements/paired_current_2026_12_27/README.md)
+checks files written before the cancellation repair. Both schemas keep
+their accepted physical fields and particle phases on import. The next
+interval uses the corrected current calculation, so trajectories that
+encounter severe cancellation can differ from the earlier solver.
 
 For a fresh restart destination, construct with the initial inventory and use
 `load_checkpoint!(st, path)` or `load_archive!(st, path)`. Archive metadata's

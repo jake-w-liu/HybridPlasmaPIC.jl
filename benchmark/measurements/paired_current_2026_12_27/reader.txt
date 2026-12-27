@@ -1,0 +1,33 @@
+(T = Float32, weight = 1.0f0, Jy = Float32[-1.0, -1.0, -1.0], Ey = Float32[0.5, 0.5, 0.5])
+(T = Float32, weight = 3.3554432f7, Jy = Float32[-1.0, -1.0, -1.0], Ey = Float32[0.5, 0.5, 0.5])
+(T = Float64, weight = 1.0, Jy = [-1.0, -1.0, -1.0], Ey = [0.5, 0.5, 0.5])
+(T = Float64, weight = 1.8014398509481984e16, Jy = [-1.0, -1.0, -1.0], Ey = [0.5, 0.5, 0.5])
+Test Summary:           | Pass  Total  Time
+Paired midpoint current |   52     52  8.6s
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive
+(name = "pair_line", step = 6, identical = true)
+(name = "pair_line", step = 7, identical = true)
+(name = "pair_line", diagnostics_identical = true)
+(name = "pair_line", step = :resumed, identical = true)
+pair_line imported both original files and reproduced the same continuation
+(name = "pair_plane", step = 6, identical = false)
+(name = "pair_plane", step = 6, role = :E, delta = 9.313226f-10)
+(name = "pair_plane", step = 6, role = :B, delta = 5.456968f-12)
+(name = "pair_plane", step = 6, role = :J, delta = 1.4901161f-8)
+(name = "pair_plane", step = 7, identical = false)
+(name = "pair_plane", step = 7, role = :E, delta = 9.313226f-10)
+(name = "pair_plane", step = 7, role = :B, delta = 5.456968f-12)
+(name = "pair_plane", step = 7, role = :J, delta = 7.450581f-9)
+(name = "pair_plane", diagnostics_identical = false)
+(name = "pair_plane", step = :resumed, identical = false)
+(name = "pair_plane", step = :resumed, role = :E, delta = 2.910383f-11)
+(name = "pair_plane", step = :resumed, role = :B, delta = 1.8189894f-12)
+(name = "pair_plane", step = :resumed, role = :J, delta = 7.450581f-9)
+pair_plane imported both original files and reproduced the same continuation
+(name = "pair_box", step = 6, identical = true)
+(name = "pair_box", step = 7, identical = true)
+(name = "pair_box", diagnostics_identical = true)
+(name = "pair_box", step = :resumed, identical = true)
+pair_box imported both original files and reproduced the same continuation

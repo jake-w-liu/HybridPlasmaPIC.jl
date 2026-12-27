@@ -1,0 +1,20 @@
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  442    442  22.0s
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive
+(k = "pair_line", suffix = "", unchanged = true)
+(k = "pair_line", suffix = ".diagnostics", unchanged = true)
+(k = "pair_line", suffix = ".next", unchanged = true)
+(k = "pair_plane", suffix = "", unchanged = false)
+(comp = :E, delta = 9.313226f-10)
+(comp = :B, delta = 5.456968f-12)
+(comp = :J, delta = 1.4901161f-8)
+(k = "pair_plane", suffix = ".diagnostics", unchanged = false)
+(k = "pair_plane", suffix = ".next", unchanged = false)
+(comp = :E, delta = 9.313226f-10)
+(comp = :B, delta = 5.456968f-12)
+(comp = :J, delta = 7.450581f-9)
+(k = "pair_box", suffix = "", unchanged = true)
+(k = "pair_box", suffix = ".diagnostics", unchanged = true)
+(k = "pair_box", suffix = ".next", unchanged = true)

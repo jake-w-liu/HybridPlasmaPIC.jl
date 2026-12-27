@@ -146,6 +146,66 @@ end
     @test first_pair.inner.E == st.inner.E && first_pair.inner.B == st.inner.B
 end
 
+@testset "A large pair cannot erase the existing transverse current" begin
+    function loaded(T)
+        e, i = [ParticleSet{1,T}(3; q = q, m = 1) for q in (-1, 1)]
+        i.id .= 4:6
+        e.x[1] .= i.x[1] .= 0:2
+        e.v[2] .= T(3 / 4)
+        e.v[3] .= T(-3 / 4)
+        st = PairedEMPICStepper(
+            FourierGrid((3,), (T(3),)),
+            [e, i];
+            pair_rate = 2,
+            pair_capacity = 1,
+            pair_weight = ldexp(one(T), precision(T) + 1),
+            velocity = (0, 1, -1),
+            c = 1,
+        )
+        st.inner.E[2] .= T(-1 / 2)
+        st.inner.E[3] .= T(1 / 2)
+        return init!(st)
+    end
+    for T in (Float32, Float64)
+        function advance_pair!(st)
+            step!(st, T(1 / 2))
+            # The first half kick leaves vy = 7/8 and -1/8. The resulting
+            # Jy = -1 brings Ey to zero, so the new pair has equal velocities
+            # and identical midpoint stencils on its first drift.
+            @test st.born == 1
+            @test all(iszero, st.inner.rho_np1)
+            for (c, sign) in ((2, 1), (3, -1))
+                @test st.inner.J[c] == fill(T(-sign), 3)
+                @test st.inner.E[c] == fill(st.clock[2] == 1 ? zero(T) : T(sign / 2), 3)
+                @test all(ps -> ps.v[c][end] == sign, st.species)
+            end
+        end
+        check_restart(() -> loaded(T), advance_pair!)
+    end
+end
+
+@testset "Reordering colocated rows cannot drive a neutral plasma" begin
+    for T in (Float32, Float64), shape in (NGP(), CIC(), TSC(), PCS())
+        e, i = [ParticleSet{1,T}(3; q = q, m = 1) for q in (-1, 1)]
+        i.id .= 4:6
+        e.weight .= (ldexp(one(T), precision(T)), 1, 1)
+        i.weight .= reverse(e.weight)
+        e.v[2] .= i.v[2] .= one(T)
+        # The wider stencils visit the same node more than once.
+        st = PairedEMPICStepper(
+            FourierGrid((2,), (T(2),)),
+            [e, i];
+            shape,
+            pair_rate = 0,
+            pair_capacity = 0,
+            pair_weight = 1,
+            c = 1,
+        )
+        step!(init!(st), T(1 / 4))
+        @test all(iszero, (st.inner.E..., st.inner.B..., st.inner.J...))
+    end
+end
+
 @testset "A live transfer must match the latest batch before observation or replacement" begin
     h = 1 / 16
     for operation in (electromagnetic_diagnostics, st -> step!(st, 0), st -> step!(st, h))
