@@ -459,6 +459,18 @@ function _validate_collisional_empic_history(st, time, count, full, fast, schedu
         intervals = Base.checked_mul(count, st.n_sub)
         isequal(time, _fixed_step_replayed_time(fast, intervals)) ||
             throw(ArgumentError("collisional EMPIC clock differs from its fast-step history"))
+    elseif count > 1 && !calendar
+        # Every earlier fast interval is bounded by dt/n_sub. Reproduce
+        # rounded additions at the bounds, including the final known macro.
+        intervals = widemul(count, st.n_sub)
+        intervals <= _fixed_clock_bits(time) ||
+            throw(ArgumentError("collisional EMPIC clock cannot hold all fast steps"))
+        earlier = Int64(intervals - st.n_sub)
+        low = _resolved_clock_lower_bound(typeof(time), earlier)
+        high = _fixed_step_replayed_time(st.dt / st.n_sub, earlier, zero(time); saturate = true)
+        finish(t) = _fixed_step_replayed_time(fast, st.n_sub, t; saturate = true)
+        low < time && finish(low) <= time <= finish(high) ||
+            throw(ArgumentError("collisional EMPIC clock violates the fast-step bounds"))
     end
     if count > 0 && _empic_collection(st.inner).schedule isa _EMPICSpeciesSchedule
         for (mobile, h) in zip(st.mobile_binding, schedule.last_species_dt)

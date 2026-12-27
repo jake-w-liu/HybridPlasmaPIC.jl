@@ -219,7 +219,11 @@ collision policy.
 
 For synchronous and dividing integer endpoints, the first macro has a known
 clock origin. Restore checks its rounded fast-step sum. Later checkpoints
-retain only the most recent variable duration. A saved mobile interval must
+retain only the most recent variable duration. Restore bounds earlier
+fast steps by their minimum resolved increment and the configured cap
+divided by the field subdivision. It then applies the known final
+increments at both bounds using the same rounded clock additions.
+A saved mobile interval must
 equal that duration divided by a valid number of kicks, even if the next
 stride has changed. Work must be zero when every nonzero logarithm touches
 a neutral species.

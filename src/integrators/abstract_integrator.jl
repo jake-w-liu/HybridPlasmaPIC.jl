@@ -63,7 +63,7 @@ end
 # 2floatmin(T), as required by _require_resolved_dt and the resident
 # magnetic substeps. Adding the minimum is exact through 2^precision additions.
 # Beyond that, each accepted step still advances by at least one float.
-function _resolved_clock_lower_bound(::Type{T}, steps::Int) where {T<:Union{Float32,Float64}}
+function _resolved_clock_lower_bound(::Type{T}, steps::Integer) where {T<:Union{Float32,Float64}}
     n = min(steps, Int64(1) << precision(T))
     return nextfloat(T(n) * (2 * floatmin(T)), steps - n)
 end
@@ -75,11 +75,19 @@ function _resolved_step_clock_interval(time::T, step::Int, h::T) where {T<:Union
     return opening < time && opening + h <= time
 end
 
-function _fixed_step_replayed_time(dt::T, steps::Int, time::T) where {T<:Union{Float32,Float64}}
+# For a bound on a variable-step clock, repeated maximum increments
+# may overflow or stall even when a shorter history is attainable.
+function _fixed_step_replayed_time(
+    dt::T,
+    steps::Integer,
+    time::T;
+    saturate = false,
+) where {T<:Union{Float32,Float64}}
     fraction_bits = precision(T) - 1
     while steps > 0
         previous = _fixed_clock_bits(time)
         next = time + dt
+        saturate && (next == time || !isfinite(next)) && return next
         isfinite(next) && next > time ||
             throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
         time = next
@@ -94,6 +102,7 @@ function _fixed_step_replayed_time(dt::T, steps::Int, time::T) where {T<:Union{F
         # even significand, so the following increment stays constant
         # until the next band. Probe it with the canonical rounded addition.
         probe = time + dt
+        saturate && (probe == time || !isfinite(probe)) && return probe
         isfinite(probe) && probe > time ||
             throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
         probe_bits = _fixed_clock_bits(probe)
@@ -102,7 +111,7 @@ function _fixed_step_replayed_time(dt::T, steps::Int, time::T) where {T<:Union{F
         last_in_band = ((band + one(band)) << fraction_bits) - one(band)
         jump = min(UInt64(steps), UInt64((last_in_band - bits) ÷ increment))
         time = _ieee_from_bits(bits + oftype(bits, jump) * increment)
-        steps -= Int(jump)
+        steps -= oftype(steps, jump)
     end
     return time
 end

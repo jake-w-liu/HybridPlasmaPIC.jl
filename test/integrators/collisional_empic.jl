@@ -552,3 +552,21 @@ end
     @test step!(st, species, 0) === st
     @test isempty(differences(saved_state(st, species), before))
 end
+
+@testset "The variable clock obeys the cap on every earlier fast step" begin
+    for fields in ((;), CASES.integer[4])
+        run = started(:integer; fields)
+        step!(run..., CAP / 2)
+        @test first(run).source_count == 2
+        # The first step already used the cap. The second was half as long.
+        shift = put(2CAP, :source_time) ∘ put(2CAP, :inner, :time)
+        check_damage(run, "clock violates the fast-step bounds" => shift)
+    end
+    for T in (Float32, Float64)
+        # An unattainable upper bound does not exclude shorter intervals.
+        bound(h, t) = H._fixed_step_replayed_time(h, 2, t; saturate = true)
+        @test bound(one(T), T(2)^precision(T)) == T(2)^precision(T)
+        @test isinf(bound(floatmax(T), zero(T)))
+        @test_throws "fixed timestep clock cannot reach" H._fixed_step_replayed_time(floatmax(T), 2)
+    end
+end
