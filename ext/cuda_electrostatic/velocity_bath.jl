@@ -252,16 +252,39 @@ function _ces_bath_kick!(
     return nothing
 end
 
-function _ces_bath_add_pairs!(status, transfer, stride, count, pairs)
-    p = _ch_index()
-    if p <= pairs
-        first = 2 * (p - 1) * stride + 1
-        second = first + stride
-        if second <= count
-            @inbounds left, right = transfer[first], transfer[second]
-            value = map(CUDA.add_rn, left, right)
-            all(isfinite, value) || _ch_flag!(status, 4, first, 4)
-            @inbounds transfer[first] = value
+# Each block reduces up to eight consecutive levels of the adjacent-row
+# tree. Missing right children pass their left siblings through unchanged,
+# including a lone negative zero. The global roots are disjoint.
+const _CES_TRANSFER_TILE = 256
+
+function _ces_bath_tile!(status, transfer, stride, count)
+    lane = Int(CUDA.threadIdx().x)
+    origin = (Int(CUDA.blockIdx().x) - 1) * _CES_TRANSFER_TILE
+    row = (origin + lane - 1) * stride + 1
+    tile = CUDA.CuStaticSharedArray(Float64, (_CES_TRANSFER_TILE, 4))
+    @inbounds begin
+        if row <= count
+            value = transfer[row]
+            for d = 1:4
+                tile[lane, d] = value[d]
+            end
+        end
+        width = 1
+        while width < _CES_TRANSFER_TILE
+            CUDA.sync_threads()
+            left = 2 * (lane - 1) * width + 1
+            right = left + width
+            if right <= _CES_TRANSFER_TILE && (origin + right - 1) * stride < count
+                for d = 1:4
+                    value = CUDA.add_rn(tile[left, d], tile[right, d])
+                    isfinite(value) || _ch_flag!(status, 4, (origin + left - 1) * stride + 1, 4)
+                    tile[left, d] = value
+                end
+            end
+            width *= 2
+        end
+        if lane == 1
+            transfer[row] = ntuple(d -> tile[1, d], 4)
         end
     end
     return nothing
@@ -270,19 +293,16 @@ end
 function _ces_bath_sum!(st, transfer, receipt)
     count = length(transfer)
     fill!(st.status, Int64(0))
-    # The adjacent-pair tree is defined by row indices, independent of CUDA
-    # thread blocks. Each level writes disjoint roots on the same stream.
     stride = 1
     while stride < count
-        pairs = cld(count, 2 * stride)
-        CUDA.@cuda fastmath = false threads = 256 blocks = cld(pairs, 256) _ces_bath_add_pairs!(
+        tiles = cld(count, _CES_TRANSFER_TILE * stride)
+        CUDA.@cuda fastmath = false threads = _CES_TRANSFER_TILE blocks = tiles _ces_bath_tile!(
             st.status,
             transfer,
             stride,
             count,
-            pairs,
         )
-        stride *= 2
+        stride *= _CES_TRANSFER_TILE
     end
     _ch_status!(st.status, st.stream, "electrostatic bath energy and momentum reduction")
     copyto!(receipt, 1, transfer, 1, 1)

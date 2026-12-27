@@ -385,6 +385,9 @@ three-component particle momentum changes from the bath alone. The
 `previous_*` and `total_*` fields give the opening and closing cumulative
 values. Each component is computed from scaled velocity differences and
 summed in a fixed adjacent-row tree with round-to-nearest arithmetic.
+[Shared-memory tiles](../benchmark/measurements/cuda_transfer_tree_2026_12_27/README.md) reduce
+eight levels per kernel. At 1,048,576 markers this cut launches from
+20 to three with identical work and impulse bits.
 Species totals are added in order. A nonfinite Float64 ledger value rejects
 the candidate. One packed energy and momentum record per active nonempty
 species and bounded status data cross to the host during a step. The bath

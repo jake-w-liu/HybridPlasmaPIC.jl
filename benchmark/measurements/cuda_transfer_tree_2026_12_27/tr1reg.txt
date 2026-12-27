@@ -1,0 +1,6 @@
+[testset] depth=2 seconds=4.8 compile=4.1 name=Fixed pair order for CUDA source work and impulse
+[testset] depth=1 seconds=23.7 compile=6.1 name=device/cuda_transfer_tree.jl
+[testset] depth=0 seconds=24.3 compile=6.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |   66     66  24.3s
+exit = 0

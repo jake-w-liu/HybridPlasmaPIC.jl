@@ -1,0 +1,28 @@
+[testset] depth=2 seconds=15.3 compile=13.5 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=5.1 compile=2.8 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=2.2 compile=1.7 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=7.0 compile=5.8 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=2.3 compile=1.7 name=Checkpoint charge and electric field replay, CIC()
+[testset] depth=2 seconds=1.7 compile=1.7 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=3.6 compile=3.0 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=4.9 compile=3.8 name=Collision counts respect the bound species
+[testset] depth=2 seconds=6.4 compile=4.7 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=2.8 compile=2.2 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=2.6 compile=2.1 name=Stochastic cross collisions with unequal weights
+[testset] depth=2 seconds=7.3 compile=6.4 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=5.5 compile=4.1 name=Photoionization recoil, inventory and latest endpoint
+[testset] depth=2 seconds=1.3 compile=0.7 name=Population growth across a 32-bit ID boundary
+[testset] depth=2 seconds=9.3 compile=7.8 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=10.6 compile=9.6 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=112.0 compile=75.6 name=device/cuda_electrostatic.jl
+[testset] depth=2 seconds=12.0 compile=9.4 name=Cartesian bath and electric endpoint, 1, Float32
+[testset] depth=2 seconds=12.0 compile=9.2 name=Cartesian bath and electric endpoint, 2, Float64
+[testset] depth=2 seconds=12.3 compile=9.8 name=Cartesian bath and electric endpoint, 3, Float32
+[testset] depth=2 seconds=10.8 compile=8.5 name=Cartesian bath and electric endpoint, 3, Float64
+[testset] depth=2 seconds=7.5 compile=6.3 name=Bath moments, identity and late rejection
+[testset] depth=1 seconds=55.3 compile=43.7 name=device/cuda_electrostatic_cartesian_bath.jl
+[testset] depth=1 seconds=0.7 compile=0.6 name=device/cuda_transfer_tree.jl
+[testset] depth=0 seconds=168.5 compile=120.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1210   1210  2m48.5s
+exit = 0
