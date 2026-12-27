@@ -143,6 +143,18 @@ passed 20,504 in 22 min 44 s. These include the multi-turn implicit
 solve, the repaired D3 invocation and both electrostatic range paths.
 Later changes require separate qualification.
 
+At [`d6b56ab6`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52051749516),
+all 11 hosted jobs and both full device suites passed. The two
+standalone runs each passed 23,496 assertions on the RTX PRO 4000
+Blackwell. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/d6b56ab6-6.4.1.txt)
+took 27 min 09 s and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/d6b56ab6-6.txt)
+took 26 min 02 s. Both included the public deposition and gather
+tests, periodic implicit residual checks and paired face conduction.
+The [mixed-sign mesh test](../benchmark/measurements/cuda_paired_faces_2026_12_27/README.md)
+runs separately and still has four failed assertions. The later
+public Boris, slab source, temperature and projection changes need
+their own full runs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
