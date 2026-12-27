@@ -305,6 +305,13 @@ four ranks, including a new decomposition on restart. The
 also records four high-occupancy line search failures, in both lift
 policies at both precisions.
 
+An independent source review found that empty transported Maxwellian
+cells could prevent saving a valid state. Separate stored moment values
+now pass both round trips. Earlier cold stock, removal and ionization
+work, collisional EMPIC caps and antenna pulse clocks have additional
+history checks. Julia 1.13.5 passed 4,193 bounds-checked assertions
+in the six affected groups at `5ed25dc9` with the fixes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

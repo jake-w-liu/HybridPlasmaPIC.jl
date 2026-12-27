@@ -464,7 +464,7 @@ function _validate_antenna_interval(clock, start)
         dt >= 2 * floatmin(T) &&
         0 <= start < time &&
         isequal(start + dt, time) &&
-        (step == 1 ? iszero(start) : start >= 2 * floatmin(T))
+        (step == 1 ? iszero(start) : start >= _resolved_clock_lower_bound(T, step - 1))
     ) || throw(ArgumentError("antenna interval differs from its source clock"))
     return nothing
 end

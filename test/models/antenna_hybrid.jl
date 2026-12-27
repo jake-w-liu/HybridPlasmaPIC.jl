@@ -475,3 +475,23 @@ struct Unknown <: H.ShapeFunction end
         "schedule times must increase strictly" => power((times = (1, 0), powers = (1, 1))),
     )
 end
+
+@testset "The antenna opening clock includes every earlier interval" begin
+    h = 2floatmin()
+    reservoir = (energy = 0, polarity = 1)
+    reservoir_power = (times = (h, 2h), powers = (1 / h, 1 / h))
+    run = driven(; strength = 0, reservoir, reservoir_power)
+    for dt in (h, h, 1.0)
+        step!(run..., dt)
+    end
+    st = first(run)
+    @test antenna_work(st).last_reservoir_supply == 0
+    @test antenna_work(st).cumulative_reservoir_supply == 1
+    # Both h and 2h round away when added to the large final step.
+    # Only 2h permits both earlier durations. Starting at h would
+    # count the entire prior pulse as part of the final interval.
+    record = H._checkpoint_state(run...)
+    @test record.source_time_before == 2h
+    damaged = merge(record, (source_time_before = h,))
+    check_rejected(() -> H._restore_checkpoint_state!(run..., damaged), "interval differs", run...)
+end

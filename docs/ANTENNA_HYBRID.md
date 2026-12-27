@@ -172,7 +172,10 @@ last source interval. Reservoir schemas store initial energy, polarity, the
 represented curl and the last pre-source field and midpoint receipt.
 Restore replays the last reservoir operation in scratch storage and checks
 it against the saved field. It also rebuilds the supply from the validated
-clock. Timed drives and finite reservoirs start at zero time. If all
+clock. Timed drives and finite reservoirs start at zero time. The
+opening time must admit every prior resolved interval, even when
+adding a long final interval rounds away that earlier time. This
+prevents a saved opening from counting a prior pulse twice. If all
 earlier coupling intervals had zero gain integral, they must have left the
 polarity and magnetic work unchanged. At step two the previous integral
 is known exactly. For longer histories the check applies while the gain
