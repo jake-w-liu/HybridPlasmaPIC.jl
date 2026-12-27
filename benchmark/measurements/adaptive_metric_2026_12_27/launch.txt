@@ -1,0 +1,11 @@
+Mode spatial
+ERROR: LoadError: ArgumentError: Collection has multiple elements, must contain exactly 1 element
+Mode geometry
+(mode = "g", VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1, digest = "e57068e55ab4e59316713870aa01ea08b530371b457994c854e1880aa0e68471")
+  expected write or read
+metric g      |     1      1  2.2s
+ERROR: LoadError: Some tests did not pass: 0 passed, 0 failed, 1 errored, 0 broken.
+Mode static
+ERROR: LoadError: ArgumentError: Collection has multiple elements, must contain exactly 1 element
+Mode affine
+ERROR: LoadError: ArgumentError: Collection has multiple elements, must contain exactly 1 element

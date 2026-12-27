@@ -3,13 +3,15 @@ const _AdaptiveYeeConstitutiveProfile =
     Union{Nothing,Vector{_CompositeQ},Vector{_AdaptiveYeeVector}}
 
 # The mass matrix of one leaf is D + (Q P' + P Q')/V with the diagonal D of the weights, the
-# consistency rows Q and P = Q - D R, where R holds the constant fields. A lumped leaf has P = 0.
+# consistency rows Q and P = (1 + α) Q/2 - D R, where R holds the constant fields.
+# D includes the residual scale α. A lumped leaf has α = 1 and P = 0.
 # The integers are D over one unit, and Q and P over another one. `factors` turns them back.
 struct _AdaptiveYeeHodgeBlock
     entities::Vector{Int}
     weights::Vector{_CompositeQ}
     consistency::Vector{_AdaptiveYeeVector}
     volume::_CompositeQ
+    stabilization::_CompositeQ
     lumped::Bool
     diagonal::Vector{BigInt}
     rows::Array{BigInt,3}
@@ -22,13 +24,24 @@ struct _AdaptiveYeeHodgeBlock
         volume::_CompositeQ,
         lumped::Bool,
         corrections::Vector{_AdaptiveYeeVector},
+        stabilization::_CompositeQ,
     )
         diagonal, unit = _common_integers(weights)
         pair = lumped ? Vector{_AdaptiveYeeVector}[] : [consistency, corrections]
         rows, row_unit =
             _common_integers([side[i][d] for d = 1:3, i in eachindex(entities), side in pair])
         factors = (1 // unit, lumped ? zero(volume) : inv(row_unit^2 * volume))
-        return new(entities, weights, consistency, volume, lumped, diagonal, rows, factors)
+        return new(
+            entities,
+            weights,
+            consistency,
+            volume,
+            stabilization,
+            lumped,
+            diagonal,
+            rows,
+            factors,
+        )
     end
 end
 
@@ -170,6 +183,41 @@ function _ayh_edge_tree(topology, entities, vertices, indices, point)
     return parent, parent_edge, order
 end
 
+# The four tiles of a split face share a normal trace. From each corner,
+# send 3/32 of its face area to each adjacent midpoint, then 2/32 from
+# each midpoint to the centre. Tangential circulations redistribute the
+# load on the boundary and interior segments without changing this trace.
+function _ayh_slab_rows(topology, entities, center, size, box, split)
+    lower = map((x, h) -> x - h / 2, center, size)
+    upper = map((x, h) -> x + h / 2, center, size)
+    volume = prod(size)
+    area = map(h -> volume / h, size)
+    rows = _AdaptiveYeeVector[]
+    for id in entities
+        edge = topology.edges[id]
+        d = edge.axis
+        mid = map((l, u) -> (l + u) / 2, edge.lower, edge.upper)
+        point = _ayt_chart(mid, lower, upper, box, topology.periodic_axes)
+        u = map((x, c, h) -> 2 * (x - c) / h, point, center, size)
+        row = fill(zero(_CompositeQ), 3)
+        if all(k -> k == d || abs(u[k]) == 1, 1:3)
+            row[d] = area[d] / 4
+        end
+        for f = 1:3
+            f != d && abs(u[f]) == 1 && split[f, u[f] > 0 ? 2 : 1] || continue
+            g = 6 - d - f
+            abs(u[d]) == 1 // 2 ||
+                throw(ArgumentError("adaptive Maxwell split face requires two half edges"))
+            inner = iszero(u[g])
+            row[f] -= u[f] * sign(u[d]) * area[f] * (inner ? 2 : 3) / 32
+            row[d] += inner ? area[d] / 4 : -area[d] / 8
+            row[g] += u[g] * sign(u[d]) * area[g] / 8
+        end
+        push!(rows, (row[1], row[2], row[3]))
+    end
+    return rows
+end
+
 function _ayh_electric_consistency(
     topology,
     entities,
@@ -180,12 +228,15 @@ function _ayh_electric_consistency(
     center,
     size,
     box,
+    split,
 )
-    # Start with tensor lumping. Its discrepancy from the face trace is a
-    # balanced nodal load, which can be corrected by flows on a spanning tree.
-    rows = [
-        _ayh_direction(directions[id], weights[i] * lengths[id]) for (i, id) in enumerate(entities)
-    ]
+    rows = if split === nothing
+        # Correct the difference between tensor lumping and the face trace
+        # by flows on a spanning tree.
+        [_ayh_direction(directions[id], weights[i] * lengths[id]) for (i, id) in enumerate(entities)]
+    else
+        _ayh_slab_rows(topology, entities, center, size, box, split)
+    end
     vertices = sort!(unique!([v for id in entities for v in topology.edges[id].vertices]))
     indices = Dict(v => i for (i, v) in enumerate(vertices))
     zero_vector = ntuple(_ -> zero(_CompositeQ), 3)
@@ -197,6 +248,8 @@ function _ayh_electric_consistency(
         residual[j] = map(-, residual[j], row)
     end
     all(row -> all(iszero, row), residual) && return rows
+    split === nothing ||
+        throw(ArgumentError("adaptive Maxwell split face has an inconsistent nodal trace"))
     lower = map((x, h) -> x - h / 2, center, size)
     upper = map((x, h) -> x + h / 2, center, size)
     point(v) = _ayt_chart(topology.vertices[v], lower, upper, box, topology.periodic_axes)
@@ -215,7 +268,7 @@ function _ayh_electric_consistency(
     return rows
 end
 
-function _ayh_block(entities, weights, consistency, volume, measures, directions)
+function _ayh_block(entities, weights, consistency, volume, measures, directions, α)
     constant = fill(zero(_CompositeQ), 3, 3)
     reference = fill(zero(_CompositeQ), 3)
     corrections = _AdaptiveYeeVector[]
@@ -226,7 +279,10 @@ function _ayh_block(entities, weights, consistency, volume, measures, directions
             constant[axis, d] += measure * row[d]
         end
         reference[axis] += weight * measure^2
-        push!(corrections, map(-, row, _ayh_direction(axis, weight * measure)))
+        base = _ayh_direction(axis, weight * measure)
+        correction =
+            isone(α) ? map(-, row, base) : map((q, v) -> (1 + α) * q / 2 - α * v, row, base)
+        push!(corrections, correction)
     end
     for i = 1:3, j = 1:3
         constant[i, j] == (i == j ? volume : zero(_CompositeQ)) ||
@@ -234,8 +290,9 @@ function _ayh_block(entities, weights, consistency, volume, measures, directions
     end
     all(==(volume), reference) ||
         throw(ArgumentError("adaptive vacuum Hodge lost its directional volume partition"))
-    lumped = all(row -> all(iszero, row), corrections)
-    return _AdaptiveYeeHodgeBlock(entities, weights, consistency, volume, lumped, corrections)
+    lumped = isone(α) && all(row -> all(iszero, row), corrections)
+    diagonal = isone(α) ? weights : α .* weights
+    return _AdaptiveYeeHodgeBlock(entities, diagonal, consistency, volume, lumped, corrections, α)
 end
 
 @inline _ayh_scale(weight, ::Nothing) = weight
@@ -270,7 +327,8 @@ end
 function _amv_hodge(
     topology::AdaptiveYeeTopology,
     permittivity::Union{Nothing,Vector{_CompositeQ}},
-    inverse_permeability::Union{Nothing,Vector{_CompositeQ}},
+    inverse_permeability::Union{Nothing,Vector{_CompositeQ}};
+    slab_moments::Bool = false,
 )
     edge_directions = [edge.axis for edge in topology.edges]
     face_directions = [face.axis for face in topology.faces]
@@ -325,8 +383,23 @@ function _amv_hodge(
 
     edge_blocks = _AdaptiveYeeHodgeBlock[]
     face_blocks = _AdaptiveYeeHodgeBlock[]
+    low, high = slab_moments ? extrema(first, topology.addresses) : (0, 0)
     for (cell, faces) in enumerate(topology.cell_faces)
         volume, center = topology.cell_volumes[cell], cell_centers[cell]
+        α = one(_CompositeQ)
+        split = nothing
+        if slab_moments
+            level = first(topology.addresses[cell])
+            # (3α - 1) h² = h_max² + h_min² across every level.
+            α = (1 + big(4)^(level - low) + 1 // big(4)^(high - level)) / 3
+            split = falses(3, 2)
+            for (id, sign) in faces
+                axis = face_directions[id]
+                if face_areas[id] * cell_sizes[cell][axis] < volume
+                    split[axis, sign > 0 ? 2 : 1] = true
+                end
+            end
+        end
         weights, desired = electric_weights[cell], electric_traces[cell]
         entities = sort!(collect(keys(weights)))
         edge_weights = [weights[id] for id in entities]
@@ -340,10 +413,19 @@ function _amv_hodge(
             center,
             cell_sizes[cell],
             lengths,
+            split,
         )
+        # On a slab the diagonal should give each plane its own dual load.
+        # At intersecting split faces that choice would leave a shared edge
+        # with zero support, so use the positive tile weights on that leaf.
+        if split !== nothing && count(any, eachrow(split)) == 1
+            for (j, id) in enumerate(entities)
+                edge_weights[j] = edge_rows[j][edge_directions[id]] / edge_lengths[id]
+            end
+        end
         push!(
             edge_blocks,
-            _ayh_block(entities, edge_weights, edge_rows, volume, edge_lengths, edge_directions),
+            _ayh_block(entities, edge_weights, edge_rows, volume, edge_lengths, edge_directions, α),
         )
 
         face_ids = [id for (id, _) in faces]
@@ -359,7 +441,7 @@ function _amv_hodge(
         end
         push!(
             face_blocks,
-            _ayh_block(face_ids, face_weights, face_rows, volume, face_areas, face_directions),
+            _ayh_block(face_ids, face_weights, face_rows, volume, face_areas, face_directions, α),
         )
     end
     return _AdaptiveYeeHodge(
@@ -522,7 +604,8 @@ function _ayh_upper_bound(hodge::_AdaptiveYeeFormHodge)
             eachindex(block.weights);
             init = zero(_CompositeQ),
         )
-        bound = max(bound, 2 + 3gamma)
+        # R' D R = α V I. Bound the residual with the sum of two squares.
+        bound = max(bound, 2 + (1 + 2 * block.stabilization) * gamma)
     end
     return bound
 end
@@ -530,7 +613,18 @@ end
 _ayh_geometry(form::_AdaptiveYeeFormHodge) = form
 _ayh_geometry(form::_AdaptiveYeeFanForm) = form.geometry
 
-_ayh_cfl_electric(form::_AdaptiveYeeFormHodge) = (form.diagonal, form.lumped ? 1 : 2)
+function _ayh_cfl_electric(form::_AdaptiveYeeFormHodge)
+    form.lumped && return (form.diagonal, 1)
+    all(b -> b.stabilization <= 1, form.blocks) && return (form.diagonal, 2)
+    # M ≥ D/(1+α) ≥ D/(2 max(1,α)) by the weighted triangle inequality.
+    scales = [
+        _ayh_scale(
+            inv(max(1, b.stabilization)),
+            form.scales === nothing ? nothing : form.scales[i],
+        ) for (i, b) in enumerate(form.blocks)
+    ]
+    return _ayh_reference_diagonal(form.blocks, length(form.diagonal), scales), 2
+end
 _ayh_cfl_electric(form::_AdaptiveYeeFanForm) = (form.comparison, 1)
 _ayh_cfl_magnetic(form::_AdaptiveYeeFormHodge) = (form.diagonal, _ayh_upper_bound(form))
 _ayh_cfl_magnetic(form::_AdaptiveYeeFanForm) = (form.comparison, 1)

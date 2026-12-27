@@ -1,6 +1,6 @@
 # Adaptive Yee vacuum Maxwell
 
-`AdaptiveMaxwellVacuum(topology; c=1, permittivity=nothing, permeability=nothing)`
+`AdaptiveMaxwellVacuum(topology; c=1, permittivity=nothing, permeability=nothing, metric=:standard)`
 evolves a source-free, synchronized 3D electromagnetic field on a fixed
 [adaptive Yee topology](ADAPTIVE_YEE_TOPOLOGY.md). Electric values are
 positive-axis edge integrals and magnetic values are positive-axis face
@@ -49,6 +49,54 @@ and the original rational rows are checked. In exact arithmetic the
 update preserves `D_cell B` and bulk Gauss `-Gᵀ M_E E`. Diagnostics report PEC
 wall charge, magnetic flux through periodic cuts, and the electric pairing
 with each constant direction the boundary mask admits.
+
+### Matching moments at a slab interface
+
+Use `AdaptiveMaxwellVacuum(topology; metric=:slab_moments)` for the
+alternative scalar metric. It requires local numbering. The default
+`:standard` retains the earlier discretization. This option applies only
+to the standalone vacuum solver. Its [measurements](../benchmark/measurements/adaptive_metric_2026_12_27/README.md)
+include a transverse wave crossing a planar 2:1 interface and the
+refined-corner cavity check. They leave oblique transmission, general
+material jumps and deeper hierarchies unqualified.
+
+The electric constant-field rows use the four tiles of each split face.
+Each corner sends 3/32 of the parent face area to each adjacent midpoint,
+and each midpoint sends 2/32 to the centre. The resulting normal loads at
+corners, midpoints and centre are 1/16, 1/8 and 1/4 of the area. Tangential
+circulations leave this trace unchanged. In the direction of an edge they
+subtract 1/8 of the corresponding cross section from a boundary segment
+and add 1/4 on an interior segment. If only one axis has split faces,
+the electric reference diagonal is the along-edge component of this
+row divided by the edge length. A leaf with intersecting split faces
+uses the positive tile weights because the shared edge would otherwise
+have zero weight.
+
+For both forms replace the residual term in the metric by
+`α Pᵀ D P`, where `D` denotes the unscaled reference diagonal.
+For a leaf of width h, let H and hₘ be the largest and smallest occupied
+widths in the same direction. Dyadic refinement gives the same ratios
+on all axes. The scale is positive and equals one on a uniform mesh.
+
+    α = (1 + (H/h)² + (hₘ/h)²)/3
+
+For a transverse field constant across the slab, the one-dimensional
+electric endpoint matrix on an interval of length h has diagonal
+`h(1+α)/4` and off-diagonal `h(1−α)/4` per unit transverse area.
+At a vertex with adjacent widths L and R, take x relative to the vertex.
+For Bz = x²/2 the difference of the two cell averages is
+`(L²−R²)/6`. The electric load for Ey′ = −x is
+`((1−α_L)L²−(1−α_R)R²)/4`. They agree because `(3α−1)h²` is constant
+across levels. This identity concerns a uniform medium. The paired
+electric and magnetic scales also keep the leading axial squared-frequency
+dispersion coefficient `(3α−2)h² = H² + hₘ² − h²` between hₘ² and H².
+
+For the CFL estimate write D′ = αD. The leaf energy dominates
+`D′/(1+α)` by the weighted triangle inequality. With
+`γ = Σᵢ |Qᵢ|²/(V D′ᵢ)`, the projection energy is at most γ times
+the D′ energy. Bounding the residual by the sum of twice the two
+squared norms gives the magnetic upper factor `2 + (1 + 2α)γ`.
+The electric solve can couple more edges than the standard metric.
 
 ## Permittivity and permeability
 
@@ -106,6 +154,10 @@ addresses, lengths, periodic mask, `c`, precision and constitutive profiles.
 The field policy also binds the [local geometry](ADAPTIVE_YEE_TOPOLOGY.md#geometry-and-restart).
 For a field policy ending in `_v1`, build the target from
 `AdaptiveYeeTopology(mesh; legacy_numbering=true)`.
+For `_v2`, use local numbering and the default metric. For the two
+`_v3` scalar policies, construct the target with local numbering and
+`metric=:slab_moments`. A metric mismatch rejects the load before
+changing the fields. The schema numbers below are unchanged.
 
 | Schema | Medium |
 |---|---|

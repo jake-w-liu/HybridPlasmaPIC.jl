@@ -1,0 +1,4 @@
+(mode = "write", VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1, digest = "e57068e55ab4e59316713870aa01ea08b530371b457994c854e1880aa0e68471")
+Test Summary: | Total  Time
+metric write  |     0  4.6s
+(seconds = 4.7044953, bytes = 736276204, compile = 4.3474842, rss_B = 986648576)

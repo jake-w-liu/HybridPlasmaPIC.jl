@@ -1,0 +1,4 @@
+(mode = "read", VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1, digest = "e57068e55ab4e59316713870aa01ea08b530371b457994c854e1880aa0e68471")
+Test Summary: | Pass  Total  Time
+metric read   |   12     12  4.5s
+(seconds = 4.5953639, bytes = 763861512, compile = 4.3345504, rss_B = 992935936)

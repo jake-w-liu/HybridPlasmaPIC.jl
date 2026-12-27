@@ -30,8 +30,12 @@ const _AMV_LEAF_POLICIES = (
     :diagonal_whitney_rt_fan_exact_kdk_v2,
 )
 
+const _AMV_SLAB_POLICIES =
+    (:slab_moments_yee_hodge_exact_kdk_v3, :weighted_slab_moments_yee_hodge_exact_kdk_v3)
+
 function _amv_checkpoint_medium(model, constitutive)
     version = _amv_fan_medium(model) ? 3 : constitutive === nothing ? 1 : 2
+    model.metric === :slab_moments && return version, _AMV_SLAB_POLICIES[version]
     policies = model.topology.legacy_numbering ? _AMV_LEGACY_POLICIES : _AMV_LEAF_POLICIES
     return version, policies[version]
 end

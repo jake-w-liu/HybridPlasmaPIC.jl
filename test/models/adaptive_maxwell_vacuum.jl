@@ -232,3 +232,83 @@ end
         @test_throws "already has an active operation" operation()
     end
 end
+
+@testset "Slab moments give exact affine and quadratic transverse loads" begin
+    # Bz = x and Bz = x²/2 give Ey' = −1 and −x. Centre x on the
+    # transition, away from the jump in the periodic continuation.
+    dims = (4, 2, 2)
+    refs = Tuple((0, Tuple(i)) for i in CartesianIndices(dims) if i[1] > 2)
+    t = AdaptiveYeeTopology(CartesianAMRHierarchy(dims, Float64.(dims), refs; periodic = true))
+    model = AdaptiveMaxwellVacuum(t; metric = :slab_moments)
+    x(a) = middle(a, 1) - 2
+    area(f) = (f.upper[1] - f.lower[1]) * (f.upper[2] - f.lower[2])
+    b1 = Q[f.axis == 3 ? area(f) * x(f) : 0 for f in t.faces]
+    b2 = Q[
+        f.axis == 3 ? area(f) * (x(f)^2 / 2 + (f.upper[1] - f.lower[1])^2 / 24) : 0 for f in t.faces
+    ]
+    e0 = along(t, (0, 1, 0))
+    e1 = e0 .* x.(t.edges)
+    edges = findall(a -> abs(x(a)) < 1, t.edges)
+    nodes = findall(v -> abs(v[1] - 2) < 1, t.vertices)
+    for (b, e) in ((b1, e0), (b2, e1))
+        @test all(iszero, adaptive_yee_divergence(t, b))
+        load = H._amv_adjoint_curl_load(model, b)
+        dual = H._ayh_apply(model._hodge.electric, e)
+        @test load[edges] == -dual[edges]
+        @test all(iszero, H._amv_nodal_divergence(t, dual)[nodes])
+    end
+end
+
+@testset "Slab metric adjoint, reversal and checkpoint policy" begin
+    for T in (Float32, Float64)
+        t = AdaptiveYeeTopology(yee_mesh(CORNER; T))
+        # Use scalar coefficients that vary by leaf to exercise weighted
+        # assembly as well as the unweighted policy.
+        medium =
+            T == Float32 ?
+            (permittivity = [1 + mod(i, 3) for i in eachindex(t.addresses)], permeability = 2) : (;)
+        e = Q[mod(i, 5) / 8 for i in eachindex(t.edges)]
+        b = adaptive_yee_curl(t, e)
+        fresh() = init!(AdaptiveMaxwellVacuum(t; metric = :slab_moments, medium...), e, b)
+        m = fresh()
+        dt = safe_step(m) / 2
+        electric = H._ayh_apply(m._hodge.electric, e)
+        magnetic = H._ayh_apply(m._hodge.magnetic, b)
+        @test sum(e .* electric) > 0
+        @test sum(b .* magnetic) > 0
+        @test sum(electric .* H._amv_adjoint_curl(m, b)) == sum(b .* magnetic)
+        step!(m, dt)
+        reverse = init!(fresh(), m.electric, -m.magnetic)
+        step!(reverse, dt)
+        @test largest(reverse.electric - e) < 8eps(T)
+        @test largest(reverse.magnetic + b) < 8eps(T)
+        check_restart(fresh, model -> step!(model, dt))
+        standard = AdaptiveMaxwellVacuum(t; medium...)
+        for (target, source) in ((m, standard), (standard, m))
+            state = H._checkpoint_state(source)
+            check_rejected(
+                () -> H._restore_checkpoint_state!(target, state),
+                "policy, phase or precision differs",
+                target,
+            )
+        end
+    end
+end
+
+@testset "Uniform Yee limit and inadmissible metrics" begin
+    t = AdaptiveYeeTopology(yee_mesh())
+    standard = AdaptiveMaxwellVacuum(t)
+    slab = AdaptiveMaxwellVacuum(t; metric = :slab_moments)
+    @test maxwell_cfl(slab) == maxwell_cfl(standard)
+    e = Q[mod(i, 5) / 8 for i in eachindex(t.edges)]
+    b = adaptive_yee_curl(t, e)
+    for model in (standard, slab)
+        step!(init!(model, e, b), safe_step(standard))
+    end
+    @test slab.electric == standard.electric && slab.magnetic == standard.magnetic
+    @test diagnose(slab) == diagnose(standard)
+    @test_throws "metric must be" AdaptiveMaxwellVacuum(t; metric = :invalid)
+    @test_throws "scalar media" AdaptiveMaxwellVacuum(t; metric = :slab_moments, DIAGONAL...)
+    old = AdaptiveYeeTopology(yee_mesh(); legacy_numbering = true)
+    @test_throws "local numbering" AdaptiveMaxwellVacuum(old; metric = :slab_moments)
+end

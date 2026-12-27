@@ -79,10 +79,12 @@ function _amv_material_hodge(
     topology::AdaptiveYeeTopology,
     epsilon::_AdaptiveYeeConstitutiveProfile,
     inverse_mu::_AdaptiveYeeConstitutiveProfile,
+    slab_moments::Bool,
 )
     if !(epsilon isa Vector{_AdaptiveYeeVector}) && !(inverse_mu isa Vector{_AdaptiveYeeVector})
-        return _amv_hodge(topology, epsilon, inverse_mu)
+        return _amv_hodge(topology, epsilon, inverse_mu; slab_moments)
     end
+    slab_moments && throw(ArgumentError("the slab moments metric requires scalar media"))
     geometry = _amv_hodge(topology, nothing, nothing)
     mesh = _ayt_topology_mesh(topology)
     tetrahedra = _ayc_tetrahedra(mesh, topology)
@@ -99,7 +101,7 @@ end
 
 """
     AdaptiveMaxwellVacuum(topology::AdaptiveYeeTopology; c=1,
-                         permittivity=nothing, permeability=nothing)
+                         permittivity=nothing, permeability=nothing, metric=:standard)
 
 Source-free 3D Maxwell evolution of synchronized electric edge integrals and
 magnetic face fluxes on fixed adaptive topology. Periodic seams and homogeneous
@@ -110,10 +112,16 @@ Genuine diagonal media use the compatible Whitney/RT fan mass forms. The model
 owns a detached topology and coefficients. Treat the topology as read-only.
 Use `init!` to replace fields and `step_maxwell!` to advance at one fixed
 positive timestep.
+
+For scalar media, `metric=:slab_moments` selects a separate positive mass
+form that matches the transverse quadratic magnetic load on a dyadic
+slab. It requires local numbering and binds a distinct checkpoint policy.
+The default `:standard` keeps the original field and restart conventions.
 """
 mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
     const topology::AdaptiveYeeTopology{T}
     const c::T
+    const metric::Symbol
     const electric::Vector{T}
     const magnetic::Vector{T}
     const _hodge::_AdaptiveYeeHodge
@@ -130,13 +138,21 @@ mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
         c = 1,
         permittivity = nothing,
         permeability = nothing,
+        metric = :standard,
     ) where {T}
         _amv_mode(T)
+        metric === :standard ||
+            metric === :slab_moments ||
+            throw(ArgumentError("adaptive Maxwell metric must be :standard or :slab_moments"))
+        slab_moments = metric === :slab_moments
+        slab_moments &&
+            topology.legacy_numbering &&
+            throw(ArgumentError("the slab moments metric requires local numbering"))
         speed = _require_finite_positive_real("c", c, T)
         epsilon = _amv_relative_profile(topology, permittivity, "permittivity")
         mu = _amv_relative_profile(topology, permeability, "permeability")
         owned = deepcopy(topology)
-        hodge = _amv_material_hodge(owned, epsilon, _amv_reciprocal_profile(mu))
+        hodge = _amv_material_hodge(owned, epsilon, _amv_reciprocal_profile(mu), slab_moments)
         speed_squared = _exact_rational(speed)^2
         frequency_bound = _amv_frequency_bound(owned, hodge, speed_squared)
         cfl =
@@ -145,6 +161,7 @@ mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
         model = new{T}(
             owned,
             speed,
+            metric,
             zeros(T, length(owned.edges)),
             zeros(T, length(owned.faces)),
             hodge,

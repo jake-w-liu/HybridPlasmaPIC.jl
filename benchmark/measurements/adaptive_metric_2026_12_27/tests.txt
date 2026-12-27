@@ -1,0 +1,5 @@
+(VERSION = v"1.13.5", Julia = 1, BLAS = 1)
+Test Summary:           | Pass  Total   Time
+adaptive_maxwell_vacuum |  223    223  34.3s
+ 34.418787 seconds (289.12 M allocations: 9.939 GiB, 29.46% gc time, 48.37% compilation time: <1% of which was recompilation)
+(rss = 0x000000003b0cd000,)

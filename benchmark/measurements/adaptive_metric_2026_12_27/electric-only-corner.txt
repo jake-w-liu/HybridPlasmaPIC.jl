@@ -1,0 +1,71 @@
+(method = :yee, errs = [0.06708053989163136, 0.022850448286286237, 0.007079485153004249, 0.001816281397322892, 0.00044811431240001157], ratios = [2.935633430521796, 3.227699160664166, 3.897790927903053, 4.053165335414636])
+(method = :quadratic, errs = [0.021958467262081387, 0.00543773241880442, 0.001385066436550928, 0.00034836317685840853, 8.723113398753208e-5], ratios = [4.038166200702707, 3.9259722676880258, 3.9759266436873872, 3.9935646934063698])
+(method = :midpoint, errs = [0.040870330124120655, 0.010187238559679578, 0.0025568862511448523, 0.0006403264903144983, 0.00016016276206865996], ratios = [4.011914503100255, 3.9842361212268305, 3.9930977240829595, 3.997973574157004])
+(m = "quadratic.jl", digest = "1ff0ff04c56d34c9db7933726114947de65e6410535acc6f5ba9f8c1cef578f9")
+(k = 1, lower = 0.4503163717437234, squared = 0.704944281557021, upper = 0.5275784464176576, continuum = 0.5555555555555556)
+(k = 2, lower = 0.5275784464176576, squared = 0.6035184806603704, upper = 0.5484526837592546, continuum = 0.5555555555555556)
+(failures = Any[1, 2], ratio = 3.1146708770368323, rss = 782118912)
+LoadError: AssertionError: isempty(failures) && defects[1] / defects[2] > 3.5
+Stacktrace:
+   [1] corner()
+WARNING: Detected access to binding `Main.corner` in a world prior to its definition world.
+  Julia 1.12 has introduced more strict world age semantics for global bindings.
+  !!! This code may malfunction under Revise.
+  !!! This code will error in future versions of Julia.
+Hint: Add an appropriate `invokelatest` around the access to this binding.
+To make this warning an error, and hence obtain a stack trace, use `julia --depwarn=error`.
+     @ Main .\string:18
+   [2] top-level scope
+     @ string:20
+   [3] eval(m::Module, e::Any)
+     @ Core .\boot.jl:489
+   [4] include_string(mapexpr::typeof(identity), mod::Module, code::String, filename::String)
+     @ Base .\loading.jl:3091
+ ┌ [5] include_string
+ │   @ .\loading.jl:3101 [inlined]
+ ╰──── repeated 2 times
+   [7] top-level scope
+     @ both.jl:15
+   [8] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [9] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+  [10] _start()
+     @ Base .\client.jl:577
+in expression starting at string:20(m = "midpoint.jl", digest = "daf50f934d167f3ce911b2f8f38094e0bd9c473ad13dfb6ac4ae7005c921aa4d")
+(k = 1, lower = 0.4503163717437234, squared = 0.5515375369482185, upper = 0.5275784464176576, continuum = 0.5555555555555556)
+(k = 2, lower = 0.5275784464176576, squared = 0.5611550765316001, upper = 0.5484526837592546, continuum = 0.5555555555555556)
+(failures = Any[1, 2], ratio = -0.7175647032177697, rss = 872206336)
+LoadError: AssertionError: isempty(failures) && defects[1] / defects[2] > 3.5
+Stacktrace:
+   [1] corner()
+     @ Main .\string:18
+   [2] top-level scope
+     @ string:20
+   [3] eval(m::Module, e::Any)
+     @ Core .\boot.jl:489
+   [4] include_string(mapexpr::typeof(identity), mod::Module, code::String, filename::String)
+     @ Base .\loading.jl:3091
+ ┌ [5] include_string
+ │   @ .\loading.jl:3101 [inlined]
+ ╰──── repeated 2 times
+   [7] top-level scope
+     @ both.jl:15
+   [8] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [9] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+  [10] _start()
+     @ Base .\client.jl:577
+in expression starting at string:20(failures = Any["quadratic.jl", "midpoint.jl"],)
+ERROR: LoadError: AssertionError: isempty(failures)
+Stacktrace:
+ [1] top-level scope
+   @ both.jl:23
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at both.jl:23
