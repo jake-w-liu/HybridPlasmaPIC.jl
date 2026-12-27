@@ -1,0 +1,10 @@
+Julia 1.13.5 on arrowlake-s, Julia threads 1
+(coefficient = 0.0, corrected = 5.9946408632165716e-18, reference = 5.9946408632165716e-18)
+(coefficient = 0.5, corrected = 4.495980647412428e-18, reference = 4.495980647412428e-18)
+(coefficient = 1.0, corrected = 0.0, reference = 0.0)
+Test Summary: | Pass  Total  Time
+Material read |  696    696  9.1s
+Test Summary:           | Pass  Total  Time
+cold through near-light | 2560   2560  0.4s
+Test Summary:                                      | Pass  Total  Time
+joint v2 terminal return and updated v4 partitions |  438    438  0.4s

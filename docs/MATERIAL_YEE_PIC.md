@@ -175,6 +175,13 @@ recompute all scheduled emission debits and the latest grouped call
 with the new energy formula. The stored positions and currents stay
 unchanged.
 
+The [grazing return and migration measurements](../benchmark/measurements/material_energy_2026_12_27/README.md)
+include 48 files from the previous writer. In a grazing return, v3
+reported a loss of 3.98e−17 where v4 and a 256-bit reference give the
+wall a gain of 4.50e−18. In three warm comparisons, step allocations
+rose by 2.9–11.5% and the first v3 import allocated 1.84–1.91 times
+as many bytes as a native v4 load.
+
 Earlier returns and captures survive only in cumulative face totals.
 The reader keeps those historical amounts. In a relativistic box
 with only passive faces, a negative balance after undoing emissions
