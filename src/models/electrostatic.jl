@@ -219,13 +219,94 @@ end
     return cold ? only(_spectral_exact_projection(zero_mode, (k,), -source, dt)) : result
 end
 
+# A nearly longitudinal input can be orders of magnitude larger than
+# its entire projected value. Screen each real quadrature separately.
+# A large, unchanged transverse component on a zero-k axis cannot bound
+# cancellation on the active axes.
+@inline function _spectral_cancelled(a, result, k, part)
+    T = eltype(k)
+    before = after = zero(T)
+    for d in eachindex(k)
+        if !iszero(k[d])
+            before = max(before, abs(part(a[d])))
+            after = max(after, abs(part(result[d])))
+        end
+    end
+    return !iszero(before) && after <= sqrt(eps(T)) * before
+end
+
+# Subtract a multiple of k before projecting a nearly longitudinal
+# homogeneous quadrature. With the largest |k| as pivot, the reduced
+# vector is at most 1 + sqrt(D) times the norm of the transverse part.
+# Evaluate k[p]*a[d] - k[d]*a[p] with a compensated determinant. When
+# either product could lose low bits, request the exact original law.
+@inline function _spectral_minor(x::T, pivot, y, kd) where {T}
+    iszero(kd) && return x
+    r = pivot * x
+    s = kd * y
+    floor = ldexp(floatmin(T), 2precision(T))
+    if !isfinite(r) ||
+       !isfinite(s) ||
+       (!iszero(x) && abs(r) < floor) ||
+       (!iszero(y) && abs(s) < floor)
+        return T(NaN)
+    end
+    delta = fma(-kd, y, s) + fma(pivot, x, -s)
+    u = delta / pivot
+    return _spectral_quotient_lost_range(delta, pivot, u) ? T(NaN) : u
+end
+
+@noinline function _spectral_transverse(
+    a::NTuple{D,Complex{T}},
+    k,
+    source,
+    divisor,
+    re,
+    imq,
+) where {D,T}
+    # Nonzero forcing in a cancelling quadrature is small on the seed
+    # scale. Retain it and the unrounded original field in one exact solve.
+    if (re && !iszero(imag(source))) || (imq && !iszero(real(source)))
+        return _spectral_exact_projection(a, k, source, divisor)
+    end
+    j = argmax(abs.(k))
+    u = ntuple(Val(D)) do d
+        x = re ? _spectral_minor(real(a[d]), k[j], real(a[j]), k[d]) : real(a[d])
+        y = imq ? _spectral_minor(imag(a[d]), k[j], imag(a[j]), k[d]) : imag(a[d])
+        complex(x, y)
+    end
+    all(isfinite, u) || return _spectral_exact_projection(a, k, source, divisor)
+    iszero(source) && all(iszero, u) && return u
+    return _spectral_project_mode(u, k, source, divisor, Val(false))
+end
+
+@inline function _spectral_axial(source::Complex{T}, k::T, divisor::T) where {T}
+    u, v = imag(source) / divisor, -real(source) / divisor
+    x, y = u / k, v / k
+    if _spectral_quotient_lost_range(imag(source), divisor, u) ||
+       _spectral_quotient_lost_range(real(source), divisor, v) ||
+       _spectral_quotient_lost_range(u, k, x) ||
+       _spectral_quotient_lost_range(v, k, y)
+        return only(_spectral_exact_projection((zero(source),), (k,), source, divisor))
+    end
+    return complex(x, y)
+end
+
 function _spectral_project_mode(
     a::NTuple{D,Complex{T}},
     k::NTuple{D,T},
     source::Complex{T},
     divisor::T,
-) where {D,T}
+    ::Val{stable} = Val(true),
+) where {D,T,stable}
     _spectral_mode_is_null(k) && return a
+    if stable && count(!iszero, k) == 1 && _spectral_projection_eligible(a, k, source, divisor)
+        # The constraint fixes this coefficient independently of the
+        # seed. Retain the original source and divisor for range repair.
+        return ntuple(Val(D)) do d
+            iszero(k[d]) ? a[d] : _spectral_axial(source, k[d], divisor)
+        end
+    end
     k2, lost = _spectral_norm2(k)
     divergence = zero(Complex{T})
     for d = 1:D
@@ -258,6 +339,13 @@ function _spectral_project_mode(
     end
     result = map(+, a, corrections)
     lost |= !all(isfinite, result)
+    if stable && D > 1 && !lost
+        re = _spectral_cancelled(a, result, k, real)
+        imq = _spectral_cancelled(a, result, k, imag)
+        if (re || imq) && _spectral_projection_eligible(a, k, source, divisor)
+            return _spectral_transverse(a, k, source, divisor, re, imq)
+        end
+    end
     cold = lost && _spectral_projection_eligible(a, k, source, divisor)
     return cold ? _spectral_exact_projection(a, k, source, divisor) : result
 end

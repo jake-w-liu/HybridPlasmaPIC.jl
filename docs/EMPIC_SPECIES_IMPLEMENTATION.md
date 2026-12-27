@@ -356,6 +356,17 @@ continuity diagnostic, total charge and field energy with numbers of every size)
 `test/models/empic.jl` (one light wave, one step of scattered particles and extreme
 units) and `test/models/empic_species.jl` (charges and currents of several species).
 
+### Nearly longitudinal field and current modes
+
+On an active axis, subtracting a large longitudinal seed from itself
+could leave an electric field of 32 for zero charge in a four-cell
+box. [Fourier mode and initialization tests](../benchmark/measurements/projection_2026_12_27/README.md)
+now give zero. A single active direction is solved directly. Oblique
+modes with severe cancellation use a compensated determinant or an
+exact projection. The tests include solved currents, magnetic fields
+and both precisions. Existing metered controller schemas retain their
+original projection for replay and can still lose these cancellations.
+
 ### Cancellation in the range fallback
 
 On grids containing an axis other than 1, 2 or 4 cells, a native FFT can

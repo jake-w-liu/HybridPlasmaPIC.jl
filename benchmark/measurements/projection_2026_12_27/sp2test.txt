@@ -1,0 +1,7 @@
+[testset] depth=2 seconds=1.0 compile=1.0 name=Removing a longitudinal seed 1 Float32
+[testset] depth=2 seconds=1.0 compile=0.9 name=Removing a longitudinal seed 3 Float32
+[testset] depth=1 seconds=5.1 compile=5.1 name=models/spectral_projection.jl
+[testset] depth=0 seconds=5.4 compile=5.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total  Time
+HybridPlasmaPIC |  378    378  5.4s
+exit = 0

@@ -1,0 +1,52 @@
+[testset] depth=2 seconds=5.7 compile=5.7 name=A light wave follows its discrete dispersion relation (EMPIC1D, false)
+[testset] depth=2 seconds=5.2 compile=5.2 name=A light wave follows its discrete dispersion relation (EMPIC, false)
+[testset] depth=2 seconds=1.0 compile=1.0 name=A light wave follows its discrete dispersion relation (EMPIC, true)
+[testset] depth=2 seconds=2.4 compile=2.4 name=One step of scattered particles satisfies the discrete equations (EMPIC1D, false)
+[testset] depth=2 seconds=2.7 compile=2.7 name=One step of scattered particles satisfies the discrete equations (EMPIC, false)
+[testset] depth=1 seconds=19.9 compile=19.6 name=models/empic.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Uniform beams follow their exact motion (EMPIC1D, :scalar)
+[testset] depth=2 seconds=3.3 compile=3.3 name=Uniform beams follow their exact motion (EMPIC1D, :strides)
+[testset] depth=2 seconds=3.3 compile=3.3 name=Uniform beams follow their exact motion (EMPIC1D, :calendar)
+[testset] depth=2 seconds=2.6 compile=2.6 name=Uniform beams follow their exact motion (EMPIC, :common)
+[testset] depth=2 seconds=1.3 compile=1.2 name=Uniform beams follow their exact motion (EMPIC, :strides)
+[testset] depth=2 seconds=3.4 compile=3.3 name=Uniform beams follow their exact motion (EMPIC, :calendar)
+[testset] depth=3 seconds=7.4 compile=7.4 name=EMPIC1D, Float32, NGP()
+[testset] depth=3 seconds=2.2 compile=2.2 name=EMPIC1D, Float32, TSC()
+[testset] depth=3 seconds=4.5 compile=4.5 name=EMPIC1D, Float32, PCS()
+[testset] depth=3 seconds=2.7 compile=2.7 name=EMPIC1D, Float64, NGP()
+[testset] depth=3 seconds=1.9 compile=1.9 name=EMPIC1D, Float64, TSC()
+[testset] depth=3 seconds=2.7 compile=2.7 name=EMPIC1D, Float64, PCS()
+[testset] depth=3 seconds=8.5 compile=8.5 name=EMPIC, Float32, NGP()
+[testset] depth=3 seconds=2.7 compile=2.7 name=EMPIC, Float32, TSC()
+[testset] depth=3 seconds=3.8 compile=3.7 name=EMPIC, Float32, PCS()
+[testset] depth=3 seconds=3.2 compile=3.1 name=EMPIC, Float64, NGP()
+[testset] depth=3 seconds=2.5 compile=2.5 name=EMPIC, Float64, TSC()
+[testset] depth=3 seconds=3.0 compile=3.0 name=EMPIC, Float64, PCS()
+[testset] depth=2 seconds=45.1 compile=45.0 name=Scattered species move like the electrons and ions of the scalar model
+[testset] depth=2 seconds=4.4 compile=4.4 name=Pending species keep their deadlines across field thirds
+[testset] depth=2 seconds=1.5 compile=1.5 name=A previous field partition must accommodate every retained kick
+[testset] depth=2 seconds=2.3 compile=2.2 name=Saved continuity belongs to each actual segment
+[testset] depth=2 seconds=5.9 compile=4.9 name=Persistent restart cannot introduce a charge jump
+[testset] depth=3 seconds=3.0 compile=1.4 name=EMPIC common
+[testset] depth=3 seconds=4.5 compile=2.3 name=EMPIC calendar
+[testset] depth=2 seconds=16.5 compile=11.7 name=Restart, rejected steps and invalid input
+[testset] depth=2 seconds=3.0 compile=3.0 name=Invalid options and altered collections are rejected
+[testset] depth=1 seconds=96.9 compile=89.9 name=models/empic_species.jl
+[testset] depth=2 seconds=2.1 compile=1.9 name=The longitudinal parts of E and J are exact, Float64 on (4,) cells
+[testset] depth=2 seconds=2.7 compile=1.0 name=The longitudinal parts of E and J are exact, Float64 on (4, 4) cells
+[testset] depth=2 seconds=1.4 compile=1.3 name=The longitudinal parts of E and J are exact, Float32 on (4,) cells
+[testset] depth=2 seconds=1.5 compile=1.2 name=The field equations hold for numbers of every size, (EMPIC1D, Float64, (4,))
+[testset] depth=2 seconds=6.8 compile=6.0 name=The field equations hold for numbers of every size, (EMPIC, Float64, (4, 4, 4))
+[testset] depth=2 seconds=1.2 compile=1.0 name=A population moves like its single particles, EMPIC1D
+[testset] depth=2 seconds=1.0 compile=1.0 name=Invalid input is rejected and stays visible
+[testset] depth=1 seconds=22.0 compile=17.2 name=models/full_pic.jl
+[testset] depth=2 seconds=6.8 compile=6.7 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=9.1 compile=5.2 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=1 seconds=19.2 compile=14.0 name=models/implicit_em.jl
+[testset] depth=2 seconds=4.0 compile=4.0 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=3.1 compile=1.2 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=9.9 compile=7.7 name=models/paired_empic.jl
+[testset] depth=0 seconds=168.4 compile=148.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 7766   7766  2m48.4s
+exit = 0

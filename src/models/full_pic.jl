@@ -3025,7 +3025,9 @@ function _spectral_divergence_project!(
         if !_spectral_mode_is_null(k)
             inverse_sensitive |= recover_range && _em_transform_sensitive(srchat[I], bounds)
             original = ntuple(d -> buffers[d][I], Val(D))
-            corrected = _spectral_project_mode(original, k, srchat[I], one(T))
+            # Existing metered schemas replay their original arithmetic.
+            corrected =
+                _spectral_project_mode(original, k, srchat[I], one(T), Val(meter === nothing))
             for d = 1:D
                 buffers[d][I] = corrected[d]
             end
@@ -3161,19 +3163,19 @@ function _deposit_current_at_midpoints!(
     return es.Jraw
 end
 
-@inline _empic_current_projection(original, k, source, dt) =
-    _spectral_project_mode(original, k, source, dt)
+@inline _empic_current_projection(original, k, source, dt, stable) =
+    _spectral_project_mode(original, k, source, dt, stable)
 
-@inline function _empic_current_projection(original, k, source, dt::Rational{BigInt})
+@inline function _empic_current_projection(original, k, source, dt::Rational{BigInt}, stable)
     return _spectral_exact_projected_coefficients(original, map(_exact_rational, k), source, dt)
 end
 
 # Current projection and all-zero effective-wavevector policy share one owner.
-function _empic_current_mode!(buffers, k, delta, dt, I, dc)
+function _empic_current_mode!(buffers, k, delta, dt, I, dc, stable = Val(true))
     D = length(k)
     if !_spectral_mode_is_null(k)
         original = ntuple(d -> buffers[d][I], Val(D))
-        corrected = _empic_current_projection(original, k, -delta[I], dt)
+        corrected = _empic_current_projection(original, k, -delta[I], dt, stable)
         for d = 1:D
             buffers[d][I] = corrected[d]
         end
@@ -3553,7 +3555,7 @@ function _empic_correct_current!(
     inverse_sensitive = false
     @inbounds for I in CartesianIndices(delta)
         k = _spectral_wavevector(g, I)
-        if _empic_current_mode!(buffers, k, delta, dt, I, dc)
+        if _empic_current_mode!(buffers, k, delta, dt, I, dc, Val(meter === nothing))
             inverse_sensitive |=
                 _empic_extended_range(meter) && _em_transform_sensitive(delta[I], bounds)
         end
