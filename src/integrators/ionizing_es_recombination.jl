@@ -517,6 +517,15 @@ function _ionizing_es_validate_partial_inventory(st, rec::_IonizingESPartialReco
     return nothing
 end
 
+# Compaction deletes rows but preserves their relative order. Retain the
+# electron's original position in the append-only sequence, even if its
+# weight changes. An ion has no electron slot.
+function _ionizing_es_partial_row!(live, order, s, id, weight)
+    push!(order[s], id)
+    live[id] = (; electron_slot = s == 1 ? length(order[1]) : 0, weight)
+    return nothing
+end
+
 function _ionizing_es_partial_batch!(live, order, primaries, first_id, births, start)
     # Each birth needs a distinct surviving electron of the same weight.
     # Reserve the whole batch before admitting its electrons as primaries.
@@ -539,7 +548,7 @@ function _ionizing_es_partial_batch!(live, order, primaries, first_id, births, s
         for id in order[1]
             row = get(live, id, nothing)
             row === nothing && continue
-            row[2] == births[next].weight || continue
+            row.weight == births[next].weight || continue
             next += 1
             next == k && break
         end
@@ -551,8 +560,7 @@ function _ionizing_es_partial_batch!(live, order, primaries, first_id, births, s
         primaries[weight] += 2 # The primary survives and the secondary joins it.
         id = first_id + 2UInt64(j - 1)
         for s = 1:2
-            push!(order[s], id)
-            live[id] = (s, weight)
+            _ionizing_es_partial_row!(live, order, s, id, weight)
             id += one(UInt64)
         end
     end
@@ -575,14 +583,13 @@ function _ionizing_es_partial_history(
         throw(ArgumentError("partial recombination seed and birth namespace differs"))
     Q = _exact_rational
     order = (UInt64[], UInt64[])
-    live = Dict{UInt64,Tuple{Int,T}}()
+    live = Dict{UInt64,@NamedTuple{electron_slot::Int, weight::T}}()
     primaries = Dict{T,Int}()
     seed_charge = zero(_IonizingESQ)
     for (s, population) in enumerate(seeds), (id, weight) in population
         isfinite(weight) && weight > 0 ||
             throw(ArgumentError("partial recombination seed weights must be finite and positive"))
-        push!(order[s], id)
-        live[id] = (s, weight)
+        _ionizing_es_partial_row!(live, order, s, id, weight)
         if s == 1 && !isempty(births)
             primaries[weight] = get(primaries, weight, 0) + 1
         end
@@ -614,6 +621,7 @@ function _ionizing_es_partial_history(
 
     next_birth = 1
     reaction_step = 0
+    previous_slot = 0
     used = Set{UInt64}()
     for event in events
         max(1, reaction_step) <= event.step <= phase.step &&
@@ -623,6 +631,7 @@ function _ionizing_es_partial_history(
         )
         if event.step != reaction_step
             reaction_step = event.step
+            previous_slot = 0
             empty!(used)
             while next_birth <= length(births) && births[next_birth].step < reaction_step
                 next_birth = _ionizing_es_partial_batch!(
@@ -642,13 +651,21 @@ function _ionizing_es_partial_history(
         for s = 1:2
             id = event.ids[s]
             row = get(live, id, nothing)
-            row !== nothing && row[1] == s && isequal(row[2], event.before[s]) && !(id in used) ||
+            row !== nothing &&
+                (row.electron_slot > 0) == (s == 1) &&
+                isequal(row.weight, event.before[s]) &&
+                !(id in used) ||
                 throw(ArgumentError("partial recombination reaction needs two live available IDs"))
+            if s == 1
+                row.electron_slot > previous_slot ||
+                    throw(ArgumentError("partial recombination events violate electron order"))
+                previous_slot = row.electron_slot
+            end
             push!(used, id)
             if iszero(after[s])
                 delete!(live, id)
             else
-                live[id] = (s, after[s])
+                live[id] = (; row.electron_slot, weight = after[s])
             end
         end
         if next_birth <= length(births)
@@ -669,7 +686,7 @@ function _ionizing_es_partial_history(
             row = get(live, id, nothing)
             row === nothing && continue
             k += 1
-            k <= length(ps.id) && ps.id[k] == id && isequal(ps.weight[k], row[2]) || throw(
+            k <= length(ps.id) && ps.id[k] == id && isequal(ps.weight[k], row.weight) || throw(
                 ArgumentError("partial recombination replay differs from saved live inventory"),
             )
         end

@@ -324,6 +324,61 @@ end
     check_rejected(() -> step!(run..., 1 / 2), "segment budget exhausted", run...)
 end
 
+@testset "Recombined atoms retain the order of their primary electrons" begin
+    # The two atoms have equal hazards but opposite transverse velocities.
+    # Switching both histories together would switch the next ion's velocity.
+    function donors()
+        pairs = [(1 / 8, (0, 1, 0), 1), (3 / 8, (0, -1, 0), 1)]
+        species = rows([pairs; (5 / 8, (0, 0, 2), 1)], [pairs; (7 / 8, (0, 0, 0), 1)])
+        species[1].id .= (9, 2, 3) # Storage order differs from numeric ID order.
+        return started(
+            UNIT,
+            species;
+            neutral_inventory = 0,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+            recombination = deepcopy(ALWAYS),
+            reuse_products = true,
+        )
+    end
+    function swap_donors(record)
+        reverse!(record.events)
+        reverse!(record.transport.origins)
+        return record
+    end
+    advance(st, ps) = step!(st, ps, 1 / 8)
+    message = "events violate electron order"
+    check_restart(donors, advance; refused = [message => swap_donors])
+
+    # The first row disappears. Two unequal residuals remain in their
+    # original order and each finds a second partner on the next step.
+    function compacted()
+        still = (0, 0, 0)
+        electrons = [(1 / 8, still, 1), (3 / 8, still, 3), (5 / 8, still, 2)]
+        ions = [(1 / 8, still, 1), (3 / 8, still, 1), (3 / 8, still, 2)]
+        append!(ions, fill((5 / 8, still, 1), 2))
+        species = rows(electrons, ions)
+        species[1].id .= (9, 2, 1)
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 1 / 8,
+            recombination = law(CERTAIN),
+        )
+        advance(run...)
+        @test species[1].id == [2, 1]
+        return run
+    end
+    function swap_last(record)
+        @test first.(getfield.(record.events, :ids)) == [9, 2, 1, 2, 1]
+        reverse!(record.events, 4, 5)
+        return record
+    end
+    check_restart(compacted, advance; refused = [message => swap_last])
+end
+
 @testset "A run with recombination continues from a file" begin
     function source(recombination; weight = 1 .+ (1:16) ./ 16, options...)
         settings = (; neutral_inventory = 64, cross_section = 1 / 8, E_iz = 1 / 8, recombination)
