@@ -221,7 +221,7 @@ _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeEM) = _cye_host_state(s, s
 
 _cye_snapshot_fields(f) = (E = map(Array, f.E), B = map(Array, f.B), rho = Array(f.rho))
 
-function _cye_snapshot_locked(st, species)
+function _cye_snapshot_locked(st, species; for_write = false)
     return _ces_scope(st) do
         _cye_boundary(st, species)
         multiplier = _cye_device_multiplier(st)
@@ -254,6 +254,21 @@ function _cye_snapshot_locked(st, species)
             saved = merge(saved, (raw_longitudinal = raw,))
         end
         _cye_host_state(saved, st)
+        if for_write
+            _cye_replay_history!(
+                st,
+                saved,
+                species,
+                st.motion,
+                st.opening_position,
+                st.previous_velocity,
+                st.previous,
+                st.fields,
+                st.last_impulse,
+                st.cycles,
+            )
+            CUDA.synchronize(st.stream)
+        end
         saved
     end
 end
@@ -445,6 +460,81 @@ function _cye_replay_particles!(st, restored, motion, opening, velocity, old, ne
     return nothing
 end
 
+# The writer uses the owner's spare arrays. The reader has new particle
+# storage and the same grid scratch. Neither publishes the replay results.
+function _cye_replay_history!(
+    st,
+    saved,
+    species,
+    motion,
+    opening_position,
+    previous_velocity,
+    previous,
+    fields,
+    last_impulse,
+    cycles,
+)
+    n = only(st.g.n)
+    if st.projection !== nothing
+        _cye_restore_projection!(st, saved, previous, fields, last_impulse, cycles)
+    end
+    # The seed and the first completed step both retain the initial
+    # field. Replay from stored charge without repeating atomic deposits.
+    if saved.step <= 1
+        replay = st.candidate
+        copyto!(replay.rho, previous.rho)
+        _cye_bootstrap!(st, replay)
+        _ch_launch!(
+            st,
+            "Yee EM initial Gauss replay",
+            _cye_replay_fields!,
+            n,
+            (replay.E[1],),
+            (previous.E[1],),
+        )
+    end
+    replay_single = opening_position !== nothing || st.projection !== nothing
+    if !iszero(saved.step) && cycles !== nothing
+        opening = previous
+        for (k, impulse) in enumerate(cycles.accepted.impulses)
+            closing = k == st.configuration.subcycles ? fields : cycles.accepted.fields[k]
+            _cye_check_substep!(st, opening, closing, impulse, n)
+            opening = closing
+        end
+    elseif !iszero(saved.step) && replay_single
+        _cye_check_substep!(st, previous, fields, last_impulse, n)
+    end
+    if _cye_rel_policy(st.configuration) === nothing
+        for v in previous_velocity
+            _ch_launch!(st, "Yee EM previous velocity", _ch_vector_values!, length(v[1]), v)
+        end
+    else
+        for v in previous_velocity
+            _ch_launch!(
+                st,
+                "Yee EM previous subluminal velocity",
+                _cye_rel_velocities!,
+                length(v[1]),
+                v,
+                st.c,
+            )
+        end
+    end
+    if opening_position !== nothing
+        iszero(saved.step) || _cye_replay_particles!(
+            st,
+            species,
+            motion,
+            opening_position.accepted,
+            previous_velocity,
+            previous,
+            fields,
+            cycles,
+        )
+    end
+    return nothing
+end
+
 function _cye_restore!(st, species, saved)
     prepared = _ces_scope(st) do
         _cye_storage(st, species; bound = false)
@@ -518,69 +608,18 @@ function _cye_restore!(st, species, saved)
         _cye_field_values(st, previous)
         n = only(st.g.n)
         _ch_launch!(st, "restored Yee EM impulse", _ch_vector_values!, n, last_impulse)
-        if st.projection !== nothing
-            _cye_restore_projection!(st, saved, previous, fields, last_impulse, cycles)
-        end
-        # The seed and the first completed step both retain the initial
-        # field. Replay from stored charge without repeating atomic deposits.
-        if saved.step <= 1
-            replay = st.candidate
-            copyto!(replay.rho, previous.rho)
-            _cye_bootstrap!(st, replay)
-            _ch_launch!(
-                st,
-                "Yee EM initial Gauss replay",
-                _cye_replay_fields!,
-                n,
-                (replay.E[1],),
-                (previous.E[1],),
-            )
-        end
-        replay_single = opening_position !== nothing || st.projection !== nothing
-        if !iszero(saved.step) && cycles !== nothing
-            opening = previous
-            for (k, impulse) in enumerate(cycles.accepted.impulses)
-                closing = k == st.configuration.subcycles ? fields : cycles.accepted.fields[k]
-                _cye_check_substep!(st, opening, closing, impulse, n)
-                opening = closing
-            end
-        elseif !iszero(saved.step) && replay_single
-            _cye_check_substep!(st, previous, fields, last_impulse, n)
-        end
-        if _cye_rel_policy(st.configuration) === nothing
-            for v in previous_velocity
-                _ch_launch!(
-                    st,
-                    "restored Yee EM previous velocity",
-                    _ch_vector_values!,
-                    length(v[1]),
-                    v,
-                )
-            end
-        else
-            for v in previous_velocity
-                _ch_launch!(
-                    st,
-                    "restored Yee EM previous subluminal velocity",
-                    _cye_rel_velocities!,
-                    length(v[1]),
-                    v,
-                    st.c,
-                )
-            end
-        end
-        if opening_position !== nothing
-            iszero(saved.step) || _cye_replay_particles!(
-                st,
-                restored,
-                motion,
-                opening_position.accepted,
-                previous_velocity,
-                previous,
-                fields,
-                cycles,
-            )
-        end
+        _cye_replay_history!(
+            st,
+            saved,
+            restored,
+            motion,
+            opening_position,
+            previous_velocity,
+            previous,
+            fields,
+            last_impulse,
+            cycles,
+        )
         binding = [_ch_binding(ps) for ps in restored]
         CUDA.synchronize(st.stream)
         (;
@@ -609,7 +648,7 @@ function _CH.save_checkpoint(
 )
     _ces_acquire(st)
     try
-        return _CH._save_checkpoint(path, st, _cye_snapshot_locked(st, species))
+        return _CH._save_checkpoint(path, st, _cye_snapshot_locked(st, species; for_write = true))
     finally
         _ces_release(st)
     end
@@ -635,7 +674,12 @@ function _CH.archive_run(
 )
     _ces_acquire(st)
     try
-        return _CH._archive_run(path, st, _cye_snapshot_locked(st, species); kwargs...)
+        return _CH._archive_run(
+            path,
+            st,
+            _cye_snapshot_locked(st, species; for_write = true);
+            kwargs...,
+        )
     finally
         _ces_release(st)
     end

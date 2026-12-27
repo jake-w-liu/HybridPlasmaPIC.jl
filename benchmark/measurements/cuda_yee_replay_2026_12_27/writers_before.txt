@@ -1,0 +1,8 @@
+(rel = false, subcycles = 1, active = true, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 3", preserved = false)
+(rel = true, subcycles = 1, active = true, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 3", preserved = false)
+(rel = false, subcycles = 2, active = true, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 3", preserved = false)
+(rel = true, subcycles = 2, active = true, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 3", preserved = false)
+(rel = false, subcycles = 1, active = false, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 1", preserved = false)
+(rel = true, subcycles = 1, active = false, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 1", preserved = false)
+(rel = false, subcycles = 2, active = false, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 1", preserved = false)
+(rel = true, subcycles = 2, active = false, read_failed = "ArgumentError: CUDA hybrid Yee EM endpoint replay rejected category 8 at index 1, component 1", preserved = false)

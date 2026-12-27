@@ -28,3 +28,23 @@ step size. The full file passed 1,022 checks on
 ```text
 julia --startup-file=no --threads=1 test/runtests.jl device/cuda_yee_em.jl
 ```
+
+## Replay before writing
+
+After one charged step on four cells of length 2 with dt = 0.01,
+we changed either one endpoint velocity or one stored opening
+coordinate by 1/8. The [old writer](writers_before.txt) replaced
+a valid file in all eight trials. The reader refused each replacement.
+The probe used classical per-particle and relativistic kicks with
+either one or two fine intervals.
+
+The new [writer tests](../../../test/device/cuda_yee_origin.jl)
+perturb those same quantities with longitudinal correction both off
+and on, for both raw files and archives. After each refusal the two
+files retain their original bytes. Reverting the edit recovers the
+original state. A fresh restore continues identically. The complete
+file passed 1,160 checks on [6.4.1](yfsn641.txt) and [6.6.0](yfixsn6.txt).
+
+```text
+julia --startup-file=no --threads=1 test/runtests.jl device/cuda_yee_origin.jl
+```

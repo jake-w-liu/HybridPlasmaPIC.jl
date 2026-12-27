@@ -225,6 +225,14 @@ and rational weights that the assembly creates. At `db6563e2` with
 this change the multirate suite passed all 270 checks. JET reported
 no package errors and 84 external reports. The limit remains 86.
 
+A fresh physical CUDA review found two periodic Yee errors. One
+interval could accept rounded coefficients beyond the Nyquist limit,
+and both writers could publish a mismatched orbit that the reader
+would refuse. [Independent controls](../benchmark/measurements/cuda_yee_replay_2026_12_27/README.md)
+check the adjacent timestep and preservation of existing files
+for both movers, with and without subcycles and correction. Each
+runtime passed 1,022 step and 1,160 restart assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

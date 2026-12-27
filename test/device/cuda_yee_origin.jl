@@ -64,3 +64,31 @@ end
         end
     end
 end
+
+@testset "Both writers verify the live orbit before publication" begin
+    for schema in (7, 10, 19, 22, 25, 28, 37, 40)
+        state = step!(yee(schema, 0.25))
+        snap = cuda_yee_em_host_snapshot
+        expected = snap(state)
+        mktempdir() do dir
+            raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+            save_checkpoint(raw, state)
+            archive_run(arc, state; rng_seed = 12)
+            originals = (read(raw), read(arc))
+            for v in (only(state.species).v[2], only(state.opening_position.accepted))
+                original = Array(v)
+                copyto!(v, original .+ 0.125)
+                @test_throws "endpoint replay" save_checkpoint(raw, state)
+                @test_throws "endpoint replay" archive_run(arc, state; rng_seed = 12)
+                @test (read(raw), read(arc)) == originals
+                copyto!(v, original)
+                @test isequal(snap(state), expected)
+            end
+            restored = yee(schema, 0.25)
+            load_checkpoint!(restored, raw)
+            @test isequal(snap(restored), expected)
+            load_archive!(restored, arc)
+            @test isequal(snap(step!(restored)), snap(step!(state)))
+        end
+    end
+end
