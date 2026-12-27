@@ -135,9 +135,9 @@ _mym_receipt(r, opening) =
     _my_receipt(opening, r.steps, r.dt, r.events, r.current, r.work, _my_transfers(r))
 
 function _mym_partition(model, saved, rank, ranks)
-    r = _validate_checkpoint_state(saved, model)
+    frame, r = _validate_checkpoint_state(saved, model)
     cfg = model.configuration
-    current = _mym_split(cfg, saved.frame, rank, ranks)
+    current = _mym_split(cfg, frame, rank, ranks)
     previous = r === nothing ? nothing : _mym_receipt(r, _mym_split(cfg, r.opening, rank, ranks))
     return current, previous
 end

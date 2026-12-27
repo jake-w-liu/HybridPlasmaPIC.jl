@@ -292,7 +292,7 @@ function MaterialYeePIC(
         max_segments = Int(max_segments),
         max_contacts = Int(max_contacts),
         walls...,
-        policy = :pec_whitney_boris_contacts_v3,
+        policy = relativistic ? :pec_whitney_boris_contacts_v4 : :pec_whitney_boris_contacts_v3,
     )
     cfg = _my_collision_config(base, collisions)
     charge = _my_charge(cfg, ps)
@@ -352,11 +352,23 @@ function _my_kinetics(cfg, ps, weight, v)
     end
     c2 = Q(cfg.c)^2
     speed2 < c2 || throw(ArgumentError("material Yee requires subluminal motion"))
-    # Use gamma^2/(gamma+1) to avoid cancellation of cold kinetic energy.
+    (iszero(mass) || iszero(speed2)) && return (zero(mass), zero(mass), zero(mass)), zero(mass)
     gamma2 = c2 / (c2 - speed2)
     gamma = _scaled_positive_rational_root(Float64, gamma2, RoundNearest)
-    # Every speed has its own divisor, so the energy keeps 128 bits like the contacts.
-    return map(u -> mass * gamma * u, v), _my_short(mass * speed2 * gamma2 / (gamma + 1))
+    energy = if cfg.policy === :pec_whitney_boris_contacts_v4
+        # K = m |v|² γ [γ/(1+γ)]. Both factors increase with speed.
+        # The bracket is in [1/2, 1), so round it on a fixed binary grid.
+        # Keep guard bits until the final 128-bit contact reduction. Its
+        # input is dyadic, hence the rounding is monotone as well.
+        g = _rational_sqrt(gamma2, 160)
+        unit = BigInt(1) << 160
+        ratio = round(BigInt, unit * g / (1 + g)) // unit
+        mass * speed2 * g * ratio
+    else
+        # Replay old receipts with their original mixed precisions.
+        mass * speed2 * gamma2 / (gamma + 1)
+    end
+    return map(u -> mass * gamma * u, v), _my_short(energy)
 end
 
 function _my_kinetic(cfg, species)

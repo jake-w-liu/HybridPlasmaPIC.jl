@@ -96,6 +96,30 @@ end
     check_restart(fresh, advance!; refused = ["phase or configuration differs" => changed])
 end
 
+@testset "Four ranks upgrade a relativistic return and restart the corrected run" begin
+    vn = 0x1p-29
+    rows = ((1, 1, (vn / 16, 1), (-vn, nextfloat(0.75, 10), 0)),)
+    ps = particles(2, 0, 1, rows)
+    wall_laws = (((law = :restitution, coefficient = 0.5), :specular), (:specular, :specular))
+    fresh() = MaterialYeePIC(CELLS, ps; dt = 1 / 8, wall_laws, relativistic = true)
+    seed = H._my_payload(fresh())
+    configuration = merge(seed.configuration, (; policy = :pec_whitney_boris_contacts_v3))
+    frame, receipt = H._my_advance(configuration, seed.frame, 1)
+    @test only(receipt.events).energy < 0
+    in_directory() do directory
+        raw, archive = joinpath.(directory, ("old", "updated"))
+        RANK == 0 && serialize(raw, merge(seed, (; configuration, frame, receipt)))
+        MPI.Barrier(MPI.COMM_WORLD)
+        serial = step!(fresh())
+        model = load_checkpoint!(distributed_material_yee_pic(fresh()), raw)
+        @test only(check_ranks(model, serial).events).energy > 0
+        archive_run(archive, model)
+        restored = load_archive!(distributed_material_yee_pic(fresh()), archive)
+        check_ranks(restored, serial)
+        check_ranks(step!(restored), step!(serial))
+    end
+end
+
 @testset "Four ranks resume on two ranks and return to four" begin
     in_directory() do directory
         raw, archive = joinpath.(directory, ("four", "four-archive"))

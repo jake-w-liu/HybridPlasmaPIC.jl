@@ -118,6 +118,57 @@ end
     check_step(model, bounce(LAWS.rapid; relativistic = true))
 end
 
+@testset "A grazing relativistic return cannot heat the particle" begin
+    # With this tangential speed, partial or full normal damping crosses
+    # a rounding boundary of the Float64 Lorentz factor.
+    vn, vt = 0x1p-29, nextfloat(0.75, 10)
+    rows = [((3vn / 16, 1.0), (-vn, vt, 0.0))]
+    ps = particles(Float64, 2, rows; q = 0, weight = 1)
+    births = (born(1, 11, -1, (0.0, 1.5), (0.25, 0.0, 0.0)),)
+    function fresh(coefficient)
+        wall_laws = ((restitution(coefficient), :specular), (:specular, :specular))
+        return MaterialYeePIC(box(FLAT), ps; dt = DT, wall_laws, births, relativistic = true)
+    end
+    gamma(v) = inv(sqrt(big(1.0) - sum(abs2, BigFloat.(v))))
+    for coefficient in (0.0, 0.5, 1.0)
+        model = step!(fresh(coefficient))
+        before = material_yee_diagnostics(model)
+        after = material_yee_diagnostics(step!(model))
+        event = only(after.events)
+        @test event.incoming == (-vn, vt, 0)
+        @test event.outgoing == (coefficient * vn, vt, 0)
+        reference = gamma(event.incoming) - gamma(event.outgoing)
+        @test (event.energy > 0) == (coefficient < 1)
+        @test abs(BigFloat(event.energy) - reference) <= big(2.0)^-126
+        @test event.energy == after.material[1][1].energy - before.material[1][1].energy
+        @test event.energy == before.kinetic_energy - after.kinetic_energy
+        @test iszero(after.work.particle_defect)
+    end
+
+    # An emission precedes the saved interval. Its debit changes as well
+    # as the newest event, whose original energy even had the wrong sign.
+    model = step!(step!(fresh(0.5)))
+    for policy in (:pec_whitney_boris_contacts_v2, :pec_whitney_boris_contacts_v3)
+        seed = H._my_payload(fresh(0.5))
+        configuration = merge(seed.configuration, (; policy))
+        opening, _ = H._my_advance(configuration, seed.frame, 1)
+        frame, receipt = H._my_advance(configuration, opening, 1)
+        @test only(receipt.events).energy < 0
+        @test opening.totals[1][1].energy != model.receipt.opening.totals[1][1].energy
+        old = merge(seed, (; configuration, frame, receipt))
+        restored = H._my_restore!(fresh(0.5), old)
+        @test saved_state(restored) == saved_state(model)
+        bad = put(raise, :receipt, :events, 1, :energy)(old)
+        message = "contacts, current, collisions or energy differ"
+        check_rejected(() -> H._my_restore!(restored, bad), message, restored)
+        # No event record remains for a loss that predates the saved call.
+        next, later = H._my_advance(configuration, frame, 1)
+        older = merge(old, (; frame = next, receipt = later))
+        message = "passive walls cannot supply particle energy"
+        check_rejected(() -> H._my_restore!(restored, older), message, restored)
+    end
+end
+
 heat(temperature...) = (; law = :thermal, temperature)
 const HOT = ((heat(1 / 4, 2, 1 / 2), :specular), (heat(2, 2, 1), :capture))
 const EVEN = ((heat(1 / 4, 1 / 4, 1 / 4), :specular), (heat(1, 1, 1), :specular))

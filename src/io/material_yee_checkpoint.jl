@@ -108,6 +108,10 @@ function _my_check_collection!(surface, cfg, f, retired)
     elastic(face) =
         face === :specular || (face isa _AdaptiveYeeRestitutionFace && isone(face.coefficient))
     lossless = all(d -> all(elastic, cfg.wall_laws[d]), eachindex(cfg.dx))
+    passive(face) = face === :specular || face isa _AdaptiveYeeRestitutionFace
+    check_passive =
+        cfg.policy === :pec_whitney_boris_contacts_v4 &&
+        all(d -> all(passive, cfg.wall_laws[d]), eachindex(cfg.dx))
     for d in eachindex(cfg.dx), k = 1:2
         # Every triggered normal has a nonzero incoming velocity. A marker
         # with positive weight therefore contributes a strictly outward impulse.
@@ -118,6 +122,10 @@ function _my_check_collection!(surface, cfg, f, retired)
             all(iszero, momentum[d, k]) && iszero(energy[d, k]) && iszero(faces[d, k]) ||
                 throw(ArgumentError("material Yee recorded a transfer without a normal contact"))
         end
+        check_passive &&
+            !lossless &&
+            energy[d, k] < 0 &&
+            throw(ArgumentError("material Yee passive walls cannot supply particle energy"))
         lossless || continue
         captured = !isnothing(cfg.collectors[d][k])
         (captured ? energy[d, k] >= 0 : iszero(energy[d, k])) ||
@@ -188,14 +196,40 @@ function _my_legacy_events(events, dt::T) where {T}
     end
 end
 
+# Earlier relativistic states used a different kinetic-energy approximation.
+# Recompute all known birth debits before replaying the most recent interval.
+# Earlier returns and collections have no individual records left to replay.
+function _my_update_birth_energy(old, cfg, f::_MYFrame{D}) where {D}
+    f.issued == 0 && return f
+    change = fill(zero(_CompositeQ), D, 2)
+    for i = 1:f.issued
+        b = cfg.births[i]
+        ps = cfg.initial[b.population]
+        v = map(_exact_rational, b.velocity)
+        before = last(_my_kinetics(old, ps, b.weight, v))
+        after = last(_my_kinetics(cfg, ps, b.weight, v))
+        change[b.axis, _aep_face_index(b.side)] += before - after
+    end
+    totals = ntuple(D) do d
+        ntuple(2) do k
+            f0 = f.totals[d][k]
+            (; f0..., energy = f0.energy + change[d, k])
+        end
+    end
+    return _MYFrame(f.fields, f.species, f.charge, f.surface, totals, f.issued, f.time, f.step)
+end
+
 function _validate_checkpoint_state(s, model::MaterialYeePIC{D,T}) where {D,T}
     keys_expected = (:integrator, :schema, :configuration, :phase, :frame, :receipt)
     _validate_checkpoint_container(s, keys_expected)
     cfg = model.configuration
-    legacy =
-        typeof(s.configuration) === typeof(cfg) &&
-        s.configuration.policy === :pec_whitney_boris_contacts_v2
-    expected_cfg = legacy ? merge(cfg, (; policy = :pec_whitney_boris_contacts_v2)) : cfg
+    same_type = typeof(s.configuration) === typeof(cfg)
+    old_points = same_type && s.configuration.policy === :pec_whitney_boris_contacts_v2
+    old_energy =
+        cfg.relativistic &&
+        same_type &&
+        (old_points || s.configuration.policy === :pec_whitney_boris_contacts_v3)
+    expected_cfg = old_points || old_energy ? merge(cfg, (; s.configuration.policy)) : cfg
     keys(s) == keys_expected &&
         s.integrator === :material_yee_pic &&
         s.schema === _my_schema(cfg) &&
@@ -204,11 +238,11 @@ function _validate_checkpoint_state(s, model::MaterialYeePIC{D,T}) where {D,T}
         typeof(s.configuration) === typeof(cfg) &&
         isequal(s.configuration, expected_cfg) ||
         throw(ArgumentError("material Yee checkpoint family, phase or configuration differs"))
-    _my_check_frame(cfg, s.frame)
+    _my_check_frame(expected_cfg, s.frame)
     r = s.receipt
     if s.frame.step == 0
         r === nothing || throw(ArgumentError("unstepped material Yee frame has a receipt"))
-        return nothing
+        return s.frame, nothing
     end
     expected = haskey(cfg, :collisions) ? _MYCollisionReceipt{D,T} : _MYReceipt{D,T}
     r isa expected &&
@@ -216,17 +250,22 @@ function _validate_checkpoint_state(s, model::MaterialYeePIC{D,T}) where {D,T}
         isequal(r.dt, cfg.dt) &&
         r.opening.step == s.frame.step - r.steps ||
         throw(ArgumentError("material Yee opening interval differs"))
-    _my_check_frame(cfg, r.opening)
-    frame, replay = _my_advance(cfg, r.opening, r.steps)
+    _my_check_frame(expected_cfg, r.opening)
+    frame, replay = _my_advance(expected_cfg, r.opening, r.steps)
     _my_match_frame(s.frame, frame)
-    events = legacy ? _my_legacy_events(replay.events, cfg.dt) : replay.events
+    events = old_points ? _my_legacy_events(replay.events, cfg.dt) : replay.events
     isequal(r.events, events) &&
         isequal(r.current, replay.current) &&
         isequal(r.work, replay.work) &&
         isequal(_my_transfers(r), _my_transfers(replay)) || throw(
         ArgumentError("material Yee contacts, current, collisions or energy differ from replay"),
     )
-    return replay
+    if old_energy
+        opening = _my_update_birth_energy(expected_cfg, cfg, r.opening)
+        _my_check_frame(cfg, opening)
+        return _my_advance(cfg, opening, r.steps)
+    end
+    return s.frame, replay
 end
 
 function save_checkpoint(path::AbstractString, model::MaterialYeePIC)
@@ -258,8 +297,7 @@ end
 
 function _my_restore!(model, saved)
     return _my_operation(model) do
-        receipt = _validate_checkpoint_state(saved, model)
-        model.frame, model.receipt = saved.frame, receipt
+        model.frame, model.receipt = _validate_checkpoint_state(saved, model)
         model
     end
 end

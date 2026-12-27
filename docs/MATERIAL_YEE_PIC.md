@@ -101,7 +101,13 @@ A simultaneous return records a joint wall reaction split equally among
 participating faces as a reporting convention. The event includes its
 point, fine step, elapsed time, incident and outgoing velocities and signed
 wall receipts. Positive wall energy denotes a gain by the material.
-Relativistic energy and momentum use a scaled Float64 Lorentz factor.
+Relativistic momentum uses a scaled Float64 Lorentz factor. Kinetic
+energy uses `m w |v|² γ [γ/(1+γ)]` for mass `m` and weight `w`. The
+two factors involving `γ` are monotone in speed. They use 160 bits
+before the final reduction to at least 128 significant bits. This
+avoids subtracting one from a nearly unit Lorentz factor for a cold
+marker. It also keeps the reported gain nonnegative when a grazing
+passive return reduces the stored speed by less than a Float64 ulp.
 The budgets `max_segments` and `max_contacts` apply per marker per fine
 step. Exhaustion rejects the entire call, including all earlier substeps.
 
@@ -160,11 +166,21 @@ sum of the absolute charges of the retired markers. Those checks constrain
 the cumulative transfers. They cannot reconstruct individual contacts from
 before the saved interval.
 
-Both schemas now record policy `pec_whitney_boris_contacts_v3`. Files with
-policy `pec_whitney_boris_contacts_v2` stored the rounded endpoint in the
-event for a hit at the end of a fine step. Both loaders check that older
-convention and recover the exact event point by replay. The stored position
-and the current deposit stay unchanged.
+Nonrelativistic runs record policy `pec_whitney_boris_contacts_v3`.
+Relativistic runs use `pec_whitney_boris_contacts_v4`. Both serial
+and MPI loaders first check older v2 and v3 files with the original
+rules. For v2 they recover the exact point of a hit at the end of a
+fine step from its rounded event. For earlier relativistic runs they
+recompute all scheduled emission debits and the latest grouped call
+with the new energy formula. The stored positions and currents stay
+unchanged.
+
+Earlier returns and captures survive only in cumulative face totals.
+The reader keeps those historical amounts. In a relativistic box
+with only passive faces, a negative balance after undoing emissions
+would mean that a wall supplied energy. If such a balance predates
+the replayable interval, the reader rejects it. Resume from a file
+that still contains the affected contact or from an earlier state.
 
 `test/models/material_yee_pic.jl` compares complete steps with a second
 evaluation in rational numbers, in 2D and 3D. The comparison covers fields,
