@@ -1031,6 +1031,7 @@ end
 
 _empic_fft_charge!(::Nothing, count::Int) = nothing
 _empic_extended_range(::Nothing) = true
+_empic_stable_projection(::Nothing) = true
 _empic_integer_range(::Nothing) = true
 _empic_continuity_observe!(::Nothing, absolute, scale) = nothing
 
@@ -3002,14 +3003,13 @@ function _spectral_divergence_project!(
         g.plan * buffers[d]
     end
     inverse_sensitive = false
+    stable = _empic_stable_projection(meter) ? Val(true) : Val(false)
     @inbounds for I in CartesianIndices(srchat)
         k = _spectral_wavevector(g, I)
         if !_spectral_mode_is_null(k)
             inverse_sensitive |= recover_range && _em_transform_sensitive(srchat[I], bounds)
             original = ntuple(d -> buffers[d][I], Val(D))
-            # Existing metered schemas replay their original arithmetic.
-            corrected =
-                _spectral_project_mode(original, k, srchat[I], one(T), Val(meter === nothing))
+            corrected = _spectral_project_mode(original, k, srchat[I], one(T), stable)
             for d = 1:D
                 buffers[d][I] = corrected[d]
             end
@@ -3535,9 +3535,10 @@ function _empic_correct_current!(
     g.plan * delta
     dc = first(CartesianIndices(delta))          # the true k=0 mode (all indices 1)
     inverse_sensitive = false
+    stable = _empic_stable_projection(meter) ? Val(true) : Val(false)
     @inbounds for I in CartesianIndices(delta)
         k = _spectral_wavevector(g, I)
-        if _empic_current_mode!(buffers, k, delta, dt, I, dc, Val(meter === nothing))
+        if _empic_current_mode!(buffers, k, delta, dt, I, dc, stable)
             inverse_sensitive |=
                 _empic_extended_range(meter) && _em_transform_sensitive(delta[I], bounds)
         end

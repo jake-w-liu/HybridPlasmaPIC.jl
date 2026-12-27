@@ -24,8 +24,8 @@ combined with this policy. No setter or restart converts an existing half-step
 phase into this one.
 
 The basic proposal is a closed NamedTuple with five tolerance roles.
-Supply the keys in this order. The two optional spectral policies below
-each add a final key.
+Supply the keys in this order. A transform option adds one key. The
+optional source projection policy follows all other keys.
 
 ```julia
 T = Float64
@@ -93,6 +93,38 @@ retains its existing budget charge. The root tables occupy one complex
 value per axis point. This fixes the transform order and still incurs
 floating-point roundoff. It provides no additional range or cancellation
 guarantee. The basic proposal keeps using the supplied FFTW grid.
+
+### Stabilize charge, current and Fourier projections
+
+For a new continuous-shape run, append `source_projection=:stable_v1`
+as the last key. It works with the basic proposal, either extended
+range policy or the fixed radix-2 plan.
+
+```julia
+stable = (; proposal..., source_projection=:stable_v1)
+fixed_stable = (; fixed..., source_projection=:stable_v1)
+```
+
+Pass the chosen proposal as `error_control`. This policy uses
+[signed charge recovery](EMPIC_SPECIES_IMPLEMENTATION.md#cancellation-between-populations)
+where populations nearly cancel. It sums mobile currents across all
+populations before rounding. The vector solver uses a double-double
+estimate with a rounding bound and an exact sum wherever that bound
+cannot certify the result. The planar solver sums both transverse
+current and the longitudinal mean exactly before rounding.
+
+On an axial Fourier mode, the constraint determines the longitudinal
+field or current independently of the seed. Nearly longitudinal oblique
+modes use the [stable modal projection](EMPIC_SPECIES_IMPLEMENTATION.md#nearly-longitudinal-field-and-current-modes).
+The same arithmetic applies during initialization, both trial stages,
+constraint checks and replay. The transform count for a given projection
+is unchanged unless the corrected values change a range decision or the
+controller takes a different trial. Each current evaluation still counts
+three deposited components per mobile marker or two in the planar
+solver. The [measurements](../benchmark/measurements/coupled_projection_2026_12_27/README.md)
+cover work counters, time, memory and restart. Roundoff in the forward and inverse
+transforms can still affect the final field. The separate one-sided NGP
+controller does not accept this option.
 
 ### Construct a coupled model
 
@@ -257,8 +289,9 @@ full stage data throughout.
 `set_empic_schedule!` (EMPIC) and `set_empic1d_schedule!` (EMPIC1D) accept a
 new complete `error_control` proposal and the persistent keywords
 (`species_dt`, `species_adaptive`, `species_dt_min`, `schedule_limits`,
-`event_budget`). Pair, metric, domain, spectral plan and range, and whether particle
-tolerances use population tuples are fixed. Updates affect future choices.
+`event_budget`). Pair, metric, domain, source projection, spectral plan,
+range and the use of population tuples for particle tolerances are fixed.
+Updates affect future choices.
 Pending deadlines and the existing report keep their original
 admission. All fallible work finishes before publication, so a late failure
 leaves the whole call unpublished. States that share a grid and its FFT
@@ -273,16 +306,19 @@ or 14 and 15 for the corresponding PCS modes. The additional Maxwell
 correction adds 12 to each native schema number (16–27).
 The fixed radix-2 plan uses schemas 28–31 for Euler–Heun and 32–35 with
 the second Maxwell correction. Within either group, add two for PCS
-and one for population tolerances. All variants use
+and one for population tolerances. Stable source projection adds 32
+to the corresponding schema number, giving schemas 36–67. All variants use
 `schedule_policy=3` and `phase_policy=:full_time_coupled` and store full-time
 primaries, source state, spectral-operator signature, clocks, calendar,
 future and historical controller state, the bounded report and the ledger.
-Restore requires matching pair, spectral plan, range and population tolerance
-policies. It replays the last report and publishes the saved phase without
+Restore requires matching pair, source projection, spectral plan, range
+and population tolerance policies. It replays the last report and publishes the saved phase without
 re-solving or re-priming.
 Schemas 1–3 and other operator signatures are not migrated. Uninitialized
-seeds restore as uninitialized. Native FFT plans and wisdom are not saved;
-replay must agree on the destination.
+seeds restore as uninitialized. Files in schemas 4–35 replay their earlier
+charge, current and projection arithmetic. Changing the source projection
+requires a new run. Native FFT plans and wisdom are not saved. Replay
+must agree on the destination.
 
 Fixed-plan files include the policy and a digest of the root tables in
 the spectral signature. The destination regenerates the tables when its

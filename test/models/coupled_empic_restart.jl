@@ -66,6 +66,165 @@ end
 
 include("support/empic_radix_fft.jl")
 
+@testset "Stable projection has separate histories for each transform and pair" begin
+    versions = Int[]
+    plans = (
+        (;),
+        (; extended_spectral_range = true),
+        (; extended_spectral_range = :integer_fft_v1),
+        (; spectral_plan = :fixed_radix2_v1),
+    )
+    for plan in plans,
+        domain in (:cic_tsc_continuous_v1, :pcs_continuous_v1),
+        pair in (:projected_euler_heun_v1, :projected_euler_heun_icn_v1),
+        x in (1, (1, 1))
+
+        original = control(; pair, domain, atol = allowed(; x), plan...)
+        stable = (; original..., source_projection = :stable_v1)
+        version = H._ec_checkpoint_version(H._ec_control(stable, Float64, domain))
+        @test version == H._ec_checkpoint_version(original) + 32
+        push!(versions, version)
+    end
+    @test sort(versions) == collect(36:67)
+    bad = "supported projected-pair proposal"
+    @test_throws bad marker(; error_control = control(; source_projection = :unknown))
+    @test_throws bad marker(;
+        error_control = control(; source_projection = :stable_v1, extended_spectral_range = true),
+    )
+    ngp = :ngp_planar_one_sided_v1
+    @test_throws bad H._ec_control(
+        control(; domain = ngp, source_projection = :stable_v1),
+        Float64,
+        ngp,
+    )
+    fixed = (; RADIX..., source_projection = :stable_v1)
+    make() = line(; error_control = fixed)
+    check_restart(make, (run...) -> step_empic!(run..., 1 / 16))
+    new, old = make(), line(; error_control = RADIX)
+    for (source, target) in ((new, old), (old, new))
+        proposal = first(source).collection.schedule.control
+        check_rejected(
+            () -> set_empic1d_schedule!(first(target); error_control = proposal),
+            "must match construction",
+            target...,
+        )
+        saved = H._checkpoint_state(source...)
+        check_rejected(
+            () -> H._restore_checkpoint_state!(target..., saved),
+            "coupled saved pair",
+            target...,
+        )
+        version = H._checkpoint_state(target...).schema_version
+        mistagged = merge(saved, (schema_version = version,))
+        check_rejected(
+            () -> H._restore_checkpoint_state!(source..., mistagged),
+            "coupled saved pair",
+            source...,
+        )
+    end
+end
+
+@testset "A discarded field cannot accelerate a tracer, $T" for T in (Float32, Float64)
+    ps = ParticleSet{1,T}(1; q = 1, m = 1)
+    ps.weight[1], ps.x[1][1] = zero(T), T(1 / 4)
+    # There is no DC or Nyquist input and no source. On this four-cell
+    # grid the only axial solution of the active modes is zero.
+    amplitude = T === Float32 ? ldexp(T(1 + 70 / 256), 28) : ldexp(T(1 + 76 / 256), 57)
+    seed = T[0, amplitude, 0, -amplitude]
+    for plan in (
+        (;),
+        (; extended_spectral_range = true),
+        (; extended_spectral_range = :integer_fft_v1),
+        (; spectral_plan = :fixed_radix2_v1),
+    )
+        ctl = control(; atol = allowed(; E = 1e-4), plan..., source_projection = :stable_v1)
+        g = FourierGrid((4,), (one(T),))
+        es = EMPIC(g, [ps]; c = 1, species_dt = [1], event_budget = 64, error_control = ctl)
+        es.E[1] .= seed
+        init_empic!(es, [ps])
+        @test all(iszero, es.E)
+        step_empic!(es, [ps], T(1 / 32))
+        @test all(iszero, ps.v)
+        @test only(ps.x[1]) == T(1 / 4)
+        meter = H._ec_meter(es.collection.schedule.control)
+        raw = (copy(seed), zero(seed), zero(seed))
+        density = zero(seed)
+        J = H._empic_correct_current!(
+            map(similar, raw),
+            raw,
+            density,
+            density,
+            es.g,
+            T(1 / 4),
+            meter,
+        )
+        @test all(iszero, J)
+        @test meter.fft_calls == 7
+        @test all(iszero, H._spectral_divergence_project!(raw, nothing, es.g, meter))
+        @test meter.fft_calls == (haskey(plan, :extended_spectral_range) ? 9 : 13)
+    end
+end
+
+@testset "Reordering identical fixed charge cannot drive a tracer, $T" for T in (Float32, Float64)
+    e, i = [ParticleSet{1,T}(3; q, m = 1) for q in (-1, 1)]
+    e.weight .= (ldexp(one(T), precision(T)), 1, 1)
+    i.weight .= reverse(e.weight)
+    p = ParticleSet{1,T}(1; q = 1, m = 1)
+    p.weight[1], p.x[1][1] = zero(T), one(T)
+    species = [e, i, p]
+    es = EMPIC(
+        FourierGrid((3,), (T(3),)),
+        species;
+        mobile = [false, false, true],
+        species_dt = [0, 0, 1],
+        event_budget = 64,
+        error_control = control(; source_projection = :stable_v1),
+    )
+    init_empic!(es, species)
+    @test all(iszero, es.rho_np1)
+    step_empic!(es, species, T(1 / 32))
+    @test all(iszero, es.E)
+    @test all(iszero, p.v)
+end
+
+@testset "A neutral drift leaves E, B and J at zero, $T" for T in (Float32, Float64)
+    for Model in (EMPIC, EMPIC1D), direction = 1:2
+        e, i = [ParticleSet{1,T}(3; q, m = 1) for q in (-1, 1)]
+        e.weight .= (ldexp(one(T), precision(T)), 1, 1)
+        i.weight .= reverse(e.weight)
+        e.v[direction] .= i.v[direction] .= one(T)
+        species = [e, i]
+        es = Model(
+            FourierGrid((4,), (T(4),)),
+            species;
+            c = 1,
+            species_dt = [1, 1],
+            event_budget = 64,
+            error_control = control(; source_projection = :stable_v1),
+        )
+        # Stopping one unit electron must preserve exactly one uncompensated
+        # unit of current at the origin, or 1/L in the planar mean.
+        e.v[direction][2] = zero(T)
+        work = es.collection
+        meter = H._ec_meter(work.schedule.control)
+        raw = H._ec_current!(work.stage, species, work.mobile, meter)
+        if Model === EMPIC1D && direction == 1
+            @test raw.dc == T(1 / 4)
+        else
+            @test raw.current[Model === EMPIC ? direction : 1] == T[1, 0, 0, 0]
+        end
+        @test meter.deposits == (Model === EMPIC ? 18 : 12)
+        e.v[direction][2] = one(T)
+        init_empic!(es, species)
+        step_empic!(es, species, T(1 / 32))
+        @test all(iszero, es.rho_np1)
+        @test all(iszero, electric(es))
+        @test all(iszero, magnetic(es))
+        @test all(iszero, current(es))
+        @test all(ps -> all(isone, ps.v[direction]), species)
+    end
+end
+
 @testset "The iterated Maxwell pair replays its intermediate field rows" begin
     settings = control(; pair = :projected_euler_heun_icn_v1, h_max = 1 / 8)
     fresh() = line(; error_control = settings)

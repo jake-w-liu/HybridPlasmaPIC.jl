@@ -1,0 +1,40 @@
+Formatted src/models/full_pic.jl unchanged true
+Formatted src/models/empic_coupled_error_control.jl unchanged true
+Formatted src/io/empic_coupled_error_control_checkpoint.jl unchanged true
+Formatted test/models/coupled_empic_restart.jl unchanged true
+Formatted benchmark/measurements/coupled_projection_2026_12_27/admission.jl unchanged true
+Formatted benchmark/measurements/coupled_projection_2026_12_27/controls.jl unchanged true
+Formatted benchmark/measurements/coupled_projection_2026_12_27/campaign.jl unchanged true
+Formatted benchmark/measurements/coupled_projection_2026_12_27/cost.jl unchanged true
+Formatted benchmark/measurements/coupled_projection_2026_12_27/nested.jl unchanged true
+(v"1.13.5", 1, "arrowlake-s")
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1133   1133  1m44.5s
+rss 937984000
+(T = Float32, plan = NamedTuple(), stable = false)
+(T = Float32, plan = NamedTuple(), stable = true)
+(T = Float32, plan = (extended_spectral_range = true,), stable = false)
+(T = Float32, plan = (extended_spectral_range = true,), stable = true)
+(T = Float32, plan = (extended_spectral_range = :integer_fft_v1,), stable = false)
+(T = Float32, plan = (extended_spectral_range = :integer_fft_v1,), stable = true)
+(T = Float32, plan = (spectral_plan = :fixed_radix2_v1,), stable = false)
+(T = Float32, plan = (spectral_plan = :fixed_radix2_v1,), stable = true)
+(T = Float64, plan = NamedTuple(), stable = false)
+(T = Float64, plan = NamedTuple(), stable = true)
+(T = Float64, plan = (extended_spectral_range = true,), stable = false)
+(T = Float64, plan = (extended_spectral_range = true,), stable = true)
+(T = Float64, plan = (extended_spectral_range = :integer_fft_v1,), stable = false)
+(T = Float64, plan = (extended_spectral_range = :integer_fft_v1,), stable = true)
+(T = Float64, plan = (spectral_plan = :fixed_radix2_v1,), stable = false)
+(T = Float64, plan = (spectral_plan = :fixed_radix2_v1,), stable = true)
+Test Summary:                              | Pass  Total  Time
+Admission at absolute field tolerance 1e-4 |   32     32  2.7s
+(kind = :radiating, stable = false, outer = 12, inner = 4)
+(kind = :radiating, stable = true, outer = 12, inner = 36)
+(kind = :field_then_coulomb, stable = false, outer = 4, inner = 4)
+(kind = :field_then_coulomb, stable = true, outer = 4, inner = 36)
+(kind = :coulomb_field_coulomb, stable = false, outer = 9, inner = 4)
+(kind = :coulomb_field_coulomb, stable = true, outer = 9, inner = 36)
+Test Summary:                       | Pass  Total   Time
+Nested full-time controller restart |   60     60  24.7s
+rss 975736832

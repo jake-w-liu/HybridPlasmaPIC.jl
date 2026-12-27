@@ -159,8 +159,11 @@ Explicit `error_control` with a persistent calendar selects the closed full-time
 projected Euler/Heun controller described in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`.
 That policy supports CIC/TSC/PCS knot crossings, evaluates all mobile forces at both
 trial stages and uses policy 3. Schemas 4–27 retain native transforms.
-On power-of-two grids, `spectral_plan=:fixed_radix2_v1` at the end of the
-control proposal selects a private Fourier grid and schemas 28–35.
+On power-of-two grids, `spectral_plan=:fixed_radix2_v1` selects a private
+Fourier grid and schemas 28–35. Append `source_projection=:stable_v1` last
+to stabilize charge sums, current sums and modal projections with any of
+these transforms. This adds 32 to the schema and requires the same
+arithmetic on restart.
 NGP rejects at this opt-in boundary. Its
 measured embedded defect supplies no universal true-error or stability theorem.
 
@@ -951,7 +954,7 @@ Alternatively, `species_dt` plus `event_budget` opts into the persistent
 nondividing schedule described by [`EMPIC`](@ref), including its fixed-source
 policy, optional sampled-state adaptation and schema3/policy2 restart.
 Adding the closed `error_control` proposal selects full-time CIC/TSC/PCS projected
-Euler/Heun evolution, complete signed work and policy 3 restart (schemas 4–35), as
+Euler/Heun evolution, complete signed work and policy 3 restart (schemas 4–67), as
 specified in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`. This constructor selection
 keeps the planar `Ex/Ey/Bz` polarization and explicitly rejects NGP.
 

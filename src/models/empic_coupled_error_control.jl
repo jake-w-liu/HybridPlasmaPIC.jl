@@ -222,14 +222,18 @@ _ec_population_tolerances(control) =
     any(value -> value isa Tuple, (control.atol.x, control.atol.v, control.rtol.x, control.rtol.v))
 _ec_iterated_maxwell(control) = control.pair === :projected_euler_heun_icn_v1
 _ec_recover_horizon(control) = get(control, :event_growth, nothing) === :recover_horizon_v1
+_ec_stable_projection(control) = get(control, :source_projection, nothing) === :stable_v1
 
 function _ec_checkpoint_version(control)
     cubic = control.domain === :pcs_continuous_v1
     layout = Int(_ec_population_tolerances(control)) + 2 * Int(cubic)
-    _ec_fixed_radix(control) && return 28 + layout + 4 * Int(_ec_iterated_maxwell(control))
+    # Each of the original 32 layouts has a separate cancellation-aware
+    # counterpart. Neither policy can replay a trial of the other.
+    offset = _ec_stable_projection(control) ? 32 : 0
+    _ec_fixed_radix(control) && return offset + 28 + layout + 4 * Int(_ec_iterated_maxwell(control))
     # The extra Maxwell correction changes both the operator and its receipts.
     # Keep the same twelve tolerance, shape and FFT choices within each pair.
-    offset = _ec_iterated_maxwell(control) ? 12 : 0
+    offset += _ec_iterated_maxwell(control) ? 12 : 0
     _ec_integer_range(control) && return offset + 12 + layout
     return offset + 4 + Int(_ec_extended_range(control)) + 2 * layout
 end
@@ -237,6 +241,7 @@ end
 _ec_same_control_policy(a, b) = _ec_checkpoint_version(a) == _ec_checkpoint_version(b)
 _empic_extended_range(meter::_EMPICCoupledMeter) = _ec_extended_range(meter.control)
 _empic_integer_range(meter::_EMPICCoupledMeter) = _ec_integer_range(meter.control)
+_empic_stable_projection(meter::_EMPICCoupledMeter) = _ec_stable_projection(meter.control)
 function _empic_continuity_observe!(meter::_EMPICCoupledMeter, absolute, scale)
     meter.continuity =
         isfinite(absolute) && isfinite(scale) ?
@@ -305,19 +310,24 @@ _ec_species_tolerance(value::Tuple, species) = value[species]
 function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v1) where {T}
     proposal isa NamedTuple ||
         throw(ArgumentError("coupled error_control requires the closed projected-pair proposal"))
+    stable =
+        _ec_continuous_domain(domain) &&
+        _ec_stable_projection(proposal) &&
+        last(keys(proposal)) === :source_projection
+    options = stable ? Base.front(keys(proposal)) : keys(proposal)
     extended =
-        keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
+        options == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
         _ec_continuous_domain(domain) &&
         _ec_extended_range(proposal)
     radix =
-        keys(proposal) == (_EC_CONTROL_KEYS..., :spectral_plan) &&
+        options == (_EC_CONTROL_KEYS..., :spectral_plan) &&
         _ec_continuous_domain(domain) &&
         _ec_fixed_radix(proposal)
     recover =
         domain === :ngp_planar_one_sided_v1 &&
         keys(proposal) == (_EC_CONTROL_KEYS..., :event_growth) &&
         _ec_recover_horizon(proposal)
-    (keys(proposal) == _EC_CONTROL_KEYS || extended || recover || radix) ||
+    (options == _EC_CONTROL_KEYS || extended || recover || radix) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
     (
             proposal.pair === :projected_euler_heun_v1 ||
@@ -355,9 +365,14 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         limits,
     )
     recover && return merge(control, (event_growth = proposal.event_growth,))
-    radix && return merge(control, (spectral_plan = proposal.spectral_plan,))
-    extended || return control
-    return merge(control, (extended_spectral_range = proposal.extended_spectral_range,))
+    selected = if radix
+        merge(control, (spectral_plan = proposal.spectral_plan,))
+    elseif extended
+        merge(control, (extended_spectral_range = proposal.extended_spectral_range,))
+    else
+        control
+    end
+    return stable ? merge(selected, (source_projection = :stable_v1,)) : selected
 end
 function _ec_zero_phase(
     ::Type{T},
@@ -525,22 +540,47 @@ function _ec_source!(
         stage.shape,
         stage.n0,
         target;
-        cancellation = false,
+        cancellation = _empic_stable_projection(meter),
     )
+end
+# A neutral drifting pair can leave a false transverse or mean current
+# before the Fourier correction. Accumulate the signed contributions
+# together. The fused kernel's charge slot is scratch, since the physical
+# charge also includes fixed populations and the background.
+function _ec_stable_current!(stage::EMPIC{D,T}, species, mobile) where {D,T}
+    sums = ntuple(_ -> similar(stage.ne, _EMPICCoupledQ), Val(4))
+    _charged_moments!(
+        (k, x) -> k == 1 ? zero(T) : _from_exact(T, x),
+        Returns(1),
+        (stage.ne, stage.Jraw...),
+        sums,
+        view(species, mobile),
+        stage.g,
+        stage.shape,
+        Val(:periodic),
+        (prod(_exact_rational, stage.g.dx),),
+    )
+    all(a -> all(isfinite, a), stage.Jraw) ||
+        throw(ArgumentError("electromagnetic deposited current exceeds numeric range"))
+    return stage.Jraw
 end
 function _ec_current!(stage::EMPIC, species, mobile, meter)
     _ec_charge!(meter, :deposits, Base.checked_mul(3, _ec_count_particles(species, mobile)))
-    midpoints = [map(_ -> eltype(stage.rho_n)[], ps.x) for ps in species]
-    _empic_current_sum!(
-        stage.Jraw,
-        (work = stage.worke, density = stage.ne),
-        species,
-        midpoints,
-        mobile,
-        stage.g,
-        stage.shape,
-        Val(:stored_positions),
-    )
+    if _empic_stable_projection(meter)
+        _ec_stable_current!(stage, species, mobile)
+    else
+        midpoints = [map(_ -> eltype(stage.rho_n)[], ps.x) for ps in species]
+        _empic_current_sum!(
+            stage.Jraw,
+            (work = stage.worke, density = stage.ne),
+            species,
+            midpoints,
+            mobile,
+            stage.g,
+            stage.shape,
+            Val(:stored_positions),
+        )
+    end
     return (current = map(copy, stage.Jraw), dc = nothing)
 end
 function _ec_current!(stage::EMPIC1D{T}, species, mobile, meter) where {T}
@@ -557,7 +597,17 @@ function _ec_current!(stage::EMPIC1D{T}, species, mobile, meter) where {T}
         Val(:stored_positions),
     )
     all(isfinite, Jy) || throw(ArgumentError("coupled raw transverse current is nonfinite"))
-    dc = _empic1d_collection_Jx0(stage, (staged = species, mobile = mobile))
+    dc = if _empic_stable_projection(meter)
+        exact = zero(_EMPICCoupledQ)
+        for (i, ps) in enumerate(species)
+            mobile[i] || continue
+            exact += _exact_species_Jx0(ps, stage.g.L[1])
+        end
+        _from_exact(T, exact)
+    else
+        _empic1d_collection_Jx0(stage, (staged = species, mobile = mobile))
+    end
+    isfinite(dc) || throw(ArgumentError("coupled mean current is nonfinite"))
     return (current = (Jy,), dc = dc)
 end
 function _ec_average_current(a, b, ::Type{T}) where {T}
@@ -1855,7 +1905,7 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
             _ec_control(control, T, _ec_shape_domain(es.shape))
         _ec_same_control_policy(closed, schedule.control) || throw(
             ArgumentError(
-                "coupled pair, spectral plan, range and tolerance policies must match construction",
+                "coupled pair, spectral plan, projection, range and tolerance policies must match construction",
             ),
         )
         _ec_check_population_tolerances(closed, length(es.collection.mobile))

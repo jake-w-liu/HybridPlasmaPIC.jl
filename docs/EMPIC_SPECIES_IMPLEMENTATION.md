@@ -254,6 +254,7 @@ at version 4.
 | Persistent | same | 3 | `schedule_policy=2`, `phase_policy=:persistent_event`, `event_proposal`, `event_phase` |
 | `error_control` | same | 4–15, or 16–27 with the second Maxwell correction | `schedule_policy=3`, `phase_policy=:full_time_coupled` (see [controller persistence](EMPIC_COUPLED_ERROR_CONTROL.md#receipts-budgets-and-persistence)) |
 | `error_control` with [fixed radix-2 transforms](EMPIC_COUPLED_ERROR_CONTROL.md#fix-the-order-of-fourier-arithmetic) | same | 28–31, or 32–35 with the second Maxwell correction | same full-time policy, with `spectral_plan=:fixed_radix2_v1` and a signature covering the roots |
+| `error_control` with [stable projection](EMPIC_COUPLED_ERROR_CONTROL.md#stabilize-charge-current-and-fourier-projections) | same | 36–67 | append `source_projection=:stable_v1` to the corresponding policy in 4–35, adding 32 to its schema |
 
 `EMPIC1D` payloads also require `polarization=:ex_ey_bz`. A dividing
 destination can migrate valid schema 1 for its own collection kind. Each
@@ -382,8 +383,11 @@ box. [Fourier mode and initialization tests](../benchmark/measurements/projectio
 now give zero. A single active direction is solved directly. Oblique
 modes with severe cancellation use a compensated determinant or an
 exact projection. The tests include solved currents, magnetic fields
-and both precisions. Existing metered controller schemas retain their
-original projection for replay and can still lose these cancellations.
+and both precisions. In a [coupled run](EMPIC_COUPLED_ERROR_CONTROL.md#stabilize-charge-current-and-fourier-projections)
+choose `source_projection=:stable_v1` to use the same projection.
+Schemas 4–35 replay their original projection and can still lose these
+cancellations. [Restart checks](../benchmark/measurements/coupled_projection_2026_12_27/README.md)
+cover both policies, including a zero-weight marker at the field maximum.
 
 ### Cancellation in the range fallback
 
@@ -497,7 +501,8 @@ allocated 14,452,816–95,610,504 bytes.
   theorem for any schedule.
 - Spectral Nyquist null space and FFT conditioning apply to every continuity
   claim; see the range limits above.
-- Coupled schemas 4–11 retain the FFTW cancellation limit for replay.
+- Coupled schemas 4–11 and the corresponding layouts in 16–23, 36–43
+  and 48–55 retain the FFTW cancellation limit in the range fallback.
   The isolated recovery measurements exclude the full coupled controller.
   That controller's cost and the wider qualification of the extended range
   policy remain open.

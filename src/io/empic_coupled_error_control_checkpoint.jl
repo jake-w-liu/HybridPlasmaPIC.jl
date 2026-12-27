@@ -5,13 +5,14 @@
 # Schemas 12–15 use integer range recovery in each tolerance/stencil layout.
 # Schemas 16–27 repeat 4–15 with the additional Maxwell corrector.
 # Schemas 28–35 select fixed radix-2 transforms for the two pairs.
+# Schemas 36–67 repeat 4–35 with stable source projection.
 # The shared serializer/archive owners remain the only byte-format owners.
 const _EMPIC_COUPLED_CHECKPOINT_FIELDS =
     (:coupled_control, :coupled_proposal, :coupled_phase, :spectral_signature)
 function _reject_empic_coupled_checkpoint_fields(s)
     _validate_checkpoint_container(s, (:schema_version,))
     (
-        (s.schema_version isa Int && s.schema_version in 4:35) ||
+        (s.schema_version isa Int && s.schema_version in 4:67) ||
         any(k -> haskey(s, k), _EMPIC_COUPLED_CHECKPOINT_FIELDS) ||
         (haskey(s, :phase_policy) && s.phase_policy === :full_time_coupled)
     ) && throw(
@@ -27,10 +28,10 @@ function _normalize_empic_coupled_checkpoint(s)
         (:schema_version, :schedule_policy, :phase_policy, _EMPIC_COUPLED_CHECKPOINT_FIELDS...),
     )
     s.schema_version isa Int &&
-        s.schema_version in 4:35 &&
+        s.schema_version in 4:67 &&
         s.schedule_policy === 3 &&
         s.phase_policy === :full_time_coupled ||
-        throw(ArgumentError("coupled full-time checkpoints require schemas 4–35 and policy 3"))
+        throw(ArgumentError("coupled full-time checkpoints require schemas 4–67 and policy 3"))
     return s
 end
 function _ec_checkpoint_schedule(st)
@@ -195,7 +196,7 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
         _ec_same_control_policy(control, phase.admission_control) &&
         _ec_same_control_policy(control, schedule.control) || throw(
         ArgumentError(
-            "coupled saved pair, spectral plan, range or population tolerance policy differs",
+            "coupled saved pair, spectral plan, projection, range or population tolerance policy differs",
         ),
     )
     s.spectral_signature isa String && s.spectral_signature == _ec_spectral_signature(g) ||
