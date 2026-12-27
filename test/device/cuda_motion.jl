@@ -184,6 +184,43 @@ end
     @test CUDA.context() == ctx && CUDA.stream() === stream
 end
 
+@testset "CUDA Boris conversion preserves the distinction between tiny and zero" begin
+    a, limit = 2.0^75, Float64(2floatmin(Float32))
+    E, B = (a, 0.0, 0.0), (0.0, 0.0, 0.0)
+    field(x) = dev(Float32[x])
+    e, b = map(field, E), map(field, B)
+    for sign in (-1, 1)
+        ps = dev(ParticleSet{1,Float32}(1; q = a))
+        mid = (field(123),)
+        opening = contents(ps, mid)
+        for dt in (sign * 2.0^-151, sign * prevfloat(limit))
+            @test_throws ArgumentError push_uniform!(ps, E, B, dt)
+            @test_throws ArgumentError push_gathered!(ps, e, b, dt; xmid = mid)
+            @test isequal(contents(ps, mid), opening)
+        end
+        for x in (sign * 2.0^-151, sign * 2.0^-149, sign * Float64(prevfloat(floatmin(Float32))))
+            # A zero substituted for E would suppress a drift of at least 16.
+            @test_throws ArgumentError push_uniform!(ps, (x, 0.0, 0.0), B, 2.0^40)
+            @test_throws ArgumentError push_uniform!(ps, E, (0.0, x, 0.0), 0.0)
+            @test isequal(contents(ps, mid), opening)
+        end
+        @test push_gathered!(ps, e, b, sign * 0.0; xmid = mid) === ps
+        @test only(Array(mid[1])) == 0
+        push_gathered!(ps, e, b, sign * limit; xmid = mid)
+        @test only(Array(ps.v[1])) == sign * 2.0^25
+        @test only(Array(mid[1])) == 2.0^-101
+        @test only(Array(ps.x[1])) == 2.0^-100
+        tiny = (sign * 2.0^-126, -0.0, 0.0)
+        fresh = dev(ParticleSet{1,Float32}(1; q = a))
+        push_uniform!(fresh, tiny, B, 2.0^40)
+        @test only(Array(fresh.v[1])) == sign * 2.0^-11
+        @test only(Array(fresh.x[1])) == sign * 2.0^29
+        empty = dev(ParticleSet{1,Float32}(0))
+        @test push_uniform!(empty, tiny, B, 0.0) === empty
+        @test_throws ArgumentError push_uniform!(empty, (sign * 2.0^-149, 0.0, 0.0), B, 0.0)
+    end
+end
+
 # Start at integer position and half a kick behind in velocity. The
 # exact orbit crosses both horizontal seams of this translated box.
 @testset "Gyromotion and winding $T" for T in (Float32, Float64)

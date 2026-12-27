@@ -572,10 +572,7 @@ function HybridPlasmaPIC.push_uniform!(
     HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
     N = HybridPlasmaPIC._check_particle_storage_axes(ps)
     qm = HybridPlasmaPIC._validated_native_boris_qm(ps)
-    dtT = HybridPlasmaPIC._require_resolved_dt(
-        "push_uniform!",
-        HybridPlasmaPIC._require_finite_real("dt", dt, T),
-    )
+    dtT = HybridPlasmaPIC._validated_boris_dt("push_uniform!", dt, T)
     electric = HybridPlasmaPIC._validated_uniform_field("E", E, T)
     magnetic = HybridPlasmaPIC._validated_uniform_field("B", B, T)
     HybridPlasmaPIC._require_native_uniform_boris(qm, dtT, electric, magnetic)
@@ -769,10 +766,7 @@ function HybridPlasmaPIC.push_gathered!(
     end
 
     qm = HybridPlasmaPIC._validated_native_boris_qm(ps)
-    dtT = HybridPlasmaPIC._require_resolved_dt(
-        "push_gathered!",
-        HybridPlasmaPIC._require_finite_real("dt", dt, T),
-    )
+    dtT = HybridPlasmaPIC._validated_boris_dt("push_gathered!", dt, T)
     N = HybridPlasmaPIC.nparticles(ps)
     N == 0 && return ps
     # One initialized status belongs to this call through synchronized readback.

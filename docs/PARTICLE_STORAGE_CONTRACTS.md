@@ -63,10 +63,13 @@ allowed. All writes must be disjoint from other writes and inputs.
 
 The device uses the represented normal charge-to-mass ratio or a true
 zero charge. The step must be zero or have magnitude at least twice the
-smallest positive normal. Fields, velocities, drift inputs and outputs
-must be normal or zero. The shared native Boris range guard rejects
-unresolved kicks. A fused multiply-add rounds each midpoint and drift
-once. CPU exact kick recovery is unavailable on this path.
+smallest positive normal both before and after conversion to particle
+precision. Fields, velocities, drift inputs and outputs must be normal
+or zero. A nonzero uniform field component must remain normal after
+conversion, including for an empty population. The shared native Boris
+range guard rejects unresolved kicks. A fused multiply-add rounds each
+midpoint and drift once. CPU exact kick recovery is unavailable on this
+path.
 
 For wrapping, each interval must have an exactly representable positive
 normal width. Signed coordinates are reduced before translating the

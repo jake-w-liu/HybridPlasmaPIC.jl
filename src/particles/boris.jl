@@ -402,6 +402,22 @@ end
     return qm
 end
 
+# A wider interval can round to either signed zero or the first admitted
+# magnitude. At these two boundaries check the caller's value as well.
+@inline function _validated_boris_dt(name, dt::Real, ::Type{T}) where {T<:AbstractFloat}
+    h = _require_resolved_dt(name, _require_finite_real("dt", dt, T))
+    if !(dt isa T)
+        limit = 2floatmin(T)
+        lost = _particle_stored_zero(h) && !_particle_stored_zero(dt)
+        if lost || (abs(h) == limit && -limit < dt < limit)
+            throw(
+                ArgumentError("$name requires dt = 0 or |dt| >= 2*floatmin($T) before conversion"),
+            )
+        end
+    end
+    return h
+end
+
 @inline function _validated_uniform_field(
     name::AbstractString,
     field::NTuple{3},
@@ -453,8 +469,9 @@ Advance every particle one Boris leapfrog step in a spatially uniform field:
 v^{n-1/2} → v^{n+1/2}, then x^{n} → x^{n+1} = x^n + dt·v^{n+1/2} (only the D
 spatial coordinates move). Returns `ps`.
 
-`dt` must be finite and either zero or at least `2*floatmin(T)` in magnitude;
-other values throw an `ArgumentError` before any particle changes. Kicks and
+`dt` must be finite and either zero or at least `2*floatmin(T)` in magnitude
+both before and after conversion to the particle precision. Other values
+throw an `ArgumentError` before any particle changes. Kicks and
 drifts follow the normwise range contract of [`boris_kick`](@ref). The drift
 classifies nearest-even overflow from the exact stored operands, retaining
 valid finite native bits and repairing nonfinite native results with one exact
@@ -467,7 +484,7 @@ function push_uniform!(ps::ParticleSet{D,T}, E::NTuple{3}, B::NTuple{3}, dt::Rea
     _check_particle_storage_axes(ps)
     factor = _validated_boris_factor(ps)
     qm = _boris_native_factor(factor)
-    dtT = _require_resolved_dt("push_uniform!", _require_finite_real("dt", dt, T))
+    dtT = _validated_boris_dt("push_uniform!", dt, T)
     electric = _validated_uniform_field("E", E, T)
     magnetic = _validated_uniform_field("B", B, T)
     indices = eachindex(ps.weight)
@@ -598,7 +615,7 @@ function push_gathered!(
     _check_gathered_field_storage(ps, E, B, xmid)
     factor = _validated_boris_factor(ps)
     qm = _boris_native_factor(factor)
-    dtT = _require_resolved_dt("push_gathered!", _require_finite_real("dt", dt, T))
+    dtT = _validated_boris_dt("push_gathered!", dt, T)
     indices = eachindex(ps.weight)
     hk = qm * dtT / 2
     scales = _boris_batch_scales(ps.v, E, B, hk, indices)

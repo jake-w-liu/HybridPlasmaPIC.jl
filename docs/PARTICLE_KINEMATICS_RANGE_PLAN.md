@@ -53,6 +53,14 @@ only rejects negative or nonfinite `dt`. Both classify the stored IEEE
 sign and zero after conversion to `T`, so a flush-to-zero comparison cannot turn
 a nonzero subnormal `dt` into a zero step.
 
+For `push_uniform!` and `push_gathered!` the shared `_validated_boris_dt` guard
+also checks the supplied interval when conversion gives zero or exactly
+`±2floatmin(T)`. This rejects smaller nonzero intervals on CPU, CUDA and Metal
+before any writes. For example, with Float32 particles, `q/m = 2^75` and
+`Ex = 2^75`, a Float64 step of `2^-151` would round to zero and discard a
+velocity increment of 1/2. The [comparison](../benchmark/measurements/boris_narrowing_2026_12_27/README.md)
+checks the two conversion boundaries and true zero.
+
 **Batch admission.** Batch owners (`push_uniform!`, `push_gathered!`, the
 hybrid kick and drift, EMPIC and EMPIC1D pushes, ES priming, kick and drift,
 leapfrog and EMPIC1D priming, the predictor and the shock steppers) collect

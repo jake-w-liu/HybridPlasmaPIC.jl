@@ -250,6 +250,8 @@ end
         "must not alias xmid[1]" => gathered(triple(); xmid = (middle[1], middle[1])),
         "requires dt = 0 or" => gathered(triple(); dt = floatmin(Float32)),
         "requires dt = 0 or" => uniform(dt = floatmin(Float32)),
+        "requires dt = 0 or" => gathered(triple(); dt = 2.0^-151),
+        "requires dt = 0 or" => uniform(dt = -prevfloat(Float64(2floatmin(Float32)))),
         "dt must be finite" => uniform(dt = NaN),
         "E[2] must be finite" => uniform(E = (0.0, Inf, 0.0)),
         "finite q/m*dt*E/2" => uniform(E = (3e38, 0.0, 0.0), dt = 4),

@@ -56,6 +56,27 @@ end
     end
 end
 
+@testset "The interval is resolved before conversion to particle precision" begin
+    # Losing the sign and magnitude of ±2^-151 here erases an impulse of ±1/2.
+    E = (2.0^75, 0.0, 0.0)
+    limit = Float64(2floatmin(Float32))
+    for sign in (-1, 1), advance! in (uniform!, gathered!)
+        ps = population(Float32, STILL; q = E[1])
+        opening = deepcopy(components(ps))
+        for h in (2.0^-151, prevfloat(limit), Q(limit) - big(1) // big(2)^256)
+            @test_throws "requires dt = 0 or" advance!(ps, E, STILL, sign * h)
+            @test isequal(components(ps), opening)
+        end
+        @test advance!(ps, E, STILL, sign * 0.0) === ps
+        @test components(ps) == opening
+        for h in (limit, nextfloat(limit))
+            first(ps.v) .= 0
+            advance!(ps, E, STILL, sign * h)
+            @test only(first(ps.v)) == sign * 2.0^25
+        end
+    end
+end
+
 @testset "Many steps follow the exact gyration, drift and parallel acceleration" begin
     # In complex notation the velocity normal to B = e_z, relative to the drift -iE, turns by
     # -2atan(dt/2) in each step. The positions add up to a geometric sum.

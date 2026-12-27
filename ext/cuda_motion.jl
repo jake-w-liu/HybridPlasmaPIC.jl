@@ -82,12 +82,22 @@ end
 
 function _cm_push!(ps::_CXParticle{D,T}, e, b, dt, mid, fields, label) where {D,T<:_CXReal}
     qm = _CH._validated_native_boris_qm(ps)
-    h = _CH._require_resolved_dt(label, _CH._require_finite_real("dt", dt, T))
+    h = _CH._validated_boris_dt(label, dt, T)
     z = ntuple(_ -> zero(T), 3)
     _CH._require_native_uniform_boris(qm, h, isempty(fields) ? e : z, isempty(fields) ? b : z)
     outputs = mid === nothing ? (ps.x..., ps.v...) : (ps.x..., ps.v..., mid...)
     inputs = (ps.weight, ps.id, ps.tag, fields...)
     return _cm_run!(ps, outputs, inputs, label, _cm_boris!, ps.x, ps.v, mid, e, b, qm, h)
+end
+
+@inline function _cm_uniform_field(name, field::NTuple{3}, ::Type{T}) where {T<:_CXReal}
+    values = _CH._validated_uniform_field(name, field, T)
+    for i = 1:3
+        value = values[i]
+        _ch_supported(value) && (!iszero(value) || _CH._particle_stored_zero(field[i])) ||
+            throw(ArgumentError("CUDA $name[$i] must be zero or remain normal in $T"))
+    end
+    return values
 end
 
 function _CH.push_uniform!(
@@ -96,8 +106,8 @@ function _CH.push_uniform!(
     B::NTuple{3},
     dt::Real,
 ) where {D,T<:_CXReal}
-    e = _CH._validated_uniform_field("E", E, T)
-    b = _CH._validated_uniform_field("B", B, T)
+    e = _cm_uniform_field("E", E, T)
+    b = _cm_uniform_field("B", B, T)
     return _cm_push!(ps, e, b, dt, nothing, (), "push_uniform!")
 end
 
