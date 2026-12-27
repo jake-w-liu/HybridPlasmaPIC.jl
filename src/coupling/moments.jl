@@ -870,7 +870,9 @@ function _charge_density_sum!(
                     check = !_mirrored_charges(species, background)
                     check && (pending = Array{_DyadicSum}(undef, size(rho)))
                 end
-                check && !isassigned(pending, I) && (pending[I] = _DyadicSum())
+                if pending !== nothing && !isassigned(pending, I)
+                    pending[I] = _DyadicSum()
+                end
             end
             lost |=
                 _deposition_product_lost(charge, density[I], contribution) ||
