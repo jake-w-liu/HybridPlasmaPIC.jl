@@ -37,9 +37,12 @@ steps of `dx * sum((I_corrected - I) * (Ex_old + Ex_new)) / 2`. The ordinary
 Maxwell work account already includes this term.
 
 Corrected raw and archived checkpoints add 12 to the corresponding original
-schema number. Schemas 13–18 use ordinary Boris and 19–24 use relativistic
-Boris. They retain the uncorrected longitudinal impulse for every accepted
+schema number. Schemas 13–18 use batch Boris, 19–24 use relativistic
+Boris and 37–42 use the [per-particle certificate](CUDA_YEE_ELECTROMAGNETIC.md#per-particle-boris-certificate).
+They retain the uncorrected longitudinal impulse for every accepted
 fine interval, with empty history at initialization. Restore recomputes the
 projection from these impulses and the stored charge endpoints and compares
 the actual Maxwell inputs bitwise. A different device reduction order can
-prevent replay. NVIDIA execution and resource qualification remain pending.
+prevent replay. [Physical GPU checks](../test/device/support/cuda_yee_certificate.jl)
+include projected trajectories under all three shapes. Broader resource
+qualification remains open.

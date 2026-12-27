@@ -2,7 +2,9 @@
 
 `cuda_yee_em_stepper` couples kinetic particles to self-consistent Maxwell
 fields on a single NVIDIA device. The default mover is nonrelativistic.
-Set `relativistic=true` for the relativistic Boris mover. It supports
+Set `relativistic=true` for the relativistic Boris mover. For classical
+particles, `boris_certificate=:particle` replaces the default bound on
+a whole population with a forward error check on each particle. The solver supports
 periodic D1/3V Float64, signed mobile species, a fixed uniform background
 charge, and nodal CIC, TSC or PCS with constant, linear or quadratic
 face weights, respectively. Electric and magnetic fields
@@ -160,6 +162,46 @@ evolution. Synchronized scalar controls and reductions are used.
 Full host transfers occur in explicitly requested diagnostics,
 snapshots and persistence.
 
+## Per-particle Boris certificate
+
+Use `boris_certificate=:particle` to combine the matched gather with
+a classical half kick. This is useful when a single bound over all
+velocities and forces rejects a population with widely varying scales.
+The default `:batch` policy and its rejection criteria are unchanged.
+The two policies use the same native arithmetic. No CPU completion
+or repair occurs after a failed device check.
+
+Each native intermediate carries an absolute bound on its distance
+from the exact expression on the represented inputs. The charge and
+mass start as separate exact inputs. For addition a TwoSum residual
+augments the sum of the two incoming radii. For a multiplication
+a b, with radii r and s, the new radius bounds the product rounding
+residual plus |a|s + |b|r + rs. For q = RN(a/b), it bounds
+(|a − q b| + r + |q|s) / (|b| − s). A nonpositive denominator
+bound rejects. Directed fused multiply-add instructions bound the
+residuals, and the radius arithmetic rounds outward.
+
+The maximum of the absolute input velocity components and the
+lower bounds on the absolute electric kick components is a lower
+bound on the exact Euclidean operation scale. Its binade sets a
+four-ulp limit per output component. The native range check also
+applies. Every component must lie strictly inside the nearest
+overflow midpoint even at the edge of its error interval. In
+particular, four ulps alone would allow two separately lost
+electric increments at the largest finite speed.
+
+Cartesian coordinates at the opening of the last macro interval
+are retained to replay each synchronized substep on restore. The
+periodic D1 schemas are 25–27 for CIC, TSC and PCS, 28–30 with
+subcycles and 37–42 with longitudinal current correction. Choosing
+a different certificate on restore is an error. This policy does
+not apply to relativistic motion or conducting plates.
+
+[Device measurements and exact checks](../benchmark/measurements/cuda_implicit_equal_error_2026_12_27/README.md)
+include mixed-speed trajectories, current and Maxwell equations,
+checkpoint damage and a common charged-wave error budget for the
+explicit and implicit solvers.
+
 ## Relativistic particles
 
 ```julia
@@ -266,7 +308,9 @@ staggered bootstrap metadata and fixed integer clock. Changed-count
 restore prepares complete ordinary DeviceMemory replacements on the
 bound device before publication. On both the seed and the first step it
 [reconstructs the initial longitudinal field](../benchmark/measurements/cuda_yee_origin_2026_12_27/README.md)
-from opening charge and the prescribed mean for all 24 schemas.
+from opening charge and the prescribed mean. The [same origin
+tests](../test/device/cuda_yee_origin.jl) cover the original 24 schemas
+and twelve with per-particle certification.
 The decoder checks the clock and replays
 both magnetic half-steps and all three electric components from the prior
 accepted fields and stored impulse. It restores the accepted physical

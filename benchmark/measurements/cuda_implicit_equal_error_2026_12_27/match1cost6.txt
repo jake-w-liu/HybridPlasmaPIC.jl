@@ -1,0 +1,54 @@
+(julia = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", LIMIT = 0.002)
+(n = 64, implicit = false, steps = 32, predicted = 0.0011315489129426481, prior = Inf)
+
+Same time and physical accuracy: Error During Test at <checkout>\benchmark\measurements\cuda_implicit_equal_error_2026_12_27\compare.jl:122
+  Got exception outside of a @test
+  ArgumentError: CUDA Yee EM Boris half kick needs unavailable native completion
+  Stacktrace:
+     [1] _cye_kick!(st::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, PCS, Nothing}, motion::HybridPlasmaPICCUDAExt._CUDAYeeEMMotion, input::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, x::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, fields::HybridPlasmaPICCUDAExt._CUDAYeeEMFields, population::Int64, h::Float64)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:591
+     [2] _cye_substep!(st::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, PCS, Nothing}, species::Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, input::Base.Generator{Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, HybridPlasmaPICCUDAExt.var"#894#895"}, motion::Vector{HybridPlasmaPICCUDAExt._CUDAYeeEMMotion}, old::HybridPlasmaPICCUDAExt._CUDAYeeEMFields, next::HybridPlasmaPICCUDAExt._CUDAYeeEMFields, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, h::Float64, stage::Int64)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:642
+     [3] (::HybridPlasmaPICCUDAExt.var"#892#893"{HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, PCS, Nothing}, Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, Float64})()
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:829
+     [4] #_ch_scope##2
+       @ <checkout>\ext\cuda_hybrid\validation.jl:232 [inlined]
+     [5] stream!(f::HybridPlasmaPICCUDAExt.var"#_ch_scope##2#_ch_scope##3"{HybridPlasmaPICCUDAExt.var"#892#893"{HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, PCS, Nothing}, Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, Float64}}, stream::CUDACore.CuStream)
+       @ CUDACore <home>\.julia\packages\CUDACore\9UHJS\lib\cudadrv\state.jl:581
+     [6] #_ch_scope##0
+       @ <checkout>\ext\cuda_hybrid\validation.jl:231 [inlined]
+     [7] context!
+       @ <home>\.julia\packages\CUDACore\9UHJS\lib\cudadrv\state.jl:198 [inlined]
+     [8] _ch_scope(f::HybridPlasmaPICCUDAExt.var"#892#893"{HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, PCS, Nothing}, Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, Float64}, ctx::CUDACore.CuContext, stream::CUDACore.CuStream)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:230
+     [9] _ces_scope
+       @ <checkout>\ext\cuda_electrostatic\evolution.jl:67 [inlined]
+    [10] step!(st::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, PCS, Nothing}, species::Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float64)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:822
+   ┌[11] step!
+   │   @ <checkout>\ext\cuda_yee_em\evolution.jl:818 [inlined]
+   ╰──── repeated 2 times
+    [13] advance!(st::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, PCS, Nothing}, steps::Int64)
+       @ Main <checkout>\benchmark\measurements\cuda_implicit_equal_error_2026_12_27\compare.jl:73
+    [14] macro expansion
+       @ <home>\.julia\packages\CUDACore\9UHJS\src\memory.jl:545 [inlined]
+    [15] measure(n::Int64, implicit::Bool, steps::Int64)
+       @ Main <checkout>\benchmark\measurements\cuda_implicit_equal_error_2026_12_27\compare.jl:83
+    [16] top-level scope
+       @ <checkout>\benchmark\measurements\cuda_implicit_equal_error_2026_12_27\compare.jl:123
+    [17] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [18] macro expansion
+       @ <checkout>\benchmark\measurements\cuda_implicit_equal_error_2026_12_27\compare.jl:131 [inlined]
+    [19] include(mod::Module, _path::String)
+       @ Base .\Base.jl:309
+    [20] exec_options(opts::Base.JLOptions)
+       @ Base .\client.jl:344
+    [21] _start()
+       @ Base .\client.jl:577
+Test Summary:                   | Pass  Error  Total   Time
+Same time and physical accuracy |    1      1      2  16.6s
+RNG of the outermost testset: Random.Xoshiro(0xfdbc1971b5277523, 0xb673dcde3f97d734, 0x745dbf16222c03a1, 0xb946294109f32058, 0x77d78c426470ef4c)
+ERROR: LoadError: Some tests did not pass: 1 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\cuda_implicit_equal_error_2026_12_27\compare.jl:122
+exit = 1

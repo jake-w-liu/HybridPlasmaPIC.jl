@@ -303,6 +303,21 @@ longitudinal displacement. Orders were required to lie between 1.9 and 2.1.
 | 32 cells, 8 → 16 → 32 steps | 1.993, 1.998 | 1.976, 1.994 | 1.976, 1.994 |
 | 16 → 32 → 64 cells and steps together | 1.989, 1.997 | 1.943, 1.986 | 2.074, 2.020 |
 
+## Cost at a common physical error target
+
+On the [periodic transverse wave](../benchmark/measurements/cuda_implicit_equal_error_2026_12_27/README.md),
+both solvers had to reach time 1 within 0.002 in phase and normalized
+amplitude against the continuum and against the time-continuous grid
+solution. This test selects powers of two for the step count. At 64
+cells explicit Boris with the per-particle certificate took 32 steps
+and finished 2.87–3.16 times faster than implicit midpoint with the
+same step count. At 1,024 cells the Courant limit required 512 explicit
+steps. The implicit solver took 32 steps at Courant number 8, with 128
+field trials in all, and finished 4.92–5.16 times faster. The explicit
+run had smaller continuum error on both grids. The comparison covers
+CUDA.jl 6.4.1 and 6.6.0 on a single RTX PRO 4000 and excludes setup and
+final output. Other loadings can change the iteration count and cost.
+
 ## Implicit step cost
 
 Pass `--cost` to the same driver. It repeats the negative-sign wave

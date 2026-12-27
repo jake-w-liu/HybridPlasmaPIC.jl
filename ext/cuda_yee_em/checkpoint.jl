@@ -103,7 +103,8 @@ _cye_schema(st::_ResidentCUDAYeeEM) =
     _cye_schema(st.shape) +
     (st.cycles === nothing ? 0 : 3) +
     (_cye_rel_policy(st.configuration) === nothing ? 0 : 6) +
-    (st.projection === nothing ? 0 : 12)
+    (st.projection === nothing ? 0 : 12) +
+    (_cye_particle_certificate(st.configuration) ? 24 : 0)
 
 function _cye_host_subluminal(v, c)
     for i in eachindex(v[1])
@@ -120,7 +121,8 @@ end
 function _cye_host_state(s, st)
     keys = st.cycles === nothing ? _CYE_PAYLOAD_KEYS : (_CYE_PAYLOAD_KEYS..., :subcycle_history)
     relativistic = _cye_rel_policy(st.configuration) !== nothing
-    relativistic && (keys = (keys..., :previous_position))
+    replay = _cye_orbit_replay(st.configuration)
+    replay && (keys = (keys..., :previous_position))
     st.projection === nothing || (keys = (keys..., :raw_longitudinal))
     _ch_keys(s, keys)
     s.integrator === :cuda_yee_em_d1 &&
@@ -142,10 +144,9 @@ function _cye_host_state(s, st)
         s.previous_velocity isa Vector &&
         length(s.species) == length(s.previous_velocity) == length(st.species) ||
         throw(ArgumentError("CUDA Yee EM checkpoint ordered populations differ"))
-    if relativistic
-        s.previous_position isa Vector && length(s.previous_position) == length(s.species) || throw(
-            ArgumentError("CUDA Yee EM checkpoint relativistic opening population layout differs"),
-        )
+    if replay
+        s.previous_position isa Vector && length(s.previous_position) == length(s.species) ||
+            throw(ArgumentError("CUDA Yee EM checkpoint opening population layout differs"))
     end
     fields = _cye_host_field_arrays(s.fields, n)
     previous = _cye_host_field_arrays(s.previous, n)
@@ -188,24 +189,19 @@ function _cye_host_state(s, st)
         _ch_host_supported(physical)
         all(x -> 0 <= x < only(st.g.L), only(ps.x)) && all(>=(0), ps.weight) ||
             throw(ArgumentError("CUDA Yee EM checkpoint positions or weights are invalid"))
-        if relativistic
+        if replay
             opening = s.previous_position[i]
             _ch_host_vector(opening, Float64, count)
             _ch_host_supported((opening,))
-            all(x -> 0 <= x < only(st.g.L), opening) || throw(
-                ArgumentError(
-                    "CUDA Yee EM checkpoint relativistic opening position is outside the grid",
-                ),
-            )
-            _cye_host_subluminal(ps.v, st.c)
-            _cye_host_subluminal(old, st.c)
+            all(x -> 0 <= x < only(st.g.L), opening) ||
+                throw(ArgumentError("CUDA Yee EM checkpoint opening position is outside the grid"))
+            if relativistic
+                _cye_host_subluminal(ps.v, st.c)
+                _cye_host_subluminal(old, st.c)
+            end
             iszero(s.step) &&
                 !isequal(opening, only(ps.x)) &&
-                throw(
-                    ArgumentError(
-                        "CUDA Yee EM checkpoint relativistic opening position differs from seed",
-                    ),
-                )
+                throw(ArgumentError("CUDA Yee EM checkpoint opening position differs from seed"))
             push!(arrays, opening)
         end
         if iszero(s.step)
@@ -410,7 +406,7 @@ end
 # Replay physical velocity and position against the accepted field history.
 # Maxwell replay binds the stored impulses. Atomic deposition order is not a
 # reproducible witness, so the particle replay reads those field stages.
-function _cye_replay_rel_particles!(st, restored, motion, opening, velocity, old, new, cycles)
+function _cye_replay_particles!(st, restored, motion, opening, velocity, old, new, cycles)
     nsteps = get(st.configuration, :subcycles, 1)
     fine = get(st.configuration, :fine_dt, st.dt)
     L, dx = only(st.g.L), only(st.g.dx)
@@ -424,7 +420,7 @@ function _cye_replay_rel_particles!(st, restored, motion, opening, velocity, old
             end
             _ch_launch!(
                 st,
-                "Yee EM relativistic position replay",
+                "Yee EM position replay",
                 _cye_rel_replay_drift!,
                 count,
                 w.x,
@@ -439,7 +435,7 @@ function _cye_replay_rel_particles!(st, restored, motion, opening, velocity, old
         end
         _ch_launch!(
             st,
-            "Yee EM relativistic endpoint replay",
+            "Yee EM endpoint replay",
             _cye_replay_fields!,
             count,
             (x, v...),
@@ -458,8 +454,8 @@ function _cye_restore!(st, species, saved)
         _cye_device_multiplier(st)
         restored = _ch_restore_particles(saved.species)
         counts = Int[length(ps.weight) for ps in restored]
-        motion = map(_cye_motion, counts)
-        opening_position = if _cye_rel_policy(st.configuration) === nothing
+        motion = map(n -> _cye_motion(n, st.configuration), counts)
+        opening_position = if !_cye_orbit_replay(st.configuration)
             nothing
         else
             _CUDAYeeOpeningPosition(
@@ -551,7 +547,7 @@ function _cye_restore!(st, species, saved)
         elseif !iszero(saved.step) && replay_single
             _cye_check_substep!(st, previous, fields, last_impulse, n)
         end
-        if opening_position === nothing
+        if _cye_rel_policy(st.configuration) === nothing
             for v in previous_velocity
                 _ch_launch!(
                     st,
@@ -572,7 +568,9 @@ function _cye_restore!(st, species, saved)
                     st.c,
                 )
             end
-            iszero(saved.step) || _cye_replay_rel_particles!(
+        end
+        if opening_position !== nothing
+            iszero(saved.step) || _cye_replay_particles!(
                 st,
                 restored,
                 motion,

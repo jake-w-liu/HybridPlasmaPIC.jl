@@ -1,5 +1,6 @@
 include("../resident_yee_subcycles.jl")
 include("relativistic_kernels.jl")
+include("certified_boris.jl")
 include("current_correction.jl")
 
 struct _CUDAYeeEMFields
@@ -65,13 +66,18 @@ _cye_arrays(f::_CUDAYeeEMFields) = (f.E..., f.B..., f.rho)
 _cye_arrays(w::_CUDAYeeEMMotion) = (w.x, w.v..., w.Ep..., w.Bp..., w.scales...)
 _cye_fields(n) = _CUDAYeeEMFields(_ch_vector3(n), _ch_vector3(n), _ch_float(n))
 _cye_position_velocity(n) = (_ch_float(n), _ch_vector3(n))
-_cye_motion(n) = _CUDAYeeEMMotion(
-    _ch_float(n),
-    _ch_vector3(n),
-    _ch_vector3(n),
-    _ch_vector3(n),
-    ntuple(_ -> _ch_float(n), 4),
-)
+_cye_particle_certificate(cfg) = haskey(cfg, :boris_certificate)
+_cye_orbit_replay(cfg) = _cye_rel_policy(cfg) !== nothing || _cye_particle_certificate(cfg)
+function _cye_motion(n, cfg)
+    scratch = _cye_particle_certificate(cfg) ? 0 : n
+    return _CUDAYeeEMMotion(
+        _ch_float(n),
+        _ch_vector3(n),
+        _ch_vector3(scratch),
+        _ch_vector3(scratch),
+        ntuple(_ -> _ch_float(scratch), 4),
+    )
+end
 
 function _cye_signed(value::Real, name)
     represented = Float64(value)
@@ -174,7 +180,7 @@ function _cye_rel_configuration(factors, fine, c)
 end
 
 function _cye_opening_position(cfg, counts)
-    _cye_rel_policy(cfg) === nothing && return nothing
+    _cye_orbit_replay(cfg) || return nothing
     return _CUDAYeeOpeningPosition(map(_ch_float, counts), map(_ch_float, counts))
 end
 
@@ -185,13 +191,15 @@ end
 """
     cuda_yee_em_stepper(n, L, species; dt, c=1, background_charge=0,
                         mean_electric_x=0, E=nothing, B=nothing, shape=CIC(),
-                        subcycles=1, relativistic=false, current_correction=:none)
+                        subcycles=1, relativistic=false, current_correction=:none, boris_certificate=:batch)
 
 Create a resident periodic D1/3V Float64 electromagnetic Yee PIC state.
 Select nodal CIC, TSC or PCS with degree-lowered face
 weights. Each shape uses matched trajectory currents and synchronized
 Boris and Yee stages. Set `relativistic=true` for the proper-velocity
-Boris mover. Use `current_correction=:longitudinal` to project face currents
+Boris mover. For classical motion use `boris_certificate=:particle` to
+bound rounding errors independently during each half kick and save the
+opening coordinates for replay. Use `current_correction=:longitudinal` to project face currents
 before every electric update. For `subcycles>1`, each published step spans `dt` and runs
 that many coupled fine intervals. See
 `docs/CUDA_YEE_ELECTROMAGNETIC.md` for the numerical and phase contract.
@@ -210,7 +218,11 @@ function _CH.cuda_yee_em_stepper(
     subcycles = 1,
     relativistic::Bool = false,
     current_correction = :none,
+    boris_certificate = :batch,
 )
+    (boris_certificate === :batch || (boris_certificate === :particle && !relativistic)) || throw(
+        ArgumentError("CUDA Yee EM requires :batch or a classical :particle Boris certificate"),
+    )
     current_correction === :none ||
         current_correction === :longitudinal ||
         throw(ArgumentError("CUDA Yee EM current_correction must be :none or :longitudinal"))
@@ -278,6 +290,8 @@ function _CH.cuda_yee_em_stepper(
             )
             subcycles == 1 || (cfg = merge(cfg, (subcycles = subcycles, fine_dt = fine)))
             rel === nothing || (cfg = merge(cfg, (relativistic_mover = rel,)))
+            boris_certificate === :particle &&
+                (cfg = merge(cfg, (; boris_certificate = :particle_radius_v1)))
             if current_correction === :longitudinal
                 cfg = merge(
                     cfg,
@@ -306,7 +320,7 @@ function _CH.cuda_yee_em_stepper(
                 previous,
                 candidate,
                 map(_ch_vector3, counts),
-                map(_cye_motion, counts),
+                map(n -> _cye_motion(n, cfg), counts),
                 _ch_vector3(count),
                 _ch_vector3(count),
                 cycles,
@@ -402,16 +416,21 @@ function _cye_storage(st, species; bound = true)
                 throw(ArgumentError("CUDA Yee EM particle leaves changed; call init! explicitly"))
         end
         foreach(a -> _ch_leaf(a, np, st.context, st.device), leaves)
-        for a in (_cye_arrays(st.motion[i])..., st.previous_velocity[i]...)
+        w = st.motion[i]
+        for a in (w.x, w.v..., st.previous_velocity[i]...)
             _ch_leaf(a, bound ? np : length(a), st.context, st.device)
+        end
+        scratch = _cye_particle_certificate(st.configuration) ? 0 : np
+        for a in (w.Ep..., w.Bp..., w.scales...)
+            _ch_leaf(a, bound ? scratch : length(a), st.context, st.device)
         end
     end
     opened = st.opening_position
-    (_cye_rel_policy(st.configuration) === nothing) == (opened === nothing) ||
-        throw(ArgumentError("CUDA Yee EM relativistic opening-position policy differs"))
+    _cye_orbit_replay(st.configuration) == (opened !== nothing) ||
+        throw(ArgumentError("CUDA Yee EM opening-position policy differs"))
     if opened !== nothing
         length(opened.accepted) == length(opened.candidate) == length(species) ||
-            throw(ArgumentError("CUDA Yee EM relativistic opening-position layout differs"))
+            throw(ArgumentError("CUDA Yee EM opening-position layout differs"))
         for (i, (accepted, candidate)) in enumerate(zip(opened.accepted, opened.candidate))
             _ch_leaf(accepted, bound ? st.counts[i] : length(accepted), st.context, st.device)
             _ch_leaf(candidate, bound ? st.counts[i] : length(candidate), st.context, st.device)
@@ -549,6 +568,27 @@ function _cye_kick!(st, motion, input, x, fields, population, h)
     end
     count = length(x)
     count == 0 && return nothing
+    if _cye_particle_certificate(st.configuration)
+        _ch_launch!(
+            st,
+            "Yee EM particle Boris certificate",
+            _cye_particle_kick!,
+            count,
+            motion.v,
+            input,
+            x,
+            fields.E,
+            fields.B,
+            only(st.g.L),
+            only(st.g.dx),
+            only(st.g.n),
+            st.shape,
+            factor.q,
+            factor.m,
+            h / 2,
+        )
+        return nothing
+    end
     _ch_launch!(
         st,
         "Yee EM matched gather",
@@ -752,7 +792,7 @@ function _CH.init!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species)
             n = only(st.g.n)
             previous = _cye_fields(n)
             previous_velocity = map(_ch_vector3, counts)
-            motion = map(_cye_motion, counts)
+            motion = map(n -> _cye_motion(n, st.configuration), counts)
             opening_position = _cye_opening_position(st.configuration, counts)
             cycles =
                 st.cycles === nothing ? nothing :

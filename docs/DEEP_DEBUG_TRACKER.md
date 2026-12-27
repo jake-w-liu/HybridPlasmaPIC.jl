@@ -206,6 +206,17 @@ including exact reassembly of the CFL weights. JET 0.13.7 on Julia
 1.13.5 reported no package errors and 84 external reports under the
 unchanged cap of 86.
 
+All 11 [jobs at 7bd98536](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52069256012)
+passed after the CFL dispatch change.
+
+An independent review of the new periodic CUDA Boris certificate
+found a finite last-binade value whose exact result rounds to infinity.
+The particle path now requires that the entire forward error interval
+lie strictly below the overflowing magnitude. Both signs and zero
+and positive weights passed on both CUDA versions. A separate
+[exact rotation comparison](../benchmark/measurements/cuda_implicit_equal_error_2026_12_27/README.md)
+found no bound violations in the 13,257 admitted cases per runtime.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

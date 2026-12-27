@@ -1,0 +1,41 @@
+[testset] depth=2 seconds=25.6 compile=21.5 name=Periodic Yee initial Gauss field, schema 1
+[testset] depth=2 seconds=3.6 compile=2.3 name=Periodic Yee initial Gauss field, schema 2
+[testset] depth=2 seconds=4.9 compile=2.3 name=Periodic Yee initial Gauss field, schema 3
+[testset] depth=2 seconds=4.0 compile=3.2 name=Periodic Yee initial Gauss field, schema 4
+[testset] depth=2 seconds=2.3 compile=1.8 name=Periodic Yee initial Gauss field, schema 5
+[testset] depth=2 seconds=2.4 compile=1.8 name=Periodic Yee initial Gauss field, schema 6
+[testset] depth=2 seconds=4.8 compile=3.4 name=Periodic Yee initial Gauss field, schema 7
+[testset] depth=2 seconds=2.0 compile=1.5 name=Periodic Yee initial Gauss field, schema 8
+[testset] depth=2 seconds=2.0 compile=1.5 name=Periodic Yee initial Gauss field, schema 9
+[testset] depth=2 seconds=3.1 compile=2.6 name=Periodic Yee initial Gauss field, schema 10
+[testset] depth=2 seconds=2.4 compile=1.9 name=Periodic Yee initial Gauss field, schema 11
+[testset] depth=2 seconds=2.4 compile=1.9 name=Periodic Yee initial Gauss field, schema 12
+[testset] depth=2 seconds=3.8 compile=3.2 name=Periodic Yee initial Gauss field, schema 13
+[testset] depth=2 seconds=3.4 compile=2.0 name=Periodic Yee initial Gauss field, schema 14
+[testset] depth=2 seconds=1.9 compile=1.4 name=Periodic Yee initial Gauss field, schema 15
+[testset] depth=2 seconds=3.1 compile=2.5 name=Periodic Yee initial Gauss field, schema 16
+[testset] depth=2 seconds=2.2 compile=1.7 name=Periodic Yee initial Gauss field, schema 17
+[testset] depth=2 seconds=2.4 compile=1.8 name=Periodic Yee initial Gauss field, schema 18
+[testset] depth=2 seconds=2.3 compile=1.9 name=Periodic Yee initial Gauss field, schema 19
+[testset] depth=2 seconds=1.9 compile=1.5 name=Periodic Yee initial Gauss field, schema 20
+[testset] depth=2 seconds=1.9 compile=1.4 name=Periodic Yee initial Gauss field, schema 21
+[testset] depth=2 seconds=3.0 compile=2.5 name=Periodic Yee initial Gauss field, schema 22
+[testset] depth=2 seconds=2.5 compile=2.0 name=Periodic Yee initial Gauss field, schema 23
+[testset] depth=2 seconds=2.4 compile=2.0 name=Periodic Yee initial Gauss field, schema 24
+[testset] depth=2 seconds=2.7 compile=1.9 name=Periodic Yee initial Gauss field, schema 25
+[testset] depth=2 seconds=2.3 compile=1.5 name=Periodic Yee initial Gauss field, schema 26
+[testset] depth=2 seconds=2.5 compile=1.6 name=Periodic Yee initial Gauss field, schema 27
+[testset] depth=2 seconds=2.9 compile=2.3 name=Periodic Yee initial Gauss field, schema 28
+[testset] depth=2 seconds=2.3 compile=1.8 name=Periodic Yee initial Gauss field, schema 29
+[testset] depth=2 seconds=2.4 compile=1.8 name=Periodic Yee initial Gauss field, schema 30
+[testset] depth=2 seconds=2.4 compile=1.7 name=Periodic Yee initial Gauss field, schema 37
+[testset] depth=2 seconds=1.8 compile=1.3 name=Periodic Yee initial Gauss field, schema 38
+[testset] depth=2 seconds=2.0 compile=1.4 name=Periodic Yee initial Gauss field, schema 39
+[testset] depth=2 seconds=3.2 compile=2.6 name=Periodic Yee initial Gauss field, schema 40
+[testset] depth=2 seconds=2.5 compile=2.0 name=Periodic Yee initial Gauss field, schema 41
+[testset] depth=2 seconds=2.7 compile=2.1 name=Periodic Yee initial Gauss field, schema 42
+[testset] depth=1 seconds=124.1 compile=92.1 name=device/cuda_yee_origin.jl
+[testset] depth=0 seconds=124.6 compile=92.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1080   1080  2m04.6s
+exit = 0

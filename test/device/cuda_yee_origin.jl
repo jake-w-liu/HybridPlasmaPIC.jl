@@ -22,12 +22,14 @@ function yee(schema, mean)
             shape = (CIC(), TSC(), PCS())[mod(code, 3)+1],
             subcycles = isodd(code ÷ 3) ? 2 : 1,
             relativistic = isodd(code ÷ 6),
-            current_correction = schema > 12 ? :longitudinal : :none,
+            current_correction = mod(code, 24) >= 12 ? :longitudinal : :none,
+            boris_certificate = schema > 24 ? :particle : :batch,
         ),
     )
 end
 
-@testset "Periodic Yee initial Gauss field, schema $schema" for schema = 1:24
+@testset "Periodic Yee initial Gauss field, schema $schema" for schema in
+                                                                Iterators.flatten((1:30, 37:42))
     snap = cuda_yee_em_host_snapshot
     state = yee(schema, 0.25)
     mktempdir() do dir

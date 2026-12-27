@@ -100,15 +100,16 @@ forward(a) = (circshift(a, -1) .- a) ./ DX
 backward(a) = (a .- circshift(a, 1)) ./ DX
 magnetic(E, B) = (B[1], B[2] + DT / 2 .* forward(E[3]), B[3] - DT / 2 .* forward(E[2]))
 
-@testset "Periodic trajectories and staggered Maxwell, $shape, relativistic=$rel" for shape in (
+@testset "Periodic trajectories and staggered Maxwell, $shape, relativistic=$rel, $proof" for shape in
+                                                                                              (
         CIC(),
         TSC(),
         PCS(),
     ),
-    rel in (false, true)
+    (rel, proof) in ((false, :batch), (true, :batch), (false, :particle))
 
-    velocity = rel ? V : V_NATIVE
-    st = periodic(shape, rel; velocity)
+    velocity = rel || proof === :particle ? V : V_NATIVE
+    st = periodic(shape, rel; velocity, boris_certificate = proof)
     rho = density(shape, X)
     prefix = cumsum(rho) .* DX
     E = (prefix .- sum(prefix) / N, E0[2], E0[3])
@@ -143,6 +144,8 @@ magnetic(E, B) = (B[1], B[2] + DT / 2 .* forward(E[3]), B[3] - DT / 2 .* forward
     @test r.last_field_work_residual + r.last_particle_work_residual == r.last_total_energy_change
     @test r.last_source_work ≈ DX / 2 * sum(dot(I[d], E[d] + new[d]) for d = 1:3) atol = 1e-14
 end
+
+include("support/cuda_yee_certificate.jl")
 
 @testset "Relativistic subcycles, longitudinal correction and restart" begin
     build() = periodic(PCS(), true; subcycles = 2, current_correction = :longitudinal)

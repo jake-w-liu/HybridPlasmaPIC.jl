@@ -1,0 +1,5 @@
+(julia = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 16384, cases = [2002, 1956, 0, 2047, 1834, 1677, 1871, 1870], accepted = 13257, mismatches = 0, out_of_bounds = 0, incorrect = 0)
+Test Summary:                                             | Pass  Total  Time
+Native four-ulp certificate with exact rational reference |    6      6  5.3s
+exit = 0
