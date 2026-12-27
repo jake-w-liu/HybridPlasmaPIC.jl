@@ -1,0 +1,13 @@
+(alg = Random.Xoshiro, failure = "ArgumentError: collisional rollback requires independent storage", changed = false, t = 0.0, preserved = true)
+(alg = Random.MersenneTwister, failure = "ArgumentError: collisional rollback requires independent storage", changed = false, t = 0.0, preserved = true)
+[testset] depth=2 seconds=2.3 compile=2.3 name=Every step follows the documented stages, fixed
+[testset] depth=2 seconds=1.6 compile=1.6 name=Every step follows the documented stages, tensor
+[testset] depth=2 seconds=9.4 compile=9.3 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=2.1 compile=1.9 name=Fixed source and field clocks replay the accepted additions
+[testset] depth=2 seconds=2.6 compile=2.0 name=The synchronized opening reaches the midpoint by a single half kick
+[testset] depth=2 seconds=1.3 compile=1.1 name=The collision stream has an independent backup, two_sided
+[testset] depth=2 seconds=4.8 compile=1.5 name=Restart
+[testset] depth=1 seconds=28.3 compile=22.3 name=integrators/collisional_hybrid.jl
+[testset] depth=0 seconds=28.7 compile=22.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  337    337  28.7s

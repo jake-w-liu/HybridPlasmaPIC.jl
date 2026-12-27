@@ -258,6 +258,30 @@ end
     @test isempty(differences(saved_state(st, species), saved_state(started(name)...)))
 end
 
+@testset "Rollback keeps each particle and field component separate, $name" for name in keys(CASES)
+    st, species = start(name)
+    before = saved_state(st, species)
+    w = st.transaction
+    v, n = w.v, w.fields.n
+    for other in (v[2], w.x[1], st.inner.Ep[1])
+        w.v = (other, v[2], v[3])
+        @test_throws ArgumentError advance!(st, species)
+        w.v = v
+        @test isempty(differences(saved_state(st, species), before))
+    end
+    for other in (w.fields.pe, st.inner.fields.n, st.inner.k1[1])
+        w.fields.n = other
+        @test_throws ArgumentError advance!(st, species)
+        w.fields.n = n
+        @test isempty(differences(saved_state(st, species), before))
+    end
+    w.v = (v[1], v[2], similar(v[3], length(v[3]) - 1))
+    @test_throws DimensionMismatch init!(st, species)
+    w.v = v
+    advance!(st, species)
+    @test isempty(differences(saved_state(st, species), saved_state(started(name)...)))
+end
+
 @testset "A step that fails late changes nothing, not even the random numbers" begin
     # Two protons with opposite velocities along the magnetic field are alone in the last cell.
     # Collisions in the other cells have drawn numbers when their relative velocity overflows.

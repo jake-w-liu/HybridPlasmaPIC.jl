@@ -457,6 +457,74 @@ function _validate_collisional_phase_work(st, work::NTuple{3,Vector})
     return nothing
 end
 
+# The snapshot is written before the first draw and read again on failure.
+# A repeated component destroys the first copy even if the step fails before
+# changing that component. Keep the plain grid and marker tuples homogeneous.
+function _collisional_rollback_disjoint(a, others)
+    for b in others
+        _particle_arrays_mightalias(a, b) &&
+            throw(ArgumentError("collisional rollback requires independent storage"))
+    end
+    return nothing
+end
+
+function _validate_collisional_rollback_group(st, buffers, live)
+    inner, w = st.inner, st.inner.pressure_work
+    gathers = (inner.Ep..., inner.Bp..., inner.vpred..., inner.xmid..., inner.work)
+    fields = (inner.fn, inner.fui..., inner.Escr..., inner.Btmp...)
+    stages = (inner.k1..., inner.k2..., inner.k3..., inner.k4...)
+    for (i, a) in enumerate(buffers)
+        for j = 1:(i-1)
+            _particle_arrays_mightalias(a, buffers[j]) &&
+                throw(ArgumentError("collisional rollback requires independent storage"))
+        end
+        for ps in st.species
+            _mightalias_particle_storage(a, ps) &&
+                throw(ArgumentError("collisional rollback must not alias particles"))
+        end
+        for cell in st.workspace.populations
+            _collisional_rollback_disjoint(a, cell.velocity)
+        end
+        _collisional_rollback_disjoint(a, live)
+        _collisional_rollback_disjoint(a, gathers)
+        _collisional_rollback_disjoint(a, fields)
+        _collisional_rollback_disjoint(a, stages)
+        st.phase_work === nothing || _collisional_rollback_disjoint(a, st.phase_work)
+        if w !== nothing
+            _collisional_rollback_disjoint(a, (w.x0..., w.v0...))
+            _collisional_rollback_disjoint(a, (w.ue..., w.divue, w.kp..., w.ptmp))
+            saved_fields = _collisional_field_arrays(values(_hybrid_field_state(w.saved)))
+            _collisional_rollback_disjoint(a, saved_fields)
+            _collisional_rollback_disjoint(a, _conduction_arrays(w.conduction))
+            if w.Eforce !== nothing
+                forces = (w.Eforce..., w.saved_Eforce..., st.transaction.Eforce...)
+                _collisional_rollback_disjoint(a, forces)
+            end
+        end
+    end
+    return nothing
+end
+
+# The existing CGL check below also checks the complete configuration graph.
+_validate_collisional_scalar_rollback(st, ::CGLElectrons) = nothing
+function _validate_collisional_scalar_rollback(st, ::ElectronClosure)
+    w, inner = st.transaction, st.inner
+    saved = _collisional_field_arrays(values(_hybrid_field_state(w.fields)))
+    live = _collisional_field_arrays(values(_hybrid_field_state(inner.fields)))
+    (w.fields.floor_count === inner.fields.floor_count || w.fields.floor_count === inner.step) &&
+        throw(ArgumentError("collisional rollback requires independent counters"))
+    count = sum(first, st.identities; init = 0)
+    particles = (w.x..., w.v...)
+    for array in particles
+        length(array) == count ||
+            throw(DimensionMismatch("collisional particle rollback must match fixed populations"))
+        _collisional_rollback_disjoint(array, saved)
+    end
+    _validate_collisional_rollback_group(st, particles, live)
+    _validate_collisional_rollback_group(st, saved, live)
+    return nothing
+end
+
 _validate_collisional_cgl_storage(st, ::ElectronClosure) = nothing
 function _validate_collisional_cgl_storage(st, ::CGLElectrons)
     w = st.transaction
@@ -533,6 +601,7 @@ function _validate_collisional_binding(st::CollisionalHybridStepper, species)
     # The bound vector holds the same validated objects with a concrete eltype.
     _validate_collisional_populations(st.species, st.grid)
     _validate_collisional_fields(st)
+    _validate_collisional_scalar_rollback(st, st.model.closure)
     _validate_electron_ion_binding(st)
     return nothing
 end
