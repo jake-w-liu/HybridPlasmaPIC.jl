@@ -368,8 +368,12 @@ function _empic1d_ngp_localize(
     Q = _exact_rational
     context = "planar NGP horizon"
     h = _require_resolved_dt(context, _validated_nonnegative_dt(T, horizon; name = context))
-    minimum =
-        _require_resolved_dt("planar NGP h_min", _require_finite_positive_real("h_min", h_min, T))
+    iszero(h) || _require_original_dt(context, h, horizon)
+    minimum = _require_resolved_dt(
+        "planar NGP h_min",
+        _require_finite_positive_real("h_min", h_min, T),
+        h_min,
+    )
     (iszero(horizon) || !iszero(h)) && (iszero(h) || h >= minimum) ||
         throw(ArgumentError("planar NGP horizon does not survive the accepted time bounds"))
     h = iszero(h) ? zero(T) : h

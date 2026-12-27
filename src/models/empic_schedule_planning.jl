@@ -276,6 +276,7 @@ function _plan_empic_schedule(
     )
     represented > zero(T) ||
         throw(ArgumentError("EMPIC schedule planning needs a positive represented macro duration"))
+    _require_original_dt("EMPIC planned macro duration", represented, dt)
     history.step < typemax(Int) ||
         throw(ArgumentError("EMPIC schedule planning cannot advance the completed step counter"))
     ceilings = _empic_planning_ceilings(binding, field_dt_max, species_dt_max)

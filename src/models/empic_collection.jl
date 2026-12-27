@@ -52,13 +52,13 @@ function _empic_event_proposal(mobile, cap, adaptive, minimum, limits, budget, :
     for i in eachindex(mobile)
         if mobile[i]
             upper[i] > zero(T) || throw(ArgumentError("mobile species_dt must be positive"))
-            _require_resolved_dt("species_dt", upper[i])
+            _require_resolved_dt("species_dt", upper[i], cap[i])
             if flags[i]
                 minimum === nothing && throw(ArgumentError("adaptive rows require species_dt_min"))
                 zero(T) < lower[i] <= upper[i] || throw(
                     ArgumentError("adaptive minimum must be positive and no larger than its cap"),
                 )
-                _require_resolved_dt("species_dt_min", lower[i])
+                _require_resolved_dt("species_dt_min", lower[i], low[i])
             else
                 _particle_stored_zero(lower[i]) ||
                     throw(ArgumentError("nonadaptive species_dt_min rows must be stored zero"))

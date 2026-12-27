@@ -38,6 +38,21 @@ function plane()
     return init_empic!(es, species), species
 end
 
+@testset "Coupled controller checks both interval precisions" begin
+    h = 2floatmin()
+    short = prevfloat(BigFloat(h))
+    @test Float64(short) == h
+    @test_throws "before conversion" line(; error_control = control(; h_min = short))
+    @test_throws "before conversion" line(; error_control = control(; h_min = h, h_max = short))
+    model, particles = line(; error_control = control(; h_min = h))
+    check_rejected(
+        () -> step_empic!(model, particles, short),
+        "before conversion",
+        model,
+        particles,
+    )
+end
+
 @testset "Documented format numbers" begin
     # docs/EMPIC_COUPLED_ERROR_CONTROL.md lists them for two groups of shapes, for one tolerance
     # or one for each population, and for the two ways to extend the range of the transforms.

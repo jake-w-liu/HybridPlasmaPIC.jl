@@ -722,6 +722,7 @@ function step!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector, dt::Real) 
         duration = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
         isfinite(dt) && _stored_nonnegative(dt) && (iszero(dt) || !iszero(duration)) ||
             throw(ArgumentError("persistent NGP macro duration must remain represented"))
+        _require_original_dt(context, duration, dt)
         iszero(duration) && return st
         state = st.state::NamedTuple
         schedule = _planar_ngp_future(st.configuration, state)

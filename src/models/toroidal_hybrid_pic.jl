@@ -359,7 +359,7 @@ function step!(st::ToroidalHybridPIC{T}, dt::Real) where {T}
         h = _tah_initial_scalar("toroidal hybrid dt", dt, T)
         iszero(h) && return st
         h > 0 || throw(ArgumentError("toroidal hybrid requires nonnegative dt"))
-        _require_resolved_dt("toroidal hybrid", h)
+        _require_resolved_dt("toroidal hybrid", h, dt)
         time, step = _validated_step_clock(st.time, st.step, h)
         state = _tg_rk4(st.mesh, metrics, st.configuration, st.state, h)
         _tg_publish!(st, state, st.state, st.time, time, step, h)

@@ -341,8 +341,8 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
     maximum = _empic_event_scalar("coupled h_max", proposal.h_max, T)
     0 < minimum <= maximum ||
         throw(ArgumentError("coupled interval bounds must be positive and ordered"))
-    _require_resolved_dt("coupled h_min", minimum)
-    _require_resolved_dt("coupled h_max", maximum)
+    _require_resolved_dt("coupled h_min", minimum, proposal.h_min)
+    _require_resolved_dt("coupled h_max", maximum, proposal.h_max)
     names = (:max_trials, :max_force_evals, :max_deposits, :max_fft_calls, :max_report_cells)
     limits = NamedTuple{names}(
         map(names) do name
@@ -2125,6 +2125,7 @@ function _empic_coupled_step!(
         )
         isfinite(dt) && dt >= 0 && (iszero(dt) || !_particle_stored_zero(duration)) ||
             throw(ArgumentError("coupled nonzero duration must survive conversion"))
+        _require_original_dt("coupled step", duration, dt)
         meter = _ec_meter(iszero(duration) ? schedule.phase.admission_control : schedule.control)
         charges = _ec_ready(es, species, meter)
         _particle_stored_zero(duration) && return es

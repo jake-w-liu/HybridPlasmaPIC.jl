@@ -251,6 +251,7 @@ end
         "published state changed" => after(st -> reverse!(st.inner.collection.owners)),
         "seed fields must be finite" => after(st -> st.inner.Ey[1] = NaN; act! = init!),
         "duration must remain represented" => act(st -> step!(st, tiny)),
+        "before conversion" => act(st -> step!(st, prevfloat(BigFloat(2floatmin())))),
         "requires the last macro duration" => act(st -> charge_conservation_residual(st, 1 / 4)),
         "requires the last macro duration" => act(st -> charge_conservation_residual(st, tiny)),
         "construct persistent NGP with species_dt" =>
@@ -327,6 +328,7 @@ end
     check_inputs(
         "not uniquely lifted for population 1" => trial([particles([1 / 2], [1])], 1),
         "horizon exceeds its represented bounds" => trial(streams(), 2),
+        "before conversion" => trial(streams(), prevfloat(BigFloat(2floatmin()))),
         "nonfinite_velocity at" =>
             trial(light, 1 / 2; seed = merge(fields, (; Ey = fill(2.0^1020, 4)))),
         "nonfinite_current at ngp_raw" => trial(fast, 1 / 2),
@@ -336,9 +338,15 @@ end
         "particle mass m must be finite and positive" => hold(ps -> ps.m = -1),
         "species vector must use one-based axes" => advance(; species = shifted(vectors)),
         "macro duration must remain represented" => advance(tiny),
+        "before conversion" => advance(prevfloat(BigFloat(2floatmin()))),
         "time must remain represented" => advance(; time = tiny),
         "clocks must be finite and nonnegative" => advance(; source_time = Q(-1)),
         "next interval is outside its proposal" => advance(; next_h = 1),
+        "before conversion" => advance(
+            0;
+            proposal = control(; h_min = 2floatmin()),
+            next_h = prevfloat(BigFloat(2floatmin())),
+        ),
         "must match the finite planar grid" => advance(; charge_before = zeros(3)),
         "changed the carried owner charge" => advance(; charge_before = ones(4)),
         "macro mobility rows differ" => advance(; mobile = [true]),

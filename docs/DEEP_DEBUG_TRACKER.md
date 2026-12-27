@@ -280,6 +280,14 @@ took 33 min 17.1 s for the test group. CUDA.jl
 took 32 min 25.1 s. The runs overlapped and used Julia 1.13.5.
 These results apply to that revision and one RTX PRO 4000 Blackwell.
 
+The same duration audit reached persistent EMPIC schedules, planned
+intervals, coupled controllers, planar localization and toroidal RK4.
+With Julia 1.13.5 the nearest BigFloat below `2floatmin(Float64)`
+was accepted as a full step by all four tested movers. It now rejects
+before they change the state. The exactly represented interval still
+passes. Three bounds-checked groups at `fa78ac16` plus the interval
+checks passed 908, 2,193 and 224 assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

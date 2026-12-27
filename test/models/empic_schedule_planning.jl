@@ -191,6 +191,7 @@ end
     check_inputs(
         "needs a positive represented macro duration" => ask(0),
         "macro duration requires dt = 0 or" => ask(floatmin()),
+        "before conversion" => ask(prevfloat(BigFloat(2floatmin()))),
         "species must be a typed vector" =>
             () -> plan_empic_schedule(line(), [1, 2], 1; species_dt_max = (1, 1)),
         "one Boolean mobility flag per population" => ask(; mobile = [true]),

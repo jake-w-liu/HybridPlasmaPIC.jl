@@ -653,9 +653,13 @@ end
         "disappears during conversion" => with(calendar; species_dt = [big"1e-400", 1, 0]),
         "mobile species_dt must be positive" => with(calendar; species_dt = [0, 1, 0]),
         "species_dt requires dt = 0 or" => with(calendar; species_dt = [floatmin(), 1, 0]),
+        "before conversion" =>
+            with(calendar; species_dt = [prevfloat(BigFloat(2floatmin())), 1, 0]),
         "adaptive rows require species_dt_min" => with(adaptive; species_dt_min = nothing),
         "no larger than its cap" => with(adaptive; species_dt_min = [2, 0, 0]),
         "species_dt_min requires dt = 0 or" => with(adaptive; species_dt_min = [floatmin(), 0, 0]),
+        "before conversion" =>
+            with(adaptive; species_dt_min = [prevfloat(BigFloat(2floatmin())), 0, 0]),
         "nonadaptive species_dt_min rows" => with(adaptive; species_dt_min = [1, 1, 0]),
         "fixed species require zero intervals" => with(calendar; species_dt = [1, 1, 1]),
         "require explicit schedule_limits" => with(adaptive; schedule_limits = nothing),

@@ -319,6 +319,7 @@ end
     @test step!(st, 0) === st
     check_rejected(() -> step!(st, -1), "nonnegative", st)
     check_rejected(() -> step!(st, 1e-312), "subnormal", st)
+    check_rejected(() -> step!(st, prevfloat(BigFloat(2floatmin()))), "before conversion", st)
     st._busy[] = true
     @test_throws "active operation" step!(st, 1 / 64)
     st._busy[] = false

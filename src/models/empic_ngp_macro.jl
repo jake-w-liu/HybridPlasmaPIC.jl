@@ -182,6 +182,7 @@ function empic1d_ngp_macro(
     duration = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
     isfinite(dt) && _stored_nonnegative(dt) && (iszero(dt) || !iszero(duration)) ||
         throw(ArgumentError("one-sided NGP macro duration must remain represented"))
+    _require_original_dt(context, duration, dt)
     duration = iszero(duration) ? zero(T) : duration
     before = _empic1d_ngp_public_time(T, time)
     start = source_time === nothing ? Q(before) : source_time
@@ -196,6 +197,7 @@ function empic1d_ngp_macro(
     end
     control.h_min <= hint <= control.h_max ||
         throw(ArgumentError("one-sided NGP next interval is outside its proposal"))
+    next_h === nothing || _require_original_dt("one-sided NGP next interval", hint, next_h)
     charge_before === nothing ||
         (axes(charge_before, 1) == Base.OneTo(only(g.n)) && all(isfinite, charge_before)) ||
         throw(ArgumentError("one-sided NGP carried charge must match the finite planar grid"))

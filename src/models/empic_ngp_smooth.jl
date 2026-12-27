@@ -312,6 +312,7 @@ function empic1d_ngp_trial(
     h = _validated_nonnegative_dt(T, horizon; name = "one-sided NGP smooth horizon")
     h <= configuration.control.h_max && (iszero(horizon) || !iszero(h)) ||
         throw(ArgumentError("one-sided NGP smooth horizon exceeds its represented bounds"))
+    _require_original_dt("one-sided NGP smooth horizon", h, horizon)
     before = _empic1d_ngp_public_time(T, time)
     Q = _exact_rational
     meter = _ec_meter(configuration.control)

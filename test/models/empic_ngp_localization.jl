@@ -194,8 +194,11 @@ end
         "not uniquely lifted for population 1 row 1" => change(1 / 2, 1),
         "localization budgets must be positive" => change(0, 1; max_crossings = 0),
         "horizon requires dt = 0 or" => change(0, 1; h = floatmin()),
+        "before conversion" =>
+            change(0, 1; h = prevfloat(BigFloat(2floatmin())), h_min = 2floatmin()),
         "accepted time bounds" => change(0, 1; h = 1 / 8, h_min = 1 / 4),
         "h_min requires dt = 0 or" => change(0, 1; h_min = floatmin()),
+        "before conversion" => change(0, 1; h_min = prevfloat(BigFloat(2floatmin()))),
         "exceeds its exact source gap" => () -> inexact_change(Q(1 // 4)),
         "horizon cannot be enclosed" => () -> inexact_change(Q(2)^1024),
         "horizon cannot be enclosed" => () -> inexact_change(Q(floatmax()) + 1),
