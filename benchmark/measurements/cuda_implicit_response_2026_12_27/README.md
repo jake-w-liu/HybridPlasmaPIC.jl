@@ -122,6 +122,39 @@ and [6.6.0 reader](ir3read.txt) also matched in all 24 configurations.
 | [6.6.0](ir3plasma6.txt) | 0.25 | 82.67 | 48.45 | 1,541,424 | 1,048,848 | 264,960 |
 | 6.6.0 | 8 | 148.74 | 43.44 | 2,982,496 | 1,049,936 | 264,960 |
 
+## Charge across species
+
+[Two opposite populations](fixed.jl) carry weights 3 × 2⁵⁶ and
+unit charge magnitudes at the eight grid nodes. Their symmetric PCS
+deposits cancel exactly. With either population order, the [earlier
+version](ir4before.txt) discarded a background of one and admitted
+a nonneutral line. With alternating unit charges it produced zero
+electric field. The [updated solver](ir4proof.txt) rejects the first
+case and recovers Ex = ±1/2 in the second. Run the following from
+the repository root in the physical CUDA environment.
+
+```text
+julia --startup-file=no -t1 benchmark/measurements/cuda_implicit_response_2026_12_27/fixed.jl
+julia --startup-file=no -t1 benchmark/measurements/cuda_implicit_response_2026_12_27/arithmetic.jl
+```
+
+The [arithmetic test](arithmetic.jl) compares the device bounds for
+Lorentz, Ampère and Faraday rows against exact rational arithmetic
+on 2,048 sets of represented inputs. It also tests the floating-point
+charge accumulator on 25 terms per row with binary exponents from
+−320 through 320. Half the rows have 12 pairs of opposite terms.
+For each runtime the accumulator certified 1,528 rows and refused
+520. All admitted sums met the stated bound, and all 19,962 assertions
+passed on [6.4.1](ir4exact641.txt) and [6.6.0](ir4exact6.txt).
+
+The [device tests](../../../test/device/cuda_implicit_fixed_charge.jl)
+include two widely separated weights, intervening and trailing empty
+populations, a neutral step and damaged checkpoint rejection.
+At `4485f25f` with this charge change the four device test groups passed
+2,380 checks in each run ([6.4.1](ir4dev641.txt), [6.6.0](ir4dev6.txt)).
+The reader also matched 96 checks for each of the earlier
+[original](ir4original.txt) and [response](ir4response.txt) file sets.
+
 ## Reproduction
 
 Use fresh processes with this checkout and the desired CUDA.jl release

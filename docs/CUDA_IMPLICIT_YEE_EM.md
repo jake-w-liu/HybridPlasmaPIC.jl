@@ -58,6 +58,18 @@ checks the mean from unwrapped displacement, temporal order with
 a self-consistent electron, mesh order with a passive marker and
 restart across CUDA.jl versions.
 
+A large pair of opposite marker deposits can erase the entire
+background in an ordered floating-point sum. The solver carries an
+extra word and directed bounds on the remainder across species.
+It keeps the ordered sum if the error in `dx * rho` is bounded by
+both the configured constraint tolerance and
+`16eps(Float64) * max(1, abs(dx * rho))`. Otherwise it tests a
+compensated value against the same limits. This check covers the
+represented shape contributions. It uses the three midpoint electric
+buffers, which are free during the two deposits. Unresolved sums
+reject before publication. The [cancellation examples](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#charge-across-species)
+include a nonneutral periodic background.
+
 ## Proper velocity
 
 With `kinematics=:relativistic`, the three stored components are **proper

@@ -22,11 +22,50 @@ function _ciy_keys!(status, keys, x, L, dx, n, count)
     return nothing
 end
 
-function _ciy_charge!(status, rho, source, x, w, q, keys, offsets, L, dx, n)
+# Each node carries the historical sum, a second word for its rounding
+# errors, and outward bounds on what the second word could not hold.
+# An accepted sum must resolve dx*rho to both a small rounding error and
+# the solver's tolerance. Preserve the original bits whenever they pass.
+@inline function _ciy_charge_resolved(density, error, dx, atol, rtol)
+    scale = max(1.0, CUDA.mul_rm(dx, abs(density)))
+    limit = min(CUDA.mul_rm(16eps(Float64), scale), CUDA.fma_rm(rtol, scale, atol))
+    return _ch_supported(density) && isfinite(error) && CUDA.mul_rp(dx, error) <= limit
+end
+
+@inline function _ciy_charge_total(density, tail, lo, hi, dx, atol, rtol)
+    if _ciy_charge_resolved(density, _ciy_abs_bound((tail, lo, hi)), dx, atol, rtol)
+        return density, true
+    end
+    main, lost = _cx_two_sum(density, tail)
+    lower, upper = CUDA.add_rm(lost, lo), CUDA.add_rp(lost, hi)
+    corrected = CUDA.add_rn(main, CUDA.add_rn(lost, lo))
+    gap = _ciy_difference((main, lower, upper), _ciy_exact(corrected))
+    return corrected, _ciy_charge_resolved(corrected, _ciy_abs_bound(gap), dx, atol, rtol)
+end
+
+function _ciy_charge!(
+    status,
+    rho,
+    source,
+    errors,
+    first,
+    last,
+    x,
+    w,
+    q,
+    keys,
+    offsets,
+    L,
+    dx,
+    atol,
+    rtol,
+    n,
+)
     i = _ch_index()
     if i <= n
         @inbounds begin
             density = source isa Float64 ? source : source[i]
+            tail, lo, hi = first ? (0.0, 0.0, 0.0) : (errors[1][i], errors[2][i], errors[3][i])
             for k = 1:4
                 bin = _cie_cell(i - 1 + 2 - k, n)
                 for row = offsets[bin]:(offsets[bin+1]-1)
@@ -35,12 +74,22 @@ function _ciy_charge!(status, rho, source, x, w, q, keys, offsets, L, dx, n)
                     nodes, _, resolved = _dyee_pcs_weights(f, _cye_sum, _cye_product)
                     _, load, loaded = _cye_charge_density(q, w[p], dx)
                     part, multiplied = _cye_product(nodes[k], load)
+                    _, lost = _cx_two_sum(density, part)
                     density, added = _cye_sum(density, part)
+                    tail, rest = _cx_two_sum(tail, lost)
+                    lo, hi = CUDA.add_rm(lo, rest), CUDA.add_rp(hi, rest)
+                    added &= isfinite(lo) && isfinite(hi)
                     if !(located && resolved && loaded && multiplied && added)
                         _ch_flag!(status, 5, p, 1)
                         return nothing
                     end
                 end
+            end
+            if last
+                density, ok = _ciy_charge_total(density, tail, lo, hi, dx, atol, rtol)
+                ok || _ch_flag!(status, 5, i, 1)
+            else
+                errors[1][i], errors[2][i], errors[3][i] = tail, lo, hi
             end
             rho[i] = density
         end

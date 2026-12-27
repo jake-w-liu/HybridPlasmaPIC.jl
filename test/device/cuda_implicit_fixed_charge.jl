@@ -113,3 +113,57 @@ end
         end
     end
 end
+
+# A marker at an integer coordinate contributes exactly the represented
+# 1/6, 4/6, 1/6 times its weight. Matching opposite loads cancel term by term.
+@testset "Fixed charge survives cancellation across populations" begin
+    n = 8
+    function sheet(q, power, empty = false)
+        p = ParticleSet{1,Float64}(empty ? 0 : n; q, m = 1)
+        if !empty
+            p.x[1] .= 0:(n-1)
+            p.weight .= 3 * exp2(Float64(power))
+        end
+        return resident(p)
+    end
+    function stack(q, fixed, empty = false)
+        ps = [
+            sheet(q, 120, empty),
+            sheet(q, 56, empty),
+            sheet(1, 0, true),
+            sheet(-q, 120, empty),
+            sheet(-q, 56, empty),
+            sheet(1, 0, true),
+        ]
+        return cuda_implicit_yee_em_stepper(
+            (n,),
+            (Float64(n),),
+            ps;
+            dt = 0.25,
+            background_charge = fixed isa Vector ? device(fixed) : fixed,
+        )
+    end
+    for q in (-1, 1)
+        for uniform in (1.0, -ones(n))
+            @test_throws "neutral periodic charge" init!(stack(q, uniform))
+        end
+        background = (-1.0) .^ (0:(n-1))
+        st = init!(stack(q, background))
+        s = snapshot(st)
+        @test s.fields.rho == background
+        @test maximum(abs, s.fields.E[1] - background ./ 2) < 1e-14
+        mktempdir() do dir
+            path = joinpath(dir, "opening")
+            save_checkpoint(path, st)
+            dest = stack(q, background, true)
+            load_checkpoint!(dest, path)
+            @test isequal(snapshot(dest), s)
+            serialize(path, (; s..., fields = (; s.fields..., rho = zeros(n))))
+            @test_throws ArgumentError load_checkpoint!(dest, path)
+            @test isequal(snapshot(dest), s)
+        end
+        neutral = init!(stack(q, 0.0))
+        step!(neutral)
+        @test all(iszero, snapshot(neutral).fields.rho)
+    end
+end

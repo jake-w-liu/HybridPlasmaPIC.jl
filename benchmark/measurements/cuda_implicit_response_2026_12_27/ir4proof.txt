@@ -1,0 +1,6 @@
+(version = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(q = 1, fixed = 1.0, err = "ArgumentError: CUDA implicit Yee requires neutral periodic charge")
+(q = 1, fixed = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0], rho = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0], ex = [0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5, -0.5])
+(q = -1, fixed = 1.0, err = "ArgumentError: CUDA implicit Yee requires neutral periodic charge")
+(q = -1, fixed = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0], rho = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0], ex = [0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5, -0.5])
+exit = 0

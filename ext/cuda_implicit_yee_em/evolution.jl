@@ -486,7 +486,10 @@ end
 _ciy_public(species) = [(only(ps.x), ps.v) for ps in species]
 
 function _ciy_charge!(st, rho, orbits)
-    (; n, L, dx, background_charge) = st.configuration
+    (; n, L, dx, background_charge, atol, rtol) = st.configuration
+    # Deposits run before the trial or after the final Maxwell check.
+    # The three midpoint electric arrays have no live values here.
+    remaining = count(!iszero, st.counts)
     # The first nonempty population reads the seed directly. Later
     # populations continue in place in the existing deterministic order.
     source = st.fixed_charge === nothing ? background_charge : st.fixed_charge
@@ -502,6 +505,9 @@ function _ciy_charge!(st, rho, orbits)
             n,
             rho,
             source,
+            st.mid_E,
+            source !== rho,
+            remaining == 1,
             x,
             ps.weight,
             ps.q,
@@ -509,7 +515,10 @@ function _ciy_charge!(st, rho, orbits)
             w.offsets,
             L,
             dx,
+            atol,
+            rtol,
         )
+        remaining -= 1
         source = rho
     end
     if source !== rho

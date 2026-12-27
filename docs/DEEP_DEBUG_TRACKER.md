@@ -288,6 +288,14 @@ before they change the state. The exactly represented interval still
 passes. Three bounds-checked groups at `fa78ac16` plus the interval
 checks passed 908, 2,193 and 224 assertions.
 
+The P18 signed charge check reproduced a lost background at every
+node on an eight-cell CUDA mesh. The solver now bounds the discarded
+part across population launches. The [physical reproductions and
+exact arithmetic checks](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#charge-across-species)
+include two runtime versions and both species orders.
+The [CI run on `5dfa2309`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52074993495)
+passed all 11 jobs before the charge change.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
