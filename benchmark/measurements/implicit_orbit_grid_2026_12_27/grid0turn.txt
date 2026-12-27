@@ -1,0 +1,23 @@
+Julia 1.13.5 threads 1
+(T = Float32, legs = 2, base2_digits = 300, dyadic = true, accepted = true, expected = (0.0f0, 1.0f0, (1, 0)), observed = (0.0f0, -1.0f0, (0, 0)))
+(T = Float32, legs = 2, base2_digits = 299, dyadic = true, accepted = true, expected = (0.0f0, 1.0f0, (1, 0)), observed = (0.0f0, -1.0f0, (0, 0)))
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 2, base2_digits = 151, dyadic = false, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+(T = Float32, legs = 4, base2_digits = 300, dyadic = true, accepted = true, expected = (0.0f0, 1.0f0, (1, 0)), observed = (0.0f0, -1.0f0, (0, 0)))
+(T = Float32, legs = 4, base2_digits = 299, dyadic = true, accepted = true, expected = (0.0f0, 1.0f0, (1, 0)), observed = (0.0f0, -1.0f0, (0, 0)))
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 4, base2_digits = 151, dyadic = false, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+Test Summary:       | Pass  Total   Time
+Terminal reflection |    6      6  11.4s
+(T = Float64, legs = 2, base2_digits = 2150, dyadic = true, accepted = true, expected = (0.0, 1.0, (1, 0)), observed = (0.0, -1.0, (0, 0)))
+(T = Float64, legs = 2, base2_digits = 2149, dyadic = true, accepted = true, expected = (0.0, 1.0, (1, 0)), observed = (0.0, -1.0, (0, 0)))
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 2, base2_digits = 1076, dyadic = false, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+(T = Float64, legs = 4, base2_digits = 2150, dyadic = true, accepted = true, expected = (0.0, 1.0, (1, 0)), observed = (0.0, -1.0, (0, 0)))
+(T = Float64, legs = 4, base2_digits = 2149, dyadic = true, accepted = true, expected = (0.0, 1.0, (1, 0)), observed = (0.0, -1.0, (0, 0)))
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 4, base2_digits = 1076, dyadic = false, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+Test Summary:       | Pass  Total  Time
+Terminal reflection |    6      6  7.7s
+peak=786788352
+exit = 0

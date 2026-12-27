@@ -79,12 +79,37 @@ _pyee_orbit_state(phase::_PyeeReflectedOrbitPhase) = phase.orbit
 _pyee_wall_ledger(phase) = nothing
 _pyee_wall_ledger(phase::Union{_PyeePECReflectionInterval,_PyeeReflectedOrbitPhase}) = phase.wall
 
-# Initialization copies the exact public float. Later legs add dyadic
-# displacements, even with the rounded reciprocal gamma. Periodic wraps
-# and plate reflections preserve this lattice.
-function _pyee_orbit_coordinate(g, x, period, ::Type{T}, initial) where {T<:AbstractFloat}
+# A classical leg adds h/(2N) times the sum of two stored velocities.
+# Both factors are multiples of the smallest quantum of T. When the
+# first interval is known its half legs can give a coarser lattice.
+# Initial positions, periods, wraps and reflections preserve the bound.
+function _pyee_position_bits(st::ImplicitYeeEMPICStepper{T}, first_dt = nothing) where {T}
+    bits = precision(T) - 1 - exponent(floatmin(T))
+    half_bits = if first_dt === nothing
+        bits
+    else
+        hbits = ndigits(denominator(_exact_rational(first_dt)); base = 2) - 1
+        min(bits, hbits + 1 + trailing_zeros(maximum(st.orbit_schedule)))
+    end
+    _pyee_is_relativistic(st) || return bits + half_bits
+    # Each gamma, including its upper enclosure, is at most
+    # 2^(emax+2-exponent(c)). Add a bit for the sum and subtract
+    # one because this gradient uses h/N instead of h/(2N).
+    extra = 2 * precision(T) + exponent(floatmax(T)) + 2 - exponent(st.c)
+    return bits + half_bits + extra
+end
+
+function _pyee_orbit_coordinate(
+    g,
+    x,
+    period,
+    ::Type{T},
+    initial,
+    bits = typemax(Int),
+) where {T<:AbstractFloat}
     return x isa _PyeeRational &&
            ispow2(denominator(x)) &&
+           ndigits(denominator(x); base = 2) - 1 <= bits &&
            0 <= x &&
            (_pyee_pec(g) ? x <= period : x < period) &&
            (!initial || x == _exact_rational(_from_exact(T, x)))
@@ -150,6 +175,7 @@ function _pyee_validate_orbit_positions(
     species,
     positions,
     initial,
+    bits = _pyee_position_bits(st),
 ) where {T,S,K,M,D}
     periods = _pyee_period(st.g)
     axes = _pyee_orbit_axes(positions)
@@ -163,7 +189,7 @@ function _pyee_validate_orbit_positions(
         i += 1
         for d = 1:D
             x, period = axes[d][i], periods[d]
-            _pyee_orbit_coordinate(st.g, x, period, T, initial) &&
+            _pyee_orbit_coordinate(st.g, x, period, T, initial, bits) &&
                 isequal(ps.x[d][p], _pyee_orbit_view(st.g, x, period, T)) || throw(
                 ArgumentError(
                     "compatible Yee public position differs from its exact subcycle coordinate",
@@ -498,19 +524,25 @@ function _pyee_validate_orbit_phase(
     iszero(step) &&
         interval !== nothing &&
         throw(ArgumentError("unadvanced compatible Yee subcycles have interval history"))
-    _pyee_validate_orbit_positions(st, species, phase.positions, iszero(step))
-    iszero(step) && return nothing
+    iszero(step) && return _pyee_validate_orbit_positions(st, species, phase.positions, true)
     _pyee_check_orbit_duration(st, h)
     interval !== nothing &&
         _pyee_opening_clock(st.orbit_schedule, interval.opening_time, time, step, h) ||
         throw(ArgumentError("compatible Yee subcycle opening clock differs from its interval"))
+    # At step two exactly one addition from zero produced the opening.
+    # Any earlier duration is unknown after that.
+    bits = _pyee_position_bits(st, step == 2 ? interval.opening_time : nothing)
+    closing_bits =
+        step == 1 ? _pyee_position_bits(st, h) :
+        step == 2 ? max(bits, _pyee_position_bits(st, h)) : bits
+    _pyee_validate_orbit_positions(st, species, phase.positions, false, closing_bits)
     count = length(first(_pyee_orbit_axes(phase.positions)))
     slots = _pyee_orbit_slots(species, st.orbit_schedule, count)
     opening, periods = _pyee_orbit_axes(interval.opening), _pyee_period(st.g)
     for (axis, period) in zip(opening, periods)
         length(axis) == count &&
             all(i -> isassigned(axis, i), eachindex(axis)) &&
-            all(x -> _pyee_orbit_coordinate(st.g, x, period, T, step == 1), axis) ||
+            all(x -> _pyee_orbit_coordinate(st.g, x, period, T, step == 1, bits), axis) ||
             throw(ArgumentError("compatible Yee subcycle opening position differs from its grid"))
     end
     length(interval.solution) == _pyee_dimension(st.g, slots) &&

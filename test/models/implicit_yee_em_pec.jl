@@ -350,3 +350,49 @@ end
             after((st, _) -> pop!(st.work.nonuniform.tiles[1].charge); build = shared),
     )
 end
+
+@testset "A subcycle remainder must lie on the displacement lattice" begin
+    for T in (Float32, Float64), legs in (2, 4)
+        grid = YeeGrid((4,), (T(4),); boundaries = (:pec,))
+        p = ParticleSet{1,T}(1; q = 0, m = 1)
+        p.x[1][1] = p.weight[1] = one(T)
+        p.v[1][1] = -one(T)
+        species = [p]
+        st = ImplicitYeeEMPICStepper(
+            grid,
+            species;
+            shape = YeeTriangularCloud(T(1 / 2)),
+            particle_boundary = :specular,
+            subcycles = legs,
+        )
+        init!(st, species)
+        for _ = 1:2
+            step!(st, species, T(1 / 8))
+        end
+        original = saved_state(st, species)
+        # Both shifted states round to the same public coordinates. Either
+        # would miss the next terminal reflection. The first shift is
+        # finer than any two factors in T. The second cannot arise from
+        # the known steps of 1/8 even though it is a product of two floats.
+        quantum = Q(nextfloat(zero(T)))
+        for shift in (quantum^2 / 2, quantum^2)
+            s = deepcopy(H._checkpoint_state(st, species))
+            orbit = s.orbit_phase.orbit
+            orbit.positions[1] += shift
+            orbit.interval.opening[1] += shift
+            @test T(only(orbit.positions)) == only(p.x[1])
+            @test_throws "exact subcycle coordinate" H._restore_checkpoint_state!(st, species, s)
+            @test isempty(differences(saved_state(st, species), original))
+        end
+        step!(st, species, T(3 / 4))
+        @test only(p.x[1]) == 0 && only(p.v[1]) == 1
+        @test implicit_yee_em_diagnostics(st).specular_wall.counts == (1, 0)
+        # For a longer record the earlier steps are no longer known.
+        # The universal lower limit on spacing still applies.
+        phase = st.orbit_phase.orbit
+        phase.interval.opening[1] += quantum^2 / 2
+        @test_throws "opening position differs" step!(st, species, zero(T))
+        phase.interval.opening[1] -= quantum^2 / 2
+        @test step!(st, species, zero(T)) === st
+    end
+end

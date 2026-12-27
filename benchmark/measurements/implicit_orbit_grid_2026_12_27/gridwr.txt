@@ -1,0 +1,4 @@
+(julia = v"1.13.5", threads = 1, mode = "write")
+Test Summary:                             | Pass  Total   Time
+Variable intervals and raw/archive replay |   16     16  22.8s
+exit = 0

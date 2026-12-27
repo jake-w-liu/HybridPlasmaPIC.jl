@@ -1,0 +1,31 @@
+Julia 1.13.5 threads 1
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 2, base2_digits = 300, dyadic = true, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 2, base2_digits = 299, dyadic = true, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 2, base2_digits = 151, dyadic = false, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 4, base2_digits = 300, dyadic = true, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 4, base2_digits = 299, dyadic = true, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float32, legs = 4, base2_digits = 151, dyadic = false, accepted = false, expected = (0.0f0, 1.0f0, (1, 0)), observed = nothing)
+Test Summary:       | Pass  Total   Time
+Terminal reflection |    6      6  12.3s
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 2, base2_digits = 2150, dyadic = true, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 2, base2_digits = 2149, dyadic = true, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 2, base2_digits = 1076, dyadic = false, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 4, base2_digits = 2150, dyadic = true, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 4, base2_digits = 2149, dyadic = true, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+Returned ArgumentError: compatible Yee public position differs from its exact subcycle coordinate
+(T = Float64, legs = 4, base2_digits = 1076, dyadic = false, accepted = false, expected = (0.0, 1.0, (1, 0)), observed = nothing)
+Test Summary:       | Pass  Total  Time
+Terminal reflection |    6      6  8.0s
+peak=774803456
+exit = 0

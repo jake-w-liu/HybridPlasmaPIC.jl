@@ -595,7 +595,15 @@ Their reduced denominators remain powers of two because the leg lengths,
 velocity averages, rounded inverse Lorentz factors and periods are dyadic.
 Even a shift too small to change the displayed coordinate can decide whether
 a marker reaches a plate. The [restart experiment](../benchmark/measurements/implicit_history_2026_12_27/README.md)
-checks a terminal reflection in both precisions.
+checks a terminal reflection in both precisions. The [resolution
+test](../benchmark/measurements/implicit_orbit_grid_2026_12_27/README.md) also checks how fine
+the denominator can be. A classical leg adds a product of two
+represented values, so its spacing cannot be finer than the square
+of the smallest positive value in the particle type. For the first
+two intervals the solver uses the actual interval denominators. For
+relativistic motion it includes the additional bits from the dyadic
+reciprocal of the sum of Lorentz factors. These checks apply at live
+boundaries and on restore.
 
 Both PEC and subcycled periodic records retain an opening time. It must
 equal zero on the first step and advance to the saved time when the

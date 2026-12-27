@@ -1,0 +1,12 @@
+(julia = v"1.13.5", threads = 1, mode = "read")
+(T = Float32, kinematics = :nonrelativistic, closed = true, denominator_bits = 27, x = 0.25625f0, v = 1.0f0)
+(T = Float32, kinematics = :nonrelativistic, closed = false, denominator_bits = 27, x = 3.74375f0, v = -1.0f0)
+(T = Float32, kinematics = :relativistic, closed = true, denominator_bits = 74, x = 0.12362416f0, v = 1.0f0)
+(T = Float32, kinematics = :relativistic, closed = false, denominator_bits = 74, x = 3.876376f0, v = -1.0f0)
+(T = Float64, kinematics = :nonrelativistic, closed = true, denominator_bits = 55, x = 0.25625, v = 1.0)
+(T = Float64, kinematics = :nonrelativistic, closed = false, denominator_bits = 55, x = 3.74375, v = -1.0)
+(T = Float64, kinematics = :relativistic, closed = true, denominator_bits = 161, x = 0.12362415869364433, v = 1.0)
+(T = Float64, kinematics = :relativistic, closed = false, denominator_bits = 161, x = 3.8763758413063556, v = -1.0)
+Test Summary:                             | Pass  Total   Time
+Variable intervals and raw/archive replay |   48     48  23.7s
+exit = 0
