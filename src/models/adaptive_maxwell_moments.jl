@@ -7,11 +7,26 @@ struct _AdaptiveMaxwellMoment
     faces::Vector{Pair{Int,_CompositeQ}}
     curl::Vector{Pair{Int,_CompositeQ}}
     weight::_CompositeQ
+
+    function _AdaptiveMaxwellMoment(
+        faces::Vector{Pair{Int,_CompositeQ}},
+        curl::Vector{Pair{Int,_CompositeQ}},
+        weight::_CompositeQ,
+    )
+        return new(faces, curl, weight)
+    end
 end
 
 struct _AdaptiveMaxwellMoments
     added::Vector{_AdaptiveMaxwellMoment}
     removed::Vector{_AdaptiveMaxwellMoment}
+
+    function _AdaptiveMaxwellMoments(
+        added::Vector{_AdaptiveMaxwellMoment},
+        removed::Vector{_AdaptiveMaxwellMoment},
+    )
+        return new(added, removed)
+    end
 end
 
 function _amr_maxwell_moment_rows!(terms, field, magnetic::_AdaptiveYeeFormHodge, descendants)

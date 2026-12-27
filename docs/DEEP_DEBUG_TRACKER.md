@@ -217,6 +217,14 @@ and positive weights passed on both CUDA versions. A separate
 [exact rotation comparison](../benchmark/measurements/cuda_implicit_equal_error_2026_12_27/README.md)
 found no bound violations in the 13,257 admitted cases per runtime.
 
+The [parent moment CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52069530961/job/161002445602)
+found 88 JET reports at `caf61763`. The separate local run found
+89, including five conversions through generated constructors for
+unrelated arrays. Inner constructors now take only the exact vectors
+and rational weights that the assembly creates. At `db6563e2` with
+this change the multirate suite passed all 270 checks. JET reported
+no package errors and 84 external reports. The limit remains 86.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
