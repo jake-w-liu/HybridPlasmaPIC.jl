@@ -77,6 +77,99 @@ end
     @test Array(gather_scalar!(out, field, resident(ps), g, NGP())) == [1, 2, 4, 1]
 end
 
+@testset "A rejected particle-grid exchange leaves every component unchanged" begin
+    g, ps = FourierGrid((4,), (4.0f0,)), resident(cloud(Val(1), 4))
+    fields = ntuple(c -> private(fill(Float32(c), 4)), 3)
+    out = ntuple(c -> private(fill(-Float32(c), 4)), 3)
+    short = private(zeros(Float32, 3))
+    snapshot() = host((arrays(ps)..., fields..., out..., short))
+    before = snapshot()
+    vector(o = out, f = fields) = () -> gather_vector!(o, f, ps, g, CIC())
+    for (message, operation) in (
+        "out length must match" => vector((out[1], short, out[3])),
+        "field size must match" => vector(out, (fields[1], fields[2], short)),
+        "must not alias particle positions" =>
+            () -> gather_scalar!(ps.x[1], fields[1], ps, g, CIC()),
+        "must not alias the grid field" => vector((fields[3], out[2], out[3])),
+        "gather outputs must not overlap" => vector((out[1], out[2], out[1])),
+        "deposition output must not alias" => () -> deposit_scalar!(out[1], ps, out[1], g, CIC()),
+        "deposition output must not alias" =>
+            () -> deposit_scalar!(ps.weight, ps, out[1], g, CIC()),
+        "requires NGP, CIC or TSC" => () -> gather_vector!(out, fields, ps, g, PCS()),
+    )
+        @test_throws message operation()
+        @test isequal(snapshot(), before)
+    end
+    # Read-only fields may overlap. Every output must still be computed.
+    gather_vector!(out, ntuple(_ -> fields[1], 3), ps, g, CIC())
+    @test all(==(ones(Float32, 4)), host(out))
+    for leaf in (:x, :tag)
+        saved = getproperty(ps, leaf)
+        setproperty!(ps, leaf, leaf == :x ? (short,) : private(zeros(UInt32, 3)))
+        changed = snapshot()
+        @test_throws "one-based axes" gather_vector!(out, fields, ps, g, CIC())
+        @test_throws "one-based axes" deposit_scalar!(out[1], ps, fields[1], g, CIC())
+        @test isequal(snapshot(), changed)
+        setproperty!(ps, leaf, saved)
+    end
+end
+
+@testset "The last particle and axis are checked before publication" begin
+    g, ps = FourierGrid((2, 3), (2.0f0, 3.0f0)), cloud(Val(2), 257)
+    field, values = private(ones(Float32, g.n)), private(ones(Float32, 257))
+    out = ntuple(c -> private(fill(-Float32(c), 257)), 3)
+    fields = ntuple(_ -> field, 3)
+    for invalid in (Inf32, -Inf32, NaN32)
+        ps.x[2][end] = invalid
+        device = resident(ps)
+        observed = (arrays(device)..., out..., field, values)
+        before = host(observed)
+        @test_throws "must be finite" gather_vector!(out, fields, device, g, TSC())
+        @test isequal(host(observed), before)
+        @test_throws "must be finite" deposit_scalar!(field, device, values, g, TSC())
+        @test isequal(host(observed), before)
+    end
+    ps.x[2][end] = 0.5f0
+    gather_vector!(out, fields, resident(ps), g, TSC())
+    @test all(==(ones(Float32, 257)), host(out))
+end
+
+@testset "Periodic reduction precedes conversion to a cell index" begin
+    x = Float32[-2^40, 2^41, -3.25, 3.5, -0.75, 6, floatmax(Float32), -floatmax(Float32)]
+    ps = cloud(Val(1), length(x))
+    ps.x[1] .= x
+    device = resident(ps)
+    values = Float32.(1:length(x))
+    for n in (2, 3), shape in (NGP(), CIC(), TSC())
+        g = FourierGrid((n,), (n * 0.5f0,))
+        field = Float32.(1:n)
+        expected, sums = similar(x), similar(field)
+        gather_scalar!(expected, field, ps, g, shape)
+        deposit_scalar!(sums, ps, values, g, shape)
+        out, grid = private(zeros(Float32, length(x))), private(zeros(Float32, n))
+        gather_scalar!(out, private(field), device, g, shape)
+        deposit_scalar!(grid, device, private(values), g, shape)
+        @test Array(out) == expected
+        @test Array(grid) == sums
+    end
+end
+
+@testset "Padded threads and periodic stencils at the Int32 limit" begin
+    ext = Base.get_extension(H, :HybridPlasmaPICMetalExt)
+    n = typemax(Int32)
+    @test ext._metal_active_index(UInt32(n), n) == n
+    @test iszero(ext._metal_active_index(UInt32(n) + UInt32(1), n))
+    for s in (prevfloat(Float32(n)), Float32(n)), shape in (NGP(), CIC(), TSC())
+        code = ext._shape_code(shape)
+        base, weights = H._stencil1d(shape, s)
+        @test ext._stencil_base(code, s) == base
+        for o in eachindex(weights)
+            @test ext._periodic_index(base, Int32(o), n) == mod(base + o - 1, n) + 1
+            @test ext._stencil_weight(code, s, base, Int32(o)) == weights[o]
+        end
+    end
+end
+
 # With q/m*B*dt/2 = 1 the Boris rotation turns the velocity by a right angle about the field.
 const DT = 1 / 4
 const FIELD = 4 # The charge over the mass is two.

@@ -96,17 +96,25 @@ end
     return unsafe_trunc(Int32, floor(s))
 end
 
+_shape_code(::HybridPlasmaPIC.ShapeFunction) =
+    throw(ArgumentError("Metal coupling requires NGP, CIC or TSC"))
+
+# Float32 at the largest admitted axis can round a coordinate to
+# 2^31. Such coordinates have no fractional part, but their TSC
+# neighbors and periodic remainders must still be formed in a wide type.
 @inline function _stencil_base(code::Int32, s::Float32)
-    if code == Int32(1)
-        return unsafe_trunc(Int32, HybridPlasmaPIC._ngp_node(s))
+    if s >= Float32(typemax(Int32))
+        return Int(unsafe_trunc(UInt32, s)) - Int(code == Int32(3))
+    elseif code == Int32(1)
+        return Int(unsafe_trunc(Int32, HybridPlasmaPIC._ngp_node(s)))
     elseif code == Int32(2)
-        return _floor_int32(s)
+        return Int(_floor_int32(s))
     else
-        return _round_nearest_even_int32(s) - Int32(1)
+        return Int(_round_nearest_even_int32(s)) - 1
     end
 end
 
-@inline function _stencil_weight(code::Int32, s::Float32, base::Int32, offset::Int32)
+@inline function _stencil_weight(code::Int32, s::Float32, base::Int, offset::Int32)
     if code == Int32(1)
         return 1.0f0
     elseif code == Int32(2)
@@ -126,16 +134,17 @@ end
     end
 end
 
-@inline function _periodic_index(base::Int32, offset::Int32, n::Int32)
-    r = rem(base + offset - Int32(1), n)
-    r < Int32(0) && (r += n)
-    return r + Int32(1)
+@inline function _periodic_index(base::Int, offset::Int32, n::Int32)
+    return HybridPlasmaPIC._wrapped_cell(base + offset - 1, Int(n))
 end
 
-function _gather1_kernel!(out, field, x1, n1::Int32, dx1::Float32, code::Int32, N::Int32)
-    p = Int32(Metal.thread_position_in_grid().x)
-    p > N && return nothing
-    s1 = x1[p] / dx1
+# The padded last group can extend past typemax(Int32).
+@inline _metal_active_index(thread, count) = Int(thread) <= count ? Int(thread) : 0
+
+function _gather1_kernel!(out, field, x1, n1::Int32, code::Int32, N::Int32)
+    p = _metal_active_index(Metal.thread_position_in_grid().x, N)
+    iszero(p) && return nothing
+    s1 = x1[p]
     base1 = _stencil_base(code, s1)
     width = _shape_width(code)
     acc = 0.0f0
@@ -150,22 +159,11 @@ function _gather1_kernel!(out, field, x1, n1::Int32, dx1::Float32, code::Int32, 
     return nothing
 end
 
-function _gather2_kernel!(
-    out,
-    field,
-    x1,
-    x2,
-    n1::Int32,
-    n2::Int32,
-    dx1::Float32,
-    dx2::Float32,
-    code::Int32,
-    N::Int32,
-)
-    p = Int32(Metal.thread_position_in_grid().x)
-    p > N && return nothing
-    s1 = x1[p] / dx1
-    s2 = x2[p] / dx2
+function _gather2_kernel!(out, field, x1, x2, n1::Int32, n2::Int32, code::Int32, N::Int32)
+    p = _metal_active_index(Metal.thread_position_in_grid().x, N)
+    iszero(p) && return nothing
+    s1 = x1[p]
+    s2 = x2[p]
     base1 = _stencil_base(code, s1)
     base2 = _stencil_base(code, s2)
     width = _shape_width(code)
@@ -196,17 +194,14 @@ function _gather3_kernel!(
     n1::Int32,
     n2::Int32,
     n3::Int32,
-    dx1::Float32,
-    dx2::Float32,
-    dx3::Float32,
     code::Int32,
     N::Int32,
 )
-    p = Int32(Metal.thread_position_in_grid().x)
-    p > N && return nothing
-    s1 = x1[p] / dx1
-    s2 = x2[p] / dx2
-    s3 = x3[p] / dx3
+    p = _metal_active_index(Metal.thread_position_in_grid().x, N)
+    iszero(p) && return nothing
+    s1 = x1[p]
+    s2 = x2[p]
+    s3 = x3[p]
     base1 = _stencil_base(code, s1)
     base2 = _stencil_base(code, s2)
     base3 = _stencil_base(code, s3)
@@ -235,7 +230,7 @@ function _gather3_kernel!(
     return nothing
 end
 
-@inline function _axis_weight_for_cell(code::Int32, s::Float32, cell::Int32, n::Int32)
+@inline function _axis_weight_for_cell(code::Int32, s::Float32, cell::Int, n::Int32)
     base = _stencil_base(code, s)
     width = _shape_width(code)
     weight = 0.0f0
@@ -249,16 +244,16 @@ end
     return weight
 end
 
-function _deposit1_kernel!(out, vals, x1, n1::Int32, dx1::Float32, code::Int32, Np::Int32)
-    i1 = Int32(Metal.thread_position_in_grid().x)
-    i1 > n1 && return nothing
+function _deposit1_kernel!(out, vals, x1, n1::Int32, code::Int32, Np::Int32)
+    i1 = _metal_active_index(Metal.thread_position_in_grid().x, n1)
+    iszero(i1) && return nothing
     acc = 0.0f0
-    p = Int32(1)
+    p = 1
     while p <= Np
-        s1 = x1[p] / dx1
+        s1 = x1[p]
         w1 = _axis_weight_for_cell(code, s1, i1, n1)
         acc += vals[p] * w1
-        p += Int32(1)
+        p += 1
     end
     out[i1] = acc
     return nothing
@@ -271,28 +266,26 @@ function _deposit2_kernel!(
     x2,
     n1::Int32,
     n2::Int32,
-    dx1::Float32,
-    dx2::Float32,
     code::Int32,
     Np::Int32,
     Ncells::Int32,
 )
-    q = Int32(Metal.thread_position_in_grid().x)
-    q > Ncells && return nothing
+    q = _metal_active_index(Metal.thread_position_in_grid().x, Ncells)
+    iszero(q) && return nothing
     q0 = q - Int32(1)
     i1 = rem(q0, n1) + Int32(1)
     i2 = div(q0, n1) + Int32(1)
     acc = 0.0f0
-    p = Int32(1)
+    p = 1
     while p <= Np
-        s1 = x1[p] / dx1
-        s2 = x2[p] / dx2
+        s1 = x1[p]
+        s2 = x2[p]
         w1 = _axis_weight_for_cell(code, s1, i1, n1)
         if w1 != 0.0f0
             w2 = _axis_weight_for_cell(code, s2, i2, n2)
             acc += vals[p] * w1 * w2
         end
-        p += Int32(1)
+        p += 1
     end
     out[i1, i2] = acc
     return nothing
@@ -307,26 +300,23 @@ function _deposit3_kernel!(
     n1::Int32,
     n2::Int32,
     n3::Int32,
-    dx1::Float32,
-    dx2::Float32,
-    dx3::Float32,
     code::Int32,
     Np::Int32,
     Ncells::Int32,
 )
-    q = Int32(Metal.thread_position_in_grid().x)
-    q > Ncells && return nothing
+    q = _metal_active_index(Metal.thread_position_in_grid().x, Ncells)
+    iszero(q) && return nothing
     q0 = q - Int32(1)
     plane = n1 * n2
     i1 = rem(q0, n1) + Int32(1)
     i2 = rem(div(q0, n1), n2) + Int32(1)
     i3 = div(q0, plane) + Int32(1)
     acc = 0.0f0
-    p = Int32(1)
+    p = 1
     while p <= Np
-        s1 = x1[p] / dx1
-        s2 = x2[p] / dx2
-        s3 = x3[p] / dx3
+        s1 = x1[p]
+        s2 = x2[p]
+        s3 = x3[p]
         w1 = _axis_weight_for_cell(code, s1, i1, n1)
         if w1 != 0.0f0
             w2 = _axis_weight_for_cell(code, s2, i2, n2)
@@ -335,7 +325,7 @@ function _deposit3_kernel!(
                 acc += vals[p] * w1 * w2 * w3
             end
         end
-        p += Int32(1)
+        p += 1
     end
     out[i1, i2, i3] = acc
     return nothing
@@ -347,19 +337,100 @@ function _metal_launch_config(N::Int)
     return threads, groups
 end
 
-function _check_metal_gather_args(out, field, ps, g)
-    N = HybridPlasmaPIC.nparticles(ps)
-    length(out) == N || throw(DimensionMismatch("out length must match particle count"))
-    size(field) == g.n || throw(DimensionMismatch("field size must match grid size"))
+# Positive Float32 magnitude in units of 2^(exponent-150). The
+# nonzero significand is normalized even for subnormal inputs.
+@inline function _metal_significand(bits)
+    power = (bits >> 23) % Int32
+    significand = bits & 0x007fffff
+    if iszero(power)
+        power = Int32(1)
+        while significand < 0x00800000
+            significand <<= 1
+            power -= Int32(1)
+        end
+    else
+        significand |= 0x00800000
+    end
+    return significand, power
+end
+
+# Reduce before dividing by dx. A finite position can be so far outside
+# the primary box that x/dx overflows or loses the periodic cell. Binary
+# long division keeps the remainder in at most 25 bits throughout.
+@inline function _metal_periodic_image(x, L)
+    bits, period = _mes_bits(x), _mes_bits(L)
+    if bits >= period
+        a, e = _metal_significand(bits)
+        b, h = _metal_significand(period)
+        while e > h
+            a >= b && (a -= b)
+            a <<= 1
+            e -= Int32(1)
+        end
+        a >= b && (a -= b)
+        iszero(a) && return 0.0f0
+        while a < 0x00800000 && h > Int32(1)
+            a <<= 1
+            h -= Int32(1)
+        end
+        bits = h < Int32(1) ? a >> (Int32(1) - h) : a + (((h - Int32(1)) % UInt32) << 23)
+    end
+    value = reinterpret(Float32, bits)
+    return signbit(x) && !iszero(bits) ? L - value : value
+end
+
+function _metal_coupling_positions!(flag, count, coordinates, x, L, dx)
+    p = _mes_index()
+    p <= count || return nothing
+    @inbounds for d in eachindex(x)
+        value = x[d][p]
+        if _mes_bits(value) >= 0x7f800000
+            _mes_mark!(flag)
+            return nothing
+        end
+        s = _metal_periodic_image(value, L[d]) / dx[d]
+        if !(0.0f0 <= s < 4294967296.0f0)
+            _mes_mark!(flag)
+            return nothing
+        end
+        coordinates[d][p] = s
+    end
+    return nothing
+end
+
+function _metal_coupling_positions(ps, g, outputs, inputs)
+    dev = Metal.device()
+    all(a -> Metal.device(a) == dev, (ps.x..., outputs..., inputs...)) ||
+        throw(ArgumentError("Metal coupling requires arrays on the active device"))
+    count = HybridPlasmaPIC.nparticles(ps)
+    iszero(count) && return ps.x
+    all(L -> isfinite(L) && L > 0, g.L) && all(dx -> isfinite(dx) && dx > 0, g.dx) ||
+        throw(ArgumentError("Metal coupling requires finite positive periods and cell widths"))
+    coordinates = map(similar, ps.x)
+    flag = Metal.MtlArray{UInt32,1,Metal.SharedStorage}(UInt32[0])
+    _mes_launch!((; flag), _metal_coupling_positions!, count, coordinates, ps.x, g.L, g.dx)
+    Metal.synchronize()
+    iszero(only(Array(flag))) ||
+        throw(ArgumentError("Metal particle positions and cell coordinates must be finite"))
+    return coordinates
+end
+
+function _check_metal_gather_args(outputs, fields, ps, g)
+    N = HybridPlasmaPIC._check_particle_storage_axes(ps)
+    for (out, field) in zip(outputs, fields)
+        length(out) == N || throw(DimensionMismatch("out length must match particle count"))
+        size(field) == g.n || throw(DimensionMismatch("field size must match grid size"))
+    end
     N <= typemax(Int32) ||
         throw(ArgumentError("Metal gather supports at most $(typemax(Int32)) particles"))
     all(n -> n <= typemax(Int32), g.n) ||
         throw(ArgumentError("Metal gather supports grid axes up to $(typemax(Int32)) cells"))
+    HybridPlasmaPIC._validate_gather_storage(outputs, fields, ps)
     return N
 end
 
 function _check_metal_deposit_args(out, vals, ps, g)
-    Np = HybridPlasmaPIC.nparticles(ps)
+    Np = HybridPlasmaPIC._check_particle_storage_axes(ps)
     length(vals) == Np || throw(DimensionMismatch("vals length must match particle count"))
     size(out) == g.n || throw(DimensionMismatch("out size must match grid size"))
     Ncells = length(out)
@@ -369,16 +440,21 @@ function _check_metal_deposit_args(out, vals, ps, g)
         throw(ArgumentError("Metal deposition supports at most $(typemax(Int32)) grid cells"))
     all(n -> n <= typemax(Int32), g.n) ||
         throw(ArgumentError("Metal deposition supports grid axes up to $(typemax(Int32)) cells"))
+    (
+        HybridPlasmaPIC._mightalias_particle_storage(out, ps) ||
+        HybridPlasmaPIC._particle_arrays_mightalias(out, vals)
+    ) && throw(ArgumentError("deposition output must not alias particle storage or values"))
     return Np, Ncells
 end
 
 function HybridPlasmaPIC.deposit_scalar!(
-    out::Metal.MtlArray{T,1},
-    ps::HybridPlasmaPIC.ParticleSet{1,T,X,V,W,I,G},
+    out::Metal.MtlArray{T,D},
+    ps::HybridPlasmaPIC.ParticleSet{D,T,X,V,W,I,G},
     vals::Metal.MtlArray{T,1},
-    g::HybridPlasmaPIC.FourierGrid{1,T},
+    g::HybridPlasmaPIC.FourierGrid{D,T},
     shape::HybridPlasmaPIC.ShapeFunction,
 ) where {
+    D,
     T,
     X<:Metal.MtlArray{T,1},
     V<:Metal.MtlArray{T,1},
@@ -388,95 +464,39 @@ function HybridPlasmaPIC.deposit_scalar!(
 }
     HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
     Np, Ncells = _check_metal_deposit_args(out, vals, ps, g)
+    code = _shape_code(shape)
+    coordinates = _metal_coupling_positions(ps, g, (out,), (vals,))
     threads, groups = _metal_launch_config(Ncells)
-    Metal.@metal threads = threads groups = groups _deposit1_kernel!(
-        out,
-        vals,
-        ps.x[1],
-        Int32(g.n[1]),
-        g.dx[1],
-        _shape_code(shape),
-        Int32(Np),
-    )
+    kernel = (_deposit1_kernel!, _deposit2_kernel!, _deposit3_kernel!)[D]
+    args = (out, vals, coordinates..., map(Int32, g.n)..., code, Int32(Np))
+    D == 1 || (args = (args..., Int32(Ncells)))
+    Metal.@metal threads = threads groups = groups kernel(args...)
     return out
 end
 
-function HybridPlasmaPIC.deposit_scalar!(
-    out::Metal.MtlArray{T,2},
-    ps::HybridPlasmaPIC.ParticleSet{2,T,X,V,W,I,G},
-    vals::Metal.MtlArray{T,1},
-    g::HybridPlasmaPIC.FourierGrid{2,T},
-    shape::HybridPlasmaPIC.ShapeFunction,
-) where {
-    T,
-    X<:Metal.MtlArray{T,1},
-    V<:Metal.MtlArray{T,1},
-    W<:Metal.MtlArray{T,1},
-    I<:Metal.MtlArray{UInt64,1},
-    G<:Metal.MtlArray{UInt32,1},
-}
-    HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
-    Np, Ncells = _check_metal_deposit_args(out, vals, ps, g)
-    threads, groups = _metal_launch_config(Ncells)
-    Metal.@metal threads = threads groups = groups _deposit2_kernel!(
-        out,
-        vals,
-        ps.x[1],
-        ps.x[2],
-        Int32(g.n[1]),
-        Int32(g.n[2]),
-        g.dx[1],
-        g.dx[2],
-        _shape_code(shape),
-        Int32(Np),
-        Int32(Ncells),
-    )
-    return out
-end
-
-function HybridPlasmaPIC.deposit_scalar!(
-    out::Metal.MtlArray{T,3},
-    ps::HybridPlasmaPIC.ParticleSet{3,T,X,V,W,I,G},
-    vals::Metal.MtlArray{T,1},
-    g::HybridPlasmaPIC.FourierGrid{3,T},
-    shape::HybridPlasmaPIC.ShapeFunction,
-) where {
-    T,
-    X<:Metal.MtlArray{T,1},
-    V<:Metal.MtlArray{T,1},
-    W<:Metal.MtlArray{T,1},
-    I<:Metal.MtlArray{UInt64,1},
-    G<:Metal.MtlArray{UInt32,1},
-}
-    HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
-    Np, Ncells = _check_metal_deposit_args(out, vals, ps, g)
-    threads, groups = _metal_launch_config(Ncells)
-    Metal.@metal threads = threads groups = groups _deposit3_kernel!(
-        out,
-        vals,
-        ps.x[1],
-        ps.x[2],
-        ps.x[3],
-        Int32(g.n[1]),
-        Int32(g.n[2]),
-        Int32(g.n[3]),
-        g.dx[1],
-        g.dx[2],
-        g.dx[3],
-        _shape_code(shape),
-        Int32(Np),
-        Int32(Ncells),
-    )
-    return out
+function _metal_gather!(outputs, fields, ps, g, shape)
+    HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), eltype(ps))
+    N = _check_metal_gather_args(outputs, fields, ps, g)
+    code = _shape_code(shape)
+    coordinates = _metal_coupling_positions(ps, g, outputs, fields)
+    iszero(N) && return nothing
+    threads, groups = _metal_launch_config(N)
+    kernel = (_gather1_kernel!, _gather2_kernel!, _gather3_kernel!)[length(g.n)]
+    for (out, field) in zip(outputs, fields)
+        args = (out, field, coordinates..., map(Int32, g.n)..., code, Int32(N))
+        Metal.@metal threads = threads groups = groups kernel(args...)
+    end
+    return nothing
 end
 
 function HybridPlasmaPIC.gather_scalar!(
     out::Metal.MtlArray{T,1},
-    field::Metal.MtlArray{T,1},
-    ps::HybridPlasmaPIC.ParticleSet{1,T,X,V,W,I,G},
-    g::HybridPlasmaPIC.FourierGrid{1,T},
+    field::Metal.MtlArray{T,D},
+    ps::HybridPlasmaPIC.ParticleSet{D,T,X,V,W,I,G},
+    g::HybridPlasmaPIC.FourierGrid{D,T},
     shape::HybridPlasmaPIC.ShapeFunction,
 ) where {
+    D,
     T,
     X<:Metal.MtlArray{T,1},
     V<:Metal.MtlArray{T,1},
@@ -484,88 +504,7 @@ function HybridPlasmaPIC.gather_scalar!(
     I<:Metal.MtlArray{UInt64,1},
     G<:Metal.MtlArray{UInt32,1},
 }
-    HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
-    N = _check_metal_gather_args(out, field, ps, g)
-    N == 0 && return out
-    threads, groups = _metal_launch_config(N)
-    Metal.@metal threads = threads groups = groups _gather1_kernel!(
-        out,
-        field,
-        ps.x[1],
-        Int32(g.n[1]),
-        g.dx[1],
-        _shape_code(shape),
-        Int32(N),
-    )
-    return out
-end
-
-function HybridPlasmaPIC.gather_scalar!(
-    out::Metal.MtlArray{T,1},
-    field::Metal.MtlArray{T,2},
-    ps::HybridPlasmaPIC.ParticleSet{2,T,X,V,W,I,G},
-    g::HybridPlasmaPIC.FourierGrid{2,T},
-    shape::HybridPlasmaPIC.ShapeFunction,
-) where {
-    T,
-    X<:Metal.MtlArray{T,1},
-    V<:Metal.MtlArray{T,1},
-    W<:Metal.MtlArray{T,1},
-    I<:Metal.MtlArray{UInt64,1},
-    G<:Metal.MtlArray{UInt32,1},
-}
-    HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
-    N = _check_metal_gather_args(out, field, ps, g)
-    N == 0 && return out
-    threads, groups = _metal_launch_config(N)
-    Metal.@metal threads = threads groups = groups _gather2_kernel!(
-        out,
-        field,
-        ps.x[1],
-        ps.x[2],
-        Int32(g.n[1]),
-        Int32(g.n[2]),
-        g.dx[1],
-        g.dx[2],
-        _shape_code(shape),
-        Int32(N),
-    )
-    return out
-end
-
-function HybridPlasmaPIC.gather_scalar!(
-    out::Metal.MtlArray{T,1},
-    field::Metal.MtlArray{T,3},
-    ps::HybridPlasmaPIC.ParticleSet{3,T,X,V,W,I,G},
-    g::HybridPlasmaPIC.FourierGrid{3,T},
-    shape::HybridPlasmaPIC.ShapeFunction,
-) where {
-    T,
-    X<:Metal.MtlArray{T,1},
-    V<:Metal.MtlArray{T,1},
-    W<:Metal.MtlArray{T,1},
-    I<:Metal.MtlArray{UInt64,1},
-    G<:Metal.MtlArray{UInt32,1},
-}
-    HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
-    N = _check_metal_gather_args(out, field, ps, g)
-    N == 0 && return out
-    threads, groups = _metal_launch_config(N)
-    Metal.@metal threads = threads groups = groups _gather3_kernel!(
-        out,
-        field,
-        ps.x[1],
-        ps.x[2],
-        ps.x[3],
-        Int32(g.n[1]),
-        Int32(g.n[2]),
-        Int32(g.n[3]),
-        g.dx[1],
-        g.dx[2],
-        g.dx[3],
-        _shape_code(shape),
-        Int32(N),
-    )
+    _metal_gather!((out,), (field,), ps, g, shape)
     return out
 end
 
@@ -584,9 +523,7 @@ function HybridPlasmaPIC.gather_vector!(
     I<:Metal.MtlArray{UInt64,1},
     G<:Metal.MtlArray{UInt32,1},
 }
-    HybridPlasmaPIC.gather_scalar!(out[1], field[1], ps, g, shape)
-    HybridPlasmaPIC.gather_scalar!(out[2], field[2], ps, g, shape)
-    HybridPlasmaPIC.gather_scalar!(out[3], field[3], ps, g, shape)
+    _metal_gather!(out, field, ps, g, shape)
     return out
 end
 

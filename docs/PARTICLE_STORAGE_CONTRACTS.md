@@ -52,6 +52,24 @@ ranks about a predictable rejection before deposition and reduction.
 
 Tests: `test/coupling/moments.jl` and, on MPI ranks, `test/mpi/replicated_hybrid.jl`.
 
+## Metal gather and deposition
+
+The standalone Float32 operations support NGP, CIC and TSC. They recheck
+all particle axes and every input and output dimension before writing.
+Gather outputs must be independent of each other, the particle positions
+and every input field. Read-only fields may share storage. The deposition
+output must be independent of all particle arrays and of the deposited values.
+
+For a nonempty cloud the device checks positions and reduces each coordinate
+modulo its period before dividing by the cell width. This avoids overflow
+for particles far outside the primary box. All three components of a vector
+gather use the same validated coordinates. Scratch requires one Float32 per
+particle per axis and a four-byte status word. The host reads only the
+status before allowing writes to the public outputs.
+
+The tests in `test/device/metal_particles.jl` cover rejection without writes,
+periodic images and the index arithmetic at the Int32 limit.
+
 ## Shape stencils: NGP nearest node
 
 NGP picks the nearest node with ties going to the larger index, deposits and
