@@ -280,6 +280,39 @@ end
     check_rejected(() -> step!(run..., 1 / 16), "remaining neutral inventory", run...)
 end
 
+@testset "Older impact momenta must fit the kinetic energy" begin
+    stream = (fraction = 1, velocity = (0, 0, 0))
+    for neutral_streams in (nothing, (stream,))
+        function depleted()
+            run = started(
+                UNIT,
+                together(UNIT, [(1 / 4,)]);
+                neutral_inventory = 1,
+                neutral_streams,
+                cross_section = CERTAIN,
+                E_iz = 1 / 8,
+                impact_recoil = (neutral_mass = 5, electron_fraction = 0.4),
+            )
+            step!(run..., 1 / 16)
+            @test run[1].last.events == 1
+            return run
+        end
+        # The second step is idle. Only the totals retain the first
+        # impact of a unit-mass electron on a stationary target of mass 5.
+        # Its incoming energy is 1/2, including 1/12 in the center of mass.
+        check_restart(
+            depleted,
+            (st, ps) -> step!(st, ps, 1 / 16);
+            refused = [
+                "primary moments do not balance" =>
+                    put(Q(1000), :total_impact, :momentum_before, 1),
+                "incoming momentum exceeds" => put(Q(1 // 3), :total_impact, :available),
+                "outgoing momentum exceeds" => put(Q(1000), :total_impact, :momentum_after, 1),
+            ],
+        )
+    end
+end
+
 @testset "A run continues from a file" begin
     law = table((0, 1), (1 / 8, 1 / 8))
     function source(cross_section; options...)

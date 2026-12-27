@@ -176,23 +176,32 @@ function _ionizing_es_replay_impact(
         cooling.recoil == saved.last.recoil &&
         (history === nothing || cooling.bath_work == history.last_bath_work) ||
         throw(ArgumentError("impact recoil latest receipts differ from replay"))
-    if history !== nothing
-        older_used = map(-, history.used, history.last_used)
-        _ionizing_es_check_impact_stock(
-            previous,
-            _ionizing_es_stream_bulk(st, older_used),
-            Q(me) * (saved.total.neutral - saved.last.neutral),
-        )
+    weight = saved.total.neutral - saved.last.neutral
+    stock = if history === nothing
+        _ionizing_es_bulk(st, weight)
+    else
+        _ionizing_es_stream_bulk(st, map(-, history.used, history.last_used))
     end
+    binding = saved.total.binding - saved.last.binding
+    _ionizing_es_check_impact_stock(previous, stock, Q(me) * weight, binding)
     return (outcomes = outcomes, reference = (energy = newborn_energy, momentum = newborn_momentum))
 end
 
-function _ionizing_es_check_impact_stock(exchange, stock, primary_mass)
+function _ionizing_es_check_impact_stock(exchange, stock, primary_mass, binding)
     energy = exchange.kinetic_before - stock.energy
     momentum = map(-, exchange.momentum_before, stock.momentum)
     # Subtract the actual consumed targets. The remaining primary moments
     # must satisfy the mass-weighted Cauchy bound, including zero old births.
     energy >= 0 && sum(abs2, momentum) <= 2 * primary_mass * energy ||
         throw(ArgumentError("impact recoil original stock and primary moments do not balance"))
+    # The incoming relative energy is unavailable to the center of mass.
+    # After scattering use the actual represented kinetic energy, including
+    # lab rounding. Both sums of momenta obey |P|² <= 2 M K exactly.
+    mass = primary_mass + stock.mass
+    center = exchange.kinetic_before - binding - exchange.available
+    sum(abs2, exchange.momentum_before) <= 2 * mass * center ||
+        throw(ArgumentError("impact recoil incoming momentum exceeds center-of-mass energy"))
+    sum(abs2, exchange.momentum_after) <= 2 * mass * exchange.kinetic_after ||
+        throw(ArgumentError("impact recoil outgoing momentum exceeds kinetic energy"))
     return nothing
 end

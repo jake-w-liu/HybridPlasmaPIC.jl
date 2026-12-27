@@ -745,6 +745,12 @@ For legacy batches without primary IDs or sampled witnesses, the latest
 newborns must match surviving primaries in order, with the same positions
 and weights. Reused products also record the cooled primary velocities.
 Identical rows cannot be distinguished further. Earlier batches have moved.
+For earlier finite-mass impacts, the momentum of the primaries must
+fit their energy after subtracting consumed targets. The total incident
+momentum must fit the center-of-mass energy after subtracting binding
+and available relative energy. The outgoing momentum must fit the
+recorded outgoing kinetic energy. Each test uses the exact inequality
+`|P|² ≤ 2 M K` with the corresponding mass and energy.
 
 The source clock may use unequal intervals. The saved last interval must
 reach the represented time from a possible earlier clock, allowing at least
