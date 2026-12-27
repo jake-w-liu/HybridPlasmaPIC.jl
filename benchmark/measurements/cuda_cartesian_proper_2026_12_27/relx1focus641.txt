@@ -1,0 +1,80 @@
+Test Summary:                                         | Pass  Total   Time
+Proper velocity with signed charge (5,) NGP() Float32 |  129    129  16.9s
+Test Summary:                                         | Pass  Total  Time
+Proper velocity with signed charge (5,) CIC() Float32 |  129    129  2.5s
+Test Summary:                                         | Pass  Total  Time
+Proper velocity with signed charge (5,) TSC() Float32 |  129    129  2.5s
+Test Summary:                                         | Pass  Total  Time
+Proper velocity with signed charge (5,) PCS() Float32 |  129    129  2.3s
+Test Summary:                                           | Pass  Total   Time
+Proper velocity with signed charge (5, 4) NGP() Float32 |  129    129  10.5s
+Test Summary:                                           | Pass  Total  Time
+Proper velocity with signed charge (5, 4) CIC() Float32 |  129    129  2.8s
+Test Summary:                                           | Pass  Total  Time
+Proper velocity with signed charge (5, 4) TSC() Float32 |  129    129  2.7s
+Test Summary:                                           | Pass  Total  Time
+Proper velocity with signed charge (5, 4) PCS() Float32 |  129    129  2.7s
+Test Summary:                                              | Pass  Total   Time
+Proper velocity with signed charge (5, 3, 2) NGP() Float32 |  129    129  11.1s
+Test Summary:                                              | Pass  Total  Time
+Proper velocity with signed charge (5, 3, 2) CIC() Float32 |  129    129  2.6s
+Test Summary:                                              | Pass  Total  Time
+Proper velocity with signed charge (5, 3, 2) TSC() Float32 |  129    129  2.4s
+Test Summary:                                              | Pass  Total  Time
+Proper velocity with signed charge (5, 3, 2) PCS() Float32 |  129    129  2.4s
+Test Summary:                                         | Pass  Total  Time
+Proper velocity with signed charge (5,) NGP() Float64 |  129    129  8.6s
+Test Summary:                                         | Pass  Total  Time
+Proper velocity with signed charge (5,) CIC() Float64 |  129    129  1.9s
+Test Summary:                                         | Pass  Total  Time
+Proper velocity with signed charge (5,) TSC() Float64 |  129    129  1.8s
+Test Summary:                                         | Pass  Total  Time
+Proper velocity with signed charge (5,) PCS() Float64 |  129    129  1.8s
+Test Summary:                                           | Pass  Total  Time
+Proper velocity with signed charge (5, 4) NGP() Float64 |  129    129  7.7s
+Test Summary:                                           | Pass  Total  Time
+Proper velocity with signed charge (5, 4) CIC() Float64 |  129    129  2.0s
+Test Summary:                                           | Pass  Total  Time
+Proper velocity with signed charge (5, 4) TSC() Float64 |  129    129  2.4s
+Test Summary:                                           | Pass  Total  Time
+Proper velocity with signed charge (5, 4) PCS() Float64 |  129    129  1.8s
+Test Summary:                                              | Pass  Total  Time
+Proper velocity with signed charge (5, 3, 2) NGP() Float64 |  129    129  8.5s
+Test Summary:                                              | Pass  Total  Time
+Proper velocity with signed charge (5, 3, 2) CIC() Float64 |  129    129  2.0s
+Test Summary:                                              | Pass  Total  Time
+Proper velocity with signed charge (5, 3, 2) TSC() Float64 |  129    129  2.1s
+Test Summary:                                              | Pass  Total  Time
+Proper velocity with signed charge (5, 3, 2) PCS() Float64 |  129    129  2.1s
+Test Summary:                                             | Pass  Total  Time
+Proper velocity replay, restart and rollback (7,) Float32 |   98     98  5.1s
+Test Summary:                                               | Pass  Total  Time
+Proper velocity replay, restart and rollback (5, 4) Float32 |   98     98  2.8s
+Test Summary:                                                  | Pass  Total  Time
+Proper velocity replay, restart and rollback (5, 3, 2) Float32 |   98     98  2.7s
+Test Summary:                                             | Pass  Total  Time
+Proper velocity replay, restart and rollback (7,) Float64 |   90     90  2.6s
+Test Summary:                                               | Pass  Total  Time
+Proper velocity replay, restart and rollback (5, 4) Float64 |   90     90  2.1s
+Test Summary:                                                  | Pass  Total  Time
+Proper velocity replay, restart and rollback (5, 3, 2) Float64 |   90     90  2.3s
+
+Cartesian relativistic admission Float32: Test Failed at <checkout>\test\device\support\cuda_electrostatic_proper.jl:235
+  Expression: iszero((cuda_electrostatic_host_diagnostics(st)).kinetic_energy)
+   Evaluated: iszero(463972952136653//2251799813685248)
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\support\cuda_electrostatic_proper.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\support\cuda_electrostatic_proper.jl:235 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                            | Pass  Fail  Total  Time
+Cartesian relativistic admission Float32 |   13     1     14  2.3s
+RNG of the outermost testset: Random.Xoshiro(0xb2dd87f6c5d79397, 0xd85929369d6c3b8f, 0x12866892d51158eb, 0x44472f9ff07614cd, 0x767b5bd85aad9476)
+ERROR: LoadError: Some tests did not pass: 13 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\device\support\cuda_electrostatic_proper.jl:200
+in expression starting at <checkout>\test\device\properfocus.jl:87
+exit = 1

@@ -180,8 +180,9 @@ end
 Create a periodic resident single-device D1–D3/3V electrostatic solver
 with Float32 or Float64 storage and matched NGP, CIC, TSC or PCS charge
 deposition and electric force gathering. A homogeneous velocity bath is available on
-each Cartesian grid. Other sources and proper velocity require D1
-Float64 CIC or TSC.
+each Cartesian grid. Proper velocity in D1–D3 requires signed bins, except
+for the specialized D1 Float64 CIC or TSC solver. Other sources require
+the specialized solver.
 Every positive step advances synchronized positions, velocities and fields
 with velocity Verlet and an actual resident cuFFT Poisson solve. The electric
 operator projects modes with no resolved derivative on any axis.
@@ -233,12 +234,25 @@ function _CH.cuda_electrostatic_stepper(
        length(n) != 1 ||
        shape isa Union{_CH.NGP,_CH.PCS} ||
        (!isempty(L) && first(L) isa Float32)
-        all(isnothing, (coulomb, pair_supply, photoionization, relativistic_c)) || throw(
+        all(isnothing, (coulomb, pair_supply, photoionization)) || throw(
             ArgumentError(
-                "CUDA Coulomb, pair sources and relativistic motion require D1 Float64 CIC or TSC with the original charge policy",
+                "CUDA Coulomb and pair sources require D1 Float64 CIC or TSC with the original charge policy",
             ),
         )
-        return _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath, charge_sum)
+        relativistic_c === nothing ||
+            (charge_sum === :signed_bins && velocity_bath === nothing) ||
+            throw(ArgumentError("Cartesian relativistic motion requires signed bins and no source"))
+        return _cex_stepper(
+            n,
+            L,
+            species;
+            dt,
+            background_charge,
+            shape,
+            velocity_bath,
+            charge_sum,
+            relativistic_c,
+        )
     end
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("CUDA electrostatic requires one integer count and Float64 length"))

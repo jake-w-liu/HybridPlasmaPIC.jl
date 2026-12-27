@@ -1,0 +1,345 @@
+(julia = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(D = 1, parallel = false, discrete = true, difference = 5.075107001317747e-14)
+(R = Float32, D = 1, parallel = false, discrete = true, m = 8, steps = 4, position = 0.005672963707017198, velocity = 0.0013367054381936416, proper = 0.0014967839713417863, discrepancy = 0.0)
+(R = Float32, D = 1, parallel = false, discrete = true, m = 8, steps = 8, position = 0.0014081321640484479, velocity = 0.0003331420341103897, proper = 0.00037305760339134686, discrepancy = 0.0)
+(R = Float32, D = 1, parallel = false, discrete = true, m = 8, steps = 16, position = 0.0003552757187359479, velocity = 8.268331676419827e-5, proper = 9.255814507835858e-5, discrepancy = 0.0)
+(R = Float32, D = 1, parallel = false, discrete = true, metric = :position, order = (2.010319885975827, 1.9867717519891843))
+(R = Float32, D = 1, parallel = false, discrete = true, metric = :velocity, order = (2.0044722800667687, 2.0104692297686313))
+(R = Float32, D = 1, parallel = false, discrete = true, metric = :proper, order = (2.0043956966803296, 2.01096655518692))
+(R = Float64, D = 1, parallel = false, discrete = true, m = 8, steps = 4, position = 0.005673849511357298, velocity = 0.0013365760986233655, proper = 0.0014966313775983675, discrepancy = 0.0)
+(R = Float64, D = 1, parallel = false, discrete = true, m = 8, steps = 8, position = 0.0014080034907133498, velocity = 0.00033226734983260453, proper = 0.0003720575586626529, discrepancy = 0.0)
+(R = Float64, D = 1, parallel = false, discrete = true, m = 8, steps = 16, position = 0.00035135377233452836, velocity = 8.295061947916071e-5, proper = 9.288432371601374e-5, discrepancy = 0.0)
+(R = Float64, D = 1, parallel = false, discrete = true, metric = :position, order = (2.010676975531218, 2.0026546173455815))
+(R = Float64, D = 1, parallel = false, discrete = true, metric = :velocity, order = (2.00812554143462, 2.0020198734811756))
+(R = Float64, D = 1, parallel = false, discrete = true, metric = :proper, order = (2.0081211934409966, 2.002018793220818))
+(D = 2, parallel = false, discrete = true, difference = 3.2335245592207684e-14)
+(R = Float32, D = 2, parallel = false, discrete = true, m = 8, steps = 4, position = 0.005356861104521493, velocity = 0.0009756037412366192, proper = 0.0010954158803678782, discrepancy = 0.0)
+(R = Float32, D = 2, parallel = false, discrete = true, m = 8, steps = 8, position = 0.0013323554892871181, velocity = 0.00024300305230229302, proper = 0.00027287178246748756, discrepancy = 0.0)
+(R = Float32, D = 2, parallel = false, discrete = true, m = 8, steps = 16, position = 0.0003329048056933681, velocity = 6.079165322392388e-5, proper = 6.824903695357154e-5, discrepancy = 0.0)
+(R = Float32, D = 2, parallel = false, discrete = true, metric = :position, order = (2.0074088265511354, 2.000797461079676))
+(R = Float32, D = 2, parallel = false, discrete = true, metric = :velocity, order = (2.0053208552922026, 1.9990292768850846))
+(R = Float32, D = 2, parallel = false, discrete = true, metric = :proper, order = (2.0051835814677736, 1.9993426202118283))
+(R = Float64, D = 2, parallel = false, discrete = true, m = 8, steps = 4, position = 0.005355271285954921, velocity = 0.0009754314891957661, proper = 0.0010952355705640127, discrepancy = 0.0)
+(R = Float64, D = 2, parallel = false, discrete = true, m = 8, steps = 8, position = 0.001330522508813936, velocity = 0.00024284582843270286, proper = 0.0002726739646640164, discrepancy = 0.0)
+(R = Float64, D = 2, parallel = false, discrete = true, m = 8, steps = 16, position = 0.000332116491809864, velocity = 6.0648608302349416e-5, proper = 6.809801084373124e-5, discrepancy = 0.0)
+(R = Float64, D = 2, parallel = false, discrete = true, metric = :position, order = (2.008966743466919, 2.0022316478233817))
+(R = Float64, D = 2, parallel = false, discrete = true, metric = :velocity, order = (2.0059998424880052, 2.001494258729845))
+(R = Float64, D = 2, parallel = false, discrete = true, metric = :proper, order = (2.0059923464982536, 2.0014923934934994))
+(D = 3, parallel = false, discrete = true, difference = 2.9157232184218174e-14)
+(R = Float32, D = 3, parallel = false, discrete = true, m = 8, steps = 4, position = 0.004753253148210845, velocity = 0.0015426713702053618, proper = 0.0016773288663131103, discrepancy = 0.0)
+(R = Float32, D = 3, parallel = false, discrete = true, m = 8, steps = 8, position = 0.0011846038562186578, velocity = 0.00038348023861356495, proper = 0.00041771872021312273, discrepancy = 0.0)
+(R = Float32, D = 3, parallel = false, discrete = true, m = 8, steps = 16, position = 0.0002957793933280328, velocity = 9.690110653348682e-5, proper = 0.00010682089306468523, discrepancy = 0.0)
+(R = Float32, D = 3, parallel = false, discrete = true, metric = :position, order = (2.004510550942095, 2.0018112377862547))
+(R = Float32, D = 3, parallel = false, discrete = true, metric = :velocity, order = (2.008206622209635, 1.9845671898480512))
+(R = Float32, D = 3, parallel = false, discrete = true, metric = :proper, order = (2.0055618743979653, 1.967337948950116))
+(R = Float64, D = 3, parallel = false, discrete = true, m = 8, steps = 4, position = 0.004752167144703279, velocity = 0.001542035548207643, proper = 0.0016766048613420237, discrepancy = 0.0)
+(R = Float64, D = 3, parallel = false, discrete = true, m = 8, steps = 8, position = 0.001182035597967257, velocity = 0.00038329854177820977, proper = 0.00041673928858398934, discrepancy = 0.0)
+(R = Float64, D = 3, parallel = false, discrete = true, m = 8, steps = 16, position = 0.0002951357259544096, velocity = 9.56875289874759e-5, proper = 0.00010403521565949259, discrepancy = 0.0)
+(R = Float64, D = 3, parallel = false, discrete = true, metric = :position, order = (2.0073120958415775, 2.001823010521883))
+(R = Float64, D = 3, parallel = false, discrete = true, metric = :velocity, order = (2.008295609099575, 2.0020656947831843))
+(R = Float64, D = 3, parallel = false, discrete = true, metric = :proper, order = (2.0083256943444985, 2.0020731585257745))
+(D = 1, parallel = true, discrete = true, difference = 4.361788707996084e-14)
+(R = Float32, D = 1, parallel = true, discrete = true, m = 8, steps = 4, position = 0.00429461185286506, velocity = 0.0019175318769129035, proper = 0.0027197538361681817, discrepancy = 0.0)
+(R = Float32, D = 1, parallel = true, discrete = true, m = 8, steps = 8, position = 0.00106737796614631, velocity = 0.0004760531476648566, proper = 0.0006750761017931817, discrepancy = 0.0)
+(R = Float32, D = 1, parallel = true, discrete = true, m = 8, steps = 16, position = 0.0002662915403650601, velocity = 0.000118902116170716, proper = 0.00016867503978146292, discrepancy = 0.0)
+(R = Float32, D = 1, parallel = true, discrete = true, metric = :position, order = (2.008456611206472, 2.00299263284158))
+(R = Float32, D = 1, parallel = true, discrete = true, metric = :velocity, order = (2.0100560077673832, 2.001348256504741))
+(R = Float32, D = 1, parallel = true, discrete = true, metric = :proper, order = (2.0103540271855707, 2.0008036452433546))
+(R = Float64, D = 1, parallel = true, discrete = true, m = 8, steps = 4, position = 0.004295502325740941, velocity = 0.0019169781741741332, proper = 0.0027186435115554852, discrepancy = 0.0)
+(R = Float64, D = 1, parallel = true, discrete = true, m = 8, steps = 8, position = 0.001067148185201816, velocity = 0.00047579509611761495, proper = 0.0006748213587576268, discrepancy = 0.0)
+(R = Float64, D = 1, parallel = true, discrete = true, m = 8, steps = 16, position = 0.00026637038360100007, velocity = 0.00011873505778137172, proper = 0.00016840546951135682, discrepancy = 0.0)
+(R = Float64, D = 1, parallel = true, discrete = true, metric = :position, order = (2.0090663291801665, 2.0022549337170927))
+(R = Float64, D = 1, parallel = true, discrete = true, metric = :velocity, order = (2.010421603729884, 2.002594433554337))
+(R = Float64, D = 1, parallel = true, discrete = true, metric = :proper, order = (2.010309444853519, 2.002566641715907))
+(D = 2, parallel = true, discrete = true, difference = 2.989969383193625e-14)
+(R = Float32, D = 2, parallel = true, discrete = true, m = 8, steps = 4, position = 0.004061402912362233, velocity = 0.001516596891161015, proper = 0.0022325528397545424, discrepancy = 0.0)
+(R = Float32, D = 2, parallel = true, discrete = true, m = 8, steps = 8, position = 0.001009645099862233, velocity = 0.0003774329202137494, proper = 0.0005555165543541518, discrepancy = 0.0)
+(R = Float32, D = 2, parallel = true, discrete = true, m = 8, steps = 16, position = 0.00025433504126848305, velocity = 9.419164824109316e-5, proper = 0.00013828404092641744, discrepancy = 0.0)
+(R = Float32, D = 2, parallel = true, discrete = true, metric = :position, order = (2.008129896584995, 1.9890461110449298))
+(R = Float32, D = 2, parallel = true, discrete = true, metric = :velocity, order = (2.006545503316705, 2.0025492121159068))
+(R = Float32, D = 2, parallel = true, discrete = true, metric = :proper, order = (2.0067925116809255, 2.006195236804559))
+(R = Float64, D = 2, parallel = true, discrete = true, m = 8, steps = 4, position = 0.0040584843376754165, velocity = 0.0015165135843870914, proper = 0.002232396667452785, discrepancy = 0.0)
+(R = Float64, D = 2, parallel = true, discrete = true, m = 8, steps = 8, position = 0.001009726147329637, velocity = 0.0003768913053052714, proper = 0.0005548577510933184, discrepancy = 0.0)
+(R = Float64, D = 2, parallel = true, discrete = true, m = 8, steps = 16, position = 0.0002521275336233586, velocity = 9.408389010179263e-5, proper = 0.00013851310066914646, discrepancy = 0.0)
+(R = Float64, D = 2, parallel = true, discrete = true, metric = :position, order = (2.006976980151167, 2.001738484157216))
+(R = Float64, D = 2, parallel = true, discrete = true, metric = :velocity, order = (2.008538002924261, 2.002128895265092))
+(R = Float64, D = 2, parallel = true, discrete = true, metric = :proper, order = (2.0084035376453326, 2.00209552120581))
+(D = 3, parallel = true, discrete = true, difference = 1.9633600301105503e-14)
+(R = Float32, D = 3, parallel = true, discrete = true, m = 8, steps = 4, position = 0.0034181924870968494, velocity = 0.0011726723404139605, proper = 0.0017608801087652948, discrepancy = 0.0)
+(R = Float32, D = 3, parallel = true, discrete = true, m = 8, steps = 8, position = 0.0008509012273312244, velocity = 0.0002914772720545855, proper = 0.0004395643433844354, discrepancy = 0.0)
+(R = Float32, D = 3, parallel = true, discrete = true, m = 8, steps = 16, position = 0.00021384678397184942, velocity = 7.308585359755426e-5, proper = 0.0001095930299078729, discrepancy = 0.0)
+(R = Float32, D = 3, parallel = true, discrete = true, metric = :position, order = (2.0061700625114285, 1.9924141627192689))
+(R = Float32, D = 3, parallel = true, discrete = true, metric = :velocity, order = (2.008344663552411, 1.9957193014975065))
+(R = Float32, D = 3, parallel = true, discrete = true, metric = :proper, order = (2.002150417723628, 2.003918316246713))
+(R = Float64, D = 3, parallel = true, discrete = true, m = 8, steps = 4, position = 0.003417024676903413, velocity = 0.0011727305082436246, proper = 0.0017603153133743943, discrepancy = 0.0)
+(R = Float64, D = 3, parallel = true, discrete = true, m = 8, steps = 8, position = 0.0008508721410938058, velocity = 0.0002914582060347115, proper = 0.00043811961534945265, discrepancy = 0.0)
+(R = Float64, D = 3, parallel = true, discrete = true, m = 8, steps = 16, position = 0.00021250750436552224, velocity = 7.275738575174273e-5, proper = 0.00010940790070523843, discrepancy = 0.0)
+(R = Float64, D = 3, parallel = true, discrete = true, metric = :position, order = (2.0057264042647707, 2.0014285685751565))
+(R = Float64, D = 3, parallel = true, discrete = true, metric = :velocity, order = (2.0085105956908236, 2.0021234099326324))
+(R = Float64, D = 3, parallel = true, discrete = true, metric = :proper, order = (2.0064371591190255, 2.0016078843238243))
+(D = 1, parallel = false, discrete = false, difference = 6.919465000976288e-14)
+(R = Float32, D = 1, parallel = false, discrete = false, m = 8, steps = 128, position = 0.012086941212455127, velocity = 0.03494295432061695, proper = 0.03912500328097024, discrepancy = 2.3625939763460835e-6)
+(R = Float32, D = 1, parallel = false, discrete = false, m = 16, steps = 128, position = 0.003484232770192497, velocity = 0.010182668789680327, proper = 0.011402547574135724, discrepancy = 3.015280162305123e-6)
+(R = Float32, D = 1, parallel = false, discrete = false, m = 32, steps = 128, position = 0.0009917649256377947, velocity = 0.002941925827382952, proper = 0.0032944661510494466, discrepancy = 3.484606803660917e-6)
+(R = Float32, D = 1, parallel = false, discrete = false, metric = :position, order = (1.794536280462166, 1.8127708993025449))
+(R = Float32, D = 1, parallel = false, discrete = false, metric = :velocity, order = (1.778885859991265, 1.791282950349728))
+(R = Float32, D = 1, parallel = false, discrete = false, metric = :proper, order = (1.7787346835532636, 1.7912395804735264))
+(R = Float64, D = 1, parallel = false, discrete = false, m = 8, steps = 128, position = 0.012086262883970189, velocity = 0.03494259995998966, proper = 0.03912459843799099, discrepancy = 5.850875339774575e-14)
+(R = Float64, D = 1, parallel = false, discrete = false, m = 16, steps = 128, position = 0.0034822812131449776, velocity = 0.010182747132688741, proper = 0.011402620667051333, discrepancy = 6.350475700855895e-14)
+(R = Float64, D = 1, parallel = false, discrete = false, m = 32, steps = 128, position = 0.0009916421029186884, velocity = 0.0029414150427452546, proper = 0.003293869672500116, discrepancy = 7.155387393709134e-14)
+(R = Float64, D = 1, parallel = false, discrete = false, metric = :position, order = (1.795263608757802, 1.812141281702438))
+(R = Float64, D = 1, parallel = false, discrete = false, metric = :velocity, order = (1.778860129669758, 1.791544556182554))
+(R = Float64, D = 1, parallel = false, discrete = false, metric = :proper, order = (1.7787105073267087, 1.791510058799559))
+(D = 2, parallel = false, discrete = false, difference = 6.86325996035464e-14)
+(R = Float32, D = 2, parallel = false, discrete = false, m = 8, steps = 128, position = 0.028561758630485934, velocity = 0.08160100830591788, proper = 0.09157507331515757, discrepancy = 3.496987958095943e-6)
+(R = Float32, D = 2, parallel = false, discrete = false, m = 16, steps = 128, position = 0.007900404565544528, velocity = 0.02262483490503897, proper = 0.02538041980411021, discrepancy = 3.411959544452614e-6)
+(R = Float32, D = 2, parallel = false, discrete = false, m = 32, steps = 128, position = 0.0021311061601116954, velocity = 0.006194027545700087, proper = 0.0069468555035228086, discrepancy = 3.2846189918500635e-6)
+(R = Float32, D = 2, parallel = false, discrete = false, metric = :position, order = (1.8540863749095093, 1.8903240708795672))
+(R = Float32, D = 2, parallel = false, discrete = false, metric = :velocity, order = (1.8506797142319678, 1.8689575607857531))
+(R = Float32, D = 2, parallel = false, discrete = false, metric = :proper, order = (1.8512390187258039, 1.869283937924673))
+(R = Float64, D = 2, parallel = false, discrete = false, m = 8, steps = 128, position = 0.028561366264531096, velocity = 0.0816005442660146, proper = 0.09157458620399128, discrepancy = 4.2521541843143495e-14)
+(R = Float64, D = 2, parallel = false, discrete = false, m = 16, steps = 128, position = 0.007897384963745702, velocity = 0.02262452302296325, proper = 0.02538009725515611, discrepancy = 1.142419492339286e-13)
+(R = Float64, D = 2, parallel = false, discrete = false, m = 32, steps = 128, position = 0.00212998356744043, velocity = 0.006193902630642012, proper = 0.006946721481740248, discrepancy = 9.492406860545088e-14)
+(R = Float64, D = 2, parallel = false, discrete = false, metric = :position, order = (1.8546180715260665, 1.8905327170108726))
+(R = Float64, D = 2, parallel = false, discrete = false, metric = :velocity, order = (1.850691397651498, 1.8689667683273676))
+(R = Float64, D = 2, parallel = false, discrete = false, metric = :proper, order = (1.8512496793563975, 1.8692934365847007))
+(D = 3, parallel = false, discrete = false, difference = 6.809830477294554e-14)
+(R = Float32, D = 3, parallel = false, discrete = false, m = 8, steps = 128, position = 0.0438139076135613, velocity = 0.1273658768080228, proper = 0.1386574411050302, discrepancy = 6.9143368125468285e-6)
+(R = Float32, D = 3, parallel = false, discrete = false, m = 16, steps = 128, position = 0.013659501000189422, velocity = 0.03936490966696393, proper = 0.04287529973068249, discrepancy = 6.610653182637094e-6)
+(R = Float32, D = 3, parallel = false, discrete = false, m = 32, steps = 128, position = 0.003558826865978304, velocity = 0.010008472840761229, proper = 0.010914762341974638, discrepancy = 8.553205782857454e-6)
+(R = Float32, D = 3, parallel = false, discrete = false, metric = :position, order = (1.6814841084536671, 1.9404311272828592))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float32, D = 3, parallel = false, discrete = false, metric = :velocity, order = (1.6939967374365925, 1.975688312610233))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float32, D = 3, parallel = false, discrete = false, metric = :proper, order = (1.6933063792806802, 1.9738660394169674))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float64, D = 3, parallel = false, discrete = false, m = 8, steps = 128, position = 0.043814406724344224, velocity = 0.12736502276229977, proper = 0.13865629898583276, discrepancy = 4.263256414560601e-14)
+(R = Float64, D = 3, parallel = false, discrete = false, m = 16, steps = 128, position = 0.013657386627583534, velocity = 0.039361723539799165, proper = 0.042871541653141776, discrepancy = 1.092459456231154e-13)
+(R = Float64, D = 3, parallel = false, discrete = false, m = 32, steps = 128, position = 0.0035566090653436078, velocity = 0.010009870283815836, proper = 0.010913922074766491, discrepancy = 1.199040866595169e-13)
+(R = Float64, D = 3, parallel = false, discrete = false, metric = :position, order = (1.6817238769730307, 1.9411071366582633))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float64, D = 3, parallel = false, discrete = false, metric = :velocity, order = (1.6941038374297872, 1.9753701149830014))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float64, D = 3, parallel = false, discrete = false, metric = :proper, order = (1.6934209554730462, 1.9738506491092438))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(D = 1, parallel = true, discrete = false, difference = 3.982925100842749e-14)
+(R = Float32, D = 1, parallel = true, discrete = false, m = 8, steps = 128, position = 0.011676736541274657, velocity = 0.03512538332085047, proper = 0.046871122546012334, discrepancy = 4.155590370147344e-6)
+(R = Float32, D = 1, parallel = true, discrete = false, m = 16, steps = 128, position = 0.0036126831947287386, velocity = 0.010288155826796874, proper = 0.013708702067129264, discrepancy = 9.707119968727085e-6)
+(R = Float32, D = 1, parallel = true, discrete = false, m = 32, steps = 128, position = 0.0008754369868881895, velocity = 0.0025006677175491987, proper = 0.003330957370709098, discrepancy = 1.0350747286676232e-5)
+(R = Float32, D = 1, parallel = true, discrete = false, metric = :position, order = (1.692494468782478, 2.044995503054293))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float32, D = 1, parallel = true, discrete = false, metric = :velocity, order = (1.771529570111468, 2.0405991256677702))
+(R = Float32, D = 1, parallel = true, discrete = false, metric = :proper, order = (1.7736073632846419, 2.041083188195043))
+(R = Float64, D = 1, parallel = true, discrete = false, m = 8, steps = 128, position = 0.011674468731782461, velocity = 0.03512811798833937, proper = 0.04687471932581877, discrepancy = 6.128431095930864e-14)
+(R = Float64, D = 1, parallel = true, discrete = false, m = 16, steps = 128, position = 0.003610197613693522, velocity = 0.010286369806851603, proper = 0.013706591121724121, discrepancy = 1.1013412404281553e-13)
+(R = Float64, D = 1, parallel = true, discrete = false, m = 32, steps = 128, position = 0.0008706645816687342, velocity = 0.00249690936287017, proper = 0.003326176681354487, discrepancy = 1.1457501614131615e-13)
+(R = Float64, D = 1, parallel = true, discrete = false, metric = :position, order = (1.693207184825023, 2.051888867677518))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float64, D = 1, parallel = true, discrete = false, metric = :velocity, order = (1.7718923590249493, 2.0425185683928917))
+(R = Float64, D = 1, parallel = true, discrete = false, metric = :proper, order = (1.7739402397153605, 2.0429331028069937))
+(D = 2, parallel = true, discrete = false, difference = 4.1175396425785493e-14)
+(R = Float32, D = 2, parallel = true, discrete = false, m = 8, steps = 128, position = 0.024037464371156503, velocity = 0.06991297138869346, proper = 0.0909742296178293, discrepancy = 8.024037639220438e-6)
+(R = Float32, D = 2, parallel = true, discrete = false, m = 16, steps = 128, position = 0.0071068842319963466, velocity = 0.020552219282980566, proper = 0.02682723407339571, discrepancy = 1.0544563947354445e-5)
+(R = Float32, D = 2, parallel = true, discrete = false, m = 32, steps = 128, position = 0.0018416483311174403, velocity = 0.004947929614869118, proper = 0.006472880622553134, discrepancy = 8.805144501966566e-6)
+(R = Float32, D = 2, parallel = true, discrete = false, metric = :position, order = (1.757995615434683, 1.948219598320538))
+(R = Float32, D = 2, parallel = true, discrete = false, metric = :velocity, order = (1.766265964281127, 2.0543973053505136))
+(R = Float32, D = 2, parallel = true, discrete = false, metric = :proper, order = (1.7617596108584765, 2.0512185162938024))
+(R = Float64, D = 2, parallel = true, discrete = false, m = 8, steps = 128, position = 0.02403812033711894, velocity = 0.06991502352495527, proper = 0.09097702577832445, discrepancy = 5.950795411990839e-14)
+(R = Float64, D = 2, parallel = true, discrete = false, m = 16, steps = 128, position = 0.007109748482776013, velocity = 0.020555675117194916, proper = 0.026831990601678957, discrepancy = 1.0125233984581428e-13)
+(R = Float64, D = 2, parallel = true, discrete = false, m = 32, steps = 128, position = 0.001842000742437122, velocity = 0.004941225067526034, proper = 0.006464075478038289, discrepancy = 1.1812772982011666e-13)
+(R = Float64, D = 2, parallel = true, discrete = false, metric = :position, order = (1.7574536602771835, 1.9485248804850048))
+(R = Float64, D = 2, parallel = true, discrete = false, metric = :velocity, order = (1.7660657434195346, 2.0565960800020937))
+(R = Float64, D = 2, parallel = true, discrete = false, metric = :proper, order = (1.76154818211369, 2.0534381397010764))
+(D = 3, parallel = true, discrete = false, difference = 4.209133042110125e-14)
+(R = Float32, D = 3, parallel = true, discrete = false, m = 8, steps = 128, position = 0.03194662287005112, velocity = 0.09274701952236164, proper = 0.11936043626610204, discrepancy = 8.63193585431965e-6)
+(R = Float32, D = 3, parallel = true, discrete = false, m = 16, steps = 128, position = 0.010588029055634163, velocity = 0.030614558744210818, proper = 0.03941899462981835, discrepancy = 8.32593690153205e-6)
+(R = Float32, D = 3, parallel = true, discrete = false, m = 32, steps = 128, position = 0.002881949285892471, velocity = 0.008036421716551168, proper = 0.010354231328934649, discrepancy = 5.810729802213643e-6)
+(R = Float32, D = 3, parallel = true, discrete = false, metric = :position, order = (1.593229370581227, 1.8773172054695255))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float32, D = 3, parallel = true, discrete = false, metric = :velocity, order = (1.5990830313680031, 1.9295927117458802))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float32, D = 3, parallel = true, discrete = false, metric = :proper, order = (1.5983618273716673, 1.9286705257008714))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float64, D = 3, parallel = true, discrete = false, m = 8, steps = 128, position = 0.03194392658990264, velocity = 0.09274741110241003, proper = 0.1193610085413741, discrepancy = 9.059419880941277e-14)
+(R = Float64, D = 3, parallel = true, discrete = false, m = 16, steps = 128, position = 0.010584592752083122, velocity = 0.03061327452572593, proper = 0.03941745826177978, discrepancy = 8.526512829121202e-14)
+(R = Float64, D = 3, parallel = true, discrete = false, m = 32, steps = 128, position = 0.0028810930538010204, velocity = 0.008036208077973672, proper = 0.010354092899953038, discrepancy = 9.237055564881302e-14)
+(R = Float64, D = 3, parallel = true, discrete = false, metric = :position, order = (1.5935758996975353, 1.8772775992869237))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float64, D = 3, parallel = true, discrete = false, metric = :velocity, order = (1.5991496418393698, 1.9295705451704928))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(R = Float64, D = 3, parallel = true, discrete = false, metric = :proper, order = (1.5984249749772006, 1.928633583073777))
+
+Finite amplitude cold sheets: Test Failed at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126
+  Expression: all(1.7 .< order .< 2.2)
+   Evaluated: all((false, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:97
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:126 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                | Pass  Fail  Total     Time
+Finite amplitude cold sheets |  178    14    192  1m15.2s
+RNG of the outermost testset: Random.Xoshiro(0x1f6e577f48e0988d, 0x3da231ffba15a63c, 0x4328c2e1ada474df, 0x6f7f39c8f6e867bc, 0x349b50659bb2a9c0)
+ERROR: LoadError: Some tests did not pass: 178 passed, 14 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\cuda_cartesian_proper_2026_12_27\waves.jl:96
+exit = 1

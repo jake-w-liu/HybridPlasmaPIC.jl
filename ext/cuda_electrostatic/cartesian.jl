@@ -26,12 +26,16 @@ mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B} <: _CH.CUDAElectrostaticStepper
 end
 
 _cex_fields(T, n) = (; rho = _cx_array(T, n), E = _cx_vectors(T, n))
-_cex_motion(::Val{D}, T, k, bath, s) where {D} = (
-    x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
-    v = _cx_vectors(T, (k,)),
-    offsets = T === Float32 ? _cx_offset_buffers(Val(D), k) : nothing,
-    bath = _cex_bath_motion(T, k, bath, s),
-)
+include("cartesian_relativistic.jl")
+function _cex_motion(::Val{D}, T, k, cfg, s) where {D}
+    w = (
+        x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
+        v = _cx_vectors(T, (k,)),
+        offsets = T === Float32 ? _cx_offset_buffers(Val(D), k) : nothing,
+        bath = _cex_bath_motion(T, k, _ces_bath(cfg), s),
+    )
+    return _cexr(cfg) ? _cexr_motion(w, T, k) : w
+end
 
 _CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, ps::_CH.ParticleSet; kwargs...) =
     _CH.cuda_electrostatic_stepper(n, L, [ps]; kwargs...)
@@ -58,7 +62,17 @@ end
 
 include("cartesian_signed.jl")
 
-function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath, charge_sum)
+function _cex_stepper(
+    n,
+    L,
+    species;
+    dt,
+    background_charge,
+    shape,
+    velocity_bath,
+    charge_sum,
+    relativistic_c,
+)
     D = length(n)
     1 <= D <= 3 &&
         D == length(L) &&
@@ -111,6 +125,12 @@ function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath
         _cex_bin_layout(rows, cfg, shape)
         cfg = merge(cfg, (; charge_sum = :signed_bins_v1))
     end
+    if relativistic_c !== nothing
+        light = _cex_scalar(T, relativistic_c, "light speed")
+        !(relativistic_c isa Bool) && light > 0 ||
+            throw(ArgumentError("CUDA electrostatic light speed must be positive"))
+        cfg = merge(cfg, (; relativistic_c = light, kinematics = :proper_verlet_v1))
+    end
     bath = _ces_bath_configuration(velocity_bath, h, rows)
     bath === nothing || (cfg = merge(cfg, (; velocity_bath = bath)))
     CUDA.functional() && CUDA.cuFFT.functional() ||
@@ -131,7 +151,7 @@ function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath
                 inverse = CUDA.cuFFT.plan_bfft!(accumulator, dims),
             )
             motion =
-                [_cex_motion(Val(D), T, length(ps.weight), bath, i) for (i, ps) in enumerate(rows)]
+                [_cex_motion(Val(D), T, length(ps.weight), cfg, i) for (i, ps) in enumerate(rows)]
             st = _CartesianES(
                 g,
                 cfg,
@@ -156,7 +176,7 @@ function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath
                 0,
             )
             _cex_storage(st, rows)
-            _cex_values(st, rows, motion, false)
+            _cex_values(st, rows, motion, false; seed = true)
             return st
         end
     end
@@ -188,7 +208,8 @@ function _cex_storage(st, species; rebind = false)
             end
         end
         tails = w.offsets === nothing ? () : (w.offsets.accepted..., w.offsets.proposed...)
-        for a in (w.x..., w.v..., tails...)
+        proper = _cexr(st.configuration) ? _cexr_arrays(w) : ()
+        for a in (w.x..., w.v..., tails..., proper...)
             _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), ctx, dev)
             push!(arrays, a)
         end
@@ -225,7 +246,7 @@ function _cex_storage(st, species; rebind = false)
     return nothing
 end
 
-function _cex_values(st, rows, motion, primed, f = nothing)
+function _cex_values(st, rows, motion, primed, f = nothing; seed = false)
     label = "electrostatic boundary"
     fill!(st.status, Int64(0))
     for (i, ps) in enumerate(rows)
@@ -242,6 +263,15 @@ function _cex_values(st, rows, motion, primed, f = nothing)
             offsets === nothing ? nothing : offsets.accepted,
             primed,
         )
+        if _cexr(st.configuration)
+            w = motion[i]
+            light = st.configuration.relativistic_c
+            if seed
+                _ch_enqueue!(st, label, _cexr_seed!, length(ps.weight), w.u, w.v, ps.v, light)
+            else
+                _ch_enqueue!(st, label, _cexr_check!, length(ps.weight), ps.v, w.u, light)
+            end
+        end
     end
     f === nothing ||
         _ch_enqueue!(st, label, _cex_field_values!, length(f.rho), f.rho, f.E, length(st.g.n))
@@ -368,11 +398,12 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
             _cex_storage(st, species; rebind = true)
             D = length(st.g.n)
             rows = st.species
-            bath = _ces_bath(st.configuration)
+            cfg = st.configuration
             motion = [
-                _cex_motion(Val(D), T, length(ps.weight), bath, i) for (i, ps) in enumerate(rows)
+                _cex_motion(Val(D), T, length(ps.weight), cfg, i) for (i, ps) in enumerate(rows)
             ]
-            _cex_values(st, rows, motion, false)
+            _cex_values(st, rows, motion, false; seed = true)
+            _cexr(cfg) && (rows = _cexr_initialize!(st, rows, motion))
             _cex_scatter!(st, st.candidate, rows, map(ps -> ps.x, rows))
             _cex_poisson_solve!(st, st.candidate)
             _cex_prepare(st, rows, motion, zero(T), 0, _ces_bath_reinitialize(st))
@@ -427,6 +458,7 @@ function _CH.step!(
             _cex_boundary(st, species)
             iszero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
+            _cexr(st.configuration) && return _cexr_prepare!(st, time, step)
             D = length(st.g.n)
             settings = _ces_bath(st.configuration)
             counter =

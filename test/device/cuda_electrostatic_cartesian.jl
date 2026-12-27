@@ -291,3 +291,4 @@ end
 end
 
 include("support/cuda_electrostatic_signed.jl")
+include("support/cuda_electrostatic_proper.jl")

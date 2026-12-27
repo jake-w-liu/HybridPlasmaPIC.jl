@@ -87,47 +87,55 @@ function _cex_poisson!(status, out, source, k::NTuple{D}, component, count) wher
     return nothing
 end
 
+@inline function _cex_impulse(status, a, kick, field, p, d)
+    dv = CUDA.mul_rn(kick, field)
+    b = CUDA.add_rn(a, dv)
+    if !_ch_supported(dv) || _CH._deposition_product_lost(kick, field, dv) || !_cht_add_ok(a, dv, b)
+        _ch_flag!(status, 4, p, d)
+    end
+    return iszero(dv) ? a : b
+end
+
 function _cex_velocity!(status, out, v, x, E, dx, n, shape, kick, count)
     p = _ch_index()
     if p <= count
         field = _cx_force_at(status, E, x, dx, n, shape, p)
         @inbounds for d = 1:3
-            a = v[d][p]
-            dv = CUDA.mul_rn(kick, field[d])
-            b = CUDA.add_rn(a, dv)
-            if !_ch_supported(dv) ||
-               _CH._deposition_product_lost(kick, field[d], dv) ||
-               !_cht_add_ok(a, dv, b)
-                _ch_flag!(status, 4, p, d)
-            end
-            out[d][p] = iszero(dv) ? a : b
+            out[d][p] = _cex_impulse(status, v[d][p], kick, field[d], p, d)
         end
     end
+    return nothing
+end
+
+@inline function _cex_drift_at!(status, out, x, velocity, offsets, L, h, p)
+    @inbounds for d in eachindex(x)
+        if offsets === nothing
+            move = CUDA.mul_rn(velocity[d], h)
+            point = CUDA.add_rn(x[d][p], move)
+            if !_ch_supported(move) ||
+               _CH._deposition_product_lost(velocity[d], h, move) ||
+               !_cht_add_ok(x[d][p], move, point)
+                _ch_flag!(status, 4, p, 3 + d)
+                return nothing
+            end
+            z = _CH._periodic_coordinate(point, zero(h), L[d], L[d])
+        else
+            z, tail = _cx_compensated_drift(x[d][p], offsets.accepted[d][p], velocity[d], h, L[d])
+            _cx_offset_valid(z, tail, L[d], true) || _ch_flag!(status, 4, p, 3 + d)
+            offsets.proposed[d][p] = tail
+        end
+        _ch_supported(z) && 0 <= z < L[d] || _ch_flag!(status, 4, p, 3 + d)
+        out[d][p] = z
+    end
+
     return nothing
 end
 
 function _cex_drift!(status, out, x, v, offsets, L, h, count)
     p = _ch_index()
     if p <= count
-        @inbounds for d in eachindex(x)
-            if offsets === nothing
-                move = CUDA.mul_rn(v[d][p], h)
-                point = CUDA.add_rn(x[d][p], move)
-                if !_ch_supported(move) ||
-                   _CH._deposition_product_lost(v[d][p], h, move) ||
-                   !_cht_add_ok(x[d][p], move, point)
-                    _ch_flag!(status, 4, p, 3 + d)
-                    return nothing
-                end
-                z = _CH._periodic_coordinate(point, zero(h), L[d], L[d])
-            else
-                z, tail = _cx_compensated_drift(x[d][p], offsets.accepted[d][p], v[d][p], h, L[d])
-                _cx_offset_valid(z, tail, L[d], true) || _ch_flag!(status, 4, p, 3 + d)
-                offsets.proposed[d][p] = tail
-            end
-            _ch_supported(z) && 0 <= z < L[d] || _ch_flag!(status, 4, p, 3 + d)
-            out[d][p] = z
-        end
+        @inbounds velocity = ntuple(d -> v[d][p], Val(length(x)))
+        _cex_drift_at!(status, out, x, velocity, offsets, L, h, p)
     end
     return nothing
 end

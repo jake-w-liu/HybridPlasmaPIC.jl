@@ -6,9 +6,10 @@ can move in one, two or three periodic dimensions, with three velocity
 components, Float32 or Float64 storage, and matched NGP, CIC, TSC or
 PCS scatter and gather. The solver accepts a uniform fixed background
 charge and ordered positive, negative and neutral mobile species.
-A homogeneous velocity bath is available throughout. The D1 Float64
-CIC and TSC solver also supports other sources, including a
-finite pair supply, and separate proper-velocity evolution.
+All four shapes support a homogeneous velocity bath for classical
+particles or collisionless proper velocity with signed charge bins.
+The D1 Float64 CIC and TSC solver also supports other sources,
+including a finite pair supply, and its own proper-velocity path.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
 storage.
 
@@ -58,7 +59,7 @@ s = cuda_electrostatic_host_snapshot(st)
 ```
 
 By default D1 Float64 CIC and TSC retain their existing schema family and
-`fields.Ex` interface. All other cases use
+`fields.Ex` interface. Other default cases use
 `:cuda_electrostatic_cartesian` schema 1 without a source or schema 2
 with a velocity bath. Device fields and detached
 snapshots have `fields.rho` and a three-tuple `fields.E`. Inactive
@@ -114,12 +115,48 @@ and 720 B in Float64 in place of the default 8 B. The bin array must
 fit the device index range. Marker count times the maximum stencil
 visits per node, plus one, must be at most 2³⁸.
 
-The Cartesian family uses schema 3 without a bath and 4 with a bath.
+With signed bins the classical Cartesian family uses schema 3 without a bath and 4 with a bath.
 Restore requires the same policy. Charge and electric fields replay
 bit for bit. [Tests and cost](../benchmark/measurements/cuda_signed_charge_2026_12_27/README.md)
 include a neutral cell that otherwise accelerated a tracer, direct
 Fourier comparisons, 48 cross-version restores and measured copies.
 The signed method was slower on one of the eight timing rows.
+
+## Cartesian proper velocity
+
+In the D2 example above, add `relativistic_c=1f0, charge_sum=:signed_bins`
+to the constructor. This selects Cartesian schema 5 for all shapes in
+D1–3. It requires a positive normal light speed and no particle sources.
+D1 Float64 CIC and TSC with only `relativistic_c` keep the
+[specialized D1 path](#relativistic-proper-velocity-stepping).
+
+Supply physical velocities with |v| < c. Initialization forms u = γ v
+at grid precision, then sets the public velocities to v(u) =
+u/√(1 + |u|²/c²). The round trip can change low bits. Each half
+kick adds q E Δt/(2m) to u. The opening kick supplies v(u) for a
+full periodic drift. The closing kick uses the new Poisson field.
+The device checks the represented velocity vector against the light
+sphere after both kicks. A step that rounds onto it fails before any
+change to the accepted state. The uniform background and projection
+rules above still apply.
+
+In the `:synchronized_proper_integer` phase `proper` holds the three
+components of u for each species. After a step, `previous` holds
+the opening positions, u and any Float32 displacement tails. Save
+and restore reconstruct the opening field and repeat both kicks and
+the drift. They verify the coordinates, tails, u, public v and final
+fields bit for bit. The checked interval starts at the last opening.
+The file does not carry every previous trajectory.
+
+Host diagnostics add `particle_momentum` from the exact weighted sum
+of m u. `kinetic_energy_bounds` enclose the sum of m w |u|²/(1+γ)
+using integer square roots and outward rounding. The reported
+`kinetic_energy` is their midpoint. `total_energy_bounds` include
+the grid energy. [Relativistic sheet tests](../benchmark/measurements/cuda_cartesian_proper_2026_12_27/README.md)
+measured time orders of 1.967–2.011. TSC mesh refinement passed
+at 16–64 cells. Fourteen coarser order checks remain outside the
+original limits. Half-step velocity conversion and drift share a
+kernel to avoid rereading the three temporary velocity components.
 
 ## Cartesian velocity bath
 

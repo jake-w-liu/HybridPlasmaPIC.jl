@@ -1,0 +1,4 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:                          | Pass  Total     Time
+Fresh Cartesian proper velocity replay |   24     24  1m04.3s
+exit = 0

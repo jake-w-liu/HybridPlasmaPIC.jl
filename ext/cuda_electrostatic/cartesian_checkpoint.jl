@@ -1,3 +1,5 @@
+include("cartesian_proper_checkpoint.jl")
+
 function _cex_host_state(s, st::_CartesianES{T}) where {T}
     c = st.configuration
     D = length(c.n)
@@ -16,12 +18,13 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
         :runtime,
     )
     settings === nothing || (inventory = (inventory..., :bath_source, :bath_opening))
+    _cexr(c) && (inventory = (inventory..., :proper, :previous))
     _ch_keys(s, inventory)
     s.integrator === :cuda_electrostatic_cartesian &&
         s.schema === _cex_schema(c) &&
         typeof(s.configuration) === typeof(c) &&
         isequal(s.configuration, c) &&
-        s.phase === :synchronized_integer &&
+        s.phase === _cex_phase(c) &&
         s.initialized === true ||
         throw(ArgumentError("CUDA electrostatic checkpoint configuration, family or phase differs"))
     _cex_clock(st, s.time, s.step)
@@ -30,6 +33,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
         throw(ArgumentError("invalid CUDA electrostatic runtime provenance"))
     arrays = _cx_host_particles(s.species, c, Val(D), T)
     _cex_signed(c) && _cex_bin_layout(s.species, c, st.shape)
+    _cexr(c) && _cexr_host!(arrays, s, c, T, Val(D))
     settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
     if T === Float32
         _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.step != 0, Val(D))
@@ -75,6 +79,9 @@ function _cex_replay!(st, rows, motion, s)
     _cex_poisson_solve!(st, f)
     isequal(map(Array, f.E), s.fields.E) ||
         throw(ArgumentError("CUDA electrostatic field disagrees with saved charge"))
+    if _cexr(st.configuration) && s.step > 0
+        _cexr_replay!(st, rows, motion, s)
+    end
     return nothing
 end
 
@@ -86,7 +93,7 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
             integrator = :cuda_electrostatic_cartesian,
             schema = _cex_schema(st.configuration),
             configuration = st.configuration,
-            phase = :synchronized_integer,
+            phase = _cex_phase(st.configuration),
             initialized = st.initialized,
             time = st.time,
             step = st.step,
@@ -99,6 +106,7 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
             opening = iszero(st.step) ? nothing : map(w -> map(Array, w.bath.before), st.motion)
             saved = merge(saved, (; bath_source = st.bath, bath_opening = opening))
         end
+        _cexr(st.configuration) && (saved = merge(saved, _cexr_snapshot(st)))
         _cex_host_state(saved, st)
         checkpoint && _cex_replay!(st, st.species, st.motion, saved)
         return saved
@@ -147,7 +155,8 @@ function _CH.cuda_electrostatic_host_diagnostics(
     error = maximum(CartesianIndices(rho)) do I
         abs(Q(divergence[I]) - (Q(rho[I]) - means[group(I)]))
     end
-    kinetic = _CH._kinetic_energy_rational(s.species)
+    proper = _cexr(s.configuration) ? _cexr_diagnostics(s) : nothing
+    kinetic = proper === nothing ? _CH._kinetic_energy_rational(s.species) : proper.kinetic_energy
     volume = prod(Q, g.dx)
     electric = volume * _CH._field_square_sum_exact(E) / 2
     charge = _CH._exact_float_sum(rho)
@@ -164,6 +173,13 @@ function _CH.cuda_electrostatic_host_diagnostics(
         electric_mean = map(a -> _CH._exact_float_sum(a) / length(a), E),
         projected_gauss_error = error,
     )
+    if proper !== nothing
+        return merge(
+            report,
+            proper,
+            (; total_energy_bounds = proper.kinetic_energy_bounds .+ electric),
+        )
+    end
     return haskey(s, :bath_source) ? merge(report, (; bath_source = s.bath_source)) : report
 end
 
@@ -186,7 +202,8 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
         ]
         settings = _ces_bath(st.configuration)
         motion = [
-            _cex_motion(Val(D), T, length(ps.weight), settings, i) for (i, ps) in enumerate(rows)
+            _cex_motion(Val(D), T, length(ps.weight), st.configuration, i) for
+            (i, ps) in enumerate(rows)
         ]
         if settings !== nothing && !iszero(s.step)
             for (w, before) in zip(motion, s.bath_opening)
@@ -198,6 +215,7 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
                 foreach(copyto!, w.offsets.accepted, offsets)
             end
         end
+        _cexr(st.configuration) && _cexr_restore!(motion, s)
         _cex_values(st, rows, motion, s.step != 0)
         _cex_replay!(st, rows, motion, s)
         _cex_prepare(st, rows, motion, s.time, s.step, get(s, :bath_source, nothing))
