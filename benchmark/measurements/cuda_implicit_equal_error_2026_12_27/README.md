@@ -117,6 +117,37 @@ errors below 10⁻¹¹. These timings apply to one periodic transverse mode
 with a fixed loading. They do not predict nonlinear iteration counts,
 cost at a different accuracy goal or scaling over multiple devices.
 
+## Comparing raw constraint errors
+
+An independent review caught a difference in diagnostic conventions.
+In the original files the explicit Gauss error removes the mean charge,
+and its continuity error has density units. The implicit solver reports
+normalized cell-integrated residuals for both equations. Comparing those
+columns directly can greatly overstate differences.
+
+The revised [comparison](compare.jl) retains the native tests and
+computes both physical defects from the same stored operands using
+exact rational arithmetic. It takes the maximum absolute value over
+the ring after the last interval. With the backward difference D
+without division by Δx, the two equations in density units are
+
+```text
+G = D Ex / Δx − ρ
+C = ρ − ρ_previous + D Ix / Δx
+```
+
+No mean is removed. The additional measurements at `1291924a`
+passed 244 checks per version, including every original gate.
+The table shows maxima over the warmup and seven timed runs of
+each solver. The timed section still excludes these diagnostics.
+
+| CUDA.jl | Cells | Explicit G | Implicit G | Explicit C | Implicit C |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [6.4.1](yxcommon641.txt) | 64 | 8.33e-17 | 8.34e-17 | 4.36e-21 | 9.68e-21 |
+| 6.4.1 | 1,024 | 8.33e-17 | 8.33e-17 | 0 | 2.62e-18 |
+| [6.6.0](yxcommon6.txt) | 64 | 8.65e-17 | 8.34e-17 | 1.95e-19 | 9.68e-21 |
+| 6.6.0 | 1,024 | 8.52e-17 | 8.33e-17 | 6.67e-21 | 2.62e-18 |
+
 ## Cost of the Boris check
 
 [batches.jl](batches.jl) compares the two explicit policies on a

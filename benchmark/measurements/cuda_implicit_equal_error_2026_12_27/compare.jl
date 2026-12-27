@@ -84,6 +84,26 @@ function advance!(st, steps)
     end
     return trials
 end
+# Compare the same unprojected density equations for both solvers.
+# Use exact rationals of the stored operands, including the integrated
+# face current. Keep each solver's own diagnostic gates separately.
+function density_defects(s, implicit, n)
+    Q = Rational{BigInt}
+    dx = Q(8) / n
+    start = implicit ? s.opening.fields : s.previous
+    current = implicit ? s.impulse[1] : s.last_impulse[1]
+    rho, e = s.fields.rho, s.fields.E[1]
+    gauss, continuity = zero(Q), zero(Q)
+    for i = 1:n
+        j = mod1(i - 1, n)
+        g = (Q(e[i]) - Q(e[j])) / dx - Q(rho[i])
+        c = Q(rho[i]) - Q(start.rho[i]) + (Q(current[i]) - Q(current[j])) / dx
+        gauss = max(gauss, abs(g))
+        continuity = max(continuity, abs(c))
+    end
+    return (; gauss = Float64(gauss), continuity = Float64(continuity))
+end
+
 function measure(n, implicit, steps)
     CUDA.synchronize()
     setup = CUDA.@timed make(n, steps, implicit)
@@ -108,6 +128,8 @@ function measure(n, implicit, steps)
         (Float64(b.projected_gauss_error), Float64(b.last_charge_continuity_error))
     end
     @test max(gauss, continuity) < 1e-11
+    density = density_defects(s, implicit, n)
+    @test max(density.gauss, density.continuity) < 1e-11
     return (;
         n,
         implicit,
@@ -123,8 +145,8 @@ function measure(n, implicit, steps)
         discrete,
         temporal = spatial,
         physical,
-        gauss,
-        continuity,
+        native = (; gauss, continuity),
+        density,
     )
 end
 println((; julia = VERSION, cuda = pkgversion(CUDA), device = CUDA.name(CUDA.device()), LIMIT))
