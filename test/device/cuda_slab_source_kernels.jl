@@ -1,0 +1,338 @@
+# One physical NVIDIA device. Exercise the local source and restart
+# kernels on several logical partitions, without an MPI communicator.
+using HybridPlasmaPIC, Test
+import CUDA
+CUDA.functional() || error("Physical NVIDIA device required")
+CUDA.allowscalar(false)
+const K = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+const SEED = 0x4789ab12345678cd
+const KEY = (SEED % UInt32, UInt32(SEED >> 32))
+dev(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+
+function launch!(kernel::F, n, args...) where {F}
+    st = (; status = dev(zeros(Int64, 3)), stream = CUDA.stream())
+    K._ch_enqueue!(st, "slab source", kernel, n, args...)
+    CUDA.synchronize(st.stream)
+    return Array(st.status)
+end
+
+# Use the tested host Philox primitive with explicit counter addresses.
+# Assemble uniforms and all source laws independently of device code.
+words(id, attempt, channel) =
+    HybridPlasmaPIC._philox4x32_10((id % UInt32, UInt32(id >> 32), UInt32(attempt), channel), KEY)
+integer(a, b) = (UInt64(a) << 32) | b
+unit(a, b) = ldexp(Float64(integer(a, b) >> 11), -53)
+function pos(id)
+    a, b, _, _ = words(id, 1, 0x50414952)
+    return unit(a, b)
+end
+function depth(id)
+    a, b, _, _ = words(id, 0, 0x50484f54)
+    return -log(ldexp(Float64(integer(a, b) >> 12) + 0.5, -52))
+end
+function recoil(id)
+    for j = 0:1024
+        a, b, _, _ = words(id, j, 0x5245434f)
+        axis = 1 + Int(a % 4)
+        axis == 4 && continue
+        return ntuple(d -> d == axis ? (iseven(b) ? 1 : -1) : 0, 3)
+    end
+    error("Reference recoil sampler ran out of trials")
+end
+
+function cyclic_sources(capacity, count, shape, photo)
+    # The last assigned ID is the largest representable UInt64.
+    origin = typemax(UInt64) - UInt64(2capacity)
+    tag = typemax(UInt32)
+    upper = [2, 9, 16]
+    bounds = dev(upper)
+    id(i, s) = origin + UInt64(2i - 2 + s)
+    x(i) = pos(photo ? UInt64(i) : id(i, 1))
+    destination(i) = searchsortedfirst(upper, 1 + floor(Int, 16x(i))) - 1
+    gathered = [Int[] for _ in upper]
+    for r = 0:count-1
+        slots = collect((r+1):count:capacity)
+        n = length(slots)
+        records = photo ? dev(fill((0.0, UInt64(0)), n)) : nothing
+        if photo
+            @test all(iszero, launch!(K._dcp_photo_lifetimes!, n, records, KEY, r, count))
+            # GPU and host logarithms can differ on the last bit.
+            actual = Array(records)
+            @test last.(actual) == slots
+            @test all(abs(first(a) - depth(i)) <= 4eps(depth(i)) for (i, a) in zip(slots, actual))
+            # Run the actual shard constructor, including its empty and
+            # singleton paths. CUDA bitonic sort needs a nonempty input.
+            state =
+                (; rank = r, size = count, status = dev(zeros(Int64, 3)), stream = CUDA.stream())
+            records = K._dcp_photo_stock(state, (; capacity, seed = SEED)).lifetimes
+            @test Array(records) == sort(actual)
+            # Check the ordering against a separate host evaluation.
+            sort!(slots; by = i -> (depth(i), i))
+            @test last.(Array(records)) == slots
+            receipt = dev(zeros(Int64, 6))
+            opening = n ÷ 3
+            @test all(iszero, launch!(K._dcp_photo_directions!, n, receipt, records, opening, KEY))
+            totals(rows) = ntuple(d -> sum(i -> recoil(i)[d], rows; init = 0), 3)
+            @test Tuple(Array(receipt)) == (totals(slots[opening+1:end])..., totals(slots)...)
+        end
+        targets = dev(fill(Int32(-1), n))
+        actual = photo ? dev(zeros(Int64, n)) : nothing
+        @test all(
+            iszero,
+            launch!(
+                K._dcp_pair_targets!,
+                n,
+                targets,
+                actual,
+                bounds,
+                origin,
+                1,
+                r,
+                count,
+                records,
+                KEY,
+                1.0,
+                1 / 16,
+                16,
+                shape,
+                Val(photo),
+            ),
+        )
+        @test Array(targets) == destination.(slots)
+        if photo
+            @test Array(actual) == slots
+        end
+        for (i, t) in zip(slots, Array(targets))
+            push!(gathered[t+1], i)
+        end
+    end
+    @test sort(vcat(gathered...)) == 1:capacity
+    for (r, slots) in pairs(gathered)
+        n = length(slots)
+        lower = r == 1 ? 1 : upper[r-1] + 1
+        function emptyrows()
+            a = ParticleSet{1,Float64}(n)
+            return map(dev, (a.x..., a.v..., a.weight, a.id, a.tag))
+        end
+        left, right = emptyrows(), emptyrows()
+        speeds = photo ? (0.5, 0.125) : (0.25, 0.125, -0.125)
+        @test all(
+            iszero,
+            launch!(
+                K._dcp_pair_births!,
+                n,
+                left,
+                right,
+                (0, 0),
+                dev(slots),
+                origin,
+                KEY,
+                0.125,
+                speeds,
+                tag,
+                lower,
+                upper[r],
+                1.0,
+                1 / 16,
+                16,
+                shape,
+                Val(photo),
+            ),
+        )
+        keys = map(enumerate((left, right))) do (s, a)
+            @test Array(a[1]) == x.(slots)
+            @test Array(a[6]) == id.(slots, s)
+            @test all(==(0.125), Array(a[5]))
+            @test all(==(tag), Array(a[7]))
+            for d = 1:3
+                expected(i) = photo ? (s == 1 ? 0.5 : -0.125) * recoil(i)[d] : speeds[d]
+                @test Array(a[d+1]) == expected.(slots)
+            end
+            accepted = copy(a[6])
+            seal() = launch!(
+                K._dcp_pair_sealed!,
+                n,
+                a[6],
+                accepted,
+                a[5],
+                a[7],
+                origin,
+                capacity,
+                0.125,
+                tag,
+                s,
+            )
+            @test all(iszero, seal())
+            function replay()
+                if photo
+                    return launch!(
+                        K._dcp_photo_birth_replay!,
+                        n,
+                        a,
+                        dev(ones(UInt8, n)),
+                        origin,
+                        capacity,
+                        s,
+                        KEY,
+                        1.0,
+                        0.125,
+                        speeds,
+                        tag,
+                    )
+                end
+                return launch!(
+                    K._dcp_pair_birth_replay!,
+                    n,
+                    a,
+                    origin,
+                    capacity,
+                    1,
+                    s,
+                    KEY,
+                    1.0,
+                    0.125,
+                    speeds,
+                    tag,
+                )
+            end
+            @test all(iszero, replay())
+            if n > 0
+                copyto!(a[7], n, UInt32[0], 1, 1)
+                @test seal() == [4, n, 0]
+                @test replay() == [4, n, 2]
+                copyto!(a[7], n, UInt32[tag], 1, 1)
+            end
+            mask = dev(zeros(Int32, n))
+            @test all(iszero, launch!(K._dcp_pair_marks!, n, mask, a[6], origin, capacity, s))
+            @test all(==(1), Array(mask))
+            compact = dev(zeros(UInt64, n))
+            if n > 0
+                @test all(
+                    iszero,
+                    launch!(
+                        K._dcp_pair_keys!,
+                        n,
+                        compact,
+                        a[6],
+                        mask,
+                        accumulate(+, mask),
+                        origin,
+                        capacity,
+                        s,
+                    ),
+                )
+                @test Array(compact) ==
+                      [(UInt64(slot) << 32) | UInt64(p) for (p, slot) in pairs(slots)]
+                sort!(compact)
+            end
+            return compact
+        end
+        width = upper[r] - lower + 1
+        for (s, a) in enumerate((left, right))
+            rho = dev(zeros(width + (shape isa CIC ? 1 : 3)))
+            other = s == 1 ? right : left
+            @test all(
+                iszero,
+                launch!(
+                    K._dcp_pair_charge!,
+                    n,
+                    rho,
+                    a[1],
+                    a[5],
+                    a[6],
+                    other[1],
+                    keys[3-s],
+                    origin,
+                    capacity,
+                    s,
+                    s == 1 ? -1.0 : 1.0,
+                    1.0,
+                    1 / 16,
+                    16,
+                    lower,
+                    upper[r],
+                    shape,
+                ),
+            )
+            @test all(iszero, Array(rho))
+        end
+    end
+    return sort([(i, x(i), destination(i)) for group in gathered for i in group])
+end
+
+@testset "Physical source kernels, $shape, photon=$photo" for shape in (CIC(), TSC()),
+    photo in (false, true)
+
+    for n in (1, 513)
+        @test cyclic_sources(n, 2, shape, photo) == cyclic_sources(n, 5, shape, photo)
+    end
+end
+
+function bath(indices, ids, step, species)
+    local_ids = ids[indices]
+    n = length(indices)
+    initial = ntuple(c -> [Float64(mod(c * i, 13) - 6) / 8 for i in indices], 3)
+    weight = [isodd(i) ? 0.5 : i % 4 == 0 ? 0.0 : 0.25 for i in indices]
+    w = dev(weight)
+    v, names = map(dev, initial), dev(local_ids)
+    transfer = dev(fill(ntuple(_ -> 0.0, 4), n))
+    @test all(iszero, launch!(K._dcp_bath_id_values!, n, names, copy(names)))
+    if n > 0
+        wrong = copy(local_ids)
+        wrong[end] ⊻= UInt64(1) << 32
+        @test launch!(K._dcp_bath_id_values!, n, names, dev(wrong)) == [4, n, 0]
+    end
+    @test all(
+        iszero,
+        launch!(
+            K._dcp_bath_kick!,
+            n,
+            v,
+            names,
+            w,
+            2.0,
+            0.75,
+            0.125,
+            KEY,
+            UInt32(species) << 16,
+            step,
+            transfer,
+        ),
+    )
+    result, receipts = map(Array, v), Array(transfer)
+    worst = zeros(3)
+    for p = 1:n
+        id = local_ids[p]
+        a, b = map(x -> x[p], initial), map(x -> x[p], result)
+        for c = 1:3
+            words = HybridPlasmaPIC._philox4x32_10(
+                ((UInt32(species) << 16) | UInt32(c - 1), id % UInt32, UInt32(id >> 32), step),
+                KEY,
+            )
+            u, phase = unit(words[1], words[2]), unit(words[3], words[4])
+            # The chosen fixed sample contains no zero radius draw.
+            iszero(u) && error("reference needs a second uniform")
+            expected = 0.75 * a[c] + 0.125 * sqrt(-2log(u)) * cospi(2phase)
+            worst[1] = max(worst[1], abs((iszero(weight[p]) ? a[c] : expected) - b[c]))
+        end
+        Q = Rational{BigInt}
+        work = Q(weight[p]) * (sum(abs2, Q.(b)) - sum(abs2, Q.(a)))
+        impulse = 2weight[p] .* (b .- a)
+        worst[2] = max(worst[2], abs(Float64(work) - receipts[p][1]))
+        worst[3] = max(worst[3], maximum(abs, impulse .- Base.tail(receipts[p])))
+    end
+    @test worst[1] <= 4eps()
+    @test worst[2] <= 4eps()
+    @test iszero(worst[3])
+    return [(i, map(a -> a[p], result), receipts[p]) for (p, i) in pairs(indices)]
+end
+
+@testset "A moving marker keeps its 64-bit bath address" begin
+    ids = UInt64[(UInt64(i) << 32) | 0x00000017 for i = 1:511]
+    append!(ids, UInt64[1, typemax(UInt64)])
+    for (step, species) in ((0x00000001, 1), (typemax(UInt32), 65535))
+        original = bath(collect(eachindex(ids)), ids, step, species)
+        moved = vcat([bath(collect(r:5:length(ids)), ids, step, species) for r = 1:5]...)
+        @test sort(moved; by = first) == original
+    end
+end

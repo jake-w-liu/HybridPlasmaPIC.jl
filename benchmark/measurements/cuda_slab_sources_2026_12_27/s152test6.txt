@@ -1,0 +1,13 @@
+[testset] depth=2 seconds=7.4 compile=5.8 name=Two-cell CUDA slab with CIC()
+[testset] depth=2 seconds=2.4 compile=1.4 name=Two-cell CUDA slab with TSC()
+[testset] depth=2 seconds=1.6 compile=0.9 name=Device prefix sum and periodic Gauss residual
+[testset] depth=1 seconds=16.7 compile=8.7 name=device/cuda_slab_kernels.jl
+[testset] depth=2 seconds=6.1 compile=4.6 name=Physical source kernels, CIC(), photon=false
+[testset] depth=2 seconds=2.0 compile=0.6 name=Physical source kernels, CIC(), photon=true
+[testset] depth=2 seconds=1.5 compile=0.9 name=Physical source kernels, TSC(), photon=false
+[testset] depth=2 seconds=1.8 compile=1.3 name=A moving marker keeps its 64-bit bath address
+[testset] depth=1 seconds=14.4 compile=9.7 name=device/cuda_slab_source_kernels.jl
+[testset] depth=0 seconds=31.7 compile=18.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 2074   2074  31.7s
+exit = 0

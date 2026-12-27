@@ -441,6 +441,14 @@ full-width IDs and tags, invalid records, the strict half-cell travel bound
 and a periodic Gauss solve with three unequal local prefixes. The prefixes
 are combined on the test host. These tests do not exercise rank transport.
 
+The [source kernel study](../benchmark/measurements/cuda_slab_sources_2026_12_27/README.md)
+added 1,986 checks per runtime, bringing the slab suite to 2,074.
+The GPU classified pair and photoionization targets on uneven slabs,
+checked the latest births and cancelled matching charges. The velocity
+bath gave bitwise identical results after reassignment across five
+batches. The host test assembled destination lists on one device.
+Independent execution across ranks and GPUs remains open.
+
 The [duplicate-device control](../benchmark/cuda_mpi_topology.jl) runs
 on exactly two MPI ranks with one physical GPU visible to both. With
 MS-MPI, both ranks passed 20 checks each on both CUDA.jl versions.
