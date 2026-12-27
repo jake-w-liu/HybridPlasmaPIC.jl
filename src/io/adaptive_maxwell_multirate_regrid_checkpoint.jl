@@ -267,6 +267,7 @@ function _amr_maxwell_prepare_hierarchy_checkpoint(
         throw(ArgumentError("adaptive Maxwell hierarchy checkpoint policy, layout or work differs"))
     history = st._hierarchy_changes
     origin = history === nothing ? _amr_maxwell_origin(st._field) : history.origin
+    _ayt_check_numbering(saved.origin, st._field.topology)
     typeof(saved.origin) === typeof(origin) && isequal(saved.origin, origin) ||
         throw(ArgumentError("adaptive Maxwell hierarchy checkpoint origin mesh or medium differs"))
     origin_mesh = CartesianAMRHierarchy(

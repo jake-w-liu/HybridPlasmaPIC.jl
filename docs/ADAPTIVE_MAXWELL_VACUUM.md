@@ -103,6 +103,9 @@ and reset the phase.
 `archive_run(path, model)` / `load_archive!(model, path)` store fields, the
 fixed-step clock and last rounding work. Restore requires matching leaf
 addresses, lengths, periodic mask, `c`, precision and constitutive profiles.
+The field policy also binds the [local geometry](ADAPTIVE_YEE_TOPOLOGY.md#geometry-and-restart).
+For a field policy ending in `_v1`, build the target from
+`AdaptiveYeeTopology(mesh; legacy_numbering=true)`.
 
 | Schema | Medium |
 |---|---|
@@ -151,6 +154,13 @@ kick. The symmetric composition is second order in time for the fixed
 spatial operator. The kicks of the separate levels cancel only together, so
 a uniform magnetic field on a refined mesh changes the electric field by an
 error of this order. A single-level mesh keeps such a field exactly.
+
+With [alternating refined slabs](../benchmark/measurements/adaptive_translation_2026_12_27/README.md#joint-refinement-still-fails-a-stationary-field-check),
+halving the duration at fixed mesh reduced the field error by a factor
+of four. At a fixed ratio of macro duration to base cell width of 1/32,
+the first-step error stayed constant and the error at time 1/32 grew
+over six periodic tile scales. The fixed-mesh time order therefore gives
+no guarantee of joint convergence on this family.
 
 The constructor checks the maximum number of fine intervals, exact
 representability of the fine duration, the global CFL bound at that duration,

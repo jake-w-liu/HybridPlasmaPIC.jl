@@ -360,6 +360,7 @@ function _ams_same_topology(a, b)
     a === b && return true
     same_geometry =
         typeof(a) === typeof(b) &&
+        a.legacy_numbering == b.legacy_numbering &&
         a.nbase == b.nbase &&
         isequal(a.L, b.L) &&
         a.periodic_axes == b.periodic_axes &&
@@ -1067,7 +1068,9 @@ function _ams_regrid_locked!(model::AdaptiveMaxwellSourced{T}, mesh) where {T}
     _camr_validate(mesh)
     isequal(mesh.addresses, topology.addresses) && return model
     old_mesh = _ayt_topology_mesh(topology)
-    before, after = AdaptiveYeeCoupling(old_mesh), AdaptiveYeeCoupling(mesh)
+    legacy_numbering = topology.legacy_numbering
+    before = AdaptiveYeeCoupling(old_mesh; legacy_numbering)
+    after = AdaptiveYeeCoupling(mesh; legacy_numbering)
     canonical = before.topology
     _ams_same_topology(canonical, topology) &&
         canonical.cell_faces == topology.cell_faces &&

@@ -37,13 +37,16 @@ struct _AdaptiveYeeFace
 end
 
 """
-    AdaptiveYeeTopology(mesh::CartesianAMRHierarchy{3})
+    AdaptiveYeeTopology(mesh::CartesianAMRHierarchy{3}; legacy_numbering=false)
 
 Build the oriented vertex, edge, face and leaf complex of a 3D Cartesian AMR
 hierarchy. Interface faces are actual coarse/fine tiles and shared edges are
 split at all incident tile endpoints. Periodic copies share vertices and edges.
 The topology owns its arrays. Treat its derived geometry and incidence as
 read-only. Values on this complex are integrals on oriented entities.
+Local mass matrices and particle shapes use leaf geometry to choose their
+trees. Use `legacy_numbering=true` only to continue records made with
+global vertex and face numbering.
 """
 struct AdaptiveYeeTopology{T<:Union{Float32,Float64}}
     nbase::NTuple{3,Int}
@@ -55,8 +58,12 @@ struct AdaptiveYeeTopology{T<:Union{Float32,Float64}}
     edges::Vector{_AdaptiveYeeEdge}
     faces::Vector{_AdaptiveYeeFace}
     cell_faces::Vector{Vector{Pair{Int,Int}}}
+    legacy_numbering::Bool
 
-    function AdaptiveYeeTopology(mesh::CartesianAMRHierarchy{D,T}) where {D,T}
+    function AdaptiveYeeTopology(
+        mesh::CartesianAMRHierarchy{D,T};
+        legacy_numbering::Bool = false,
+    ) where {D,T}
         D == 3 || throw(ArgumentError("adaptive Yee topology requires a 3D hierarchy"))
         any(mesh.neumann_axes) &&
             throw(ArgumentError("adaptive Yee topology requires periodic or PEC field faces"))
@@ -72,12 +79,48 @@ struct AdaptiveYeeTopology{T<:Union{Float32,Float64}}
             edges,
             faces,
             cell_faces,
+            legacy_numbering,
         )
     end
 end
 
+# Historical records did not include the choice of spanning trees. Their
+# field energies and transfer receipts are tied to the original numbering.
+const _AYT_GEOMETRY_POLICY = :leaf_local_order_v2
+_ayt_geometry_record(record, topology) =
+    topology.legacy_numbering ? record : (; record..., geometry_policy = _AYT_GEOMETRY_POLICY)
+_ayt_legacy_record(record) = !haskey(record, :geometry_policy)
+function _ayt_numbering_mismatch(legacy_numbering)
+    throw(
+        ArgumentError(
+            "adaptive Yee geometry policy differs. Construct the target with legacy_numbering=$legacy_numbering to continue this record",
+        ),
+    )
+end
+function _ayt_check_numbering(record, topology)
+    record isa NamedTuple || throw(ArgumentError("adaptive Yee geometry record must be named"))
+    legacy = _ayt_legacy_record(record)
+    legacy ||
+        record.geometry_policy === _AYT_GEOMETRY_POLICY ||
+        throw(ArgumentError("adaptive Yee geometry policy is unknown"))
+    legacy == topology.legacy_numbering || _ayt_numbering_mismatch(legacy)
+    return nothing
+end
+
 _ayt_vertex(x, lengths, periodic) =
     ntuple(d -> periodic[d] && x[d] == lengths[d] ? zero(_CompositeQ) : x[d], 3)
+
+# Lift a shared periodic vertex into the closed box of its face or leaf.
+function _ayt_chart(point, lower, upper, lengths, periodic)
+    wrapped = _ayt_vertex(point, lengths, periodic)
+    local_point = ntuple(3) do d
+        x = wrapped[d]
+        return periodic[d] && x < lower[d] ? x + lengths[d] : x
+    end
+    all(d -> lower[d] <= local_point[d] <= upper[d], 1:3) ||
+        throw(ArgumentError("adaptive Yee vertex is outside its owning chart"))
+    return local_point
+end
 
 function _ayt_face_sides(face, lengths, periodic)
     a, b = mod1(face.axis + 1, 3), mod1(face.axis + 2, 3)

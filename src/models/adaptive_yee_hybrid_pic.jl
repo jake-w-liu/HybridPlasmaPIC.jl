@@ -421,7 +421,8 @@ end
                          electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
                          electron_heat_envelope=nothing, electron_heat_sources=nothing,
                          electron_pressure=nothing, electron_entropy=nothing,
-                         electron_diffusion_substeps=nothing, ion_substeps=nothing)
+                         electron_diffusion_substeps=nothing, ion_substeps=nothing,
+                         legacy_numbering=false)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -430,6 +431,8 @@ resistivity adds electron-ion friction and magnetic Joule loss. The path
 density can name several ion species with their own friction. Advance
 via `step!(model)` at the represented interval `dt`. Read a detached
 accepted state with `adaptive_yee_hybrid_state(model)`.
+Use `legacy_numbering=true` to continue a checkpoint whose configuration
+predates the `geometry_policy` key.
 Supply `electron_heat` as a nonnegative initial energy density to
 accumulate resistive heat as exact per-leaf energy. A scalar supplies a
 uniform density, and a vector follows the canonical leaf order.
@@ -1720,6 +1723,7 @@ function AdaptiveYeeHybridPIC(
     electron_entropy::Union{Nothing,AbstractVector} = nothing,
     electron_diffusion_substeps = nothing,
     ion_substeps::Union{Nothing,Integer} = nothing,
+    legacy_numbering::Bool = false,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -1730,7 +1734,7 @@ function AdaptiveYeeHybridPIC(
     substeps !== nothing &&
         electron_diffusivity isa NamedTuple &&
         throw(ArgumentError("adaptive Yee diffusion substeps require a fixed face diffusivity"))
-    coupling = AdaptiveYeeCoupling(mesh)
+    coupling = AdaptiveYeeCoupling(mesh; legacy_numbering)
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     heat = _ayhym_initial_heat(operator, electron_heat)
     flux_cap = _ayhym_heat_flux_cap(electron_heat_flux_cap)
@@ -2020,7 +2024,10 @@ end
 function _ayhym_origin_electron_flow(mesh::CartesianAMRHierarchy{3,T}, origin, work_field) where {T}
     origin.phase.receipt === nothing && return nothing
     config = origin.configuration
-    coupling = AdaptiveYeeCoupling(_camr_rebuild(mesh, config.refinements))
+    coupling = AdaptiveYeeCoupling(
+        _camr_rebuild(mesh, config.refinements);
+        legacy_numbering = _ayt_legacy_record(config),
+    )
     operator =
         AdaptiveYeeHallInduction{T}(coupling; resistivity = get(config, :resistivity, nothing))
     density = AdaptiveYeePathIonDensity(config.background_charge_density)

@@ -93,11 +93,13 @@ function _ayc_plane_value!(value, product, plane, point)
 end
 
 """
-    AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3})
+    AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3}; legacy_numbering=false)
 
 Build shared face fans and leaf tetrahedra for compatible nodal charge and
 path-current deposition. Use `coupling.topology` for the matching field model.
 Treat the owned geometry and interpolation data as read-only.
+For a checkpoint made with global vertex and face numbering, use
+`legacy_numbering=true` on the coupling and its field model's topology.
 """
 struct AdaptiveYeeCoupling{T<:Union{Float32,Float64}}
     mesh::CartesianAMRHierarchy{3,T}
@@ -105,10 +107,13 @@ struct AdaptiveYeeCoupling{T<:Union{Float32,Float64}}
     tetrahedra::Vector{Vector{_AycTetrahedron}}
     certified::Vector{Vector{_AycCertified}}
 
-    function AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3,T}) where {T}
+    function AdaptiveYeeCoupling(
+        mesh::CartesianAMRHierarchy{3,T};
+        legacy_numbering::Bool = false,
+    ) where {T}
         _camr_validate(mesh)
         owned = deepcopy(mesh)
-        topology = AdaptiveYeeTopology(owned)
+        topology = AdaptiveYeeTopology(owned; legacy_numbering)
         tetrahedra = _ayc_tetrahedra(owned, topology)
         certified = [map(_AycCertified, fan) for fan in tetrahedra]
         return new{T}(owned, topology, tetrahedra, certified)
@@ -164,7 +169,7 @@ function _ayc_face_fan(topology, face, lengths)
         push!(prefix, id => _CompositeQ(sign))
     end
     point(id) =
-        _ayc_chart(topology.vertices[id], face.lower, face.upper, lengths, topology.periodic_axes)
+        _ayt_chart(topology.vertices[id], face.lower, face.upper, lengths, topology.periodic_axes)
     _ayc_match_rotation!(root, topology, point, point(anchor), center, (face,))
 
     radials = Dict{Int,_AycRow}()
@@ -186,7 +191,7 @@ function _ayc_cell_radials(topology, faces, corner_ids, point, center, reference
     entities = sort!(unique!([e for (f, _) in faces for (e, _) in topology.faces[f].edges]))
     vertices = sort!(unique!([v for e in entities for v in topology.edges[e].vertices]))
     indices = Dict(v => i for (i, v) in enumerate(vertices))
-    parents, parent_edges, order = _ayh_edge_tree(topology, entities, vertices, indices)
+    parents, parent_edges, order = _ayh_edge_tree(topology, entities, vertices, indices, point)
     paths = [_AycRow() for _ in vertices]
     for j in order[2:end]
         id = entities[parent_edges[j]]
@@ -211,15 +216,16 @@ end
 _ayc_dot(a, b) = a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
 _ayc_cross(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
-function _ayc_chart(point, lower, upper, lengths, periodic)
-    wrapped = _ayt_vertex(point, lengths, periodic)
-    local_point = ntuple(3) do d
-        x = wrapped[d]
-        return periodic[d] && x < lower[d] ? x + lengths[d] : x
+# The first tile of each axis fixes a rotation moment. The same local
+# order also fixes ties on a fan and both magnetic trees. The sign selects
+# the side even when a periodic face lies at the far end of the box.
+function _ayc_local_faces(topology, boundary)
+    topology.legacy_numbering && return boundary
+    function key(side)
+        face = topology.faces[side.first]
+        return (face.axis, side.second, face.lower)
     end
-    all(d -> lower[d] <= local_point[d] <= upper[d], 1:3) ||
-        throw(ArgumentError("adaptive Yee fan vertex is outside its owning chart"))
-    return local_point
+    return sort(boundary; by = key)
 end
 
 function _ayc_tetrahedra(
@@ -230,10 +236,11 @@ function _ayc_tetrahedra(
     vertex_index = Dict(x => i for (i, x) in enumerate(topology.vertices))
     fans = [_ayc_face_fan(topology, face, lengths) for face in topology.faces]
     tetrahedra = [Vector{_AycTetrahedron}() for _ in topology.addresses]
-    for (cell, faces) in enumerate(topology.cell_faces)
+    for (cell, boundary) in enumerate(topology.cell_faces)
+        faces = _ayc_local_faces(topology, boundary)
         lower, upper = mesh.lower[cell], mesh.upper[cell]
         center = map((l, u) -> (l + u) / 2, lower, upper)
-        chart(x) = _ayc_chart(x, lower, upper, lengths, mesh.periodic_axes)
+        chart(x) = _ayt_chart(x, lower, upper, lengths, mesh.periodic_axes)
         point_cache = Dict{Int,_AdaptiveYeePoint}()
         point(id) = get!(() -> chart(topology.vertices[id]), point_cache, id)
         raw_corners = mesh.corners[cell]
@@ -366,7 +373,9 @@ along a straight trajectory. Points and trajectory starts use canonical
 coordinates, and grounded coordinates must stay strictly interior.
 Trajectories use their unwrapped periodic displacement. A stationary
 trajectory returns the point field. For a moving trajectory the
-deposition traversal fixes the trace on shared tetrahedron faces.
+deposition traversal fixes the trace on shared tetrahedron faces. A
+segment lying on a leaf face follows the positive-side leaf, including
+at a periodic seam, under the default geometry policy.
 """
 function adaptive_yee_gather_electric(
     coupling::AdaptiveYeeCoupling,
@@ -510,15 +519,29 @@ function _ayc_clip(tet, x, y, scratch)
     return lo, hi
 end
 
+# The closed segment query includes both sides of a coplanar path. Match
+# the point locator's half-open cells, keeping the outermost wall. This
+# fixes the otherwise ambiguous normal E, tangential B and ion residence.
+function _ayc_owns_trace(mesh, cell, x, y)
+    for d = 1:3
+        x[d] == y[d] == mesh.upper[cell][d] || continue
+        x[d] == _exact_rational(mesh.L[d]) || return false
+    end
+    return true
+end
+
 function _ayc_each_segment(f, coupling, x, y)
     x == y && return nothing
     pieces = Tuple{_CompositeQ,_CompositeQ,_AycTetrahedron,Int}[]
     integers, unit = _common_integers((x..., y...))
     start, finish = (integers[1:3]..., unit), (integers[4:6]..., unit)
     scratch = (BigInt(0), BigInt(0), BigInt(0))
-    for cell in _camr_segment(coupling.mesh, x, y), tet in coupling.tetrahedra[cell]
-        interval = _ayc_clip(tet, start, finish, scratch)
-        interval === nothing || push!(pieces, (interval..., tet, cell))
+    for cell in _camr_segment(coupling.mesh, x, y)
+        coupling.topology.legacy_numbering || _ayc_owns_trace(coupling.mesh, cell, x, y) || continue
+        for tet in coupling.tetrahedra[cell]
+            interval = _ayc_clip(tet, start, finish, scratch)
+            interval === nothing || push!(pieces, (interval..., tet, cell))
+        end
     end
     sort!(pieces; by = first, alg = Base.Sort.MergeSort)
     covered = zero(_CompositeQ)

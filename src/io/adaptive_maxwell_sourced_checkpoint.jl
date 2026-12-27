@@ -246,7 +246,8 @@ function _ams_prepare_regrid_checkpoint(saved, model::AdaptiveMaxwellSourced{T})
     field = model._field
     mesh = _ams_regrid_checkpoint_mesh(field, physical.field, T)
     current_mesh = _ayt_topology_mesh(field.topology)
-    next = _ams_regrid_model(model, current_mesh, mesh, AdaptiveYeeTopology(mesh))
+    topology = AdaptiveYeeTopology(mesh; legacy_numbering = field.topology.legacy_numbering)
+    next = _ams_regrid_model(model, current_mesh, mesh, topology)
     _ams_validate_fixed_checkpoint(physical, next)
     _ams_publish_checkpoint!(next, physical)
 

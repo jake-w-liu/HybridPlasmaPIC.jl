@@ -411,6 +411,27 @@ end
     step_maxwell!(st)
     step_maxwell!(other)
     @test isequal(snap(st), snap(other))
+    legacy_top = AdaptiveYeeTopology(mesh(((0, (2, 2, 2)),)); legacy_numbering = true)
+    legacy() = init!(cuda_adaptive_maxwell_multirate(legacy_top; options...), e, b)
+    old = legacy()
+    step_maxwell!(old)
+    regrid!(old, mesh(()))
+    step_maxwell!(old)
+    @test snap(st).configuration.origin.geometry_policy === :leaf_local_order_v2
+    @test !haskey(snap(old).configuration.origin, :geometry_policy)
+    mktempdir() do dir
+        path = joinpath(dir, "geometry")
+        for (src, target, required) in ((old, st, true), (st, old, false))
+            before = snap(target)
+            save_checkpoint(path, src)
+            @test_throws "legacy_numbering=$required" load_checkpoint!(target, path)
+            @test isequal(snap(target), before)
+        end
+    end
+    restored = replay(old, legacy, snap)
+    step_maxwell!(old)
+    step_maxwell!(restored)
+    @test isequal(snap(old), snap(restored))
 end
 
 @testset "Guide-field Hall induction against the SBP adjoint" begin

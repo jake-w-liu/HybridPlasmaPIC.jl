@@ -586,6 +586,10 @@ Restores that replay random samples (thermal walls, mixed walls with a
 thermal or sheath face, thermal inflow) require the same configuration, seed, Julia
 runtime and platform.
 
+The nested Maxwell policy fixes the [particle shapes and field mass
+matrix](ADAPTIVE_YEE_TOPOLOGY.md#geometry-and-restart). For historical
+geometry, construct the target from `AdaptiveYeeCoupling(mesh; legacy_numbering=true)`.
+
 The schema is chosen from the configuration; the first matching row wins.
 
 | Schema | Used when |

@@ -8,7 +8,8 @@ struct _AyhiTensor
 end
 
 """
-    AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3}; resistivity=nothing)
+    AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3}; resistivity=nothing,
+                             legacy_numbering=false)
 
 Prepare the exact Whitney edge and Raviart–Thomas face mass forms on a
 fixed adaptive Yee fan. The Hall spatial operator uses normalized unit
@@ -16,6 +17,7 @@ magnetic permeability and the topology's homogeneous PEC and periodic masks.
 Pass positive prescribed ion charge density to `adaptive_yee_hall_induction`.
 `resistivity` accepts a nonnegative scalar or one intensive value per
 canonical leaf. Resistive electric work uses the same Whitney mass as Ampère.
+Use the same `legacy_numbering` setting on the operator and its particle coupling.
 """
 struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
     topology::AdaptiveYeeTopology{T}
@@ -47,8 +49,12 @@ struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
     end
 end
 
-function AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3,T}; resistivity = nothing) where {T}
-    return AdaptiveYeeHallInduction{T}(AdaptiveYeeCoupling(mesh); resistivity)
+function AdaptiveYeeHallInduction(
+    mesh::CartesianAMRHierarchy{3,T};
+    resistivity = nothing,
+    legacy_numbering::Bool = false,
+) where {T}
+    return AdaptiveYeeHallInduction{T}(AdaptiveYeeCoupling(mesh; legacy_numbering); resistivity)
 end
 
 _ayhi_resistivity(::Nothing, count) = nothing

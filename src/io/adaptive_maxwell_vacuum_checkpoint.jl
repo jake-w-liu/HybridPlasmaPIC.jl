@@ -16,15 +16,24 @@ const _AMV_CHECKPOINT_FIELDS = (
     :electric,
     :magnetic,
 )
-const _AMV_CHECKPOINT_POLICY = :constant_consistent_yee_hodge_exact_kdk_v1
 const _AMV_CONSTITUTIVE_FIELDS = (_AMV_CHECKPOINT_FIELDS..., :constitutive)
-const _AMV_CONSTITUTIVE_POLICY = :weighted_yee_hodge_exact_kdk_v1
-const _AMV_DIAGONAL_POLICY = :diagonal_whitney_rt_fan_exact_kdk_v1
+# Each medium keeps its schema. The policy additionally identifies the
+# numerical geometry, including the particle and regrid interpolation.
+const _AMV_LEGACY_POLICIES = (
+    :constant_consistent_yee_hodge_exact_kdk_v1,
+    :weighted_yee_hodge_exact_kdk_v1,
+    :diagonal_whitney_rt_fan_exact_kdk_v1,
+)
+const _AMV_LEAF_POLICIES = (
+    :constant_consistent_yee_hodge_exact_kdk_v2,
+    :weighted_yee_hodge_exact_kdk_v2,
+    :diagonal_whitney_rt_fan_exact_kdk_v2,
+)
 
 function _amv_checkpoint_medium(model, constitutive)
-    _amv_fan_medium(model) && return 3, _AMV_DIAGONAL_POLICY
-    constitutive === nothing && return 1, _AMV_CHECKPOINT_POLICY
-    return 2, _AMV_CONSTITUTIVE_POLICY
+    version = _amv_fan_medium(model) ? 3 : constitutive === nothing ? 1 : 2
+    policies = model.topology.legacy_numbering ? _AMV_LEGACY_POLICIES : _AMV_LEAF_POLICIES
+    return version, policies[version]
 end
 
 function _amv_checkpoint_snapshot(model::AdaptiveMaxwellVacuum{T}) where {T}
@@ -73,6 +82,9 @@ function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) wher
     schema_version, policy = _amv_checkpoint_medium(model, constitutive)
     _validate_checkpoint_container(saved, required)
     keys(saved) == required || throw(ArgumentError("adaptive Maxwell checkpoint keys differ"))
+    legacy = model.topology.legacy_numbering
+    other = legacy ? _AMV_LEAF_POLICIES : _AMV_LEGACY_POLICIES
+    saved.policy === other[schema_version] && _ayt_numbering_mismatch(!legacy)
     saved.integrator === :adaptive_maxwell_vacuum &&
         saved.schema_version === schema_version &&
         saved.policy === policy &&

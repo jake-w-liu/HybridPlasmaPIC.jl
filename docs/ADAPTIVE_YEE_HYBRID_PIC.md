@@ -813,6 +813,12 @@ ordered replacement hierarchies, and restore replays each transfer and the
 mesh work. Save runs the same validation. A failed restore leaves the
 target unchanged, and continuation needs no startup kick.
 
+The [geometry convention](ADAPTIVE_YEE_TOPOLOGY.md#geometry-and-restart)
+also applies to the Hall operator, deposition and each transfer. To
+continue a historical configuration without a `geometry_policy` key,
+pass `legacy_numbering=true` to `AdaptiveYeeHybridPIC`. A remeshed state
+and its physical origin must use the same convention.
+
 The limited reconstruction has its own versioned policy and records
 its normalized diagonal coefficient. Regridding rebuilds the opposite
 tile pairs. Checkpoints cannot switch between this law and the two-point

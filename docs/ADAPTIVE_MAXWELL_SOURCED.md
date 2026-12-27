@@ -113,6 +113,10 @@ same charge, curl, work and checkpoint transaction as a manual regrid.
 `AdaptiveYeeCoupling(mesh)` splits each face tile about its center and cones
 the triangles to the leaf center, giving conforming tetrahedra across
 coarse/fine interfaces and periodic cuts.
+The field and its currents must share the same
+[geometry convention](ADAPTIVE_YEE_TOPOLOGY.md#geometry-and-restart).
+When continuing an older run, use `AdaptiveYeeCoupling(mesh; legacy_numbering=true)`
+and pass `coupling.topology` to the sourced solver.
 
 `adaptive_yee_deposit_current(coupling, paths; stationary_charge=nothing)`
 integrates the Whitney edge shape along each straight
@@ -139,6 +143,10 @@ for the same path's deposited impulse. `adaptive_yee_gather_magnetic` does the
 same with a Raviart–Thomas reconstruction that commutes with the electric
 curl. On a shared face, the tangential E and normal B traces agree; the
 Cartesian average uses the selected side for the rest.
+A path lying on a leaf face uses the positive-coordinate side of that
+face, including at a periodic seam. At the upper outer wall only the
+interior trace is available. The historical policy follows the earlier
+leaf index order for these ties.
 
 ```julia
 using HybridPlasmaPIC

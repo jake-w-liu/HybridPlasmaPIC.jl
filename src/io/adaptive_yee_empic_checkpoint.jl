@@ -486,7 +486,8 @@ function _aep_replay_ohmic_remesh(
     physical = remesh.physical
     original = model._sourced
     mesh = _ams_regrid_checkpoint_mesh(original._field, physical.field, T)
-    coupling = AdaptiveYeeCoupling(mesh)
+    coupling =
+        AdaptiveYeeCoupling(mesh; legacy_numbering = model.coupling.topology.legacy_numbering)
     sourced = _ams_regrid_model(original, model.coupling.mesh, mesh, coupling.topology)
     _ams_validate_fixed_checkpoint(physical, sourced)
     capture = _aep_regrid_capture(capture, coupling, sourced._field)
@@ -676,7 +677,10 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
                 report.after_refinements;
                 periodic = mesh.periodic_axes,
             )
-            coupling = AdaptiveYeeCoupling(replacement)
+            coupling = AdaptiveYeeCoupling(
+                replacement;
+                legacy_numbering = model.coupling.topology.legacy_numbering,
+            )
             # Map the destination's configured physical regions to the saved
             # mesh before the nested field checkpoint compares coefficients.
             sourced = _ams_regrid_model(sourced, mesh, replacement, coupling.topology)

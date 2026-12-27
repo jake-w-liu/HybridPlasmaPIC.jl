@@ -366,7 +366,7 @@ function _aep_multirate_replay_owner(model, origin, origin_mesh, refinements)
         refinements;
         periodic = origin.periodic_axes,
     )
-    coupling = AdaptiveYeeCoupling(mesh)
+    coupling = AdaptiveYeeCoupling(mesh; legacy_numbering = _ayt_legacy_record(origin))
     medium = _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
     sourced = AdaptiveMaxwellSourced(coupling.topology; c = origin.c, medium...)
     policy = model._multirate
@@ -450,6 +450,7 @@ function _aep_validate_multirate_checkpoint(saved, model::AdaptiveYeeEMPIC{T}) w
     origin =
         mode.remesh === nothing ? _amr_maxwell_origin(model._sourced._field, model.coupling.mesh) :
         mode.remesh.origin
+    _ayt_check_numbering(saved.origin, model.coupling.topology)
     typeof(saved.origin) === typeof(origin) && isequal(saved.origin, origin) ||
         throw(ArgumentError("adaptive EMPIC multirate origin mesh or material differs"))
     mesh = CartesianAMRHierarchy(

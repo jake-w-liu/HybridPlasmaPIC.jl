@@ -76,6 +76,10 @@ calendar and replays the latest remesh and active macro before publishing
 the synchronized fields. Replay checks the represented endpoints and work
 on the destination device.
 
+The stored origin also fixes the [geometry convention](ADAPTIVE_YEE_TOPOLOGY.md#geometry-and-restart).
+When continuing an origin without a `geometry_policy` key, pass
+`AdaptiveYeeTopology(mesh; legacy_numbering=true)` to the CUDA constructor.
+
 CUDA prescribed currents, adaptive Hall and particles, device-side
 remesh transfer, Float32, multiple devices and MPI are outside this solver's
 scope. Wave transmission, combined split resonances, and device scaling at

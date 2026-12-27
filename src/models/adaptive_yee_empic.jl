@@ -2939,7 +2939,7 @@ function _aep_transfer_state(
     old_mesh = old_coupling.mesh
     field = old_sourced._field
     old_e, old_b = fields
-    next = AdaptiveYeeCoupling(mesh)
+    next = AdaptiveYeeCoupling(mesh; legacy_numbering = old_coupling.topology.legacy_numbering)
     next_sourced = _ams_regrid_model(old_sourced, old_mesh, mesh, next.topology)
     next_field = next_sourced._field
     if retime === nothing

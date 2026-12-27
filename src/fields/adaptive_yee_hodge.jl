@@ -133,7 +133,7 @@ function _ayh_face_corners(topology, face)
     return corners
 end
 
-function _ayh_edge_tree(topology, entities, vertices, indices)
+function _ayh_edge_tree(topology, entities, vertices, indices, point)
     adjacency = [Pair{Int,Int}[] for _ in vertices]
     for (row, id) in enumerate(entities)
         tail, head = topology.edges[id].vertices
@@ -143,8 +143,18 @@ function _ayh_edge_tree(topology, entities, vertices, indices)
     end
     parent = zeros(Int, length(vertices))
     parent_edge = zeros(Int, length(vertices))
-    parent[1] = 1
-    order = Int[1]
+    # Translated leaves have different global IDs, particularly across
+    # a seam. Root the tree and visit neighbours in the leaf's own chart.
+    root = 1
+    if !topology.legacy_numbering
+        positions = map(point, vertices)
+        root = argmin(positions)
+        for neighbours in adjacency
+            sort!(neighbours; by = item -> positions[item.first])
+        end
+    end
+    parent[root] = root
+    order = Int[root]
     cursor = 1
     while cursor <= length(order)
         i = order[cursor]
@@ -160,7 +170,17 @@ function _ayh_edge_tree(topology, entities, vertices, indices)
     return parent, parent_edge, order
 end
 
-function _ayh_electric_consistency(topology, entities, weights, desired, lengths, directions)
+function _ayh_electric_consistency(
+    topology,
+    entities,
+    weights,
+    desired,
+    lengths,
+    directions,
+    center,
+    size,
+    box,
+)
     # Start with tensor lumping. Its discrepancy from the face trace is a
     # balanced nodal load, which can be corrected by flows on a spanning tree.
     rows = [
@@ -177,7 +197,10 @@ function _ayh_electric_consistency(topology, entities, weights, desired, lengths
         residual[j] = map(-, residual[j], row)
     end
     all(row -> all(iszero, row), residual) && return rows
-    parent, parent_edge, order = _ayh_edge_tree(topology, entities, vertices, indices)
+    lower = map((x, h) -> x - h / 2, center, size)
+    upper = map((x, h) -> x + h / 2, center, size)
+    point(v) = _ayt_chart(topology.vertices[v], lower, upper, box, topology.periodic_axes)
+    parent, parent_edge, order = _ayh_edge_tree(topology, entities, vertices, indices, point)
     for index = length(order):-1:2
         i = order[index]
         row = parent_edge[i]
@@ -187,7 +210,7 @@ function _ayh_electric_consistency(topology, entities, weights, desired, lengths
         p = parent[i]
         residual[p] = map(+, residual[p], residual[i])
     end
-    all(iszero, residual[1]) ||
+    all(iszero, residual[first(order)]) ||
         throw(ArgumentError("adaptive vacuum electric trace has an unbalanced constant load"))
     return rows
 end
@@ -314,6 +337,9 @@ function _amv_hodge(
             desired,
             edge_lengths,
             edge_directions,
+            center,
+            cell_sizes[cell],
+            lengths,
         )
         push!(
             edge_blocks,

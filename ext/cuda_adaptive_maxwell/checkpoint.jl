@@ -44,6 +44,9 @@ end
 
 function _cam_host_validate(saved, st)
     _ch_keys(saved, _CAM_PAYLOAD)
+    if saved.configuration isa NamedTuple && haskey(saved.configuration, :origin)
+        _CH._ayt_check_numbering(saved.configuration.origin, st.active.plan.field.topology)
+    end
     saved.integrator === :resident_cuda_adaptive_multirate_maxwell &&
         saved.schema === 1 &&
         isequal(saved.configuration, _cam_configuration(st)) ||

@@ -1,0 +1,4 @@
+(VERSION = v"1.13.5", julia_threads = 1, CUDA = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:                                    | Pass  Total   Time
+Adaptive vacuum kicks on two levels and transfer |   28     28  50.5s
+(seconds = 50.679458, bytes = 21852430237, rss_B = 3201040384)

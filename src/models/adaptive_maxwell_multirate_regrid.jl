@@ -25,7 +25,7 @@ function _amr_maxwell_energy_ledger(st)
 end
 
 function _amr_maxwell_origin(field, mesh = _ayt_topology_mesh(field.topology))
-    return (
+    record = (
         nbase = mesh.nbase,
         lengths = mesh.L,
         periodic_axes = mesh.periodic_axes,
@@ -33,6 +33,7 @@ function _amr_maxwell_origin(field, mesh = _ayt_topology_mesh(field.topology))
         c = field.c,
         constitutive = deepcopy(_amv_constitutive(field)),
     )
+    return _ayt_geometry_record(record, field.topology)
 end
 
 function _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
@@ -48,7 +49,13 @@ function _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
     return (; permittivity, permeability)
 end
 
-function _amr_maxwell_mesh_field(origin, origin_mesh, mesh, topology = AdaptiveYeeTopology(mesh))
+function _amr_maxwell_mesh_field(
+    origin,
+    origin_mesh,
+    mesh,
+    topology = AdaptiveYeeTopology(mesh; legacy_numbering = _ayt_legacy_record(origin)),
+)
+    _ayt_check_numbering(origin, topology)
     medium = _amr_maxwell_mesh_medium(origin, origin_mesh, mesh)
     return AdaptiveMaxwellVacuum(topology; c = origin.c, medium...)
 end
@@ -80,7 +87,9 @@ function _amr_maxwell_regrid_candidate(
     prescribed_charge = nothing,
 ) where {T}
     topology = field.topology
-    before, after = AdaptiveYeeCoupling(old_mesh), AdaptiveYeeCoupling(mesh)
+    legacy_numbering = topology.legacy_numbering
+    before = AdaptiveYeeCoupling(old_mesh; legacy_numbering)
+    after = AdaptiveYeeCoupling(mesh; legacy_numbering)
     _amr_maxwell_canonical_transfer(before.topology, topology)
     destination = _amr_maxwell_mesh_field(origin, origin_mesh, mesh, after.topology)
     levels, _, fast_dt, substeps = _amr_maxwell_schedule(destination, dt, limit)

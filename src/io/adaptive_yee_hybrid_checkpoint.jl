@@ -253,6 +253,7 @@ function _ayhym_configuration(
         # Restore replays the last step, whose bits depend on the solver of the orbits.
         ion_orbit_policy = :midpoint_broyden_v1,
     )
+    geometry = _ayt_geometry_record(geometry, topology)
     configuration = if density isa AdaptiveYeePathIonDensity
         (; geometry..., background_charge_density = density.background, controls)
     else
@@ -890,6 +891,7 @@ function _ayhym_fixed_checkpoint_candidate(
         adiabatic,
         conduction,
     )
+    _ayt_check_numbering(saved.configuration, operator.topology)
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint configuration differs"))
     phase = saved.phase
@@ -1012,6 +1014,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     path_density = target.density isa AdaptiveYeePathIonDensity
     density_key = path_density ? :background_charge_density : :ion_charge_density
     configuration = origin.configuration
+    _ayt_check_numbering(configuration, target.operator.topology)
     required = (:T, :nbase, :lengths, :periodic_axes, :refinements, :dt, :controls, density_key)
     _validate_checkpoint_container(configuration, required)
     target_mesh = target.coupling.mesh
@@ -1033,7 +1036,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
         )
     end
     mesh = _camr_rebuild(target_mesh, configuration.refinements)
-    coupling = AdaptiveYeeCoupling(mesh)
+    coupling = AdaptiveYeeCoupling(mesh; legacy_numbering = _ayt_legacy_record(configuration))
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     species = _ayhym_named_species(target.density)
     input = path_density ? AdaptiveYeePathIonDensity(profile, species) : profile
@@ -1094,6 +1097,7 @@ function _ayhym_regrid_checkpoint_candidate(
         isfinite(saved.mesh_work) ||
         throw(ArgumentError("adaptive Yee hybrid remesh checkpoint schema or work differs"))
     expected = _ayhym_configuration(target, dt, controls)
+    _ayt_check_numbering(saved.configuration, target.operator.topology)
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
         throw(ArgumentError("adaptive Yee hybrid remesh target configuration differs"))
     phase = saved.phase

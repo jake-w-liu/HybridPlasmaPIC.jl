@@ -8,6 +8,10 @@ one, so `J = curl(B)`. The coupled ion step and the persistent model in
 [adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md) are built on this
 operator.
 
+Use the same [geometry convention](ADAPTIVE_YEE_TOPOLOGY.md#geometry-and-restart)
+on the operator and the particle coupling. For a historical run, both
+constructors accept `legacy_numbering=true`.
+
 ```julia
 operator = AdaptiveYeeHallInduction(mesh; resistivity=nothing)
 # or AdaptiveYeeHallInduction{T}(coupling; resistivity=nothing)

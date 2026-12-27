@@ -30,6 +30,44 @@ curl∘gradient and divergence∘curl are exactly zero in the returned rational
 arithmetic. Interior and periodic fluxes cancel between adjacent leaves. A
 wall face belongs to one leaf.
 
+## Geometry and restart
+
+The electric mass matrix and the interior Whitney and Raviart–Thomas
+shapes require choices of paths and reference faces. A periodic copy of a
+vertex can have a very different global index. Each leaf therefore lifts
+its vertices into its own closed box, starts the edge tree at the lowest
+corner and visits neighbours in lexicographic coordinate order. Face
+tiles follow the axis, outward sign and starting corner. A translation by
+whole base cells carries these choices with the mesh. The
+[translation checks](../benchmark/measurements/adaptive_translation_2026_12_27/README.md)
+compare the resulting cochains, deposited current, path averages and work.
+
+Earlier runs used global vertex and face indices. Changing these choices
+can change stored field energy and the force on a particle even when the
+leaf addresses and all the cochains agree. Continue an earlier raw
+checkpoint or archive with the original geometry. For example, given a
+matching mesh and single-rate vacuum checkpoint, use
+
+```julia
+topology = AdaptiveYeeTopology(mesh; legacy_numbering=true)
+model = AdaptiveMaxwellVacuum(topology)
+load_checkpoint!(model, "vacuum.chk")
+```
+
+Pass the same keyword to `AdaptiveYeeCoupling` for prescribed paths and
+EMPIC, or directly to `AdaptiveYeeHybridPIC` and `AdaptiveYeeHallInduction`.
+For sourced Maxwell, build the field from `coupling.topology`. For
+multirate Maxwell, including CUDA, supply the historical topology when
+creating the solver.
+
+The outer schema numbers retain their meaning. The nested CPU Maxwell
+field policy ends in `_v2` for the local convention and `_v1` for the
+historical convention. Hybrid configurations and the stored multirate
+origin, including the CUDA origin, carry `geometry_policy = :leaf_local_order_v2`
+for the local convention. Historical configurations omit that key. A
+mismatch rejects the load before publishing state. Regridding, subsequent
+steps and new saves preserve the selected convention throughout the run.
+
 ## Restrict a uniform Yee field
 
 ```julia
