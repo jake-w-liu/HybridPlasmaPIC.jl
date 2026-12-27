@@ -43,10 +43,23 @@ function _ionizing_es_cell_maxwell_checkpoint_policy(st, tabulated)
     )
 end
 
+# Empty transported cells share a zero debit. Serialization copies each
+# BigInt separately, so give every stored moment independent integers.
+function _ionizing_es_checkpoint_moments(row)
+    return (
+        mass = deepcopy(row.mass),
+        energy = deepcopy(row.energy),
+        momentum = map(deepcopy, row.momentum),
+    )
+end
+
 function _ionizing_es_cell_maxwell_checkpoint_fields(bath::_IonizingESCellMaxwellBath)
     result = (
         neutral_cell_baths = deepcopy(bath.rows),
-        cell_bath_remaining = deepcopy(map(row -> row.moments, bath.remaining)),
+        cell_bath_remaining = map(
+            row -> _ionizing_es_checkpoint_moments(row.moments),
+            bath.remaining,
+        ),
         birth_cell_targets = copy(bath.targets),
         last_bath_work = deepcopy(bath.last_bath_work),
         bath_work = deepcopy(bath.bath_work),
@@ -57,7 +70,7 @@ function _ionizing_es_cell_maxwell_checkpoint_fields(bath::_IonizingESCellMaxwel
     return (;
         result...,
         cell_bath_transport = :ballistic_moments,
-        cell_bath_transport_opening = deepcopy(bath.transport.before),
+        cell_bath_transport_opening = map(_ionizing_es_checkpoint_moments, bath.transport.before),
     )
 end
 
@@ -80,6 +93,19 @@ function _ionizing_es_replay_cell_maxwell_transport(
         (s.step > 1 || isequal(before, bath.initial)) || throw(
         ArgumentError("cell Maxwellian transport opening differs from the accepted inventory"),
     )
+    # Cold cells with no flow along the grid stay in their original
+    # cells regardless of the missing durations. The first projection
+    # rounds each group once. Its heaviest cell keeps the remainder and
+    # all others are then exactly representable until a reaction occurs.
+    stationary(row) = iszero(row.thermal_energy) && all(d -> iszero(row.velocity[d]), 1:D)
+    if s.step > 1 && (s.step == 2 || isempty(older.by_cell)) && all(stationary, bath.rows)
+        expected = _ionizing_es_bound_cell_maxwell(bath.initial)
+        for (j, debit) in older.by_cell
+            expected[j] = _ionizing_es_maxwell_combine(-, expected[j], debit)
+        end
+        before == expected ||
+            throw(ArgumentError("stationary cell Maxwellian inventory differs before transport"))
+    end
     opening = [_ionizing_es_cell_maxwell_state(T, row) for row in before]
     translated = _ionizing_es_translate_cell_maxwell(st.inner.g, opening, s.inner.last_dt)
     z = _ionizing_es_maxwell_zero_debit()

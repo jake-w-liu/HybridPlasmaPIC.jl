@@ -883,7 +883,11 @@ The transport schemas also retain the opening moments of the last accepted
 interval. Restore checks their global balance against all preceding birth
 withdrawals, replays the exact periodic overlaps with the accepted step
 duration, and independently checks the closing cell state after ionization.
-Earlier transport enters through the saved opening moments.
+For stationary cold cells, a second step also checks the first transport
+and debit. With no earlier reactions, the same check applies later.
+The checkpoint stores independent copies of empty-cell moments so
+a shared zero in the live bath survives both serialization formats.
+Other earlier transport enters through the saved opening moments.
 
 ## Scope
 

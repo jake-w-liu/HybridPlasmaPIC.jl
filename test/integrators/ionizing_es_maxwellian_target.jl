@@ -516,3 +516,45 @@ end
         "a cell-resolved neutral reservoir requires" => () -> cells(good; neutral_inventory = 1),
     )
 end
+
+@testset "An empty transported cell restarts before and after another drift" begin
+    function fresh()
+        return started(
+            UNIT,
+            together(UNIT, [(1 / 8,)]; speed = 0);
+            neutral_cell_baths = [bath(w, (0, 0, 0), 0) for w in (4, 0, 0, 8)],
+            neutral_cell_bath_transport = :ballistic_moments,
+            cross_section = 0,
+            E_iz = 1 / 8,
+        )
+    end
+    # After one drift there are empty closing cells. After two the
+    # opening cells and the closing cells both contain shared zeros.
+    for count = 1:2
+        advance(st, ps) = foreach(_ -> step!(st, ps, 1 / 64), 1:count)
+        check_restart(fresh, advance)
+    end
+end
+
+@testset "Cold gas at rest cannot exchange cells between drifts" begin
+    species = together(UNIT, [(1 / 8,)]; speed = 0)
+    species[1].v[2][1] = 1
+    run = started(
+        UNIT,
+        species;
+        neutral_cell_baths = [bath(w, (0, 0, 0), 0) for w in (4, 4, 4, 8)],
+        neutral_cell_bath_transport = :ballistic_moments,
+        cross_section = 1 / 4,
+        E_iz = 1 / 8,
+        rng = Xoshiro(12),
+    )
+    foreach(_ -> step!(run..., 1 / 64), 1:2)
+    @test iszero(first(run).total.events)
+    # Swapping the opening and the closing masses passes conservation
+    # and replay of the last draw. It would change the next draw's result.
+    swap = put(reverse, :cell_bath_transport_opening) ∘ put(reverse, :cell_bath_remaining)
+    check_damage(run, "stationary cell Maxwellian inventory" => swap)
+    step!(run..., 1 / 8)
+    @test (first(run).last.events, first(run).nextid) == (0, 3)
+    check_damage(run, "stationary cell Maxwellian inventory" => swap)
+end
