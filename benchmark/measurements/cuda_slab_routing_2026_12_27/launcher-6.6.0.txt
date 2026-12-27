@@ -1,0 +1,2 @@
+MPI/CUDA write, 2 writer ranks, 2 active ranks. Log <output>\write-2-to-2.log
+MPI/CUDA write (2 -> 2) worker failed. See <output>\write-2-to-2.log

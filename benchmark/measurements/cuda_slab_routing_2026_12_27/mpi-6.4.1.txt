@@ -1,0 +1,50 @@
+(julia = v"1.13.5", cuda = v"6.4.1", mpi = v"0.20.29", devices = @NamedTuple{node::String, gpu::String, parent::String, driver_api::VersionNumber, runtime::VersionNumber}[(node = "<node-1>", gpu = "NVIDIA RTX PRO 4000 Blackwell", parent = "<parent-1>", driver_api = v"13.2.0", runtime = v"13.4.0"), (node = "<node-1>", gpu = "NVIDIA RTX PRO 4000 Blackwell", parent = "<parent-1>", driver_api = v"13.2.0", runtime = v"13.4.0")])
+Microsoft MPI 10.1.12498.52
+ERROR: LoadError:
+ERROR: LoadError:
+The qualification requires a distinct physical GPU per MPI rank
+Stacktrace:
+  [1] error(s::String)
+    @ Base .\error.jl:44
+  [2] (::var"#configure_devices##2#configure_devices##3"{Vector{@NamedTuple{node::String, gpu::String, parent::String, driver_api::VersionNumber, runtime::VersionNumber}}})()
+    @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:288
+  [3] #on_root##0
+    @ <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:23 [inlined]
+  [4] checked(f::var"#on_root##0#on_root##1"{var"#configure_devices##2#configure_devices##3"{Vector{@NamedTuple{node::String, gpu::String, parent::String, driver_api::VersionNumber, runtime::VersionNumber}}}})
+    @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:14
+  [5] on_root(f::var"#configure_devices##2#configure_devices##3"{Vector{@NamedTuple{node::String, gpu::String, parent::String, driver_api::VersionNumber, runtime::VersionNumber}}})
+    @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:23
+  [6] configure_devices()
+    @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:285
+  [7] main(args::Vector{String})
+    @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:301
+  [8] top-level scope
+    @ <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:329
+  [9] include(mod::Module, _path::String)
+    @ Base .\Base.jl:309
+ [10] exec_options(opts::Base.JLOptions)
+    @ Base .\client.jl:344
+ [11] _start()
+    @ Base .\client.jl:577
+in expression starting at <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:326
+Qualification failed on another rank
+Stacktrace:
+ [1] error(s::String)
+   @ Base .\error.jl:44
+ [2] checked(f::var"#on_root##0#on_root##1"{var"#configure_devices##2#configure_devices##3"{Nothing}})
+   @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:19
+ [3] on_root
+   @ <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:23 [inlined]
+ [4] configure_devices()
+   @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:285
+ [5] main(args::Vector{String})
+   @ Main <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:301
+ [6] top-level scope
+   @ <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:329
+ [7] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [8] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [9] _start()
+   @ Base .\client.jl:577
+in expression starting at <checkout>\benchmark\cuda_mpi_electrostatic\run.jl:326

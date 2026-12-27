@@ -111,3 +111,116 @@ end
     @test all(iszero, launch!(K._dcp_close_prefix!, E, 6, 8, -2.0, 1.0, 3))
     @test Array(E) == [-1.75, -0.875, 0.0]
 end
+
+function slab_residues!(status, output, cases)
+    p = Int(CUDA.threadIdx().x)
+    p <= length(cases) && (@inbounds output[p] = K._dcp_drift_residue(cases[p]...))
+    return nothing
+end
+
+@testset "Arbitrary slab motion divides the original binary product" begin
+    cases = [
+        (0.25, -0.0, 1.0),
+        (1.0, prevfloat(0x1p52), 1.0),
+        (1.0, -0x1.0p52, 1.0),
+        (nextfloat(1.0), prevfloat(1.0), 1.0),
+        (nextfloat(1.0), 1.0 - eps(), 1.0),
+        (floatmin(), 0.5, 1.0),
+        (floatmin(), 1.0, 1.0),
+        (0x1.4p520, -0x1.8p510, 0x1.6p1023),
+        (floatmax(), floatmax(), 8.0),
+    ]
+    for exponent = -2:52
+        push!(cases, (1.3, -ldexp(1.7, exponent), 2.1))
+    end
+    @test length(cases) == 64
+    out = dev(fill((0.0, Int64(-1), false), length(cases)))
+    @test all(iszero, launch!(slab_residues!, out, dev(cases)))
+    Q = Rational{BigInt}
+    for ((h, v, L), (r, turns, ok)) in zip(cases, Array(out))
+        periods, rest = fldmod(Q(h) * abs(Q(v)), Q(L))
+        admissible = periods < 2^52 && (iszero(rest) || rest >= Q(floatmin()))
+        @test ok == admissible
+        admissible || continue
+        rounded = Float64(rest)
+        @test (r, turns) == (rounded == L ? 0.0 : rounded, periods + (rounded == L))
+    end
+end
+
+@testset "Signed winding and direct migrant records with $shape" for shape in (CIC(), TSC())
+    # Rank one owns cells 3:6. Cross both adjacent cuts, skip a rank, and
+    # return to the starting owner after two whole periods.
+    cuts = [2, 6, 12, 16]
+    x = [2.125, 2.25, 3.5, 4.625, 5.75, 5.875, 4.5]
+    travel = [-34.0, 31.0, 10.0, -13.0, 1.0, -4.0, 32.0]
+    w = [1.0, 2.0, 0.0, 0.125, 1.5, 0.75, 2.0]
+    h, q, L = 0.25, -1.0, 16.0
+    E = dev([2.5, 3.5, 4.5, 5.5])
+    electric = shape isa CIC ? floor.(x) .+ 0.5 : x
+    half = travel / h
+    before = half .- (q * h / 2) .* electric
+    n = length(x)
+    position, vx = dev(zeros(n)), dev(zeros(n))
+    masks = ntuple(_ -> dev(zeros(Int32, n)), 3)
+    owner = dev(fill(Int32(-1), n))
+    winding = (dev(zeros(n)), dev(zeros(n)))
+    status = launch!(
+        K._dcp_general_drift!,
+        position,
+        vx,
+        masks,
+        owner,
+        winding,
+        dev(x),
+        dev(before),
+        dev(w),
+        E,
+        q,
+        q * h / 2,
+        h,
+        L,
+        1.0,
+        16,
+        dev(cuts),
+        1,
+        3,
+        6,
+        shape,
+        (1.5, 6.5),
+        n,
+    )
+    @test all(iszero, status)
+    wrapped = mod.(x .+ travel, L)
+    targets = [searchsortedfirst(cuts, 1 + floor(Int, y)) - 1 for y in wrapped]
+    @test Array(position) == wrapped
+    @test Array(vx) == half
+    @test Array(owner) == targets
+    @test Array(masks[1]) == (targets .== 1)
+    @test Array(masks[2]) == (targets .!= 1)
+    @test Array(winding[1]) == q .* w .* floor.((x .+ travel) ./ L)
+    @test Array(winding[2]) == q .* w .* travel ./ L
+    ids = [typemax(UInt64) - UInt64(i) for i = 1:n]
+    tags = [typemax(UInt32) - UInt32(i) for i = 1:n]
+    migrants = findall(!=(1), targets)
+    packet = dev(zeros(UInt64, 8 * length(migrants)))
+    status = launch!(
+        K._dcp_pack_routed!,
+        packet,
+        masks[2],
+        cumsum(masks[2]),
+        owner,
+        position,
+        vx,
+        dev(fill(-0.0, n)),
+        dev(x),
+        dev(w),
+        dev(ids),
+        dev(tags),
+        n,
+    )
+    @test all(iszero, status)
+    for (i, record) in zip(migrants, eachcol(reshape(Array(packet), 8, :)))
+        @test isequal(reinterpret(Float64, record[1:5]), [wrapped[i], half[i], -0.0, x[i], w[i]])
+        @test record[6:8] == UInt64[ids[i], tags[i], targets[i]]
+    end
+end

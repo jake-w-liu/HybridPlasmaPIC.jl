@@ -1,0 +1,14 @@
+(julia = v"1.13.5", cuda = v"6.4.1", mpi = v"0.20.29", gpu = "NVIDIA RTX PRO 4000 Blackwell", driver = v"13.2.0", runtime = v"13.4.0")
+Test Summary:                 | Pass  Total   Time
+Two-cell CUDA slab with CIC() |   35     35  11.7s
+Test Summary:                 | Pass  Total  Time
+Two-cell CUDA slab with TSC() |   35     35  2.0s
+Test Summary:                                 | Pass  Total  Time
+Device prefix sum and periodic Gauss residual |   18     18  2.3s
+Test Summary:                                             | Pass  Total  Time
+Arbitrary slab motion divides the original binary product |  126    126  0.9s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with CIC() |   21     21  2.0s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with TSC() |   21     21  0.5s
+(rss = 0x0000000053bd8000,)

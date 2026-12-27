@@ -434,7 +434,7 @@ capabilities.
 
 [CUDA slab kernel tests](../test/device/cuda_slab_kernels.jl) ran with
 device memory and scalar indexing disabled on an RTX PRO 4000 Blackwell.
-All 88 checks passed on each of CUDA.jl 6.4.1 and 6.6.0 with Julia 1.13.5.
+The original 88 checks passed on CUDA.jl 6.4.1 and 6.6.0 with Julia 1.13.5.
 The tests cover cell ownership, CIC and TSC scatter and gather, simultaneous
 incoming charge on a two-cell slab, both migration directions, signed zero,
 full-width IDs and tags, invalid records, the strict half-cell travel bound
@@ -464,3 +464,77 @@ run(`$(MPI.mpiexec()) -n 2 $(Base.julia_cmd()) --startup-file=no --threads=1 --p
 
 Successful multi-GPU construction, transport and scaling still require
 additional hardware.
+
+The [arbitrary routing extension](../benchmark/measurements/cuda_slab_routing_2026_12_27/README.md)
+added 168 device checks for binary displacement, winding, nonlocal destinations
+and packed records. The resulting 256 checks in `cuda_slab_kernels.jl` passed
+on both CUDA.jl versions. Together the two device files contain 2,242 checks.
+The new multi-GPU launcher rejected the one-device allocation on both versions
+and returned a nonzero status.
+
+## Running the multi-GPU checks
+
+Run [the launcher](../benchmark/cuda_mpi_electrostatic/qualify.jl) from the
+checkout root, outside MPI. Use Julia 1.13 or later in a project that develops
+this checkout and includes CUDA.jl and MPI.jl. The launcher takes a new
+directory on a shared filesystem and one or more rank counts. Each MPI rank
+needs a distinct physical NVIDIA GPU. On a machine with two such GPUs, run
+
+```sh
+julia --startup-file=no --threads=1 --project=GPU_ENV benchmark/cuda_mpi_electrostatic/qualify.jl results-2 2
+```
+
+Replace `GPU_ENV` with the environment path. With eight GPUs and an MPI
+launcher configured for the allocation, run all nine writer/reader pairs
+
+```sh
+julia --startup-file=no --threads=1 --project=GPU_ENV benchmark/cuda_mpi_electrostatic/qualify.jl results-full 2 4 8
+```
+
+To run through a scheduler, launch the [worker](../benchmark/cuda_mpi_electrostatic/run.jl)
+directly with the site's MPI command. This example writes on four ranks and
+reads in fresh processes on two and four ranks. The final argument
+is the writer count for all three calls.
+
+```sh
+mpiexec -n 4 julia --startup-file=no --threads=1 --project=GPU_ENV benchmark/cuda_mpi_electrostatic/run.jl write results-4 4
+mpiexec -n 2 julia --startup-file=no --threads=1 --project=GPU_ENV benchmark/cuda_mpi_electrostatic/run.jl read results-4 4
+mpiexec -n 4 julia --startup-file=no --threads=1 --project=GPU_ENV benchmark/cuda_mpi_electrostatic/run.jl read results-4 4
+```
+
+Use the same checkout and environment on each node. Keep the output directory,
+source revision, package manifest and `nvidia-smi` report. Each launch must
+exit successfully and print its completion record after every rank reaches
+the final barrier. A repeated parent UUID or missing device fails admission.
+Two GPUs exercise a changed slab layout at fixed rank count. A changed rank
+count needs at least two distinct launch sizes.
+
+The worker exercises schemas 5–20 on 32 cells over length 16 with
+`dt = 1/32`. It advances two species with unequal masses and marker weights,
+including an initially empty population on some ranks. The
+[reference](../benchmark/cuda_mpi_electrostatic/reference.jl) solves Gauss's
+law by direct periodic convolution and compares both Verlet kicks, signed
+winding and integrated current, particle IDs, source transfers and energies.
+It shares the integer Philox primitive and key derivation with the solver.
+It constructs the ID and birth counters, optical thresholds and recoil
+independently. The [comparisons](../benchmark/cuda_mpi_electrostatic/checks.jl)
+allow `4096eps(Float64) * max(1, abs(reference))` per numerical component for
+these two steps, with an absolute projected Gauss limit of `1024eps(Float64)`.
+The extra neutral-pair control moves both partners half a period. Its individual
+charge densities overflow unless the coincident pair cancels before deposition.
+
+Each writer checks the accepted and unchanged rebalance paths, saves the
+nonuniform layout and advances one more step. Readers start with empty
+populations. They must preserve every field and particle bit, source phase,
+optical record and winding receipt across redistribution, then match both
+the uninterrupted run and the reference. The suite also checks collective
+rejection of duplicate IDs, a wrong timestep on one rank, an overflowing
+bath after migration, a damaged shard and an unsupported rank-count change
+without repartition.
+
+The worker collects explicit observations on rank zero outside timed solver
+calls. Logs include per-rank elapsed time, host allocations, peak process
+RSS, current CUDA pool usage when available, host staging and migrant counts.
+Compilation can enter these short calls. The fixed-size checks leave production
+scaling, direct transfer traces and peak GPU memory measurements open. No
+successful multiple-device run has been recorded yet.
