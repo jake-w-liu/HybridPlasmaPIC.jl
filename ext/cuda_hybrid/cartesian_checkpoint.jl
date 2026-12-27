@@ -55,6 +55,31 @@ function _cx_metadata(st)
     return m
 end
 
+function _cx_host_particles(species, c, ::Val{D}, ::Type{T}) where {D,T}
+    species isa Vector && length(species) == length(c.scalars) ||
+        throw(ArgumentError("Cartesian CUDA population count differs"))
+    arrays = AbstractArray[]
+    for (r, pair) in zip(species, c.scalars)
+        _ch_keys(r, _CH_PARTICLE_KEYS)
+        (r.q, r.m) === pair &&
+            r.x isa NTuple{D,Vector{T}} &&
+            r.v isa NTuple{3,Vector{T}} &&
+            r.weight isa Vector{T} &&
+            length(r.weight) <= _CH_INDEX_LIMIT ||
+            throw(ArgumentError("invalid Cartesian CUDA population record"))
+        count = length(r.weight)
+        _ch_host_vector(r.id, UInt64, count)
+        _ch_host_vector(r.tag, UInt32, count)
+        physical = (r.x..., r.v..., r.weight)
+        foreach(a -> _ch_host_vector(a, T, count), physical)
+        _ch_host_supported(physical)
+        all(>=(0), r.weight) && all(d -> all(x -> 0 <= x < c.L[d], r.x[d]), 1:D) ||
+            throw(ArgumentError("invalid Cartesian CUDA position or weight"))
+        append!(arrays, (physical..., r.id, r.tag))
+    end
+    return arrays
+end
+
 function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     c = st.configuration
     keys = _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
@@ -83,27 +108,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     s.velocity_phase === (s.primed ? :integer_fields_half_velocity : :loaded_integer) &&
         s.velocity_offset === (s.primed ? -s.last_dt / 2 : zero(T)) ||
         throw(ArgumentError("invalid Cartesian hybrid velocity phase"))
-    s.species isa Vector && length(s.species) == length(c.scalars) ||
-        throw(ArgumentError("CUDA hybrid population count differs"))
-    arrays = AbstractArray[]
-    for (r, pair) in zip(s.species, c.scalars)
-        _ch_keys(r, _CH_PARTICLE_KEYS)
-        (r.q, r.m) === pair &&
-            r.x isa NTuple{D,Vector{T}} &&
-            r.v isa NTuple{3,Vector{T}} &&
-            r.weight isa Vector{T} &&
-            length(r.weight) <= _CH_INDEX_LIMIT ||
-            throw(ArgumentError("invalid CUDA hybrid population record"))
-        count = length(r.weight)
-        _ch_host_vector(r.id, UInt64, count)
-        _ch_host_vector(r.tag, UInt32, count)
-        physical = (r.x..., r.v..., r.weight)
-        foreach(a -> _ch_host_vector(a, T, count), physical)
-        _ch_host_supported(physical)
-        all(>=(0), r.weight) && all(d -> all(x -> 0 <= x < c.L[d], r.x[d]), 1:D) ||
-            throw(ArgumentError("invalid CUDA hybrid position or weight"))
-        append!(arrays, (physical..., r.id, r.tag))
-    end
+    arrays = _cx_host_particles(s.species, c, Val(D), T)
     any(r -> any(>(0), r.weight), s.species) ||
         throw(ArgumentError("CUDA hybrid requires positive weight"))
     f = s.fields

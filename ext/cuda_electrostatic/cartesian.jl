@@ -1,0 +1,405 @@
+# Collisionless synchronized velocity Verlet. Only the proposed particles and
+# fields are written before the last status check. Accepted and proposed roles
+# swap together, including the compensating Float32 displacement.
+mutable struct _CartesianES{T,P,G,C,S,F,W,A,H} <: _CH.CUDAElectrostaticStepper
+    const g::G
+    const configuration::C
+    const dt::T
+    const shape::S
+    const species::Vector{P}
+    const owners::Vector{P}
+    bindings::Vector{Tuple}
+    fields::F
+    candidate::F
+    motion::Vector{W}
+    const raw::A
+    const fourier::H
+    const status::_CHStatus
+    const context::CUDA.CuContext
+    const device::CUDA.CuDevice
+    const stream::CUDA.CuStream
+    const busy::Threads.Atomic{Bool}
+    initialized::Bool
+    time::T
+    step::Int
+end
+
+_cex_fields(T, n) = (; rho = _cx_array(T, n), E = _cx_vectors(T, n))
+_cex_motion(::Val{D}, T, k) where {D} = (
+    x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
+    v = _cx_vectors(T, (k,)),
+    E = _cx_vectors(T, (k,)),
+    offsets = T === Float32 ? _cx_offset_buffers(Val(D), k) : nothing,
+)
+
+_CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, ps::_CH.ParticleSet; kwargs...) =
+    _CH.cuda_electrostatic_stepper(n, L, [ps]; kwargs...)
+
+function _cex_scalar(T, x, name)
+    y = T(x)
+    isfinite(x) && _ch_supported(y) && (!iszero(y) || _CH._particle_stored_zero(x)) || throw(
+        ArgumentError(
+            "CUDA electrostatic $name must be represented by zero or a normal value in $T",
+        ),
+    )
+    return y
+end
+
+function _cex_kick(ps, dt::T) where {T}
+    _ch_supported(ps.q) && _ch_supported(ps.m) && ps.m > 0 ||
+        throw(ArgumentError("invalid CUDA electrostatic species charge or mass"))
+    Q = _CH._exact_rational
+    coefficient = _CH._from_exact(T, Q(ps.q) * Q(dt) / (2 * Q(ps.m)))
+    _ch_supported(coefficient) && (iszero(ps.q) || !iszero(coefficient)) ||
+        throw(ArgumentError("CUDA electrostatic half kick outside normal range"))
+    return coefficient
+end
+
+function _cex_stepper(n, L, species; dt, background_charge, shape)
+    D = length(n)
+    1 <= D <= 3 &&
+        D == length(L) &&
+        all(k -> k isa Integer && !(k isa Bool) && 2 <= k <= _CH_INDEX_LIMIT, n) || throw(
+        ArgumentError("CUDA electrostatic requires one to three integer counts of at least two"),
+    )
+    T = typeof(first(L))
+    T <: _CXReal && L isa NTuple{D,T} ||
+        throw(ArgumentError("CUDA electrostatic lengths require matching Float32 or Float64"))
+    n = map(Int, n)
+    prod(big.(n)) <= _CH_INDEX_LIMIT && all(k -> k <= maxintfloat(T), n) ||
+        throw(ArgumentError("CUDA electrostatic grid exceeds chart index limits"))
+    shape isa Union{_CH.NGP,_CH.CIC,_CH.TSC,_CH.PCS} ||
+        throw(ArgumentError("unsupported CUDA electrostatic shape"))
+    h = _cex_scalar(T, dt, "dt")
+    h > 0 || throw(ArgumentError("CUDA electrostatic requires a fixed positive dt"))
+    bg = _cex_scalar(T, background_charge, "background charge")
+    P = _CXParticle{D,T}
+    axes(species, 1) == Base.OneTo(length(species)) &&
+        !isempty(species) &&
+        all(ps -> ps isa P, species) ||
+        throw(ArgumentError("CUDA electrostatic requires matching DeviceMemory populations"))
+    rows = P[ps for ps in species]
+    ctx, dev = CUDA.context(rows[1].weight), CUDA.device(rows[1].weight)
+    for ps in rows
+        _cx_check_particles(ps, (ps.q, ps.m), ctx, dev)
+    end
+    _ch_independent(Any[a for ps in rows for a in _cx_binding(ps)])
+    foreach(x -> _cx_normal(x, "domain length"), L)
+    m = _CH.SpectralOperators._fourier_metadata(n, L)
+    foreach(x -> _cx_normal(x, "cell width"), m.dx)
+    volume = _cx_normal(prod(m.dx), "cell volume")
+    gain = zero(T)
+    for axis in m.kvec, k in axis
+        iszero(k) && continue
+        _cx_normal(abs(k), "wave number")
+        gain = max(gain, _cx_normal(inv(abs(k)), "inverse wave number"))
+    end
+    cfg = (;
+        n,
+        L,
+        dx = m.dx,
+        dt = h,
+        background_charge = bg,
+        shape = nameof(typeof(shape)),
+        scalars = Tuple((ps.q, ps.m) for ps in rows),
+        half_kick = Tuple(_cex_kick(ps, h) for ps in rows),
+    )
+    CUDA.functional() && CUDA.cuFFT.functional() ||
+        throw(ArgumentError("CUDA electrostatic requires CUDA and cuFFT"))
+    CUDA.context()
+    CUDA.stream()
+    return CUDA.context!(ctx) do
+        stream = CUDA.CuStream()
+        _ch_scope(ctx, stream) do
+            g = (; n, L, dx = m.dx, volume, gain, k = map(a -> _CXVector{T}(a), m.kvec))
+            input = _cx_array(Complex{T}, n)
+            accumulator = similar(input)
+            dims = ntuple(identity, D)
+            fft = (;
+                input,
+                accumulator,
+                forward = CUDA.cuFFT.plan_fft!(input, dims),
+                inverse = CUDA.cuFFT.plan_bfft!(accumulator, dims),
+            )
+            motion = [_cex_motion(Val(D), T, length(ps.weight)) for ps in rows]
+            st = _CartesianES(
+                g,
+                cfg,
+                h,
+                shape,
+                rows,
+                copy(rows),
+                Tuple[_cx_binding(ps) for ps in rows],
+                _cex_fields(T, n),
+                _cex_fields(T, n),
+                motion,
+                _cx_array(Float64, n),
+                fft,
+                _CHStatus(undef, 3),
+                ctx,
+                dev,
+                stream,
+                Threads.Atomic{Bool}(false),
+                false,
+                zero(T),
+                0,
+            )
+            _cex_storage(st, rows)
+            _cex_values(st, rows, motion, false)
+            return st
+        end
+    end
+end
+
+function _cex_storage(st, species; rebind = false)
+    axes(species) == axes(st.species) == axes(st.owners) == axes(st.bindings) == axes(st.motion) &&
+        length(species) == length(st.configuration.scalars) ||
+        throw(ArgumentError("CUDA electrostatic population layout changed"))
+    ctx, dev, n = st.context, st.device, st.g.n
+    arrays = Any[]
+    for (i, ps) in enumerate(species)
+        ps === st.species[i] === st.owners[i] ||
+            throw(ArgumentError("CUDA electrostatic population order changed"))
+        _cx_check_particles(ps, st.configuration.scalars[i], ctx, dev)
+        leaves = _cx_binding(ps)
+        rebind ||
+            leaves === st.bindings[i] ||
+            throw(ArgumentError("CUDA electrostatic particle leaves changed"))
+        append!(arrays, leaves)
+        w = st.motion[i]
+        tails = w.offsets === nothing ? () : (w.offsets.accepted..., w.offsets.proposed...)
+        for a in (w.x..., w.v..., w.E..., tails...)
+            _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), ctx, dev)
+            push!(arrays, a)
+        end
+    end
+    f, c, fft = st.fields, st.candidate, st.fourier
+    for a in (f.rho, f.E..., c.rho, c.E..., st.raw, fft.input, fft.accumulator)
+        _cx_check_array(a, n, ctx, dev)
+        push!(arrays, a)
+    end
+    for (axis, nk) in zip(st.g.k, n)
+        _cx_check_array(axis, (nk,), ctx, dev)
+        push!(arrays, axis)
+    end
+    for plan in (fft.forward, fft.inverse)
+        plan.ctx == ctx &&
+            plan.input_size == n &&
+            plan.output_size == n &&
+            Tuple(plan.region) == ntuple(identity, length(n)) &&
+            _cuda_fft_handle_active(plan.handle) ||
+            throw(ArgumentError("CUDA electrostatic FFT plan context/shape/handle changed"))
+    end
+    _ch_vector_binding(st.status, 3, ctx, dev)
+    push!(arrays, st.status)
+    _ch_independent(arrays)
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
+    return nothing
+end
+
+function _cex_values(st, rows, motion, primed, f = nothing)
+    label = "electrostatic boundary"
+    fill!(st.status, Int64(0))
+    for (i, ps) in enumerate(rows)
+        offsets = motion[i].offsets
+        _ch_enqueue!(
+            st,
+            label,
+            _cx_particles!,
+            length(ps.weight),
+            ps.x,
+            ps.v,
+            ps.weight,
+            st.g.L,
+            offsets === nothing ? nothing : offsets.accepted,
+            primed,
+        )
+    end
+    f === nothing ||
+        _ch_enqueue!(st, label, _cex_field_values!, length(f.rho), f.rho, f.E, length(st.g.n))
+    _ch_status!(st.status, st.stream, label)
+end
+
+function _cex_clock(st, time, step)
+    time isa typeof(st.dt) &&
+        step isa Int &&
+        step >= 0 &&
+        isequal(time, _CH._fixed_step_replayed_time(st.dt, step)) ||
+        throw(ArgumentError("CUDA electrostatic clock differs from its fixed interval"))
+    return nothing
+end
+
+function _cex_boundary(st, species)
+    st.initialized || throw(ArgumentError("CUDA electrostatic is not initialized"))
+    _cex_clock(st, st.time, st.step)
+    _cex_storage(st, species)
+    _cex_values(st, species, st.motion, st.step != 0, st.fields)
+end
+
+# Charge replay shares all marker arithmetic with the solve. Atomic order
+# is allowed to vary only in the nonnegative Float64 node reductions.
+function _cex_scatter!(st, f, rows, positions; replay = false)
+    g = st.g
+    label = "electrostatic scatter"
+    count = length(f.rho)
+    lower, upper = f.E[1], f.E[2]
+    if replay
+        fill!(lower, st.configuration.background_charge)
+        fill!(upper, st.configuration.background_charge)
+    else
+        fill!(f.rho, st.configuration.background_charge)
+    end
+    fill!(st.status, Int64(0))
+    for (ps, x) in zip(rows, positions)
+        (iszero(ps.q) || isempty(ps.weight)) && continue
+        fill!(st.raw, 0.0)
+        np = length(ps.weight)
+        _ch_enqueue!(st, label, _cex_deposit!, np, st.raw, x, ps.weight, g.dx, g.n, st.shape)
+        if replay
+            # Periodic folding can revisit the same cell on several axes.
+            k = np * prod(m -> cld(_CH.width(st.shape), m), g.n)
+            delta = k <= 2 ? 0.0 : 2k * eps(Float64)
+            _ch_enqueue!(
+                st,
+                label,
+                _cex_bounds!,
+                count,
+                lower,
+                upper,
+                st.raw,
+                ps.q,
+                g.volume,
+                delta,
+            )
+        else
+            _ch_enqueue!(st, label, _cex_assemble!, count, f.rho, st.raw, ps.q, g.volume)
+        end
+    end
+    replay && _ch_enqueue!(st, label, _ces_check_charge!, count, lower, upper, f.rho)
+    _ch_status!(st.status, st.stream, label)
+    return nothing
+end
+
+function _cex_poisson_solve!(st::_CartesianES{T}, f) where {T}
+    fft = st.fourier
+    count = length(f.rho)
+    safe = _CH.SpectralOperators._fft_safe_magnitude(T, count, st.g.gain)
+    scale = _CH.SpectralOperators._fft_input_scale(maximum(abs, f.rho), safe)
+    label = "electrostatic Poisson"
+    fill!(st.status, Int64(0))
+    _ch_enqueue!(st, label, _ch_fft_copy!, count, fft.input, f.rho, scale)
+    LinearAlgebra.mul!(fft.input, fft.forward, fft.input)
+    for d = 1:3
+        if d > length(st.g.n)
+            fill!(f.E[d], zero(T))
+            continue
+        end
+        _ch_enqueue!(st, label, _cex_poisson!, count, fft.accumulator, fft.input, st.g.k, d)
+        LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
+        _ch_enqueue!(
+            st,
+            label,
+            _ch_fft_store!,
+            count,
+            f.E[d],
+            fft.accumulator,
+            one(T) / count,
+            scale,
+        )
+    end
+    _ch_status!(st.status, st.stream, label)
+    return nothing
+end
+
+function _cex_prepare(st, rows, motion, time, step)
+    bindings = Tuple[_cx_binding(ps) for ps in rows]
+    CUDA.synchronize(st.stream)
+    return (; rows, motion, bindings, time, step)
+end
+
+function _cex_publish!(st, prepared)
+    prepared === nothing && return st
+    for (ps, r) in zip(st.species, prepared.rows)
+        ps.x, ps.v, ps.weight, ps.id, ps.tag = r.x, r.v, r.weight, r.id, r.tag
+    end
+    st.fields, st.candidate = st.candidate, st.fields
+    st.bindings, st.motion = prepared.bindings, prepared.motion
+    st.time, st.step = prepared.time, prepared.step
+    st.initialized = true
+    return st
+end
+
+function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) where {T}
+    _ces_acquire(st)
+    try
+        prepared = _ces_scope(st) do
+            _cex_storage(st, species; rebind = true)
+            D = length(st.g.n)
+            rows = st.species
+            motion = [_cex_motion(Val(D), T, length(ps.weight)) for ps in rows]
+            _cex_values(st, rows, motion, false)
+            _cex_scatter!(st, st.candidate, rows, map(ps -> ps.x, rows))
+            _cex_poisson_solve!(st, st.candidate)
+            _cex_prepare(st, rows, motion, zero(T), 0)
+        end
+        return _cex_publish!(st, prepared)
+    finally
+        _ces_release(st)
+    end
+end
+
+function _cex_kick!(st, f, opening)
+    label = opening ? "electrostatic kick and drift" : "electrostatic final kick"
+    fill!(st.status, Int64(0))
+    for (s, ps) in enumerate(st.species)
+        w = st.motion[s]
+        x, v = opening ? (ps.x, ps.v) : (w.x, w.v)
+        np = length(ps.weight)
+        _ch_enqueue!(st, label, _cx_gather!, np, w.E, f.E, x, st.g.dx, st.g.n, st.shape)
+        _ch_enqueue!(st, label, _cex_velocity!, np, w.v, v, w.E, st.configuration.half_kick[s])
+        opening &&
+            _ch_enqueue!(st, label, _cex_drift!, np, w.x, ps.x, w.v, w.offsets, st.g.L, st.dt)
+    end
+    _ch_status!(st.status, st.stream, label)
+    return nothing
+end
+
+function _CH.step!(
+    st::_CartesianES{T,P},
+    species::AbstractVector = st.species;
+    dt::Real = st.dt,
+) where {T,P}
+    _ces_acquire(st)
+    try
+        h = _cex_scalar(T, dt, "dt")
+        iszero(h) ||
+            h == st.dt ||
+            throw(ArgumentError("CUDA electrostatic requires its fixed saved interval"))
+        prepared = _ces_scope(st) do
+            _cex_boundary(st, species)
+            iszero(h) && return nothing
+            time, step = _CH._validated_step_clock(st.time, st.step, h)
+            D = length(st.g.n)
+            _cex_kick!(st, st.fields, true)
+            _cex_scatter!(st, st.candidate, st.species, map(w -> w.x, st.motion))
+            _cex_poisson_solve!(st, st.candidate)
+            _cex_kick!(st, st.candidate, false)
+            rows = P[
+                _CH.ParticleSet{D,T}(w.x, w.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for
+                (w, ps) in zip(st.motion, st.species)
+            ]
+            recycled = [
+                merge(w, (; x = ps.x, v = ps.v, offsets = _cx_recycle_offsets(w.offsets)))
+                for (w, ps) in zip(st.motion, st.species)
+            ]
+            _cex_prepare(st, rows, recycled, time, step)
+        end
+        return _cex_publish!(st, prepared)
+    finally
+        _ces_release(st)
+    end
+end
+
+_CH.init!(st::_CartesianES, ps::_CH.ParticleSet) = _CH.init!(st, [ps])
+_CH.step!(st::_CartesianES, ps::_CH.ParticleSet; kwargs...) = _CH.step!(st, [ps]; kwargs...)

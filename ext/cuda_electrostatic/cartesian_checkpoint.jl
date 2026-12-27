@@ -1,0 +1,232 @@
+function _cex_host_state(s, st::_CartesianES{T}) where {T}
+    c = st.configuration
+    D = length(c.n)
+    _ch_keys(
+        s,
+        (
+            :integrator,
+            :schema,
+            :configuration,
+            :phase,
+            :initialized,
+            :time,
+            :step,
+            :species,
+            :fields,
+            :offsets,
+            :runtime,
+        ),
+    )
+    s.integrator === :cuda_electrostatic_cartesian &&
+        s.schema === 1 &&
+        typeof(s.configuration) === typeof(c) &&
+        isequal(s.configuration, c) &&
+        s.phase === :synchronized_integer &&
+        s.initialized === true ||
+        throw(ArgumentError("CUDA electrostatic checkpoint configuration, family or phase differs"))
+    _cex_clock(st, s.time, s.step)
+    _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
+    all(v -> v isa String && !isempty(v), values(s.runtime)) ||
+        throw(ArgumentError("invalid CUDA electrostatic runtime provenance"))
+    arrays = _cx_host_particles(s.species, c, Val(D), T)
+    if T === Float32
+        _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.step != 0, Val(D))
+    else
+        s.offsets === nothing || throw(ArgumentError("unexpected electrostatic displacement"))
+    end
+    f = s.fields
+    _ch_keys(f, (:rho, :E))
+    f.rho isa Array{T,D} &&
+        f.E isa NTuple{3,Array{T,D}} &&
+        size(f.rho) == c.n &&
+        all(a -> size(a) == c.n, f.E) ||
+        throw(ArgumentError("invalid CUDA electrostatic field storage"))
+    all(d -> all(iszero, f.E[d]), D+1:3) ||
+        throw(ArgumentError("nonzero inactive CUDA electric field"))
+    _ch_host_supported((f.rho, f.E...))
+    append!(arrays, (f.rho, f.E...))
+    _CH._particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("CUDA electrostatic checkpoint arrays overlap"))
+    return nothing
+end
+
+_CH._validate_checkpoint_state(s, st::_CartesianES) = _cex_host_state(s, st)
+
+function _cex_metadata(st)
+    m = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
+    isequal(map(Array, st.g.k), m.kvec) ||
+        throw(ArgumentError("CUDA electrostatic wave numbers changed"))
+    return nothing
+end
+
+function _cex_replay!(st, rows, s)
+    f = st.candidate
+    copyto!(f.rho, s.fields.rho)
+    _cex_scatter!(st, f, rows, map(ps -> ps.x, rows); replay = true)
+    _cex_poisson_solve!(st, f)
+    isequal(map(Array, f.E), s.fields.E) ||
+        throw(ArgumentError("CUDA electrostatic field disagrees with saved charge"))
+    return nothing
+end
+
+function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {T}
+    return _ces_scope(st) do
+        _cex_boundary(st, species)
+        _cex_metadata(st)
+        saved = (
+            integrator = :cuda_electrostatic_cartesian,
+            schema = 1,
+            configuration = st.configuration,
+            phase = :synchronized_integer,
+            initialized = st.initialized,
+            time = st.time,
+            step = st.step,
+            species = map(_ch_host_particle, st.species),
+            fields = (rho = Array(st.fields.rho), E = map(Array, st.fields.E)),
+            offsets = T === Float32 ? map(m -> map(Array, m.offsets.accepted), st.motion) : nothing,
+            runtime = _ch_runtime(st),
+        )
+        _cex_host_state(saved, st)
+        checkpoint && _cex_replay!(st, st.species, saved)
+        return saved
+    end
+end
+
+function _CH.cuda_electrostatic_host_snapshot(
+    st::_CartesianES,
+    species::AbstractVector = st.species,
+)
+    _ces_acquire(st)
+    try
+        return _cex_snapshot(st, species)
+    finally
+        _ces_release(st)
+    end
+end
+
+# Tensor products of constant and even-axis checkerboard modes span
+# exactly the arrays constant on each joint parity class. Subtracting
+# each class mean projects out the full nullspace, including mixed modes.
+function _cex_parity_means(rho::Array{T,D}) where {T,D}
+    shape = map(n -> iseven(n) ? 2 : 1, size(rho))
+    means = zeros(Rational{BigInt}, shape)
+    group(I) = CartesianIndex(ntuple(d -> mod1(I[d], shape[d]), Val(D)))
+    for I in CartesianIndices(rho)
+        means[group(I)] += _CH._exact_rational(rho[I])
+    end
+    means ./= length(rho) ÷ length(means)
+    return means, group
+end
+
+function _CH.cuda_electrostatic_host_diagnostics(
+    st::_CartesianES,
+    species::AbstractVector = st.species,
+)
+    s = _CH.cuda_electrostatic_host_snapshot(st, species)
+    rho, E = s.fields.rho, s.fields.E
+    g = _CH.FourierGrid(s.configuration.n, s.configuration.L)
+    divergence = similar(rho)
+    _CH.divergence!(divergence, E, g)
+    all(isfinite, divergence) ||
+        throw(ArgumentError("unrepresentable electrostatic diagnostic divergence"))
+    Q = _CH._exact_rational
+    means, group = _cex_parity_means(rho)
+    error = maximum(CartesianIndices(rho)) do I
+        abs(Q(divergence[I]) - (Q(rho[I]) - means[group(I)]))
+    end
+    kinetic = _CH._kinetic_energy_rational(s.species)
+    volume = prod(Q, g.dx)
+    electric = volume * _CH._field_square_sum_exact(E) / 2
+    charge = _CH._exact_float_sum(rho)
+    return (
+        time = s.time,
+        step = s.step,
+        phase = s.phase,
+        kinetic_energy = kinetic,
+        electric_energy = electric,
+        total_energy = kinetic + electric,
+        integrated_grid_charge = volume * charge,
+        projected_mean_charge = charge / length(rho),
+        projected_parity_means = means,
+        electric_mean = map(a -> _CH._exact_float_sum(a) / length(a), E),
+        projected_gauss_error = error,
+    )
+end
+
+function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
+    prepared = _ces_scope(st) do
+        _cex_storage(st, species; rebind = true)
+        _cex_metadata(st)
+        _cex_host_state(s, st)
+        D = length(st.g.n)
+        rows = P[
+            _CH.ParticleSet{D,T}(
+                map(_ch_device_vector, r.x),
+                map(_ch_device_vector, r.v),
+                _ch_device_vector(r.weight),
+                _ch_device_vector(r.id),
+                _ch_device_vector(r.tag),
+                r.q,
+                r.m,
+            ) for r in s.species
+        ]
+        motion = [_cex_motion(Val(D), T, length(ps.weight)) for ps in rows]
+        if T === Float32
+            for (w, offsets) in zip(motion, s.offsets)
+                foreach(copyto!, w.offsets.accepted, offsets)
+            end
+        end
+        _cex_values(st, rows, motion, s.step != 0)
+        _cex_replay!(st, rows, s)
+        _cex_prepare(st, rows, motion, s.time, s.step)
+    end
+    return _cex_publish!(st, prepared)
+end
+
+function _CH.save_checkpoint(
+    path::AbstractString,
+    st::_CartesianES,
+    species::AbstractVector = st.species,
+)
+    _ces_acquire(st)
+    try
+        return _CH._save_checkpoint(path, st, _cex_snapshot(st, species; checkpoint = true))
+    finally
+        _ces_release(st)
+    end
+end
+
+function _CH.archive_run(
+    path::AbstractString,
+    st::_CartesianES,
+    species::AbstractVector = st.species;
+    kwargs...,
+)
+    _ces_acquire(st)
+    try
+        return _CH._archive_run(path, st, _cex_snapshot(st, species; checkpoint = true); kwargs...)
+    finally
+        _ces_release(st)
+    end
+end
+
+_CH.load_checkpoint!(st::_CartesianES, path::AbstractString) =
+    _CH.load_checkpoint!(st, st.species, path)
+function _CH.load_checkpoint!(st::_CartesianES, species::AbstractVector, path::AbstractString)
+    _ces_acquire(st)
+    try
+        return _cex_restore!(st, species, Serialization.deserialize(path))
+    finally
+        _ces_release(st)
+    end
+end
+
+_CH.load_archive!(st::_CartesianES, path::AbstractString) = _CH.load_archive!(st, st.species, path)
+function _CH.load_archive!(st::_CartesianES, species::AbstractVector, path::AbstractString)
+    _ces_acquire(st)
+    try
+        return _cex_restore!(st, species, _CH.load_run(path).state)
+    finally
+        _ces_release(st)
+    end
+end

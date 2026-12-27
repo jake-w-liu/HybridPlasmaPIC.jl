@@ -1,0 +1,3 @@
+Test Summary:                        | Total     Time
+Cross-runtime Cartesian continuation |     0  1m18.0s
+exit = 0

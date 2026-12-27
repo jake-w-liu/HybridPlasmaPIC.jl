@@ -1,10 +1,13 @@
 # Resident CUDA electrostatic PIC
 
 `cuda_electrostatic_stepper` advances the periodic electrostatic
-Vlasov–Poisson system on one NVIDIA device. It supports D1/3V Float64
-particles, matched CIC or TSC scatter and gather, a uniform fixed background
-charge, and any ordered combination of positive, negative or neutral mobile
-species. A finite pair supply can grow one matched pair of populations.
+Vlasov–Poisson system on one NVIDIA device. Collisionless particles
+can move in one, two or three periodic dimensions, with three velocity
+components, Float32 or Float64 storage, and matched NGP, CIC, TSC or
+PCS scatter and gather. The solver accepts a uniform fixed background
+charge and ordered positive, negative and neutral mobile species.
+The D1 Float64 CIC and TSC solver also supports sources, including a
+finite pair supply, and separate proper-velocity evolution.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
 storage.
 
@@ -31,6 +34,65 @@ budget = cuda_electrostatic_host_diagnostics(st)
 This model uses electric units with normalized permittivity one. The caller
 selects a timestep to resolve the plasma oscillations and particle
 transport. The example supplies no general stability or accuracy bound.
+
+## Cartesian collisionless motion
+
+The particle, length and field types must agree. Use the vector of
+device populations or a single population. In D2 for example,
+
+```julia
+n, L = (16, 8), (2f0, 1f0)
+p = ParticleSet{2,Float32}(prod(n); q=-1f0, m=1f0)
+load_lattice!(p, (0f0, 0f0), L, n)
+p.weight .= prod(L) / prod(n)
+p.v[2] .= 0.01f0 .* cospi.(2f0 .* p.x[2])
+dev(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+e = ParticleSet{2,Float32}(map(dev, p.x), map(dev, p.v),
+    dev(p.weight), dev(p.id), dev(p.tag), p.q, p.m)
+st = cuda_electrostatic_stepper(n, L, e; dt=1f0/64, background_charge=1,
+    shape=PCS())
+init!(st)
+step!(st)
+s = cuda_electrostatic_host_snapshot(st)
+```
+
+D1 Float64 CIC and TSC retain their existing schema family and
+`fields.Ex` interface. All other cases use
+`:cuda_electrostatic_cartesian` schema 1. Device fields and detached
+snapshots have `fields.rho` and a three-tuple `fields.E`. Inactive
+components are zero. Velocity Verlet first gathers the electric field,
+kicks for half the fixed interval and drifts. After depositing the
+new charge it solves for the new electric field and finishes the kick.
+A successful advance replaces all position and velocity arrays.
+Reacquire references after a step, initialization or restore. Float32
+stores the low part of each new coordinate as a Float64 displacement.
+Only the next drift adds it back. Checkpoints carry this displacement
+and check its rounding interval, including the periodic seam.
+
+Each species scatters unsigned weights to a Float64 device grid.
+The solver divides by cell volume and converts to field precision
+before adding each signed charge contribution in population order.
+For wavevector k the electric multiplier is −i k / |k|². The odd
+derivative sets an even axis's Nyquist component to zero. A mode
+with another resolved component still contributes. The solver zeros
+the electric field of the joint null modes and retains their charge.
+Diagnostics give the exact mean charge of each joint parity class
+in `projected_parity_means`. Subtract the corresponding class mean
+at each node to compare the charge with the spectral divergence.
+The usual DC mean is in `projected_mean_charge`.
+
+Save and restore both repeat the deposition with bounds for Float64
+atomic order, including repeated stencil visits on thin axes. Then
+the solver checks every saved electric component bit for bit against
+a fresh device solve of the saved charge. A changed transform plan
+that breaks this check requires separate compatibility work. The
+[physical checks](../benchmark/measurements/cuda_cartesian_electrostatic_2026_12_27/README.md)
+cover all 22 Cartesian dispatches, changed counts, cross-runtime
+continuation and performance. The diagonal-wave mesh study passed
+with 8 and 32 stratified particles per cell. Its one-particle
+continuum comparison remains outside the required order interval.
+
+The rest of this guide describes the specialized D1 Float64 paths.
 
 ## Device map and periodic charge
 

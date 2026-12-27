@@ -260,6 +260,10 @@ end
 # seam. Only the next drift needs the low part of the position.
 function _cx_cgl_offsets(::Val{D}, T, k, config) where {D}
     T === Float32 && _cx_cgl(config) || return nothing
+    return _cx_offset_buffers(Val(D), k)
+end
+
+function _cx_offset_buffers(::Val{D}, k) where {D}
     accepted = ntuple(_ -> fill!(_cx_array(Float64, (k,)), 0.0), Val(D))
     return (; accepted, proposed = map(similar, accepted))
 end
@@ -285,19 +289,27 @@ end
 end
 
 function _cx_cgl_host_offsets!(arrays, s, ::Val{D}) where {D}
-    parts = s.gyrotropic.offsets
-    parts isa Vector && axes(parts) == axes(s.species) ||
-        throw(ArgumentError("invalid CGL displacement population count"))
-    for (offsets, row) in zip(parts, s.species)
+    return _cx_host_offsets!(
+        arrays,
+        s.gyrotropic.offsets,
+        s.species,
+        s.configuration.L,
+        s.primed,
+        Val(D),
+    )
+end
+
+function _cx_host_offsets!(arrays, parts, species, L, primed, ::Val{D}) where {D}
+    parts isa Vector && axes(parts) == axes(species) ||
+        throw(ArgumentError("invalid Cartesian displacement population count"))
+    for (offsets, row) in zip(parts, species)
         offsets isa NTuple{D,Vector{Float64}} ||
-            throw(ArgumentError("invalid CGL displacement components"))
+            throw(ArgumentError("invalid Cartesian displacement components"))
         for d = 1:D
             x, tail = row.x[d], offsets[d]
             _ch_host_vector(tail, Float64, length(x))
-            all(
-                i -> _cx_offset_valid(x[i], tail[i], s.configuration.L[d], s.primed),
-                eachindex(x),
-            ) || throw(ArgumentError("CGL displacement is outside its rounding interval"))
+            all(i -> _cx_offset_valid(x[i], tail[i], L[d], primed), eachindex(x)) ||
+                throw(ArgumentError("Cartesian displacement is outside its rounding interval"))
         end
         append!(arrays, offsets)
     end

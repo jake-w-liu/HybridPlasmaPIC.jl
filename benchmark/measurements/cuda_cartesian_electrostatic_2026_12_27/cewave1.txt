@@ -1,0 +1,120 @@
+(D = 1, T = Float32, temporal = [0.0069397622166516015 0.0017212563572766015 0.00043188868149535153; 0.0018504545737596523 0.0004604742575975429 0.0001146481086107265], torder = [2.0114242484753895 1.9947305693593707; 2.0066873086911556 2.005907951513273], mesh = [0.01513608160623181 0.004791146449109274 0.002446272434637242; 0.0435100748749046 0.014775303441429799 0.008294653848496147], morder = [1.6595489545509035 0.9697858306483251; 1.5581617401269767 0.8329340782621555])
+
+CIC diagonal plasma oscillations: Test Failed at <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+  Expression: all((p->begin
+            #= <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111 =#
+            1.7 < p < 2.2
+        end), morder)
+   Evaluated: all(var"#refine##7#refine##8"(), [1.6595489545509035 0.9697858306483251; 1.5581617401269767 0.8329340782621555])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] refine(D::Int64, T::Type)
+     @ Main <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+   [3] top-level scope
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:247
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:248 [inlined]
+(D = 1, T = Float64, temporal = [0.006938199662107181 0.001720239116655975 0.0004291754814058635; 0.0018509127520917046 0.00045984477883265207 0.00011478279285470627], torder = [2.011952241632074 2.002969553274397; 2.0090180263977593 2.002240576771825], mesh = [0.015136354522278905 0.004791511685762639 0.002446535068519884; 0.04351017683898689 0.014775714558420583 0.00829456071765855], morder = [1.6594649925714513 0.969740924727019; 1.558124979157842 0.8329904185279273])
+
+CIC diagonal plasma oscillations: Test Failed at <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+  Expression: all((p->begin
+            #= <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111 =#
+            1.7 < p < 2.2
+        end), morder)
+   Evaluated: all(var"#refine##7#refine##8"(), [1.6594649925714513 0.969740924727019; 1.558124979157842 0.8329904185279273])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] refine(D::Int64, T::Type)
+     @ Main <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+   [3] top-level scope
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:247
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:248 [inlined]
+(D = 2, T = Float32, temporal = [0.006607491806286281 0.0016407559664425309 0.00041051609827846836; 0.0013632760472185312 0.0003391490406877695 8.487562607595311e-5], torder = [2.009742051508851 1.9988499762013638; 2.007086403203509 1.9984971956348643], mesh = [0.0352689939823867 0.01006539526589978 0.0036505519666873987; 0.09934446270180652 0.029314215442684144 0.011619744140053456], morder = [1.8089965970256074 1.463217305329696; 1.7608391108774557 1.335022143577684])
+
+CIC diagonal plasma oscillations: Test Failed at <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+  Expression: all((p->begin
+            #= <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111 =#
+            1.7 < p < 2.2
+        end), morder)
+   Evaluated: all(var"#refine##7#refine##8"(), [1.8089965970256074 1.463217305329696; 1.7608391108774557 1.335022143577684])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] refine(D::Int64, T::Type)
+     @ Main <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+   [3] top-level scope
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:247
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:248 [inlined]
+(D = 2, T = Float64, temporal = [0.006607241883345272 0.0016402980365423092 0.00040936178051353966; 0.0013632780257774035 0.000339242673590312 8.471279409905108e-5], torder = [2.0100901896341363 2.0025096528450055; 2.0066902500458705 2.0016658789140442], mesh = [0.035268751590040504 0.010063274060036376 0.0036491187279863446; 0.09934409185146653 0.02931420384385247 0.011619439056521685], morder = [1.809290750917669 1.4634797621666984; 1.760834296158694 1.3350594520859134])
+
+CIC diagonal plasma oscillations: Test Failed at <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+  Expression: all((p->begin
+            #= <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111 =#
+            1.7 < p < 2.2
+        end), morder)
+   Evaluated: all(var"#refine##7#refine##8"(), [1.809290750917669 1.4634797621666984; 1.760834296158694 1.3350594520859134])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] refine(D::Int64, T::Type)
+     @ Main <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+   [3] top-level scope
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:247
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:248 [inlined]
+(D = 3, T = Float32, temporal = [0.005450019407792661 0.0013539882188278174 0.00033832507185516114; 0.001207469230330882 0.0003005845600733137 7.504058424323556e-5], torder = [2.009046181458791 2.000733187651534; 2.0061436153376135 2.002027939807425], mesh = [0.05102761450418103 0.015434987048477455 0.004951528271233241; 0.14677130725100324 0.04394784533461482 0.015435707525101372], morder = [1.7250739261967012 1.6402584907601088; 1.7397056190262195 1.5095208218163259])
+
+CIC diagonal plasma oscillations: Test Failed at <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+  Expression: all((p->begin
+            #= <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111 =#
+            1.7 < p < 2.2
+        end), morder)
+   Evaluated: all(var"#refine##7#refine##8"(), [1.7250739261967012 1.6402584907601088; 1.7397056190262195 1.5095208218163259])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] refine(D::Int64, T::Type)
+     @ Main <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+   [3] top-level scope
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:247
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:248 [inlined]
+(D = 3, T = Float64, temporal = [0.005449069558301156 0.00135381242423116 0.0003379291948883978; 0.0012068803923246385 0.00030009723869139915 7.492370454242891e-5], torder = [2.0089820453079232 2.002234961488652; 2.0077807558062633 2.0019359048572194], mesh = [0.05102735700346517 0.015433812190606022 0.004949984732645629; 0.1467709636095907 0.04394675735129505 0.015435245054564617], morder = [1.7251764630446351 1.6405984746721987; 1.739737957327767 1.5095283310278993])
+
+CIC diagonal plasma oscillations: Test Failed at <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+  Expression: all((p->begin
+            #= <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111 =#
+            1.7 < p < 2.2
+        end), morder)
+   Evaluated: all(var"#refine##7#refine##8"(), [1.7251764630446351 1.6405984746721987; 1.739737957327767 1.5095283310278993])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] refine(D::Int64, T::Type)
+     @ Main <checkout>\benchmark\cuda_cartesian_electrostatic.jl:111
+   [3] top-level scope
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:247
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\benchmark\cuda_cartesian_electrostatic.jl:248 [inlined]
+Test Summary:                    | Pass  Fail  Total     Time
+CIC diagonal plasma oscillations |   84     6     90  1m00.6s
+RNG of the outermost testset: Xoshiro(0x230904b5d2ebadd8, 0xc6ad86f5985f6bc7, 0x03829fb898887826, 0x23e59e40ad60210a, 0x83e60bf654553131)
+ERROR: LoadError: Some tests did not pass: 84 passed, 6 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\cuda_cartesian_electrostatic.jl:245
+exit = 1
