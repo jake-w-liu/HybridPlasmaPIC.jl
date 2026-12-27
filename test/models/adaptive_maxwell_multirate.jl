@@ -49,6 +49,93 @@ media_of(mesh) = layered(mesh)[(:permittivity, :permeability)]
     @test largest(back.electric - e) < 1e-15 && largest(back.magnetic + b) < 1e-14
 end
 
+@testset "Constant magnetic intensity at a refined material interface" begin
+    refs = Tuple((0, (1, j, k)) for j = 1:2 for k = 1:2)
+    mesh = yee_mesh(refs; periodic = (false, true, true))
+    t = AdaptiveYeeTopology(mesh)
+    # Tangential B changes by a factor of three inside each refined
+    # parent. Tangential H and normal E are both constant.
+    mu(x) = x < 1 // 2 ? 3 : 1
+    permeability = [mu(x[1]) for x in mesh.lower]
+    b = flux(t, x -> (0, 0, mu(x[1])))
+    e = along(t, (1, 0, 0))
+    for metric in (:standard, :slab_moments)
+        st = AdaptiveMaxwellMultirate(
+            t;
+            dt = STEP / 4,
+            permeability,
+            metric,
+            split = :parent_moments,
+        )
+        init!(st, e, b)
+        for i = 1:2
+            r = diagnose(advance_maxwell_subcycles!(st))
+            if i == 1
+                @test st._pending.flux == b
+                @test st._pending.displacement == H._ayh_apply(st._field._hodge.electric, e)
+            end
+            @test r.electric == e && r.magnetic == b
+            @test iszero(r.splitting_work) && iszero(r.rounding_work)
+        end
+        @test all(iszero, diagnose(st).magnetic_gauss)
+        # Arbitrary face data must still have exactly the original summed load.
+        f = st._field
+        x = Q[mod(i, 7) - 3 for i in eachindex(b)]
+        scratch = (zero(x), zeros(Q, 3), zeros(Q, 3))
+        d = zero(e)
+        for band in st._levels
+            H._amr_maxwell_kick!(f, d, x, band, scratch, Q(1))
+        end
+        @test d == H._amv_adjoint_curl_load(f, x)
+    end
+end
+
+@testset "Parent moments with an interrupted current and a changed partition" begin
+    mesh = yee_mesh(CORNER)
+    t = AdaptiveYeeTopology(mesh)
+    j = current_on_small(mesh)
+    e = along(t, (1, 2, 3)) .* eachindex(t.edges)
+    b = adaptive_yee_curl(t, e)
+    function fresh(; options...)
+        model = AdaptiveMaxwellMultirate(
+            t;
+            dt = STEP / 8,
+            sourced = true,
+            split = :parent_moments,
+            metric = :slab_moments,
+            options...,
+        )
+        return init!(model, e, b, j.charge_before)
+    end
+    whole = diagnose(step!(fresh(), j))
+    st = fresh(; partitions = 2)
+    advance_maxwell_subcycles!(st, 1, j)
+    check_damage(st, "differs from exact prefix replay" => put(raise, :pending, :flux, 1))
+    check_reload(fresh, st, advance_maxwell_subcycles!)
+    r = diagnose(repartition_maxwell!(st, 3))
+    @test (r.electric, r.magnetic, r.last_work) == (whole.electric, whole.magnetic, whole.last_work)
+    @test r.charge == j.charge_after && r.last_current_work == whole.last_current_work
+    @test energy(r) == stored(r) - r.total_current_work
+    check_rejected(() -> regrid!(st, yee_mesh()), "require fixed topology", st)
+    for (other, message) in (
+        (fresh(; split = :leaf), "integration policy"),
+        (fresh(; metric = :standard), "policy, phase or precision"),
+    )
+        @test other !== st
+        for (target, source) in ((other, st), (st, other))
+            state = H._checkpoint_state(source)
+            check_rejected(() -> H._restore_checkpoint_state!(target, state), message, target)
+        end
+    end
+    original = fresh(; split = :leaf, metric = :standard)
+    remeshed = H._checkpoint_state(regrid!(original, yee_mesh()))
+    check_rejected(() -> H._restore_checkpoint_state!(st, remeshed), "require fixed topology", st)
+    @test_throws "split must be" fresh(; split = :invalid)
+    @test_throws "scalar media" fresh(; metric = :standard, permeability = (1, 2, 3))
+    old = AdaptiveYeeTopology(mesh; legacy_numbering = true)
+    @test_throws "local numbering" AdaptiveMaxwellMultirate(old; dt = STEP, split = :parent_moments)
+end
+
 @testset "A uniform current only lowers the electric field, partitions = $count" for count in
                                                                                      (nothing, 3)
     topology = topology_of(; periodic = PERIODIC)

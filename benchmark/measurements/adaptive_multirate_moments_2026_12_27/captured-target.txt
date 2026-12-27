@@ -1,0 +1,72 @@
+[testset] depth=2 seconds=7.7 compile=7.0 name=The error is of second order in the step
+
+Parent moments with an interrupted current and a changed partition: Test Failed at <scratch>\final\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: policy, phase or precision
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] check_rejected(operation::Any, message::String, run::Any)
+     @ Main.TestSupport <scratch>\final\test\support\TestSupport.jl:239
+   [3] top-level scope
+     @ <scratch>\final\test\models\adaptive_maxwell_multirate.jl:94
+   [4] macro expansion
+     @ <depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\final\test\models\adaptive_maxwell_multirate.jl:126 [inlined]
+
+Parent moments with an interrupted current and a changed partition: Test Failed at <scratch>\final\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: policy, phase or precision
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] check_rejected(operation::Any, message::String, run::Any)
+     @ Main.TestSupport <scratch>\final\test\support\TestSupport.jl:239
+   [3] top-level scope
+     @ <scratch>\final\test\models\adaptive_maxwell_multirate.jl:94
+   [4] macro expansion
+     @ <depot>\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\final\test\models\adaptive_maxwell_multirate.jl:126 [inlined]
+[testset] depth=2 seconds=11.8 compile=9.4 name=Parent moments with an interrupted current and a changed partition
+[testset] depth=2 seconds=2.1 compile=0.2 name=A uniform current only lowers the electric field, partitions = nothing
+[testset] depth=2 seconds=2.3 compile=0.0 name=A uniform current only lowers the electric field, partitions = 3
+[testset] depth=2 seconds=1.7 compile=0.4 name=Partitions and interruptions leave the step as it is, even medium
+[testset] depth=2 seconds=2.1 compile=0.2 name=Partitions and interruptions leave the step as it is, uneven medium
+[testset] depth=2 seconds=7.7 compile=0.0 name=Partitions and interruptions leave the step as it is, diagonal medium
+[testset] depth=2 seconds=7.7 compile=0.9 name=A new mesh keeps charge, flux and media, sourced = true
+[testset] depth=2 seconds=7.3 compile=0.1 name=A new mesh keeps charge, flux and media, sourced = false
+[testset] depth=2 seconds=10.2 compile=1.9 name=Restart of a field
+[testset] depth=2 seconds=2.2 compile=0.7 name=Restart of a divided field
+[testset] depth=2 seconds=8.4 compile=0.3 name=Restart of a source
+[testset] depth=2 seconds=26.8 compile=1.4 name=Restart of a divided source
+[testset] depth=2 seconds=2.7 compile=0.4 name=Damaged records of a completed step
+[testset] depth=2 seconds=37.3 compile=0.9 name=Damaged records of a new mesh
+[testset] depth=2 seconds=3.3 compile=0.3 name=Invalid models, currents and steps
+[testset] depth=1 seconds=142.6 compile=24.8 name=models/adaptive_maxwell_multirate.jl
+[testset] depth=0 seconds=142.8 compile=25.0 name=HybridPlasmaPIC
+Test Summary:                                                              | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                            |  264     2    266  2m22.8s
+  models/adaptive_maxwell_multirate.jl                                     |  264     2    266  2m22.6s
+    The error is of second order in the step                               |    6            6     7.7s
+    Constant magnetic intensity at a refined material interface            |   16           16     0.8s
+    Parent moments with an interrupted current and a changed partition     |   18     2     20    11.8s
+    A uniform current only lowers the electric field, partitions = nothing |    4            4     2.1s
+    A uniform current only lowers the electric field, partitions = 3       |    4            4     2.3s
+    Partitions and interruptions leave the step as it is, even medium      |   13           13     1.7s
+    Partitions and interruptions leave the step as it is, uneven medium    |   13           13     2.1s
+    Partitions and interruptions leave the step as it is, diagonal medium  |   13           13     7.7s
+    A new mesh keeps charge, flux and media, sourced = true                |   15           15     7.7s
+    A new mesh keeps charge, flux and media, sourced = false               |   12           12     7.3s
+    Restart of a field                                                     |   12           12    10.2s
+    Restart of a divided field                                             |   10           10     2.2s
+    Restart of a source                                                    |   10           10     8.4s
+    Restart of a divided source                                            |   12           12    26.8s
+    Damaged records of a completed step                                    |   26           26     2.7s
+    Damaged records of a new mesh                                          |   30           30    37.3s
+    Invalid models, currents and steps                                     |   50           50     3.3s
+ERROR: LoadError: Some tests did not pass: 264 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\final\test\runtests.jl:120

@@ -54,8 +54,9 @@ with each constant direction the boundary mask admits.
 
 Use `AdaptiveMaxwellVacuum(topology; metric=:slab_moments)` for the
 alternative scalar metric. It requires local numbering. The default
-`:standard` retains the earlier discretization. This option applies only
-to the standalone vacuum solver. Its [measurements](../benchmark/measurements/adaptive_metric_2026_12_27/README.md)
+`:standard` retains the earlier discretization. Both the standalone vacuum
+solver and [fixed-topology CPU multirate solver](#constant-magnetic-intensity-on-refined-parents)
+accept the option. Its [measurements](../benchmark/measurements/adaptive_metric_2026_12_27/README.md)
 include a transverse wave crossing a planar 2:1 interface and the
 refined-corner cavity check. They leave oblique transmission, general
 material jumps and deeper hierarchies unqualified.
@@ -194,7 +195,8 @@ step_maxwell!(model)
 report = adaptive_maxwell_diagnostics(model)
 ```
 
-The magnetic Hodge is the sum of its physical leaf contributions. Leaves
+In the default `split=:leaf` the magnetic Hodge is the sum of its physical
+leaf contributions. Leaves
 at level `ℓ` use kick interval `macro_dt / 2^(ℓ - ℓ_min)`. Each kick adds the
 adjoint curl of that level's magnetic Hodge action to the electric
 displacement. Recursively nested half kicks bracket exact constitutive
@@ -251,6 +253,65 @@ For runs on one topology, sourced schema 2 replays the latest impulse and
 checks its work and endpoint fields. Adaptive EMPIC recomputes its particle
 currents on each fine interval. Ohmic materials use the single-rate field
 method. [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#dyadic-maxwell-evolution-with-fine-clock-particles)
+
+### Constant magnetic intensity on refined parents
+
+For scalar media on a fixed, locally numbered mesh, use
+
+```julia
+model = AdaptiveMaxwellMultirate(topology; dt=macro_dt,
+                                 split=:parent_moments, metric=:slab_moments)
+```
+
+The split and metric are independent. The split preserves a stationary
+uniform magnetic field in vacuum across refinement levels. The metric
+[matches spatial moments](#matching-moments-at-a-slab-interface) for a
+transverse wave crossing a planar slab. Both keep the prescribed-current,
+partition and pending-stage interfaces. Selecting either option disables
+regridding, including restore of a remeshed history. The original defaults
+are `split=:leaf` and `metric=:standard`. CUDA and live-particle solvers
+retain their own integration policies.
+
+For a refined parent A, use the magnetic inner product on the direct sum
+of its descendant leaves. Let Rᵢ give the face fluxes of a constant vector
+on leaf i. Write Mᵢ for its magnetic form including the reciprocal relative
+permeability, and Kᵢ = μᵢ Rᵢ. The three columns of Kᵢ describe constant
+magnetic intensity in units that omit the common factor c². For the
+parent, with face rows assembled by physical face index, set
+
+```text
+U_A = Σᵢ Mᵢ Kᵢ                 G_A = Σᵢ Kᵢᵀ Mᵢ Kᵢ = (Σᵢ μᵢ Vᵢ) I
+P_A = U_A G_A⁻¹ U_Aᵀ
+```
+
+The parent receives the projected magnetic energy c² Bᵀ P_A B / 2.
+At each level take the forms of its actual leaves, add the P_A of its
+refined cells and subtract the projections already assigned to the
+preceding occupied level. Adjacent transfers cancel in the sum. The
+subtracted space of constant intensities lies inside the space retained
+at the finer level, so each difference is positive semidefinite. For
+constant H with compatible normal fluxes, each finer difference gives
+zero load. The coarsest level gives the full adjoint curl, which vanishes
+for a stationary field. The argument applies to exactly represented
+cochains satisfying the boundary conditions. In particular a tangential
+B jump can be stationary when the permeability changes. The argument
+does not establish stationarity for nonuniform magnetic intensity.
+
+Each kick applies the transferred rows through the same free-edge
+adjoint curl. Parent rows run once before any parallel leaf work.
+The diagnostics for group costs and halos describe the leaf partition
+alone. The level-frequency check bounds each added column by the
+absolute row sums of its curl outer product, divided by the electric
+lower diagonal and the corresponding Gram weight. It keeps the smaller
+of this augmented bound and the bound for the full form. These are
+per-level checks. Stability of the composed split over long runs
+requires separate qualification.
+
+The outer checkpoint policy distinguishes the two splits, including
+the prescribed-current variant. The inner field policy distinguishes
+the two metrics. The synchronized and pending schema numbers stay the
+same. Use the same split and metric when constructing a restore target.
+See the [stationary, wave, restart and cost controls](../benchmark/measurements/adaptive_multirate_moments_2026_12_27/README.md).
 
 ### Regridding level-dependent Maxwell
 

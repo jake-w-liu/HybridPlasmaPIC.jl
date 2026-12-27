@@ -167,6 +167,12 @@ function _amr_maxwell_regrid_source_opening(st, field, source, history, before_e
     )
 end
 
+function _amr_maxwell_require_regrid_policy(st)
+    first(st._levels).moments === nothing && st._field.metric === :standard ||
+        throw(ArgumentError("adaptive Maxwell moment policies require fixed topology"))
+    return nothing
+end
+
 """
     regrid!(model::AdaptiveMaxwellMultirate, mesh)
 
@@ -174,12 +180,13 @@ Transfer fields and any prescribed nodal charge to a canonical dyadic
 hierarchy on the same domain at a completed macro boundary. Preserve the
 accepted clock and rebuild the level-dependent schedule at the configured
 macro duration. Record the change in represented physical field energy as
-mesh work.
+mesh work. Requires the original leaf split and standard metric.
 """
 function regrid!(st::AdaptiveMaxwellMultirate{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _amr_maxwell_acquire(st)
     try
         _amr_require_synchronized(st)
+        _amr_maxwell_require_regrid_policy(st)
         field, source = st._field, st._source
         topology = field.topology
         mesh.nbase == topology.nbase &&

@@ -1,9 +1,12 @@
+include("adaptive_maxwell_moments.jl")
+
 struct _AdaptiveMaxwellLevel
     level::Int
     subdivisions::Int
     leaves::Vector{Int}
     faces::Vector{Int}
     frequency_bound::_CompositeQ
+    moments::Union{Nothing,_AdaptiveMaxwellMoments}
 end
 
 const _AdaptiveMaxwellMultirateWork = @NamedTuple{
@@ -78,7 +81,8 @@ end
 """
     AdaptiveMaxwellMultirate(topology; dt, c=1, permittivity=nothing,
                              permeability=nothing, max_substeps=1024, sourced=false,
-                             partitions=nothing, leaf_costs=nothing)
+                             partitions=nothing, leaf_costs=nothing,
+                             split=:leaf, metric=:standard)
 
 Source-free adaptive Maxwell with synchronized fields at a fixed macro interval
 `dt`. Each refinement level owns its local magnetic Hodge contributions and
@@ -93,6 +97,12 @@ at a completed boundary.
 With `partitions`, the shared-memory CPU kernel groups leaves and cochain rows
 into independent work owners. `leaf_costs` adds a scheduling estimate per leaf.
 `repartition_maxwell!(model, count; leaf_costs)` changes the live work layout.
+
+On fixed, locally numbered meshes with scalar media, `split=:parent_moments`
+moves each refined parent's constant magnetic intensity to its slower clock.
+This preserves uniform vacuum fields across levels. The optional spatial
+`metric=:slab_moments` uses the same forms as `AdaptiveMaxwellVacuum`.
+Both options require fixed topology and matching restart policies.
 """
 mutable struct AdaptiveMaxwellMultirate{T<:Union{Float32,Float64}}
     _field::AdaptiveMaxwellVacuum{T}
@@ -168,7 +178,7 @@ function _amr_maxwell_frequency_bound(field, faces)
     return field._speed_squared * inverse_bound * magnetic_bound * bound
 end
 
-function _amr_maxwell_levels(field, maximum_substeps)
+function _amr_maxwell_levels(field, maximum_substeps, split)
     leaves = Dict{Int,Vector{Int}}()
     for (i, (level, _)) in enumerate(field.topology.addresses)
         push!(get!(() -> Int[], leaves, level), i)
@@ -178,7 +188,16 @@ function _amr_maxwell_levels(field, maximum_substeps)
     largest <= maximum_substeps ||
         throw(ArgumentError("adaptive Maxwell multirate schedule exceeds max_substeps"))
     magnetic = field._hodge.magnetic
-    return map(levels) do level
+    transfers = if split === :parent_moments
+        [_amr_maxwell_parent_moments(field, level) for level in levels]
+    else
+        nothing
+    end
+    full_bound =
+        transfers === nothing ? zero(_CompositeQ) :
+        _amv_frequency_bound(field.topology, field._hodge, field._speed_squared)
+    return map(eachindex(levels)) do i
+        level = levels[i]
         cells = leaves[level]
         support = Set{Int}()
         for leaf in cells
@@ -187,12 +206,28 @@ function _amr_maxwell_levels(field, maximum_substeps)
         faces = sort!(collect(support))
         subdivisions = 1 << (level - first(levels))
         bound = _amr_maxwell_frequency_bound(field, faces)
-        _AdaptiveMaxwellLevel(level, subdivisions, cells, faces, bound)
+        moments = if transfers === nothing
+            nothing
+        else
+            bound = _amr_maxwell_moment_bound(field, transfers[i], bound, full_bound)
+            previous = i == 1 ? _AdaptiveMaxwellMoment[] : transfers[i-1]
+            _AdaptiveMaxwellMoments(transfers[i], previous)
+        end
+        _AdaptiveMaxwellLevel(level, subdivisions, cells, faces, bound, moments)
     end
 end
 
-function _amr_maxwell_schedule(field::AdaptiveMaxwellVacuum{T}, dt, limit) where {T}
-    levels = _amr_maxwell_levels(field, limit)
+function _amr_maxwell_schedule(field::AdaptiveMaxwellVacuum{T}, dt, limit, split = :leaf) where {T}
+    split === :leaf ||
+        split === :parent_moments ||
+        throw(ArgumentError("adaptive Maxwell split must be :leaf or :parent_moments"))
+    if split === :parent_moments
+        field.topology.legacy_numbering &&
+            throw(ArgumentError("adaptive Maxwell parent moments require local numbering"))
+        _amv_fan_medium(field) &&
+            throw(ArgumentError("adaptive Maxwell parent moments require scalar media"))
+    end
+    levels = _amr_maxwell_levels(field, limit, split)
     h = _require_finite_positive_real("adaptive Maxwell macro duration", dt, T)
     exact = _exact_rational(h)
     substeps = last(levels).subdivisions
@@ -216,10 +251,12 @@ function AdaptiveMaxwellMultirate(
     sourced::Bool = false,
     partitions::Union{Nothing,Integer} = nothing,
     leaf_costs = nothing,
+    split = :leaf,
+    metric = :standard,
 ) where {T}
     limit = _require_positive_intlike("adaptive Maxwell max_substeps", max_substeps)
-    field = AdaptiveMaxwellVacuum(topology; c, permittivity, permeability)
-    levels, h, fast, substeps = _amr_maxwell_schedule(field, dt, limit)
+    field = AdaptiveMaxwellVacuum(topology; c, permittivity, permeability, metric)
+    levels, h, fast, substeps = _amr_maxwell_schedule(field, dt, limit, split)
     z = zero(_CompositeQ)
     source = if sourced
         _AdaptiveMaxwellMultirateSource(fill(z, length(field.topology.vertices)), nothing, z, z)
@@ -237,6 +274,14 @@ function AdaptiveMaxwellMultirate(
 end
 
 function _amr_maxwell_kick!(field, displacement, b, band, scratch, h, partition = nothing)
+    moments = band.moments
+    if moments !== nothing
+        # Cross-group parent rows are applied once before launching any
+        # parallel leaf work. Both transfers read the same magnetic flux.
+        coefficient = h * field._speed_squared
+        _amr_maxwell_moment_kick!(displacement, b, moments.added, coefficient)
+        _amr_maxwell_moment_kick!(displacement, b, moments.removed, -coefficient)
+    end
     partition === nothing || return _amrp_kick!(partition, field, displacement, b, band, h)
     magnetic = field._hodge.magnetic
     dual, average, correction = scratch

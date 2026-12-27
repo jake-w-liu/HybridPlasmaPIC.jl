@@ -1,0 +1,37 @@
+(mode = "balanced", digest = "55f99cdecaa100c777e316c23c3c1e522524dbbc14a115dcc9302a274986494f", VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(metric = :standard, balanced = true, trial = 0)
+(trial = 0, label = :setup, seconds = 0.1517314, bytes = 44711585, compilation = 0.1260732, rss_B = 1106190336)
+(trial = 0, label = :first_step, seconds = 0.5001261, bytes = 88384723, compilation = 0.4669426, rss_B = 1106190336)
+(trial = 0, label = :warm_step, seconds = 0.0140888, bytes = 10924210, compilation = 0.0, rss_B = 1106190336)
+(trial = 0, label = :warm_step, seconds = 0.016511, bytes = 11270802, compilation = 0.0, rss_B = 1106190336)
+(trial = 0, label = :warm_step, seconds = 0.0143422, bytes = 11169986, compilation = 0.0, rss_B = 1106190336)
+(trial = 0, label = :diagnostics, seconds = 0.0093133, bytes = 1567309, compilation = 0.0078454, rss_B = 1106190336)
+(metric = :standard, balanced = true, trial = 0, summary_hash = "1d2362211f2cb6e8aac298ec07ae25de2f91d08d36a6db97ffe80bd7f009c9f4", split = -3.8746166075175433e-7, roundoff = 2.643712191874709e-18, field_error = 0.053565610616988835, plan_bytes = 101336)
+(trial = 0, label = :raw_save, seconds = 0.2728817, bytes = 60412318, compilation = 0.2432967, rss_B = 1106190336)
+(trial = 0, label = :raw_load, seconds = 0.1031857, bytes = 50975906, compilation = 0.0602592, rss_B = 1106190336)
+(kind = :raw, file_bytes = 11421)
+(trial = 0, label = :archive_save, seconds = 0.1785218, bytes = 36985685, compilation = 0.0988329, rss_B = 1106190336)
+(trial = 0, label = :archive_load, seconds = 0.0653093, bytes = 42309863, compilation = 0.027572, rss_B = 1106190336)
+(kind = :archive, file_bytes = 11900)
+ERROR: LoadError: AssertionError: d.electric == oracle.electric && d.magnetic == oracle.magnetic
+Stacktrace:
+   [1] trial!(t::AdaptiveYeeTopology{Float64}, dir::String, metric::Symbol, balanced::Bool, trial::Int64)
+     @ Main <scratch>\frozen\benchmark\measurements\adaptive_multirate_moments_2026_12_27\paired.jl:105
+   [2] (::var"#main##0#main##1"{String, AdaptiveYeeTopology{Float64}})(out::String)
+     @ Main <scratch>\frozen\benchmark\measurements\adaptive_multirate_moments_2026_12_27\paired.jl:156
+   [3] mktempdir(fn::var"#main##0#main##1"{String, AdaptiveYeeTopology{Float64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+ ┌ [4] mktempdir
+ │   @ .\file.jl:983 [inlined]
+ ╰──── repeated 2 times
+   [6] main(mode::String, dir::String)
+     @ Main <scratch>\frozen\benchmark\measurements\adaptive_multirate_moments_2026_12_27\paired.jl:153
+   [7] top-level scope
+     @ <scratch>\frozen\benchmark\measurements\adaptive_multirate_moments_2026_12_27\paired.jl:160
+   [8] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [9] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+  [10] _start()
+     @ Base .\client.jl:577
+in expression starting at <scratch>\frozen\benchmark\measurements\adaptive_multirate_moments_2026_12_27\paired.jl:160

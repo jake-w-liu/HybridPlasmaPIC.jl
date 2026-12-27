@@ -1,0 +1,12 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", digest = "55f99cdecaa100c777e316c23c3c1e522524dbbc14a115dcc9302a274986494f", threads = 1, blas = 1)
+(mode = "write", T = Float32, sourced = false, pending = false, rss_B = 990711808)
+(mode = "write", T = Float32, sourced = false, pending = true, rss_B = 1035776000)
+(mode = "write", T = Float32, sourced = true, pending = false, rss_B = 1062739968)
+(mode = "write", T = Float32, sourced = true, pending = true, rss_B = 1062739968)
+(mode = "write", T = Float64, sourced = false, pending = false, rss_B = 1062739968)
+(mode = "write", T = Float64, sourced = false, pending = true, rss_B = 1062739968)
+(mode = "write", T = Float64, sourced = true, pending = false, rss_B = 1062739968)
+(mode = "write", T = Float64, sourced = true, pending = true, rss_B = 1064804352)
+Test Summary:  | Total   Time
+parent moments |     0  13.7s
+(seconds = 13.8260062, bytes = 3268768673, compile = 9.9600488, rss_B = 1064804352)

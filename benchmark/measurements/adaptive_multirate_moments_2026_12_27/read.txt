@@ -1,0 +1,12 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", digest = "55f99cdecaa100c777e316c23c3c1e522524dbbc14a115dcc9302a274986494f", threads = 1, blas = 1)
+(mode = "read", T = Float32, sourced = false, pending = false, rss_B = 1024241664)
+(mode = "read", T = Float32, sourced = false, pending = true, rss_B = 1024241664)
+(mode = "read", T = Float32, sourced = true, pending = false, rss_B = 1046560768)
+(mode = "read", T = Float32, sourced = true, pending = true, rss_B = 1046560768)
+(mode = "read", T = Float64, sourced = false, pending = false, rss_B = 1051160576)
+(mode = "read", T = Float64, sourced = false, pending = true, rss_B = 1051160576)
+(mode = "read", T = Float64, sourced = true, pending = false, rss_B = 1058926592)
+(mode = "read", T = Float64, sourced = true, pending = true, rss_B = 1058926592)
+Test Summary:  | Pass  Total   Time
+parent moments |   80     80  13.4s
+(seconds = 13.4940082, bytes = 3646064137, compile = 8.9481025, rss_B = 1058926592)

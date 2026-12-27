@@ -1,0 +1,23 @@
+ERROR: LoadError: SystemError: opening file "<scratch>\\final\\tools\\coverage_common.jl": No such file or directory
+Stacktrace:
+ [1] include(mapexpr::Function, mod::Module, _path::String)
+   @ Base .\Base.jl:310
+ [2] top-level scope
+   @ <scratch>\final\test\support\testset_report.jl:6
+ [3] include(mapexpr::Function, mod::Module, _path::String)
+   @ Base .\Base.jl:310
+ [4] top-level scope
+   @ <scratch>\final\test\support\TestSupport.jl:13
+ [5] include(mapexpr::Function, mod::Module, _path::String)
+   @ Base .\Base.jl:310
+ [6] top-level scope
+   @ <scratch>\final\test\runtests.jl:9
+ [7] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [8] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [9] _start()
+   @ Base .\client.jl:577
+in expression starting at <scratch>\final\test\support\testset_report.jl:6
+in expression starting at <scratch>\final\test\support\TestSupport.jl:2
+in expression starting at <scratch>\final\test\runtests.jl:9

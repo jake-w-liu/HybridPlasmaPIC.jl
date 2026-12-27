@@ -16,6 +16,15 @@ const _AMR_MAXWELL_SOURCED_FIELDS = (_AMR_MAXWELL_CHECKPOINT_FIELDS..., :source)
 _amr_maxwell_layout(st) = _amr_maxwell_level_layout(st._levels)
 _amr_maxwell_level_layout(levels) = Tuple((band.level, band.subdivisions) for band in levels)
 
+function _amr_maxwell_policy(st)
+    if first(st._levels).moments !== nothing
+        return st._source === nothing ? :dyadic_parent_moments_symmetric_split_v1 :
+               :dyadic_parent_moments_symmetric_current_split_v1
+    end
+    return st._source === nothing ? :dyadic_leaf_magnetic_hodge_symmetric_split_v1 :
+           :dyadic_leaf_magnetic_hodge_symmetric_current_split_v1
+end
+
 function _amr_maxwell_source_snapshot(source)
     impulse = source.impulse
     return (
@@ -32,8 +41,7 @@ function _amr_maxwell_physical_snapshot(st)
     snapshot = (
         integrator = :adaptive_maxwell_multirate,
         schema_version = source === nothing ? 1 : 2,
-        policy = source === nothing ? :dyadic_leaf_magnetic_hodge_symmetric_split_v1 :
-                 :dyadic_leaf_magnetic_hodge_symmetric_current_split_v1,
+        policy = _amr_maxwell_policy(st),
         dt = st.dt,
         levels = _amr_maxwell_layout(st),
         field = _amv_checkpoint_snapshot(st._field),
@@ -129,6 +137,7 @@ function _validate_checkpoint_state(incoming, st::AdaptiveMaxwellMultirate)
     end
     saved, partition = _amr_maxwell_partition_payload(incoming)
     if saved.schema_version in (3, 4)
+        _amr_maxwell_require_regrid_policy(st)
         _amr_maxwell_prepare_hierarchy_checkpoint(saved, st; partition)
         return nothing
     end
@@ -147,9 +156,7 @@ function _amr_maxwell_validate_physical_checkpoint(
 ) where {T}
     sourced = st._source !== nothing
     keys_expected = sourced ? _AMR_MAXWELL_SOURCED_FIELDS : _AMR_MAXWELL_CHECKPOINT_FIELDS
-    policy =
-        sourced ? :dyadic_leaf_magnetic_hodge_symmetric_current_split_v1 :
-        :dyadic_leaf_magnetic_hodge_symmetric_split_v1
+    policy = _amr_maxwell_policy(st)
     _validate_checkpoint_container(saved, keys_expected)
     keys(saved) == keys_expected &&
         saved.integrator === :adaptive_maxwell_multirate &&
@@ -279,8 +286,10 @@ function _amr_maxwell_restore_synchronized!(st, incoming)
     field = st._field
     _amv_storage(field)
     saved, record = _amr_maxwell_partition_payload(incoming)
-    saved.schema_version in (3, 4) &&
+    if saved.schema_version in (3, 4)
+        _amr_maxwell_require_regrid_policy(st)
         return _amr_maxwell_restore_hierarchy!(st, saved; partition = record)
+    end
     partition = _amrp_checkpoint_partition(record, field)
     _amr_maxwell_validate_physical_checkpoint(saved, st, partition)
     state = deepcopy(saved)

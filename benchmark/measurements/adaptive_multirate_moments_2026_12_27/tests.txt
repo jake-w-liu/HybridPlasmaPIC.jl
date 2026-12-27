@@ -1,0 +1,20 @@
+[testset] depth=2 seconds=7.7 compile=6.8 name=The error is of second order in the step
+[testset] depth=2 seconds=14.7 compile=9.9 name=Parent moments with an interrupted current and a changed partition
+[testset] depth=2 seconds=2.5 compile=0.2 name=A uniform current only lowers the electric field, partitions = nothing
+[testset] depth=2 seconds=2.2 compile=0.0 name=A uniform current only lowers the electric field, partitions = 3
+[testset] depth=2 seconds=2.0 compile=0.4 name=Partitions and interruptions leave the step as it is, even medium
+[testset] depth=2 seconds=2.4 compile=0.2 name=Partitions and interruptions leave the step as it is, uneven medium
+[testset] depth=2 seconds=8.6 compile=0.0 name=Partitions and interruptions leave the step as it is, diagonal medium
+[testset] depth=2 seconds=7.5 compile=0.2 name=A new mesh keeps charge, flux and media, sourced = true
+[testset] depth=2 seconds=7.7 compile=0.1 name=A new mesh keeps charge, flux and media, sourced = false
+[testset] depth=2 seconds=10.0 compile=1.7 name=Restart of a field
+[testset] depth=2 seconds=2.9 compile=0.3 name=Restart of a divided field
+[testset] depth=2 seconds=8.3 compile=0.3 name=Restart of a source
+[testset] depth=2 seconds=26.8 compile=0.9 name=Restart of a divided source
+[testset] depth=2 seconds=3.0 compile=0.5 name=Damaged records of a completed step
+[testset] depth=2 seconds=42.3 compile=0.9 name=Damaged records of a new mesh
+[testset] depth=2 seconds=4.5 compile=0.3 name=Invalid models, currents and steps
+[testset] depth=1 seconds=154.1 compile=23.3 name=models/adaptive_maxwell_multirate.jl
+[testset] depth=0 seconds=154.4 compile=23.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  270    270  2m34.4s
