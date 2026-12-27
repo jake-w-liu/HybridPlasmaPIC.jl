@@ -67,6 +67,23 @@ the full field step, coarsening and the mesh energy ledger. Before
 fixing the coplanar trace, six path-average assertions failed. In the
 uniform case the normal electric averages were −1829/280 and −1197/904.
 
+[Four negative controls](controls.txt) restored one old choice at a
+time in a disposable Julia process. The inputs were the refined
+4×2×2 particle mesh with unit base widths and the oblique, crossing
+and coplanar paths of `translate.jl`. The electric test vector was
+`mod(7i, 19) − 9` on edge i, and the magnetic test vector was its curl.
+The Hodge column uses the electric mass applied to a unit y field on
+this same mesh. Each entry is the largest absolute difference over the
+three shifts. Restoring the corrected methods returned all four values
+to zero.
+
+| Change in isolation | Hodge | Impulse | E average | B average |
+|---|---:|---:|---:|---:|
+| Start the tree at vertex slot 1 | 0.25 | 0.68850 | 11.471 | 109.021 |
+| Skip the local neighbour sort | 0.125 | 0.25000 | 8.102 | 119.404 |
+| Keep the original boundary order in `_ayc_local_faces` | 0 | 0.23873 | 17.268 | 171.001 |
+| Admit both sides in `_ayc_owns_trace` | 0 | 0 | 20.618 | 173.660 |
+
 The [three-level test](levels.txt) translates the same three-dimensional
 refinement and medium by (1, 1, −1) base cells and by the reverse shift.
 It compares an unpartitioned field step against two successive pairs of
@@ -115,6 +132,35 @@ types, array axes, values, clocks, receipts and pending phases. The
 [geometry tests](../../../test/models/adaptive_yee_geometry.jl) separately
 exercise damaged policies, clocks, work and receipts.
 
+The [frozen writer](write-v1.txt) and [historical reader](read-v1.txt)
+passed all 16 cases in both formats. The 32 correct loads and the next
+operation matched the frozen writer exactly. Each attempted load into
+the default geometry failed and left its destination unchanged.
+The [local writer](write-v2.txt) and [local reader](read-v2.txt) passed
+the same 32 continuations and rejected all 32 attempts to read these
+records with the historical convention. The logs record the required
+`legacy_numbering` value as `requested`.
+
+| Group | Cases in the logs |
+|---|---|
+| Vacuum | `vacuum`, `weighted`, `diagonal` exercise each field schema |
+| Conducting sourced field | `sourced`, `sourcedgrid` before and after a mesh change |
+| Partitioned Maxwell | `mr` at synchronization, `mrgrid` and `mrsource` with a pending interval after regridding |
+| EMPIC | `empic`, `empmr` on a fixed mesh, `empone`, `empohm`, `empgrid` on a changed mesh |
+| Hybrid | `hybrid`, `hybridgrid` and `hybridheat` with local ion steps, including a remeshed limited heat flux |
+
+The field-only starts use nonzero `Ey = cos(πx)` and its discrete curl.
+The prescribed-current path has zero drive. EMPIC uses two opposite
+charges with drift. The hybrid model uses a moving ion, path density
+and unit Bz. The sampled raw read of `mrsource` took 1.04 s and
+allocated 478 MB for the historical convention. The next finest interval
+took 16.9 ms and allocated 6.78 MB. The corresponding local read took
+0.96 s and allocated 465 MB. The next interval allocated 5.65 MB
+and took 514 ms after a raw load and 7.91 ms after the archive load.
+The highest writer and reader process RSS values were 1.98 GB and
+1.95 GB for the historical campaign and 1.94 GB and 1.93 GB for the
+local campaign.
+
 The adaptive vacuum block of
 [`test/device/cuda_models.jl`](../../../test/device/cuda_models.jl)
 ran in isolation on an NVIDIA RTX PRO 4000 Blackwell. Its 28 checks
@@ -148,6 +194,26 @@ captured CUDA checkpoint and test Git blob IDs are
 `1b8640a091ed92fab188bf532cd78c44ed0c7eb8` and
 `0ca8501a83a82b4984fccd688a2c44c47af6b401`.
 
+## Existing convergence checks
+
+The [unchanged benchmark runs](orders.txt) passed the original limits.
+[Ion gyration](../../adaptive_yee_gyration.jl) gave orders 1.961–1.997
+in position and velocity. [Nodal heat conduction](../../adaptive_yee_conduction.jl)
+gave spatial orders 1.930 and 1.982 and time orders 1.042 and 1.021 in
+both Float32 and Float64.
+
+The [crossing histories](crossings-write.txt) include 180 macro steps
+and four charged tracers crossing interfaces and seams in both directions.
+The adaptive raw position and velocity orders range from 1.188 to 1.998
+because the fraction of split intervals varies. The existing test divides
+each error by `1 − 3 × split_count / (4 × step_count)`, the accumulated
+leading midpoint error weight. The resulting orders range from 1.967 to
+1.998. Both ranges are reported so the change in cadence stays visible.
+The largest discrepancy from the discrete rotation was 6.67 × 10⁻¹⁶.
+The [independent reader](crossings-read.txt) verified all eight raw and
+archive loads, diagnostics and next steps. Those logs use the crossing
+script's narrower source digest over `adaptive_yee*.jl`.
+
 ## Reproduction
 
 Use Julia 1.13.5, one Julia thread, one BLAS thread, and a separate
@@ -156,8 +222,9 @@ and `NEW` to the changed checkout. Use this directory for the scripts
 in both cases. The logs record the checkout revision when available
 and a SHA-256 digest of the sorted `src/**/adaptive_{maxwell,yee}*.jl`
 files with LF line endings. The checkout included uncommitted changes,
-so the digest identifies the measured code. Local runs also used
-`--compiled-modules=existing --heap-size-hint=2G --heap-target-increment=384M`.
+so the digest identifies the measured code. The translation and CUDA
+runs used `--compiled-modules=existing --heap-size-hint=2G --heap-target-increment=384M`.
+The 16-case replay used `--compiled-modules=existing --heap-size-hint=800M --heap-target-increment=192M`.
 
 ```sh
 julia --startup-file=no --threads=1 --gcthreads=1 -O0 --project=OLD translate.jl baseline
@@ -175,6 +242,12 @@ julia --startup-file=no --threads=1 --gcthreads=1 -O0 --project=NEW resume.jl le
 julia --startup-file=no --threads=1 --gcthreads=1 -O0 --project=NEW resume.jl new B
 julia --startup-file=no --threads=1 --gcthreads=1 -O0 --project=NEW resume.jl read B
 ```
+
+The original convergence runs used the 800M heap hint. From the package
+root, include `benchmark/adaptive_yee_gyration.jl` and then
+`benchmark/adaptive_yee_conduction.jl` in one Julia process. Run the
+[crossing script](../adaptive_crossings_2026_12_27/README.md#reproduction)
+in its own writer and reader processes with a fresh directory.
 
 The initial full-box comparison failed under the historical numbering.
 An exploratory step at a ratio of 1/16 exceeded the solver's level-zero
