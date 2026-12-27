@@ -50,7 +50,7 @@ to the original rational for each disputed result.
 The [device tests](../../../test/device/support/cuda_electrostatic_signed.jl)
 include repeated periodic visits, direct Fourier sums, the projected
 Gauss law, bath dynamics, rejected steps, corrupt restore and replay
-of the last deposited charge. The complete Cartesian file passed
+of the last deposited charge. The focused signed charge tests passed
 898/898 on [6.4.1](bins2dev641.txt) and [6.6.0](bins2dev6.txt).
 A first test harness referenced a local outside its temporary directory
 scope. Returning the accepted state from that block fixed the test.

@@ -27,6 +27,11 @@ two failures and 12 errors. See the [defect tracker](DEEP_DEBUG_TRACKER.md)
 for the CUDA lowering and thermal fixes and the [workstation comparison](CUDA_HYBRID_COST.md)
 for synchronized timings and transfers.
 
+The later [standalone suite logs](../benchmark/measurements/cuda_workstation_2026_12_27/)
+at `7b3efdc9` recorded 74,052 passes per CUDA version. These counts
+cover one physical GPU. The failed CPU MPI reference on that revision
+and the subsequent CI correction are recorded in the [audit log](DEEP_DEBUG_TRACKER.md).
+
 ## First device run
 
 Use Julia 1.13 or later on the NVIDIA PC. Run from the checkout root

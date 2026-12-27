@@ -65,7 +65,9 @@ Where a family's model allows it, each row must be exercised with these variants
 
 ## Focused case index
 
-The tests of each family. Every CI run contains all of them; `test/runtests.jl` also runs a selection.
+The table lists focused tests by family. The default CI groups exclude
+physical device suites. Run those separately on the required hardware.
+Pass a path prefix to `test/runtests.jl` to select one family.
 
 | Families | Tests (`test/`) |
 |---|---|

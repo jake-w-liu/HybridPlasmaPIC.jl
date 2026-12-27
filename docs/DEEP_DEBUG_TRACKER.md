@@ -162,6 +162,38 @@ cancellation buffer existed whenever the local flag was true.
 and [push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52059647812)
 runs subsequently passed all eleven jobs at `4ca238b7`.
 
+At `67e8d79f` the two complete standalone GPU suites passed
+73,179 checks each. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/67e8d79f-6.4.1.txt)
+took 31 min 06 s and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/67e8d79f-6.txt)
+took 28 min 48 s. The same revision failed the JET charge checks
+described above. The physical results predate the JET repair, scaled
+polytropic pressure, later source corrections and coefficient reuse.
+
+Both [push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52063811653)
+and [manual](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52063854428)
+checks at `7b3efdc9` failed in test group 1. The [test reference
+for the collisional hybrid MPI comparison](../benchmark/measurements/collisional_hybrid_clock_2026_12_27/README.md#integrated-checks-of-rng-consumers)
+lacked the storage method needed by the new rollback check. The same
+failure occurred at [`3bbfae65`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52064987726).
+The revised four-rank reference passed locally, including checks that
+nested random state is independent.
+
+The correction at `9ea72da1` passed [all eleven CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52065631139).
+On the earlier `7b3efdc9` tree, both standalone physical CUDA suites
+passed 74,052 checks. [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/7b3efdc9-6.4.1.txt)
+took 30 min 06.6 s and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/7b3efdc9-6.txt)
+took 29 min 06.7 s. These tests include scaled polytropes and implicit
+Yee coefficient reuse. They predate signed Cartesian deposition.
+
+[Shock flight classification](../benchmark/measurements/shock_flight_2026_12_27/README.md)
+in `2a8abf18` preserved 1,280 archived observations. Rounding a landing
+could hide a reflection or the time available for reinjection. The
+separate Table 1 overshoot discrepancy remains. A [shared velocity
+backup](../benchmark/measurements/collisional_hybrid_opening_2026_12_27/rollback/README.md)
+could overwrite one component during a failed collision update even
+when both the clock and random stream recovered. `0544cd63` rejects
+the alias before taking the snapshot.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
