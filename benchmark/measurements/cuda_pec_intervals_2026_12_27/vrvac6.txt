@@ -1,0 +1,8 @@
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(midpoint = false, schedule = (0.6875, 0.6875), radius = 1.0, ratio = 0.5326069943581355, error = 1.4432899320127035e-15)
+(midpoint = false, schedule = (0.5, 0.875), radius = 1.631637778200322, ratio = 114379.24401800783, error = 1.3322676295501878e-15)
+(midpoint = true, schedule = (0.6875, 0.6875), radius = 1.0, ratio = 1.0000000000000187, error = 1.9317880628477724e-14)
+(midpoint = true, schedule = (0.5, 0.875), radius = 1.0000000000000002, ratio = 1.0000000000000613, error = 5.795364188543317e-14)
+Test Summary:               | Pass  Total   Time
+Near-cutoff vacuum response |  104    104  10.9s
+exit = 0

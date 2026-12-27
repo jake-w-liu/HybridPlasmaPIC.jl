@@ -69,7 +69,7 @@ end
 
 function _cyp_host_validate(saved, st; resize = false)
     cfg = st.configuration
-    _ch_keys(saved, _CYP_PAYLOAD)
+    _ch_keys(saved, _cyp_variable(cfg) ? (_CYP_PAYLOAD..., :interval) : _CYP_PAYLOAD)
     typeof(saved.configuration) === typeof(cfg) ||
         throw(ArgumentError("$_CYP_CONTEXT checkpoint configuration has the wrong layout"))
     if resize
@@ -85,11 +85,8 @@ function _cyp_host_validate(saved, st; resize = false)
         isequal(saved.configuration, cfg) || throw(
         ArgumentError("$_CYP_CONTEXT checkpoint family, phase or fixed configuration differs"),
     )
-    saved.step isa Int &&
-        saved.step >= 0 &&
-        saved.time isa Float64 &&
-        isequal(saved.time, _CH._fixed_step_replayed_time(cfg.dt, saved.step)) ||
-        throw(ArgumentError("$_CYP_CONTEXT checkpoint has an inconsistent fixed-step clock"))
+    _cyp_clock(cfg, saved.time, saved.step, get(saved, :interval, _CYP_ORIGIN)) ||
+        throw(ArgumentError("$_CYP_CONTEXT checkpoint has an inconsistent interval clock"))
     _ch_keys(saved.runtime, _CYV_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(saved.runtime)) ||
         throw(ArgumentError("$_CYP_CONTEXT checkpoint runtime provenance must be strings"))
@@ -139,6 +136,7 @@ function _cyp_check_replay!(
     current,
     impulse,
     ledger,
+    interval,
 )
     replay, replay_impulse = st.candidate, st.next_impulse
     if iszero(saved_step)
@@ -172,8 +170,18 @@ function _cyp_check_replay!(
             _cyp_bootstrap!(st, seed)
             _cyp_replay_vectors!(st, "PEC PIC initial Gauss field", (opening.E[1],), (seed.E[1],))
         end
-        measured =
-            _cyp_propose!(st, initial, opening, replay, replay_impulse, st.motion, saved_step)
+        cfg = st.configuration
+        active = _cyp_variable(cfg) ? _cyp_active(cfg, interval.dt) : cfg
+        measured = _cyp_propose!(
+            st,
+            initial,
+            opening,
+            replay,
+            replay_impulse,
+            st.motion,
+            saved_step,
+            active,
+        )
         for (ps, (x, v)) in zip(species, st.motion)
             _cyp_replay_vectors!(st, "PEC PIC replayed endpoint", (only(ps.x), ps.v...), (x, v...))
         end
@@ -198,8 +206,9 @@ function _cyp_snapshot(st, species)
         st.fields,
         st.impulse,
         st.ledger,
+        st.interval,
     )
-    return (;
+    record = (;
         integrator = :resident_cuda_pec_yee_pic,
         schema = _cyp_schema(st.configuration),
         configuration = st.configuration,
@@ -214,6 +223,7 @@ function _cyp_snapshot(st, species)
         ledger = st.ledger,
         runtime = _cyp_runtime(st),
     )
+    return _cyp_variable(st.configuration) ? (; record..., interval = st.interval) : record
 end
 
 function _cyp_restore!(st, species, saved; resize)
@@ -233,7 +243,18 @@ function _cyp_restore!(st, species, saved; resize)
     else
         _cyp_new_state(cfg, st.layout, loaded, st.context, st.device, st.stream)
     end
-    _cyp_check_replay!(trial, saved.step, loaded, motion, previous, fields, impulse, saved.ledger)
+    interval = get(saved, :interval, _CYP_ORIGIN)
+    _cyp_check_replay!(
+        trial,
+        saved.step,
+        loaded,
+        motion,
+        previous,
+        fields,
+        impulse,
+        saved.ledger,
+        interval,
+    )
     binding = map(_ch_binding, loaded)
     CUDA.synchronize(st.stream)
     for (ps, candidate) in zip(species, loaded)
@@ -244,6 +265,7 @@ function _cyp_restore!(st, species, saved; resize)
     st.iteration = trial.iteration
     st.binding, st.previous_motion = binding, motion
     st.fields, st.previous, st.impulse = fields, previous, impulse
+    st.interval = interval
     st.time, st.step, st.ledger = saved.time, saved.step, saved.ledger
     return st
 end
@@ -257,7 +279,8 @@ end
 
 function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeePEC)
     return _cyp_operation(st, st.species) do
-        merge((time = st.time, step = st.step), st.ledger)
+        report = merge((time = st.time, step = st.step), st.ledger)
+        _cyp_variable(st.configuration) ? (; report..., interval = st.interval) : report
     end
 end
 

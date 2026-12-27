@@ -14,7 +14,8 @@ magnetic field. Evolving pressure supports adiabatic flow or
 [isotropic and field-aligned spectral conduction](docs/CUDA_CARTESIAN_HYBRID.md#spectral-heat-transport)
 with optional [harmonic saturation](docs/CUDA_CARTESIAN_HYBRID.md#harmonic-heat-flux).
 [Conducting plates](docs/CUDA_YEE_PEC_PARTICLES.md) on a line support
-classical or relativistic particles and synchronized subcycles.
+classical or relativistic particles, synchronized subcycles and
+[prescribed step durations](docs/CUDA_YEE_PEC_PARTICLES.md#prescribed-intervals).
 For coupled implicit Maxwell and particle evolution see the
 [CPU pencil solver](docs/DISTRIBUTED_IMPLICIT_EM.md) and
 [CUDA Yee solver](docs/CUDA_IMPLICIT_YEE_EM.md). Their grids and

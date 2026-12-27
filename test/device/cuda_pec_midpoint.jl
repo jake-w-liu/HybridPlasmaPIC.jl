@@ -29,7 +29,7 @@ function population(q, m, x, v, weight)
     )
 end
 
-function example(rel; subcycles = 1, empty = false, implicit = CONTROL, dt = H)
+function example(rel; subcycles = 1, empty = false, implicit = CONTROL, dt = H, variable_dt = false)
     first = empty ? (1:0) : (1:4)
     second = empty ? (1:0) : (1:2)
     a = population(
@@ -54,6 +54,7 @@ function example(rel; subcycles = 1, empty = false, implicit = CONTROL, dt = H)
         relativistic = rel,
         implicit,
         subcycles,
+        variable_dt,
     )
 end
 
@@ -236,5 +237,157 @@ end
         @test b.ledger.wall_impulse[1] == -b.ledger.wall_impulse[2]
         @test b.species[1].v[1] == [0.5, -0.5, 0.5, -0.5]
         @test b.species[1].x[1] == [H / 2, 4 - H / 2, 0.0, 4.0]
+    end
+end
+
+@testset "Variable synchronized PEC intervals, rel=$rel, s=$s, implicit=$coupled" for rel in
+                                                                                      (false, true),
+    s in (1, 2),
+    coupled in (false, true)
+
+    method = coupled ? CONTROL : nothing
+    function cavity(; empty = false, variable_dt = true)
+        example(rel; subcycles = s, empty, implicit = method, dt = H / 2, variable_dt)
+    end
+    st = cavity()
+    fixed = example(rel; subcycles = s, implicit = method)
+    a = snapshot(st)
+    @test a.schema == 9 + rel + 2 * (s - 1) + 4coupled
+    @test a.interval === (time = 0.0, step = 0, dt = 0.0)
+    @test snapshot(step!(st; dt = 0)) == a
+    ctx, stream = CUDA.context(), CUDA.stream()
+    @test_throws ArgumentError step!(fixed; dt = H / 2)
+    b = snapshot(step!(st; dt = H))
+    ref = snapshot(step!(fixed))
+    @test b.interval === (time = 0.0, step = 0, dt = H)
+    @test cuda_yee_em_host_diagnostics(st).interval === b.interval
+    @test isequal(b.species, ref.species)
+    @test isequal(b.fields, ref.fields)
+    @test isequal(b.last_impulse, ref.last_impulse)
+    @test isequal(b.ledger, ref.ledger)
+    coupled && s == 1 && residuals(a, b, rel)
+    # The default remains the constructor interval even after a longer call.
+    c = snapshot(step!(st))
+    @test c.interval === (time = H, step = 1, dt = H / 2)
+    @test c.time == H + H / 2
+    d = snapshot(step!(st, 3H / 4))
+    @test d.interval === (time = c.time, step = 2, dt = 3H / 4)
+    @test d.time == c.time + 3H / 4
+    for bad in (s * maxwell_cfl(st), -H, Inf, NaN, floatmin(Float64), eps(d.time) / 4)
+        @test_throws ArgumentError step!(st; dt = bad)
+        @test isequal(snapshot(st), d)
+    end
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 2026)
+        expected = snapshot(step!(st, H / 4))
+        for (loader, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            target = cavity(; empty = true)
+            @test_throws ArgumentError loader(target, path)
+            loader(target, path; resize = true)
+            @test isequal(snapshot(target), d)
+            @test isequal(snapshot(step!(target, H / 4)), expected)
+            @test_throws ArgumentError loader(cavity(; variable_dt = false), path)
+        end
+        for bad in (
+            (; d..., schema = d.schema - 8),
+            (; d..., time = nextfloat(d.time)),
+            (; d..., interval = (; d.interval..., step = 1)),
+            (; d..., interval = (; d.interval..., dt = 0.0)),
+            # A valid clock paired with the wrong physical trajectory.
+            (; d..., time = c.time + H / 2, interval = (; d.interval..., dt = H / 2)),
+            # A plausible second step with an impossible first interval.
+            (; c..., time = 2.0 + H / 2, interval = (; c.interval..., time = 2.0)),
+            (; d..., time = 4.0 + 3H / 4, interval = (; d.interval..., time = 4.0)),
+            (; d..., time = 3H / 4, interval = (; d.interval..., time = 2floatmin(Float64))),
+        )
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), expected)
+        end
+    end
+    @test CUDA.context() == ctx && CUDA.stream() === stream
+end
+
+@testset "Nonbinary subcycles and rejected variable Picard trials" begin
+    for rel in (false, true)
+        a = example(rel; subcycles = 3, dt = 3H / 2, variable_dt = true)
+        opening = snapshot(a)
+        @test_throws ArgumentError step!(a, H)
+        @test isequal(snapshot(a), opening)
+        b = snapshot(step!(a, 3H))
+        ref = example(rel)
+        for _ = 1:3
+            step!(ref)
+        end
+        @test isequal(b.fields, snapshot(ref).fields)
+        @test isequal(b.species, snapshot(ref).species)
+        @test b.time == 3H
+        weak = example(
+            rel;
+            subcycles = 2,
+            variable_dt = true,
+            implicit = (; CONTROL..., max_iterations = 1),
+        )
+        before = snapshot(weak)
+        @test_throws "did not converge" step!(weak, 3H / 4)
+        @test isequal(snapshot(weak), before)
+    end
+end
+
+@testset "Scaling a PEC step agrees with independent coefficient construction" begin
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    for rel in (false, true), implicit in (nothing, CONTROL), s in (1, 2, 3)
+        st = example(rel; dt = s * H / 2, subcycles = s, implicit, variable_dt = true)
+        cfg = snapshot(st).configuration
+        for k in (-980, -100, -2, -1, 0, 1)
+            h = ldexp(cfg.dt, k)
+            @test isequal(ext._cyp_rescale(cfg, h), ext._cyp_rebuild(cfg, h))
+        end
+        @test ext._cyp_rescale(cfg, 3cfg.dt / 2) === nothing
+        @test ext._cyp_rescale(cfg, 4cfg.dt) === nothing
+        @test ext._cyp_rescale(cfg, s * floatmin(Float64)) === nothing
+    end
+end
+
+@testset "Clock bounds include exactly representable fine intervals" begin
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    for s in (1, 2, 3, 5, 8, 65, 210), limit in (0.2, 1.0, nextfloat(1.0), 2.0^1018)
+        lo, hi = ext._cyp_bounds(s, limit)
+        Q = Rational{BigInt}
+        @test Q(lo) == s * Q(2floatmin(Float64))
+        valid(h) = isfinite(h) && Q(h / s) * s == Q(h) && h / s < limit
+        @test valid(hi)
+        h = nextfloat(hi)
+        while isfinite(h) && Q(h) < s * Q(limit)
+            @test !valid(h)
+            h = nextfloat(h)
+        end
+    end
+    for s in (1, 3)
+        p = population(1.0, 1.0, Float64[], (0, 0, 0), 0.0)
+        st = cuda_yee_pec_em_stepper(
+            (4,),
+            (4.0,),
+            p;
+            dt = s / 8,
+            c = 1.0,
+            subcycles = s,
+            variable_dt = true,
+        )
+        for i = 1:3
+            step!(st)
+        end
+        a = snapshot(st)
+        mktempdir() do dir
+            path = joinpath(dir, "bad")
+            for start in (2.0s, (4s - 1) * floatmin(Float64))
+                interval = (; a.interval..., time = start)
+                serialize(path, (; a..., interval, time = start + interval.dt))
+                @test_throws ArgumentError load_checkpoint!(st, path)
+                @test isequal(snapshot(st), a)
+            end
+        end
     end
 end

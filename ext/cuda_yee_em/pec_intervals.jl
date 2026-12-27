@@ -1,0 +1,118 @@
+# Both PEC movers publish positions, physical velocities and Maxwell
+# fields at integer endpoints. Changing the next interval has no phase
+# conversion. Keep its coefficients local to the proposed trajectory.
+const _CYP_ORIGIN = (time = 0.0, step = 0, dt = 0.0)
+_cyp_variable(cfg) = haskey(cfg, :variable_dt)
+
+# A power-of-two change commutes with rounding for normal coefficients
+# away from the subnormal boundary. Confirm both strict CFL inequalities
+# by monotonicity. A rounded tie or a range endpoint takes the exact path.
+_cyp_normal(x) = floatmin(Float64) < abs(x) < Inf
+function _cyp_rescale(cfg, h)
+    isfinite(h) && h >= floatmin(Float64) && significand(h) == significand(cfg.dt) || return nothing
+    power = exponent(h) - exponent(cfg.dt)
+    fine = ldexp(get(cfg, :fine_dt, cfg.dt), power)
+    2floatmin(Float64) <= fine < cfg.cfl && fine * cfg.c < only(cfg.dx) || return nothing
+    a, b = cfg.magnetic_factor, cfg.electric_factor
+    alpha, beta = ldexp(a, power), ldexp(b, power)
+    all(_cyp_normal, (a, b, alpha, beta)) && alpha * beta < 0.5 || return nothing
+    active = (; cfg..., dt = h, magnetic_factor = alpha, electric_factor = beta)
+    haskey(cfg, :fine_dt) && (active = (; active..., fine_dt = fine))
+    if !haskey(cfg, :implicit) && _cye_rel_policy(cfg) !== nothing
+        rel = cfg.relativistic_mover
+        safe(x) = iszero(x) || (_cyp_normal(x) && _cyp_normal(ldexp(x, power)))
+        all(k -> safe(k.electric) && safe(k.magnetic), rel.kicks) || return nothing
+        kicks = map(rel.kicks) do k
+            (; electric = ldexp(k.electric, power), magnetic = ldexp(k.magnetic, power))
+        end
+        active = (; active..., relativistic_mover = (; rel..., kicks))
+    end
+    return active
+end
+
+function _cyp_active(cfg, h)
+    h == cfg.dt && return cfg
+    _cyp_variable(cfg) || throw(ArgumentError("$_CYP_CONTEXT requires its fixed interval"))
+    scaled = _cyp_rescale(cfg, h)
+    scaled === nothing || return scaled
+    return _cyp_rebuild(cfg, h)
+end
+
+function _cyp_rebuild(cfg, h)
+    fine, s = _yee_fine_duration(h, get(cfg, :subcycles, 1), _CH, _CYP_CONTEXT)
+    alpha, beta = _cyv_factors(fine, cfg.c, cfg.cfl, only(cfg.dx))
+    active = (; cfg..., dt = h, magnetic_factor = alpha, electric_factor = beta)
+    s > 1 && (active = (; active..., fine_dt = fine))
+    if !haskey(cfg, :implicit) && _cye_rel_policy(cfg) !== nothing
+        factors = map(t -> _CH._BorisSpeciesFactors(t...), cfg.factors)
+        rel = _cye_rel_configuration(factors, fine, cfg.c)
+        active = (; active..., relativistic_mover = rel)
+    end
+    return active
+end
+
+# Bound every possible macro step using the smallest normal half-step
+# and the strict fine CFL. A valid constructor interval already proves
+# that the odd part of s fits in a Float64 significand. Exact division
+# requires that same odd part to divide the macro significand.
+function _cyp_bounds(s, cfl)
+    count = Float64(s)
+    low = count * (2floatmin(Float64))
+    fine = prevfloat(cfl)
+    high = count * fine
+    if !isfinite(high)
+        high = floatmax(Float64)
+    elseif fma(count, fine, -high) < 0
+        high = prevfloat(high)
+    end
+    odd = s >> trailing_zeros(s)
+    odd == 1 && return low, high
+    digits = Int(ldexp(significand(high), 52))
+    drop = mod(digits, odd)
+    if digits - drop < 1 << 52
+        # No multiple in this exponent band. The preceding band ends
+        # at the largest 53-bit significand.
+        high = prevfloat(ldexp(1.0, exponent(high)))
+        drop = mod((1 << 53) - 1, odd)
+    end
+    return low, prevfloat(high, drop)
+end
+
+# There is one clock addition per macro interval. The opening of the
+# latest step is stored, so replay never subtracts nearly equal times.
+function _cyp_clock(cfg, time, step, interval)
+    step isa Int && step >= 0 && time isa Float64 && interval isa typeof(_CYP_ORIGIN) ||
+        return false
+    if !_cyp_variable(cfg)
+        return isequal(interval, _CYP_ORIGIN) &&
+               isequal(time, _CH._fixed_step_replayed_time(cfg.dt, step))
+    end
+    step == 0 && return isequal(interval, _CYP_ORIGIN) && isequal(time, 0.0)
+    start, prior, h = interval
+    prior == step - 1 &&
+        _ch_supported(start) &&
+        _ch_supported(h) &&
+        h > 0 &&
+        start < time &&
+        isequal(start + h, time) &&
+        _CH._resolved_step_clock_interval(time, step, h) || return false
+    _cyp_active(cfg, h)
+    prior == 0 && return isequal(start, 0.0)
+    if prior == 1
+        # The first duration is still known exactly.
+        _cyp_active(cfg, start)
+        return true
+    end
+    s = get(cfg, :subcycles, 1)
+    low, high = _cyp_bounds(s, cfg.cfl)
+    # Within this many additions even the upper sequence advances
+    # strictly unless it overflows. Later additions advance by at least
+    # one represented time. No full step history is kept.
+    count = min(prior, 1 << 51)
+    lower = _CH._fixed_step_replayed_time(low, count)
+    start >= nextfloat(lower, prior - count) || return false
+    if count == prior && isfinite(2prior * high)
+        start <= _CH._fixed_step_replayed_time(high, prior) || return false
+    end
+    return true
+end

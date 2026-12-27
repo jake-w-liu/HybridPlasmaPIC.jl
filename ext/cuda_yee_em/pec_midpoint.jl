@@ -221,9 +221,9 @@ function _cyp_mid_force!(
     return nothing
 end
 
-function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, step)
+function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, step, cfg)
     work = st.iteration::_CYPIteration
-    cfg, layout = st.configuration, st.layout
+    layout = st.layout
     n, L, dx = layout.n, only(cfg.L), only(cfg.dx)
     h, solve = get(cfg, :fine_dt, cfg.dt), cfg.implicit
     E0, dest = Base.tail(old.E), Base.tail(next.E)
@@ -232,7 +232,7 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
     # iteration needs a copy into the usual publication slot.
     E, target = E0, dest
     for iter = 1:solve.max_iterations
-        _cyp_sources!(st, species, input, old, next, impulse, motions, work, iter == 1)
+        _cyp_sources!(st, species, input, old, next, impulse, motions, work, cfg, iter == 1)
         # Adding the two half curls evaluates the midpoint Faraday law.
         # Both use endpoint electric fields from this same iterate.
         _ch_enqueue!(

@@ -46,10 +46,10 @@ function _cyp_combine(a, b)
     return (; combined..., nonlinear)
 end
 
-function _cyp_propose!(st, species, old, next, impulse, motions, step)
+function _cyp_propose!(st, species, old, next, impulse, motions, step, cfg)
     cycle = st.cycles
     cycle === nothing &&
-        return first(_cyp_fine!(st, species, nothing, old, next, impulse, motions, step))
+        return first(_cyp_fine!(st, species, nothing, old, next, impulse, motions, step, cfg))
     s = st.configuration.subcycles
     preceding, input = old, nothing
     # This depth enters the accumulated Ampere error bound. Do not let
@@ -63,7 +63,7 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
         motion = final_slot ? motions : cycle.motion
         current = k == 1 ? impulse : cycle.impulse
         receipt, absQ =
-            _cyp_fine!(st, species, input, preceding, fields, current, motion, start + k)
+            _cyp_fine!(st, species, input, preceding, fields, current, motion, start + k, cfg)
         if k == 1
             total = receipt
         else

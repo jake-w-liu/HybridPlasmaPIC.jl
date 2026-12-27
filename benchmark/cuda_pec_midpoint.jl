@@ -36,7 +36,7 @@ function frequency(n, seed)
     mass = seed == 0 ? cospi(1 / (2n))^2 : (2 + cospi(1 / n)) / 3
     return hypot(SPEED * k, sqrt(2mass))
 end
-function wave(n, steps, count, seed; rel = false, peak = PEAK)
+function wave(n, steps, count, seed; rel = false, peak = PEAK, schedule = nothing, subcycles = 1)
     h = TIME / steps
     shape = sinpi.((0:n) ./ n)
     ps = [plasma(n, count, s, seed) for s in (-1, 1)]
@@ -47,6 +47,8 @@ function wave(n, steps, count, seed; rel = false, peak = PEAK)
         c = SPEED,
         dt = h,
         implicit = SOLVE,
+        variable_dt = schedule !== nothing,
+        subcycles,
         relativistic = rel,
         E = (peak * shape, zeros(n + 1)),
     )
@@ -54,7 +56,7 @@ function wave(n, steps, count, seed; rel = false, peak = PEAK)
     max_ampere = max_force = max_work = 0.0
     iters = 0
     for i = 1:steps
-        step!(st)
+        schedule === nothing ? step!(st) : step!(st, schedule[i])
         d = cuda_yee_em_host_diagnostics(st)
         iters += d.nonlinear.iterations
         max_ampere = max(max_ampere, d.nonlinear.ampere_residual)
@@ -67,7 +69,12 @@ function wave(n, steps, count, seed; rel = false, peak = PEAK)
     a = cuda_yee_em_host_snapshot(st)
     field = a.fields.E[2] ./ peak
     Ω = frequency(n, seed)
-    θ = 2steps * atan(Ω * h / 2)
+    @test a.time == TIME
+    θ = if schedule === nothing
+        2steps * subcycles * atan(Ω * h / (2subcycles))
+    else
+        sum(dt -> 2subcycles * atan(Ω * dt / (2subcycles)), schedule)
+    end
     amplitude = dot(field, shape) / sum(abs2, shape)
     error = norm(field - cos(θ) * shape) / norm(shape)
     energy = abs((a.ledger.kinetic + a.ledger.field_energy) / energy0 - 1)
@@ -140,24 +147,26 @@ function refinements()
     @test all(diff(collect(loading)) .< 0)
 end
 
-if isempty(ARGS)
-    @testset "Cavity capacitor and standing plasma wave" refinements()
-elseif length(ARGS) == 2 && first(ARGS) in ("write", "read")
-    @testset "PEC midpoint restart" begin
-        for s in (1, 4)
-            dir = joinpath(last(ARGS), "stages-$s")
-            first(ARGS) == "write" && mkpath(dir)
-            histories(first(ARGS), dir; subcycles = s, implicit = SOLVE)
-        end
-    end
-elseif ARGS == ["--cost"]
-    @testset "Matched explicit and implicit capacitor" begin
-        for pair = 0:2, n in (8, 256), policy in (:classical, :relativistic)
-            for implicit in (isodd(pair) ? (SOLVE, nothing) : (nothing, SOLVE))
-                mktempdir(dir -> costs(n, policy, pair, dir; implicit))
+if abspath(PROGRAM_FILE) == @__FILE__
+    if isempty(ARGS)
+        @testset "Cavity capacitor and standing plasma wave" refinements()
+    elseif length(ARGS) == 2 && first(ARGS) in ("write", "read")
+        @testset "PEC midpoint restart" begin
+            for s in (1, 4)
+                dir = joinpath(last(ARGS), "stages-$s")
+                first(ARGS) == "write" && mkpath(dir)
+                histories(first(ARGS), dir; subcycles = s, implicit = SOLVE)
             end
         end
+    elseif ARGS == ["--cost"]
+        @testset "Matched explicit and implicit capacitor" begin
+            for pair = 0:2, n in (8, 256), policy in (:classical, :relativistic)
+                for implicit in (isodd(pair) ? (SOLVE, nothing) : (nothing, SOLVE))
+                    mktempdir(dir -> costs(n, policy, pair, dir; implicit))
+                end
+            end
+        end
+    else
+        error("pass --cost, write DIR, read DIR or no arguments")
     end
-else
-    error("pass --cost, write DIR, read DIR or no arguments")
 end

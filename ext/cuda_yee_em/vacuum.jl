@@ -62,6 +62,15 @@ _cyv_pec(cfg) = get(cfg, :boundary, :periodic) === :pec
 _cyv_nodes(cfg) = only(cfg.n) + Int(_cyv_pec(cfg))
 _cyv_fields(n, nodes = n) = _CUDAYeeVacuumFields(_cyv_pair(nodes), _cyv_pair(n))
 
+function _cyv_factors(h, speed, cfl, dx)
+    h < cfl || throw(ArgumentError("$_CYV_CONTEXT requires a strictly sub-CFL interval"))
+    alpha, beta = _cye_coefficients(h, speed, dx)
+    Q = _CH._exact_rational
+    2 * Q(alpha) * Q(beta) < 1 ||
+        throw(ArgumentError("$_CYV_CONTEXT represented coefficients exceed the stability bound"))
+    return alpha, beta
+end
+
 function _cyv_configuration(
     n,
     L,
@@ -82,11 +91,7 @@ function _cyv_configuration(
     h = _ch_positive("Yee vacuum dt", _ch_duration(dt))
     speed = _ch_positive("Yee vacuum c", _cye_signed(c, "wave speed"))
     cfl = _CH._yee_cfl(grid, speed)
-    h < cfl || throw(ArgumentError("$_CYV_CONTEXT requires a strictly sub-CFL interval"))
-    alpha, beta = _cye_coefficients(h, speed, only(grid.dx))
-    Q = _CH._exact_rational
-    2 * Q(alpha) * Q(beta) < 1 ||
-        throw(ArgumentError("$_CYV_CONTEXT represented coefficients exceed the stability bound"))
+    alpha, beta = _cyv_factors(h, speed, cfl, only(grid.dx))
     cfg = (
         n = grid.n,
         L = grid.L,
@@ -240,8 +245,7 @@ function _cyv_field_step!(st, fields = st.fields, trial = st.candidate, impulse 
     return _cyv_pec_step!(st, fields, trial, impulse, _ch_launch!)
 end
 
-function _cyv_pec_step!(st, fields, trial, impulse, launch::F) where {F}
-    cfg = st.configuration
+function _cyv_pec_step!(st, fields, trial, impulse, launch::F, cfg = st.configuration) where {F}
     n = only(cfg.n)
     nodes = _cyv_nodes(cfg)
     alpha, beta = cfg.magnetic_factor, cfg.electric_factor

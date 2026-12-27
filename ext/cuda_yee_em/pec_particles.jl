@@ -2,6 +2,7 @@ include("pec_particles_kernels.jl")
 
 const _CYP_CONTEXT = "CUDA PEC Yee electromagnetic PIC"
 const _CYP_TALLY = 10
+include("pec_intervals.jl")
 const _CYPMotion = Tuple{_CHF,NTuple{3,_CHF}}
 const _CYPParticleBinding = Tuple{_CHF,_CHF,_CHF,_CHF,_CHF,_CHI,_CHT}
 const _CYPLedger = @NamedTuple{
@@ -78,6 +79,7 @@ mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
     const busy::Threads.Atomic{Bool}
     time::Float64
     step::Int
+    interval::typeof(_CYP_ORIGIN)
     ledger::Union{_CYPLedger,_CYPImplicitLedger}
 end
 
@@ -195,9 +197,8 @@ function _cyp_operation(f, st, species)
         throw(ArgumentError("$_CYP_CONTEXT state already has an active operation"))
     try
         _cyp_storage(st, species)
-        st.step >= 0 &&
-            isequal(st.time, _CH._fixed_step_replayed_time(st.configuration.dt, st.step)) ||
-            throw(ArgumentError("$_CYP_CONTEXT clock differs from its fixed-step phase"))
+        _cyp_clock(st.configuration, st.time, st.step, st.interval) ||
+            throw(ArgumentError("$_CYP_CONTEXT clock differs from its accepted phase"))
         return _cyv_scope(f, st.context, st.stream)
     finally
         Threads.atomic_xchg!(st.busy, false)
@@ -334,7 +335,8 @@ end
 function _cyp_schema(cfg)
     mover = _cye_rel_policy(cfg) === nothing ? 1 : 2
     base = hasproperty(cfg, :subcycles) ? mover + 2 : mover
-    return hasproperty(cfg, :implicit) ? base + 4 : base
+    base += 4Int(hasproperty(cfg, :implicit))
+    return base + 8Int(_cyp_variable(cfg))
 end
 
 function _cyp_mover(cfg, index)
@@ -375,8 +377,8 @@ function _cyp_seed!(st, species, f, impulse)
            ledger
 end
 
-function _cyp_sources!(st, species, input, old, next, impulse, motions, work, initial = false)
-    cfg, layout = st.configuration, st.layout
+function _cyp_sources!(st, species, input, old, next, impulse, motions, work, cfg, initial = false)
+    layout = st.layout
     n, L, dx, h = layout.n, only(cfg.L), only(cfg.dx), get(cfg, :fine_dt, cfg.dt)
     fill!(st.bins, 0)
     # Only the drift reads particle-indexed data from the opening.
@@ -438,20 +440,21 @@ end
 
 include("pec_midpoint.jl")
 
-function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
+function _cyp_fine!(st, species, input, old, next, impulse, motions, step, cfg)
     _cyp_field_values(st, old)
-    cfg, layout = st.configuration, st.layout
+    layout = st.layout
     if hasproperty(cfg, :implicit)
-        return _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, step)
+        return _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, step, cfg)
     end
     L, dx, h = only(cfg.L), only(cfg.dx), get(cfg, :fine_dt, cfg.dt)
-    _cyp_sources!(st, species, input, old, next, impulse, motions, nothing)
+    _cyp_sources!(st, species, input, old, next, impulse, motions, nothing, cfg)
     _cyv_pec_step!(
         st,
         _cyp_transverse(old),
         _cyp_transverse(next),
         Base.tail(impulse),
         _ch_enqueue!,
+        cfg,
     )
     _ch_status!(st.status, st.stream, "PEC PIC Boris drift, plate contact and field update")
     fill!(st.status, Int64(0))
@@ -535,13 +538,14 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
         Threads.Atomic{Bool}(false),
         0.0,
         0,
+        _CYP_ORIGIN,
         ledger,
     )
 end
 
 """
     cuda_yee_pec_em_stepper(n, L, species; dt, c=1, left_electric=0, relativistic=false,
-                            subcycles=1, implicit=nothing, E=nothing, B=nothing)
+                            subcycles=1, implicit=nothing, variable_dt=false, E=nothing, B=nothing)
 
 Construct a ready resident Float64 D1/3V CUDA electromagnetic PIC state with
 two stationary PEC plates and specular particle reflection. Provide the two
@@ -558,6 +562,11 @@ Select a coupled midpoint update with `implicit=(atol=1e-13, rtol=1e-13,
 max_iterations=64)`. The solver pairs the trajectory current with an
 orbit-averaged Lorentz force. Both methods store physical velocities.
 Each fine interval must satisfy the CFL and single-cell travel bounds.
+Pass `variable_dt=true` for synchronized variable steps. Each positive
+`step!(st; dt=h)` rebuilds the coefficients for `h/subcycles` when needed.
+Omitting `dt` uses the constructor interval. A sequence of sub-CFL
+explicit intervals can amplify short waves by parametric resonance.
+Use a fixed step or the coupled midpoint method for long wave trains.
 """
 function _CH.cuda_yee_pec_em_stepper(
     n::Tuple,
@@ -569,6 +578,7 @@ function _CH.cuda_yee_pec_em_stepper(
     relativistic::Bool = false,
     subcycles = 1,
     implicit = nothing,
+    variable_dt::Bool = false,
     E = nothing,
     B = nothing,
 )
@@ -625,6 +635,7 @@ function _CH.cuda_yee_pec_em_stepper(
     if stages > 1
         cfg = (; cfg..., dt = h, subcycles = stages, fine_dt = fine)
     end
+    variable_dt && (cfg = (; cfg..., variable_dt = true))
     CUDA.functional() || throw(ArgumentError("$_CYP_CONTEXT requires a functional CUDA device"))
     ctx, dev = CUDA.context(only(first(owners).x)), CUDA.device(only(first(owners).x))
     CUDA.context()
@@ -657,14 +668,25 @@ function _CH.step!(
     dt::Real = st.configuration.dt,
 )
     return _cyp_operation(st, species) do
-        h = _ch_duration(dt, st.configuration.dt)
+        variable = _cyp_variable(st.configuration)
+        h = _ch_duration(dt, variable ? nothing : st.configuration.dt)
         if iszero(h)
             _cyp_field_values(st, st.fields)
             return st
         end
         time, step = _CH._validated_step_clock(st.time, st.step, h)
-        ledger =
-            _cyp_propose!(st, species, st.fields, st.candidate, st.next_impulse, st.motion, step)
+        cfg = _cyp_active(st.configuration, h)
+        interval = variable ? (time = st.time, step = st.step, dt = h) : _CYP_ORIGIN
+        ledger = _cyp_propose!(
+            st,
+            species,
+            st.fields,
+            st.candidate,
+            st.next_impulse,
+            st.motion,
+            step,
+            cfg,
+        )
         previous = _CYPMotion[(only(ps.x), ps.v) for ps in species]
         binding = _CYPParticleBinding[
             (x, v..., ps.weight, ps.id, ps.tag) for (ps, (x, v)) in zip(species, st.motion)
@@ -676,6 +698,7 @@ function _CH.step!(
         st.previous_motion, st.motion = previous, st.previous_motion
         st.fields, st.previous, st.candidate = st.candidate, st.fields, st.previous
         st.impulse, st.next_impulse = st.next_impulse, st.impulse
+        st.interval = interval
         st.binding, st.time, st.step, st.ledger = binding, time, step, ledger
         return st
     end

@@ -31,7 +31,7 @@ The optional `E=(Ey,Ez)` and `B=(By,Bz)` seeds accept Float64 CPU or resident
 vectors. The electric endpoint seeds must be zero. `left_electric` initializes
 the first longitudinal face. The interior Gauss solve determines the other faces;
 the longitudinal field then evolves by Ampère's law. This leaves the cavity's
-electric trace free to respond to the particles. `Bx` is zero. The fixed positive
+electric trace free to respond to the particles. `Bx` is zero. Every positive
 fine interval must satisfy the represented Maxwell CFL bound.
 
 ## Choice of mover
@@ -181,6 +181,55 @@ opening state. Its cost therefore increases with `s`, while checkpoint
 storage at fixed grid and population remains independent of `s` apart
 from the configuration.
 
+## Prescribed intervals
+
+For a sequence of different intervals, pass `variable_dt=true` at
+construction. Prescribe the duration of each macro step. For example,
+given device particles satisfying the input conditions above, the
+following calls publish three synchronized steps at times 1/64, 1/16
+and 3/32.
+
+```julia
+solve = (atol=1e-13, rtol=1e-13, max_iterations=80)
+st = cuda_yee_pec_em_stepper((64,), (8.0,), electrons;
+    dt=1/32, c=1.0, implicit=solve, subcycles=2, variable_dt=true)
+step!(st, 1/64)
+step!(st; dt=3/64)
+step!(st)
+latest = cuda_yee_em_host_diagnostics(st).interval
+```
+
+Omitting the duration uses the constructor value. Zero leaves the clock
+and last receipt unchanged. Each positive duration must advance the
+Float64 clock, divide exactly into the chosen number of fine intervals
+and meet the existing range, CFL and travel bounds. Both movers store
+velocity, position and fields at the same endpoint. The new duration
+requires fresh Maxwell coefficients and, for relativistic Boris, fresh
+kick coefficients. When the new duration differs by a power of two the
+solver scales the rounded coefficients exactly, falling back to the
+full calculation at a range or stability boundary.
+
+**The CFL test alone does not guarantee stability under step changes.**
+In a [vacuum test](../benchmark/measurements/cuda_pec_intervals_2026_12_27/README.md)
+near the grid cutoff, alternating 1/2 and 7/8 at a CFL limit of 1
+increased the explicit field energy by a factor of 114,379 in 24 steps.
+The measured growth agrees with the two-step Maxwell matrix. The
+coupled midpoint solver kept the relative energy change below 7 × 10⁻¹⁴
+in the same test. For long wave trains, use the midpoint solver or a
+stable fixed interval. There is no automatic step controller.
+
+Variable intervals add 8 to the schema number. Schemas 9–12 use Boris
+and 13–16 use implicit midpoint. The snapshot and scalar report include
+`interval = (time, step, dt)` with the latest opening time, number of
+completed earlier steps and accepted duration. The origin has three
+zeros. The reader checks the clock addition and replays the latest
+interval including its fine steps using the saved duration. The first
+two durations are known exactly at step two. At later steps the reader
+checks bounds from representable fine steps and the strict CFL, with
+a conservative lower bound for very long histories. Earlier states and
+the full schedule are not saved. Keep the prescribed sequence with
+your run if you need to reconstruct it.
+
 ## Work and restart
 
 `cuda_yee_em_host_diagnostics(state)` returns the latest scalar record,
@@ -228,7 +277,7 @@ that interval. Replay checks only the last saved interval. A
 exercised all eight schemas. Both CUDA versions accepted 80 compatible
 files and rejected 16 with the old, incorrect force.
 
-This constructor covers CIC, one fixed interval, a single CUDA device and
+This constructor covers CIC, fixed or prescribed intervals, a single CUDA device and
 elastic normal reflection at both plates. Other shape orders,
 multiple contacts within one fine step, absorbing or thermal particle walls, and field damping
 require separate implementations.

@@ -339,7 +339,8 @@ Process peak including compilation increased from 1.618 to 1.645 GB.
 
 These results cover one GPU. Additional tests below cover longer
 paths and proper velocity. The [PEC solver](CUDA_YEE_PEC_PARTICLES.md#implicit-midpoint)
-also supports subcycled reflected orbits. Wider clouds, higher
+also supports subcycled reflected orbits and
+[prescribed macro intervals](CUDA_YEE_PEC_PARTICLES.md#prescribed-intervals). Wider clouds, higher
 dimensions, Metal and distributed ownership of this discretization
 require separate work. P18 and M034 remain open.
 

@@ -1,0 +1,12 @@
+(julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(mode = "write", schema = 9, snapshots = 4)
+(mode = "write", schema = 13, snapshots = 4)
+(mode = "write", schema = 11, snapshots = 4)
+(mode = "write", schema = 15, snapshots = 4)
+(mode = "write", schema = 10, snapshots = 4)
+(mode = "write", schema = 14, snapshots = 4)
+(mode = "write", schema = 12, snapshots = 4)
+(mode = "write", schema = 16, snapshots = 4)
+Test Summary:             | Total   Time
+Variable interval restart |     0  40.6s
+exit = 0
