@@ -149,8 +149,13 @@ electric row is `E_new=E_old+h*c²*curl(B_half)-I`. The second Boris
 half kick uses the new actual fields and positions. A failed candidate
 publishes no fields, particle phase, impulse or clock.
 
-The kernel requires strict `h*c/dx < 1`, finite native coefficients
-and signed normal or zero charge, and strictly less than half a cell
+The constructor checks both `h*c/dx < 1` and `2αβ < 1` with
+α and β the independently rounded magnetic and electric factors
+`h/(2dx)` and `h*c²/dx`. The second test applies even with one
+interval. The [Nyquist example](../benchmark/measurements/cuda_yee_replay_2026_12_27/README.md)
+shows why the exact physical inequality alone is insufficient.
+The kernel requires finite native coefficients, signed normal or
+zero charge and strictly less than half a cell
 of physical displacement along each accepted drift. A represented path
 can cross at most one checked cell interface for CIC or PCS or one checked
 nearest-node chart interface for TSC. Represented TSC and PCS paths must

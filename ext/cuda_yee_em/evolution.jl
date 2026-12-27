@@ -238,14 +238,14 @@ function _CH.cuda_yee_em_stepper(
     speed = _ch_positive("Yee EM c", _cye_signed(c, "wave speed"))
     fine, subcycles = _yee_fine_duration(h, subcycles, _CH, "CUDA Yee EM")
     magnetic, electric = _cye_coefficients(fine, speed, dx)
-    if subcycles > 1
-        Q = _CH._exact_rational
-        2 * Q(magnetic) * Q(electric) < 1 || throw(
-            ArgumentError(
-                "CUDA Yee EM represented fine coefficients exceed the strict Yee stability bound",
-            ),
-        )
-    end
+    # The independently rounded multipliers govern the Nyquist mode,
+    # even when the exact product of the timestep and speed is below dx.
+    Q = _CH._exact_rational
+    2 * Q(magnetic) * Q(electric) < 1 || throw(
+        ArgumentError(
+            "CUDA Yee EM represented fine coefficients exceed the strict Yee stability bound",
+        ),
+    )
     background = _cye_signed(background_charge, "background charge")
     mean = _cye_signed(mean_electric_x, "initial mean Ex")
     multiplier = _cye_gauss_multiplier(count, dx)

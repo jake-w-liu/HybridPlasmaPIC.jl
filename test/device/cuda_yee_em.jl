@@ -53,6 +53,31 @@ function periodic(shape, relativistic; velocity = V, options...)
     )
 end
 
+@testset "Represented Maxwell stability with one or more intervals" begin
+    dx, c, h = 1.2, 1.003, 1.1964107676969093
+    Q = Rational{BigInt}
+    a = Float64(Q(h) / (2Q(dx)))
+    b = Float64(Q(h) * Q(c)^2 / Q(dx))
+    @test Q(h) * Q(c) < Q(dx)
+    @test 2Q(a) * Q(b) > 1
+    for subcycles in (1, 2)
+        build(δ) = cuda_yee_em_stepper(
+            (4,),
+            (4dx,),
+            population(Float64[], ntuple(_ -> Float64[], 3); weight = Float64[]);
+            dt = subcycles * δ,
+            c,
+            subcycles,
+            B = map(device, (zeros(4), zeros(4), [1.0, -1.0, 1.0, -1.0])),
+        )
+        @test_throws "strict Yee stability bound" build(h)
+        st = step!(init!(build(prevfloat(h))))
+        cfg = st.configuration
+        @test 2Q(cfg.magnetic_factor) * Q(cfg.electric_factor) < 1
+        @test snapshot(st).step == 1
+    end
+end
+
 # Independent cardinal basis on nodes and faces. Split at every chart
 # boundary and integrate each polynomial by two-point Gauss quadrature.
 function basis(shape, x, face)

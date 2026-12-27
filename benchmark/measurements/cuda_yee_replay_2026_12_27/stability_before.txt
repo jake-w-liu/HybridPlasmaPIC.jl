@@ -1,0 +1,8 @@
+(subcycles = 2, rejected = "ArgumentError: CUDA Yee EM represented fine coefficients exceed the strict Yee stability bound")
+(subcycles = 1, physical_gap = 6.2632222808282e-18, represented_excess = 3.096625647826871e-17, a = 0.49850448654037893, b = 1.003)
+(i = 1, max_E = 2.006, max_B = 1.0)
+(i = 2, max_E = 4.011999999999999, max_B = 0.9999999999999991)
+(i = 4, max_E = 8.023999999999997, max_B = 1.0)
+(i = 8, max_E = 16.048000000000005, max_B = 1.0000000000000018)
+(i = 16, max_E = 32.0960000000001, max_B = 1.000000000000007)
+(i = 32, max_E = 64.19200000000161, max_B = 1.000000000000142)

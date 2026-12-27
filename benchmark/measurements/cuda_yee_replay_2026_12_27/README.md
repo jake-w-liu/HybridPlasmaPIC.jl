@@ -1,0 +1,30 @@
+# Periodic Yee stability and persistence
+
+Tests ran on the RTX PRO 4000 Blackwell in Windows with Julia 1.13.5
+outside MPI. The original probes used the particle certificate as in
+`2ccfc79c` on CUDA.jl 6.6.0. The two fixes were tested together on
+`b44a7d56` plus the changes to the periodic Yee solver. The first two
+6.4.1 test processes stopped before loading CUDA because the recorded
+package was missing locally. Reinstantiating the pinned project
+restored CUDA.jl 6.4.1 and confirmed a functional device.
+
+## Rounded Maxwell factors
+
+On four cells take dx = 1.2, c = 1.003 and h = 1.1964107676969093.
+In exact arithmetic on those Float64 inputs, 1 − hc/dx is positive,
+about 6.26 × 10⁻¹⁸. With α = RN(h/(2dx)) and β = RN(hc²/dx),
+2αβ − 1 is also positive, about 3.10 × 10⁻¹⁷. The alternating
+mode advances by a unit-determinant matrix with trace 2 − 8αβ.
+The strict stable range requires 0 < 2αβ < 1.
+
+The [old one-interval result](stability_before.txt) accepted that
+step and reached a peak electric field of 64.192 after 32 intervals
+starting from zero E and alternating unit Bz. Two subcycles already
+rejected the same coefficients. The [public test](../../../test/device/cuda_yee_em.jl)
+now rejects both forms and advances the immediately preceding Float64
+step size. The full file passed 1,022 checks on
+[6.4.1](yfcfl641.txt) and [6.6.0](yfixcfl6.txt).
+
+```text
+julia --startup-file=no --threads=1 test/runtests.jl device/cuda_yee_em.jl
+```

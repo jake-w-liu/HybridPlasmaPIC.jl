@@ -1,0 +1,35 @@
+[testset] depth=2 seconds=18.8 compile=16.6 name=Represented Maxwell stability with one or more intervals
+[testset] depth=2 seconds=6.7 compile=5.5 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, batch
+[testset] depth=2 seconds=3.1 compile=2.6 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true, batch
+[testset] depth=2 seconds=2.1 compile=1.7 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, particle
+[testset] depth=2 seconds=3.2 compile=2.4 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, batch
+[testset] depth=2 seconds=1.4 compile=1.4 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true, batch
+[testset] depth=2 seconds=1.5 compile=1.1 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, particle
+[testset] depth=2 seconds=4.6 compile=2.5 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, batch
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true, batch
+[testset] depth=2 seconds=1.7 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, particle
+[testset] depth=2 seconds=6.0 compile=5.3 name=Certified restart CIC() 1 none
+[testset] depth=2 seconds=6.2 compile=5.2 name=Certified restart CIC() 1 longitudinal
+[testset] depth=2 seconds=3.4 compile=3.1 name=Certified restart CIC() 2 none
+[testset] depth=2 seconds=4.1 compile=3.8 name=Certified restart CIC() 2 longitudinal
+[testset] depth=2 seconds=1.1 compile=0.9 name=Certified restart TSC() 1 none
+[testset] depth=2 seconds=2.7 compile=2.4 name=Certified restart TSC() 1 longitudinal
+[testset] depth=2 seconds=3.1 compile=2.9 name=Certified restart TSC() 2 none
+[testset] depth=2 seconds=3.0 compile=2.8 name=Certified restart TSC() 2 longitudinal
+[testset] depth=2 seconds=1.5 compile=1.2 name=Certified restart PCS() 1 none
+[testset] depth=2 seconds=2.4 compile=2.2 name=Certified restart PCS() 1 longitudinal
+[testset] depth=2 seconds=3.2 compile=2.9 name=Certified restart PCS() 2 none
+[testset] depth=2 seconds=3.2 compile=2.9 name=Certified restart PCS() 2 longitudinal
+[testset] depth=2 seconds=3.2 compile=2.8 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=9.1 compile=6.5 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=5.5 compile=4.3 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=5.8 compile=3.7 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=1.1 compile=1.1 name=Relativistic cavity slow and near-light limits
+[testset] depth=2 seconds=2.6 compile=2.3 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.1 compile=1.9 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.3 compile=2.2 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=1 seconds=142.5 compile=100.6 name=device/cuda_yee_em.jl
+[testset] depth=0 seconds=143.0 compile=101.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1022   1022  2m23.0s
+exit = 0
