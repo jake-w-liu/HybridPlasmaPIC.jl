@@ -151,6 +151,16 @@ admission or exhausted `max_iterations` (default 48) leaves the prior
 boundary intact. A zero step validates without advancing. The default
 requires positive intervals to match the configured timestep.
 
+The reported residuals use the same rounded equations as the restart
+receipt. A second check on the GPU bounds both sides of each defect
+with directed rounding. It retains the low parts of sums, products
+and endpoint means. The inputs to this check are the represented
+coefficients, gathered fields, deposited impulse and, when applicable,
+the proper-velocity discrete gradient. It uses the same tolerance as
+the first check. This catches loss of a small field between a large
+curl and an opposing impulse as well as cancellation between rounded
+magnetic force products. See the [tests and timings](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#endpoint-cancellation).
+
 ### Local response preconditioner
 
 Set `response_frequency=0` to treat magnetic rotation implicitly

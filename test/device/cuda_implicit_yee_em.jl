@@ -650,3 +650,5 @@ end
 end
 
 include("support/cuda_implicit_response.jl")
+
+include("support/cuda_implicit_defects.jl")

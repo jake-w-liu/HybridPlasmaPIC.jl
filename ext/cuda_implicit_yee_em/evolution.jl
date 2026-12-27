@@ -1,3 +1,4 @@
+include("defects.jl")
 include("kernels.jl")
 include("multicell.jl")
 
@@ -738,9 +739,10 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
             n,
             _ciy_rel(st.configuration),
             response,
+            st.configuration.atol + st.configuration.rtol,
         )
     end
-    return first(_ciy_norms(st, "implicit Yee field solve and particle residual"))
+    return _ciy_norms(st, "implicit Yee field solve and particle residual")
 end
 
 function _ciy_report(st, iteration, velocity, factors)
@@ -765,6 +767,7 @@ function _ciy_report(st, iteration, velocity, factors)
         magnetic,
         c2,
         dx,
+        atol + rtol,
     )
     ampere, faraday = _ciy_norms(st, "implicit Yee endpoint Maxwell residual")
     max(ampere, faraday) <= atol + rtol ||
@@ -790,8 +793,8 @@ function _ciy_solve!(st, openings, h)
     (; atol, rtol, max_iterations) = st.configuration
     for iteration = 1:max_iterations
         first_trial = iteration == 1
-        velocity = _ciy_trial!(st, openings, factors, first_trial, response)
-        if velocity <= atol + rtol
+        velocity, bound = _ciy_trial!(st, openings, factors, first_trial, response)
+        if max(velocity, bound) <= atol + rtol
             # The first trial reads the immutable opening velocities directly.
             # Only a first-trial acceptance needs a distinct endpoint copy.
             # Every later trial already owns its predicted velocity vectors.

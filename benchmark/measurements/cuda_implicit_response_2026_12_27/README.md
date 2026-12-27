@@ -95,6 +95,33 @@ and nodal background, and three travel policies. A reader starts
 with zero counts. Both formats restored the exact state and repeated
 the next step, excluding the process runtime metadata.
 
+## Endpoint cancellation
+
+Two examples used to pass with zero rounded defect. A change of one
+in the transverse electric field disappears between opposing terms
+of magnitude 2⁵⁶. A product of 1 + 2⁻²⁷ and 2⁵⁴(1 − 2⁻²⁷) rounds
+to 2⁵⁴ despite a difference of one. The
+[regressions](../../../test/device/support/cuda_implicit_defects.jl)
+also use smaller magnitudes near the acceptance limit. All four cases
+reject and leave the opening unchanged with both iteration policies.
+
+The additional check used the same machine, script and settings on
+`1291924a` plus the response and cancellation changes. Each physical
+runtime passed 280 circular-mode checks and 436 focused checks
+([6.4.1](ir3focus641.txt), [6.6.0](ir3focus6.txt)).
+The implicit Yee, turns, fixed charge and origin groups passed
+2,364 assertions each ([6.4.1](ir3dev641.txt), [6.6.0](ir3dev6.txt)).
+A CUDA.jl 6.6.0 reader continued each [original](ir3original.txt)
+and [earlier response](ir3compat.txt) record. A new [6.4.1 writer](ir3write.txt)
+and [6.6.0 reader](ir3read.txt) also matched in all 24 configurations.
+
+| CUDA.jl | b | Picard ms | Response ms | Picard host B | Response host B | Device B for either |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [6.4.1](ir3plasma641.txt) | 0.25 | 85.19 | 50.14 | 4,362,928 | 2,757,296 | 4,224 |
+| 6.4.1 | 8 | 155.30 | 54.12 | 9,183,376 | 2,757,200 | 4,224 |
+| [6.6.0](ir3plasma6.txt) | 0.25 | 82.67 | 48.45 | 1,541,424 | 1,048,848 | 264,960 |
+| 6.6.0 | 8 | 148.74 | 43.44 | 2,982,496 | 1,049,936 | 264,960 |
+
 ## Reproduction
 
 Use fresh processes with this checkout and the desired CUDA.jl release

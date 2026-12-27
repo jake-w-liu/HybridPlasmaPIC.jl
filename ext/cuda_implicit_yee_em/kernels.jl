@@ -261,6 +261,7 @@ function _ciy_force!(
     n,
     rel,
     response,
+    tolerance,
     count,
 )
     p = _ch_index()
@@ -312,6 +313,12 @@ function _ciy_force!(
             if !valid
                 _ch_flag!(status, 5, p, 4)
                 return nothing
+            end
+            # A row already above tolerance cannot end this solve. The
+            # other rows need independent cancellation-aware acceptance.
+            if norm <= tolerance
+                bound = _ciy_lorentz_bound(v0, v1, p, v, e, b, kick, rel)
+                bound <= tolerance || _ciy_maximum!(status, 5, bound)
             end
             _ciy_maximum!(status, 4, norm)
             work[1][p], work[2][p], work[3][p] = kinetic, particle, path
@@ -373,7 +380,23 @@ end
 
 # Re-evaluate each equation on the actual endpoints, including the full
 # longitudinal Ampere row. The intermediate Fourier solution is not a witness.
-function _ciy_maxwell!(status, work, E0, B0, E1, B1, E, B, I, electric, magnetic, c2, dx, n)
+function _ciy_maxwell!(
+    status,
+    work,
+    E0,
+    B0,
+    E1,
+    B1,
+    E,
+    B,
+    I,
+    electric,
+    magnetic,
+    c2,
+    dx,
+    tolerance,
+    n,
+)
     i = _ch_index()
     if i <= n
         j, k = _cye_previous(i, n), _cye_next(i, n)
@@ -395,6 +418,8 @@ function _ciy_maxwell!(status, work, E0, B0, E1, B1, E, B, I, electric, magnetic
             faraday, fok = _cye_sum(db, -cb)
             er = max(er, CUDA.div_rn(abs(ampere), max(1.0, abs(E0[d][i]))))
             br = max(br, CUDA.div_rn(abs(faraday), max(1.0, abs(B0[d][i]))))
+            bound = _ciy_maxwell_bound(E0, B0, E1, B1, I, d, i, j, k, electric, magnetic)
+            bound <= tolerance || _ch_flag!(status, 6, i, d)
             e, dxok = _cye_product(dx, E[d][i])
             b, dbok = _cye_product(dx, B[d][i])
             b, c2ok = _cye_product(c2, b)

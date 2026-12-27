@@ -264,6 +264,15 @@ include an unchanged-state check and retry at the representable limit.
 Julia 1.13.5 with bounds checks passed 719 and 3,064 assertions in two
 local groups at `370ef259` with this fix.
 
+A second P18 device check found two ways for exact endpoint defects
+to disappear in rounded arithmetic. The CUDA Yee solver now requires
+[a separate bound](CUDA_IMPLICIT_YEE_EM.md) for the magnetic force
+and both Maxwell equations. Four adversarial cases rejected under
+both predictors. The [physical suites and continuation tests](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#endpoint-cancellation)
+include reading checkpoints written before either change.
+The [11 jobs on `1291924a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52072352206)
+all passed before these solver changes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
