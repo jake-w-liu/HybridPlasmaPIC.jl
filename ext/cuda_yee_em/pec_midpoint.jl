@@ -93,14 +93,14 @@ end
 # Time integral of the chart force on one straight leg. Its CIC pieces
 # use exactly the same endpoints, durations and first moments as the
 # transverse current. Reflection reverses Ex, By and Bz in this chart.
-@inline function _cyp_integral(E0, E, B0, B, u, x0, x1, i0, i1, h, parity)
+@inline function _cyp_integral(E0, E, B0, B, u, x0, x1, i0, i1, h, parity, physical)
     sum = (0.0, 0.0, 0.0)
     iszero(h) && return sum, true
     lo, hi = minmax(x0, x1)
     first, last = minmax(i0, i1)
     last - first <= 2 || return sum, false
     @inbounds for i = first:last
-        span, f, valid = _cyp_path_piece(lo, hi, i, h)
+        span, f, valid = _cyp_path_piece(lo, hi, i, h, first, last, physical)
         valid || return sum, false
         iszero(span) && continue
         ey0, a = _cye_node_gather(E0[2], i, i + 1, f)
@@ -180,8 +180,10 @@ function _cyp_mid_force!(
             _ch_flag!(status, 6, p, 3)
             return nothing
         end
-        incoming, ok1 = _cyp_integral(E0, E, B0, B, u, start, contact, i, k, first, 1.0)
-        outgoing, ok2 = _cyp_integral(E0, E, B0, B, u, contact, finish, k, j, last, -1.0)
+        incoming, ok1 =
+            _cyp_integral(E0, E, B0, B, u, start, contact, i, k, first, 1.0, (at, hit, dx))
+        outgoing, ok2 =
+            _cyp_integral(E0, E, B0, B, u, contact, finish, k, j, last, -1.0, (hit, y, dx))
         integrated, ok3 = _cye_rel_add(incoming, outgoing)
         impulse, ok4 = _cye_rel_scale(qm, integrated)
         target, ok5 = _cye_rel_add(pa, impulse)

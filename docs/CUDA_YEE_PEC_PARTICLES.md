@@ -75,6 +75,14 @@ exactly at the closing time also reverses the drift velocity. An ambiguous
 or unrepresentable contact or remainder rejects the proposal.
 
 The nodal CIC cloud stores extensive charge `Q` per unit transverse area.
+An exact interior plane belongs to the cell on its right. If `x/dx`
+rounds to an integer, the sign of the fused difference `x − k·dx`
+selects the physical cell for the discontinuous longitudinal electric
+and transverse magnetic fields. The linear nodal weights still use the
+represented quotient. A crossing whose endpoint rounds to the plane
+uses the physical distance on each side to split the time. This also
+covers two distinct positions that both divide to the same integer.
+
 The normal impulse `Ix` is `q*w` times the signed overlap in cell units.
 Reflected normal legs telescope to the endpoint incidence. The transverse
 impulses integrate the linear nodal weights through the outgoing and returning
@@ -208,6 +216,17 @@ charge and longitudinal solve. At step one, the reader also
 [checks the opening normal field](../benchmark/measurements/cuda_pec_origin_2026_12_27/README.md)
 against the initial left trace and opening nodal charge. Rejected proposals leave committed arrays
 and the clock intact.
+
+The correction for rounded cell planes keeps schemas 1–8. Earlier
+step-zero files and histories that replay with the corrected forces
+remain readable. An earlier step could have used the right cell for
+a marker just to the left of a plane. If its saved interval disagrees
+with the corrected replay, loading fails before publication. Resume
+from an earlier valid checkpoint or the initial state to recompute
+that interval. Replay checks only the last saved interval. A
+[historical test](../benchmark/measurements/cuda_pec_plane_2026_12_27/README.md)
+exercised all eight schemas. Both CUDA versions accepted 80 compatible
+files and rejected 16 with the old, incorrect force.
 
 This constructor covers CIC, one fixed interval, a single CUDA device and
 elastic normal reflection at both plates. Other shape orders,

@@ -91,11 +91,17 @@ function _cyp_bins_to_vector!(status, out, bins, stride, offset, count)
 end
 
 @inline function _cyp_coordinate(x, L, dx, n)
-    # The cut at the right plate is inclusive. At an interior integer
-    # coordinate select the cell to its right, as in the periodic edge gather.
+    # The right plate is inclusive. Only an exact interior plane belongs
+    # to its right cell. Division can round a point on the left onto the
+    # plane, where using the other face field gives a different force.
     s = x == L ? Float64(n) : CUDA.div_rn(x, dx)
     valid = _ch_supported(s) && 0 <= s <= n
     cell = valid ? min(unsafe_trunc(Int, s) + 1, n) : 1
+    # The difference of x and an integer multiple of dx lies on the
+    # subnormal lattice, so a single rounded FMA preserves its sign.
+    if cell > 1 && s == Float64(cell - 1) && CUDA.fma_rn(-s, dx, x) < 0.0
+        cell -= 1
+    end
     return s, cell, CUDA.sub_rn(s, Float64(cell - 1)), valid
 end
 
@@ -236,27 +242,46 @@ end
     return true
 end
 
-@inline function _cyp_path_piece(lo, hi, i, duration)
+@inline function _cyp_path_piece(lo, hi, i, duration, first, last, physical)
     edge = Float64(i - 1)
-    lo == hi && return duration, CUDA.sub_rn(lo, edge), true
     a = max(lo, edge)
     b = min(hi, Float64(i))
-    b <= a && return 0.0, 0.0, true
-    distance = CUDA.sub_rn(hi, lo)
-    fraction = CUDA.div_rn(CUDA.sub_rn(b, a), distance)
+    if first < last && (lo == Float64(first) || hi == Float64(last - 1))
+        # Either or both endpoints can divide to the plane. Resolve the
+        # crossing time from the physical gaps even if lo == hi. A piece
+        # compressed onto the plane still carries its share of the force
+        # and transverse current, all at the common node.
+        x0, x1, dx = physical
+        left, right = minmax(x0, x1)
+        # A drift just short of dx can round its end beyond a second
+        # plane. In that case the middle cell spans exactly dx.
+        gap = if i == first
+            CUDA.fma_rn(Float64(i), dx, -left)
+        elseif i == last
+            CUDA.fma_rn(-edge, dx, right)
+        else
+            dx
+        end
+        fraction = CUDA.div_rn(gap, CUDA.sub_rn(right, left))
+    else
+        lo == hi && return duration, CUDA.sub_rn(lo, edge), true
+        b <= a && return 0.0, 0.0, true
+        distance = CUDA.sub_rn(hi, lo)
+        fraction = CUDA.div_rn(CUDA.sub_rn(b, a), distance)
+    end
     span, valid = _cye_product(duration, fraction)
     fa, fb = CUDA.sub_rn(a, edge), CUDA.sub_rn(b, edge)
     f = CUDA.mul_rn(0.5, CUDA.add_rn(fa, fb))
     return span, f, valid
 end
 
-@inline function _cyp_transverse_leg!(bins, layout, x0, x1, i0, i1, duration, jy, jz)
+@inline function _cyp_transverse_leg!(bins, layout, x0, x1, i0, i1, duration, jy, jz, physical)
     iszero(duration) && return true
     lo, hi = minmax(x0, x1)
     first, last = minmax(i0, i1)
     last - first <= 2 || return false
     for i = first:last
-        span, f, valid = _cyp_path_piece(lo, hi, i, duration)
+        span, f, valid = _cyp_path_piece(lo, hi, i, duration, first, last, physical)
         valid || return false
         iszero(span) && continue
         _cyp_transverse_piece!(bins, layout, i, span, f, jy, jz) || return false
@@ -370,10 +395,11 @@ function _cyp_drift!(
             _ch_supported(jz) &&
             (iszero(vy) || !iszero(jy)) &&
             (iszero(vz) || !iszero(jz))
+        incoming, outgoing = (at, hit, dx), (hit, y, dx)
         if !(
             j_ok &&
-            _cyp_transverse_leg!(bins, layout, start, contact, i, k, first, jy, jz) &&
-            _cyp_transverse_leg!(bins, layout, contact, finish, k, j, last, jy, jz)
+            _cyp_transverse_leg!(bins, layout, start, contact, i, k, first, jy, jz, incoming) &&
+            _cyp_transverse_leg!(bins, layout, contact, finish, k, j, last, jy, jz, outgoing)
         )
             _ch_flag!(status, 3, p, 2)
             return nothing

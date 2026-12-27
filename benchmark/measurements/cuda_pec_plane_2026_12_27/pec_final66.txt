@@ -1,0 +1,9 @@
+Julia 1.13.5 CUDA 6.6.0 GPU NVIDIA RTX PRO 4000 Blackwell
+Test Summary: | Pass  Total   Time
+PEC read      |  240    240  27.3s
+Test Summary:  | Pass  Total  Time
+cuda_pec_boris |   70     70  1.6s
+Test Summary:   | Pass  Total  Time
+cuda_pec_origin |   96     96  6.2s
+Test Summary:     | Pass  Total   Time
+cuda_pec_midpoint |  149    149  15.8s
