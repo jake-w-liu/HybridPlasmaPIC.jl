@@ -286,6 +286,28 @@ function _publish_shock_push!(ps, trial)
     return _copy_shock_particles!(ps, trial)
 end
 
+# Copying a reused trial stream is itself a write. Check both streams before
+# that copy and before deposition clears the moment scratch.
+function _check_shock_rng_storage(sh, ps, rng::Random.MersenneTwister)
+    arrays = _shock_arrays(sh)
+    overlaps(buffer) =
+        _mightalias_particle_storage(buffer, ps) ||
+        _mightalias_particle_storage(buffer, sh.work.particles) ||
+        any(a -> _particle_arrays_mightalias(buffer, a), arrays)
+    any(map(overlaps, _collisional_rng_buffers(rng))) &&
+        throw(ArgumentError("shock RNG storage must be independent of fields and particles"))
+    return nothing
+end
+
+function _shock_trial_rng!(sh::PerpShock, ps, rng)
+    if rng isa Random.MersenneTwister
+        _check_shock_rng_storage(sh, ps, rng)
+        previous = sh.work.rng
+        previous isa Random.MersenneTwister && _check_shock_rng_storage(sh, ps, previous)
+    end
+    return _shock_trial_rng!(sh.work, rng)
+end
+
 # The stdlib task-local stream copies to an Xoshiro. Other draw providers
 # must supply an independent trial via copy and support copy! on acceptance.
 function _shock_trial_rng!(work, rng)
@@ -492,6 +514,9 @@ end
 Advance the perpendicular shock one timestep: Boris push (E^n,B^n) → reflect at
 the wall (x=0, lo-only) / absorb past the inflow (x=Lx) → deposit n,u_x →
 subcycle Bz (SBP + SAT + η) → recompute E.
+Injected ions fly for their sampled age without a preceding kick. An ion
+that passes the wall reflects immediately. If it also passes the inflow on
+its return, it leaves in this same step and its ID stays consumed.
 The default `resistive_boundary=:zero_rate` sets the diffusive rate of
 change of Bz to zero at the two endpoints. With `:zero_flux`, both
 exterior faces have zero resistive electric field and the two endpoint
@@ -539,11 +564,10 @@ function _step_shock!(
     hb = dtT / cycles
     _require_stable_shock_diffusion("step_shock!", sh, hb)
     cursor = injector === nothing ? UInt64(0) : _shock_injection_cursor(injector, ps)
-    rng = injector === nothing ? nothing : _shock_trial_rng!(sh.work, injector.rng)
+    rng = injector === nothing ? nothing : _shock_trial_rng!(sh, ps, injector.rng)
     stream = injector === nothing ? nothing : injector.rng
     counters = _shock_transaction!(sh, ps, stream, rng) do trial
         _push_shock_ions!(sh, trial, dtT)
-        _reflect_shock_ions!(trial, sh.x[end])
         batch = if injector !== nothing
             _inject_face_candidate!(
                 trial,
@@ -561,6 +585,9 @@ function _step_shock!(
                 cursor,
             )
         end
+        # The old ions and the sampled arrivals have both completed a drift.
+        # Apply the same wall and outlet map before depositing either group.
+        _reflect_shock_ions!(trial, sh.x[end])
         deposit_moments!(sh, trial)
         for _ = 1:cycles
             _rk4_bz!(sh, hb, diffusion!)
@@ -861,7 +888,7 @@ function step_leroy_shock!(
         all(x -> zero(T) <= x <= Lx, ps.x[1]) ||
             throw(ArgumentError("remaining drift requires initial positions inside the domain"))
     end
-    rng = _shock_trial_rng!(sh.work, bc.rng)
+    rng = _shock_trial_rng!(sh, ps, bc.rng)
     return _advance_leroy_shock!(
         sh,
         ps,

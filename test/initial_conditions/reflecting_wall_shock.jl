@@ -371,6 +371,63 @@ end
     @test sh.n ≈ vec(n) rtol = 1e-13
 end
 
+@testset "An arriving ion can reflect and leave in the same step ($T)" for T in (Float32, Float64)
+    sh = PerpShock(9, T(1); Te = 0, η = 0, τ = 0, B0 = 0)
+    ps = ParticleSet{1,T}(2)
+    ps.x[1] .= (0.25, 0.75)
+    ps.v[1] .= (-4, 4)
+    init_shock!(sh, ps)
+    injector = ShockInjector(Xoshiro(1); drift = 20, vthi = 0, weight = 0.125)
+    # The two old ions reflect and depart, respectively. The inflow samples
+    # twenty flights of length up to 2.5, with two transverse draws per birth.
+    rng = Xoshiro(1)
+    lengths = map(1:20) do _
+        distance = T(2.5) * rand(rng, T)
+        randn(rng, T)
+        randn(rng, T)
+        distance
+    end
+    @test any(<(1), lengths) && any(d -> 1 < d < 2, lengths) && any(>(2), lengths)
+    kept = findall(<=(2), lengths)
+    step_shock!(sh, ps, 1 / 8; injector)
+    @test injector.rng == rng && injector.nextid[] == 23 && injector.acc[] == 0
+    @test ps.id == [1; 2 .+ kept]
+    @test ps.x[1] == [T(0.25); abs.(1 .- lengths[kept])]
+    @test ps.v[1] == [4; ifelse.(lengths[kept] .> 1, 20, -20)]
+    @test ps.tag == [0; fill(1, length(kept))]
+    @test ps.weight == [1; fill(0.125, length(kept))]
+    @test dot(sh.s.H, sh.n) ≈ sum(ps.weight) rtol = 8eps(T)
+    @test dot(sh.s.H, sh.n .* sh.ux) ≈ dot(ps.weight, ps.v[1]) rtol = 8eps(T)
+end
+
+@testset "Shock fields and scratch cannot borrow random stream storage" begin
+    rng = MersenneTwister(1)
+    rand(rng) # The remaining entries of vals hold future draws.
+    sh = PerpShock(length(rng.vals), 1.0; Te = 0, η = 0, τ = 0, B0 = 0)
+    ps = ParticleSet{1,Float64}(1)
+    ps.x[1][1], ps.v[1][1] = 0.25, -4
+    init_shock!(sh, ps)
+    bc = LeroyBoundary(rng; V1 = 1, vthi = 0.1, V2 = 1, vth2 = 0.1, B_down = 1, p_up = 1)
+    original, before = copy(rng), contents(H._shock_physical(sh), ps)
+    scratch, sh.wsum = sh.wsum, rng.vals
+    sh.τ = NaN # Without the guard, the failed step clears the live cache in deposit.
+    @test_throws "shock RNG storage" step_leroy_shock!(sh, ps, 1 / 8; bc)
+    @test original == rng && isempty(differences(contents(H._shock_physical(sh), ps), before))
+    sh.τ, sh.wsum = 0, scratch
+
+    injector = ShockInjector(rng; drift = 1, vthi = 0, weight = 0.125)
+    trial = sh.work.rng = MersenneTwister(2)
+    # A copy into the trial stream would overwrite the carried field even
+    # before the transaction takes its snapshot.
+    field, sh.Bz = sh.Bz, trial.vals
+    previous = copy(trial)
+    @test_throws "shock RNG storage" step_shock!(sh, ps, 1 / 8; injector)
+    @test trial == previous && original == rng && iszero(injector.nextid[])
+    sh.Bz = field
+    @test step_shock!(sh, ps, 1 / 8; injector) === sh
+    @test ps.id == [1, 2]
+end
+
 @testset "The inlet reserves ids before departures and retries a rejected step" begin
     g = grid((9,), (8.0,))
     sh = PerpShock(9, 8.0; Te = 0, η = 0, τ = 0, B0 = 0)
