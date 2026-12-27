@@ -1,0 +1,21 @@
+campaign_sha256 = "60f7debbe809bdca1ee1df39d1f97b2d49d1a0664c5b190b7b23e1674ea52c4f"
+repeat = 1
+schema = 1
+seed = 0
+status = "ok"
+variant = "serial-Float64-16"
+
+[log]
+path = "process.log"
+sha256 = "19b4c733706ea48fea483eb9b80abcf05f315e4a6c78a31a192ac03c0cd65c33"
+
+[measurement]
+compile_ns = 4562895900
+host_peak_bytes = 756068352
+setup_ns = 2636299
+steady_ns = 15907700
+wall_ns = 12798540200
+
+[observations]
+path = "output/observations.csv"
+sha256 = "59d6a5ab7fc1ec829db50f5e03b80361dd0f65039f73ac1fc1d6e3e8d706fa02"

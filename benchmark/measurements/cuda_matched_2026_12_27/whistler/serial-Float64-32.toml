@@ -1,0 +1,6 @@
+cells = 32
+dt = 0.00390625
+particles_per_cell = 16
+precision = "Float64"
+solver = "hybrid"
+subcycles = 8

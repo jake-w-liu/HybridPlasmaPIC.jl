@@ -1,0 +1,14 @@
+arch = "x86_64"
+cpu = "Intel(R) Core(TM) Ultra 7 265K"
+gpu = """name, memory.total [MiB], driver_version\r\nNVIDIA RTX PRO 4000 Blackwell, 24467 MiB, 596.36"""
+gpu_ordinal = 0
+interconnect = "One local PCIe GPU. No inter-node links."
+kernel = "NT"
+logical_cpus = 20
+memory = "Process high water and CUDA memory pool reserved high water. Excludes GPU context and non-pool library storage."
+nodes = 1
+order = "Rotate by one position per round. Each trial uses a new Julia process."
+placement = "One process at a time with inherited affinity. Shared workstation."
+ram_bytes = 68044062720
+timing = "Wall includes process startup, imports, CUPTI and files. Setup and steady exclude Julia compilation within each phase. CUDA synchronized at both boundaries."
+traffic = "CUPTI copies during construction, advance and sampling in both directions. Device-local copies excluded."

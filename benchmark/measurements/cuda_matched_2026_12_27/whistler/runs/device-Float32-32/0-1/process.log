@@ -1,0 +1,13 @@
+Julia 1.13.5 --startup-file=no --threads=1 matched_cuda_wave_observe.jl observe problem.toml device-Float32-32.toml output
+(direction = :download, bytes = 4, calls = 42508)
+(direction = :download, bytes = 24, calls = 99343)
+(direction = :download, bytes = 128, calls = 99)
+(direction = :internal, bytes = 128, calls = 1542)
+(direction = :upload, bytes = 8, calls = 2)
+(direction = :upload, bytes = 128, calls = 3)
+(direction = :upload, bytes = 256, calls = 1)
+(direction = :upload, bytes = 2048, calls = 6)
+(direction = :upload, bytes = 4096, calls = 1)
+(direction = :upload, bytes = 6967984, calls = 1)
+(upload_bytes = 6985024, download_bytes = 2566936, internal_bytes = 197376, dropped = 0x0000000000000000)
+(T = Float32, n = 32, ppc = 16, dt = 0.00390625, nb = 8, steps = 512, used = 183608, reserved = 33554432, density_error = 8.344650268554688e-7, julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")

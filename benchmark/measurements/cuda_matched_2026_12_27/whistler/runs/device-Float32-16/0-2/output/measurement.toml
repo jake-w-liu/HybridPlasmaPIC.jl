@@ -1,0 +1,6 @@
+compile_ns = 13193857000
+device_peak_bytes = 33554432
+host_device_bytes = 8260184
+host_peak_bytes = 1838796800
+setup_ns = 2499141699
+steady_ns = 8032953000

@@ -1,0 +1,9 @@
+amplitude = 0.0001
+branch = "whistler"
+equations = "u' = i k B, B' = i k u + i k² B, u(0) = k B(0) / rate"
+intervals = 32
+loading = "Continuum eigenvector at nodes or cell lattice points. No noise."
+mode = 1
+normalization = "Cold uniform density and guide field one, periodic length 2π"
+reference_uncertainty = 1.0e-18
+sample_interval = 0.0625

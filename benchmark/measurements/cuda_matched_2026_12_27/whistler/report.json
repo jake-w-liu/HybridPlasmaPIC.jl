@@ -1,0 +1,856 @@
+{
+  "schema": 1,
+  "campaign": "cuda-whistler",
+  "campaign_sha256": "e38437eeaf076fcfe8a0714600ad9564304c75121dc8db79ec2bf5238c992d22",
+  "variants": [
+    {
+      "id": "serial-Float64-16",
+      "implementation": "hybrid-Float64",
+      "revision": "b63d5be8ad228f1e0b7022a84b319483ea92b3f0",
+      "backend": "serial",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 0,
+      "configuration": {
+        "path": "serial-Float64-16.toml",
+        "sha256": "795d43b9903009a5ff104eb6da0fa83980b0d5d4d16cd90bd7942b17611a4598"
+      },
+      "build": {
+        "path": "build.toml",
+        "sha256": "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+      },
+      "limits": {
+        "host_peak_bytes": 4294967296,
+        "wall_ns": 300000000000
+      },
+      "eligible": false,
+      "trials": [
+        {
+          "variant": "serial-Float64-16",
+          "seed": 0,
+          "repeat": 1,
+          "receipt": "runs/serial-Float64-16/0-1/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "302cb71fa1f78abe5c6357509df5f8c2c6c7501942ca06aada635540f4e083df"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "daa6465802f40b256661d48b9a356a7a58f675f09ee52840d75f9923162938fd"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155606527817",
+              "fraction_of_limit": "0.778032639084",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407423258351",
+              "fraction_of_limit": "2.03711629175",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 4470968800,
+            "host_peak_bytes": 710623232,
+            "setup_ns": 2504599,
+            "steady_ns": 18056000,
+            "wall_ns": 33896203300
+          }
+        },
+        {
+          "variant": "serial-Float64-16",
+          "seed": 0,
+          "repeat": 2,
+          "receipt": "runs/serial-Float64-16/0-2/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "302cb71fa1f78abe5c6357509df5f8c2c6c7501942ca06aada635540f4e083df"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "daa6465802f40b256661d48b9a356a7a58f675f09ee52840d75f9923162938fd"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155606527817",
+              "fraction_of_limit": "0.778032639084",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407423258351",
+              "fraction_of_limit": "2.03711629175",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 4563301800,
+            "host_peak_bytes": 757997568,
+            "setup_ns": 2555599,
+            "steady_ns": 18632299,
+            "wall_ns": 11851083500
+          }
+        },
+        {
+          "variant": "serial-Float64-16",
+          "seed": 0,
+          "repeat": 3,
+          "receipt": "runs/serial-Float64-16/0-3/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "302cb71fa1f78abe5c6357509df5f8c2c6c7501942ca06aada635540f4e083df"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "daa6465802f40b256661d48b9a356a7a58f675f09ee52840d75f9923162938fd"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155606527817",
+              "fraction_of_limit": "0.778032639084",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407423258351",
+              "fraction_of_limit": "2.03711629175",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 4549465800,
+            "host_peak_bytes": 749412352,
+            "setup_ns": 2552800,
+            "steady_ns": 18605199,
+            "wall_ns": 11860094000
+          }
+        }
+      ],
+      "median_wall_ns": "11860094000"
+    },
+    {
+      "id": "device-Float32-16",
+      "implementation": "hybrid-Float32",
+      "revision": "b63d5be8ad228f1e0b7022a84b319483ea92b3f0",
+      "backend": "device",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 1,
+      "configuration": {
+        "path": "device-Float32-16.toml",
+        "sha256": "eb45305eb5ff1617fa6ab6666ef5f6a406f09486b688be63799fb778870ed92c"
+      },
+      "build": {
+        "path": "build.toml",
+        "sha256": "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+      },
+      "limits": {
+        "device_peak_bytes": 1073741824,
+        "host_device_bytes": 16777216,
+        "host_peak_bytes": 4294967296,
+        "wall_ns": 300000000000
+      },
+      "eligible": false,
+      "trials": [
+        {
+          "variant": "device-Float32-16",
+          "seed": 0,
+          "repeat": 1,
+          "receipt": "runs/device-Float32-16/0-1/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "4f689d4cf885be91c9ddf0097f190fa9f8e6aeae753b55027b46043fe935d5e4"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "8ab54b02a9f083d1b51f85824ca2f8bb7be96ff5342be020747505a9985fd032"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155607575706",
+              "fraction_of_limit": "0.778037878532",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407425322376",
+              "fraction_of_limit": "2.03712661188",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 13385089400,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 8260184,
+            "host_peak_bytes": 1900179456,
+            "setup_ns": 2414837800,
+            "steady_ns": 9748420000,
+            "wall_ns": 93844672600
+          }
+        },
+        {
+          "variant": "device-Float32-16",
+          "seed": 0,
+          "repeat": 2,
+          "receipt": "runs/device-Float32-16/0-2/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "2eaac386f241af20c36144dfc31b1873d60f047fb5f7c3563a3f88d896cf9de3"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "8ab54b02a9f083d1b51f85824ca2f8bb7be96ff5342be020747505a9985fd032"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155607575706",
+              "fraction_of_limit": "0.778037878532",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407425322376",
+              "fraction_of_limit": "2.03712661188",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 13193857000,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 8260184,
+            "host_peak_bytes": 1838796800,
+            "setup_ns": 2499141699,
+            "steady_ns": 8032953000,
+            "wall_ns": 44762939700
+          }
+        },
+        {
+          "variant": "device-Float32-16",
+          "seed": 0,
+          "repeat": 3,
+          "receipt": "runs/device-Float32-16/0-3/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "f1fe862b6898ee3f4fa5f1d36476bd1ddad858e43ec8d1c5b80307fd3fbd76c0"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "8ab54b02a9f083d1b51f85824ca2f8bb7be96ff5342be020747505a9985fd032"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155607575706",
+              "fraction_of_limit": "0.778037878532",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407425322376",
+              "fraction_of_limit": "2.03712661188",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 13644970000,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 8260184,
+            "host_peak_bytes": 1849475072,
+            "setup_ns": 2585830999,
+            "steady_ns": 7461846500,
+            "wall_ns": 40819491300
+          }
+        }
+      ],
+      "median_wall_ns": "44762939700"
+    },
+    {
+      "id": "device-Float64-16",
+      "implementation": "hybrid-Float64",
+      "revision": "b63d5be8ad228f1e0b7022a84b319483ea92b3f0",
+      "backend": "device",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 1,
+      "configuration": {
+        "path": "device-Float64-16.toml",
+        "sha256": "795d43b9903009a5ff104eb6da0fa83980b0d5d4d16cd90bd7942b17611a4598"
+      },
+      "build": {
+        "path": "build.toml",
+        "sha256": "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+      },
+      "limits": {
+        "device_peak_bytes": 1073741824,
+        "host_device_bytes": 16777216,
+        "host_peak_bytes": 4294967296,
+        "wall_ns": 300000000000
+      },
+      "eligible": false,
+      "trials": [
+        {
+          "variant": "device-Float64-16",
+          "seed": 0,
+          "repeat": 1,
+          "receipt": "runs/device-Float64-16/0-1/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "41bd4fc0d48296fe56c442ec6650e33cc7e245434f4d7a84acf53326f558904d"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "83f00c233851acf07ab022b2557f53623cd6478bcf8871c813ccfbc0dc38cc74"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155606527817",
+              "fraction_of_limit": "0.778032639084",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407423258351",
+              "fraction_of_limit": "2.03711629175",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 13573584500,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 5974800,
+            "host_peak_bytes": 1890803712,
+            "setup_ns": 2457362599,
+            "steady_ns": 11154658600,
+            "wall_ns": 49157335400
+          }
+        },
+        {
+          "variant": "device-Float64-16",
+          "seed": 0,
+          "repeat": 2,
+          "receipt": "runs/device-Float64-16/0-2/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "f0367ab1b2148e2a2a90c11e9a157a57744e5c711a362492781ea8a4c7cb9fa0"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "83f00c233851acf07ab022b2557f53623cd6478bcf8871c813ccfbc0dc38cc74"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155606527817",
+              "fraction_of_limit": "0.778032639084",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407423258351",
+              "fraction_of_limit": "2.03711629175",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 11882984400,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 5974800,
+            "host_peak_bytes": 1886269440,
+            "setup_ns": 2494238100,
+            "steady_ns": 10643804900,
+            "wall_ns": 48723121500
+          }
+        },
+        {
+          "variant": "device-Float64-16",
+          "seed": 0,
+          "repeat": 3,
+          "receipt": "runs/device-Float64-16/0-3/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "727b4302dec7ebab08ecb902caaa34aa75b675c355cb60c6e6eb723385bcd080"
+          },
+          "status": "outside_limits",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "83f00c233851acf07ab022b2557f53623cd6478bcf8871c813ccfbc0dc38cc74"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "0.00000155606527817",
+              "fraction_of_limit": "0.778032639084",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000407423258351",
+              "fraction_of_limit": "2.03711629175",
+              "within_limit": false
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 12655514199,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 5974800,
+            "host_peak_bytes": 1869848576,
+            "setup_ns": 2540418300,
+            "steady_ns": 10557510600,
+            "wall_ns": 47852149300
+          }
+        }
+      ],
+      "median_wall_ns": "48723121500"
+    },
+    {
+      "id": "serial-Float64-32",
+      "implementation": "hybrid-Float64",
+      "revision": "b63d5be8ad228f1e0b7022a84b319483ea92b3f0",
+      "backend": "serial",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 0,
+      "configuration": {
+        "path": "serial-Float64-32.toml",
+        "sha256": "c5395ca8507f8c9bd5ce5210743b2847c4737b10268fa94600054c0202d70096"
+      },
+      "build": {
+        "path": "build.toml",
+        "sha256": "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+      },
+      "limits": {
+        "host_peak_bytes": 4294967296,
+        "wall_ns": 300000000000
+      },
+      "eligible": true,
+      "trials": [
+        {
+          "variant": "serial-Float64-32",
+          "seed": 0,
+          "repeat": 1,
+          "receipt": "runs/serial-Float64-32/0-1/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "29e850e8b243399cf0be6102817c99557877f74574f9c74251a8e7216d1ee53d"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "af7ba20beee5ea4f9464071e38f2735ba9eca8c7382ad0361200c2998055fe76"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89585417652E-7",
+              "fraction_of_limit": "0.194792708826",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102646727784",
+              "fraction_of_limit": "0.513233638921",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 5625270900,
+            "host_peak_bytes": 746381312,
+            "setup_ns": 3194500,
+            "steady_ns": 49466199,
+            "wall_ns": 13206486600
+          }
+        },
+        {
+          "variant": "serial-Float64-32",
+          "seed": 0,
+          "repeat": 2,
+          "receipt": "runs/serial-Float64-32/0-2/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "29e850e8b243399cf0be6102817c99557877f74574f9c74251a8e7216d1ee53d"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "af7ba20beee5ea4f9464071e38f2735ba9eca8c7382ad0361200c2998055fe76"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89585417652E-7",
+              "fraction_of_limit": "0.194792708826",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102646727784",
+              "fraction_of_limit": "0.513233638921",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 4680272300,
+            "host_peak_bytes": 753618944,
+            "setup_ns": 3227199,
+            "steady_ns": 46731100,
+            "wall_ns": 11952939000
+          }
+        },
+        {
+          "variant": "serial-Float64-32",
+          "seed": 0,
+          "repeat": 3,
+          "receipt": "runs/serial-Float64-32/0-3/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "29e850e8b243399cf0be6102817c99557877f74574f9c74251a8e7216d1ee53d"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "af7ba20beee5ea4f9464071e38f2735ba9eca8c7382ad0361200c2998055fe76"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89585417652E-7",
+              "fraction_of_limit": "0.194792708826",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102646727784",
+              "fraction_of_limit": "0.513233638921",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 4603453500,
+            "host_peak_bytes": 740941824,
+            "setup_ns": 2625899,
+            "steady_ns": 48989000,
+            "wall_ns": 11446038600
+          }
+        }
+      ],
+      "median_wall_ns": "11952939000"
+    },
+    {
+      "id": "device-Float32-32",
+      "implementation": "hybrid-Float32",
+      "revision": "b63d5be8ad228f1e0b7022a84b319483ea92b3f0",
+      "backend": "device",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 1,
+      "configuration": {
+        "path": "device-Float32-32.toml",
+        "sha256": "6df4471384cbb2bae2aead0fb7a9049e9ee90d58397721662ec10188445add58"
+      },
+      "build": {
+        "path": "build.toml",
+        "sha256": "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+      },
+      "limits": {
+        "device_peak_bytes": 1073741824,
+        "host_device_bytes": 16777216,
+        "host_peak_bytes": 4294967296,
+        "wall_ns": 300000000000
+      },
+      "eligible": true,
+      "trials": [
+        {
+          "variant": "device-Float32-32",
+          "seed": 0,
+          "repeat": 1,
+          "receipt": "runs/device-Float32-32/0-1/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "02a8de810354feb863dc6a47e59afa4a30f6fc33ee03df079e6d41f486ef0713"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "46b6b10cc01055f7e592338fa32961aa0496cda23c8038892af334125eb0e2de"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89612923394E-7",
+              "fraction_of_limit": "0.194806461698",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102652025339",
+              "fraction_of_limit": "0.513260126694",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 14632271700,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 9551960,
+            "host_peak_bytes": 1895231488,
+            "setup_ns": 2610658499,
+            "steady_ns": 17917119100,
+            "wall_ns": 55073957100
+          }
+        },
+        {
+          "variant": "device-Float32-32",
+          "seed": 0,
+          "repeat": 2,
+          "receipt": "runs/device-Float32-32/0-2/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "ac8936caa8de8769a8c3bc27b0234231b4e18764ec8b177c47743279a970741b"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "46b6b10cc01055f7e592338fa32961aa0496cda23c8038892af334125eb0e2de"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89612923394E-7",
+              "fraction_of_limit": "0.194806461698",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102652025339",
+              "fraction_of_limit": "0.513260126694",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 13013246599,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 9551960,
+            "host_peak_bytes": 1899749376,
+            "setup_ns": 2667020900,
+            "steady_ns": 13079467699,
+            "wall_ns": 46671695000
+          }
+        },
+        {
+          "variant": "device-Float32-32",
+          "seed": 0,
+          "repeat": 3,
+          "receipt": "runs/device-Float32-32/0-3/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "5ab4c2a0b9341efc6b6fcce81410c86b02f68b99b51bb75c118e07054e110ba3"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "46b6b10cc01055f7e592338fa32961aa0496cda23c8038892af334125eb0e2de"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89612923394E-7",
+              "fraction_of_limit": "0.194806461698",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102652025339",
+              "fraction_of_limit": "0.513260126694",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 13478228000,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 9551960,
+            "host_peak_bytes": 1908285440,
+            "setup_ns": 2650136699,
+            "steady_ns": 14795000800,
+            "wall_ns": 47510600300
+          }
+        }
+      ],
+      "median_wall_ns": "47510600300"
+    },
+    {
+      "id": "device-Float64-32",
+      "implementation": "hybrid-Float64",
+      "revision": "b63d5be8ad228f1e0b7022a84b319483ea92b3f0",
+      "backend": "device",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 1,
+      "configuration": {
+        "path": "device-Float64-32.toml",
+        "sha256": "c5395ca8507f8c9bd5ce5210743b2847c4737b10268fa94600054c0202d70096"
+      },
+      "build": {
+        "path": "build.toml",
+        "sha256": "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+      },
+      "limits": {
+        "device_peak_bytes": 1073741824,
+        "host_device_bytes": 16777216,
+        "host_peak_bytes": 4294967296,
+        "wall_ns": 300000000000
+      },
+      "eligible": true,
+      "trials": [
+        {
+          "variant": "device-Float64-32",
+          "seed": 0,
+          "repeat": 1,
+          "receipt": "runs/device-Float64-32/0-1/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "cc7f0810e345dc3acc4af2a7ccdc27423f5aa98cc0c07794c064ff9b12e29cc7"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "fcb208636645c5f6d2e1e47e32fbd65701a36745f6d35bed968c0830a2522a4c"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89585417652E-7",
+              "fraction_of_limit": "0.194792708826",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102646727784",
+              "fraction_of_limit": "0.513233638921",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 12001441800,
+            "device_peak_bytes": 33554432,
+            "host_device_bytes": 7613200,
+            "host_peak_bytes": 2001096704,
+            "setup_ns": 2542289899,
+            "steady_ns": 18843807900,
+            "wall_ns": 53816710200
+          }
+        },
+        {
+          "variant": "device-Float64-32",
+          "seed": 0,
+          "repeat": 2,
+          "receipt": "runs/device-Float64-32/0-2/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "94503da4d9143251934dd63a0b300ca69b2a0a1334e36cb7d945c3226e6f17ef"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "fcb208636645c5f6d2e1e47e32fbd65701a36745f6d35bed968c0830a2522a4c"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89585417652E-7",
+              "fraction_of_limit": "0.194792708826",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102646727784",
+              "fraction_of_limit": "0.513233638921",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 11742108900,
+            "device_peak_bytes": 67108864,
+            "host_device_bytes": 7613200,
+            "host_peak_bytes": 2032443392,
+            "setup_ns": 2390325400,
+            "steady_ns": 16594031600,
+            "wall_ns": 50557138600
+          }
+        },
+        {
+          "variant": "device-Float64-32",
+          "seed": 0,
+          "repeat": 3,
+          "receipt": "runs/device-Float64-32/0-3/receipt.toml",
+          "log": {
+            "path": "process.log",
+            "sha256": "cd24a98d7a7303e71485813ebf168f9410c9e996a31dca523b6836cbcb8aa9e2"
+          },
+          "status": "eligible",
+          "observations": {
+            "path": "output/observations.csv",
+            "sha256": "fcb208636645c5f6d2e1e47e32fbd65701a36745f6d35bed968c0830a2522a4c"
+          },
+          "error": {
+            "B_real": {
+              "error_upper": "3.89585417652E-7",
+              "fraction_of_limit": "0.194792708826",
+              "within_limit": true
+            },
+            "B_imag": {
+              "error_upper": "0.00000102646727784",
+              "fraction_of_limit": "0.513233638921",
+              "within_limit": true
+            }
+          },
+          "over_resource_limits": [],
+          "measurement": {
+            "compile_ns": 11998428400,
+            "device_peak_bytes": 67108864,
+            "host_device_bytes": 7613200,
+            "host_peak_bytes": 1976377344,
+            "setup_ns": 2567784099,
+            "steady_ns": 18095771900,
+            "wall_ns": 52278851800
+          }
+        }
+      ],
+      "median_wall_ns": "52278851800"
+    }
+  ],
+  "resource_groups": [
+    {
+      "implementation": "hybrid-Float32",
+      "backend": "device",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 1,
+      "fastest_observed_eligible": "device-Float32-32"
+    },
+    {
+      "implementation": "hybrid-Float64",
+      "backend": "device",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 1,
+      "fastest_observed_eligible": "device-Float64-32"
+    },
+    {
+      "implementation": "hybrid-Float64",
+      "backend": "serial",
+      "nodes": 1,
+      "ranks": 1,
+      "threads_per_rank": 1,
+      "devices": 0,
+      "fastest_observed_eligible": "serial-Float64-32"
+    }
+  ],
+  "all_expected_receipts_present": true,
+  "all_groups_have_eligible_variant": true
+}

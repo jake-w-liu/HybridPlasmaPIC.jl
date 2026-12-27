@@ -1,0 +1,77 @@
+(branch = "whistler", revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0", fingerprint = "e38437eeaf076fcfe8a0714600ad9564304c75121dc8db79ec2bf5238c992d22", julia = v"1.13.5")
+(branch = "ioncyclotron", revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0", fingerprint = "60f7debbe809bdca1ee1df39d1f97b2d49d1a0664c5b190b7b23e1674ea52c4f", julia = v"1.13.5")
+Starting serial-Float64-16 repeat 1
+(name = "serial-Float64-16", repeat = 1, timing = Dict{String, Any}("host_peak_bytes" => 710623232, "compile_ns" => 4470968800, "steady_ns" => 18056000, "wall_ns" => 33896203300, "setup_ns" => 2504599))
+Starting device-Float32-16 repeat 1
+(name = "device-Float32-16", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1900179456, "compile_ns" => 13385089400, "steady_ns" => 9748420000, "host_device_bytes" => 8260184, "wall_ns" => 93844672600, "setup_ns" => 2414837800))
+Starting device-Float64-16 repeat 1
+(name = "device-Float64-16", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1890803712, "compile_ns" => 13573584500, "steady_ns" => 11154658600, "host_device_bytes" => 5974800, "wall_ns" => 49157335400, "setup_ns" => 2457362599))
+Starting serial-Float64-32 repeat 1
+(name = "serial-Float64-32", repeat = 1, timing = Dict{String, Any}("host_peak_bytes" => 746381312, "compile_ns" => 5625270900, "steady_ns" => 49466199, "wall_ns" => 13206486600, "setup_ns" => 3194500))
+Starting device-Float32-32 repeat 1
+(name = "device-Float32-32", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1895231488, "compile_ns" => 14632271700, "steady_ns" => 17917119100, "host_device_bytes" => 9551960, "wall_ns" => 55073957100, "setup_ns" => 2610658499))
+Starting device-Float64-32 repeat 1
+(name = "device-Float64-32", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 2001096704, "compile_ns" => 12001441800, "steady_ns" => 18843807900, "host_device_bytes" => 7613200, "wall_ns" => 53816710200, "setup_ns" => 2542289899))
+Starting device-Float32-16 repeat 2
+(name = "device-Float32-16", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1838796800, "compile_ns" => 13193857000, "steady_ns" => 8032953000, "host_device_bytes" => 8260184, "wall_ns" => 44762939700, "setup_ns" => 2499141699))
+Starting device-Float64-16 repeat 2
+(name = "device-Float64-16", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1886269440, "compile_ns" => 11882984400, "steady_ns" => 10643804900, "host_device_bytes" => 5974800, "wall_ns" => 48723121500, "setup_ns" => 2494238100))
+Starting serial-Float64-32 repeat 2
+(name = "serial-Float64-32", repeat = 2, timing = Dict{String, Any}("host_peak_bytes" => 753618944, "compile_ns" => 4680272300, "steady_ns" => 46731100, "wall_ns" => 11952939000, "setup_ns" => 3227199))
+Starting device-Float32-32 repeat 2
+(name = "device-Float32-32", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1899749376, "compile_ns" => 13013246599, "steady_ns" => 13079467699, "host_device_bytes" => 9551960, "wall_ns" => 46671695000, "setup_ns" => 2667020900))
+Starting device-Float64-32 repeat 2
+(name = "device-Float64-32", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 67108864, "host_peak_bytes" => 2032443392, "compile_ns" => 11742108900, "steady_ns" => 16594031600, "host_device_bytes" => 7613200, "wall_ns" => 50557138600, "setup_ns" => 2390325400))
+Starting serial-Float64-16 repeat 2
+(name = "serial-Float64-16", repeat = 2, timing = Dict{String, Any}("host_peak_bytes" => 757997568, "compile_ns" => 4563301800, "steady_ns" => 18632299, "wall_ns" => 11851083500, "setup_ns" => 2555599))
+Starting device-Float64-16 repeat 3
+(name = "device-Float64-16", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1869848576, "compile_ns" => 12655514199, "steady_ns" => 10557510600, "host_device_bytes" => 5974800, "wall_ns" => 47852149300, "setup_ns" => 2540418300))
+Starting serial-Float64-32 repeat 3
+(name = "serial-Float64-32", repeat = 3, timing = Dict{String, Any}("host_peak_bytes" => 740941824, "compile_ns" => 4603453500, "steady_ns" => 48989000, "wall_ns" => 11446038600, "setup_ns" => 2625899))
+Starting device-Float32-32 repeat 3
+(name = "device-Float32-32", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1908285440, "compile_ns" => 13478228000, "steady_ns" => 14795000800, "host_device_bytes" => 9551960, "wall_ns" => 47510600300, "setup_ns" => 2650136699))
+Starting device-Float64-32 repeat 3
+(name = "device-Float64-32", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 67108864, "host_peak_bytes" => 1976377344, "compile_ns" => 11998428400, "steady_ns" => 18095771900, "host_device_bytes" => 7613200, "wall_ns" => 52278851800, "setup_ns" => 2567784099))
+Starting serial-Float64-16 repeat 3
+(name = "serial-Float64-16", repeat = 3, timing = Dict{String, Any}("host_peak_bytes" => 749412352, "compile_ns" => 4549465800, "steady_ns" => 18605199, "wall_ns" => 11860094000, "setup_ns" => 2552800))
+Starting device-Float32-16 repeat 3
+(name = "device-Float32-16", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1849475072, "compile_ns" => 13644970000, "steady_ns" => 7461846500, "host_device_bytes" => 8260184, "wall_ns" => 40819491300, "setup_ns" => 2585830999))
+(report = "whistler/report.json", exitcode = 0)
+Starting serial-Float64-16 repeat 1
+(name = "serial-Float64-16", repeat = 1, timing = Dict{String, Any}("host_peak_bytes" => 756068352, "compile_ns" => 4562895900, "steady_ns" => 15907700, "wall_ns" => 12798540200, "setup_ns" => 2636299))
+Starting device-Float32-16 repeat 1
+(name = "device-Float32-16", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1807687680, "compile_ns" => 13491254999, "steady_ns" => 7774905600, "host_device_bytes" => 8266328, "wall_ns" => 41546508500, "setup_ns" => 2673453000))
+Starting device-Float64-16 repeat 1
+(name = "device-Float64-16", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1873309696, "compile_ns" => 11594002600, "steady_ns" => 9250875500, "host_device_bytes" => 5980944, "wall_ns" => 41589750100, "setup_ns" => 2668085200))
+Starting serial-Float64-32 repeat 1
+(name = "serial-Float64-32", repeat = 1, timing = Dict{String, Any}("host_peak_bytes" => 749404160, "compile_ns" => 4505342100, "steady_ns" => 56209000, "wall_ns" => 10053324800, "setup_ns" => 2980400))
+Starting device-Float32-32 repeat 1
+(name = "device-Float32-32", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1919098880, "compile_ns" => 13580771899, "steady_ns" => 13372233599, "host_device_bytes" => 9564248, "wall_ns" => 47337567500, "setup_ns" => 2504265000))
+Starting device-Float64-32 repeat 1
+(name = "device-Float64-32", repeat = 1, timing = Dict{String, Any}("device_peak_bytes" => 67108864, "host_peak_bytes" => 2034307072, "compile_ns" => 12323176400, "steady_ns" => 17539681600, "host_device_bytes" => 7625488, "wall_ns" => 58391459600, "setup_ns" => 2546618199))
+Starting device-Float32-16 repeat 2
+(name = "device-Float32-16", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1816526848, "compile_ns" => 13806056900, "steady_ns" => 8103840200, "host_device_bytes" => 8266328, "wall_ns" => 42161469300, "setup_ns" => 2778888999))
+Starting device-Float64-16 repeat 2
+(name = "device-Float64-16", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1881772032, "compile_ns" => 12320525800, "steady_ns" => 9928440799, "host_device_bytes" => 5980944, "wall_ns" => 48437383300, "setup_ns" => 2427573100))
+Starting serial-Float64-32 repeat 2
+(name = "serial-Float64-32", repeat = 2, timing = Dict{String, Any}("host_peak_bytes" => 749199360, "compile_ns" => 4809314900, "steady_ns" => 55745900, "wall_ns" => 12339048200, "setup_ns" => 3020499))
+Starting device-Float32-32 repeat 2
+(name = "device-Float32-32", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1849778176, "compile_ns" => 13668882199, "steady_ns" => 14056632900, "host_device_bytes" => 9564248, "wall_ns" => 47651703900, "setup_ns" => 2553074900))
+Starting device-Float64-32 repeat 2
+(name = "device-Float64-32", repeat = 2, timing = Dict{String, Any}("device_peak_bytes" => 67108864, "host_peak_bytes" => 1942745088, "compile_ns" => 11988073000, "steady_ns" => 16566570200, "host_device_bytes" => 7625488, "wall_ns" => 53546834300, "setup_ns" => 2415353599))
+Starting serial-Float64-16 repeat 2
+(name = "serial-Float64-16", repeat = 2, timing = Dict{String, Any}("host_peak_bytes" => 737505280, "compile_ns" => 4364893800, "steady_ns" => 16785700, "wall_ns" => 11234589000, "setup_ns" => 2671100))
+Starting device-Float64-16 repeat 3
+(name = "device-Float64-16", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1836457984, "compile_ns" => 12560847899, "steady_ns" => 9152856600, "host_device_bytes" => 5980944, "wall_ns" => 44433056100, "setup_ns" => 2655905700))
+Starting serial-Float64-32 repeat 3
+(name = "serial-Float64-32", repeat = 3, timing = Dict{String, Any}("host_peak_bytes" => 764739584, "compile_ns" => 4549101100, "steady_ns" => 54713699, "wall_ns" => 11814521900, "setup_ns" => 2843599))
+Starting device-Float32-32 repeat 3
+(name = "device-Float32-32", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1930764288, "compile_ns" => 13936898500, "steady_ns" => 15858371700, "host_device_bytes" => 9564248, "wall_ns" => 49074584500, "setup_ns" => 2713275599))
+Starting device-Float64-32 repeat 3
+(name = "device-Float64-32", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1945456640, "compile_ns" => 12646993900, "steady_ns" => 18774553000, "host_device_bytes" => 7625488, "wall_ns" => 57709261100, "setup_ns" => 2578665799))
+Starting serial-Float64-16 repeat 3
+(name = "serial-Float64-16", repeat = 3, timing = Dict{String, Any}("host_peak_bytes" => 756596736, "compile_ns" => 4727380000, "steady_ns" => 16696000, "wall_ns" => 10266533700, "setup_ns" => 2551399))
+Starting device-Float32-16 repeat 3
+(name = "device-Float32-16", repeat = 3, timing = Dict{String, Any}("device_peak_bytes" => 33554432, "host_peak_bytes" => 1812492288, "compile_ns" => 13984489300, "steady_ns" => 8129231700, "host_device_bytes" => 8266328, "wall_ns" => 41904896200, "setup_ns" => 2941056599))
+(report = "ioncyclotron/report.json", exitcode = 0)
+exit = 0

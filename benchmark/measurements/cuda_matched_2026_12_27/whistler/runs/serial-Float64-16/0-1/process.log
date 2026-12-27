@@ -1,0 +1,6 @@
+Julia 1.13.5 --startup-file=no --threads=1 campaign_trial.jl observe problem.toml serial-Float64-16.toml output
+┌ Info: Collected cold-wave observations
+│   solver = :hybrid
+│   steps = 256
+│   samples = 33
+└   density_error = 1.9984014443252818e-15

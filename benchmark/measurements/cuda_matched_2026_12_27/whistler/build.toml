@@ -1,0 +1,18 @@
+blas_threads = 1
+device_driver_sha256 = "1af7cadf141afd80d1483e856ceac537c1d99570ddf577403a48bd69ba507555"
+julia = "1.13.5"
+julia_threads = 1
+revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0"
+scorer_sha256 = "53d9dadd1a03dcdbe0c344cad7dbc3358281a8769573d0b98b1711f9ed87de27"
+serial_driver_sha256 = "9380e9486b8ba792feaaaedf7a3472f93684a74eb0f40b321d48aeef537e424c"
+target = "native"
+
+[dependencies]
+CUDA = "6.4.1"
+FFTW = "1.10.0"
+MPI = "0.20.29"
+SpectralOperators = "0.1.10"
+
+[packages]
+path = "packages.toml"
+sha256 = "c0017138371186a63e67ed4385ac46d93821c7172e33091807e4b8d65c56ef6e"

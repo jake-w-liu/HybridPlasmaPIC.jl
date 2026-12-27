@@ -1,0 +1,23 @@
+campaign_sha256 = "e38437eeaf076fcfe8a0714600ad9564304c75121dc8db79ec2bf5238c992d22"
+repeat = 1
+schema = 1
+seed = 0
+status = "ok"
+variant = "device-Float32-32"
+
+[log]
+path = "process.log"
+sha256 = "02a8de810354feb863dc6a47e59afa4a30f6fc33ee03df079e6d41f486ef0713"
+
+[measurement]
+compile_ns = 14632271700
+device_peak_bytes = 33554432
+host_device_bytes = 9551960
+host_peak_bytes = 1895231488
+setup_ns = 2610658499
+steady_ns = 17917119100
+wall_ns = 55073957100
+
+[observations]
+path = "output/observations.csv"
+sha256 = "46b6b10cc01055f7e592338fa32961aa0496cda23c8038892af334125eb0e2de"

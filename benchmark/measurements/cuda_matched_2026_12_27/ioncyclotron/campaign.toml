@@ -1,0 +1,163 @@
+id = "cuda-ioncyclotron"
+repeats = 3
+schema = 1
+seeds = [0]
+
+[hardware]
+path = "hardware.toml"
+sha256 = "3768982d1d816a9849e2a1aec82aceb56ed4849a82ed880b45385f86f113a870"
+
+[problem]
+path = "problem.toml"
+sha256 = "d06babcb3794a7f7feeb9d94c895af6ecbbb0a8ac84dfb56301d6f46acb55bb9"
+
+[reference]
+path = "reference-256/reference.csv"
+sha256 = "32a0c623b705ee8a12abea5838b2916a5888818a5aa72bc1ca9535a1d6fdc2c5"
+
+[reference_evidence]
+path = "reference.toml"
+sha256 = "8ac17201b4a656fdbbe8936fff7c4f4e96ccdf1fd46980c91fb849a340e60843"
+
+[[variant]]
+backend = "serial"
+devices = 0
+id = "serial-Float64-16"
+implementation = "hybrid-Float64"
+nodes = 1
+ranks = 1
+revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0"
+threads_per_rank = 1
+
+    [variant.build]
+    path = "build.toml"
+    sha256 = "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+
+    [variant.configuration]
+    path = "serial-Float64-16.toml"
+    sha256 = "795d43b9903009a5ff104eb6da0fa83980b0d5d4d16cd90bd7942b17611a4598"
+
+    [variant.limits]
+    host_peak_bytes = 4294967296
+    wall_ns = 300000000000
+[[variant]]
+backend = "device"
+devices = 1
+id = "device-Float32-16"
+implementation = "hybrid-Float32"
+nodes = 1
+ranks = 1
+revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0"
+threads_per_rank = 1
+
+    [variant.build]
+    path = "build.toml"
+    sha256 = "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+
+    [variant.configuration]
+    path = "device-Float32-16.toml"
+    sha256 = "eb45305eb5ff1617fa6ab6666ef5f6a406f09486b688be63799fb778870ed92c"
+
+    [variant.limits]
+    device_peak_bytes = 1073741824
+    host_device_bytes = 16777216
+    host_peak_bytes = 4294967296
+    wall_ns = 300000000000
+[[variant]]
+backend = "device"
+devices = 1
+id = "device-Float64-16"
+implementation = "hybrid-Float64"
+nodes = 1
+ranks = 1
+revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0"
+threads_per_rank = 1
+
+    [variant.build]
+    path = "build.toml"
+    sha256 = "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+
+    [variant.configuration]
+    path = "device-Float64-16.toml"
+    sha256 = "795d43b9903009a5ff104eb6da0fa83980b0d5d4d16cd90bd7942b17611a4598"
+
+    [variant.limits]
+    device_peak_bytes = 1073741824
+    host_device_bytes = 16777216
+    host_peak_bytes = 4294967296
+    wall_ns = 300000000000
+[[variant]]
+backend = "serial"
+devices = 0
+id = "serial-Float64-32"
+implementation = "hybrid-Float64"
+nodes = 1
+ranks = 1
+revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0"
+threads_per_rank = 1
+
+    [variant.build]
+    path = "build.toml"
+    sha256 = "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+
+    [variant.configuration]
+    path = "serial-Float64-32.toml"
+    sha256 = "c5395ca8507f8c9bd5ce5210743b2847c4737b10268fa94600054c0202d70096"
+
+    [variant.limits]
+    host_peak_bytes = 4294967296
+    wall_ns = 300000000000
+[[variant]]
+backend = "device"
+devices = 1
+id = "device-Float32-32"
+implementation = "hybrid-Float32"
+nodes = 1
+ranks = 1
+revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0"
+threads_per_rank = 1
+
+    [variant.build]
+    path = "build.toml"
+    sha256 = "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+
+    [variant.configuration]
+    path = "device-Float32-32.toml"
+    sha256 = "6df4471384cbb2bae2aead0fb7a9049e9ee90d58397721662ec10188445add58"
+
+    [variant.limits]
+    device_peak_bytes = 1073741824
+    host_device_bytes = 16777216
+    host_peak_bytes = 4294967296
+    wall_ns = 300000000000
+[[variant]]
+backend = "device"
+devices = 1
+id = "device-Float64-32"
+implementation = "hybrid-Float64"
+nodes = 1
+ranks = 1
+revision = "b63d5be8ad228f1e0b7022a84b319483ea92b3f0"
+threads_per_rank = 1
+
+    [variant.build]
+    path = "build.toml"
+    sha256 = "f10ce50439dfe44d1445d5e0e814fe9c50a6bfa0e502b63638c65f570465d3c9"
+
+    [variant.configuration]
+    path = "device-Float64-32.toml"
+    sha256 = "c5395ca8507f8c9bd5ce5210743b2847c4737b10268fa94600054c0202d70096"
+
+    [variant.limits]
+    device_peak_bytes = 1073741824
+    host_device_bytes = 16777216
+    host_peak_bytes = 4294967296
+    wall_ns = 300000000000
+
+[observable.B_real]
+norm = "maximum"
+max_error = 2.0e-6
+
+[observable.B_imag]
+norm = "maximum"
+max_error = 2.0e-6

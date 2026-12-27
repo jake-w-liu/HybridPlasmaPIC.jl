@@ -238,3 +238,18 @@ Both manifests and their digests are written before the first trial.
 The driver invokes the same Python scorer after each branch, preserving
 all receipts and failing the command on any failed run or unrepresented
 resource group. On Windows use Python 3.11 or later as `python`.
+
+The [Windows comparison at `b63d5be8`](../benchmark/measurements/cuda_matched_2026_12_27/README.md)
+retains all 36 receipts and both pinned campaigns. At 16 cells every
+configuration missed the magnetic threshold. At 32 cells all three
+implementations passed on each wave. The largest error upper bounds
+at 32 cells were below 1.027 × 10⁻⁶ for the whistler and
+7.490 × 10⁻⁷ for the ion cyclotron wave. All resource limits held.
+
+Median launch-to-result times for the 32-cell whistler were 11.953 s
+on one CPU thread, 47.511 s on CUDA Float32 and 52.279 s on CUDA
+Float64. The corresponding ion cyclotron times were 11.815, 47.652
+and 57.709 s. This comparison covers only 512 markers at the
+qualifying resolution. The measurements include compilation,
+sampling, file output and the CUDA transfer trace. Larger meshes
+and rank or device scaling require separate campaigns.

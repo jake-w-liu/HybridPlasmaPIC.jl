@@ -1,0 +1,8 @@
+check = "256 and 512 bit references agreed after rounding to Float64"
+rate = "signed real root of r² - k²r - k² = 0, B = A exp(i r t)"
+source_sha256 = "9380e9486b8ba792feaaaedf7a3472f93684a74eb0f40b321d48aeef537e424c"
+uncertainty = "1e-18 exceeds 64 ulps at amplitude 1e-4. Times are exact dyadics."
+
+[refined]
+path = "reference-512/reference.csv"
+sha256 = "22ccbef019b1cc5fcd625cf649a479f12f913fa7cd7ea32604a0eed33cf92440"
