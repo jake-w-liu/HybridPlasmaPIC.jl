@@ -254,21 +254,49 @@ function _ch_charge_delta(st, rows)
     return k <= 2 ? 0.0 : 2k * eps(Float64)
 end
 
-# Propagate both ends through the same monotone operations as the solver:
-# divide in Float64, round to the grid precision, then apply the charge.
-@inline function _ch_charge_interval(raw, q, volume, delta)
+# Intersect the result of each operation with the values that the
+# forward path can represent. A positive factor times a nonzero moment
+# must stay normal even if the next population hides that contribution.
+# A signed sum can still cancel exactly to zero.
+@inline function _ch_replay_range(x::T, y, low, high) where {T}
+    a = max(low > 0 ? floatmin(T) : -floatmax(T), x)
+    b = min(high < 0 ? -floatmin(T) : floatmax(T), y)
+    if isfinite(a) && !_ch_supported(a)
+        a = signbit(a) ? zero(T) : floatmin(T)
+    end
+    if isfinite(b) && !_ch_supported(b)
+        b = signbit(b) ? -floatmin(T) : zero(T)
+    end
+    return a, b
+end
+
+@inline function _ch_replay_product(status, i, k, low, high, q)
+    a, b = _ch_replay_range(CUDA.mul_rn(q, low), CUDA.mul_rn(q, high), low, high)
+    a <= b || _ch_flag!(status, 5, i, k)
+    return a, b
+end
+
+@inline function _ch_replay_moment(status, i, k, low, high, q::T, volume) where {T}
+    l = T(CUDA.div_rn(low, Float64(volume)))
+    h = T(CUDA.div_rn(high, Float64(volume)))
+    a, b = _ch_replay_range(l, h, low, high)
+    a <= b || _ch_flag!(status, 5, i, k)
+    return _ch_replay_product(status, i, k, a, b, q)
+end
+
+@inline function _ch_charge_interval(status, i, raw, q, volume, delta)
+    iszero(raw) && return zero(q), zero(q)
+    !isfinite(raw) && iszero(delta) && _ch_flag!(status, 5, i, 1)
     lo = CUDA.mul_rn(min(raw, floatmax(Float64)), 1.0 - delta)
     hi = CUDA.mul_rn(raw, 1.0 + delta)
-    a = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(lo, Float64(volume))))
-    b = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(hi, Float64(volume))))
-    return a, b
+    return _ch_replay_moment(status, i, 1, lo, hi, q, volume)
 end
 
 function _ch_density_bounds!(status, lower, upper, raw, q, volume, delta, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            a, b = _ch_charge_interval(raw[i], q, volume, delta)
+            a, b = _ch_charge_interval(status, i, raw[i], q, volume, delta)
             lower[i] = CUDA.add_rn(lower[i], a)
             upper[i] = CUDA.add_rn(upper[i], b)
         end
@@ -321,7 +349,7 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
     i = _ch_index()
     if i <= count
         @inbounds begin
-            a, high_charge = _ch_charge_interval(raw[i], q, dx, delta)
+            a, high_charge = _ch_charge_interval(status, i, raw[i], q, dx, delta)
             b = min(n[i], high_charge)
             a <= b || _ch_flag!(status, 5, i, 1)
             # Count occupied populations while the positive charge sums
@@ -329,8 +357,9 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
             b > 0 && (bounds.active[i] = min(2, bounds.active[i] + one(q)))
             bounds.n[1][i] = CUDA.add_rn(bounds.n[1][i], a)
             bounds.n[2][i] = CUDA.add_rn(bounds.n[2][i], b)
-            bounds.total[1][i] = CUDA.add_rn(bounds.total[1][i], CUDA.mul_rn(ratio, a))
-            bounds.total[2][i] = CUDA.add_rn(bounds.total[2][i], CUDA.mul_rn(ratio, b))
+            l, h = _ch_replay_product(status, i, 1, a, b, ratio)
+            bounds.total[1][i] = CUDA.add_rn(bounds.total[1][i], l)
+            bounds.total[2][i] = CUDA.add_rn(bounds.total[2][i], h)
             for c = 1:3
                 s = slip[c][i]
                 if iszero(b)
@@ -740,7 +769,7 @@ function _ch_flux_bounds!(
     i = _ch_index()
     if i <= count
         @inbounds begin
-            a, b = _ch_charge_interval(raw[1][i], q, volume, delta)
+            a, b = _ch_charge_interval(status, i, raw[1][i], q, volume, delta)
             for c = 1:3
                 signed = raw[c+1][i]
                 absolute = raw[c+4][i]
@@ -762,11 +791,13 @@ function _ch_flux_bounds!(
                 low = max(low, -floatmax(Float64))
                 high = min(high, floatmax(Float64))
                 low <= high || _ch_flag!(status, 5, i, c + 1)
-                left = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(low, Float64(volume))))
-                right = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(high, Float64(volume))))
+                left, right = _ch_replay_moment(status, i, c + 1, low, high, q, volume)
                 if part === nothing
-                    lower[c][i] = CUDA.add_rn(lower[c][i], left)
-                    upper[c][i] = CUDA.add_rn(upper[c][i], right)
+                    x = CUDA.add_rn(lower[c][i], left)
+                    y = CUDA.add_rn(upper[c][i], right)
+                    l, h = _ch_replay_range(x, y, x, y)
+                    l <= h || _ch_flag!(status, 5, i, c + 1)
+                    lower[c][i], upper[c][i] = l, h
                 end
                 if policy !== nothing && b > 0
                     if part === nothing

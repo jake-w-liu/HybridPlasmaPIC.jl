@@ -1,0 +1,339 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(source = "<temporary>\\pre_range\\src\\HybridPlasmaPIC.jl", extension = "<temporary>\\pre_range\\ext\\HybridPlasmaPICCUDAExt.jl")
+(source = "<checkout>\\src\\HybridPlasmaPIC.jl", extension = "<checkout>\\ext\\HybridPlasmaPICCUDAExt.jl")
+true|step|1|1|false|24569.4|23646.3|460645|460021|1408|1408
+true|step|1|2|true|23456.3|26279.1|460533|459957|1408|1408
+true|step|1|3|false|27306.7|26983.300000000003|460373|459941|1408|1408
+true|step|1|4|true|24346.5|24152.199999999997|460469|460149|1408|1408
+true|step|1|5|false|24617.9|26621.0|460693|459861|1408|1408
+true|step|1|6|true|23275.3|26154.5|460453|459957|1408|1408
+true|step|1|7|false|23966.5|25672.4|460517|459989|1408|1408
+true|step|1|8|true|24285.899999999998|26671.8|460757|459957|1408|1408
+true|step|1|9|false|24819.399999999998|31113.3|460645|459749|1408|1408
+true|step|1|10|true|21144.5|24204.9|460757|460117|1408|1408
+true|step|1|11|false|24213.9|27985.9|460917|460421|1408|1408
+true|step|2|1|true|33944.700000000004|34335.4|461221|460581|1408|1408
+true|step|2|2|false|25382.2|30448.3|460581|460517|1408|1408
+true|step|2|3|true|32312.5|28737.9|460181|459957|1408|1408
+true|step|2|4|false|26197.8|26821.0|460501|459813|1408|1408
+true|step|2|5|true|24888.8|29487.800000000003|460677|459621|1408|1408
+true|step|2|6|false|27087.5|25830.6|460405|459925|1408|1408
+true|step|2|7|true|28826.1|29739.0|460501|459701|1408|1408
+true|step|2|8|false|21329.2|29724.8|460661|459829|1408|1408
+true|step|2|9|true|23426.3|23175.100000000002|460613|460101|1408|1408
+true|step|2|10|false|25242.7|25614.2|460565|460085|1408|1408
+true|step|2|11|true|28756.5|25820.2|460245|459957|1408|1408
+true|step|3|1|false|23339.3|23466.0|460869|460133|1408|1408
+true|step|3|2|true|27229.5|24632.100000000002|460469|460085|1408|1408
+true|step|3|3|false|21687.100000000002|22568.100000000002|460821|460165|1408|1408
+true|step|3|4|true|22317.7|25245.8|460469|460197|1408|1408
+true|step|3|5|false|24017.6|28917.2|460597|459717|1408|1408
+true|step|3|6|true|21584.1|26674.199999999997|460693|459989|1408|1408
+true|step|3|7|false|23486.8|30767.1|460901|459637|1408|1408
+true|step|3|8|true|24581.2|20961.600000000002|460517|460309|1408|1408
+true|step|3|9|false|31255.4|26088.8|460133|460085|1408|1408
+true|step|3|10|true|28386.0|23205.4|460373|460037|1408|1408
+true|step|3|11|false|26672.5|24064.7|460373|460133|1408|1408
+true|step|4|1|true|27245.6|22777.5|460421|460101|1408|1408
+true|step|4|2|false|24496.8|29842.7|460693|459685|1408|1408
+true|step|4|3|true|22601.5|25241.5|460709|460133|1408|1408
+true|step|4|4|false|28784.5|29840.100000000002|460309|459765|1408|1408
+true|step|4|5|true|26626.0|26985.100000000002|460533|459797|1408|1408
+true|step|4|6|false|31311.100000000002|28078.6|460245|459861|1408|1408
+true|step|4|7|true|20816.7|28963.699999999997|460709|459781|1408|1408
+true|step|4|8|false|31224.2|32577.6|460245|459557|1408|1408
+true|step|4|9|true|32488.999999999996|27224.399999999998|460293|459941|1408|1408
+true|step|4|10|false|24959.4|24100.5|460629|460197|1408|1408
+true|step|4|11|true|23758.2|21735.600000000002|460741|460021|1408|1408
+(common = true, op = :step, version = :before, direction = "[copy device to device memory]", bytes = 16384, calls = 3)
+(common = true, op = :step, version = :before, direction = "[copy device to pageable memory]", bytes = 4, calls = 36)
+(common = true, op = :step, version = :before, direction = "[copy device to pageable memory]", bytes = 24, calls = 85)
+(common = true, op = :step, version = :before, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = true, op = :step, version = :after, direction = "[copy device to device memory]", bytes = 16384, calls = 3)
+(common = true, op = :step, version = :after, direction = "[copy device to pageable memory]", bytes = 4, calls = 36)
+(common = true, op = :step, version = :after, direction = "[copy device to pageable memory]", bytes = 24, calls = 85)
+(common = true, op = :step, version = :after, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+true|initial|1|1|false|6072.5|6335.7|1266382|1266494|1998936|1998936
+true|initial|1|2|true|5406.0|5559.7|1266574|1266638|1998936|1998936
+true|initial|1|3|false|5281.400000000001|5960.3|1266606|1266542|1998936|1998936
+true|initial|1|4|true|5500.2|5843.5|1266414|1267166|1998936|1998936
+true|initial|1|5|false|6585.1|5602.9|1266510|1266542|1998936|1998936
+true|initial|1|6|true|5269.0|5238.900000000001|1266558|1266462|1998936|1998936
+true|initial|1|7|false|5236.099999999999|5806.099999999999|1266414|1266622|1998936|1998936
+true|initial|1|8|true|5396.7|8072.599999999999|1266478|1266558|1998936|1998936
+true|initial|1|9|false|13641.5|7342.2|1266526|1266606|1998936|1998936
+true|initial|1|10|true|6133.0|5595.6|1266542|1266542|1998936|1998936
+true|initial|1|11|false|5937.5|6312.5|1266574|1266510|1998936|1998936
+true|initial|2|1|true|5947.5|5751.2|1266526|1266462|1998936|1998936
+true|initial|2|2|false|5178.0|8443.4|1266558|1266526|1998936|1998936
+true|initial|2|3|true|5042.5|5310.4|1266526|1266542|1998936|1998936
+true|initial|2|4|false|5926.3|4763.0|1266478|1266574|1998936|1998936
+true|initial|2|5|true|7948.800000000001|5436.9|1266462|1266574|1998936|1998936
+true|initial|2|6|false|5424.2|7014.5|1266510|1267022|1998936|1998936
+true|initial|2|7|true|5847.0|5748.6|1266510|1266526|1998936|1998936
+true|initial|2|8|false|5122.5|5700.400000000001|1266590|1267054|1998936|1998936
+true|initial|2|9|true|8711.9|5992.8|1266478|1266542|1998936|1998936
+true|initial|2|10|false|7206.599999999999|10223.4|1266654|1266558|1998936|1998936
+true|initial|2|11|true|7234.2|6139.0|1266446|1266446|1998936|1998936
+true|initial|3|1|false|5696.599999999999|6159.5|1266462|1266526|1998936|1998936
+true|initial|3|2|true|5310.5|5416.7|1266542|1266590|1998936|1998936
+true|initial|3|3|false|6156.799999999999|5812.6|1266574|1266590|1998936|1998936
+true|initial|3|4|true|5393.4|5962.8|1266590|1266526|1998936|1998936
+true|initial|3|5|false|5895.3|7194.400000000001|1266478|1266478|1998936|1998936
+true|initial|3|6|true|6083.400000000001|8846.5|1266542|1266542|1998936|1998936
+true|initial|3|7|false|5855.1|6302.0|1266590|1266510|1998936|1998936
+true|initial|3|8|true|5616.3|8420.1|1266478|1266590|1998936|1998936
+true|initial|3|9|false|5858.900000000001|5699.7|1266606|1266574|1998936|1998936
+true|initial|3|10|true|5400.4|6417.2|1266494|1266510|1998936|1998936
+true|initial|3|11|false|7232.299999999999|5870.099999999999|1266510|1266686|1998936|1998936
+true|initial|4|1|true|7194.1|5315.900000000001|1266446|1266478|1998936|1998936
+true|initial|4|2|false|6389.299999999999|6194.7|1266590|1266558|1998936|1998936
+true|initial|4|3|true|5397.400000000001|5616.8|1266590|1266638|1998936|1998936
+true|initial|4|4|false|5081.0|5595.6|1266462|1266638|1998936|1998936
+true|initial|4|5|true|5387.8|7032.7|1266510|1266558|1998936|1998936
+true|initial|4|6|false|6854.200000000001|5370.599999999999|1266510|1266622|1998936|1998936
+true|initial|4|7|true|5747.2|5429.8|1266462|1266558|1998936|1998936
+true|initial|4|8|false|5362.6|5303.900000000001|1266542|1266542|1998936|1998936
+true|initial|4|9|true|5496.1|6096.4|1266542|1266638|1998936|1998936
+true|initial|4|10|false|5653.5|5461.9|1266510|1266526|1998936|1998936
+true|initial|4|11|true|5617.4|5406.3|1266510|1266606|1998936|1998936
+(common = true, op = :initial, version = :before, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = true, op = :initial, version = :before, direction = "[copy device to pageable memory]", bytes = 24, calls = 11)
+(common = true, op = :initial, version = :before, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = true, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = true, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = true, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = true, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)
+(common = true, op = :initial, version = :after, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = true, op = :initial, version = :after, direction = "[copy device to pageable memory]", bytes = 24, calls = 11)
+(common = true, op = :initial, version = :after, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = true, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = true, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = true, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = true, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)
+true|primed|1|1|false|4858.3|5085.3|1223094|1223190|1900608|1900608
+true|primed|1|2|true|4658.3|4934.9|1223174|1223094|1900608|1900608
+true|primed|1|3|false|4870.6|4581.799999999999|1223126|1223062|1900608|1900608
+true|primed|1|4|true|10503.9|5437.0|1223222|1223126|1900608|1900608
+true|primed|1|5|false|4757.9|5000.9|1223094|1223158|1900608|1900608
+true|primed|1|6|true|5049.0|4937.2|1223126|1223110|1900608|1900608
+true|primed|1|7|false|10219.199999999999|5039.2|1223142|1223190|1900608|1900608
+true|primed|1|8|true|4524.700000000001|5255.0|1223158|1222998|1900608|1900608
+true|primed|1|9|false|6546.1|8209.9|1223254|1223142|1900608|1900608
+true|primed|1|10|true|6195.9|5753.5|1223126|1223238|1900608|1900608
+true|primed|1|11|false|6725.0|5479.3|1223222|1223110|1900608|1900608
+true|primed|2|1|true|6666.1|5415.7|1223126|1223654|1900608|1900608
+true|primed|2|2|false|5013.9|4541.1|1223190|1222950|1900608|1900608
+true|primed|2|3|true|5136.9|4743.7|1223190|1223254|1900608|1900608
+true|primed|2|4|false|5058.599999999999|5304.7|1223094|1223750|1900608|1900608
+true|primed|2|5|true|5530.9|8074.8|1223174|1223110|1900608|1900608
+true|primed|2|6|false|4551.3|5233.8|1223206|1223062|1900608|1900608
+true|primed|2|7|true|4925.900000000001|5233.1|1223094|1223142|1900608|1900608
+true|primed|2|8|false|4229.9|5020.0|1223158|1223702|1900608|1900608
+true|primed|2|9|true|4600.2|5120.3|1223094|1223094|1900608|1900608
+true|primed|2|10|false|4629.8|4440.099999999999|1223078|1223174|1900608|1900608
+true|primed|2|11|true|4886.5|4834.299999999999|1223174|1223110|1900608|1900608
+true|primed|3|1|false|4716.299999999999|5545.099999999999|1223030|1223046|1900608|1900608
+true|primed|3|2|true|5017.9|4958.4|1222950|1223782|1900608|1900608
+true|primed|3|3|false|4831.3|4802.9|1223158|1223158|1900608|1900608
+true|primed|3|4|true|4059.0|4230.4|1223270|1223158|1900608|1900608
+true|primed|3|5|false|5105.400000000001|5366.2|1223126|1223686|1900608|1900608
+true|primed|3|6|true|5180.599999999999|4813.8|1223030|1223158|1900608|1900608
+true|primed|3|7|false|4549.799999999999|4649.7|1223078|1223126|1900608|1900608
+true|primed|3|8|true|4617.5|5106.2|1223238|1223046|1900608|1900608
+true|primed|3|9|false|4983.5|4897.0|1223062|1223094|1900608|1900608
+true|primed|3|10|true|4421.6|4461.1|1223750|1223142|1900608|1900608
+true|primed|3|11|false|7073.7|5059.3|1223078|1223110|1900608|1900608
+true|primed|4|1|true|5349.099999999999|5426.2|1223174|1223062|1900608|1900608
+true|primed|4|2|false|11160.3|5987.9|1223718|1223142|1900608|1900608
+true|primed|4|3|true|5043.0|4695.900000000001|1223142|1223238|1900608|1900608
+true|primed|4|4|false|4575.6|4904.900000000001|1223094|1223062|1900608|1900608
+true|primed|4|5|true|4711.9|4838.7|1223190|1223174|1900608|1900608
+true|primed|4|6|false|4844.2|5357.599999999999|1223094|1223014|1900608|1900608
+true|primed|4|7|true|5226.7|4617.0|1223062|1223126|1900608|1900608
+true|primed|4|8|false|10533.7|6191.099999999999|1223110|1223126|1900608|1900608
+true|primed|4|9|true|4944.8|5425.9|1223110|1223638|1900608|1900608
+true|primed|4|10|false|4594.599999999999|4596.3|1223190|1223142|1900608|1900608
+true|primed|4|11|true|4684.9|5056.7|1223094|1223142|1900608|1900608
+(common = true, op = :primed, version = :before, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = true, op = :primed, version = :before, direction = "[copy device to pageable memory]", bytes = 24, calls = 10)
+(common = true, op = :primed, version = :before, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = true, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = true, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = true, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = true, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)
+(common = true, op = :primed, version = :after, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = true, op = :primed, version = :after, direction = "[copy device to pageable memory]", bytes = 24, calls = 10)
+(common = true, op = :primed, version = :after, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = true, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = true, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = true, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = true, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)
+false|step|1|1|false|35606.2|29987.300000000003|459477|459557|1408|1408
+false|step|1|2|true|27062.699999999997|28048.199999999997|459685|459749|1408|1408
+false|step|1|3|false|28816.100000000002|20914.7|459589|459813|1408|1408
+false|step|1|4|true|33767.1|34352.2|459477|459589|1408|1408
+false|step|1|5|false|22765.8|21775.800000000003|459909|459845|1408|1408
+false|step|1|6|true|26777.4|32255.3|459701|459509|1408|1408
+false|step|1|7|false|25632.399999999998|28853.4|459893|459733|1408|1408
+false|step|1|8|true|21106.199999999997|25838.4|459717|459685|1408|1408
+false|step|1|9|false|24433.7|23105.0|459669|459909|1408|1408
+false|step|1|10|true|21817.6|22069.5|459845|459797|1408|1408
+false|step|1|11|false|29292.9|24352.9|459845|459781|1408|1408
+false|step|2|1|true|29502.1|25728.3|459717|459701|1408|1408
+false|step|2|2|false|23155.8|26150.4|459813|459605|1408|1408
+false|step|2|3|true|22704.3|27530.7|459893|459557|1408|1408
+false|step|2|4|false|22654.600000000002|27830.1|459669|459637|1408|1408
+false|step|2|5|true|33453.4|31039.1|460373|460405|1408|1408
+false|step|2|6|false|31679.3|35956.2|460053|460341|1408|1408
+false|step|2|7|true|32005.199999999997|31520.800000000003|460389|460229|1408|1408
+false|step|2|8|false|24232.0|32024.700000000004|459653|460325|1408|1408
+false|step|2|9|true|25066.0|29276.199999999997|459717|459637|1408|1408
+false|step|2|10|false|29789.300000000003|29914.199999999997|459877|459573|1408|1408
+false|step|2|11|true|31165.3|24814.2|459525|459653|1408|1408
+false|step|3|1|false|28537.199999999997|25437.3|459669|459589|1408|1408
+false|step|3|2|true|16092.2|9779.3|459461|459413|1408|1408
+false|step|3|3|false|10430.4|11854.2|459429|459349|1408|1408
+false|step|3|4|true|11077.699999999999|13000.4|459413|459381|1408|1408
+false|step|3|5|false|17729.5|12911.300000000001|459413|459365|1408|1408
+false|step|3|6|true|16940.3|16691.5|464421|464421|1408|1408
+false|step|3|7|false|14610.9|14922.400000000001|464421|464357|1408|1408
+false|step|3|8|true|13117.0|11028.5|464357|464341|1408|1408
+false|step|3|9|false|10810.3|11832.8|464421|464421|1408|1408
+false|step|3|10|true|11439.599999999999|13895.4|464453|464373|1408|1408
+false|step|3|11|false|12474.4|10500.0|464373|464373|1408|1408
+false|step|4|1|true|15238.7|21256.0|464373|464341|1408|1408
+false|step|4|2|false|16202.2|19900.100000000002|464421|464421|1408|1408
+false|step|4|3|true|18882.800000000003|15789.199999999999|464405|464437|1408|1408
+false|step|4|4|false|13743.4|16665.699999999997|464421|464373|1408|1408
+false|step|4|5|true|14555.6|15182.9|464373|464357|1408|1408
+false|step|4|6|false|11789.300000000001|13677.099999999999|464405|464341|1408|1408
+false|step|4|7|true|12743.6|11373.4|464357|464373|1408|1408
+false|step|4|8|false|12256.599999999999|10497.7|464421|464453|1408|1408
+false|step|4|9|true|13659.900000000001|10879.800000000001|464357|464405|1408|1408
+false|step|4|10|false|10535.199999999999|12489.4|464421|464437|1408|1408
+false|step|4|11|true|12354.4|11016.6|464405|464341|1408|1408
+(common = false, op = :step, version = :before, direction = "[copy device to device memory]", bytes = 16384, calls = 3)
+(common = false, op = :step, version = :before, direction = "[copy device to pageable memory]", bytes = 4, calls = 36)
+(common = false, op = :step, version = :before, direction = "[copy device to pageable memory]", bytes = 24, calls = 87)
+(common = false, op = :step, version = :before, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = false, op = :step, version = :after, direction = "[copy device to device memory]", bytes = 16384, calls = 3)
+(common = false, op = :step, version = :after, direction = "[copy device to pageable memory]", bytes = 4, calls = 36)
+(common = false, op = :step, version = :after, direction = "[copy device to pageable memory]", bytes = 24, calls = 87)
+(common = false, op = :step, version = :after, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+false|initial|1|1|false|4346.5|3974.4000000000005|1266414|1266446|1998936|1998936
+false|initial|1|2|true|4192.900000000001|4194.7|1266382|1267198|1998936|1998936
+false|initial|1|3|false|3934.8999999999996|4172.6|1266526|1266606|1998936|1998936
+false|initial|1|4|true|4245.2|3799.2|1266398|1266494|1998936|1998936
+false|initial|1|5|false|3859.0|3909.0|1266494|1267054|1998936|1998936
+false|initial|1|6|true|4021.3|4879.0|1266430|1266414|1998936|1998936
+false|initial|1|7|false|4156.0|4080.3999999999996|1266526|1266462|1998936|1998936
+false|initial|1|8|true|4923.2|4043.8|1266478|1266446|1998936|1998936
+false|initial|1|9|false|4172.3|4337.2|1266478|1266478|1998936|1998936
+false|initial|1|10|true|6150.799999999999|4226.599999999999|1266462|1266382|1998936|1998936
+false|initial|1|11|false|4165.900000000001|4279.0|1266494|1266574|1998936|1998936
+false|initial|2|1|true|4729.8|5800.0|1266382|1266318|1998936|1998936
+false|initial|2|2|false|4088.1|4233.0|1266718|1266542|1998936|1998936
+false|initial|2|3|true|6624.8|3969.3999999999996|1266494|1266574|1998936|1998936
+false|initial|2|4|false|3976.6000000000004|4197.0|1266494|1266510|1998936|1998936
+false|initial|2|5|true|4129.9|4347.0|1266494|1266446|1998936|1998936
+false|initial|2|6|false|6959.0|6892.7|1266446|1266446|1998936|1998936
+false|initial|2|7|true|3909.7999999999997|4437.400000000001|1266462|1266494|1998936|1998936
+false|initial|2|8|false|4134.8|4295.400000000001|1266462|1266462|1998936|1998936
+false|initial|2|9|true|6918.599999999999|4022.8|1266446|1267022|1998936|1998936
+false|initial|2|10|false|8285.7|4041.9|1266350|1266526|1998936|1998936
+false|initial|2|11|true|7378.3|7412.3|1266654|1266702|1998936|1998936
+false|initial|3|1|false|5476.7|6054.3|1266350|1266558|1998936|1998936
+false|initial|3|2|true|7585.7|6397.599999999999|1266654|1266798|1998936|1998936
+false|initial|3|3|false|6232.900000000001|7907.000000000001|1266606|1266590|1998936|1998936
+false|initial|3|4|true|7152.099999999999|6098.400000000001|1266654|1266574|1998936|1998936
+false|initial|3|5|false|6010.5|8133.5|1266542|1266526|1998936|1998936
+false|initial|3|6|true|7160.7|6574.400000000001|1266654|1266574|1998936|1998936
+false|initial|3|7|false|5166.6|7210.2|1266478|1266558|1998936|1998936
+false|initial|3|8|true|6406.2|5752.2|1266606|1266542|1998936|1998936
+false|initial|3|9|false|5987.9|7362.7|1266654|1266558|1998936|1998936
+false|initial|3|10|true|7444.799999999999|8867.5|1266574|1266526|1998936|1998936
+false|initial|3|11|false|7296.7|7751.0|1266526|1266638|1998936|1998936
+false|initial|4|1|true|4987.700000000001|5531.0|1266526|1266382|1998936|1998936
+false|initial|4|2|false|5359.3|5499.6|1266638|1266462|1998936|1998936
+false|initial|4|3|true|4996.2|4254.599999999999|1266446|1266542|1998936|1998936
+false|initial|4|4|false|3994.1000000000004|4093.9|1266478|1266446|1998936|1998936
+false|initial|4|5|true|6732.6|4280.400000000001|1266446|1266542|1998936|1998936
+false|initial|4|6|false|5083.200000000001|4310.3|1266430|1266510|1998936|1998936
+false|initial|4|7|true|4727.6|4409.599999999999|1266414|1266478|1998936|1998936
+false|initial|4|8|false|6551.5|4049.8|1266462|1266462|1998936|1998936
+false|initial|4|9|true|4044.1|4376.0|1267134|1266350|1998936|1998936
+false|initial|4|10|false|4784.799999999999|3984.2000000000003|1266478|1266494|1998936|1998936
+false|initial|4|11|true|4562.400000000001|5141.4|1266494|1266510|1998936|1998936
+(common = false, op = :initial, version = :before, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = false, op = :initial, version = :before, direction = "[copy device to pageable memory]", bytes = 24, calls = 11)
+(common = false, op = :initial, version = :before, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = false, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = false, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = false, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = false, op = :initial, version = :before, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)
+(common = false, op = :initial, version = :after, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = false, op = :initial, version = :after, direction = "[copy device to pageable memory]", bytes = 24, calls = 11)
+(common = false, op = :initial, version = :after, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = false, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = false, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = false, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = false, op = :initial, version = :after, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)
+false|primed|1|1|false|4216.1|3728.8999999999996|1222958|1223022|1900608|1900608
+false|primed|1|2|true|3544.5|4613.8|1223006|1223182|1900608|1900608
+false|primed|1|3|false|3980.4999999999995|3747.9|1223086|1223054|1900608|1900608
+false|primed|1|4|true|3469.2999999999997|3620.8|1223134|1223118|1900608|1900608
+false|primed|1|5|false|4299.1|3827.7|1222958|1223070|1900608|1900608
+false|primed|1|6|true|4035.7|3921.4999999999995|1223086|1222990|1900608|1900608
+false|primed|1|7|false|3531.5|4376.5|1222990|1223022|1900608|1900608
+false|primed|1|8|true|5831.3|3591.8|1223038|1223054|1900608|1900608
+false|primed|1|9|false|4648.8|3483.7000000000003|1223022|1223086|1900608|1900608
+false|primed|1|10|true|4107.900000000001|4330.1|1222942|1223006|1900608|1900608
+false|primed|1|11|false|3827.5|4228.3|1223070|1223118|1900608|1900608
+false|primed|2|1|true|5166.4|4802.5|1223022|1222814|1900608|1900608
+false|primed|2|2|false|5701.099999999999|4337.7|1223166|1223054|1900608|1900608
+false|primed|2|3|true|3665.9|5427.3|1223118|1223134|1900608|1900608
+false|primed|2|4|false|3827.4|3672.7000000000003|1223054|1223614|1900608|1900608
+false|primed|2|5|true|5106.7|3804.4|1223086|1222942|1900608|1900608
+false|primed|2|6|false|4056.4|4162.400000000001|1222974|1223022|1900608|1900608
+false|primed|2|7|true|3493.8|3485.9|1223134|1223006|1900608|1900608
+false|primed|2|8|false|3922.2|4804.2|1223006|1222958|1900608|1900608
+false|primed|2|9|true|4690.599999999999|3575.7|1223054|1223022|1900608|1900608
+false|primed|2|10|false|4387.099999999999|3812.1|1222990|1223150|1900608|1900608
+false|primed|2|11|true|4072.4000000000005|3840.4|1223054|1223102|1900608|1900608
+false|primed|3|1|false|3927.2|4359.6|1222926|1223006|1900608|1900608
+false|primed|3|2|true|3512.4|3532.4|1223102|1223214|1900608|1900608
+false|primed|3|3|false|4855.3|4147.8|1223070|1223022|1900608|1900608
+false|primed|3|4|true|4322.2|3756.6|1223086|1223006|1900608|1900608
+false|primed|3|5|false|3548.8|3726.2|1223038|1223006|1900608|1900608
+false|primed|3|6|true|4423.200000000001|3765.7|1223054|1223070|1900608|1900608
+false|primed|3|7|false|3744.6|3760.2999999999997|1222942|1222974|1900608|1900608
+false|primed|3|8|true|5091.3|4200.299999999999|1223006|1223006|1900608|1900608
+false|primed|3|9|false|3737.7000000000003|3518.2999999999997|1223022|1223662|1900608|1900608
+false|primed|3|10|true|3551.1000000000004|3607.8|1223070|1223102|1900608|1900608
+false|primed|3|11|false|3925.2000000000003|3951.8|1223070|1222990|1900608|1900608
+false|primed|4|1|true|6335.900000000001|3677.3|1223006|1222910|1900608|1900608
+false|primed|4|2|false|4812.2|5575.700000000001|1223166|1223102|1900608|1900608
+false|primed|4|3|true|3721.6|4323.099999999999|1222958|1223118|1900608|1900608
+false|primed|4|4|false|6258.2|3855.5|1223086|1223582|1900608|1900608
+false|primed|4|5|true|4076.8|4033.0|1223102|1222958|1900608|1900608
+false|primed|4|6|false|6399.6|3761.5|1223070|1223006|1900608|1900608
+false|primed|4|7|true|3844.1|3894.5|1223022|1222958|1900608|1900608
+false|primed|4|8|false|3798.3|4082.7|1223102|1223070|1900608|1900608
+false|primed|4|9|true|3722.9|4308.8|1222990|1223070|1900608|1900608
+false|primed|4|10|false|4289.0|4099.5|1223006|1223038|1900608|1900608
+false|primed|4|11|true|4153.099999999999|3776.9|1223038|1223150|1900608|1900608
+(common = false, op = :primed, version = :before, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = false, op = :primed, version = :before, direction = "[copy device to pageable memory]", bytes = 24, calls = 10)
+(common = false, op = :primed, version = :before, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = false, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = false, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = false, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = false, op = :primed, version = :before, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)
+(common = false, op = :primed, version = :after, direction = "[copy device to pageable memory]", bytes = 4, calls = 2)
+(common = false, op = :primed, version = :after, direction = "[copy device to pageable memory]", bytes = 24, calls = 10)
+(common = false, op = :primed, version = :after, direction = "[copy device to pageable memory]", bytes = 512, calls = 2)
+(common = false, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(common = false, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 16384, calls = 28)
+(common = false, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 32768, calls = 14)
+(common = false, op = :primed, version = :after, direction = "[copy pageable to device memory]", bytes = 65536, calls = 2)

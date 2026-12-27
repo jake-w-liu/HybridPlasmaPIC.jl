@@ -386,6 +386,22 @@ explains the whole file within the permitted atomic order. Primed records
 retain their charge, combined friction and constitutive checks because
 the predictor velocities are no longer present.
 
+### Range checks during replay
+
+Each population's density and charge product must lie in the range
+accepted by the forward solver. The same check applies to the extra
+charge ratio in species friction and to the signed flux at an unprimed
+boundary. A large population can mask an invalid small contribution in
+the rounded total. The reader and writer therefore intersect the allowed
+interval with zero and the finite normal values at each operation. Exact
+cancellation of a signed sum remains valid. A different atomic addition
+order may move an endpoint out of range while leaving an admissible value
+inside the interval.
+
+The [range checks](../benchmark/measurements/cuda_hybrid_replay_2026_12_27/README.md)
+exercise both sides of the smallest normal result, including the cases
+where a loaded state used to survive a second save and then fail a step.
+
 ## Example
 
 ```julia

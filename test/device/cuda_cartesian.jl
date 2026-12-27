@@ -1396,3 +1396,67 @@ end
         end
     end
 end
+
+@testset "A dominant population cannot hide a lost moment $n $T" for (n, T) in (
+    ((4,), Float64),
+    ((4, 4), Float32),
+    ((4, 4), Float64),
+)
+    D = length(n)
+    for mode in (:density, :flux, :negative_flux, :ratio)
+        ratio = mode === :ratio
+        flux = mode in (:flux, :negative_flux)
+        model = HybridModel(IsothermalElectrons(zero(T)); η = ratio ? T(1 / 16) : zero(T))
+        function build(tiny)
+            main = ParticleSet{D,T}(prod(n); q = one(T), m = one(T))
+            for (j, I) in enumerate(CartesianIndices(n)), d = 1:D
+                main.x[d][j] = I[d] - 1
+            end
+            fill!(main.weight, one(T))
+            q = ldexp(one(T), ratio ? -40 : -70)
+            # Two inactive rows make the replay order bound nontrivial.
+            tracer = ParticleSet{D,T}(3; q, m = one(T))
+            fill!(tracer.weight, zero(T))
+            if flux
+                fill!(main.v[3], one(T))
+                tracer.weight[1] = one(T)
+                tracer.v[3][1] = tiny
+            else
+                tracer.weight[1] = tiny
+            end
+            cuda_hybrid_stepper(
+                n,
+                map(T, n),
+                model,
+                [resident(main), resident(tracer)];
+                dt = T(1 / 32),
+                species_drag = ratio ? :charge_weighted : nothing,
+            )
+        end
+        # Exactly normal at the final product q*w, q*v or q²*w.
+        # The Float64 order interval can straddle the normal boundary.
+        good = ldexp(floatmin(T), ratio ? 80 : 70)
+        mode === :negative_flux && (good = -good)
+        invalid = good / 32
+        @test_throws "category 5" init!(build(invalid))
+        st = init!(build(good))
+        mktempdir() do dir
+            file = joinpath(dir, "raw")
+            original = cuda_hybrid_host_snapshot(st)
+            save_checkpoint(file, st)
+            reader = load_checkpoint!(build(zero(T)), file)
+            @test isequal(cuda_hybrid_host_snapshot(reader), original)
+            damaged = deepcopy(original)
+            tracer = damaged.species[2]
+            (flux ? tracer.v[3] : tracer.weight)[1] = invalid
+            serialize(file, damaged)
+            @test_throws "replay" load_checkpoint!(reader, file)
+            @test isequal(cuda_hybrid_host_snapshot(reader), original)
+            live = st.species[2]
+            fill!(flux ? live.v[3] : live.weight, invalid)
+            target = joinpath(dir, "damaged")
+            @test_throws "replay" save_checkpoint(target, st)
+            @test !isfile(target)
+        end
+    end
+end
