@@ -1,5 +1,6 @@
 # Ohmic induction across the magnetic field and along the open direction.
 include("support/open_hall.jl")
+using Serialization
 
 const η, k, Bx = 1 / 8, 2π / 10, 3 / 4
 wave(y) = sin(k * y) / 8
@@ -178,4 +179,52 @@ end
             "checkpoint E differs from completed" => damage(up, :fields, :E, 1, 3),
         ],
     )
+end
+
+@testset "A v1 species-drag checkpoint must match its original endpoint exactly" begin
+    op = MixedShockOperators((5, 1), (4.0, 1.0))
+    ps = ParticleSet{2,Float64}(10)
+    ps.x[1] .= repeat(0:4, 2)
+    ps.weight .= repeat([0.5, 1, 1, 1, 0.5], 2) .* repeat([7, 18], inner = 5)
+    ps.v[2] .= repeat([1, 0], inner = 5)
+    tracer = ParticleSet{2,Float64}(0; q = 11, m = 11)
+    ions = [assign_global_particle_ids!(ps), assign_global_particle_ids!(tracer; species = 1)]
+    st = OpenHallHybrid(
+        op,
+        HybridModel(IsothermalElectrons(1.0); η = 1 / 4),
+        ions,
+        [(CLOSED, CLOSED) for _ in ions];
+        rng = Xoshiro(5),
+        B = triple(_ -> zeros(op.n)),
+        max_levels = 4,
+        max_births = 0,
+        max_particles = 16,
+        max_draws = 0,
+    )
+    init!(st, ions)
+    in_directory() do dir
+        path = joinpath(dir, "legacy.chk")
+        save_checkpoint(path, st, ions)
+        current = deserialize(path)
+        @test current.configuration.friction_policy === :charge_square_species_drag_v2
+        @test all(iszero, current.fields.E[2])
+        # In v1, η ((25 / (25r)) (7r) − 7) = −2^-52 for r = Float64(1/11).
+        policy = merge(current.configuration, (friction_policy = :charge_square_species_drag_v1,))
+        legacy = merge(deepcopy(current), (configuration = policy,))
+        legacy.fields.E[2][2:4] .= -2.0^-52
+        serialize(path, legacy)
+        load_checkpoint!(st, ions, path)
+        @test st.fields.E == current.fields.E
+        save_checkpoint(path, st, ions)
+        @test isempty(differences(contents(deserialize(path)), contents(current)))
+
+        # Each policy rejects the other policy's field, even at a difference of 2^-52.
+        for (config, state) in ((policy, current), (current.configuration, legacy))
+            serialize(path, merge(state, (configuration = config,)))
+            check_rejected(() -> load_checkpoint!(st, ions, path), "checkpoint E differs", st, ions)
+        end
+        unknown = merge(policy, (friction_policy = :unknown,))
+        serialize(path, merge(current, (configuration = unknown,)))
+        check_rejected(() -> load_checkpoint!(st, ions, path), "fixed configuration", st, ions)
+    end
 end

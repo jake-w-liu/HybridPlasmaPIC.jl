@@ -250,10 +250,58 @@ end
 
 @inline _vector_at(field::NTuple{3}, I) = (field[1][I], field[2][I], field[3][I])
 
-# n u_s - Γ, and zero without ions of the species.
+# n u_s - Γ, with f = density * u_s. A shared velocity gives n*f == density*Γ
+# even when f/density cannot be stored. Dividing before subtraction can turn
+# this exact zero into a force and heat, both multiplied by the resistivity.
 @inline function _species_slip(n, flux, density::T, Γ) where {T}
     density > 0 || return (zero(T), zero(T), zero(T))
-    return map((f, g) -> n * (f / density) - g, flux, Γ)
+    n == density && return flux .- Γ
+    return map(flux, Γ) do f, g
+        u = f / density
+        slip = n * u - g
+        # Retain the established rounding for resolved drifts. At equal
+        # velocities a normal division and product can lose one rounding
+        # each. Resolve that interval, and any range loss, before heating.
+        resolved = abs(slip) > 2eps(T) * abs(g)
+        if iszero(f) || (resolved && isfinite(slip) && abs(u) >= floatmin(T))
+            return slip
+        end
+        return _cancelled_species_slip(n, f, density, g, slip)
+    end
+end
+
+@inline function _cancelled_species_slip(n, f, density::T, g, slip) where {T}
+    if T === Float32
+        # Both products of two Float32 numbers are exact in Float64.
+        return T((Float64(n) * f - Float64(density) * g) / density)
+    end
+    # Form n*f - density*g with the rounding error of the second product.
+    # At comparable scales its low bits can lie two significands below it.
+    p = density * g
+    det = fma(n, f, -p) + fma(-density, g, p)
+    if isfinite(det) && max(abs(p), abs(det)) > floatmin(T) / eps(T)^2
+        return det / density
+    end
+    return _species_slip_range(n, f, density, g, slip)
+end
+
+@noinline function _species_slip_range(n, f, density::T, g, slip) where {T}
+    Q = _exact_rational
+    all(isfinite, (n, f, density, g)) || return slip
+    return _from_exact(T, Q(n) * Q(f) / Q(density) - Q(g))
+end
+
+# A lone charged population has n q_s/P = 1. An empty species can change
+# the charge scale, so the product of the rounded factors can miss one.
+@inline function _species_part(w, I, n, density, ratio)
+    part = ratio * w.share[I]
+    if !isone(part) && density[I] == n && n > 0
+        for other in w.density
+            other === density || iszero(other[I]) || return part
+        end
+        return one(part)
+    end
+    return part
 end
 
 # The η by which `field` and `heat` are multiplied when the moments are mixed.
@@ -278,8 +326,10 @@ function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
         share = P > 0 ? n / P : zero(T)
         spread = zero(T)
         replay = false
+        common = (true, true, true)
         for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
             slip = _species_slip(n, _vector_at(flux, I), density[I], Γ)
+            common = map((u, same) -> same & iszero(u), slip, common)
             weight = ratio * density[I]
             square = sum(abs2, slip)
             term = weight * square
@@ -291,7 +341,8 @@ function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
         w.share[I] = share
         for c = 1:3
             w.current[c][I] = Γ[c]
-            w.field[c][I] = η * (share * Π[c] - Γ[c])
+            # G is a weighted mean of the same slips.
+            w.field[c][I] = common[c] ? zero(T) : η * (share * Π[c] - Γ[c])
         end
         mean = P > 0 ? spread / P : zero(T)
         heat = η * mean
@@ -465,7 +516,7 @@ function _carry_friction!(w::_SpeciesFriction{D,T}, common, J, n, resistivity) w
     η = T(resistivity)
     for (ratio, density, flux, recoil) in zip(w.ratio, w.density, w.flux, w.recoil)
         @inbounds for I in eachindex(w.share)
-            part = ratio * w.share[I]
+            part = _species_part(w, I, n[I], density, ratio)
             slip = _species_slip(n[I], _vector_at(flux, I), density[I], _vector_at(w.current, I))
             constant || (η = w.resistivity[I])
             weight = constant ? part - 1 : part

@@ -22,6 +22,57 @@ function with_tracer(ions)
     return [ions; tracer]
 end
 
+@testset "Equal bulk velocities give zero recoil and heating at J = 0, $T" for (T, n, b) in (
+    (Float32, 13, 21),
+    (Float64, 25, 50),
+)
+    # Each species has two markers per node with mean speed 7/n. Rounding
+    # this quotient before multiplying by n leaves 2^-b instead of zero.
+    dx = T(2)^(b ÷ 2 + 4)
+    grid = FourierGrid((4,), (4dx,))
+    h = T(1 / 8)
+    for charges in ((1,), (1, 2), (1, 11))
+        ions = [ParticleSet{1,T}(q == 11 ? 0 : 8; q, m = q) for q in charges]
+        for ps in ions
+            isempty(ps.weight) && continue
+            ps.x[1] .= repeat(dx .* (0:3), 2)
+            ps.weight .= dx .* repeat([7, n - 7], inner = 4)
+            ps.v[2] .= repeat(T[1, 0], inner = 4)
+        end
+        η = length(ions) == 1 ? T(2)^b : T(1 / 8192)
+        model = CoulombHybridModel(TransportElectrons(T(2)); resistivity = η)
+        st = HybridStepper(grid, model, CIC(), 0)
+        pressure = T(charges == (1, 2) ? 3n : n)
+        fill!(st.fields.pe, pressure)
+        init!(st, ions)
+        @test h <= recommended_dt(st)
+        @test all(iszero, st.fields.E[2])
+        @test all(iszero, st.friction.heat)
+        @test all(r -> all(iszero, r[2]), st.friction.recoil)
+        step!(st, ions, h)
+        @test all(iszero, st.fields.E[2])
+        @test all(==(pressure), st.fields.pe)
+        @test first(ions).v[2] == repeat(T[1, 0], inner = 4)
+        if charges == (1, 11)
+            st.fields.B[3] .= (0, 1, 0, -1)
+            init!(st, ions)
+            @test any(!iszero, st.fields.J[2])
+            @test st.friction.recoil[1][2] == st.friction.resistivity .* st.fields.J[2]
+        end
+    end
+end
+
+@testset "Slip resolves one spacing on either side of a common velocity" begin
+    for (T, e) in ((Float32, 75), (Float64, 600)), exponent in (-e, 0, e)
+        # n = 3ρ and Γ = 3f. The slip is exactly 3 times the change in f,
+        # even when the products n*f and ρ*Γ are outside the grid range.
+        ρ, f = T(25) * T(2)^exponent, T(7) * T(2)^exponent
+        flux = (f, nextfloat(f), prevfloat(f))
+        slip = HybridPlasmaPIC._species_slip(3ρ, flux, ρ, (3f, 3f, 3f))
+        @test slip == (zero(T), 3eps(f), -3eps(f))
+    end
+end
+
 @testset "Electron heating survives a lost or overflowing weighted slip square $T" for (
     T,
     scale,

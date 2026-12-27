@@ -518,6 +518,17 @@ Mixed Ohmic induction adds 262144 to the corresponding Ohmic layout.
 `test/models/open_hall_checkpoint_schema.jl` and
 `test/models/open_hall_mixed_ohmic.jl` check these numbers.
 
+Ohmic runs with several ion species store
+`friction_policy = :charge_square_species_drag_v2`. This version preserves
+zero drag between species whose deposited velocities agree exactly. A raw
+checkpoint or archive with `:charge_square_species_drag_v1` must match the
+electric field computed by v1 exactly. Restore then completes the synchronous
+electric field with v2 and retains the original particles, magnetic field,
+reports and opening work. The next save uses v2. A continued trajectory
+can therefore differ from a v1 run. The
+[restart checks](../benchmark/measurements/species_friction_2026_12_27/README.md)
+cover records from initialization and after a step.
+
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
 directional conduction, and a constant bath. A reflecting ion face adds

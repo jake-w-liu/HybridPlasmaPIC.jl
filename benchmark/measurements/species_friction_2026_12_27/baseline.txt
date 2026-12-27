@@ -1,0 +1,72 @@
+(VERSION = v"1.13.5", CPU_NAME = "arrowlake-s", threads = 1, cells = 256, per_node = 16, dx = 0.25, h = 0.015625, η = 0.03125)
+sample	operation	ms	allocated_bytes
+0	setup	1484.1897	120789370
+0	advance	1548.8487	92282899
+0	diagnostics	568.647	34625229
+0	write_raw	823.7793	69407015
+0	read_raw	177.9456	17540975
+0	write_archive	620.1981	63133550
+0	read_archive	85.9151	4892737
+1	setup	0.3982	1733042
+1	advance	1.3628	20581
+1	diagnostics	0.0229	112
+1	write_raw	20.0193	654780
+1	read_raw	2.0051	1070513
+1	write_archive	74.15679999999999	1752332
+1	read_archive	3.1928	1549304
+2	setup	0.4967	1732898
+2	advance	1.269	20581
+2	diagnostics	0.0174	112
+2	write_raw	15.5577	654876
+2	read_raw	2.3941000000000003	1070657
+2	write_archive	79.8678	1752300
+2	read_archive	3.5728999999999997	1549256
+3	setup	0.7018000000000001	1733010
+3	advance	1.3854	20533
+3	diagnostics	0.018099999999999998	112
+3	write_raw	18.0932	654796
+3	read_raw	2.5858	1070577
+3	write_archive	79.2724	1752348
+3	read_archive	4.2034	1549320
+4	setup	0.7832	1732914
+4	advance	1.5545	20565
+4	diagnostics	0.0183	112
+4	write_raw	21.9932	664147
+4	read_raw	2.9077	1070513
+4	write_archive	87.75330000000001	1761683
+4	read_archive	3.1344	1549304
+5	setup	1.0369000000000002	1732946
+5	advance	2.0392	20565
+5	diagnostics	0.0315	112
+5	write_raw	18.7899	666570
+5	read_raw	2.227	1079896
+5	write_archive	67.525	1764170
+5	read_archive	3.408	1549288
+6	setup	0.7106	1732738
+6	advance	1.4086999999999998	20613
+6	diagnostics	0.018199999999999997	112
+6	write_raw	14.6104	654780
+6	read_raw	2.0277	1080072
+6	write_archive	204.7984	2386858
+6	read_archive	2.8134	1549336
+7	setup	0.8001	1732978
+7	advance	1.5159	20533
+7	diagnostics	0.0178	112
+7	write_raw	15.4024	654780
+7	read_raw	2.2012	1070641
+7	write_archive	60.2853	1752348
+7	read_archive	3.2858	1549400
+(T = Float64, n = 25, b = 50, dt = 0.125, limit = 0.24, recoil = 1.0, heat = 7.888609052210118e-31, error = 0.0625)
+(T = Float32, n = 13, b = 21, dt = 0.125f0, limit = 0.24f0, recoil = 1.0f0, heat = 2.2737368f-13, error = 0.0625f0)
+(peak_bytes = 0x00000000328e4000,)
+ERROR: LoadError: AssertionError: ok
+Stacktrace:
+ [1] top-level scope
+   @ benchmark\measurements\species_friction_2026_12_27\run.jl:96
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at benchmark\measurements\species_friction_2026_12_27\run.jl:96

@@ -319,8 +319,15 @@ Species with one charge have `G = 0`, and a single species has `R = ηJ`. The hy
 field `−ηH∇²J` is no Coulomb friction. It is the same for all species, so its work on the
 electrons keeps the form `ηH|∇J|²`.
 
-The CPU mixture uses the same stored velocity differences in the heating and the ion
-recoil. A squared difference or its density-weighted sum can underflow or overflow
+The CPU mixture uses the same velocity differences in the heating and the ion
+recoil. Write `d = q_s n_s` and `f = d u_s` for the deposited charge density and
+flux of one species. Near cancellation the solver evaluates `(n f − d Γ)/d`
+before rounding the slip. This preserves zero drift when the deposited moments
+have exactly the same velocity, even when `f/d` needs rounding. If only one
+species occupies a cell, its share `n q_s/P` is one, including when an empty
+species sets the charge scale. See the [CPU checks and timing samples](../benchmark/measurements/species_friction_2026_12_27/README.md).
+
+A squared difference or its density-weighted sum can underflow or overflow
 even when `ηS` is normal. In those cells the solver evaluates the weighted mean
 with exact rational arithmetic. For constant resistivity it rounds after applying
 `η`. For Coulomb collisions, if `S` itself is outside the normal range, it keeps
@@ -477,6 +484,8 @@ all stored recoils equal `E − Eforce`, `friction_current` can be `nothing`.
 This covers saving a newly added second population before its first deposit.
 The individual recoils remain stored because half-time velocities do not
 determine the integer-time species fluxes.
+Periodic restarts retain previously computed recoils verbatim. The next
+deposit uses the corrected slip calculation.
 
 Older records with none of these three entries can resume the saved populations.
 Advance them by one accepted nonzero step before appending more populations,

@@ -3,7 +3,8 @@
 const _OPEN_HALL_INERTIA_POLICY = :axial_sbp_ideal_electric_trace_current_inertia_v1
 const _OPEN_HALL_OHMIC_POLICY = :axial_interior_ohmic_ideal_trace_isothermal_sink_v1
 const _OPEN_HALL_MIXED_OHMIC_POLICY = :mixed_interior_ohmic_ideal_trace_external_sink_v1
-const _OPEN_HALL_FRICTION_POLICY = :charge_square_species_drag_v1
+const _OPEN_HALL_LEGACY_FRICTION_POLICY = :charge_square_species_drag_v1
+const _OPEN_HALL_FRICTION_POLICY = :charge_square_species_drag_v2
 const _OpenHallInertiaWork =
     @NamedTuple{outward::NTuple{2,_OpenHallQ}, equation_residual::_OpenHallQ}
 const _OpenHallInertiaWitness{D,T} = @NamedTuple{

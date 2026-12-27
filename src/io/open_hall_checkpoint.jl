@@ -165,6 +165,28 @@ function _open_hall_checkpoint_energy(st, fields, kinetic, report, witness)
     return nothing
 end
 
+# The v1 endpoint used the rounded difference of two bulk fluxes even
+# when all species moved together. Replay that field for the exact
+# checkpoint comparison. Leave the corrected trial moments for commit.
+function _open_hall_legacy_fields!(st, fields)
+    inertia = _open_hall_inertia(st)
+    w = inertia.friction.trial
+    corrected = map(copy, w.field)
+    try
+        for I in _open_hall_interior(st.op), c = 1:3
+            moved = zero(eltype(w.share))
+            for (ratio, flux) in zip(w.ratio, w.flux)
+                moved += ratio * flux[c][I]
+            end
+            w.field[c][I] = inertia.resistivity * (w.share[I] * moved - w.current[c][I])
+        end
+        _open_hall_complete_fields!(st, fields)
+    finally
+        foreach(copyto!, w.field, corrected)
+    end
+    return nothing
+end
+
 function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     # Existing values/phase/counts/RNG metadata are replaceable; fixed ordinary
     # storage, object identities, policy and stock copy destinations are not.
@@ -176,6 +198,13 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         s.initialized === true ||
         throw(ArgumentError("unsupported open Hall checkpoint family, schema or phase"))
     configuration = _open_hall_bound_configuration(st)
+    legacy =
+        _open_hall_friction(st) !== nothing &&
+        s.configuration isa NamedTuple &&
+        get(s.configuration, :friction_policy, nothing) === _OPEN_HALL_LEGACY_FRICTION_POLICY
+    if legacy
+        configuration = merge(configuration, (friction_policy = _OPEN_HALL_LEGACY_FRICTION_POLICY,))
+    end
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("open Hall checkpoint fixed configuration must match the destination"))
     runtime = _collisional_runtime()
@@ -342,7 +371,11 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         isequal(getproperty(fields, name), getproperty(s.fields, name)) ||
             throw(ArgumentError("open Hall checkpoint $name differs from deposited particles"))
     end
-    _open_hall_complete_fields!(st, fields)
+    if legacy
+        _open_hall_legacy_fields!(st, fields)
+    else
+        _open_hall_complete_fields!(st, fields)
+    end
     for name in (:E, :J, :gradp, :ninv, :pe, :lapJ)
         isequal(getproperty(fields, name), getproperty(s.fields, name)) || throw(
             ArgumentError("open Hall checkpoint $name differs from completed pressure and fields"),
@@ -352,6 +385,12 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         _open_hall_grid_charge(st, fields) == s.last_report.grid_charge_after ||
             throw(ArgumentError("open Hall checkpoint deposited charge differs from its report"))
         _open_hall_checkpoint_energy(st, fields, totals.kinetic, s.last_report, inertia_witness)
+    end
+    if legacy
+        # Only the derived endpoint E can change. The accepted step,
+        # including the original opening friction and heat, is history.
+        _open_hall_complete_fields!(st, fields)
+        _open_hall_fields(st, fields)
     end
     return populations, fields
 end
@@ -483,10 +522,11 @@ end
 """
     load_checkpoint!(st::OpenHallHybrid, species, path)
 
-Validate matching policy and incoming physical/source/RNG state, detach and
-prepare every replacement, then restore verbatim. Old destination values,
-clock/report and particle counts are replaceable. No injection, redeposition,
-field solve, projection, recentering or priming reconstructs saved state.
+Validate incoming physical/source/RNG state against the recorded policy.
+Current checkpoints restore verbatim. A v1 species-drag checkpoint must
+match its original electric field exactly before the loader updates that
+derived field to v2. The accepted step and its work remain unchanged.
+Old destination values, clock/report and particle counts are replaceable.
 """
 function load_checkpoint!(st::OpenHallHybrid, species::AbstractVector, path::AbstractString)
     _acquire_open_hall!(st)
