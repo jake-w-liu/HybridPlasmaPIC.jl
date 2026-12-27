@@ -98,6 +98,39 @@ end
     @test !(sh.pe ≈ 0.3 .* sh.n .^ 1.5)
 end
 
+@testset "Pressure fluxes cancel before overflow ($T)" for T in (Float32, Float64)
+    Te = floatmax(T)
+    for κe in (0, 0.02), velocity in (0, 1)
+        sh = PerpShock(9, T(8); Te, η = 0, τ = 0, B0 = 0, closure = :energy, κe)
+        ps = ParticleSet{1,T}(8)
+        ps.x[1] .= (1:8) .- 0.5
+        fill!(ps.v[1], velocity)
+        init_shock!(sh, ps)
+        @test all(==(Te), sh.pe) && all(isone, sh.n)
+        bath = (; V1 = 1, vthi = 0, V2 = 1, vth2 = 0, B_down = 0, p_up = 1, pe_down = Te)
+        bc = LeroyBoundary(Xoshiro(2); bath...)
+        step_leroy_shock!(sh, ps, 1 / 8; bc, fixed_states = :both)
+        @test all(==(Te), sh.pe) && all(iszero, sh.Ex)
+        @test all(==(velocity), sh.ux)
+    end
+    # Check the sign and size of a nonzero conductive rate as well.
+    sh = PerpShock(5, T(4); Te, η = 0, closure = :energy, κe = 1 / 4)
+    sh.pe .= (Te, Te, Te / 2, Te, Te)
+    H._pe_energy_rhs!(sh.k1, sh.pe, sh, sh.γe)
+    @test sh.k1 == [0, -Te / 8, Te / 4, -Te / 8, 0]
+    # With pressure constant the rate is heating minus γ p div(u).
+    fill!(sh.pe, Te)
+    fill!(sh.ux, 1)
+    fill!(sh.Fb, Te / 4)
+    H._pe_energy_rhs!(sh.k1, sh.pe, sh, T(2))
+    @test sh.k1 == [0, Te / 4, Te / 4, Te / 4, 0]
+    sh.ux[3] += T(1 / 4)
+    H._pe_energy_rhs!(sh.k1, sh.pe, sh, T(2))
+    @test sh.k1 == [0, 0, Te / 4, Te / 2, 0]
+    sh.ux[3] = 4
+    @test_throws "nonfinite shock field" H._pe_energy_rhs!(sh.k1, sh.pe, sh, T(2))
+end
+
 @testset "A steep ramp of the electron pressure moves without oscillations" begin
     sh = PerpShock(41, 4.0; Te = 1, γe = 5 / 3, η = 0, closure = :energy)
     fill!(sh.n, 1) # This gives the pressure 1 at the inflow.
@@ -204,6 +237,94 @@ end
     expected = Float32(Float64(L) - Float64(old * dt - x) * speed / old)
     @test L - (old * dt - x) / old * speed != expected
     @test only(ps.x[1]) == expected
+end
+
+@testset "Shock crossings before endpoint rounding, D=$D, $T" for D = 1:3, T in (Float32, Float64)
+    # The product rounds to one, but its exact excess over one makes
+    # the first ion turn and the second leave after reflection.
+    dt, speed = prevfloat(T(2)), nextfloat(T(0.5))
+    excess = Rational{BigInt}(dt) * Rational{BigInt}(speed) - 1
+    @test dt * speed == 1 && excess > 0
+    sh = shock(T, SIZES[1:D], (1, 3, 4)[1:D]; Te = 0, B0 = 0, τ = 0, η = 0)
+    ps = ParticleSet{D,T}(5)
+    ps.x[1] .= (1, 0, prevfloat(one(T)), 0, 1)
+    ps.v[1] .= (-speed, -speed, 3eps(T) / 8, speed, 0)
+    ps.tag .= 11:15
+    start!(sh, ps)
+    take_step!(sh, ps, dt)
+    @test ps.id == [1, 5] && ps.tag == [11, 15]
+    @test ps.x[1] == [T(excess), 1] && ps.v[1] == [speed, 0]
+
+    # Endpoints exactly at zero and at ±L are not beyond the faces.
+    ps = ParticleSet{D,T}(3)
+    ps.x[1] .= (1, 0, 0)
+    ps.v[1] .= (-1, -1, 1)
+    start!(sh, ps)
+    take_step!(sh, ps, 1)
+    @test ps.x[1] == [0, 1, 1] && ps.v[1] == [-1, 1, 1]
+end
+
+@testset "Leroy exits and arrival times at the upstream face ($T)" for T in (Float32, Float64)
+    function flight(x, v, a)
+        sh = PerpShock(5, one(T); Te = 0, B0 = 0, τ = 0, η = 0)
+        ps = ParticleSet{1,T}(1)
+        ps.x[1][1], ps.v[1][1] = x, v
+        init_shock!(sh, ps)
+        bc = LeroyBoundary(Xoshiro(5); V1 = a, vthi = 0, V2 = 1, vth2 = 0, B_down = 0, p_up = 1)
+        return sh, ps, bc
+    end
+    advance!(sh, ps, bc) = step_leroy_shock!(sh, ps, 1; bc, reinjection = :remaining_drift)
+    # The first exit leaves 1/3 of the drift. A marker starting on the
+    # face and moving outwards leaves the full drift to its replacement.
+    for (x, v, a, expected) in (
+        (prevfloat(one(T)), 3eps(T) / 4, 1, T(2 // 3)),
+        (one(T), 5eps(T) / 4, 0.5, T(0.5)),
+        (one(T), eps(T) / 4, 1, zero(T)),
+    )
+        sh, ps, bc = flight(x, v, a)
+        advance!(sh, ps, bc)
+        @test only(ps.x[1]) == expected && only(ps.v[1]) == -a
+        @test bc.rng != Xoshiro(5)
+    end
+    sh, ps, bc = flight(prevfloat(one(T)), eps(T) / 2, 1)
+    advance!(sh, ps, bc)
+    @test bc.rng == Xoshiro(5) && only(ps.x[1]) == 1
+
+    sh, ps, bc = flight(one(T), 5eps(T) / 4, 1.125)
+    check_rejected(() -> advance!(sh, ps, bc), "crosses the box again", sh, ps, bc)
+    bc.V1 = 0.5
+    advance!(sh, ps, bc)
+    @test only(ps.x[1]) == 0.5 && only(ps.v[1]) == -0.5
+
+    # A full return flight can round back to one box length even
+    # when the incoming speed carries the particle strictly farther.
+    dt, speed = prevfloat(T(2)), nextfloat(T(0.5))
+    sh, ps, bc = flight(zero(T), -one(T), speed)
+    retry!() = step_leroy_shock!(sh, ps, dt; bc, reinjection = :remaining_drift)
+    check_rejected(retry!, "crosses the box again", sh, ps, bc)
+end
+
+@testset "Inlet flight uses the sampled age before rounding ($T)" for T in (Float32, Float64)
+    dt, speed = prevfloat(T(2)), nextfloat(T(0.5))
+    rng = Xoshiro(1)
+    fraction = rand(rng, T)
+    randn(rng, T)
+    randn(rng, T)
+    distance = prod(Rational{BigInt}.((dt, speed, fraction)))
+    @test distance > fraction == speed * dt * fraction
+    for L in (fraction, fraction / 2)
+        sh = PerpShock(5, L; Te = 0, B0 = 0, τ = 0, η = 0)
+        ps = ParticleSet{1,T}(0)
+        init_shock!(sh, ps)
+        injector = ShockInjector(Xoshiro(1); drift = speed, vthi = 0, weight = 1)
+        step_shock!(sh, ps, dt; injector)
+        @test injector.rng == rng && injector.nextid[] == 2
+        if L == fraction
+            @test only(ps.x[1]) == T(distance - Rational{BigInt}(L)) && only(ps.v[1]) == speed
+        else
+            @test isempty(ps.id)
+        end
+    end
 end
 
 @testset "A second crossing rejects the entire Leroy transaction" begin

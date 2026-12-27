@@ -184,6 +184,32 @@ end
     end
 end
 
+@testset "The sampled flight fits even when the full slab overflows ($T)" for T in
+                                                                              (Float32, Float64)
+    ps = ParticleSet{1,T}(0)
+    top = floatmax(T)
+    rng = Xoshiro(1)
+    age = rand(Xoshiro(1), T)
+    @test inject!(ps; rng, face = top, inward = -1, n0 = 0.5, a = top, dt = 2, w = top) == 1
+    @test only(ps.x[1]) == T(Rational{BigInt}(top) * (1 - 2Rational{BigInt}(age)))
+    @test only(ps.v[1]) == -top
+
+    # A marker beyond the range itself still rejects the entire batch.
+    stream, before = copy(rng), contents(ps)
+    @test_throws "particle state must be finite" inject!(
+        ps;
+        rng,
+        face = top,
+        inward = 1,
+        n0 = 0.5,
+        a = top,
+        dt = 2,
+        w = top,
+        nextid = Ref(UInt64(12)),
+    )
+    @test stream == rng && isempty(differences(contents(ps), before))
+end
+
 @testset "A rejected injection changes neither the particles nor the counters" begin
     ps = ParticleSet{1,Float64}(0)
     fixed = ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, view(ps.tag, :), 1, 1)

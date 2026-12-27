@@ -509,9 +509,6 @@ function _step_shock3d!(
         vx[p] = nvx
         vy[p] = nvy
         vz[p] = nvz
-        xp[p] =
-            guard ? _particle_coordinate(xp[p], nvx, dtT) :
-            _particle_coordinate_native(xp[p], nvx, dtT)
         yp[p] =
             guard ? _particle_coordinate(yp[p], nvy, dtT) :
             _particle_coordinate_native(yp[p], nvy, dtT)
@@ -519,47 +516,13 @@ function _step_shock3d!(
             guard ? _particle_coordinate(zp[p], nvz, dtT) :
             _particle_coordinate_native(zp[p], nvz, dtT)
         if cn_workspace !== nothing
-            all(isfinite, (xp[p], yp[p], zp[p], nvx, nvy, nvz)) ||
+            all(isfinite, (yp[p], zp[p], nvx, nvy, nvz)) ||
                 throw(DomainError(:cn, "nonfinite trial particle advance"))
-        end
-    end
-    # boundaries: reflect wall x=0, wrap y,z, absorb x>Lx
-    @inbounds for p in eachindex(ps.weight)
-        if xp[p] < 0
-            xp[p] = -xp[p]
-            vx[p] = -vx[p]
         end
         yp[p] = mod(yp[p], Ly)
         zp[p] = mod(zp[p], Lz)
     end
-    write = 0
-    @inbounds for p in eachindex(ps.weight)
-        if xp[p] <= Lx
-            write += 1
-            if write != p
-                for d = 1:3
-                    ps.x[d][write] = ps.x[d][p]
-                end
-                for c = 1:3
-                    ps.v[c][write] = ps.v[c][p]
-                end
-                ps.weight[write] = ps.weight[p]
-                ps.id[write] = ps.id[p]
-                ps.tag[write] = ps.tag[p]
-            end
-        end
-    end
-    if write < length(ps.weight)
-        for d = 1:3
-            resize!(ps.x[d], write)
-        end
-        for c = 1:3
-            resize!(ps.v[c], write)
-        end
-        resize!(ps.weight, write)
-        resize!(ps.id, write)
-        resize!(ps.tag, write)
-    end
+    _apply_shock_wall!(ps, Lx, dtT; guard, check_finite = cn_workspace !== nothing)
     _publish_shock_push!(live, ps)
     deposit_moments3d!(sh, ps)
     hb = dtT / NB

@@ -1,0 +1,26 @@
+[testset] depth=2 seconds=1.0 compile=0.9 name=A full Lorentz step rounds the exact velocity once
+[testset] depth=1 seconds=5.3 compile=4.6 name=particles/kinematics_range.jl
+[testset] depth=2 seconds=1.3 compile=0.3 name=A represented incident flux at the bottom of the speed range
+[testset] depth=1 seconds=4.3 compile=2.7 name=boundaries/particle_reservoir.jl
+[testset] depth=2 seconds=4.2 compile=4.2 name=One step in 1 dimensions in Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=One step in 1 dimensions in Float64
+[testset] depth=2 seconds=1.1 compile=1.0 name=One step in 2 dimensions in Float32
+[testset] depth=2 seconds=1.6 compile=1.6 name=One step in 3 dimensions in Float32
+[testset] depth=2 seconds=1.1 compile=1.0 name=One step in 3 dimensions in Float64
+[testset] depth=2 seconds=2.0 compile=1.9 name=Leroy exits and arrival times at the upstream face (Float32)
+[testset] depth=2 seconds=2.3 compile=1.6 name=Leroy checkpoints bind the bath, fields and placement policy
+[testset] depth=1 seconds=21.0 compile=19.3 name=initial_conditions/reflecting_wall_shock.jl
+[testset] depth=2 seconds=1.2 compile=0.3 name=The driver finds a compressive shock with a frozen field
+[testset] depth=1 seconds=1.6 compile=0.7 name=initial_conditions/reflecting_wall_shock3d.jl
+[testset] depth=1 seconds=2.1 compile=1.5 name=initial_conditions/shock_cn.jl
+[testset] depth=1 seconds=0.7 compile=0.6 name=initial_conditions/shock_ramp.jl
+[testset] depth=1 seconds=0.9 compile=0.8 name=diagnostics/shock_surface.jl
+[testset] depth=1 seconds=0.9 compile=0.7 name=diagnostics/synthetic_spacecraft.jl
+[testset] depth=2 seconds=2.6 compile=1.6 name=A production run restarts bit for bit
+[testset] depth=1 seconds=3.1 compile=1.9 name=verification/shock_campaign.jl
+[testset] depth=2 seconds=1.2 compile=0.3 name=A shock in front of a wall compresses the frozen field
+[testset] depth=2 seconds=1.3 compile=1.3 name=Invalid runs are rejected
+[testset] depth=1 seconds=4.6 compile=2.2 name=verification/shock_sweep.jl
+[testset] depth=0 seconds=44.9 compile=35.3 name=HybridPlasmaPIC
+Test Summary:   |  Pass  Total   Time
+HybridPlasmaPIC | 14391  14391  44.9s

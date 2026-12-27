@@ -249,6 +249,14 @@ function inject_face_1d!(
     return count
 end
 
+# A full slab can exceed the coordinate range even when a marker
+# with the sampled age lands inside it. Scale by its age before
+# rounding the displacement or adding it to the entry face.
+@noinline function _inlet_position(face::T, v, dt, fraction) where {T}
+    Q = _exact_rational
+    return _from_exact(T, Q(face) + Q(v) * Q(dt) * Q(fraction))
+end
+
 # The caller owns the trial stream and commits both counters with the particles.
 function _inject_face_candidate!(
     ps::ParticleSet{1,T},
@@ -264,6 +272,7 @@ function _inject_face_candidate!(
     w,
     acc0::Float64,
     firstid::UInt64,
+    arrival = nothing,
 ) where {T}
     inward == 1 || inward == -1 || throw(ArgumentError("inward must be +1 or -1, got $inward"))
     face_xT = _require_finite_real("face_x", face_x, T)
@@ -298,23 +307,39 @@ function _inject_face_candidate!(
 
     batch = ParticleSet{1,T}(Ninj; q = ps.q, m = ps.m)
     s_in = T(inward)
+    retained = 0
     @inbounds for k = 1:Ninj
         s = flux_speed(rng, aT, σT)
         (isfinite(s) && s >= 0) ||
             throw(ArgumentError("inject_face_1d!: flux sampler returned an invalid speed"))
-        x = face_xT + s_in * s * dtT * rand(rng, T)   # fly-in within the swept slab
+        fraction = rand(rng, T)
         vx = s_in * s
+        x = face_xT + vx * dtT * fraction   # fly-in within the swept slab
+        if T <: _RangeGuardedFloat && !(abs(x) <= floatmax(T) / 2) && isfinite(fraction)
+            x = _inlet_position(face_xT, vx, dtT, fraction)
+        end
         vy = ut1 + σtT * randn(rng, T)
         vz = ut2 + σtT * randn(rng, T)
         (isfinite(x) && isfinite(vx) && isfinite(vy) && isfinite(vz)) ||
             throw(ArgumentError("inject_face_1d!: sampled particle state must be finite"))
-        batch.x[1][k] = x
-        batch.v[1][k] = vx
-        batch.v[2][k] = vy
-        batch.v[3][k] = vz
-        batch.weight[k] = wT
-        batch.id[k] = firstid + UInt64(k - 1)
-        batch.tag[k] = UInt32(1)                                      # tag=1 ⇒ injected
+        if arrival !== nothing
+            # A wall can change the velocity or remove the marker. Retain
+            # the original flight factors, draw order and reserved IDs.
+            x, vx, keep = arrival(face_xT, vx, dtT, fraction, x)
+            keep || continue
+        end
+        retained += 1
+        batch.x[1][retained] = x
+        batch.v[1][retained] = vx
+        batch.v[2][retained] = vy
+        batch.v[3][retained] = vz
+        batch.weight[retained] = wT
+        batch.id[retained] = firstid + UInt64(k - 1)
+        batch.tag[retained] = UInt32(1)                                      # tag=1 ⇒ injected
+    end
+    if retained < Ninj
+        count = retained
+        foreach(a -> resize!(a, count), _particle_arrays(batch))
     end
     append_particles!(ps, batch)
     return Ninj, acc1 - Ninj, firstid + ninjU

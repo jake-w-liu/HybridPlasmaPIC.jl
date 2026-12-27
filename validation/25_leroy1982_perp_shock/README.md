@@ -227,6 +227,13 @@ rejects the step. Reduce the time step before retrying. The historical
 rule remains the default. The four coarse checks keep their original
 setup for either choice.
 
+Both rules decide crossings from the opening coordinate and the velocity
+after the Boris kick. An ion that lands exactly on a face stays in the box.
+An exit that rounds onto the face still triggers the bath draw. For the
+remaining drift at the upstream face the code subtracts the time to reach
+the face from the drift duration. This avoids losing the unused time
+when subtracting two nearly equal coordinates.
+
 With the field and inlet pressure fixed, the remaining-drift run
 passes 23 of 24 checks. Table 1 overshoot is 1.344294 ± 0.001856
 against the 1.32 upper limit. The Mach 10 potential is 0.684492 and
@@ -241,6 +248,12 @@ That choice recovered the discrete magnetic loss in a five-node
 control. For the same eight shock seeds it lowered the Table 1
 overshoot by 0.001595 ± 0.000095 to 1.342699, still above 1.32.
 The production heating law and acceptance limits are unchanged.
+
+The [flight and pressure checks](../../benchmark/measurements/shock_flight_2026_12_27/README.md)
+also cover finite pressure rates that overflow in the intermediate
+fluxes. Repeating the two eight-seed comparisons after these corrections
+reproduced all 1,280 observation triples. The Table 1 overshoot still
+exceeds the limit.
 
 For a restart, pass the same bath, step options and grid parameters
 to the save and load calls. In this example `sh`, `ps` and `bc` are

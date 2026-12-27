@@ -517,6 +517,8 @@ subcycle Bz (SBP + SAT + η) → recompute E.
 Injected ions fly for their sampled age without a preceding kick. An ion
 that passes the wall reflects immediately. If it also passes the inflow on
 its return, it leaves in this same step and its ID stays consumed.
+Crossings use the opening position and drift factors. A trajectory ending
+exactly on either face stays in the domain without another interaction.
 The default `resistive_boundary=:zero_rate` sets the diffusive rate of
 change of Bz to zero at the two endpoints. With `:zero_flux`, both
 exterior faces have zero resistive electric field and the two endpoint
@@ -568,6 +570,7 @@ function _step_shock!(
     stream = injector === nothing ? nothing : injector.rng
     counters = _shock_transaction!(sh, ps, stream, rng) do trial
         _push_shock_ions!(sh, trial, dtT)
+        _apply_shock_wall!(trial, sh.x[end], dtT; opening = ps.x[1])
         batch = if injector !== nothing
             _inject_face_candidate!(
                 trial,
@@ -583,11 +586,9 @@ function _step_shock!(
                 injector.weight,
                 injector.acc[],
                 cursor,
+                _shock_arrival,
             )
         end
-        # The old ions and the sampled arrivals have both completed a drift.
-        # Apply the same wall and outlet map before depositing either group.
-        _reflect_shock_ions!(trial, sh.x[end])
         deposit_moments!(sh, trial)
         for _ = 1:cycles
             _rk4_bz!(sh, hb, diffusion!)
@@ -628,39 +629,81 @@ function _push_shock_ions!(sh::PerpShock{T}, ps, dtT) where {T}
     return nothing
 end
 
-function _reflect_shock_ions!(ps, Lx)
-    xp, vx = ps.x[1], ps.v[1]
-    # Reflect only at the wall. Particles beyond the inflow leave the box.
-    @inbounds for p in eachindex(ps.weight)
-        if xp[p] < 0
-            xp[p] = -xp[p]
-            vx[p] = -vx[p]
+# A rounded endpoint may hide a crossing of 0, Lx or (after reflection) -Lx.
+# Near these faces |v dt fraction| is at most |x| + Lx plus rounding.
+# Allow for two products, one sum and subnormal intermediates. Classify
+# ambiguous flights before rounding the endpoint, including a signed zero.
+@inline function _shock_flight(x::T, v, dt, Lx, y, fraction = one(T)) where {T}
+    if T <: _RangeGuardedFloat
+        margin = max(8eps(T) * max(abs(x), Lx), 8floatmin(T))
+        near = !(min(abs(y), abs(abs(y) - Lx)) > margin)
+        if (near || abs(v) < floatmin(T)) && !_particle_stored_zero(v) && !iszero(dt)
+            return _shock_exact_flight(x, v, dt, Lx, fraction)
         end
     end
-    # absorb particles past the inflow boundary
+    return (position = y, turn = y < 0, lost = abs(y) > Lx)
+end
+
+@noinline function _shock_exact_flight(x::T, v, dt, Lx, fraction) where {T}
+    nearest = T <: Union{Float32,Float64} && _boris_accuracy_mode()
+    y, clearance = _round_each_once(T, nearest) do Q
+        position = Q(x) + Q(v) * Q(fraction) * Q(dt)
+        return position, Q(Lx) - abs(position)
+    end
+    return (position = y, turn = signbit(y), lost = signbit(clearance))
+end
+
+@inline function _shock_arrival(Lx, v, dt, fraction, y)
+    path = _shock_flight(Lx, v, dt, Lx, y, fraction)
+    return abs(path.position), path.turn ? -v : v, !path.lost
+end
+
+# The row at p has completed its kick and transverse drift. Preserve the
+# original order when a departure opens a slot in front of a survivor.
+@inline function _shock_wall_ion!(ps::ParticleSet{D}, p, write, path) where {D}
+    path.lost && return write
+    write += 1
+    @inbounds begin
+        ps.x[1][write] = abs(path.position)
+        ps.v[1][write] = path.turn ? -ps.v[1][p] : ps.v[1][p]
+        if write != p
+            for d = 2:D
+                ps.x[d][write] = ps.x[d][p]
+            end
+            for c = 2:3
+                ps.v[c][write] = ps.v[c][p]
+            end
+            ps.weight[write] = ps.weight[p]
+            ps.id[write] = ps.id[p]
+            ps.tag[write] = ps.tag[p]
+        end
+    end
+    return write
+end
+
+# The 1D trial carries the drifted position alongside the untouched
+# opening coordinates. In 2D and 3D finish all kicks before moving
+# rows in the live particle set, then drift the normal coordinate here.
+function _apply_shock_wall!(ps, Lx, dt; opening = nothing, guard = false, check_finite = false)
+    xp, vx = ps.x[1], ps.v[1]
     write = 0
     @inbounds for p in eachindex(ps.weight)
-        if xp[p] <= Lx
-            write += 1
-            if write != p
-                xp[write] = xp[p]
-                for c = 1:3
-                    ps.v[c][write] = ps.v[c][p]
-                end
-                ps.weight[write] = ps.weight[p]
-                ps.id[write] = ps.id[p]
-                ps.tag[write] = ps.tag[p]
-            end
+        x = opening === nothing ? xp[p] : opening[p]
+        y = if opening !== nothing
+            xp[p]
+        elseif guard
+            _particle_coordinate(x, vx[p], dt)
+        else
+            _particle_coordinate_native(x, vx[p], dt)
         end
+        check_finite && !isfinite(y) && throw(DomainError(:cn, "nonfinite trial particle advance"))
+        path = _shock_flight(x, vx[p], dt, Lx, y)
+        write = _shock_wall_ion!(ps, p, write, path)
     end
     if write < length(ps.weight)
-        resize!(ps.x[1], write)
-        for c = 1:3
-            resize!(ps.v[c], write)
-        end
-        resize!(ps.weight, write)
-        resize!(ps.id, write)
-        resize!(ps.tag, write)
+        # Capture a fixed length so the moving index stays unboxed.
+        count = write
+        foreach(a -> resize!(a, count), _particle_arrays(ps))
     end
     return nothing
 end
@@ -723,11 +766,19 @@ end
 # slope of van Leer (1974), which vanishes at an extremum. The pressures of both end nodes are
 # prescribed.
 function _pe_energy_rhs!(dpe::Vector{T}, pe::Vector{T}, sh::PerpShock{T}, γe::T) where {T}
-    N, dx = sh.s.n, sh.s.dx
-    _d2narrow!(sh.Dpe, pe, dx)
-    @. dpe = sh.Fb + sh.κe * sh.Dpe
+    _pe_transport!(dpe, pe, sh.Dpe, sh.ux, sh.Fb, sh.s.dx, sh.κe, γe)
+    if T <: _RangeGuardedFloat && !all(isfinite, dpe)
+        _repair_pe_transport!(dpe, pe, sh, γe)
+    end
+    return dpe
+end
+
+function _pe_transport!(dpe, pe::Vector{T}, diffusion, ux, heat, dx, κe, γe) where {T}
+    N = length(pe)
+    _d2narrow!(diffusion, pe, dx)
+    @. dpe = heat + κe * diffusion
     @inbounds for i = 1:N-1
-        flow = (sh.ux[i] + sh.ux[i+1]) / 2
+        flow = (ux[i] + ux[i+1]) / 2
         donor =
             flow > 0 ? pe[i] + _van_leer_slope(pe, i, N) / 2 :
             pe[i+1] - _van_leer_slope(pe, i + 1, N) / 2
@@ -735,6 +786,29 @@ function _pe_energy_rhs!(dpe::Vector{T}, pe::Vector{T}, sh::PerpShock{T}, γe::T
         dpe[i+1] += flow * (donor + (γe - one(T)) * pe[i+1]) / dx
     end
     dpe[1] = dpe[N] = zero(T)
+    return dpe
+end
+
+# Twice the centre pressure or a single face flux can overflow even
+# when the net rate is zero. Repeat the same stencil with the stored
+# factors and round the net rates, including both faces, only once.
+@noinline function _repair_pe_transport!(dpe::Vector{T}, pe, sh, γe) where {T}
+    all(a -> all(isfinite, a), (pe, sh.ux, sh.Fb)) &&
+        all(isfinite, (sh.s.dx, sh.κe, γe)) &&
+        sh.s.dx > 0 || throw(DomainError(:shock, "nonfinite shock field"))
+    # For a uniform pressure and velocity the flux divergence,
+    # compression work and diffusion vanish exactly.
+    if all(==(first(pe)), pe) && all(==(first(sh.ux)), sh.ux)
+        copyto!(dpe, sh.Fb)
+        dpe[1] = dpe[end] = zero(T)
+        return dpe
+    end
+    Q = _exact_rational
+    p = Q.(pe)
+    rates =
+        _pe_transport!(similar(p), p, similar(p), Q.(sh.ux), Q.(sh.Fb), Q(sh.s.dx), Q(sh.κe), Q(γe))
+    map!(rate -> _from_exact(T, rate), dpe, rates)
+    all(isfinite, dpe) || throw(DomainError(:shock, "nonfinite shock field"))
     return dpe
 end
 
@@ -867,7 +941,9 @@ Apply the same choice on every call, including after restoring a state.
 The historical `reinjection=:fixed_offset` places each returning ion a distance
 `1e-6 * Lx` inside its new face. With `reinjection=:remaining_drift`, the ion
 flies at its newly sampled speed for the time left in the Boris drift after
-the exit. This preserves a uniform cold stream when the drift spans an integer
+the exit. Crossing and flight time use the opening position and the
+post-kick velocity, including when the endpoint rounds onto a face.
+This preserves a uniform cold stream when the drift spans an integer
 number of marker spacings. The opening positions must lie in the domain.
 A second crossing in the same drift rejects the step so it can be retried
 with a smaller `dt`. The bath selection and velocity draws are unchanged.
@@ -956,7 +1032,7 @@ function _advance_leroy_shock!(
         end
         _push_shock_ions!(sh, trial, dtT)
         drift = reinjection === :remaining_drift ? dtT : nothing
-        _recycle_shock_ions!(trial, sh.x[end], params, rng, drift)
+        _recycle_shock_ions!(trial, sh.x[end], params, rng, drift, (x = ps.x[1], dt = dtT))
         deposit_moments!(sh, trial)
         for _ = 1:cycles
             _rk4_bz_leroy!(sh, hb, params.B_down, params.τ_down, fixed_B)
@@ -967,10 +1043,20 @@ function _advance_leroy_shock!(
     return sh
 end
 
-# The kick is complete. The marker travelled at a constant normal speed
-# through its exit face, so the overshoot divided by that speed gives the
-# unused time. Roundoff at an opening face can put the quotient just above dt.
-@inline function _leroy_drift_position(x, v, incoming, Lx::T, dt, upstream) where {T}
+# At x=0 the travel distance before an exit is at most |v| dt, so
+# roundoff in the overshoot costs O(eps dt) in the remaining time.
+# Keep that path for short, normal flights. At x=Lx, subtracting Lx
+# from a rounded endpoint can instead lose the entire flight.
+@inline function _leroy_drift_position(x, v, incoming, Lx::T, dt, upstream, origin) where {T}
+    if origin !== nothing && (
+        v > 0 ||
+        abs(incoming) * dt >= Lx / 2 ||
+        abs(x) < floatmin(T) ||
+        abs(v) < floatmin(T) ||
+        abs(x / v) < floatmin(T)
+    )
+        return _leroy_timed_landing(origin, v, incoming, Lx, dt, upstream)
+    end
     distance = x < 0 ? x : x - Lx
     isfinite(distance) && isfinite(v) && (distance < 0 ? v < 0 : v > 0) ||
         throw(DomainError(:shock, "invalid outgoing Leroy trajectory"))
@@ -979,6 +1065,22 @@ end
         return _leroy_short_flight(distance, v, incoming, Lx, dt, upstream)
     end
     return _leroy_landing(Lx, abs(incoming) * remaining, upstream)
+end
+
+# Reconstruct the unused time before rounding either the exit or the
+# landing. A negative clearance signals a second crossing even if its
+# magnitude rounds to zero. A true tie has positive zero clearance.
+@noinline function _leroy_timed_landing(x, v, incoming, Lx::T, dt, upstream) where {T}
+    nearest = T <: Union{Float32,Float64} && _boris_accuracy_mode()
+    clearance, offset = _round_each_once(T, nearest) do Q
+        face = signbit(v) ? zero(T) : Lx
+        time = Q(dt) - (Q(face) - Q(x)) / Q(v)
+        distance = abs(Q(incoming)) * time
+        return Q(Lx) - distance, distance
+    end
+    signbit(clearance) &&
+        throw(DomainError(:shock, "a recycled ion crosses the box again, reduce dt"))
+    return upstream ? clearance : offset
 end
 
 @inline function _leroy_landing(Lx, offset, upstream)
@@ -994,7 +1096,14 @@ end
     return _kinematics_round(T, _leroy_landing(_exact_rational(Lx), offset, upstream))
 end
 
-function _recycle_shock_ions!(ps, Lx::T, bc, rng, drift::Union{Nothing,T} = nothing) where {T}
+function _recycle_shock_ions!(
+    ps,
+    Lx::T,
+    bc,
+    rng,
+    drift::Union{Nothing,T} = nothing,
+    opening = nothing,
+) where {T}
     xp = ps.x[1]
     vx = ps.v[1]
     vy = ps.v[2]
@@ -1008,7 +1117,14 @@ function _recycle_shock_ions!(ps, Lx::T, bc, rng, drift::Union{Nothing,T} = noth
     #    under-weights fast entrants and piles density up at the boundary.
     ε = Lx * T(1e-6)
     @inbounds for p in eachindex(ps.weight)
-        if xp[p] < zero(T) || xp[p] > Lx
+        # Historical standalone controls supply only measured overruns.
+        # The public step always retains the opening coordinates.
+        origin = opening === nothing ? nothing : opening.x[p]
+        path =
+            opening === nothing ? (position = xp[p], turn = xp[p] < 0, lost = xp[p] > Lx) :
+            _shock_flight(origin, vx[p], opening.dt, Lx, xp[p])
+        xp[p] = path.position
+        if path.turn || path.lost
             exiting = vx[p]
             upstream = rand(rng, T) < bc.p_up
             if upstream                                 # → upstream inflow at x=Lx
@@ -1024,7 +1140,7 @@ function _recycle_shock_ions!(ps, Lx::T, bc, rng, drift::Union{Nothing,T} = noth
                 throw(DomainError(:shock, "nonfinite recycled ion velocity"))
             xp[p] =
                 isnothing(drift) ? (upstream ? Lx - ε : ε) :
-                _leroy_drift_position(xp[p], exiting, vx[p], Lx, drift, upstream)
+                _leroy_drift_position(xp[p], exiting, vx[p], Lx, drift, upstream, origin)
         end
     end
     return nothing
