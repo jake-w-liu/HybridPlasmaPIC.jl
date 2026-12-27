@@ -52,6 +52,34 @@ ranks about a predictable rejection before deposition and reduction.
 
 Tests: `test/coupling/moments.jl` and, on MPI ranks, `test/mpi/replicated_hybrid.jl`.
 
+## CUDA motion and periodic boxes
+
+`push_uniform!`, `push_gathered!` and `apply_periodic!` accept dense
+CUDA DeviceMemory particle sets in D1–3 with Float32 or Float64. Every
+vector, including metadata, must be on the current device and context.
+Fields for a gathered push and the optional midpoint tuple must use
+the same precision. A repeated read-only field or a weight array is
+allowed. All writes must be disjoint from other writes and inputs.
+
+The device uses the represented normal charge-to-mass ratio or a true
+zero charge. The step must be zero or have magnitude at least twice the
+smallest positive normal. Fields, velocities, drift inputs and outputs
+must be normal or zero. The shared native Boris range guard rejects
+unresolved kicks. A fused multiply-add rounds each midpoint and drift
+once. CPU exact kick recovery is unavailable on this path.
+
+For wrapping, each interval must have an exactly representable positive
+normal width. Signed coordinates are reduced before translating the
+origin. The shifted intervals use an integer number of widths and the
+represented remainder, with a final fused translation. An image that
+rounds to the high endpoint maps to the low endpoint. Finite coordinates
+can span the full precision range, including subnormals.
+
+The first kernel validates every row. A second kernel on the caller's
+stream publishes only on success. [Device measurements](../benchmark/measurements/cuda_motion_2026_12_27/README.md)
+show a 24-byte status transfer and zero particle copies with both
+precisions. Inputs must remain unchanged by other writers during a call.
+
 ## CUDA gather and deposition
 
 The public `deposit_scalar!`, `gather_scalar!` and `gather_vector!`

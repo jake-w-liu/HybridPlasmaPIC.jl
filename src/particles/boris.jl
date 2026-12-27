@@ -583,7 +583,7 @@ positions are advanced to `x^{n+1}`. The `dt` validation and range contract
 are those of [`push_uniform!`](@ref). Midpoint components must be one-based
 writable vectors whose storage does not alias any particle array, gathered
 field or other midpoint component. Conflicts detected by the particle-storage alias predicate raise
-`ArgumentError` before mutation on CPU and Metal. Read-only `E` and `B`
+`ArgumentError` before mutation on CPU, CUDA and Metal. Read-only `E` and `B`
 components may share storage with one another.
 Gathered inputs must not overlap particle positions or velocities, which this
 operation writes. Inputs may share unchanged particle weight or metadata storage.

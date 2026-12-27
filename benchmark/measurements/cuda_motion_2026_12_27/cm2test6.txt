@@ -1,0 +1,17 @@
+[testset] depth=2 seconds=5.1 compile=4.2 name=Device Boris steps at launch boundaries Float32 1
+[testset] depth=2 seconds=1.6 compile=0.8 name=Device Boris steps at launch boundaries Float32 2
+[testset] depth=2 seconds=1.5 compile=0.8 name=Device Boris steps at launch boundaries Float32 3
+[testset] depth=2 seconds=2.1 compile=1.4 name=Device Boris steps at launch boundaries Float64 1
+[testset] depth=2 seconds=1.5 compile=0.8 name=Device Boris steps at launch boundaries Float64 2
+[testset] depth=2 seconds=1.6 compile=0.9 name=Device Boris steps at launch boundaries Float64 3
+[testset] depth=2 seconds=1.1 compile=0.8 name=Device motion rejects the whole batch Float32
+[testset] depth=2 seconds=1.0 compile=0.7 name=Device motion rejects the whole batch Float64
+(T = Float32, sign = -1, errors = [0.0029693044365251, 0.0007293618858659201, 0.00017980706103681854], order = [2.025418301290658, 2.0201851342785306])
+(T = Float32, sign = 1, errors = [0.0029693044365251, 0.0007293618858659201, 0.00017980706103681854], order = [2.025418301290658, 2.0201851342785306])
+(T = Float64, sign = -1, errors = [0.002969462942158607, 0.0007289927387010842, 0.0001805104746281927], order = [2.0262256789753295, 2.0138218883492995])
+(T = Float64, sign = 1, errors = [0.002969462942158607, 0.0007289927387010842, 0.0001805104746281927], order = [2.0262256789753295, 2.0138218883492995])
+[testset] depth=1 seconds=43.6 compile=16.2 name=device/cuda_motion.jl
+[testset] depth=0 seconds=44.1 compile=16.7 name=HybridPlasmaPIC
+Test Summary:   |  Pass  Total   Time
+HybridPlasmaPIC | 46632  46632  44.1s
+exit = 0
