@@ -316,7 +316,13 @@ function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, c
                 flux[c][i] = moved
             end
             contribution = _CH._scalar_mul(ops, ratio, charge)
-            total[i] = _CH._scalar_add(ops, total[i], contribution)
+            # Ratios and charges are positive. Keep the unsigned sum in
+            # the magnitude. A negative sign marks two or more occupied
+            # species, including when the smaller term rounds out of it.
+            previous = total[i]
+            mixed = previous < 0 || (previous > 0 && charge > 0)
+            updated = _CH._scalar_add(ops, abs(previous), contribution)
+            total[i] = mixed ? -updated : updated
             _ch_supported(charge) &&
                 !_CH._deposition_product_lost(ratio, charge, contribution) &&
                 _ch_supported(total[i]) || _ch_flag!(status, 5, i, 1)
@@ -341,12 +347,15 @@ function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count
         ops = _CUDARNOps()
         @inbounds begin
             charge = part[i]
-            share, valid = _ch_friction_share(ratio, n[i], total[i], ops)
+            mixed = total[i] < 0
+            share, valid = _ch_friction_share(ratio, n[i], abs(total[i]), ops)
             valid || _ch_flag!(status, 5, i, 1)
             part[i] = share
             for c = 1:3
                 value = zero(charge)
-                if charge > 0
+                # With exactly one occupied species u_s = u_i, even if
+                # flux/charge differs from flux * inv(charge) by an ulp.
+                if mixed && charge > 0
                     flux = slip[c][i]
                     velocity = _CH._scalar_div(ops, flux, charge)
                     delta = _CH._scalar_sub(ops, velocity, ui[c][i])

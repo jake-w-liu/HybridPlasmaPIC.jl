@@ -324,6 +324,9 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
             a, high_charge = _ch_charge_interval(raw[i], q, dx, delta)
             b = min(n[i], high_charge)
             a <= b || _ch_flag!(status, 5, i, 1)
+            # Count occupied populations while the positive charge sums
+            # are available. The unprimed velocity replay uses this grid.
+            b > 0 && (bounds.active[i] = min(2, bounds.active[i] + one(q)))
             bounds.n[1][i] = CUDA.add_rn(bounds.n[1][i], a)
             bounds.n[2][i] = CUDA.add_rn(bounds.n[2][i], b)
             bounds.total[1][i] = CUDA.add_rn(bounds.total[1][i], CUDA.mul_rn(ratio, a))
@@ -380,8 +383,9 @@ function _ch_replay_friction!(st, species, f, volume, ratios)
         n = (w.frozen_n, w.frozen_ui[1]),
         total = (w.frozen_ui[2], w.frozen_ui[3]),
         field = (w.rates[1], w.rates[2]),
+        active = w.pe,
     )
-    for a in (bounds.n..., bounds.total..., bounds.field[1]..., bounds.field[2]...)
+    for a in (bounds.n..., bounds.total..., bounds.field[1]..., bounds.field[2]..., bounds.active)
         fill!(a, 0.0)
     end
     label = "checkpoint species friction replay"
@@ -643,7 +647,21 @@ end
     return CUDA.mul_rn(n, CUDA.mul_rn(part, CUDA.sub_rn(v, u)))
 end
 
-function _ch_flux_bounds!(status, lower, upper, raw, q, volume, delta, n, ui, part, slip, count)
+function _ch_flux_bounds!(
+    status,
+    lower,
+    upper,
+    raw,
+    q,
+    volume,
+    delta,
+    n,
+    ui,
+    part,
+    slip,
+    policy,
+    count,
+)
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -678,7 +696,20 @@ function _ch_flux_bounds!(status, lower, upper, raw, q, volume, delta, n, ui, pa
                     vmax = CUDA.div_rn(right, right > 0 ? a : b)
                     lo = _ch_initial_slip(part[i], n[i], vmin, ui[c][i])
                     hi = _ch_initial_slip(part[i], n[i], vmax, ui[c][i])
-                    lo <= slip[c][i] <= hi || _ch_flag!(status, 5, i, c + 1)
+                    old = lo <= slip[c][i] <= hi
+                    if policy.active[i] == 1
+                        # A legacy file used flux/charge even in a one-carrier
+                        # cell. The corrected map returns exactly zero there.
+                        # Require one consistent map for the entire snapshot.
+                        exact = isone(part[i]) && iszero(slip[c][i])
+                        exact || old || _ch_flag!(status, 5, i, c + 1)
+                        if old != exact
+                            slot = old ? 1 : 2
+                            CUDA.atomic_cas!(pointer(policy.required, slot), Int64(0), Int64(1))
+                        end
+                    else
+                        old || _ch_flag!(status, 5, i, c + 1)
+                    end
                 end
             end
         end
@@ -686,8 +717,11 @@ function _ch_flux_bounds!(status, lower, upper, raw, q, volume, delta, n, ui, pa
     return nothing
 end
 
-function _ch_check_velocity!(status, lower, upper, n, ui, count)
+function _ch_check_velocity!(status, lower, upper, n, ui, policy, count)
     i = _ch_index()
+    if i == 1 && policy !== nothing
+        @inbounds policy.required[1] == 1 && policy.required[2] == 1 && _ch_flag!(status, 5, i, 1)
+    end
     if i <= count
         @inbounds begin
             inverse = CUDA.div_rn(one(eltype(n)), n[i])
@@ -708,6 +742,11 @@ function _ch_replay_initial_velocity!(st, species, f, volume)
         eltype(f.n) === Float64 ? (w.rates[3]..., w.rates[4]...) : ntuple(_ -> similar(w.raw[1]), 3)
     raw = (w.raw..., extra...)
     label = "checkpoint initial velocity replay"
+    # The charge replay just used w.pe for the occupancy count. It stays
+    # live until all species have passed the flux and slip checks.
+    policy =
+        f.friction === nothing ? nothing :
+        (active = w.pe, required = fill!(similar(st.status, 2), Int64(0)))
     fill!(st.status, Int64(0))
     foreach(a -> fill!(a, zero(eltype(a))), (lower..., upper...))
     for (s, ps) in enumerate(species)
@@ -730,8 +769,9 @@ function _ch_replay_initial_velocity!(st, species, f, volume)
             f.ui,
             friction === nothing ? nothing : friction.parts[s],
             friction === nothing ? nothing : friction.slips[s],
+            policy,
         )
     end
-    _ch_enqueue!(st, label, _ch_check_velocity!, length(f.n), lower, upper, f.n, f.ui)
+    _ch_enqueue!(st, label, _ch_check_velocity!, length(f.n), lower, upper, f.n, f.ui, policy)
     return _ch_status!(st.status, st.stream, label)
 end

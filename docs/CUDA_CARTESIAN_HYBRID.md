@@ -344,6 +344,19 @@ as exp[−k²(η + ηH k²)t] while the ions stay at rest. Six coupled
 trajectories, the two mode controls, rollback and restart passed
 663 checks on each of CUDA.jl 6.4.1 and 6.6.0.
 
+### One occupied ion species
+
+When only one population carries charge at a node, its drift relative
+to the bulk is identically zero. A second species with zero weight
+does not change that identity. Dividing a flux of five by a density of
+three and multiplying by a rounded reciprocal previously gave different
+last bits and an unphysical force. Both the D1 and Cartesian paths now
+count occupied species during the existing positive charge reduction
+and set that slip to zero. The initial checkpoint replay accepts the
+old division rule or the exact identity consistently across the grid.
+[The device comparison](../benchmark/measurements/cuda_single_slip_2026_12_27/README.md)
+includes a historical payload and a rejected mixture of the two rules.
+
 ## Example
 
 ```julia

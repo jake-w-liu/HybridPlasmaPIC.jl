@@ -1211,3 +1211,72 @@ end
         end
     end
 end
+
+@testset "One occupied ion species has exactly zero slip $n $T" for (n, T) in (
+    ((4,), Float64),
+    ((4, 4), Float32),
+    ((4, 4), Float64),
+)
+    # At each node the flux is five and the density three. Dividing by
+    # three and multiplying by its rounded inverse give different speeds.
+    @test T(5) / T(3) != T(5) * inv(T(3))
+    D = length(n)
+    L = map(T, n)
+    ions = ParticleSet{D,T}(2prod(n); q = one(T), m = one(T))
+    for (p, I) in enumerate(CartesianIndices(n)), b = 1:2
+        j = 2(p - 1) + b
+        for d = 1:D
+            ions.x[d][j] = I[d] - 1
+        end
+        ions.weight[j] = b
+        ions.v[3][j] = b
+    end
+    empty = ParticleSet{D,T}(1; q = T(11), m = T(11))
+    empty.weight[1] = 0
+    law = HybridModel(IsothermalElectrons(zero(T)); η = T(1 / 16))
+    build() = cuda_hybrid_stepper(
+        n,
+        L,
+        law,
+        [resident(ions), resident(empty)];
+        dt = T(1 / 32),
+        species_drag = :charge_weighted,
+    )
+    st = init!(build())
+    function check(s)
+        @test all(==(T(3)), s.fields.n)
+        @test all(isone, s.friction.parts[1])
+        @test all(a -> all(iszero, a), s.friction.field)
+        @test all(a -> all(iszero, a), Iterators.flatten(s.friction.slips))
+        @test all(a -> all(iszero, a), s.fields.E)
+        @test s.species[1].v == ions.v
+    end
+    check(cuda_hybrid_host_snapshot(st))
+    mktempdir() do dir
+        file = joinpath(dir, "single")
+        save_checkpoint(file, st)
+        other = load_checkpoint!(build(), file)
+        check(cuda_hybrid_host_snapshot(step!(other)))
+        if T === Float32
+            # The earlier writer used direct division for the species
+            # and a rounded inverse for the bulk. Its entire first phase
+            # is still valid. Combining the two rules in one grid is not.
+            legacy = cuda_hybrid_host_snapshot(st)
+            z = T(3) * (T(5) / T(3) - T(5) * inv(T(3)))
+            for a in (legacy.friction.field[3], legacy.friction.slips[1][3])
+                fill!(a, z)
+            end
+            fill!(legacy.fields.E[3], z / 16)
+            serialize(file, legacy)
+            reader = load_checkpoint!(build(), file)
+            @test isequal(cuda_hybrid_host_snapshot(reader), legacy)
+            altered = deepcopy(legacy)
+            altered.fields.E[3][1] = 0
+            altered.friction.slips[1][3][1] = 0
+            altered.friction.field[3][1] = 0
+            serialize(file, altered)
+            @test_throws "initial velocity replay" load_checkpoint!(reader, file)
+            @test isequal(cuda_hybrid_host_snapshot(reader), legacy)
+        end
+    end
+end
