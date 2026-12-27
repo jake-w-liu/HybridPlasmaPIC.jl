@@ -211,6 +211,40 @@ function _ionizing_es_validate_sampled_bath_receipts(s, ::Type{T}) where {T}
     return nothing
 end
 
+# Reactions use the opening stock, so a spurious earlier drain can change
+# the next draw even when the latest interval has zero exposure.
+function _ionizing_es_check_earlier_exhaust(st, bath, step, time, debit, removed)
+    step <= 1 && return nothing # The initial history is already checked.
+    start = zero(time)
+    if step == 2
+        # The first step ended at the stored opening time. Its entire
+        # reaction debit is known, including any feed up to that time.
+        stock = _ionizing_es_maxwell_state(st, bath, debit, time, nothing)
+        expected = _ionizing_es_maxwell_split(bath.exhaust, start, time, stock)
+        removed == expected.removed ||
+            throw(ArgumentError("first Maxwellian exhaust differs from replay"))
+        return nothing
+    end
+
+    # Earlier intervals are absent. With exposure x, a step removes at
+    # most x times the supplied mass. It removes at least the fraction
+    # r*x/(1+x) of its pre-drain mass, where r bounds rounding down.
+    # If M is the initial mass minus all earlier reactions and R the
+    # total drain, that pre-drain mass is at least M-R plus this drain.
+    # Thus each drain is at least r*x*(M-R)/(1+(1-r)*X) for total
+    # exposure X. Summing gives (1+X)*R >= r*X*M, also when M <= 0.
+    exposure = _ionizing_es_maxwell_exposure(bath.exhaust, start, time)
+    unit = _ionizing_es_maxwell_unit_mass(st)
+    supplied = unit * _ionizing_es_neutral_supply(st, time, nothing)
+    initial = unit * st.initial_neutral - debit.mass
+    scale = big(1) << (_IONIZING_ES_STOCK_BITS - 1)
+    removed.mass <= exposure * supplied &&
+        (iszero(supplied) || removed.mass < supplied) &&
+        scale * (1 + exposure) * removed.mass >= (scale - 1) * exposure * initial ||
+        throw(ArgumentError("earlier Maxwellian exhaust disagrees with the integrated exposure"))
+    return nothing
+end
+
 function _ionizing_es_replay_maxwell_bath(
     s,
     st::IonizingElectrostaticPIC{D,T},
@@ -282,6 +316,7 @@ function _ionizing_es_replay_maxwell_bath(
     total = _ionizing_es_maxwell_combine(+, older, recent)
     previous_state = _ionizing_es_maxwell_state(st, bath, older, previous_time, older_exhaust)
     if bath.exhaust !== nothing
+        _ionizing_es_check_earlier_exhaust(st, bath, s.step, previous_time, older, older_exhaust)
         stock = _ionizing_es_maxwell_state(st, bath, total, s.time, older_exhaust)
         expected = _ionizing_es_maxwell_split(bath.exhaust, previous_time, s.time, stock)
         expected.removed == last_exhaust || throw(

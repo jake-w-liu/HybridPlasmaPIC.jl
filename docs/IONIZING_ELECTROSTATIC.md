@@ -850,7 +850,12 @@ against the carried interval, check the latest feed receipt and reconstruct
 the accepted neutral moments before restoring the phase. Exhaust schemas
 also bind the frequency and residence rule, replay target draws against
 the earlier cumulative removal, and recompute the latest removal from the
-post-reaction bath and saved clock. The accepted bath requires positive
+post-reaction bath and saved clock. At step two, the opening time
+also permits a complete replay of the first exhaust. For longer
+histories the earlier debit must fit the integrated exposure, supplied
+mass and reaction debit. The individual earlier intervals are absent.
+[Earlier restart controls](../benchmark/measurements/ionization_history_2026_12_27/README.md)
+cover both formats. The accepted bath requires positive
 mass with nonnegative internal energy, or a balanced empty stock.
 The cell-stock restart binds the same ordered cell profile and reconstructs
 opening balances from birth target and weight history. It replays the latest

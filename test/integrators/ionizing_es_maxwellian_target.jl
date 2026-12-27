@@ -369,6 +369,47 @@ end
     @test electrostatic_diagnostics(run...).neutral_bath.remaining.weight == 1 + 3 // 64
 end
 
+@testset "An earlier exhaust must fit the elapsed exposure" begin
+    delayed = (times = (1, 2), rates = (1, 1))
+    function run_before_last(steps, exhaust = delayed)
+        species = together(UNIT, [(1 / 4,)]; speed = 0)
+        species[1].v[2][1] = 1
+        run = started(
+            UNIT,
+            species;
+            rng = Xoshiro(12),
+            neutral_inventory = 8,
+            neutral_thermal_energy = 0,
+            neutral_exhaust = exhaust,
+            cross_section = 1,
+            E_iz = 1 / 8,
+        )
+        foreach(_ -> step!(run..., 1 / 64), 1:steps)
+        return run
+    end
+    # Two small steps miss. At the next step the draw 0.550 lies
+    # between 1-exp(-1/2) for four atoms and 1-exp(-1) for eight.
+    fresh() = run_before_last(1)
+    advance(st, ps) = step!(st, ps, st.step == 1 ? 1 / 64 : 1 / 8)
+    half = put(Q(20), :bath_total_exhaust, :mass)
+    first = "first Maxwellian exhaust differs"
+    check_restart(fresh, advance; refused = [first => half])
+    history = run_before_last(2)
+    check_damage(history, first => half)
+    advance(history...)
+    d = electrostatic_diagnostics(history...)
+    @test (d.last_ionization.events, d.neutral_remaining, d.nextid) == (1, 7, 5)
+
+    # With three or more steps the earlier individual intervals are
+    # unknown. No drain can precede a pulse or vanish after it.
+    prior = "earlier Maxwellian exhaust disagrees"
+    check_damage(run_before_last(3), prior => half)
+    pulse = (times = (0, 1 / 64), rates = (64, 64))
+    drained = run_before_last(3, pulse)
+    @test electrostatic_diagnostics(drained...).neutral_remaining == 4
+    check_damage(drained, prior => put(Q(0), :bath_total_exhaust, :mass))
+end
+
 @testset "A run with a gas continues from a file" begin
     law, wind = table((0, 1), (1 / 8, 1 / 8)), (-0.25, 0.125, 0.0)
     settings = (; neutral_inventory = 64, neutral_velocity = wind, neutral_thermal_energy = 30)
