@@ -1,0 +1,129 @@
+# Reconstruct represented increments on the host only at checkpoint boundaries.
+# A second CUDA deposit could choose a different order of atomic additions.
+@inline function _cye_charge_add(a, b)
+    v = a + b
+    return v, _ch_supported(v) && (!_ch_zero(v) || a == -b)
+end
+
+@inline function _cye_charge_product(a, b)
+    v = a * b
+    return v, _ch_supported(v) && !_CH._deposition_product_lost(a, b, v)
+end
+
+@noinline _cye_unresolved_charge() =
+    throw(ArgumentError("CUDA Yee EM checkpoint charge replay has an unresolved deposit"))
+
+@inline function _cye_charge_stencil(shape, s, n, density)
+    # TSC uses the nearest even center. CIC and PCS share the floor chart.
+    if shape isa _CH.TSC
+        center = round(Int, s)
+        f = s - center
+        _ch_supported(f) && center <= n || _cye_unresolved_charge()
+        return center - 1, _CH._tsc_weights(f, 0)
+    end
+    cell = floor(Int, s)
+    weights = _CH._cic_weights(s, cell)
+    f = weights[2]
+    _ch_supported(f) && cell <= n && 0 <= f < 1 || _cye_unresolved_charge()
+    shape isa _CH.CIC && return cell, weights
+    # The PCS kernel skips its checked cubic products for an empty marker.
+    _ch_zero(density) && return cell - 1, (0.0, 0.0, 0.0, 0.0)
+    nodal, _, valid = _dyee_pcs_weights(f, _cye_charge_add, _cye_charge_product)
+    valid || _cye_unresolved_charge()
+    return cell - 1, nodal
+end
+
+@inline function _cye_charge_term!(total, scratch, value)
+    integer, power = _CH._dyadic_parts(value)
+    _CH._dyadic_add!(total, _CH._set_int64!(scratch, integer), power)
+    return nothing
+end
+
+# Each population is launched separately. Within one population each node
+# receives k same-sign increments in an unknown order, including repeated
+# visits on short rings. Thus abs(total) is their sum of absolute magnitudes.
+function _cye_charge_bounds(a, b, k, total)
+    delta = _CH._exact_rational(total)
+    if k == 2 && iszero(a) && iszero(b)
+        # Either order performs the same one rounded addition.
+        v = _CH._from_exact(Float64, delta)
+        return v, v
+    end
+    # Standard summation bound. At most four slots per admitted particle
+    # imply k < 2^33. Both endpoint maps are increasing.
+    gamma = BigInt(k) // ((Int64(1) << 53) - k)
+    left, right = _CH._exact_rational(a), _CH._exact_rational(b)
+    lo = left + delta - gamma * (abs(left) + abs(delta))
+    hi = right + delta + gamma * (abs(right) + abs(delta))
+    # Nearest conversion is monotone and fixes every representable result.
+    return _CH._from_exact(Float64, lo), _CH._from_exact(Float64, hi)
+end
+
+function _cye_charge_mismatch(s, st, positions, rho)
+    n, L, dx = only(st.g.n), only(st.g.L), only(st.g.dx)
+    lo = fill(st.configuration.background_charge, n)
+    hi = copy(lo)
+    counts, touched = zeros(Int, n), Int[]
+    first_term = Vector{Float64}(undef, n)
+    totals = Vector{_CH._DyadicSum}(undef, n)
+    scratch = BigInt(0)
+    for (j, ps) in enumerate(s.species)
+        _ch_zero(ps.q) && continue
+        x = positions === nothing ? only(ps.x) : positions[j]
+        for p in eachindex(x)
+            amplitude, ok = _cye_charge_product(ps.q, ps.weight[p])
+            density = amplitude / dx
+            ok && _ch_supported(density) && (_ch_zero(amplitude) || !_ch_zero(density)) ||
+                _cye_unresolved_charge()
+            u = _CH._periodic_cell_position(x[p], L, dx)
+            0 <= u < n + 1 || _cye_unresolved_charge()
+            base, weights = _cye_charge_stencil(st.shape, u, n, density)
+            for r in eachindex(weights)
+                value, valid = _cye_charge_product(density, weights[r])
+                valid || _cye_unresolved_charge()
+                _ch_zero(value) && continue
+                i = _CH._wrapped_cell(base + (r - 1), n)
+                counts[i] += 1
+                if counts[i] == 1
+                    push!(touched, i)
+                    first_term[i] = value
+                else
+                    if counts[i] == 2
+                        totals[i] = _CH._DyadicSum()
+                        _cye_charge_term!(totals[i], scratch, first_term[i])
+                    end
+                    _cye_charge_term!(totals[i], scratch, value)
+                end
+            end
+        end
+        for i in touched
+            a, b = if counts[i] == 1
+                lo[i] + first_term[i], hi[i] + first_term[i]
+            else
+                _cye_charge_bounds(lo[i], hi[i], counts[i], totals[i])
+            end
+            # Overflow of a running atomic sum is permanent. Retain only
+            # finite candidates, even if the unsigned total exceeds range.
+            a <= floatmax(Float64) && b >= -floatmax(Float64) || _cye_unresolved_charge()
+            lo[i], hi[i] = max(a, -floatmax(Float64)), min(b, floatmax(Float64))
+            counts[i] = 0
+        end
+        empty!(touched)
+    end
+    for i in eachindex(rho)
+        lo[i] <= rho[i] <= hi[i] || return i
+    end
+    return 0
+end
+
+function _cye_validate_saved_charge(s, st)
+    i = _cye_charge_mismatch(s, st, nothing, s.fields.rho)
+    iszero(i) || throw(ArgumentError("CUDA Yee EM closing charge replay disagrees at node $i"))
+    # At step zero the two states already have to agree. Historical batch
+    # schemas do not store opening positions after a completed step.
+    if !iszero(s.step) && hasproperty(s, :previous_position)
+        i = _cye_charge_mismatch(s, st, s.previous_position, s.previous.rho)
+        iszero(i) || throw(ArgumentError("CUDA Yee EM opening charge replay disagrees at node $i"))
+    end
+    return nothing
+end

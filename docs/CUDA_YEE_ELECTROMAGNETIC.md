@@ -319,7 +319,10 @@ and twelve with per-particle certification.
 Before replacing either file, the [writers](../benchmark/measurements/cuda_yee_replay_2026_12_27/README.md#replay-before-writing)
 run the same device checks as the reader, including the last trajectory
 for schemas with opening positions. They use spare device arrays and
-leave the accepted state in place. Ordinary snapshots and diagnostics
+leave the accepted state in place. [Charge replay](CUDA_YEE_CHARGE_REPLAY.md)
+checks the deposit at the closing positions and, for schemas with
+opening positions, also checks the opening and intermediate fine stages.
+Ordinary snapshots and diagnostics
 omit the extra device replay.
 The decoder checks the clock and replays
 both magnetic half-steps and all three electric components from the prior

@@ -48,3 +48,38 @@ file passed 1,160 checks on [6.4.1](yfsn641.txt) and [6.6.0](yfixsn6.txt).
 ```text
 julia --startup-file=no --threads=1 test/runtests.jl device/cuda_yee_origin.jl
 ```
+
+## Charge replay
+
+In the [original probe](charge_before.txt) four stationary positive
+markers exactly balanced a negative uniform background. Changing the
+weights from (2, 2, 2, 2) to (3, 1, 2, 2) left the saved total and
+fields unchanged. After loading this state, a subsequent step showed
+a Gauss error and continuity error of 1/2 each. The charge guard
+checks every closing deposit and, where the opening positions are
+available, the opening and intermediate charges as well. The
+[method](../../../docs/CUDA_YEE_CHARGE_REPLAY.md) accounts for the
+unknown order of atomic additions within each species.
+
+Both initial trials at `1291924a` plus the charge guard rejected all
+targeted edits. Two checks per runtime failed because damaged seeds
+reached the Gauss inverse or field comparison first, on
+[6.4.1](ych1test641.txt) and [6.6.0](ych1test6.txt). Checking seed
+charge before the transform now reports the underlying inconsistency.
+With the same assertions in place, [6.4.1](ych2test641.txt) and
+[6.6.0](ych2test6.txt) each passed 2,309 checks. The
+[regressions](../../../test/device/support/cuda_yee_charge_replay.jl)
+include attempts to replace valid files, different admissible atomic
+orders, repeated slots on two-cell rings and a changed fine charge
+between the opening and closing orbits.
+
+A separate [summation experiment](bounds.jl) checks the dyadic total
+against direct rational addition and tests both ends of an incoming
+interval. It enclosed all [72,928 finite results](ych2bound.txt) from
+2,400 input sets. The calculation tests the host bound separately from
+the two physical GPU runs.
+
+```text
+julia --startup-file=no --threads=1 test/runtests.jl device/cuda_yee_em.jl device/cuda_yee_origin.jl
+julia --startup-file=no --threads=1 benchmark/measurements/cuda_yee_replay_2026_12_27/bounds.jl
+```

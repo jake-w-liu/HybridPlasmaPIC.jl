@@ -245,6 +245,16 @@ The serial model and Krylov run passed 590 checks. Two-rank tests
 passed, and a four-rank Microsoft MPI run with Julia 1.13.5 passed
 408, 336, 312 and 320 checks at `c78cc29a` plus this change.
 
+The follow-up [charge audit](../benchmark/measurements/cuda_yee_replay_2026_12_27/README.md#charge-replay)
+found that moving population weight between neighboring nodes without
+changing the total could pass the trajectory check. Both writers and
+readers now check deposits in the order of the population launches
+with an interval for the unknown order of atomic additions. CUDA.jl
+6.4.1 and 6.6.0 each passed 2,309 step and restart assertions.
+At `b44a7d56` the [11 CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52071581239)
+passed, including JET with its original limit. That CI run predates
+the charge change.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

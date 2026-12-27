@@ -171,6 +171,7 @@ magnetic(E, B) = (B[1], B[2] + DT / 2 .* forward(E[3]), B[3] - DT / 2 .* forward
 end
 
 include("support/cuda_yee_certificate.jl")
+include("support/cuda_yee_charge_replay.jl")
 
 @testset "Relativistic subcycles, longitudinal correction and restart" begin
     build() = periodic(PCS(), true; subcycles = 2, current_correction = :longitudinal)

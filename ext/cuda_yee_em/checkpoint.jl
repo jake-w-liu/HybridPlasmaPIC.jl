@@ -1,3 +1,5 @@
+include("charge_replay.jl")
+
 const _CYE_PAYLOAD_KEYS = (
     :integrator,
     :schema,
@@ -421,15 +423,19 @@ end
 # Replay physical velocity and position against the accepted field history.
 # Maxwell replay binds the stored impulses. Atomic deposition order is not a
 # reproducible witness, so the particle replay reads those field stages.
-function _cye_replay_particles!(st, restored, motion, opening, velocity, old, new, cycles)
+function _cye_replay_particles!(st, saved, restored, motion, opening, velocity, old, new, cycles)
     nsteps = get(st.configuration, :subcycles, 1)
     fine = get(st.configuration, :fine_dt, st.dt)
     L, dx = only(st.g.L), only(st.g.dx)
-    for (i, (ps, w, initial_x, initial_v)) in enumerate(zip(restored, motion, opening, velocity))
-        x, v, before = initial_x, initial_v, old
-        count = length(x)
-        for k = 1:nsteps
-            after = k == nsteps ? new : cycles.accepted.fields[k]
+    before = old
+    bad_stage, bad_node = 0, 0
+    # Reuse one host vector per population for all intermediate deposits.
+    positions = nsteps > 1 ? map(similar, saved.previous_position) : nothing
+    for k = 1:nsteps
+        after = k == nsteps ? new : cycles.accepted.fields[k]
+        for (i, w) in enumerate(motion)
+            x, v = k == 1 ? (opening[i], velocity[i]) : (w.x, w.v)
+            count = length(x)
             if k == 1 || !_ch_zero(st.factors[i].q)
                 _cye_kick!(st, w, v, x, before, i, fine)
             end
@@ -446,17 +452,31 @@ function _cye_replay_particles!(st, restored, motion, opening, velocity, old, ne
                 dx,
             )
             _ch_zero(st.factors[i].q) || _cye_kick!(st, w, w.v, w.x, after, i, fine)
-            x, v, before = w.x, w.v, after
         end
+        if k < nsteps && iszero(bad_node)
+            for (x, w) in zip(positions, motion)
+                copyto!(x, w.x)
+            end
+            rho = saved.subcycle_history.fields[k].rho
+            bad_node = _cye_charge_mismatch(saved, st, positions, rho)
+            iszero(bad_node) || (bad_stage = k)
+        end
+        before = after
+    end
+    # Keep an inconsistent trajectory distinguishable from a charge-only edit.
+    for (ps, w) in zip(restored, motion)
         _ch_launch!(
             st,
             "Yee EM endpoint replay",
             _cye_replay_fields!,
-            count,
-            (x, v...),
+            length(w.x),
+            (w.x, w.v...),
             (only(ps.x), ps.v...),
         )
     end
+    iszero(bad_node) || throw(
+        ArgumentError("CUDA Yee EM charge replay disagrees at stage $bad_stage, node $bad_node"),
+    )
     return nothing
 end
 
@@ -475,6 +495,9 @@ function _cye_replay_history!(
     cycles,
 )
     n = only(st.g.n)
+    # Validate the seed deposit before its transform, even near overflow.
+    # With a retained orbit, diagnose a bad trajectory before its charges.
+    iszero(saved.step) && _cye_validate_saved_charge(saved, st)
     if st.projection !== nothing
         _cye_restore_projection!(st, saved, previous, fields, last_impulse, cycles)
     end
@@ -523,6 +546,7 @@ function _cye_replay_history!(
     if opening_position !== nothing
         iszero(saved.step) || _cye_replay_particles!(
             st,
+            saved,
             species,
             motion,
             opening_position.accepted,
@@ -532,6 +556,7 @@ function _cye_replay_history!(
             cycles,
         )
     end
+    iszero(saved.step) || _cye_validate_saved_charge(saved, st)
     return nothing
 end
 

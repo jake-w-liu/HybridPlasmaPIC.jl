@@ -1,0 +1,165 @@
+[testset] depth=2 seconds=14.9 compile=12.6 name=Represented Maxwell stability with one or more intervals
+[testset] depth=2 seconds=5.9 compile=4.6 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, batch
+[testset] depth=2 seconds=2.9 compile=2.4 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true, batch
+[testset] depth=2 seconds=1.7 compile=1.4 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, particle
+[testset] depth=2 seconds=3.0 compile=2.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, batch
+[testset] depth=2 seconds=1.5 compile=1.5 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true, batch
+[testset] depth=2 seconds=1.5 compile=1.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, particle
+[testset] depth=2 seconds=3.9 compile=2.4 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, batch
+[testset] depth=2 seconds=1.3 compile=1.3 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true, batch
+[testset] depth=2 seconds=1.6 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, particle
+[testset] depth=2 seconds=5.5 compile=4.8 name=Certified restart CIC() 1 none
+[testset] depth=2 seconds=4.3 compile=3.4 name=Certified restart CIC() 1 longitudinal
+[testset] depth=2 seconds=3.8 compile=3.5 name=Certified restart CIC() 2 none
+[testset] depth=2 seconds=4.4 compile=4.2 name=Certified restart CIC() 2 longitudinal
+[testset] depth=2 seconds=1.4 compile=1.1 name=Certified restart TSC() 1 none
+[testset] depth=2 seconds=2.8 compile=2.3 name=Certified restart TSC() 1 longitudinal
+[testset] depth=2 seconds=3.6 compile=3.3 name=Certified restart TSC() 2 none
+[testset] depth=2 seconds=3.9 compile=3.3 name=Certified restart TSC() 2 longitudinal
+[testset] depth=2 seconds=1.6 compile=1.3 name=Certified restart PCS() 1 none
+[testset] depth=2 seconds=2.8 compile=2.5 name=Certified restart PCS() 1 longitudinal
+[testset] depth=2 seconds=3.7 compile=3.4 name=Certified restart PCS() 2 none
+[testset] depth=2 seconds=3.5 compile=3.3 name=Certified restart PCS() 2 longitudinal
+[testset] depth=2 seconds=1.6 compile=1.3 name=Yee charge on save and restore false batch 1
+[testset] depth=2 seconds=1.6 compile=1.4 name=Yee charge on save and restore false batch 2
+[testset] depth=2 seconds=1.9 compile=1.5 name=Yee charge on save and restore true batch 1
+[testset] depth=2 seconds=3.1 compile=2.9 name=Yee charge on save and restore true batch 2
+[testset] depth=2 seconds=1.0 compile=0.7 name=Yee charge on save and restore false particle 2
+[testset] depth=2 seconds=1.7 compile=1.6 name=Yee charge cancellation in either atomic order
+
+Yee signed cancellation at the finite range limits: Test Failed at <checkout>\test\device\support\cuda_yee_charge_replay.jl:147
+  Expression: load_checkpoint!(st, path)
+    Expected: "charge replay"
+     Message: "ArgumentError: CUDA hybrid Yee Gauss inverse rejected category 8 at index 2, component 2"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] (::Main.device_cuda_yee_em_module.var"#72#73"{Float64, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, gauss_multiplier::Vector{ComplexF64}, phase::Symbol, initialized::Bool, time::Float64, step::Int64, last_dt::Float64, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, fields::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous_velocity::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, last_impulse::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}})(dir::String)
+     @ Main.device_cuda_yee_em_module <checkout>\test\device\support\cuda_yee_charge_replay.jl:147
+   [3] mktempdir(fn::Main.device_cuda_yee_em_module.var"#72#73"{Float64, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, gauss_multiplier::Vector{ComplexF64}, phase::Symbol, initialized::Bool, time::Float64, step::Int64, last_dt::Float64, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, fields::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous_velocity::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, last_impulse::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <checkout>\test\device\support\cuda_yee_charge_replay.jl:2072
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] macro expansion
+     @ <checkout>\test\device\support\cuda_yee_charge_replay.jl:140 [inlined]
+[testset] depth=2 seconds=1.8 compile=1.5 name=Yee signed cancellation at the finite range limits
+
+Yee signed cancellation at the finite range limits: Test Failed at <checkout>\test\device\support\cuda_yee_charge_replay.jl:147
+  Expression: load_checkpoint!(st, path)
+    Expected: "charge replay"
+     Message: "ArgumentError: CUDA hybrid Yee EM initial Gauss replay rejected category 8 at index 1, component 1"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] (::Main.device_cuda_yee_em_module.var"#72#73"{Float64, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, gauss_multiplier::Vector{ComplexF64}, phase::Symbol, initialized::Bool, time::Float64, step::Int64, last_dt::Float64, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, fields::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous_velocity::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, last_impulse::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}})(dir::String)
+     @ Main.device_cuda_yee_em_module <checkout>\test\device\support\cuda_yee_charge_replay.jl:147
+   [3] mktempdir(fn::Main.device_cuda_yee_em_module.var"#72#73"{Float64, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, gauss_multiplier::Vector{ComplexF64}, phase::Symbol, initialized::Bool, time::Float64, step::Int64, last_dt::Float64, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, fields::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous::@NamedTuple{E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, rho::Vector{Float64}}, previous_velocity::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, last_impulse::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}, Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <checkout>\test\device\support\cuda_yee_charge_replay.jl:2072
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] macro expansion
+     @ <checkout>\test\device\support\cuda_yee_charge_replay.jl:140 [inlined]
+[testset] depth=2 seconds=3.1 compile=2.9 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=7.5 compile=5.2 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=4.3 compile=3.2 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=5.0 compile=3.2 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=1.1 compile=1.0 name=Relativistic cavity slow and near-light limits
+[testset] depth=2 seconds=2.6 compile=2.3 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.2 compile=2.0 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.2 compile=2.1 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=1 seconds=152.1 compile=105.7 name=device/cuda_yee_em.jl
+[testset] depth=2 seconds=1.7 compile=1.3 name=Periodic Yee initial Gauss field, schema 1
+[testset] depth=2 seconds=1.4 compile=0.6 name=Periodic Yee initial Gauss field, schema 4
+[testset] depth=2 seconds=2.0 compile=1.5 name=Periodic Yee initial Gauss field, schema 5
+[testset] depth=2 seconds=2.1 compile=1.5 name=Periodic Yee initial Gauss field, schema 6
+[testset] depth=2 seconds=1.2 compile=0.7 name=Periodic Yee initial Gauss field, schema 8
+[testset] depth=2 seconds=1.3 compile=0.8 name=Periodic Yee initial Gauss field, schema 9
+[testset] depth=2 seconds=1.3 compile=0.8 name=Periodic Yee initial Gauss field, schema 10
+[testset] depth=2 seconds=3.1 compile=2.5 name=Periodic Yee initial Gauss field, schema 11
+[testset] depth=2 seconds=3.3 compile=2.7 name=Periodic Yee initial Gauss field, schema 12
+[testset] depth=2 seconds=1.7 compile=1.2 name=Periodic Yee initial Gauss field, schema 13
+[testset] depth=2 seconds=1.6 compile=1.0 name=Periodic Yee initial Gauss field, schema 14
+[testset] depth=2 seconds=1.5 compile=1.0 name=Periodic Yee initial Gauss field, schema 15
+[testset] depth=2 seconds=2.6 compile=2.0 name=Periodic Yee initial Gauss field, schema 16
+[testset] depth=2 seconds=2.2 compile=1.5 name=Periodic Yee initial Gauss field, schema 17
+[testset] depth=2 seconds=2.3 compile=1.7 name=Periodic Yee initial Gauss field, schema 18
+[testset] depth=2 seconds=2.6 compile=2.1 name=Periodic Yee initial Gauss field, schema 19
+[testset] depth=2 seconds=2.3 compile=1.7 name=Periodic Yee initial Gauss field, schema 20
+[testset] depth=2 seconds=2.2 compile=1.7 name=Periodic Yee initial Gauss field, schema 21
+[testset] depth=2 seconds=3.6 compile=3.1 name=Periodic Yee initial Gauss field, schema 22
+[testset] depth=2 seconds=3.3 compile=2.7 name=Periodic Yee initial Gauss field, schema 23
+[testset] depth=2 seconds=1.4 compile=0.8 name=Periodic Yee initial Gauss field, schema 24
+[testset] depth=2 seconds=3.4 compile=2.0 name=Both writers verify the live orbit before publication
+[testset] depth=1 seconds=57.7 compile=36.9 name=device/cuda_yee_origin.jl
+[testset] depth=0 seconds=210.4 compile=143.1 name=HybridPlasmaPIC
+Test Summary:                                                                        | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                                      | 2307     2   2309  3m30.4s
+  device/cuda_yee_em.jl                                                              | 1147     2   1149  2m32.1s
+    Represented Maxwell stability with one or more intervals                         |    8            8    14.9s
+    Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, batch    |   20           20     5.9s
+    Periodic trajectories and staggered Maxwell, CIC(), relativistic=true, batch     |   20           20     2.9s
+    Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, particle |   20           20     1.7s
+    Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, batch    |   20           20     3.0s
+    Periodic trajectories and staggered Maxwell, TSC(), relativistic=true, batch     |   20           20     1.5s
+    Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, particle |   20           20     1.5s
+    Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, batch    |   20           20     3.9s
+    Periodic trajectories and staggered Maxwell, PCS(), relativistic=true, batch     |   20           20     1.3s
+    Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, particle |   20           20     1.6s
+    Certified restart CIC() 1 none                                                   |   28           28     5.5s
+    Certified restart CIC() 1 longitudinal                                           |   28           28     4.3s
+    Certified restart CIC() 2 none                                                   |   28           28     3.8s
+    Certified restart CIC() 2 longitudinal                                           |   28           28     4.4s
+    Certified restart TSC() 1 none                                                   |   28           28     1.4s
+    Certified restart TSC() 1 longitudinal                                           |   28           28     2.8s
+    Certified restart TSC() 2 none                                                   |   28           28     3.6s
+    Certified restart TSC() 2 longitudinal                                           |   28           28     3.9s
+    Certified restart PCS() 1 none                                                   |   28           28     1.6s
+    Certified restart PCS() 1 longitudinal                                           |   28           28     2.8s
+    Certified restart PCS() 2 none                                                   |   28           28     3.7s
+    Certified restart PCS() 2 longitudinal                                           |   28           28     3.5s
+    Unsupported certificates and failed kicks                                        |    5            5     0.1s
+    The overflow midpoint is outside the native Boris range                          |    6            6     0.3s
+    The overflow midpoint is outside the native Boris range                          |    6            6     0.0s
+    The overflow midpoint is outside the native Boris range                          |    6            6     0.0s
+    The overflow midpoint is outside the native Boris range                          |    6            6     0.0s
+    Yee charge on save and restore false batch 1                                     |   14           14     1.6s
+    Yee charge on save and restore false batch 2                                     |   14           14     1.6s
+    Yee charge on save and restore true batch 1                                      |   18           18     1.9s
+    Yee charge on save and restore true batch 2                                      |   22           22     3.1s
+    Yee charge on save and restore false particle 1                                  |   18           18     0.9s
+    Yee charge on save and restore false particle 2                                  |   22           22     1.0s
+    Yee charge on a short ring with CIC()                                            |    1            1     0.3s
+    Yee charge on a short ring with TSC()                                            |    1            1     0.6s
+    Yee charge on a short ring with PCS()                                            |    3            3     0.7s
+    Yee charge cancellation in either atomic order                                   |    6            6     1.7s
+    Yee signed cancellation at the finite range limits                               |    3     1      4     1.8s
+    Yee signed cancellation at the finite range limits                               |    3     1      4     0.2s
+    Relativistic subcycles, longitudinal correction and restart                      |   24           24     3.1s
+    Failed Boris admission and late fine drift leave the outer state intact          |    5            5     0.3s
+    PEC charge at a round trip, immediate and terminal contacts                      |   17           17     7.5s
+    PEC layer, prescribed current and exact device ledger                            |    7            7     4.3s
+    Relativistic stationary PEC impulse, path currents and proper velocity           |   32           32     5.0s
+    Relativistic cavity slow and near-light limits                                   |    3            3     1.1s
+    Relativistic cavity slow and near-light limits                                   |    3            3     0.0s
+    Explicit resizing replays changed PEC marker counts                              |   30           30     0.7s
+    Explicit resizing replays changed PEC marker counts                              |   30           30     0.3s
+    Synchronized PEC macro and all fine contacts                                     |   49           49     2.6s
+    Synchronized PEC macro and all fine contacts                                     |   49           49     0.2s
+    Synchronized PEC macro and all fine contacts                                     |   49           49     0.3s
+    Synchronized PEC macro and all fine contacts                                     |   49           49     2.2s
+    Synchronized PEC macro and all fine contacts                                     |   49           49     0.3s
+    Synchronized PEC macro and all fine contacts                                     |   49           49     0.3s
+    PEC multi-contact path, invalid schedules and late rejection                     |   15           15     2.2s
+    PEC first error survives later populations and staged reductions                 |    9            9     0.3s
+  device/cuda_yee_origin.jl                                                          | 1160         1160    57.7s
+ERROR: LoadError: Some tests did not pass: 2307 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1
