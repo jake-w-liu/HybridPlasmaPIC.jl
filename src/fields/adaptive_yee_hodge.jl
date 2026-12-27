@@ -613,15 +613,17 @@ end
 _ayh_geometry(form::_AdaptiveYeeFormHodge) = form
 _ayh_geometry(form::_AdaptiveYeeFanForm) = form.geometry
 
+# Specialize the optional material lookup outside the block generator.
+@inline _ayh_leaf_scale(::Nothing, i) = nothing
+@inline _ayh_leaf_scale(scales::Vector{_CompositeQ}, i) = scales[i]
+
 function _ayh_cfl_electric(form::_AdaptiveYeeFormHodge)
     form.lumped && return (form.diagonal, 1)
     all(b -> b.stabilization <= 1, form.blocks) && return (form.diagonal, 2)
     # M ≥ D/(1+α) ≥ D/(2 max(1,α)) by the weighted triangle inequality.
     scales = [
-        _ayh_scale(
-            inv(max(1, b.stabilization)),
-            form.scales === nothing ? nothing : form.scales[i],
-        ) for (i, b) in enumerate(form.blocks)
+        _ayh_scale(inv(max(1, b.stabilization)), _ayh_leaf_scale(form.scales, i)) for
+        (i, b) in enumerate(form.blocks)
     ]
     return _ayh_reference_diagonal(form.blocks, length(form.diagonal), scales), 2
 end

@@ -194,6 +194,18 @@ could overwrite one component during a failed collision update even
 when both the clock and random stream recovered. `0544cd63` rejects
 the alias before taking the snapshot.
 
+[Test group 1 at `11fc3f4a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52065860146/job/160989956118)
+reported a potential index into `nothing` in the adaptive electric CFL
+comparison. [Both](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52067025299/job/160992924984)
+[runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52066808552/job/160994040665)
+at `4cd0d1ba` reproduced the JET finding. The generator guarded the
+optional profile, but inference lost that distinction. Separate methods
+now select vacuum or the material vector before indexing. On
+`0544cd63` with this change, 225 adaptive vacuum tests passed,
+including exact reassembly of the CFL weights. JET 0.13.7 on Julia
+1.13.5 reported no package errors and 84 external reports under the
+unchanged cap of 86.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

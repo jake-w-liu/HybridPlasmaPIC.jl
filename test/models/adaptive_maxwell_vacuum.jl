@@ -272,6 +272,17 @@ end
         fresh() = init!(AdaptiveMaxwellVacuum(t; metric = :slab_moments, medium...), e, b)
         m = fresh()
         dt = safe_step(m) / 2
+        # Reassemble the CFL comparison weights for unit and varying
+        # permittivity. A missing material profile represents vacuum.
+        form = m._hodge.electric
+        reference = zeros(Q, length(t.edges))
+        for (i, block) in enumerate(form.blocks)
+            coefficient = T == Float32 ? 1 + mod(i, 3) : 1
+            for (edge, weight) in zip(block.entities, block.weights)
+                reference[edge] += coefficient * weight / max(1, block.stabilization)
+            end
+        end
+        @test H._ayh_cfl_electric(form) == (reference, 2)
         electric = H._ayh_apply(m._hodge.electric, e)
         magnetic = H._ayh_apply(m._hodge.magnetic, b)
         @test sum(e .* electric) > 0
