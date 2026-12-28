@@ -1,0 +1,3 @@
+Test Summary:                                              | Pass  Total   Time
+CIC circulation and transverse force on the opening states |  250    250  20.6s
+exit = 0

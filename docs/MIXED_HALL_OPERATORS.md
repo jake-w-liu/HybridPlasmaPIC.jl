@@ -189,3 +189,13 @@ checks each side of the rounding bound.
 cover the operators and the projection, and the complete steps in
 `test/models/open_hall_*.jl` use them. `test/mpi/pencil_mixed_hall.jl` compares them with their distributed
 counterparts.
+
+### Interpolation between nodes
+
+[Closed loops in the gathered fields](../benchmark/measurements/oblique_cic_2026_12_28/README.md)
+show that componentwise CIC interpolation need not preserve a nodal
+curl or divergence constraint. On short oblique shock histories the
+nodal enthalpy force had zero curl to roundoff, yet a closed circuit of
+the interpolated force did nonzero work per unit charge. The magnetic
+flux had a corresponding discrepancy. Its effect on the late shock
+profiles is still unknown.

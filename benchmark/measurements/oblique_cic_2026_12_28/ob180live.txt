@@ -1,0 +1,7 @@
+(name = "s1_h0.5_p64_r1_e0.0.bin", maxdiv = 4.457494371694978e-16, maxcurl = 1.158041199422404e-16)
+(name = "s1_h0.25_p20_r1_e0.0.bin", maxdiv = 1.3040846700161713e-15, maxcurl = 7.965109409346472e-16)
+(name = "s7_h0.5_p64_r1_e0.0.bin", maxdiv = 4.2311362168021774e-16, maxcurl = 1.3217819072995604e-16)
+(name = "s7_h0.25_p20_r1_e0.0.bin", maxdiv = 1.2432519071293915e-15, maxcurl = 7.662346658493202e-16)
+Test Summary:                     | Pass  Total  Time
+Production CIC on short histories |  195    195  9.5s
+exit = 0

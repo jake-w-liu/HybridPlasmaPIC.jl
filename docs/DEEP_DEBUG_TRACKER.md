@@ -1309,6 +1309,14 @@ and mixtures within two ion inertial lengths. A separate minimizer
 checked all 16 bounds, 96 offset errors and 24 archived decisions.
 The physical grid registration in the source archive remains unknown.
 
+**P26 interpolation between grid points.** [CIC loop integrals](../benchmark/measurements/oblique_cic_2026_12_28/README.md)
+showed nonzero circulation of a conservative pressure field and
+nonzero flux of a solenoidal magnetic field. The opening and short
+history tests passed 250 and 195 assertions. An independent
+calculation matched 160 measurements to within 3.5 × 10⁻¹⁶. Closing
+these loops in the shock ramp would require changing the measured edge
+integrals. No score or interpolation rule changed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
