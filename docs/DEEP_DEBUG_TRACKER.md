@@ -1414,6 +1414,13 @@ ion cyclotron, Weibel, reconnection and Raycon runs passed
 matched their individual job logs. These runs exclude the two
 oblique shock campaigns.
 
+**P18 CUDA spectral Maxwell solve.** The [prescribed-current test](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md)
+passed 126 assertions on each physical CUDA stack. It covers a
+longitudinal correction, a transverse wave and a uniform current in
+one to three dimensions, Float32 and Float64. A fresh forward transform
+checks the stored fields. This isolates the field block from the
+coupled particle solve.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

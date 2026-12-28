@@ -1,0 +1,13 @@
+Test Summary:                                           | Pass  Total  Time
+Three-component implicit Maxwell block on (9,), Float32 |   21     21  5.3s
+Test Summary:                                           | Pass  Total  Time
+Three-component implicit Maxwell block on (9,), Float64 |   21     21  3.1s
+Test Summary:                                             | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7), Float32 |   21     21  3.4s
+Test Summary:                                             | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7), Float64 |   21     21  3.1s
+Test Summary:                                                | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7, 5), Float32 |   21     21  3.6s
+Test Summary:                                                | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7, 5), Float64 |   21     21  3.3s
+exit = 0
