@@ -1,0 +1,13 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\wk247-src\\src\\HybridPlasmaPIC.jl"
+oracle (kind = :pair, m = 3, ex = -6, h = 1.5f0, vel_eps = 67.49969221791895, error_eps = 0.2499897405972984, energy = -1.2172740552809793, actual = -1.2040960229351185, work = -1.217266677210054)
+oracle (kind = :oblique, m = 5, ex = -6, h = 0.25f0, vel_eps = 1.9999997615814493, error_eps = 2.3841855067985646e-7, energy = -0.041015615221114715, actual = -0.04101562011055648, work = -0.041014837799687065)
+oracle (kind = :gyro, m = 3, ex = -6, h = 0.25f0, vel_eps = 7.000001668927382, error_eps = 4.05311642737022e-6, energy = -0.04101561522110647, actual = -0.04101555095985532, work = -0.04101499426186095)
+oracle (kind = :separated, m = 5, ex = -6, h = 2.0f0, vel_eps = 127.96582943702472, error_eps = 0.2499332606191889, energy = -2.623598660077055, actual = 2557.375668525696, work = -2.6237203203692276)
+oracle (kind = :separated, m = 9, ex = -6, h = 2.0f0, vel_eps = 127.96582943702472, error_eps = 0.2499332606191889, energy = -2.623598660077055, actual = 2557.375668525696, work = -2.623720559886427)
+Test Summary:                       | Pass  Total   Time
+Homogeneous exact rational midpoint |   16     16  10.1s
+exit = 0

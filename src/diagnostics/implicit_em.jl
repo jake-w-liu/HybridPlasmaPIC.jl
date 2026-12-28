@@ -327,9 +327,10 @@ function _implicit_em_ready_constraints!(st::ImplicitEMPICStepper)
     copyto!(w.old.rho_n, w.midpoint.rho_np1)
     return result
 end
+_implicit_em_trial_defects!(st::ImplicitEMPICStepper) =
+    _implicit_em_field_defects!(st, st.work.endpoint, st.work.h)
 function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) where {D,T}
-    w = st.work
-    defects = _implicit_em_field_defects!(st, w.endpoint, w.h)
+    defects = _implicit_em_trial_defects!(st)
     constraints = _implicit_em_endpoint_gate(st, defects)
     return _implicit_em_finish_report(st, time, step, constraints, _implicit_em_work(st))
 end

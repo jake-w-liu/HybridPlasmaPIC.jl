@@ -81,6 +81,18 @@ function Base.showerror(io::IO, e::ImplicitEMConvergenceError)
     )
     e.cause === nothing || (print(io, "; "); showerror(io, e.cause.ex))
 end
+# A large longitudinal update on a Float32 line needs a separate
+# double-precision transform. Allocate its plans only on first use.
+struct _ImplicitEMLongitudinal{P,I}
+    modes::Matrix{ComplexF64}
+    forward::P
+    inverse::I
+end
+function _ImplicitEMLongitudinal(n::Int)
+    modes = Matrix{ComplexF64}(undef, n, 3)
+    return _ImplicitEMLongitudinal(modes, plan_fft!(modes, (1,)), plan_ifft!(modes, (1,)))
+end
+
 mutable struct _ImplicitEMWorkspace{D,T}
     old::_ImplicitEMFields{D,T}
     midpoint::_ImplicitEMFields{D,T}
@@ -94,6 +106,7 @@ mutable struct _ImplicitEMWorkspace{D,T}
     curlB::NTuple{3,Array{T,D}}
     divergence::NTuple{3,Array{T,D}}
     current_work::Vector{T}
+    longitudinal::Union{Nothing,_ImplicitEMLongitudinal}
     Ep::NTuple{3,Vector{T}}
     Bp::NTuple{3,Vector{T}}
     z::Vector{T}
@@ -272,6 +285,7 @@ function _implicit_em_workspace(
         gridvector(),
         gridvector(),
         T[],
+        nothing,
         particlevector(),
         particlevector(),
         vector(),
@@ -334,6 +348,8 @@ function _implicit_em_reserve!(st::_AbstractImplicitEM{D,T}, species) where {D,T
 end
 _implicit_em_fixed_arrays(::Nothing) = ()
 _implicit_em_fixed_arrays(position::Tuple) = position
+_implicit_em_longitudinal_arrays(::Nothing) = ()
+_implicit_em_longitudinal_arrays(cache::_ImplicitEMLongitudinal) = (cache.modes,)
 _implicit_em_binding_arrays(bindings) = Tuple(
     a for b in bindings for
     a in (b.weight, b.id, b.tag, _implicit_em_fixed_arrays(b.fixed_position)...)
@@ -355,6 +371,7 @@ function _implicit_em_work_arrays(w::_ImplicitEMWorkspace)
         w.curlB...,
         w.divergence...,
         w.current_work,
+        _implicit_em_longitudinal_arrays(w.longitudinal)...,
         w.Ep...,
         w.Bp...,
         w.z,
@@ -402,6 +419,10 @@ function _implicit_em_storage(st::_AbstractImplicitEM{D,T}) where {D,T}
     for d = 1:D, a in (g.midx[d], g.kfull[d], g.ik[d], g.kvec[d])
         axes(a, 1) == Base.OneTo(g.n[d]) ||
             throw(DimensionMismatch("implicit EM Fourier metadata dimensions differ"))
+    end
+    if w.longitudinal !== nothing
+        D == 1 && T === Float32 && size(w.longitudinal.modes) == (cells[1], 3) ||
+            throw(DimensionMismatch("implicit EM longitudinal work dimensions differ"))
     end
     for stages in (w.old_species, w.midpoint_species, w.endpoint_species)
         length(stages) == ns ||
@@ -908,6 +929,65 @@ function _implicit_em_project!(fields, rho, g)
     )
 end
 
+# Transform the density difference separately so that subtracting
+# two nearly equal electric fields cannot lose the current.
+function _implicit_em_longitudinal_modes!(cache::_ImplicitEMLongitudinal, opening, closing, k)
+    modes = cache.modes
+    n = length(opening)
+    for i = 1:n
+        modes[i, 1] = opening[i]
+        modes[i, 2] = closing[i]
+        modes[i, 3] = modes[i, 1] - modes[i, 2]
+    end
+    cache.forward * modes
+    for j = 1:3
+        modes[1, j] = 0
+        for i = 2:n
+            modes[i, j] *= -im / Float64(k[i])
+        end
+    end
+    cache.inverse * modes
+    return modes
+end
+
+# In one dimension the charge uniquely fixes every nonuniform mode of
+# the axial field. When a field change spans at least 64 opening scales,
+# single-precision FFT errors alone can exceed the default row tolerance.
+# Apply the inverse derivative to the opening and closing sources in
+# double precision. The projections share the represented k vector.
+function _implicit_em_longitudinal!(w, g, z::Vector{Float32})
+    f, T = w.endpoint, Float32
+    h = Float64(w.h)
+    h * maximum(abs, f.J[1]) >= 64.0 * w.electric_scale || return
+    # With zero opening field there are no two nonzero fields to pair.
+    all(iszero, w.old.E[1]) && return
+    all(isfinite, f.E[1]) || throw(_ImplicitEMTrialError(:field_range))
+    n = length(w.old.rho_n)
+    nv = length(z) - 6n
+    w.longitudinal === nothing && (w.longitudinal = _ImplicitEMLongitudinal(n))
+    modes = _implicit_em_longitudinal_modes!(w.longitudinal, w.old.rho_n, f.rho_np1, g.kvec[1])
+    raw = view(z, (nv+1):(nv+n))
+    dc = _implicit_em_dc((f.Jraw[1], w.old.E[1], raw))
+    current, opening, trial = map(x -> _from_exact(Float64, x / n), dc)
+    for i = 1:n
+        a, b = real(modes[i, 1]), real(modes[i, 2])
+        j = current + real(modes[i, 3]) / h
+        # E1 = E0 - h J fixes the mean at the physical solution. When
+        # differencing the two represented fields chooses the other
+        # adjacent float bracketing J, prefer that one. An unresolved
+        # difference falls back to direct rounding of the current.
+        before = T(opening + a)
+        after = T(opening - h * current + b)
+        paired = T((Float64(before) - Float64(after)) / h)
+        nearest = T(j)
+        isfinite(nearest) || throw(_ImplicitEMTrialError(:current_range))
+        other = j > nearest ? nextfloat(nearest) : j < nearest ? prevfloat(nearest) : nearest
+        f.J[1][i] = isfinite(paired) && paired == other ? paired : nearest
+        f.E[1][i] = T(trial + b)
+    end
+    return nothing
+end
+
 function _implicit_em_residual!(
     out::Vector{T},
     st::ImplicitEMPICStepper{D,T},
@@ -933,6 +1013,7 @@ function _implicit_em_residual!(
     all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
     _implicit_em_project!(w.endpoint.E, w.endpoint.rho_np1, g)
     _implicit_em_project!(w.endpoint.B, nothing, g)
+    D == 1 && T === Float32 && _implicit_em_longitudinal!(w, g, z)
     _implicit_em_midpoint!(w)
     curl!(w.curlE, w.midpoint.E, g)
     curl!(w.curlB, w.midpoint.B, g)

@@ -31,17 +31,11 @@ _implicit_pic_all(st, ok) = ok
 _implicit_pic_any(st, changed) = changed
 _implicit_pic_max(st, value) = value
 
-function _implicit_pic_jv!(
-    out::Vector{T},
-    A::_ImplicitHybridJacobian,
-    p::Vector{T},
-    resolve_velocity = false,
-    correction = false,
-) where {T}
+function _implicit_pic_probe_length(A, p::Vector{T}, resolve_velocity, correction) where {T}
     st, w = A.state, A.state.work
     _implicit_pic_all(st, all(isfinite, p)) ||
         throw(_implicit_pic_failure(st, :nonfinite_jv_direction))
-    _implicit_pic_all(st, all(iszero, p)) && return fill!(out, zero(T))
+    _implicit_pic_all(st, all(iszero, p)) && return zero(T)
     pnorm = _gmres_norm(A, p)
     isfinite(pnorm) || throw(_implicit_pic_failure(st, :jv_scale))
     nv = 3length(w.Ep[1])
@@ -79,6 +73,30 @@ function _implicit_pic_jv!(
             epsilon = max(epsilon, min(needed, epsilon / fraction, floatmax(T)))
         end
     end
+    return epsilon
+end
+
+function _implicit_pic_quotients!(out, st, probe, epsilon, nearest)
+    valid = true
+    for i in eachindex(out)
+        value = _implicit_pic_quotient(probe[i], st.work.residual[i], epsilon, nearest)
+        valid &= isfinite(value)
+        out[i] = value
+    end
+    _implicit_pic_all(st, valid) || throw(_implicit_pic_failure(st, :jv_action_range))
+    return out
+end
+
+function _implicit_pic_jv!(
+    out::Vector{T},
+    A::_ImplicitHybridJacobian,
+    p::Vector{T},
+    resolve_velocity = false,
+    correction = false,
+) where {T}
+    st, w = A.state, A.state.work
+    epsilon = _implicit_pic_probe_length(A, p, resolve_velocity, correction)
+    iszero(epsilon) && return fill!(out, zero(T))
     nearest = _boris_accuracy_mode()
     cause = nothing
     for _ = 0:st.controls.max_jv_shrink
@@ -95,13 +113,7 @@ function _implicit_pic_jv!(
             # A failed linear solve reports its last completed probe.
             metrics = _implicit_pic_residual!(w.probe_residual, st, w.probe)
             _implicit_pic_set_metrics!(st, metrics)
-            for i in eachindex(out)
-                value = _implicit_pic_quotient(w.probe_residual[i], w.residual[i], epsilon, nearest)
-                valid &= isfinite(value)
-                out[i] = value
-            end
-            _implicit_pic_all(st, valid) || throw(_implicit_pic_failure(st, :jv_action_range))
-            return out
+            return _implicit_pic_quotients!(out, st, w.probe_residual, epsilon, nearest)
         catch err
             _implicit_pic_trial_error(st, err) || rethrow()
             cause = CapturedException(err, catch_backtrace())
@@ -197,6 +209,10 @@ function _implicit_pic_linear_residual!(st, A, delta, resolve_velocity = false)
     _implicit_pic_all(st, all(isfinite, delta)) ||
         throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
     _implicit_pic_jv!(w.action, A, delta, resolve_velocity, true)
+    return _implicit_pic_action_norm!(A)
+end
+function _implicit_pic_action_norm!(A)
+    w = A.state.work
     for i in eachindex(w.action)
         w.action[i] += w.residual[i]
     end
@@ -210,26 +226,9 @@ end
 # Each refinement spends one linear iteration and probes the full action.
 function _implicit_em_refine!(st, A, N, delta, nv, start, residual, limit)
     w = st.work
-    previous = nothing
-    for pass = 1:5
-        pass > 3 && previous === nothing && break
-        remaining = st.controls.max_linear - (w.linear_iterations - start)
-        isfinite(residual) && remaining > 0 || break
-        if residual <= limit && (previous === nothing || residual <= previous)
-            # The first field correction leaves the velocity direction
-            # unchanged. It can meet both tolerances while reversing an
-            # entire weak acceleration. Try the Boris correction in that
-            # case. GMRES no longer uses these two buffers. Preserve the
-            # verified direction and action. Up to two additional vacuum
-            # corrections can remove roundoff in the new field rows. Keep
-            # the retry only if it matches or improves the original norm.
-            pass == 2 && remaining >= 2 || break
-            _implicit_pic_all(st, all(x -> abs(x) <= w.tolerance, w.action)) || break
-            _implicit_pic_any(st, _implicit_em_missed_kick(w, delta)) || break
-            previous = residual
-            copyto!(w.solver.update, delta)
-            copyto!(w.solver.w, w.action)
-        end
+    for pass = 1:3
+        isfinite(residual) && residual > limit || break
+        w.linear_iterations - start < st.controls.max_linear || break
         if pass == 2
             _implicit_pic_any(st, !all(iszero, view(w.rhs, 1:nv))) || break
             copyto!(delta, 1, w.rhs, 1, nv)
@@ -243,27 +242,7 @@ function _implicit_em_refine!(st, A, N, delta, nv, start, residual, limit)
         _implicit_hybrid_linear_tick!(st)
         residual = _implicit_pic_linear_residual!(st, A, delta, pass >= 2)
     end
-    if previous !== nothing && !(residual <= previous)
-        copyto!(delta, w.solver.update)
-        copyto!(w.action, w.solver.w)
-        return previous
-    end
     return residual
-end
-
-function _implicit_em_missed_kick(w, delta)
-    i = 0
-    for (s, ps) in enumerate(w.old_species)
-        w.mobile[s] || continue
-        for component in ps.v, v in component
-            i += 1
-            dv = w.rhs[i]
-            if !iszero(v) && w.z[i] == v && !iszero(dv)
-                (iszero(delta[i]) || signbit(dv) != signbit(delta[i])) && return true
-            end
-        end
-    end
-    return false
 end
 
 # Even a one-ulp velocity change can move the deposited charge by more
@@ -280,6 +259,217 @@ function _implicit_em_backtrack!(st, A, N, delta, nv, limit)
     residual = _implicit_pic_linear_residual!(st, A, w.trial)
     isfinite(residual) && residual <= limit && copyto!(delta, w.trial)
     return nothing
+end
+
+# Compare the represented trial defect with the defect of leaving the
+# streaming velocity fixed. This includes a reversed impulse, a missed
+# one and an overshoot at least as large as the entire impulse.
+function _implicit_em_missed_response(w, trial, residual)
+    i = 0
+    for (s, ps) in enumerate(w.old_species)
+        w.mobile[s] || continue
+        for component in ps.v, v in component
+            i += 1
+            iszero(v) && continue
+            t = trial[i]
+            goal = fma(-w.velocity_scale, residual[i], t)
+            goal != v && abs(t - goal) >= abs(v - goal) && return true
+        end
+    end
+    return false
+end
+
+# For this proposal only, round the full kick once to avoid doubling a
+# half-kick rounding error. Keep the native direction if the two disagree.
+# The residual and all gates still use the original CPU Boris policy.
+function _implicit_em_target!(u, w)
+    offset = i = 0
+    for (s, ps) in enumerate(w.old_species)
+        w.mobile[s] || continue
+        n = nparticles(ps)
+        factor = _validated_boris_factor(ps)
+        qm = _bounded(ps.q) / _bounded(ps.m)
+        for j in eachindex(ps.weight)
+            v = map(a -> a[j], ps.v)
+            e = map(a -> a[j+offset], w.Ep)
+            b = map(a -> a[j+offset], w.Bp)
+            kicked = _boris_certified_kick(v, map(_bounded, e), map(_bounded, b), qm, _bounded(w.h))
+            if kicked === nothing
+                kicked = _boris_kick_repair(v, v..., e..., b..., factor, w.h)
+            end
+            for d = 1:3
+                k = i + (d - 1) * n + j
+                native = fma(-w.velocity_scale, w.trial_residual[k], w.trial[k])
+                u[k] = if native < v[d] <= kicked[d] || kicked[d] <= v[d] < native
+                    native
+                else
+                    kicked[d]
+                end
+            end
+        end
+        offset += n
+        i += 3n
+    end
+end
+
+# With fixed velocities the axial current is independent of the fields.
+# If even the nearest representable Ampere target fails, further field
+# updates at those velocities cannot succeed. Try moving the axial current
+# toward zero by shifting resolved kicks by a single velocity spacing.
+function _implicit_em_axial_direction!(st, A, delta, nearest)
+    w = st.work
+    j = w.endpoint.J[1]
+    any(eachindex(j)) do i
+        opening = w.old.E[1][i]
+        target = fma(-w.h, j[i], opening)
+        isfinite(target) || return false
+        defect = _implicit_em_ampere_defect(
+            target,
+            opening,
+            zero(w.h),
+            j[i],
+            w.h,
+            st.c,
+            w.electric_scale,
+            nearest,
+            false,
+            w.tolerance,
+        )
+        return abs(defect) > w.tolerance
+    end || return false
+    mean = only(_implicit_em_dc((w.endpoint.Jraw[1],)))
+    iszero(mean) && return false
+    # The shift is less than half the resolved kick and cannot reverse it.
+    spacing = eps(w.velocity_scale)
+    i = 0
+    changed = false
+    for (s, ps) in enumerate(w.old_species)
+        w.mobile[s] || continue
+        shift = signbit(ps.q) == signbit(mean) ? -spacing : spacing
+        for marker in eachindex(ps.weight)
+            i += 1
+            t = w.trial[i]
+            if !iszero(ps.weight[marker]) && !iszero(w.z[i]) && abs(t - w.z[i]) > 2spacing
+                target = t + shift
+                isfinite(target) || return false
+                delta[i] = _implicit_pic_quotient(target, w.z[i], A.scale[i], nearest)
+                changed |= target != t
+            end
+        end
+        i += 2nparticles(ps)
+    end
+    return changed
+end
+
+# A full Armijo trial can pass on the raw fields and miss after projection.
+# A converged line trial can hide a missed or reversed velocity change.
+# Keep the accepted trial intact until an alternate direction passes the
+# linear, nonlinear, projection and endpoint gates.
+function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metrics)
+    w = st.work
+    remaining = st.controls.max_linear - (w.linear_iterations - start)
+    remaining > 0 || return
+    projected = maximum(metrics) > w.tolerance
+    axial = false
+    if projected
+        metrics[1] <= w.tolerance || return
+        axial = !_implicit_pic_all(st, all(x -> abs(x) <= w.tolerance, w.trial_residual))
+        if axial
+            st isa ImplicitEMPICStepper{1,Float32} &&
+                remaining >= 3 &&
+                iszero(w.newton_iterations) &&
+                !all(iszero, w.old.E[1]) &&
+                iszero(metrics[1]) || return
+        end
+    else
+        iszero(metrics[1]) && return
+        _implicit_pic_any(st, _implicit_em_missed_response(w, w.trial, w.trial_residual)) || return
+    end
+    T = eltype(delta)
+    nearest = _boris_accuracy_mode()
+    # GMRES is finished for this update. Its scratch holds the alternate trial.
+    u, f, update = w.solver.update, w.solver.w, w.solver.p
+    if axial
+        _implicit_em_axial_direction!(st, A, delta, nearest) || return
+        copyto!(w.solver.V[1], w.action)
+    elseif projected
+        # One spacing of a large endpoint field can exceed the tolerance.
+        # Offset the observed projection displacement in the full direction
+        # and verify it against the same opening linear residual.
+        # Save the predicted action for the next Newton forcing term in
+        # case this alternative fails and the original trial continues.
+        copyto!(w.solver.V[1], w.action)
+        i = nv
+        for fields in (w.endpoint.E, w.endpoint.B), field in fields, value in field
+            i += 1
+            delta[i] += _implicit_pic_quotient(w.trial[i], value, A.scale[i], nearest)
+        end
+    else
+        _implicit_em_target!(u, w)
+        _implicit_pic_all(st, all(isfinite, view(u, 1:nv))) || return
+        for i in eachindex(u)
+            target = i <= nv ? u[i] : w.trial[i]
+            delta[i] = _implicit_pic_quotient(target, w.z[i], A.scale[i], nearest)
+        end
+    end
+    try
+        for pass = 1:4
+            w.linear_iterations - start < st.controls.max_linear || return
+            _implicit_pic_all(st, all(isfinite, delta)) || return
+            for i in eachindex(u)
+                u[i] = _implicit_pic_shifted(w.z[i], one(T), A.scale[i], delta[i], nearest)
+            end
+            _implicit_pic_all(st, all(isfinite, u)) || return
+            _implicit_pic_any(st, u != w.z) || return
+            _implicit_hybrid_linear_tick!(st)
+            candidate = _implicit_pic_final_residual!(f, st, u)
+            if maximum(candidate) <= w.tolerance
+                candidate[1] <= (axial ? eps(T) : metrics[1]) || return
+                _implicit_pic_any(st, _implicit_em_missed_response(w, u, f)) && return
+                copyto!(w.endpoint.rho_n, w.old.rho_n)
+                _implicit_em_endpoint_gate(st, _implicit_em_trial_defects!(st))
+                # A unit probe is exactly the candidate evaluated above.
+                # Other probe lengths require a separate budgeted action.
+                epsilon = _implicit_pic_probe_length(A, delta, !projected, true)
+                residual = if isone(epsilon)
+                    _implicit_pic_quotients!(w.action, st, f, epsilon, nearest)
+                    _implicit_pic_action_norm!(A)
+                else
+                    w.linear_iterations - start < st.controls.max_linear || return
+                    _implicit_hybrid_linear_tick!(st)
+                    _implicit_pic_linear_residual!(st, A, delta, !projected)
+                end
+                if !projected && residual > limit && pass <= 2 && epsilon < one(T)
+                    # At a knot a single midpoint velocity spacing can move
+                    # enough charge for a shorter probe to see another slope.
+                    # Try a velocity one spacing closer to the line trial.
+                    for i = 1:nv
+                        gap = w.trial[i] - u[i]
+                        reduced = u[i] + copysign(min(eps(w.velocity_scale), abs(gap) / 2), gap)
+                        delta[i] = _implicit_pic_quotient(reduced, w.z[i], A.scale[i], nearest)
+                    end
+                    continue
+                end
+                residual <= limit || return
+                copyto!(w.trial, u)
+                copyto!(w.trial_residual, f)
+                return candidate
+            end
+            ((projected && !axial) || pass == 4) && return
+            mul!(update, N, f)
+            for i = (nv+1):length(delta)
+                delta[i] -= update[i]
+            end
+        end
+    catch err
+        probe_failure =
+            err isa ImplicitEMConvergenceError && err.reason in
+            (:nonfinite_jv_direction, :jv_scale, :jv_domain, :unresolved_jv, :jv_action_range)
+        _implicit_pic_trial_error(st, err) || probe_failure || rethrow()
+    finally
+        projected && copyto!(w.action, w.solver.V[1])
+    end
+    return
 end
 
 function _implicit_pic_solve!(
@@ -354,6 +544,19 @@ function _implicit_pic_solve!(
                 trial_rho = _implicit_pic_set_metrics!(st, metrics)
                 armijo = _from_exact(T, (1 - Q(alpha) / 4) * Q(rho))
                 if trial_rho <= w.tolerance || trial_rho <= armijo
+                    if st isa _AbstractImplicitEM && (trial_rho <= w.tolerance || isone(alpha))
+                        candidate = _implicit_em_correct_response!(
+                            st,
+                            A,
+                            N,
+                            delta,
+                            nv,
+                            start,
+                            rhsnorm / 2,
+                            metrics,
+                        )
+                        trial_rho = _implicit_pic_set_metrics!(st, something(candidate, metrics))
+                    end
                     copyto!(w.z, w.trial)
                     copyto!(w.residual, w.trial_residual)
                     rho = trial_rho

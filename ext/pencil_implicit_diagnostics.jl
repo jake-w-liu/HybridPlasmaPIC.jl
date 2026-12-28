@@ -84,9 +84,10 @@ function _implicit_ready!(st, f, species, report)
     return constraints, charges.particle, reservoirs
 end
 
+HPIC._implicit_em_trial_defects!(st::DistributedImplicitEMPIC) =
+    _implicit_divergences!(st, _implicit_pencils(st.g, st.work.endpoint), st.work.h)
 function _implicit_pencil_report(st::DistributedImplicitEMPIC{T}, time, step) where {T}
-    w = st.work
-    defects = _implicit_divergences!(st, _implicit_pencils(st.g, w.endpoint), w.h)
+    defects = HPIC._implicit_em_trial_defects!(st)
     constraints = try
         HPIC._implicit_em_endpoint_gate(st, defects)
     catch err

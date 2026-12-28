@@ -1,0 +1,13 @@
+(VERSION = v"1.13.5", blas = 1, fft = 1, nthreads = 1, package = "<scratch>\\wk247-src\\src\\HybridPlasmaPIC.jl")
+(n = 3, rep = 2, time = 0.0007528, bytes = 383308)
+(n = 3, median_us = 744.1, bytes = 383308, residual_evaluations = 8)
+(n = 7, rep = 2, time = 0.0010853, bytes = 771652)
+(n = 7, median_us = 1120.8, bytes = 771620, residual_evaluations = 11)
+(n = 17, rep = 2, time = 0.0017754, bytes = 1302356)
+(n = 17, median_us = 1741.9, bytes = 1302388, residual_evaluations = 11)
+(n = 65, rep = 2, time = 0.0054505, bytes = 4690325)
+(n = 65, median_us = 5874.8, bytes = 4688381, residual_evaluations = 14)
+(total = 180, passed = 180)
+(total = 612, passed = 584)
+(total = 676, passed = 632)
+exit = 0

@@ -1,0 +1,6 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\wk247-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary:                      | Pass  Total  Time
+Plane waves and stationary charges | 3780   3780  7.7s
+exit = 0

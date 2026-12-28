@@ -218,6 +218,23 @@ removed eight reversed responses without changing the 74 refusals.
 At high weight contrast, even correct signs and a small equation
 residual can coexist with an inaccurate signed kinetic energy change.
 
+A line trial can also meet the normwise tolerance while missing
+the entire impulse of a streaming component. If the velocity error
+is at least the size of that impulse, the solver may propose a
+single-rounded kick and correct the field rows with the vacuum
+inverse. The alternate needs the same verified linear reduction,
+raw and projected residuals, exact boundary checks and physical
+constraints. It uses the remaining linear budget.
+
+On a Float32 line with nonzero initial axial field, a current impulse
+of at least 64 opening electric scales triggers a double-precision
+longitudinal projection. The transform scratch and plans are reused.
+If even the nearest axial field cannot meet the Ampère row at fixed
+velocity, a first full trial can move a resolved streaming kick by
+one velocity spacing. The [three-step history comparison](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md)
+found 380 completions among 496 histories, up from 318. The
+remaining 116 histories still failed the original gates.
+
 After a rejected full line trial with converged velocity rows, the next
 halved trial may use a vacuum correction at fixed velocity. Each extra
 action counts against `max_linear` and appears in `linear_iterations`.
@@ -295,6 +312,13 @@ tolerance. This differs from the compatible interpolation behind the energy
 theorem of
 [Angus et al. (2023), Eqs. 9–11, 18–19](https://debog.github.io/Files/2023_Angus_EtAl_JCP.pdf).
 The scheme makes no exact energy or momentum conservation claim.
+In the [homogeneous high-contrast control](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#storage-error-in-kinetic-energy)
+the exact change of −2.624 per cell became +2557.376 after rounding
+the individual velocity endpoints to their nearest Float32 values.
+The solver reproduced those endpoints. Float64 recovered the correct
+sign and the change to within 0.000001 on the same input. Check the
+map defect and repeat with finer velocity precision when a net change
+depends on cancellation between much larger transfers.
 `implicit_em_diagnostics` rounds the exact reservoirs for display and keeps
 overflow as `Inf`.
 

@@ -1,0 +1,3 @@
+Before {'backtrack_limit': 21, 'linear_residual': 53, 'ok': 949, 'transverse': 417} {1.0218962e-09: 12, 2.0: 8, 3.0: 1, 6.0: 5}
+After {'backtrack_limit': 21, 'linear_residual': 53, 'ok': 949, 'transverse': 417} {1.0218962e-09: 12}
+Disposition pairs {('backtrack_limit', 'backtrack_limit'): 21, ('linear_residual', 'linear_residual'): 53, ('ok', 'ok'): 949, ('transverse', 'transverse'): 417}

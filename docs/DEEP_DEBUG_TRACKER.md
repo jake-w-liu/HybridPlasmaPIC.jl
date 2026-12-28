@@ -1567,6 +1567,18 @@ on load. [Both physical suites for the change](../benchmark/measurements/cuda_ba
 passed 22,116 checks each. All 192 restores across CUDA versions
 passed and the reference states stayed byte identical.
 
+**P18 small streaming impulses.** Independent controls found a full
+kick hidden by the normwise line test and a rounded longitudinal
+projection that rejected previously successful continuations.
+An alternate direction now passes the original linear, nonlinear,
+projected and constraint checks before it can replace a trial.
+Direct rounding of the exact zero mode also removed a dependency
+on ambient BigFloat precision. [The comparison](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md)
+kept all 318 earlier completions and added 62. The 116 remaining
+refusals and the high-contrast Float32 energy discrepancy remain
+visible. Caching the transforms reduced whole-step allocations at
+four measured sizes. Serial and 2, 4 and 8 rank tests passed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

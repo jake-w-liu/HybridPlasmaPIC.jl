@@ -37,19 +37,20 @@ end
 
 @testset "Weak kicks in shifted three-plane streams" begin
     T = Float32
-    for (n, factor, shift, forcing) in (
-        ((3, 3, 3), 1, 0, false),
-        ((3, 3, 3), 1, 1, false),
-        ((3, 3, 3), 1, 2, false),
-        ((7, 7, 3), 2, 1, false),
-        ((7, 7, 3), 2, 1, true),
+    for (n, factor, middle, shift, forcing) in (
+        ((3, 3, 3), 1, 1, 0, false),
+        ((3, 3, 3), 1, 1, 1, false),
+        ((3, 3, 3), 1, 1, 2, false),
+        ((7, 7, 3), 2, 2, 1, false),
+        ((7, 7, 3), 2, 2, 1, true),
+        ((7, 7, 3), 2, 1, 1, true),
     )
         cells = CartesianIndices(n)
         ps = [ParticleSet{3,T}(length(cells); q, m = factor * 4096^2) for q in (1, -1)]
         for (i, cell) in enumerate(cells)
             plane = mod1(cell[3] + shift, 3)
             for p in ps
-                p.weight[i] = factor * (plane == 2 ? 1 : 4096)
+                p.weight[i] = plane == 2 ? middle : factor * 4096
                 for k = 1:3
                     p.x[k][i] = cell[k] - 1
                 end
@@ -84,7 +85,197 @@ end
         @test all(<(zero(T)), model.fields.E[3])
         @test all(ps[1].v[3] .< opening)
         @test !all(iszero, model.fields.rho_np1)
+        if factor == 1
+            @test r.delta_kinetic < 0
+        end
     end
+end
+
+@testset "A first Maxwell update can mask both mobile responses" begin
+    # Both streams are uniform, with a stationary compensating population.
+    # The first line trial used to leave all 18 components unchanged.
+    T = Float32
+    mass, h, tolerance = T(2)^17, T(1.5), 128eps(T)
+    opening = ((1, -1 / 2, 1 / 4), (1 / 8, -1 / 4, 1), (0, 0, 0))
+    ps = [ParticleSet{1,T}(3; q, m) for (q, m) in ((1, mass), (-1, 8mass), (-1, mass))]
+    for (s, p) in enumerate(ps)
+        p.x[1] .= (0, 1, 2)
+        p.weight .= s == 1 ? 1 : 1 / 2
+        for d = 1:3
+            fill!(p.v[d], opening[s][d])
+        end
+    end
+    model = ImplicitEMPICStepper(
+        FourierGrid((3,), (T(3),)),
+        CIC(),
+        ps;
+        c = 2,
+        mobile = [true, true, false],
+        reduce_turns = true,
+        nonlinear_atol = tolerance,
+        nonlinear_rtol = 0,
+        max_jv_shrink = 0,
+    )
+    init!(model, ps)
+    step!(model, ps, h)
+    # The uniform Maxwell mode satisfies E1 = -h*Jmid, with
+    # Jmid = J0 + h/4 * (1/m + 1/(16m)) * E1.
+    current = opening[1] .- opening[2] ./ 2
+    field = -Float64(h) .* current ./ (1 + Float64(h)^2 * 17 / (64 * Float64(mass)))
+    for s = 1:2, d = 1:3
+        dv = Float64(h) * ps[s].q * field[d] / (2 * ps[s].m)
+        observed = ps[s].v[d] .- opening[s][d]
+        @test all(>(0), observed .* dv)
+        @test maximum(abs, observed .- dv) <= eps(T)
+    end
+    report = implicit_em_diagnostics(model).last_report
+    @test all(v -> all(iszero, v), ps[3].v)
+    @test report.delta_kinetic < 0 && report.particle_work < 0
+    @test report.energy_change == sum(report.defects)
+    @test report.residual_evaluations ==
+          2 + report.linear_iterations + 2report.newton_iterations + report.backtracks
+end
+
+@testset "A raw Maxwell step can round outside tolerance after projection" begin
+    T = Float32
+    function build()
+        # A stationary population balances two streams in a 3:1 density ratio.
+        mass = T(2)^26
+        ps = [ParticleSet{1,T}(3; q, m) for (q, m) in ((-1, mass), (1, mass), (1, mass / 4))]
+        for (s, p) in enumerate(ps)
+            p.x[1] .= (0, 1, 2)
+            p.weight .= (1, 16384, 16384) .* (1, 3 / 4, 1 / 4)[s]
+            s > 1 && (p.v[1] .= (1, -1, 1))
+        end
+        st = ImplicitEMPICStepper(
+            FourierGrid((3,), (T(3),)),
+            CIC(),
+            ps;
+            mobile = [false, true, true],
+            c = 2,
+            reduce_turns = true,
+            nonlinear_rtol = 0,
+            nonlinear_atol = 128eps(T),
+            max_jv_shrink = 0,
+        )
+        init!(st, ps)
+        return st, ps
+    end
+    function advance!(st, ps)
+        first = iszero(st.step[])
+        h = first ? T(12) : T(12 / 256)
+        opening = copy(st.fields.E[1])
+        step!(st, ps, h)
+        if first
+            @test all(p -> all(p.v[1] .< (1, -1, 1)), ps[2:3])
+        else
+            # The longitudinal curl vanishes. On the second step a single
+            # spacing near 631 exceeds the allowed electric defect.
+            r = st.last_report
+            @test r.tolerance == 128eps(T)
+            @test r.electric_residual <= r.tolerance
+            Q = Rational{BigInt}
+            required = Q.(opening) .- Q(h) .* Q.(st.fields.J[1])
+            bound = Q(r.tolerance) * Q(r.scales[2])
+            for field in (st.work.z[19:21], st.fields.E[1])
+                @test maximum(abs, Q.(field) .- required) <= bound
+            end
+            @test max(r.continuity, r.gauss, r.magnetic_divergence) <= 256eps(T)
+            @test r.residual_evaluations ==
+                  2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
+        end
+    end
+    check_restart(build, advance!)
+end
+
+@testset "Longitudinal motion when one field spacing reaches tolerance" begin
+    T = Float32
+    for forcing in (false, true), shifted in (false, true)
+        m = shifted ? T(2)^24 : T(2)^26
+        ps = [ParticleSet{1,T}(3; q, m = a) for (q, a) in ((-1, m), (1, m), (1, 4m))]
+        for (s, p) in enumerate(ps)
+            p.x[1] .= (0, 1, 2)
+            weights = shifted ? (1, 4096, 4096) : (4096, 1, 4096)
+            p.weight .= weights .* (1, 3 / 4, 1 / 4)[s]
+            s > 1 && (p.v[1] .= shifted ? (1, -1, 1) : (1, 1, -1))
+        end
+        st = ImplicitEMPICStepper(
+            FourierGrid((3,), (T(3),)),
+            CIC(),
+            ps;
+            mobile = [false, true, true],
+            c = 2,
+            reduce_turns = true,
+            nonlinear_rtol = 0,
+            nonlinear_atol = 128eps(T),
+            max_jv_shrink = 0,
+            component_forcing = forcing,
+        )
+        init!(st, ps)
+        step!(st, ps, shifted ? T(6) : T(12))
+        before = shifted ? (1, -1, 1) : (1, 1, -1)
+        @test all(p -> all(p.v[1] .< before), ps[2:3])
+        opening = copy(st.fields.E[1])
+        velocities = map(p -> copy(p.v[1]), ps[2:3])
+        h = shifted ? T(6 / 16) : T(12 / 64)
+        step!(st, ps, h)
+        r = st.last_report
+        Q = Rational{BigInt}
+        target = Q.(opening) .- Q(h) .* Q.(st.fields.J[1])
+        bound = Q(r.tolerance) * Q(r.scales[2])
+        @test maximum(eps, st.fields.E[1]) >= bound
+        for field in (st.work.z[19:21], st.fields.E[1])
+            @test maximum(abs, Q.(field) .- target) <= bound
+        end
+        for (v0, p) in zip(velocities, ps[2:3])
+            if shifted
+                @test p.v[1][2] > v0[2] && p.v[1][3] < v0[3]
+            else
+                @test p.v[1][1] < v0[1] && p.v[1][3] > v0[3]
+            end
+        end
+        @test r.velocity_residual <= eps(T)
+        @test max(r.continuity, r.gauss, r.magnetic_divergence) <= 256eps(T)
+        @test r.residual_evaluations ==
+              2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
+        @test implicit_em_diagnostics(st).last_report.energy_change == r.energy_change
+    end
+end
+
+@testset "Longitudinal means are independent of BigFloat precision" begin
+    T = Float32
+    ps = [ParticleSet{1,T}(3; q, m = T(2)^24) for q in (1, -1)]
+    st = ImplicitEMPICStepper(
+        FourierGrid((3,), (T(3),)),
+        CIC(),
+        ps;
+        mobile = [true, false],
+        c = 2,
+        reduce_turns = true,
+        nonlinear_rtol = 0,
+        nonlinear_atol = 128eps(T),
+        max_jv_shrink = 0,
+    )
+    @test st.work.longitudinal === nothing
+    function advance!(bits)
+        for p in ps
+            p.x[1] .= (0.25, 1.25, 2.25)
+            fill!(p.weight, T(96.125))
+        end
+        fill!(ps[1].v[1], one(T))
+        fill!(st.fields.E[1], T(0.3))
+        init!(st, ps)
+        setprecision(BigFloat, bits) do
+            step!(st, ps, one(T))
+        end
+        r = st.last_report
+        return copy(ps[1].v[1]), copy(st.fields.E[1]), copy(st.fields.J[1]), r.energy_change
+    end
+    expected = advance!(256)
+    cache = st.work.longitudinal
+    fill!(cache.modes, complex(NaN, NaN))
+    @test isequal(advance!(8), expected)
+    @test st.work.longitudinal === cache
 end
 
 @testset "Transverse work on $n in $T" for T in (Float32, Float64), n in ((3,), (3, 5))

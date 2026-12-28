@@ -1,0 +1,594 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\cp211-src\\src\\HybridPlasmaPIC.jl"
+T = Float32
+shift = 0
+h = 0.09375
+initial = :ok
+next = :ok
+T = Float32
+shift = 0
+h = 0.046875
+initial = :ok
+next = :unresolved_line_search
+T = Float32
+shift = 0
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float32
+shift = 1
+h = 0.09375
+initial = :ok
+next = :unresolved_line_search
+T = Float32
+shift = 1
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float32
+shift = 1
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float32
+shift = 2
+h = 0.09375
+initial = :ok
+next = :unresolved_line_search
+T = Float32
+shift = 2
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float32
+shift = 2
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float64
+shift = 0
+h = 0.09375
+initial = :ok
+next = :unresolved_line_search
+T = Float64
+shift = 0
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float64
+shift = 0
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float64
+shift = 1
+h = 0.09375
+initial = :ok
+next = :ok
+T = Float64
+shift = 1
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float64
+shift = 1
+h = 0.0234375
+initial = :ok
+next = :unresolved_line_search
+T = Float64
+shift = 2
+h = 0.09375
+initial = :ok
+next = :unresolved_line_search
+T = Float64
+shift = 2
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float64
+shift = 2
+h = 0.0234375
+initial = :ok
+next = :ok
+Test Summary:                                | Pass  Total   Time
+Split streaming histories and atomic failure |  168    168  14.4s
+Float32,12,12,slow,0,false,6,4,ok,unresolved_line_search,skip
+Float32,12,12,slow,0,false,6,6,ok,ok,ok
+Float32,12,12,slow,0,false,6,8,ok,ok,ok
+Float32,12,12,slow,0,false,6,10,ok,ok,ok
+Float32,12,12,slow,0,false,6,12,ok,ok,ok
+Float32,12,12,slow,0,false,12,4,linear_residual,skip,skip
+Float32,12,12,slow,0,false,12,6,linear_residual,skip,skip
+Float32,12,12,slow,0,false,12,8,linear_residual,skip,skip
+Float32,12,12,slow,0,false,12,10,linear_residual,skip,skip
+Float32,12,12,slow,0,false,12,12,linear_residual,skip,skip
+Float32,12,12,slow,0,true,6,4,ok,unresolved_line_search,skip
+Float32,12,12,slow,0,true,6,6,ok,ok,ok
+Float32,12,12,slow,0,true,6,8,ok,ok,ok
+Float32,12,12,slow,0,true,6,10,ok,ok,ok
+Float32,12,12,slow,0,true,6,12,ok,ok,ok
+Float32,12,12,slow,0,true,12,4,linear_residual,skip,skip
+Float32,12,12,slow,0,true,12,6,linear_residual,skip,skip
+Float32,12,12,slow,0,true,12,8,linear_residual,skip,skip
+Float32,12,12,slow,0,true,12,10,linear_residual,skip,skip
+Float32,12,12,slow,0,true,12,12,linear_residual,skip,skip
+Float32,12,12,slow,1,false,6,4,ok,unresolved_line_search,skip
+Float32,12,12,slow,1,false,6,6,ok,ok,ok
+Float32,12,12,slow,1,false,6,8,ok,ok,ok
+Float32,12,12,slow,1,false,6,10,ok,ok,ok
+Float32,12,12,slow,1,false,6,12,ok,ok,ok
+Float32,12,12,slow,1,false,12,4,linear_residual,skip,skip
+Float32,12,12,slow,1,false,12,6,linear_residual,skip,skip
+Float32,12,12,slow,1,false,12,8,linear_residual,skip,skip
+Float32,12,12,slow,1,false,12,10,linear_residual,skip,skip
+Float32,12,12,slow,1,false,12,12,linear_residual,skip,skip
+Float32,12,12,slow,1,true,6,4,ok,unresolved_line_search,skip
+Float32,12,12,slow,1,true,6,6,ok,ok,ok
+Float32,12,12,slow,1,true,6,8,ok,ok,ok
+Float32,12,12,slow,1,true,6,10,ok,ok,ok
+Float32,12,12,slow,1,true,6,12,ok,ok,ok
+Float32,12,12,slow,1,true,12,4,linear_residual,skip,skip
+Float32,12,12,slow,1,true,12,6,linear_residual,skip,skip
+Float32,12,12,slow,1,true,12,8,linear_residual,skip,skip
+Float32,12,12,slow,1,true,12,10,linear_residual,skip,skip
+Float32,12,12,slow,1,true,12,12,linear_residual,skip,skip
+Float32,12,12,slow,2,false,6,4,ok,unresolved_line_search,skip
+Float32,12,12,slow,2,false,6,6,ok,ok,ok
+Float32,12,12,slow,2,false,6,8,ok,ok,ok
+Float32,12,12,slow,2,false,6,10,ok,ok,ok
+Float32,12,12,slow,2,false,6,12,ok,ok,ok
+Float32,12,12,slow,2,false,12,4,linear_residual,skip,skip
+Float32,12,12,slow,2,false,12,6,linear_residual,skip,skip
+Float32,12,12,slow,2,false,12,8,linear_residual,skip,skip
+Float32,12,12,slow,2,false,12,10,linear_residual,skip,skip
+Float32,12,12,slow,2,false,12,12,linear_residual,skip,skip
+Float32,12,12,slow,2,true,6,4,ok,unresolved_line_search,skip
+Float32,12,12,slow,2,true,6,6,ok,ok,ok
+Float32,12,12,slow,2,true,6,8,ok,ok,ok
+Float32,12,12,slow,2,true,6,10,ok,ok,ok
+Float32,12,12,slow,2,true,6,12,ok,ok,ok
+Float32,12,12,slow,2,true,12,4,linear_residual,skip,skip
+Float32,12,12,slow,2,true,12,6,linear_residual,skip,skip
+Float32,12,12,slow,2,true,12,8,linear_residual,skip,skip
+Float32,12,12,slow,2,true,12,10,linear_residual,skip,skip
+Float32,12,12,slow,2,true,12,12,linear_residual,skip,skip
+Float64,12,12,slow,1,false,12,6,ok,ok,ok
+Float64,12,12,slow,1,false,12,8,ok,ok,ok
+Float32,12,12,split,0,false,6,4,ok,unresolved_line_search,skip
+Float32,12,12,split,0,false,6,6,ok,ok,ok
+Float32,12,12,split,0,false,6,8,ok,ok,ok
+Float32,12,12,split,0,false,6,10,ok,ok,ok
+Float32,12,12,split,0,false,6,12,ok,ok,ok
+Float32,12,12,split,0,false,12,4,ok,unresolved_line_search,skip
+Float32,12,12,split,0,false,12,6,ok,ok,ok
+Float32,12,12,split,0,false,12,8,ok,ok,ok
+Float32,12,12,split,0,false,12,10,ok,ok,ok
+Float32,12,12,split,0,false,12,12,ok,ok,ok
+Float32,12,12,split,0,true,6,4,ok,unresolved_line_search,skip
+Float32,12,12,split,0,true,6,6,ok,ok,ok
+Float32,12,12,split,0,true,6,8,ok,ok,ok
+Float32,12,12,split,0,true,6,10,ok,ok,ok
+Float32,12,12,split,0,true,6,12,ok,ok,ok
+Float32,12,12,split,0,true,12,4,ok,unresolved_line_search,skip
+Float32,12,12,split,0,true,12,6,ok,ok,ok
+Float32,12,12,split,0,true,12,8,ok,ok,ok
+Float32,12,12,split,0,true,12,10,ok,ok,ok
+Float32,12,12,split,0,true,12,12,ok,ok,ok
+Float32,12,12,split,1,false,6,4,ok,ok,ok
+Float32,12,12,split,1,false,6,6,ok,ok,ok
+Float32,12,12,split,1,false,6,8,ok,ok,ok
+Float32,12,12,split,1,false,6,10,ok,ok,ok
+Float32,12,12,split,1,false,6,12,ok,ok,ok
+Float32,12,12,split,1,false,12,4,ok,unresolved_line_search,skip
+Float32,12,12,split,1,false,12,6,ok,ok,ok
+Float32,12,12,split,1,false,12,8,ok,ok,ok
+Float32,12,12,split,1,false,12,10,ok,ok,ok
+Float32,12,12,split,1,false,12,12,ok,ok,ok
+Float32,12,12,split,1,true,6,4,ok,ok,ok
+Float32,12,12,split,1,true,6,6,ok,ok,ok
+Float32,12,12,split,1,true,6,8,ok,ok,ok
+Float32,12,12,split,1,true,6,10,ok,ok,ok
+Float32,12,12,split,1,true,6,12,ok,ok,ok
+Float32,12,12,split,1,true,12,4,ok,unresolved_line_search,skip
+Float32,12,12,split,1,true,12,6,ok,ok,ok
+Float32,12,12,split,1,true,12,8,ok,ok,ok
+Float32,12,12,split,1,true,12,10,ok,ok,ok
+Float32,12,12,split,1,true,12,12,ok,ok,ok
+Float32,12,12,split,2,false,6,4,ok,unresolved_line_search,skip
+Float32,12,12,split,2,false,6,6,ok,ok,ok
+Float32,12,12,split,2,false,6,8,ok,ok,ok
+Float32,12,12,split,2,false,6,10,ok,ok,ok
+Float32,12,12,split,2,false,6,12,ok,ok,ok
+Float32,12,12,split,2,false,12,4,ok,unresolved_line_search,skip
+Float32,12,12,split,2,false,12,6,ok,ok,ok
+Float32,12,12,split,2,false,12,8,ok,ok,ok
+Float32,12,12,split,2,false,12,10,ok,ok,ok
+Float32,12,12,split,2,false,12,12,ok,ok,ok
+Float32,12,12,split,2,true,6,4,ok,unresolved_line_search,skip
+Float32,12,12,split,2,true,6,6,ok,ok,ok
+Float32,12,12,split,2,true,6,8,ok,ok,ok
+Float32,12,12,split,2,true,6,10,ok,ok,ok
+Float32,12,12,split,2,true,6,12,ok,ok,ok
+Float32,12,12,split,2,true,12,4,ok,unresolved_line_search,skip
+Float32,12,12,split,2,true,12,6,ok,ok,ok
+Float32,12,12,split,2,true,12,8,ok,ok,ok
+Float32,12,12,split,2,true,12,10,ok,ok,ok
+Float32,12,12,split,2,true,12,12,ok,ok,ok
+Float64,12,12,split,1,false,12,6,ok,unresolved_line_search,skip
+Float64,12,12,split,1,false,12,8,ok,ok,ok
+Float32,12,14,slow,0,false,6,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,0,false,6,6,ok,ok,ok
+Float32,12,14,slow,0,false,6,8,ok,ok,ok
+Float32,12,14,slow,0,false,6,10,ok,ok,ok
+Float32,12,14,slow,0,false,6,12,ok,ok,ok
+Float32,12,14,slow,0,false,12,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,0,false,12,6,ok,ok,ok
+Float32,12,14,slow,0,false,12,8,ok,ok,ok
+Float32,12,14,slow,0,false,12,10,ok,ok,ok
+Float32,12,14,slow,0,false,12,12,ok,ok,ok
+Float32,12,14,slow,0,true,6,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,0,true,6,6,ok,ok,ok
+Float32,12,14,slow,0,true,6,8,ok,ok,ok
+Float32,12,14,slow,0,true,6,10,ok,ok,ok
+Float32,12,14,slow,0,true,6,12,ok,ok,ok
+Float32,12,14,slow,0,true,12,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,0,true,12,6,ok,ok,ok
+Float32,12,14,slow,0,true,12,8,ok,ok,ok
+Float32,12,14,slow,0,true,12,10,ok,ok,ok
+Float32,12,14,slow,0,true,12,12,ok,ok,ok
+Float32,12,14,slow,1,false,6,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,1,false,6,6,ok,unresolved_line_search,skip
+Float32,12,14,slow,1,false,6,8,ok,ok,ok
+Float32,12,14,slow,1,false,6,10,ok,ok,ok
+Float32,12,14,slow,1,false,6,12,ok,ok,ok
+Float32,12,14,slow,1,false,12,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,1,false,12,6,ok,ok,ok
+Float32,12,14,slow,1,false,12,8,ok,ok,ok
+Float32,12,14,slow,1,false,12,10,ok,ok,ok
+Float32,12,14,slow,1,false,12,12,ok,ok,ok
+Float32,12,14,slow,1,true,6,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,1,true,6,6,ok,unresolved_line_search,skip
+Float32,12,14,slow,1,true,6,8,ok,ok,ok
+Float32,12,14,slow,1,true,6,10,ok,ok,ok
+Float32,12,14,slow,1,true,6,12,ok,ok,ok
+Float32,12,14,slow,1,true,12,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,1,true,12,6,ok,ok,ok
+Float32,12,14,slow,1,true,12,8,ok,ok,ok
+Float32,12,14,slow,1,true,12,10,ok,ok,ok
+Float32,12,14,slow,1,true,12,12,ok,ok,ok
+Float32,12,14,slow,2,false,6,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,2,false,6,6,ok,unresolved_line_search,skip
+Float32,12,14,slow,2,false,6,8,ok,ok,ok
+Float32,12,14,slow,2,false,6,10,ok,ok,ok
+Float32,12,14,slow,2,false,6,12,ok,ok,ok
+Float32,12,14,slow,2,false,12,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,2,false,12,6,ok,ok,ok
+Float32,12,14,slow,2,false,12,8,ok,ok,ok
+Float32,12,14,slow,2,false,12,10,ok,ok,ok
+Float32,12,14,slow,2,false,12,12,ok,ok,ok
+Float32,12,14,slow,2,true,6,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,2,true,6,6,ok,unresolved_line_search,skip
+Float32,12,14,slow,2,true,6,8,ok,ok,ok
+Float32,12,14,slow,2,true,6,10,ok,ok,ok
+Float32,12,14,slow,2,true,6,12,ok,ok,ok
+Float32,12,14,slow,2,true,12,4,ok,unresolved_line_search,skip
+Float32,12,14,slow,2,true,12,6,ok,ok,ok
+Float32,12,14,slow,2,true,12,8,ok,ok,ok
+Float32,12,14,slow,2,true,12,10,ok,ok,ok
+Float32,12,14,slow,2,true,12,12,ok,ok,ok
+Float64,12,14,slow,1,false,12,6,ok,ok,ok
+Float64,12,14,slow,1,false,12,8,ok,ok,ok
+Float32,12,14,split,0,false,6,4,ok,unresolved_line_search,skip
+Float32,12,14,split,0,false,6,6,ok,ok,ok
+Float32,12,14,split,0,false,6,8,ok,ok,ok
+Float32,12,14,split,0,false,6,10,ok,ok,ok
+Float32,12,14,split,0,false,6,12,ok,ok,ok
+Float32,12,14,split,0,false,12,4,ok,unresolved_line_search,skip
+Float32,12,14,split,0,false,12,6,ok,ok,ok
+Float32,12,14,split,0,false,12,8,ok,ok,ok
+Float32,12,14,split,0,false,12,10,ok,ok,ok
+Float32,12,14,split,0,false,12,12,ok,ok,ok
+Float32,12,14,split,0,true,6,4,ok,unresolved_line_search,skip
+Float32,12,14,split,0,true,6,6,ok,ok,ok
+Float32,12,14,split,0,true,6,8,ok,ok,ok
+Float32,12,14,split,0,true,6,10,ok,ok,ok
+Float32,12,14,split,0,true,6,12,ok,ok,ok
+Float32,12,14,split,0,true,12,4,ok,unresolved_line_search,skip
+Float32,12,14,split,0,true,12,6,ok,ok,ok
+Float32,12,14,split,0,true,12,8,ok,ok,ok
+Float32,12,14,split,0,true,12,10,ok,ok,ok
+Float32,12,14,split,0,true,12,12,ok,ok,ok
+Float32,12,14,split,1,false,6,4,ok,unresolved_line_search,skip
+Float32,12,14,split,1,false,6,6,ok,unresolved_line_search,skip
+Float32,12,14,split,1,false,6,8,ok,ok,ok
+Float32,12,14,split,1,false,6,10,ok,ok,ok
+Float32,12,14,split,1,false,6,12,ok,ok,ok
+Float32,12,14,split,1,false,12,4,ok,unresolved_line_search,skip
+Float32,12,14,split,1,false,12,6,ok,ok,ok
+Float32,12,14,split,1,false,12,8,ok,ok,ok
+Float32,12,14,split,1,false,12,10,ok,ok,ok
+Float32,12,14,split,1,false,12,12,ok,ok,ok
+Float32,12,14,split,1,true,6,4,ok,unresolved_line_search,skip
+Float32,12,14,split,1,true,6,6,ok,unresolved_line_search,skip
+Float32,12,14,split,1,true,6,8,ok,ok,ok
+Float32,12,14,split,1,true,6,10,ok,ok,ok
+Float32,12,14,split,1,true,6,12,ok,ok,ok
+Float32,12,14,split,1,true,12,4,ok,unresolved_line_search,skip
+Float32,12,14,split,1,true,12,6,ok,ok,ok
+Float32,12,14,split,1,true,12,8,ok,ok,ok
+Float32,12,14,split,1,true,12,10,ok,ok,ok
+Float32,12,14,split,1,true,12,12,ok,ok,ok
+Float32,12,14,split,2,false,6,4,ok,unresolved_line_search,skip
+Float32,12,14,split,2,false,6,6,ok,ok,ok
+Float32,12,14,split,2,false,6,8,ok,ok,ok
+Float32,12,14,split,2,false,6,10,ok,ok,ok
+Float32,12,14,split,2,false,6,12,ok,ok,ok
+Float32,12,14,split,2,false,12,4,ok,unresolved_line_search,skip
+Float32,12,14,split,2,false,12,6,ok,ok,ok
+Float32,12,14,split,2,false,12,8,ok,ok,ok
+Float32,12,14,split,2,false,12,10,ok,ok,ok
+Float32,12,14,split,2,false,12,12,ok,ok,ok
+Float32,12,14,split,2,true,6,4,ok,unresolved_line_search,skip
+Float32,12,14,split,2,true,6,6,ok,ok,ok
+Float32,12,14,split,2,true,6,8,ok,ok,ok
+Float32,12,14,split,2,true,6,10,ok,ok,ok
+Float32,12,14,split,2,true,6,12,ok,ok,ok
+Float32,12,14,split,2,true,12,4,ok,unresolved_line_search,skip
+Float32,12,14,split,2,true,12,6,ok,ok,ok
+Float32,12,14,split,2,true,12,8,ok,ok,ok
+Float32,12,14,split,2,true,12,10,ok,ok,ok
+Float32,12,14,split,2,true,12,12,ok,ok,ok
+Float64,12,14,split,1,false,12,6,ok,unresolved_line_search,skip
+Float64,12,14,split,1,false,12,8,ok,ok,ok
+Float32,14,12,slow,0,false,6,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,false,6,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,false,6,8,ok,ok,ok
+Float32,14,12,slow,0,false,6,10,ok,ok,ok
+Float32,14,12,slow,0,false,6,12,ok,ok,ok
+Float32,14,12,slow,0,false,12,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,false,12,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,false,12,8,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,false,12,10,ok,ok,ok
+Float32,14,12,slow,0,false,12,12,ok,ok,ok
+Float32,14,12,slow,0,true,6,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,true,6,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,true,6,8,ok,ok,ok
+Float32,14,12,slow,0,true,6,10,ok,ok,ok
+Float32,14,12,slow,0,true,6,12,ok,ok,ok
+Float32,14,12,slow,0,true,12,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,true,12,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,true,12,8,ok,unresolved_line_search,skip
+Float32,14,12,slow,0,true,12,10,ok,ok,ok
+Float32,14,12,slow,0,true,12,12,ok,ok,ok
+Float32,14,12,slow,1,false,6,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,false,6,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,false,6,8,ok,ok,ok
+Float32,14,12,slow,1,false,6,10,ok,ok,ok
+Float32,14,12,slow,1,false,6,12,ok,ok,ok
+Float32,14,12,slow,1,false,12,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,false,12,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,false,12,8,ok,ok,ok
+Float32,14,12,slow,1,false,12,10,ok,ok,ok
+Float32,14,12,slow,1,false,12,12,ok,ok,ok
+Float32,14,12,slow,1,true,6,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,true,6,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,true,6,8,ok,ok,ok
+Float32,14,12,slow,1,true,6,10,ok,ok,ok
+Float32,14,12,slow,1,true,6,12,ok,ok,ok
+Float32,14,12,slow,1,true,12,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,true,12,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,1,true,12,8,ok,ok,ok
+Float32,14,12,slow,1,true,12,10,ok,ok,ok
+Float32,14,12,slow,1,true,12,12,ok,ok,ok
+Float32,14,12,slow,2,false,6,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,2,false,6,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,2,false,6,8,ok,ok,ok
+Float32,14,12,slow,2,false,6,10,ok,ok,ok
+Float32,14,12,slow,2,false,6,12,ok,ok,ok
+Float32,14,12,slow,2,false,12,4,ok,linear_residual,skip
+Float32,14,12,slow,2,false,12,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,2,false,12,8,ok,ok,ok
+Float32,14,12,slow,2,false,12,10,ok,ok,ok
+Float32,14,12,slow,2,false,12,12,ok,ok,ok
+Float32,14,12,slow,2,true,6,4,ok,unresolved_line_search,skip
+Float32,14,12,slow,2,true,6,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,2,true,6,8,ok,ok,ok
+Float32,14,12,slow,2,true,6,10,ok,ok,ok
+Float32,14,12,slow,2,true,6,12,ok,ok,ok
+Float32,14,12,slow,2,true,12,4,ok,linear_residual,skip
+Float32,14,12,slow,2,true,12,6,ok,unresolved_line_search,skip
+Float32,14,12,slow,2,true,12,8,ok,ok,ok
+Float32,14,12,slow,2,true,12,10,ok,ok,ok
+Float32,14,12,slow,2,true,12,12,ok,ok,ok
+Float64,14,12,slow,1,false,12,6,ok,unresolved_line_search,skip
+Float64,14,12,slow,1,false,12,8,ok,ok,ok
+Float32,14,12,split,0,false,6,4,ok,unresolved_line_search,skip
+Float32,14,12,split,0,false,6,6,ok,unresolved_line_search,skip
+Float32,14,12,split,0,false,6,8,ok,unresolved_line_search,skip
+Float32,14,12,split,0,false,6,10,ok,ok,ok
+Float32,14,12,split,0,false,6,12,ok,ok,ok
+Float32,14,12,split,0,false,12,4,ok,unresolved_line_search,skip
+Float32,14,12,split,0,false,12,6,ok,unresolved_line_search,skip
+Float32,14,12,split,0,false,12,8,ok,ok,ok
+Float32,14,12,split,0,false,12,10,ok,ok,ok
+Float32,14,12,split,0,false,12,12,ok,ok,ok
+Float32,14,12,split,0,true,6,4,ok,unresolved_line_search,skip
+Float32,14,12,split,0,true,6,6,ok,unresolved_line_search,skip
+Float32,14,12,split,0,true,6,8,ok,unresolved_line_search,skip
+Float32,14,12,split,0,true,6,10,ok,ok,ok
+Float32,14,12,split,0,true,6,12,ok,ok,ok
+Float32,14,12,split,0,true,12,4,ok,unresolved_line_search,skip
+Float32,14,12,split,0,true,12,6,ok,unresolved_line_search,skip
+Float32,14,12,split,0,true,12,8,ok,ok,ok
+Float32,14,12,split,0,true,12,10,ok,ok,ok
+Float32,14,12,split,0,true,12,12,ok,ok,ok
+Float32,14,12,split,1,false,6,4,ok,unresolved_line_search,skip
+Float32,14,12,split,1,false,6,6,ok,unresolved_line_search,skip
+Float32,14,12,split,1,false,6,8,ok,ok,ok
+Float32,14,12,split,1,false,6,10,ok,ok,ok
+Float32,14,12,split,1,false,6,12,ok,ok,ok
+Float32,14,12,split,1,false,12,4,ok,unresolved_line_search,skip
+Float32,14,12,split,1,false,12,6,ok,unresolved_line_search,skip
+Float32,14,12,split,1,false,12,8,ok,ok,ok
+Float32,14,12,split,1,false,12,10,ok,ok,ok
+Float32,14,12,split,1,false,12,12,ok,ok,ok
+Float32,14,12,split,1,true,6,4,ok,unresolved_line_search,skip
+Float32,14,12,split,1,true,6,6,ok,unresolved_line_search,skip
+Float32,14,12,split,1,true,6,8,ok,ok,ok
+Float32,14,12,split,1,true,6,10,ok,ok,ok
+Float32,14,12,split,1,true,6,12,ok,ok,ok
+Float32,14,12,split,1,true,12,4,ok,unresolved_line_search,skip
+Float32,14,12,split,1,true,12,6,ok,unresolved_line_search,skip
+Float32,14,12,split,1,true,12,8,ok,ok,ok
+Float32,14,12,split,1,true,12,10,ok,ok,ok
+Float32,14,12,split,1,true,12,12,ok,ok,ok
+Float32,14,12,split,2,false,6,4,ok,unresolved_line_search,skip
+Float32,14,12,split,2,false,6,6,ok,unresolved_line_search,skip
+Float32,14,12,split,2,false,6,8,ok,ok,ok
+Float32,14,12,split,2,false,6,10,ok,ok,ok
+Float32,14,12,split,2,false,6,12,ok,ok,ok
+Float32,14,12,split,2,false,12,4,ok,unresolved_line_search,skip
+Float32,14,12,split,2,false,12,6,ok,unresolved_line_search,skip
+Float32,14,12,split,2,false,12,8,ok,ok,ok
+Float32,14,12,split,2,false,12,10,ok,ok,ok
+Float32,14,12,split,2,false,12,12,ok,ok,ok
+Float32,14,12,split,2,true,6,4,ok,unresolved_line_search,skip
+Float32,14,12,split,2,true,6,6,ok,unresolved_line_search,skip
+Float32,14,12,split,2,true,6,8,ok,ok,ok
+Float32,14,12,split,2,true,6,10,ok,ok,ok
+Float32,14,12,split,2,true,6,12,ok,ok,ok
+Float32,14,12,split,2,true,12,4,ok,unresolved_line_search,skip
+Float32,14,12,split,2,true,12,6,ok,unresolved_line_search,skip
+Float32,14,12,split,2,true,12,8,ok,ok,ok
+Float32,14,12,split,2,true,12,10,ok,ok,ok
+Float32,14,12,split,2,true,12,12,ok,ok,ok
+Float64,14,12,split,1,false,12,6,ok,unresolved_line_search,skip
+Float64,14,12,split,1,false,12,8,ok,unresolved_line_search,skip
+Float32,14,14,slow,0,false,6,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,0,false,6,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,0,false,6,8,ok,ok,ok
+Float32,14,14,slow,0,false,6,10,ok,ok,ok
+Float32,14,14,slow,0,false,6,12,ok,ok,ok
+Float32,14,14,slow,0,false,12,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,0,false,12,6,ok,ok,ok
+Float32,14,14,slow,0,false,12,8,ok,ok,ok
+Float32,14,14,slow,0,false,12,10,ok,ok,ok
+Float32,14,14,slow,0,false,12,12,ok,ok,ok
+Float32,14,14,slow,0,true,6,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,0,true,6,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,0,true,6,8,ok,ok,ok
+Float32,14,14,slow,0,true,6,10,ok,ok,ok
+Float32,14,14,slow,0,true,6,12,ok,ok,ok
+Float32,14,14,slow,0,true,12,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,0,true,12,6,ok,ok,ok
+Float32,14,14,slow,0,true,12,8,ok,ok,ok
+Float32,14,14,slow,0,true,12,10,ok,ok,ok
+Float32,14,14,slow,0,true,12,12,ok,ok,ok
+Float32,14,14,slow,1,false,6,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,false,6,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,false,6,8,ok,ok,ok
+Float32,14,14,slow,1,false,6,10,ok,ok,ok
+Float32,14,14,slow,1,false,6,12,ok,ok,ok
+Float32,14,14,slow,1,false,12,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,false,12,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,false,12,8,ok,ok,ok
+Float32,14,14,slow,1,false,12,10,ok,ok,ok
+Float32,14,14,slow,1,false,12,12,ok,ok,ok
+Float32,14,14,slow,1,true,6,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,true,6,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,true,6,8,ok,ok,ok
+Float32,14,14,slow,1,true,6,10,ok,ok,ok
+Float32,14,14,slow,1,true,6,12,ok,ok,ok
+Float32,14,14,slow,1,true,12,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,true,12,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,1,true,12,8,ok,ok,ok
+Float32,14,14,slow,1,true,12,10,ok,ok,ok
+Float32,14,14,slow,1,true,12,12,ok,ok,ok
+Float32,14,14,slow,2,false,6,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,false,6,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,false,6,8,ok,ok,ok
+Float32,14,14,slow,2,false,6,10,ok,ok,ok
+Float32,14,14,slow,2,false,6,12,ok,ok,ok
+Float32,14,14,slow,2,false,12,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,false,12,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,false,12,8,ok,ok,ok
+Float32,14,14,slow,2,false,12,10,ok,ok,ok
+Float32,14,14,slow,2,false,12,12,ok,ok,ok
+Float32,14,14,slow,2,true,6,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,true,6,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,true,6,8,ok,ok,ok
+Float32,14,14,slow,2,true,6,10,ok,ok,ok
+Float32,14,14,slow,2,true,6,12,ok,ok,ok
+Float32,14,14,slow,2,true,12,4,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,true,12,6,ok,unresolved_line_search,skip
+Float32,14,14,slow,2,true,12,8,ok,ok,ok
+Float32,14,14,slow,2,true,12,10,ok,ok,ok
+Float32,14,14,slow,2,true,12,12,ok,ok,ok
+Float64,14,14,slow,1,false,12,6,ok,unresolved_line_search,skip
+Float64,14,14,slow,1,false,12,8,ok,ok,ok
+Float32,14,14,split,0,false,6,4,ok,unresolved_line_search,skip
+Float32,14,14,split,0,false,6,6,ok,unresolved_line_search,skip
+Float32,14,14,split,0,false,6,8,ok,ok,ok
+Float32,14,14,split,0,false,6,10,ok,ok,ok
+Float32,14,14,split,0,false,6,12,ok,ok,ok
+Float32,14,14,split,0,false,12,4,ok,unresolved_line_search,skip
+Float32,14,14,split,0,false,12,6,ok,unresolved_line_search,skip
+Float32,14,14,split,0,false,12,8,ok,ok,ok
+Float32,14,14,split,0,false,12,10,ok,ok,ok
+Float32,14,14,split,0,false,12,12,ok,ok,ok
+Float32,14,14,split,0,true,6,4,ok,unresolved_line_search,skip
+Float32,14,14,split,0,true,6,6,ok,unresolved_line_search,skip
+Float32,14,14,split,0,true,6,8,ok,ok,ok
+Float32,14,14,split,0,true,6,10,ok,ok,ok
+Float32,14,14,split,0,true,6,12,ok,ok,ok
+Float32,14,14,split,0,true,12,4,ok,unresolved_line_search,skip
+Float32,14,14,split,0,true,12,6,ok,unresolved_line_search,skip
+Float32,14,14,split,0,true,12,8,ok,ok,ok
+Float32,14,14,split,0,true,12,10,ok,ok,ok
+Float32,14,14,split,0,true,12,12,ok,ok,ok
+Float32,14,14,split,1,false,6,4,ok,unresolved_line_search,skip
+Float32,14,14,split,1,false,6,6,ok,ok,ok
+Float32,14,14,split,1,false,6,8,ok,ok,ok
+Float32,14,14,split,1,false,6,10,ok,ok,ok
+Float32,14,14,split,1,false,6,12,ok,ok,ok
+Float32,14,14,split,1,false,12,4,ok,unresolved_line_search,skip
+Float32,14,14,split,1,false,12,6,ok,unresolved_line_search,skip
+Float32,14,14,split,1,false,12,8,ok,ok,ok
+Float32,14,14,split,1,false,12,10,ok,ok,ok
+Float32,14,14,split,1,false,12,12,ok,ok,ok
+Float32,14,14,split,1,true,6,4,ok,unresolved_line_search,skip
+Float32,14,14,split,1,true,6,6,ok,ok,ok
+Float32,14,14,split,1,true,6,8,ok,ok,ok
+Float32,14,14,split,1,true,6,10,ok,ok,ok
+Float32,14,14,split,1,true,6,12,ok,ok,ok
+Float32,14,14,split,1,true,12,4,ok,unresolved_line_search,skip
+Float32,14,14,split,1,true,12,6,ok,unresolved_line_search,skip
+Float32,14,14,split,1,true,12,8,ok,ok,ok
+Float32,14,14,split,1,true,12,10,ok,ok,ok
+Float32,14,14,split,1,true,12,12,ok,ok,ok
+Float32,14,14,split,2,false,6,4,ok,linear_residual,skip
+Float32,14,14,split,2,false,6,6,ok,unresolved_line_search,skip
+Float32,14,14,split,2,false,6,8,ok,ok,ok
+Float32,14,14,split,2,false,6,10,ok,ok,ok
+Float32,14,14,split,2,false,6,12,ok,ok,ok
+Float32,14,14,split,2,false,12,4,ok,unresolved_line_search,skip
+Float32,14,14,split,2,false,12,6,ok,unresolved_line_search,skip
+Float32,14,14,split,2,false,12,8,ok,ok,ok
+Float32,14,14,split,2,false,12,10,ok,ok,ok
+Float32,14,14,split,2,false,12,12,ok,ok,ok
+Float32,14,14,split,2,true,6,4,ok,linear_residual,skip
+Float32,14,14,split,2,true,6,6,ok,unresolved_line_search,skip
+Float32,14,14,split,2,true,6,8,ok,ok,ok
+Float32,14,14,split,2,true,6,10,ok,ok,ok
+Float32,14,14,split,2,true,6,12,ok,ok,ok
+Float32,14,14,split,2,true,12,4,ok,unresolved_line_search,skip
+Float32,14,14,split,2,true,12,6,ok,unresolved_line_search,skip
+Float32,14,14,split,2,true,12,8,ok,ok,ok
+Float32,14,14,split,2,true,12,10,ok,ok,ok
+Float32,14,14,split,2,true,12,12,ok,ok,ok
+Float64,14,14,split,1,false,12,6,ok,ok,ok
+Float64,14,14,split,1,false,12,8,ok,ok,ok
+count = [466, 318, 318]
+Test Summary:     | Pass  Total  Time
+Split axial sweep | 9168   9168  5.8s
+exit = 0

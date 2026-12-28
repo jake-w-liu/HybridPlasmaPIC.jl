@@ -1,0 +1,104 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\wk247-src\\src\\HybridPlasmaPIC.jl"
+T = Float32
+shift = 0
+h = 0.09375
+initial = :ok
+next = :ok
+T = Float32
+shift = 0
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float32
+shift = 0
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float32
+shift = 1
+h = 0.09375
+initial = :ok
+next = :ok
+T = Float32
+shift = 1
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float32
+shift = 1
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float32
+shift = 2
+h = 0.09375
+initial = :ok
+next = :ok
+T = Float32
+shift = 2
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float32
+shift = 2
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float64
+shift = 0
+h = 0.09375
+initial = :ok
+next = :unresolved_line_search
+T = Float64
+shift = 0
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float64
+shift = 0
+h = 0.0234375
+initial = :ok
+next = :ok
+T = Float64
+shift = 1
+h = 0.09375
+initial = :ok
+next = :ok
+T = Float64
+shift = 1
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float64
+shift = 1
+h = 0.0234375
+initial = :ok
+next = :unresolved_line_search
+T = Float64
+shift = 2
+h = 0.09375
+initial = :ok
+next = :unresolved_line_search
+T = Float64
+shift = 2
+h = 0.046875
+initial = :ok
+next = :ok
+T = Float64
+shift = 2
+h = 0.0234375
+initial = :ok
+next = :ok
+Test Summary:                                | Pass  Total   Time
+Split streaming histories and atomic failure |  165    165  14.4s
+(second = 0, shift = 0, outcome = :ok, counts = (2, 10, 16, 0), ms = 0.9412999999999999, bytes = 660644.0, samples = [(outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009726, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010178, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009313, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009666, bytes = 660628), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009413, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009568, bytes = 660692), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009648, bytes = 660596), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009449, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.000914, bytes = 660692), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009282, bytes = 660612), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009228, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.000934, bytes = 660692), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009217, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009397, bytes = 660628), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009455, bytes = 660612), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009194, bytes = 660628), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009433, bytes = 660692), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009414, bytes = 660596), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009121, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009451, bytes = 660644), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.000919, bytes = 660692)])
+(second = 0, shift = 1, outcome = :ok, counts = (2, 10, 16, 0), ms = 1.0002, bytes = 655148.0, samples = [(outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0012044, bytes = 655148), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.001387, bytes = 655180), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010395, bytes = 655116), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009326, bytes = 655180), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.000949, bytes = 655164), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010662, bytes = 655084), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0011756, bytes = 655148), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0011471, bytes = 655132), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009994, bytes = 655180), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009555, bytes = 655132), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.00095, bytes = 655164), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.000948, bytes = 655132), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0011049, bytes = 655148), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010763, bytes = 655180), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010002, bytes = 655116), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010406, bytes = 655148), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010355, bytes = 655180), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009603, bytes = 655148), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009628, bytes = 655132), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009377, bytes = 655132), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009599, bytes = 655148)])
+(second = 0, shift = 2, outcome = :ok, counts = (2, 10, 16, 0), ms = 0.94, bytes = 660348.0, samples = [(outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0011446, bytes = 660332), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009716, bytes = 660396), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009844, bytes = 660284), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.00095, bytes = 660380), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009414, bytes = 660332), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0013719, bytes = 660396), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010496, bytes = 660348), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010109, bytes = 660300), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0010511, bytes = 660348), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009586, bytes = 660364), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.00094, bytes = 660396), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009349, bytes = 660332), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009394, bytes = 660332), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009266, bytes = 660364), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009227, bytes = 660300), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009192, bytes = 660364), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009129, bytes = 660364), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009144, bytes = 660396), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009186, bytes = 660300), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009299, bytes = 660348), (outcome = :ok, counts = (2, 10, 16, 0), seconds = 0.0009301, bytes = 660348)])
+(second = 1024, shift = 0, outcome = :ok, counts = (1, 1, 5, 0), ms = 0.7, bytes = 426776.0, samples = [(outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007224, bytes = 426808), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007009, bytes = 426728), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007, bytes = 426744), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007421, bytes = 426808), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007656, bytes = 426776), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007664, bytes = 426760), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007114, bytes = 426760), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006847, bytes = 426792), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006899, bytes = 426792), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006834, bytes = 426776), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007132, bytes = 426760), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006712, bytes = 426776), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.000674, bytes = 426744), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006791, bytes = 426792), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006952, bytes = 426824), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007009, bytes = 426824), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.000695, bytes = 426728), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007013, bytes = 426824), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006912, bytes = 426744), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.000723, bytes = 426792), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006915, bytes = 426808)])
+(second = 1024, shift = 1, outcome = :ok, counts = (1, 1, 5, 0), ms = 0.6946, bytes = 423720.0, samples = [(outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006981, bytes = 423752), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006909, bytes = 423688), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007405, bytes = 423752), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006954, bytes = 423688), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007249, bytes = 423704), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007162, bytes = 423736), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006946, bytes = 423736), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007047, bytes = 423752), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007114, bytes = 423720), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006787, bytes = 423720), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006715, bytes = 423768), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006694, bytes = 423752), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.000692, bytes = 423704), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006905, bytes = 423688), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006876, bytes = 423704), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007653, bytes = 423704), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006788, bytes = 423704), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.000731, bytes = 423704), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007655, bytes = 423688), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006855, bytes = 423720), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006731, bytes = 423736)])
+(second = 1024, shift = 2, outcome = :ok, counts = (1, 1, 5, 0), ms = 0.6875, bytes = 424816.0, samples = [(outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007216, bytes = 424768), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006816, bytes = 424800), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0009212, bytes = 424768), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0008175, bytes = 424864), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.000786, bytes = 424784), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0008359, bytes = 424816), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007697, bytes = 424816), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0011311, bytes = 424816), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007076, bytes = 424816), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0007244, bytes = 424800), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006889, bytes = 424864), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006737, bytes = 424800), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006758, bytes = 424832), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006716, bytes = 424768), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006809, bytes = 424800), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006745, bytes = 424816), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006875, bytes = 424848), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006742, bytes = 424816), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006734, bytes = 424768), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006738, bytes = 424800), (outcome = :ok, counts = (1, 1, 5, 0), seconds = 0.0006762, bytes = 424832)])
+(second = 256, shift = 0, outcome = :ok, counts = (2, 2, 8, 0), ms = 0.8614, bytes = 538088.0, samples = [(outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008747, bytes = 538088), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008082, bytes = 538152), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008201, bytes = 538024), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008062, bytes = 538104), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008039, bytes = 538088), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008366, bytes = 538056), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008152, bytes = 538088), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008399, bytes = 538088), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.000841, bytes = 538088), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008668, bytes = 538104), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008475, bytes = 538056), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009562, bytes = 538120), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0010379, bytes = 538136), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009818, bytes = 538152), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.000871, bytes = 538088), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.000959, bytes = 538104), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009616, bytes = 538072), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008956, bytes = 538104), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008614, bytes = 538056), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008582, bytes = 538120), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008627, bytes = 538072)])
+(second = 256, shift = 1, outcome = :ok, counts = (2, 2, 8, 0), ms = 0.8987999999999999, bytes = 533968.0, samples = [(outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008542, bytes = 534032), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0012297, bytes = 533936), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.000902, bytes = 534000), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009316, bytes = 533920), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009796, bytes = 534000), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0010753, bytes = 533968), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0010314, bytes = 534032), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0011855, bytes = 533936), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009236, bytes = 533936), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008436, bytes = 533984), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008081, bytes = 533968), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.000951, bytes = 533968), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008988, bytes = 534016), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008632, bytes = 533968), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.000835, bytes = 533968), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008069, bytes = 534000), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008152, bytes = 534016), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009521, bytes = 533888), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008961, bytes = 533968), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008426, bytes = 533968), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008215, bytes = 534000)])
+(second = 256, shift = 2, outcome = :ok, counts = (2, 2, 8, 0), ms = 0.9134, bytes = 534944.0, samples = [(outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.00114, bytes = 534976), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008762, bytes = 534944), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008793, bytes = 534960), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009134, bytes = 534992), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009049, bytes = 534912), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009574, bytes = 534912), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009884, bytes = 534928), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008926, bytes = 534864), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009302, bytes = 534928), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0012269, bytes = 534944), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0013006, bytes = 534928), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008693, bytes = 534944), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008827, bytes = 534896), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0010637, bytes = 534896), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009925, bytes = 534944), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.000936, bytes = 534880), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009365, bytes = 534944), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0009071, bytes = 534976), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008226, bytes = 534976), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008391, bytes = 534896), (outcome = :ok, counts = (2, 2, 8, 0), seconds = 0.0008326, bytes = 534960)])
+exit = 0
