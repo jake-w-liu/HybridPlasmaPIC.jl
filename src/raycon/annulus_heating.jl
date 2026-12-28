@@ -111,6 +111,26 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, species, deposition =
     return power, total, mapped
 end
 
+# The adaptive solve advances a nonincreasing log power between
+# conversions. A Maslov stop counts as absorption only once the
+# remaining power fraction of this segment is at most eps().
+function _tah_ray_segment_power(wave, start, stop)
+    hasproperty(wave, :lnP) || return nothing
+    # Old feedback receipts can predate the rejection of increasing
+    # power. Replay still requires an exact historical map and shares.
+    Raycon._legacy_branches() && return nothing
+    powers = wave.lnP
+    for k = (start+1):stop
+        powers[k] <= powers[k-1] ||
+            throw(ArgumentError("Raycon tube power increased between conversions"))
+    end
+    if wave.status === :absorbed && stop == length(powers)
+        start < stop && powers[stop] <= powers[start] + log(eps()) ||
+            throw(ArgumentError("Raycon absorbed branch retained power above the stop limit"))
+    end
+    return nothing
+end
+
 # trace_rays queues one transmitted child per conversion, in the same
 # order. Losing a child and its matching amplitude leaves the two arrays
 # equally long but changes both the deposited power and its calibration.
@@ -120,6 +140,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     Base.require_one_based_indexing(conversions)
     previous, time = 0, 0.0
     restarts = 0
+    starts = isempty(conversions) ? nothing : ones(Int, length(rays))
     for (j, event) in enumerate(conversions)
         child = rays[j+1]
         hasproperty(event, :ray) &&
@@ -167,6 +188,8 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
             view(origin.dep, :, k) == view(origin.dep, :, k - 1) ||
             throw(ArgumentError("Raycon converted amplitude differs from its split"))
         restarts += origin.sigma[k-1] == t
+        _tah_ray_segment_power(origin, starts[p], k - 1)
+        starts[p] = k
         if hasproperty(origin, :lnP) && hasproperty(wave, :lnP)
             incoming = origin.lnP[k-1]
             origin.lnP[k] == incoming + log(abs2(split.beta)) &&
@@ -174,10 +197,23 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
                 throw(ArgumentError("Raycon split power differs from the incident wave"))
         end
     end
+    if !isempty(conversions)
+        # All geometric branches target one span. Its exact value is
+        # absent from the result. Each end can differ by the solver
+        # floor of 16 spacings, including at a power-of-two boundary.
+        latest = maximum(ray -> last(ray.sigma), rays)
+        for ray in rays
+            ray.status === :end_of_span &&
+                latest - last(ray.sigma) > 32eps(latest) &&
+                throw(ArgumentError("Raycon geometric branches disagree on the end of span"))
+        end
+    end
     # Even if a child and its conversion record both disappear, the
     # incident transport still has a repeated sample at the split.
-    for wave in amplitude
+    for (i, wave) in enumerate(amplitude)
         wave.status === :parent_absorbed && continue
+        start = starts === nothing ? 1 : starts[i]
+        _tah_ray_segment_power(wave, start, length(wave.sigma))
         for k = 2:length(wave.sigma)
             restarts -= wave.sigma[k-1] == wave.sigma[k]
         end

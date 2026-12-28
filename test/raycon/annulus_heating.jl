@@ -299,6 +299,17 @@ end
         inkspace = [false],
         nmaslov = 0,
     )
+    # Removing the same tail from the geometry makes its endpoint
+    # match the child amplitude but loses its whole dose.
+    both = deepcopy(short)
+    geometric = both.rays[2]
+    both.rays[2] = (; geometric..., sigma = geometric.sigma[1:1], y = geometric.y[:, 1:1])
+    false_stop = deepcopy(short)
+    false_stop.amplitude[2] = (; false_stop.amplitude[2]..., status = :absorbed)
+    active = deepcopy(data)
+    active.amplitude[2] = (; active.amplitude[2]..., status = :absorbed)
+    rising = deepcopy(data)
+    rising.amplitude[2].lnP[end] = nextfloat(first(child.lnP))
     # Losing the event as well leaves the parent's restart in the history.
     erased = (; lost..., conversions = empty(data.conversions))
     stronger = deepcopy(data)
@@ -336,6 +347,10 @@ end
         @test_throws "transmitted ray differs" prepare(displaced)
         @test_throws "incident ray differs" prepare(changed)
         @test_throws "amplitude span" prepare(short)
+        @test_throws "end of span" prepare(both)
+        @test_throws "absorbed branch" prepare(false_stop)
+        @test_throws "absorbed branch" prepare(active)
+        @test_throws "tube power increased" prepare(rising)
         @test_throws "unmatched amplitude restart" prepare(erased)
         @test_throws "split power" prepare(stronger)
         @test_throws "split power" prepare(extinguished)

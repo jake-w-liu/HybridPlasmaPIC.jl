@@ -41,8 +41,13 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   log powers must match the split when supplied. The two adaptive
   histories share a launch point. Amplitude transport marked
   `:end_of_span` must reach the geometric endpoint within the ray
-  integrator's final step floor. A supplied geometric
-  trajectory must still have completed. The check rejects a decreasing
+  integrator's final step floor. Every geometric branch marked
+  `:end_of_span` must reach the common span within the uncertainty of
+  those final steps. With recorded tube powers, each segment between
+  conversions must have nonincreasing power. An `:absorbed` stop must
+  follow an advance and retain at most `eps()` of the segment's initial
+  power. A supplied geometric trajectory must still have completed.
+  The check rejects a decreasing
   absorption history in any species or a nonpositive major radius on an
   absorbing segment. When provided, the wave representation needs one
   Boolean flag per sample, starting in position space. The switch count

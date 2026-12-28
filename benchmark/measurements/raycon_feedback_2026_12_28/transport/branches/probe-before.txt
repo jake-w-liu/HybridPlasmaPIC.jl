@@ -1,0 +1,540 @@
+2026-12-29T00:05:06.6478094+08:00 freeGiB=17.2040939331055 julia +1.13 --project=<audit>/env --compiled-modules=existing --startup-file=no --threads=1 --gcthreads=1 --heap-size-hint=1G -O1 <audit>/probe.jl
+(VERSION = v"1.13.5", cpu = "arrowlake-s", path = "<audit>\\repo\\src\\HybridPlasmaPIC.jl", threads = 1, blas = 1)
+(temp = (1.1, 0.0, 0.0), method = :midpoint, geometry = [(0, 0.0, 0.02, :end_of_span), (1, 0.013969822258604884, 0.02, :end_of_span)], waves = [(0.02, :end_of_span, [0.008983729066076451, 0.0, 0.0], 0.0, -0.8305387985190521), (0.02, :end_of_span, [0.00018979229911264648, 0.0, 0.0], -0.5884235123743109, -0.5887654145876496)])
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :electron, kind = :both_cut, original = 0.28734871349039354, accepted = 0.27229308067495345, delta = -0.01505563281544009)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :electron, kind = :falsely_absorbed, original = 0.28734871349039354, accepted = 0.27229308067495345, delta = -0.01505563281544009)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :electron, kind = :rising, original = 0.28734871349039354, accepted = 0.28734871349039354, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :electron, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :electron, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :ion, kind = :both_cut, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :ion, kind = :falsely_absorbed, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :ion, kind = :rising, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :ion, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :ion, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :joint, kind = :both_cut, original = 0.004586760682594549, accepted = 0.0044918645330382255, delta = -9.489614955632362e-5)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :joint, kind = :falsely_absorbed, original = 0.004586760682594549, accepted = 0.0044918645330382255, delta = -9.489614955632362e-5)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :joint, kind = :rising, original = 0.004586760682594549, accepted = 0.004586760682594549, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :joint, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.0, 0.0), method = :midpoint, owner = :joint, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.0, 0.0), method = :resolved, geometry = [(0, 0.0, 0.02, :end_of_span), (1, 0.013969822258604884, 0.02, :end_of_span)], waves = [(0.02, :end_of_span, [0.008983729066076451, 0.0, 0.0], 0.0, -0.8305387985190521), (0.02, :end_of_span, [0.00018979229911264648, 0.0, 0.0], -0.5884235123743109, -0.5887654145876496)])
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :electron, kind = :both_cut, original = 0.28929266063479125, accepted = 0.27427809608790366, delta = -0.015014564546887599)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :electron, kind = :falsely_absorbed, original = 0.28929266063479125, accepted = 0.27427809608790366, delta = -0.015014564546887599)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :electron, kind = :rising, original = 0.28929266063479125, accepted = 0.28929266063479125, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :electron, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :electron, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :ion, kind = :both_cut, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :ion, kind = :falsely_absorbed, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :ion, kind = :rising, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :ion, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :ion, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :joint, kind = :both_cut, original = 0.004586760682594549, accepted = 0.0044918645330382255, delta = -9.489614955632362e-5)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :joint, kind = :falsely_absorbed, original = 0.004586760682594549, accepted = 0.0044918645330382255, delta = -9.489614955632362e-5)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :joint, kind = :rising, original = 0.004586760682594549, accepted = 0.004586760682594549, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :joint, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.0, 0.0), method = :resolved, owner = :joint, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.1, 0.1), method = :midpoint, geometry = [(0, 0.0, 0.02, :end_of_span), (1, 0.013969822258604884, 0.02, :end_of_span)], waves = [(0.02, :end_of_span, [0.002822856818134558, 0.0, 0.9971771431818637], 0.0, -85548.01881519008), (0.02, :end_of_span, [0.0, 0.0, 0.0], -85547.77669989766, -85547.77704179769)])
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :electron, kind = :both_cut, original = 0.1017617522328111, accepted = 0.1017617522328111, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :electron, kind = :falsely_absorbed, original = 0.1017617522328111, accepted = 0.1017617522328111, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :electron, kind = :rising, original = 0.1017617522328111, accepted = 0.1017617522328111, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :electron, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :electron, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :ion, kind = :both_cut, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :ion, kind = :falsely_absorbed, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :ion, kind = :rising, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :ion, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :ion, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :joint, kind = :both_cut, original = 0.001411428409067279, accepted = 0.001411428409067279, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :joint, kind = :falsely_absorbed, original = 0.001411428409067279, accepted = 0.001411428409067279, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :joint, kind = :rising, original = 0.001411428409067279, accepted = 0.001411428409067279, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :joint, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.1, 0.1), method = :midpoint, owner = :joint, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.1, 0.1), method = :resolved, geometry = [(0, 0.0, 0.02, :end_of_span), (1, 0.013969822258604884, 0.02, :end_of_span)], waves = [(0.02, :end_of_span, [0.002822856818134558, 0.0, 0.9971771431818637], 0.0, -85548.01881519008), (0.02, :end_of_span, [0.0, 0.0, 0.0], -85547.77669989766, -85547.77704179769)])
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :electron, kind = :both_cut, original = 0.1831145481803658, accepted = 0.1831145481803658, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :electron, kind = :falsely_absorbed, original = 0.1831145481803658, accepted = 0.1831145481803658, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :electron, kind = :rising, original = 0.1831145481803658, accepted = 0.1831145481803658, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :electron, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :electron, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :ion, kind = :both_cut, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :ion, kind = :falsely_absorbed, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :ion, kind = :rising, original = 0.0, accepted = 0.0, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :ion, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :ion, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :joint, kind = :both_cut, original = 0.001411428409067279, accepted = 0.001411428409067279, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :joint, kind = :falsely_absorbed, original = 0.001411428409067279, accepted = 0.001411428409067279, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :joint, kind = :rising, original = 0.001411428409067279, accepted = 0.001411428409067279, delta = 0.0)
+
+A182 transmitted power and end of span: Test Failed at <audit>\probe.jl:58
+  Expression: err isa ArgumentError
+   Evaluated: nothing isa ArgumentError
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\probe.jl:58 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] probe()
+     @ Main <audit>\probe.jl:39
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :joint, kind = :extinct, refused = "ArgumentError(\"a zero-power Raycon wave cannot regain or deposit power\")")
+(temp = (1.1, 0.1, 0.1), method = :resolved, owner = :joint, kind = :amp_cut, refused = "ArgumentError(\"Raycon amplitude span differs from its geometric ray\")")
+Test Summary:                          | Pass  Fail  Total   Time
+A182 transmitted power and end of span |   44    36     80  13.2s
+RNG of the outermost testset: Random.Xoshiro(0x5aba3e1bc8c41496, 0xb257005bcbfdc77b, 0xcb56e133d0876874, 0x7e39c88ebf4b77ed, 0xde0621197a72bcc6)
+ERROR: LoadError: Some tests did not pass: 44 passed, 36 failed, 0 errored, 0 broken.
+in expression starting at <audit>\probe.jl:66
+2026-12-29T00:05:53.1719619+08:00 exit=1

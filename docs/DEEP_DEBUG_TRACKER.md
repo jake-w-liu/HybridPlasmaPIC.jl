@@ -1741,6 +1741,13 @@ passed. The two fresh readers passed 120 checks each. All 68 pooled
 resource comparisons were within 1.5. Three individual timing flags
 and the missed ion allocation target are retained.
 
+**P38, A182.** A geometric branch and its amplitude could both end
+early. An undeserved absorption stop or a finite power gain could
+also pass. [Common endpoints and per-segment power checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/branches/README.md)
+recovered 36 missing refusals. The probe, package heating, standalone
+conversion and Case 33 checks passed 517 assertions. The paired pulsed
+receivers passed 202 writer and 280 fresh reader assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
