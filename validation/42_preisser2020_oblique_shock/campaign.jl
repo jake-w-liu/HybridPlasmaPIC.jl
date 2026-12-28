@@ -64,7 +64,7 @@ _oblique_reference(percent, directory) =
     _oblique_published_means(_preisser_shock(percent, _OBLIQUE_TIMES, directory))
 
 """
-    _oblique_campaign(id, artifact_dir; runs, published, reference, progress)
+    _oblique_campaign(id, artifact_dir; runs, published, reference, progress, pressure_force)
 
 Compare the runs named in `published`, each with its percentage of He++, with the published data,
 and all runs that are not a base with `runs.base`.
@@ -76,7 +76,14 @@ function _oblique_campaign(
     published,
     reference = percent -> _oblique_reference(percent, joinpath(@__DIR__, "reference_cache")),
     progress = stdout,
+    pressure_force = :pressure_gradient,
 )
+    if pressure_force === :enthalpy_gradient
+        id *= "_enthalpy"
+    elseif pressure_force !== :pressure_gradient
+        throw(ArgumentError("unknown oblique shock pressure force"))
+    end
+    println(progress, "electron pressure force = ", pressure_force)
     for (name, percent) in pairs(published)
         runs[name].fraction == percent / 100 ||
             throw(ArgumentError("$name must use the published He++ fraction of $percent%"))
@@ -86,7 +93,7 @@ function _oblique_campaign(
     results = Vector{Any}(undef, length(runs))
     Threads.@threads :greedy for k in eachindex(results)
         name = keys(runs)[k]
-        history, cost = _oblique_shock_history(runs[k]) do time, seconds
+        history, cost = _oblique_shock_history(runs[k]; pressure_force) do time, seconds
             println(progress, "$name at the time $time after $(round(Int, seconds)) s")
             flush(progress)
         end
@@ -133,4 +140,23 @@ function _oblique_campaign(
         notes = "Both runs use the same output times from 20 to 40.",
     )
     return vcat(external, internal)
+end
+
+# Keep the comparison and the reference run in different artifact directories.
+function _oblique_main(case, args, root)
+    if !isempty(args) && first(args) == "--enthalpy"
+        runner = dir -> case.runner(dir; pressure_force = :enthalpy_gradient)
+        alternate = ValidationCase(
+            id = case.id * "_enthalpy",
+            default = false,
+            description = case.description * " Use the specific enthalpy gradient.",
+            runner = runner,
+        )
+        return _run_single_case_main(
+            alternate,
+            args[2:end];
+            default_artifact_dir = joinpath(root, "enthalpy", "artifacts"),
+        )
+    end
+    return _run_single_case_main(case, args; default_artifact_dir = joinpath(root, "artifacts"))
 end

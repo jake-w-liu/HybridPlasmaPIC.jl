@@ -42,3 +42,16 @@ The case is `default=false`. It uses two threads of Julia and the files of case 
 ```bash
 julia --threads=2 --project=validation validation/46_oblique_shock_mesh/run.jl
 ```
+
+### Specific enthalpy gradient
+
+```bash
+julia --threads=2 --project=validation validation/46_oblique_shock_mesh/run.jl --enthalpy
+```
+
+This optional run uses the [specific enthalpy gradient](../../docs/MIXED_HALL_OPERATORS.md#barotropic-pressure-force)
+in every member. It keeps the prescribed seeds, cells, integration times,
+reference data and tolerances. It adds `_enthalpy` to the case ID and
+writes under `enthalpy/artifacts` by default. The [opening source and
+short runs](../../benchmark/measurements/oblique_pressure_2026_12_28/README.md) motivate the comparison.
+Only the full histories can test the profiles and convergence.

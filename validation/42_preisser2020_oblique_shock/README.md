@@ -257,3 +257,16 @@ The runner writes the checks to `42_preisser2020_oblique_shock.csv` and all mean
 `42_preisser2020_oblique_shock_profiles.csv`. In `validation_summary.csv`, the
 `published_simulation_data` rows use Preisser et al. as the reference. The
 `self_convergence` rows use the Open Hall base run.
+
+### Specific enthalpy gradient
+
+```bash
+julia --threads=4 --project=validation validation/42_preisser2020_oblique_shock/run.jl --enthalpy
+```
+
+This optional run uses the [specific enthalpy gradient](../../docs/MIXED_HALL_OPERATORS.md#barotropic-pressure-force)
+in every member. It keeps the prescribed seeds, cells, integration times,
+reference data and tolerances. It adds `_enthalpy` to the case ID and
+writes under `enthalpy/artifacts` by default. The [opening source and
+short runs](../../benchmark/measurements/oblique_pressure_2026_12_28/README.md) motivate the comparison.
+Only the full histories can test the profiles and convergence.

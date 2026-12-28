@@ -145,6 +145,22 @@ end
     end
 end
 
+@testset "The pressure comparison changes only the electron force" begin
+    setting = (; _OBLIQUE_BASE..., cell = 1.0, width = 2.0, protons = 16, helium = 4, steps = 26)
+    default, seeds = _oblique_shock_model(setting, 1)
+    alternate, other = _oblique_shock_model(setting, 1; pressure_force = :enthalpy_gradient)
+    @test default.work.hall.pressure_force === :pressure_gradient
+    @test alternate.work.hall.pressure_force === :enthalpy_gradient
+    for (p, q) in zip(seeds, other)
+        @test isequal((p.x, p.v, p.weight, p.tag, p.id), (q.x, q.v, q.weight, q.tag, q.id))
+    end
+    @test_throws "unknown oblique shock pressure force" case_46_oblique_shock_mesh(
+        "unused";
+        pressure_force = :unknown,
+        reference = _ -> error("unexpected reference read"),
+    )
+end
+
 @testset "A coarse run completes every check" begin
     # Far too coarse and noisy for the limits, so only the form of the result is tested.
     coarse = (cell = 1.0, width = 2.0, protons = 16, helium = 4, steps = 26)
@@ -174,6 +190,22 @@ end
             external = filter(check -> startswith(check.metric, "published"), checks)
             @test all(check -> check.reference_kind == "published_simulation_data", external)
             @test all(isfile(joinpath(dir, id * ending)) for ending in (".csv", "_profiles.csv"))
+            alt = run_case(
+                dir;
+                runs,
+                reference = _ -> synthetic(),
+                progress = devnull,
+                pressure_force = :enthalpy_gradient,
+            )
+            @test all(c -> c.id == id * "_enthalpy", alt)
+            signature(c) = (c.metric, c.error_kind, c.tolerance, c.reference_kind)
+            @test signature.(checks) == signature.(alt)
+            @test all(c -> isfinite(c.error), alt)
+            @test all(c -> startswith(c.metric, "published") || iszero(c.error), alt)
+            @test all(
+                isfile(joinpath(dir, id * "_enthalpy" * ending)) for
+                ending in (".csv", "_profiles.csv")
+            )
         end
     end
 end

@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, plane-shock, plane-shock-seeds, oblique-shock, gyrokinetic, annulus, annulus-gas, relaxation, collision-order, hybrid-boris, reactions, error-control, error-control-icn, error-control-event, error-control-box, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, plane-shock, plane-shock-seeds, oblique-shock, oblique-enthalpy, gyrokinetic, annulus, annulus-gas, relaxation, collision-order, hybrid-boris, reactions, error-control, error-control-icn, error-control-event, error-control-box, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
       trial:
         description: Report failing tests of the tools in their job only, without failing the run and sending mail
         type: boolean
@@ -65,7 +65,7 @@ jobs:
             inputs.group == 'open-shock' && '["41_open_hall_shock","45_open_hall_shock_plane"]' ||
             inputs.group == 'resistive-shock' && '["41_open_hall_shock"]' ||
             (inputs.group == 'plane-shock' || inputs.group == 'plane-shock-seeds') && '["45_open_hall_shock_plane"]' ||
-            inputs.group == 'oblique-shock' && '["42_preisser2020_oblique_shock","46_oblique_shock_mesh"]' ||
+            (inputs.group == 'oblique-shock' || inputs.group == 'oblique-enthalpy') && '["42_preisser2020_oblique_shock","46_oblique_shock_mesh"]' ||
             inputs.group == 'gyrokinetic' && '["43_slab_temperature_gradient"]' ||
             (inputs.group == 'annulus' || inputs.group == 'annulus-gas') && '["44_toroidal_annulus_walls"]' ||
             inputs.group == 'relaxation' && '["47_collisional_relaxation"]' ||
@@ -124,6 +124,8 @@ jobs:
         run: |
           set -euo pipefail
           script=run.jl
+          case_options=()
+          if [[ "$GROUP" == oblique-enthalpy ]]; then case_options=(--enthalpy); fi
           if [[ "$GROUP" == plane-shock-seeds ]]; then script=ensemble.jl; fi
           if [[ "$GROUP" == external && "$CASE" == 39_* ]]; then script=nhds.jl; fi
           # Many steps with exact numbers need these options, as the READMEs explain.
@@ -137,7 +139,7 @@ jobs:
           sudo systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
             -p MemoryMax=14G -p MemorySwapMax=0 -- env -i "${environment[@]}" \
             julia --project=validation "${options[@]}" "validation/$CASE/$script" \
-            --artifact-dir "$PWD/validation-output/$CASE" 2>&1 | tee validation-output/run.log
+            "${case_options[@]}" --artifact-dir "$PWD/validation-output/$CASE" 2>&1 | tee validation-output/run.log
       - name: Retain the five unaveraged plane shock runs
         if: inputs.group == 'plane-shock-seeds'
         uses: actions/upload-artifact@v7

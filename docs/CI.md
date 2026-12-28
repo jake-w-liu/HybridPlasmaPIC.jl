@@ -127,6 +127,12 @@ comparisons on short periodic axes. Each profile keeps its own gates.
 For [case 45](../validation/45_open_hall_shock_plane/README.md#running),
 `plane-shock-seeds` gives each of the three seeds its own runner and
 checks the combined results in a fourth job.
+For [cases 42](../validation/42_preisser2020_oblique_shock/README.md#specific-enthalpy-gradient)
+and [46](../validation/46_oblique_shock_mesh/README.md#specific-enthalpy-gradient),
+`oblique-enthalpy` passes `--enthalpy` before the artifact options.
+Each job compares the same profiles, scalar measurements and convergence
+limits as `oblique-shock`. Check both jobs and the individual results
+even when the workflow succeeds.
 Each job saves its histories, receipts and build logs.
 
 ## Devices

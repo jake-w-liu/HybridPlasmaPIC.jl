@@ -25,7 +25,11 @@ const _OBLIQUE_WINDOW = -15.0:0.5:5.0
 const _OBLIQUE_BASE =
     (fraction = 0.01, cell = 0.5, width = 16.0, protons = 64, helium = 16, steps = 100)
 
-function _oblique_shock_model((; fraction, cell, width, protons, helium, steps), seed)
+function _oblique_shock_model(
+    (; fraction, cell, width, protons, helium, steps),
+    seed;
+    pressure_force = :pressure_gradient,
+)
     (; angle, drift, proton_spread, helium_spread, electron_pressure, length) = _OBLIQUE_SHOCK
     # Each marker represents a share of cell². Rounding the counts would change the density.
     cell > 0 && width > 0 && isinteger(length / cell) && isinteger(width / cell) ||
@@ -62,6 +66,7 @@ function _oblique_shock_model((; fraction, cell, width, protons, helium, steps),
         HybridModel(PolytropicElectrons(electron_pressure, 1.0, 5 / 3)),
         species,
         sources;
+        pressure_force,
         rng = Xoshiro(seed + 1000),
         ion_boundary = (:specular, :absorbing),
         targets = (field[2:3], field[2:3]),
@@ -94,8 +99,8 @@ function _oblique_shock_profile(time, st, species)
 end
 
 # Calls `report(time, seconds)` after each profile.
-function _oblique_shock_history(report, setting; seed = 1)
-    st, species = _oblique_shock_model(setting, seed)
+function _oblique_shock_history(report, setting; seed = 1, pressure_force = :pressure_gradient)
+    st, species = _oblique_shock_model(setting, seed; pressure_force)
     history, done, start = Any[], 0, time_ns()
     elapsed() = (time_ns() - start) / 1e9
     for time in _OBLIQUE_TIMES
