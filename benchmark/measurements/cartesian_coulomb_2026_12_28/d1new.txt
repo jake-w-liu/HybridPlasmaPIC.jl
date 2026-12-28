@@ -1,0 +1,109 @@
+CUDA.jl 6.6.0 NVIDIA RTX PRO 4000 Blackwell Julia 1.13.5 threads=1 BLAS=1 source=<scratch>\src\src\HybridPlasmaPIC.jl
+Test Summary:                          | Pass  Total   Time
+Weighted self beams at variance 0.0625 |   94     94  18.1s
+Test Summary:                       | Pass  Total  Time
+Weighted self beams at variance 1.0 |   94     94  0.0s
+Test Summary:                       | Pass  Total  Time
+Weighted self beams at variance 2.0 |   90     90  0.7s
+Test Summary:                             | Pass  Total  Time
+Weighted matched beams at variance 0.0625 |   98     98  3.4s
+Test Summary:                          | Pass  Total  Time
+Weighted matched beams at variance 1.0 |   98     98  0.0s
+Test Summary:                          | Pass  Total  Time
+Weighted matched beams at variance 2.0 |   94     94  0.0s
+Test Summary:                                | Pass  Total  Time
+Local physical self beams at variance 0.0625 |   94     94  2.3s
+Test Summary:                             | Pass  Total  Time
+Local physical self beams at variance 0.5 |   94     94  0.0s
+Test Summary:                             | Pass  Total  Time
+Local physical self beams at variance 2.0 |   90     90  0.0s
+Test Summary:                                 | Pass  Total  Time
+Local physical reuse beams at variance 0.0625 |   98     98  2.9s
+Test Summary:                              | Pass  Total  Time
+Local physical reuse beams at variance 0.5 |   98     98  0.2s
+Test Summary:                              | Pass  Total  Time
+Local physical reuse beams at variance 2.0 |   94     94  0.2s
+Test Summary:                                               | Pass  Total  Time
+Every light row has one partner with the actual reuse count |   82     82  3.7s
+Test Summary:                                                   | Pass  Total  Time
+Late self rejection preserves the physical state and next draws |   12     12  6.0s
+Test Summary:                                                      | Pass  Total  Time
+Late matched rejection preserves the physical state and next draws |   13     13  2.0s
+Test Summary:                                                    | Pass  Total  Time
+Late reuse rejection preserves the physical state and next draws |   13     13  1.9s
+Test Summary:                                      | Pass  Total  Time
+Coulomb writers replay self before replacing files |    7      7  2.6s
+Test Summary:                                         | Pass  Total  Time
+Coulomb writers replay matched before replacing files |    7      7  0.6s
+Test Summary:                                       | Pass  Total  Time
+Coulomb writers replay reuse before replacing files |    7      7  0.6s
+Test Summary:                                          | Pass  Total  Time
+Coulomb writers replay physical before replacing files |    7      7  2.1s
+Test Summary:                                            | Pass  Total  Time
+No Coulomb transfer without the required previous events |   12     12  1.6s
+Test Summary:                            | Pass  Total  Time
+Earlier events fit the available markers |    4      4  0.1s
+Test Summary:                                       | Pass  Total  Time
+Self pairs stay within a population and an interval |   10     10  0.6s
+Test Summary:                                  | Pass  Total  Time
+Triplets and opposite reuse chains at capacity |    5      5  0.3s
+Test Summary:                                | Pass  Total  Time
+A bath has no transfer without active weight |    6      6  2.3s
+Test Summary:                                  | Pass  Total  Time
+Rounded cold drag cannot accumulate a transfer |    4      4  0.1s
+Test Summary:                                  | Pass  Total  Time
+Rounded cold drag cannot accumulate a transfer |    4      4  0.0s
+Test Summary:                                            | Pass  Total  Time
+An unchanged large component contributes no kinetic work |   20     20  1.5s
+Test Summary:                                                      | Pass  Total  Time
+Exact endpoint work and impulse across active and inactive species |   10     10  2.0s
+Test Summary:                                      | Pass  Total  Time
+Fourier electrostatics, CIC(), proper motion false |   24     24  3.5s
+Test Summary:                                     | Pass  Total  Time
+Fourier electrostatics, CIC(), proper motion true |   36     36  4.8s
+Test Summary:                                      | Pass  Total  Time
+Fourier electrostatics, TSC(), proper motion false |   24     24  1.6s
+Test Summary:                                     | Pass  Total  Time
+Fourier electrostatics, TSC(), proper motion true |   41     41  7.7s
+Test Summary:                                           | Pass  Total  Time
+No force from a uniform background, proper motion false |   17     17  0.7s
+Test Summary:                                          | Pass  Total  Time
+No force from a uniform background, proper motion true |   17     17  1.4s
+Test Summary:                                | Pass  Total  Time
+Proper speed above c, physical speed below c |    4      4  0.4s
+Test Summary:                                      | Pass  Total  Time
+Checkpoint charge and electric field replay, CIC() |   15     15  1.4s
+Test Summary:                                      | Pass  Total  Time
+Checkpoint charge and electric field replay, TSC() |   15     15  1.1s
+Test Summary:                                          | Pass  Total  Time
+Atomic order can vary between opposite signed deposits |    3      3  1.8s
+Test Summary:                            | Pass  Total  Time
+Philox velocity bath and signed exchange |   16     16  1.5s
+Test Summary:                              | Pass  Total  Time
+Collision counts respect the bound species |   22     22  3.5s
+Test Summary:                                          | Pass  Total  Time
+Cell pairs, sequential triplets and stochastic weights |   13     13  2.5s
+Test Summary:                       | Pass  Total  Time
+Matched and cyclic cross collisions |    4      4  0.4s
+Test Summary:                       | Pass  Total  Time
+Matched and cyclic cross collisions |    7      7  2.6s
+Test Summary:                                    | Pass  Total  Time
+Stochastic cross collisions with unequal weights |    3      3  0.1s
+Test Summary:                                          | Pass  Total  Time
+An earlier pair_supply batch exceeds the restart limit |    7      7  4.4s
+Test Summary:                                              | Pass  Total  Time
+An earlier photoionization batch exceeds the restart limit |    7      7  3.7s
+Test Summary:                                | Pass  Total  Time
+Finite matched pairs at the closing boundary |   14     14  3.0s
+Test Summary:                                         | Pass  Total  Time
+Photoionization recoil, inventory and latest endpoint |   10     10  1.0s
+Test Summary:                                       | Pass  Total  Time
+Coulomb cell sorting, offsets and disjoint shuffles |   64     64  0.5s
+Test Summary:                                 | Pass  Total  Time
+Population growth across a 32-bit ID boundary |  222    222  1.5s
+Test Summary:                                          | Pass  Total  Time
+Physical self rates, rescaling and the variance switch |   94     94  8.0s
+Test Summary:                                           | Pass  Total  Time
+A stale fixed clock cannot advance the collision stream |    5      5  0.2s
+Test Summary:                                      | Pass  Total  Time
+Physical cross rates with unequal cell occupancies |   50     50  5.8s

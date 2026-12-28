@@ -312,6 +312,8 @@ function _ces_snapshot_locked(st, species; checkpoint = false)
         _ces_host_state(saved, st)
         if checkpoint
             st.pair_supply === nothing || _ces_pair_charge_replay(st, saved, st.pair_supply)
+            st.coulomb === nothing ||
+                _ces_replay_coulomb!(st, saved, species, st.motion, st.coulomb)
             _ces_replay_fields!(st, st.fields, species, st.pair_supply)
         end
         saved
@@ -458,7 +460,12 @@ function _ces_restore_coulomb!(st, saved, restored, motion)
         before === nothing && continue
         foreach(copyto!, candidate.coulomb.before, before)
     end
-    phase = source.phase
+    return _ces_replay_coulomb!(st, saved, restored, motion, source.phase)
+end
+
+# A finite velocity or receipt can disagree with the last accepted kick.
+# Replay in the existing scratch arrays before replacing a readable file.
+function _ces_replay_coulomb!(st, saved, restored, motion, phase)
     if !iszero(saved.step)
         step = _CH._counter_cell_word("CUDA electrostatic Coulomb replay", saved.step, 1)
         changes =

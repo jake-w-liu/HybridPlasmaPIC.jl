@@ -873,6 +873,17 @@ and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/a9498813-6.txt
 each passed 82,223 checks outside MPI on the RTX PRO 4000 Blackwell.
 These runs preceded the latest work report changes.
 
+**P14 D1 Coulomb checkpoint writers.** A change of 1/16 to one
+active transverse velocity after an accepted step could replace a good
+raw checkpoint or archive with data that failed immediate restore.
+Writers now replay the source in disposable buffers before replacing
+either file. All 2,093 checks in `device/cuda_collision_statistics`
+and `device/cuda_electrostatic.jl` passed on the RTX PRO 4000 with
+[6.4.1](../benchmark/measurements/cartesian_coulomb_2026_12_28/d1writer641.txt)
+and [6.6.0](../benchmark/measurements/cartesian_coulomb_2026_12_28/d1new.txt).
+The four modes rejected both writes, preserved the files and
+continued after restoring the original velocities.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

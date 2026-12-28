@@ -365,6 +365,34 @@ end
     @test maximum(abs, map(-, impulse, phase.last_exact_momentum)) <= budget
 end
 
+@testset "Coulomb writers replay $channel before replacing files" for channel in (
+    :self,
+    :matched,
+    :reuse,
+    :physical,
+)
+    fresh() = collision_restart(channel, CIC())
+    st = step!(fresh())
+    accepted = snapshot(st)
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = COLLISION_SEED)
+        original = read(raw), read(archive)
+        # Neither the electric solve nor the charge deposit sees this edit.
+        copyto!(st.species[1].v[3], accepted.species[1].v[3] .+ 1 / 16)
+        changed = snapshot(st)
+        @test_throws "Coulomb velocity replay" save_checkpoint(raw, st)
+        @test_throws "Coulomb velocity replay" archive_run(archive, st; rng_seed = COLLISION_SEED)
+        @test isequal(snapshot(st), changed)
+        @test (read(raw), read(archive)) == original
+        @test isequal(snapshot(load_checkpoint!(fresh(), raw)), accepted)
+        @test isequal(snapshot(load_archive!(fresh(), archive)), accepted)
+        copyto!(st.species[1].v[3], accepted.species[1].v[3])
+        @test isequal(snapshot(step!(st)), snapshot(step!(step!(fresh()))))
+    end
+end
+
 function assert_rejected_history(st, bad_phase)
     original = snapshot(st)
     source = merge(original.coulomb_source, (phase = bad_phase,))
