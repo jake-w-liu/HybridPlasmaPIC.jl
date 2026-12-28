@@ -70,17 +70,37 @@ end
 # NB ≥ 2 on every accepted step. With NB = 2 the half subdivision
 # of prevfloat(4floatmin(T)) is a tie rounding up to floatmin(T).
 # Replay that smallest admissible duration with the actual clock rounding.
-function _cc_opening_clock(t::T, step) where {T}
+function _cc_opening_clock(t::T, step, receipt) where {T}
     step == 1 && return isequal(t, zero(T))
     minimum_dt = prevfloat(4 * floatmin(T))
-    return t >= _CH._fixed_step_replayed_time(minimum_dt, step - 1, zero(T); lower_bound = true)
+    earliest(k) = _CH._fixed_step_replayed_time(minimum_dt, k, zero(T); lower_bound = true)
+    t >= earliest(step - 1) || return false
+    receipt.bootstrap === :persistent || return true
+
+    # A carried pair needs the same substep in the preceding interval.
+    # For later openings its duration is unknown but cannot be below 2sub.
+    sub = receipt.sub_dt
+    step > 2 && return t >= earliest(step - 2) + 2sub
+    # At step two the previous duration is known. Search the monotone
+    # rounded quotient, allowing a different previous subcycle count.
+    lo, hi = 2, typemax(Int)
+    while lo < hi
+        mid = lo + (hi - lo) ÷ 2
+        if t / mid > sub
+            lo = mid + 1
+        else
+            hi = mid
+        end
+    end
+    return t / lo == sub
 end
 
 function _cc_admit_phase(s, st, arrays)
     c, core, pair = st.core, s.core, s.pair
     receipt = s.receipt
     if core.step == 0
-        receipt === nothing &&
+        isequal(core.time, zero(core.time)) &&
+            receipt === nothing &&
             s.opening === nothing &&
             isequal(pair.lead, pair.lag) &&
             isequal(pair.lead, pair.output) || throw(
@@ -96,7 +116,7 @@ function _cc_admit_phase(s, st, arrays)
     opening_time = receipt.opening_time
     isfinite(opening_time) &&
         0 <= opening_time < core.time &&
-        _cc_opening_clock(opening_time, core.step) ||
+        _cc_opening_clock(opening_time, core.step, receipt) ||
         throw(ArgumentError("resident CUDA CAM-CL opening clock is invalid"))
     time, count = _CH._validated_step_clock(opening_time, core.step - 1, core.last_dt)
     isequal(time, core.time) &&

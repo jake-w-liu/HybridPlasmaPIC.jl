@@ -18,7 +18,8 @@ function _ccx_admit(s, st::_CartesianCAMCL{T}) where {T}
     D == 1 && _cc_same_axial(p.lead[1], p.lag[1], p.output[1])
     arrays = AbstractArray[_ccx_pair(p)...]
     if core.step == 0
-        r === nothing &&
+        isequal(core.time, zero(T)) &&
+            r === nothing &&
             s.opening === nothing &&
             isequal(p.lead, p.lag) &&
             isequal(p.lead, p.output) ||
@@ -29,7 +30,7 @@ function _ccx_admit(s, st::_CartesianCAMCL{T}) where {T}
         h = _cx_interval(T, core.last_dt, nb; cyclic = true)
         isfinite(r.opening_time) &&
             0 <= r.opening_time < core.time &&
-            _cc_opening_clock(r.opening_time, core.step) &&
+            _cc_opening_clock(r.opening_time, core.step, r) &&
             isequal(r.sub_dt, h / nb) &&
             isequal(
                 _CH._validated_step_clock(r.opening_time, core.step - 1, h),

@@ -64,3 +64,13 @@ magnetic rate vector. [Measurements on four grids](../benchmark/measurements/cud
 found nine fewer resident scalar arrays and four fewer full-grid device
 copies per step. The checkpoint verifier reuses idle scratch during the
 initial velocity check. The saved state layout is unchanged.
+
+### Opening time of a persistent pair
+
+The initial clock must be positive zero. A persistent receipt at step
+two must reproduce the recorded magnetic substep by dividing its
+opening time by an admissible integer count. The search uses the
+rounded quotient because the earlier count can differ from the new
+one. At later steps the saved history no longer fixes the duration
+of the preceding interval. Its duration is at least twice the substep
+and the earlier accepted steps must fit before it.

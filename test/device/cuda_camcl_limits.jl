@@ -24,6 +24,11 @@ CUDA.allowscalar(false)
         st = init_camcl!(
             cuda_camcl_stepper((4,), (T(4),), model, [ps]; dt = T(1 / 32), NB = 2, cartesian),
         )
+        # The first saved receipt requires the exact positive-zero origin.
+        s = HybridPlasmaPIC._checkpoint_state(st)
+        bad = (; s..., core = (; s.core..., time = -zero(T)))
+        @test_throws ArgumentError HybridPlasmaPIC._restore_checkpoint_state!(st, bad)
+        @test isequal(s, cuda_camcl_host_snapshot(st))
         @test_throws ArgumentError step_camcl!(st, prevfloat(h))
         @test step_camcl!(st, h) === st
         @test step_camcl!(st, h) === st
@@ -36,6 +41,10 @@ CUDA.allowscalar(false)
         s = HybridPlasmaPIC._checkpoint_state(st)
         @test s.receipt.opening_time === h + h
         @test s.receipt.bootstrap === :substep_change
+        # The preceding tiny interval cannot have had the new substep.
+        bad = (; s..., receipt = (; s.receipt..., bootstrap = :persistent))
+        @test_throws ArgumentError HybridPlasmaPIC._restore_checkpoint_state!(st, bad)
+        @test isequal(s, cuda_camcl_host_snapshot(st))
         # The last interval absorbs a tiny preceding clock. A time less
         # than the minimum two-step clock still cannot be the opening.
         receipt = (; s.receipt..., opening_time = prevfloat(h + h))
@@ -69,6 +78,17 @@ CUDA.allowscalar(false)
             @test all(iszero, average(tiny, -tiny))
             @test all(==(floatmax(T)), average(floatmax(T), floatmax(T)))
         end
+        @test isequal(s, cuda_camcl_host_snapshot(st))
+
+        # At step two the preceding duration is known. A ratio of 3.25
+        # cannot come from any integer number of preceding subcycles.
+        @test init_camcl!(st) === st
+        @test step_camcl!(st, T(13 / 256)) === st
+        @test step_camcl!(st) === st
+        s = HybridPlasmaPIC._checkpoint_state(st)
+        @test s.receipt.opening_time / s.receipt.sub_dt == 3.25
+        bad = (; s..., receipt = (; s.receipt..., bootstrap = :persistent))
+        @test_throws ArgumentError HybridPlasmaPIC._restore_checkpoint_state!(st, bad)
         @test isequal(s, cuda_camcl_host_snapshot(st))
     end
 end

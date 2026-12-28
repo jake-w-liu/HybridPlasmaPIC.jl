@@ -1334,6 +1334,12 @@ and requires exact agreement on all remaining state and metadata.
 [CI at `18f291de`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52278171523)
 also passed all 11 jobs, including JET.
 
+**P14 persistent pair times.** A negative zero at initialization
+could leave an accepted step that the checkpoint writer rejected.
+A persistent receipt could also claim a preceding substep incompatible
+with its opening clock. Both CUDA solvers now require the positive-zero
+origin and check the represented interval before admitting a pair.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
