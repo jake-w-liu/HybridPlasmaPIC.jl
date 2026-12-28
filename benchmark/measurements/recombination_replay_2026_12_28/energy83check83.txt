@@ -1,0 +1,17 @@
+[testset] depth=2 seconds=7.8 compile=7.8 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=1.5 compile=1.5 name=Pairs with unequal weights recombine by rate and weight
+[testset] depth=2 seconds=1.8 compile=1.8 name=One electron scatters before it recombines
+[testset] depth=2 seconds=9.8 compile=9.8 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=2.7 compile=2.7 name=A co-moving atom needs neither a clock draw nor an exact event search
+[testset] depth=2 seconds=1.8 compile=1.8 name=Electrons ionize the free atoms near them, true
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons ionize the free atoms near them, cell_local
+[testset] depth=2 seconds=5.6 compile=5.5 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=5.2 compile=4.7 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=2.0 compile=1.6 name=Common-weight survivors keep seed rows ahead of ordered births
+[testset] depth=2 seconds=10.4 compile=8.3 name=A run with recombination continues from a file
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid recombination is refused
+[testset] depth=1 seconds=55.0 compile=50.5 name=integrators/ionizing_es_recombination.jl
+[testset] depth=0 seconds=55.5 compile=51.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  375    375  55.5s
+exit = 0

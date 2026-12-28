@@ -1,0 +1,15 @@
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+VERSION = v"1.13.5"
+(scenario = :field, outcome = :accepted)
+(scenario = :rate, outcome = :accepted)
+(scenario = :residual, outcome = :accepted)
+Test Summary:                                 | Pass  Total   Time
+Recombination and primary transitions Float32 |    9      9  12.2s
+(scenario = :field, outcome = :accepted)
+(scenario = :rate, outcome = :accepted)
+(scenario = :residual, outcome = :accepted)
+Test Summary:                                 | Pass  Total  Time
+Recombination and primary transitions Float64 |    9      9  9.2s
+exit = 0

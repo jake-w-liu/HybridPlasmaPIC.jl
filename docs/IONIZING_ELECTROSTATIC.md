@@ -841,12 +841,20 @@ where `k_min[d] = 2π / L[d]`. This scale accounts for cancellation in the
 transform and the largest component of the Poisson multiplier. Restore
 copies the original field values verbatim.
 
-Each file operation performs one deposition and field solve. If the latest
-step has births, a second solve omits the newborn pairs and checks the
-recorded field work. Identical opening and closing charge densities imply
-zero work. Otherwise, let `K` be the stored closing energy minus the work,
-`J` the energy of the replayed field before births and `δ_d` its component
-tolerance above. The reverse triangle inequality gives the required bound
+Each file operation performs one deposition and field solve for the
+closing state. If the latest step has births, a second solve omits the
+newborn pairs and checks the recorded field work. If ballistic products
+formed on that step, an additional solve restores both parents at their
+recorded positions with their pre-removal weights. It inserts deleted
+particles in the original seed and birth order. This also verifies
+the removal work when a surviving electron later ionized a neutral.
+Without stored parent positions the pre-removal solve is unavailable.
+
+For each source operation, identical charge densities before and after
+the operation imply zero work. Otherwise let `K` be the closing energy
+minus the recorded work for that operation, `J` the energy of its
+replayed opening field and `δ_d` the component tolerance above.
+The reverse triangle inequality gives the required bound
 `(√K − √J)² ≤ prod(g.dx) * prod(g.n) * sum(δ_d²) / 2`.
 
 | Schema | `source_policy` | Source |

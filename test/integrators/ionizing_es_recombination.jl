@@ -647,6 +647,30 @@ end
     check_rejected(() -> step!(run..., 1), "residual weight must be exactly", run...)
 end
 
+@testset "Ballistic products identify the field before a removal" begin
+    still = (0, 0, 0)
+    for x in (1 / 8, 3 / 16)
+        species = rows([(1 / 8, still, 1)], [(x, still, 1)])
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 1 / 8,
+            recombination = deepcopy(ALWAYS),
+        )
+        step!(run..., 1 / 8)
+        @test all(isempty(ps.id) for ps in species)
+        @test iszero(diagnostics(run).last.field_work) == (x == 1 / 8)
+        H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
+        function fabricate(record)
+            receipt = merge(record.last, (field_work = Q(-1),))
+            return merge(record, (last = receipt, total = receipt))
+        end
+        check_damage(run, "recombination field work" => fabricate)
+    end
+end
+
 @testset "The only recombination fixes the total field work" begin
     for recombination in (
         (rate = 1, weight = 1, rng = Xoshiro(12)),

@@ -467,6 +467,14 @@ passed 5,855 checks and all [18 historical cases](../benchmark/measurements/reco
 continued from raw files and archives. [Case 49](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200288115/job/161428355147)
 passed 64 of 64 on Julia 1.13.5 at the earlier `5fbbaf52`.
 
+**P36 work when parents recombine.** Two parents with identical
+positions and cancelling charges could be removed with nonzero field
+work in the saved history. Ballistic products keep both positions.
+Reconstructing the charge before removal in the original deposition
+order [rejected the change in both precisions](../benchmark/measurements/recombination_replay_2026_12_28/README.md).
+The 375 recombination checks passed. Histories without parent positions
+still cannot reconstruct this field.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

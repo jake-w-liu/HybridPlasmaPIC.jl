@@ -833,6 +833,15 @@ function _ionizing_es_replay_field_work(saved, es, species, last)
     end
     g = es.g
     prior = _ionizing_es_field_energy(saved.E, g) - last.field_rounding
+    return _ionizing_es_replay_energy(
+        g,
+        work,
+        prior,
+        "ionization field work differs from the pre-birth field",
+    )
+end
+
+function _ionizing_es_replay_energy(g, work, prior, message)
     replay = _ionizing_es_field_energy(work.E, g)
     prior == replay && return nothing
     # The file may come from another FFT plan. The reverse triangle
@@ -841,22 +850,90 @@ function _ionizing_es_replay_field_work(saved, es, species, last)
     error2 = sum(d -> _ionizing_es_field_tolerance(work.E[d], work.ne, g, d)^2, 1:3)
     bound = length(work.ne) * prod(_exact_rational, g.dx) * error2 / 2
     delta = prior + replay - bound
-    delta <= 0 ||
-        delta^2 <= 4 * prior * replay ||
-        throw(ArgumentError("ionization field work differs from the pre-birth field"))
+    delta <= 0 || delta^2 <= 4 * prior * replay || throw(ArgumentError(message))
     return nothing
+end
+
+# Ballistic products retain the two parent positions. Restore the weights
+# before removal and insert the deleted rows in their original deposition
+# order. No charged particle moved again after those events.
+function _ionizing_es_before_removal!(prior, ps, s, phase, saved)
+    recent = (length(saved.events)-saved.last.events+1):length(saved.events)
+    earlier = phase.total.events - phase.last.events
+    slots = Dict(saved.events[j].ids[s] => j for j in recent)
+    stop = nparticles(ps) - phase.last.events
+    count_before = stop + count(j -> iszero(saved.events[j].after[s]), recent)
+    for a in (prior.x..., prior.v..., prior.weight, prior.id, prior.tag)
+        resize!(a, count_before)
+    end
+    seeds = (first(row) for row in saved.seeds[s])
+    births = (phase.initial_nextid + 2UInt64(b - 1) + UInt64(s - 1) for b = 1:earlier)
+    p, row = 1, 0
+    for id in Iterators.flatten((seeds, births))
+        j = get(slots, id, 0)
+        retained = p <= stop && ps.id[p] == id
+        retained || !iszero(j) || continue
+        row += 1
+        if iszero(j)
+            prior.weight[row] = ps.weight[p]
+            for d in eachindex(ps.x)
+                prior.x[d][row] = ps.x[d][p]
+            end
+        else
+            prior.weight[row] = saved.events[j].before[s]
+            origin = saved.transport.origins[j]
+            position = s == 1 ? origin.electron_position : origin.ion_position
+            for d in eachindex(ps.x)
+                prior.x[d][row] = position[d]
+            end
+        end
+        retained && (p += 1)
+    end
+    row == count_before && p == stop + 1 ||
+        throw(ArgumentError("recombination replay lost a charged parent"))
+    return nothing
+end
+
+function _ionizing_es_replay_removal_work(es, species, phase, saved)
+    work = _espic_prepare_stages!(es, species)
+    after = copy(work.ne)
+    for s in eachindex(species)
+        _ionizing_es_before_removal!(work.staged[s], species[s], s, phase, saved)
+    end
+    _espic_collection_fields!(es, work.staged)
+    if work.ne == after
+        iszero(saved.last.field_work) ||
+            throw(ArgumentError("recombination field work changed without a change in charge"))
+        return nothing
+    end
+    opening =
+        _ionizing_es_field_energy(phase.inner.E, es.g) - phase.last.field_rounding -
+        saved.last.field_work
+    return _ionizing_es_replay_energy(
+        es.g,
+        work,
+        opening,
+        "recombination field work differs from the pre-removal field",
+    )
 end
 
 # The ionizing owner always deposits the closing populations, including
 # after a birth or removal. Verify in the solver's trial arrays only. The
 # caller restores the original field bits and never publishes this replay.
-function _ionizing_es_replay_fields(saved, es::ElectrostaticPIC{D,T}, last = nothing) where {D,T}
+function _ionizing_es_replay_fields(
+    saved,
+    es::ElectrostaticPIC{D,T},
+    last = nothing,
+    removal = nothing,
+) where {D,T}
     g, work = es.g, _espic_collection(es)
     species = _checkpoint_populations(saved.species, Val(D), T)
     scratch = (work.ne, work.E..., work.density, g.cbuf, g.tbuf, g.abuf, g.sbuf)
     for field in (saved.ne, saved.E...)
         any(a -> _particle_arrays_mightalias(field, a), scratch) &&
             throw(ArgumentError("ionizing ES saved fields must not alias solver scratch"))
+        any(ps -> _mightalias_particle_storage(field, ps), work.staged) &&
+            throw(ArgumentError("ionizing ES saved fields must not alias staged particles"))
         any(ps -> _mightalias_particle_storage(field, ps), species) &&
             throw(ArgumentError("ionizing ES saved fields must not alias particles"))
     end
@@ -870,6 +947,8 @@ function _ionizing_es_replay_fields(saved, es::ElectrostaticPIC{D,T}, last = not
     if last !== nothing && last.events > 0
         _ionizing_es_replay_field_work(saved, es, species, last)
     end
+    removal === nothing ||
+        _ionizing_es_replay_removal_work(es, species, removal.phase, removal.record)
     return nothing
 end
 
@@ -1133,7 +1212,13 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
     _ionizing_es_check_earlier_births(s, st, last_stock, total_stock, history, maxwell, replay)
-    _ionizing_es_replay_fields(s.inner, st.inner, s.last)
+    removal =
+        if recombination !== nothing &&
+           haskey(recombination, :transport) &&
+           recombination.last.events > 0
+            (phase = s, record = recombination)
+        end
+    _ionizing_es_replay_fields(s.inner, st.inner, s.last, removal)
     feedback === nothing || return feedback
     return maxwell === nothing ? history : maxwell
 end
