@@ -1,0 +1,197 @@
+[testset] depth=2 seconds=2.5 compile=2.5 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=Relaxation keeps the momentum and the energy, Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=A subnormal relative speed gives an ordinary collision probability
+[testset] depth=2 seconds=3.3 compile=3.2 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.2 compile=2.2 name=Refused ionization changes nothing
+[testset] depth=1 seconds=17.9 compile=17.5 name=particles/collisions.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Bounds decide as the exact rules do, Float32
+[testset] depth=1 seconds=3.6 compile=3.5 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=8.4 compile=7.6 name=A current moves the charge along its way
+[testset] depth=2 seconds=1.5 compile=0.8 name=Particles feel the fields that their currents drive
+[testset] depth=2 seconds=1.4 compile=0.9 name=Certified fields and kicks agree with exact ones in Float32
+[testset] depth=1 seconds=13.8 compile=9.9 name=coupling/adaptive_yee_current.jl
+[testset] depth=2 seconds=3.3 compile=3.0 name=Uniform fields in Float32
+[testset] depth=1 seconds=5.8 compile=3.9 name=coupling/adaptive_yee_ion_orbit.jl
+[testset] depth=2 seconds=14.2 compile=10.1 name=A periodic shift carries the refined leaf, particles and fields together
+[testset] depth=1 seconds=14.3 compile=10.1 name=coupling/adaptive_yee_translation.jl
+[testset] depth=2 seconds=6.6 compile=6.5 name=Charge and force are means over the cloud: grounded, grounded sides
+[testset] depth=2 seconds=2.2 compile=2.0 name=Charge and force are means over the cloud: grounded, periodic, insulated sides
+[testset] depth=2 seconds=1.2 compile=1.2 name=A straight path lists the cells that it enters
+[testset] depth=1 seconds=11.2 compile=10.8 name=coupling/cartesian_composite_cloud.jl
+[testset] depth=1 seconds=1.2 compile=1.1 name=coupling/composite_cloud.jl
+[testset] depth=2 seconds=3.0 compile=3.0 name=Every node gets its share, NGP() in 1 dimensions
+[testset] depth=2 seconds=1.9 compile=1.9 name=Every node gets its share, NGP() in 2 dimensions
+[testset] depth=2 seconds=2.1 compile=2.1 name=Every node gets its share, NGP() in 3 dimensions
+[testset] depth=2 seconds=1.0 compile=1.0 name=Every node gets its share, CIC() in 1 dimensions
+[testset] depth=2 seconds=1.0 compile=1.0 name=Every node gets its share, CIC() in 3 dimensions
+[testset] depth=2 seconds=1.1 compile=1.1 name=Every node gets its share, PCS() in 1 dimensions
+[testset] depth=2 seconds=1.1 compile=1.0 name=Every node gets its share, PCS() in 2 dimensions
+[testset] depth=2 seconds=1.3 compile=1.3 name=Refused arrays stay as they are
+[testset] depth=1 seconds=19.2 compile=18.8 name=coupling/deposit.jl
+[testset] depth=2 seconds=2.5 compile=2.5 name=A shape may have coefficients of any real type
+[testset] depth=2 seconds=1.4 compile=1.4 name=Pressure outside the range of its parts
+[testset] depth=2 seconds=2.4 compile=1.7 name=The moments of all species are rounded once, Float32
+[testset] depth=2 seconds=2.1 compile=1.4 name=The moments of all species are rounded once, Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=A complete gather rounds each component once in Float32
+[testset] depth=2 seconds=1.9 compile=1.9 name=Refused moments leave all arrays as they are
+[testset] depth=2 seconds=5.8 compile=5.7 name=Small signed sources at a common position
+[testset] depth=1 seconds=20.9 compile=19.3 name=coupling/moments.jl
+[testset] depth=1 seconds=1.0 compile=0.9 name=coupling/shapes.jl
+[testset] depth=2 seconds=1.9 compile=1.9 name=Charge and current, Float32, CIC
+[testset] depth=2 seconds=1.3 compile=1.2 name=Charge and current, Float32, YeeTriangularCloud
+[testset] depth=2 seconds=1.7 compile=1.7 name=Charge and current, Float64, CIC
+[testset] depth=2 seconds=1.0 compile=0.9 name=Charge and current, Float64, YeeTriangularCloud
+[testset] depth=1 seconds=7.5 compile=7.1 name=coupling/yee_charge.jl
+[testset] depth=2 seconds=4.4 compile=3.4 name=Clouds of half width 0.05 in Float32 numbers
+[testset] depth=2 seconds=1.5 compile=0.0 name=Clouds of half width 0.66 in Float32 numbers
+[testset] depth=2 seconds=1.0 compile=0.0 name=Clouds of half width 1.5 in Float32 numbers
+[testset] depth=2 seconds=3.2 compile=2.0 name=Clouds of half width 0.05 in Float64 numbers
+[testset] depth=2 seconds=1.2 compile=0.0 name=Clouds of half width 0.66 in Float64 numbers
+[testset] depth=2 seconds=1.3 compile=0.0 name=Clouds of half width 1.5 in Float64 numbers
+[testset] depth=1 seconds=14.4 compile=5.7 name=coupling/yee_straight_flights.jl
+[testset] depth=2 seconds=1.6 compile=1.2 name=Current of Float32 clouds of half width 0.05
+[testset] depth=2 seconds=1.3 compile=1.0 name=Current of Float64 clouds of half width 0.05
+[testset] depth=1 seconds=5.8 compile=2.9 name=coupling/yee_transverse.jl
+[testset] depth=2 seconds=5.5 compile=5.5 name=Every step follows the documented stages, lie
+[testset] depth=2 seconds=5.9 compile=5.8 name=Every step follows the documented stages, synchronous
+[testset] depth=2 seconds=5.3 compile=5.3 name=Every step follows the documented stages, accounted
+[testset] depth=2 seconds=1.4 compile=1.4 name=Without collisions the electrostatic model remains
+[testset] depth=2 seconds=2.7 compile=2.6 name=A step that fails late changes nothing, not even random draws, lie
+[testset] depth=2 seconds=7.9 compile=4.6 name=Restart
+[testset] depth=2 seconds=3.9 compile=3.9 name=Accounted Verlet replays the recorded weight policy
+[testset] depth=2 seconds=1.4 compile=1.4 name=Refused models
+[testset] depth=2 seconds=3.0 compile=2.9 name=Source interval before conversion, ionization
+[testset] depth=2 seconds=4.7 compile=4.6 name=Source interval before conversion, pairs
+[testset] depth=2 seconds=1.9 compile=1.8 name=Source interval before conversion, collisional_em
+[testset] depth=1 seconds=46.7 compile=42.0 name=integrators/collisional_electrostatic.jl
+[testset] depth=2 seconds=2.4 compile=2.4 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize by the density, the area and the relative speed, moving
+[testset] depth=2 seconds=1.4 compile=1.4 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=2.3 compile=2.1 name=A refused step changes nothing
+[testset] depth=2 seconds=2.0 compile=1.9 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=2.7 compile=1.3 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.9 compile=1.0 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=11.2 compile=7.2 name=A run continues from a file
+[testset] depth=2 seconds=2.0 compile=2.0 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.2 compile=0.9 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=32.4 compile=24.9 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=2.8 compile=2.8 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=2.7 compile=2.6 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.2 compile=1.2 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=11.9 compile=9.6 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.3 compile=1.3 name=Invalid neutral cells are refused
+[testset] depth=1 seconds=23.4 compile=20.8 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.7 compile=1.7 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=2.1 compile=1.9 name=A gas gives no more than it has
+[testset] depth=2 seconds=7.4 compile=7.2 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=3.3 compile=3.1 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.9 compile=1.9 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=1.2 compile=1.1 name=The gas of a cell spreads by drift and heat, warm
+[testset] depth=2 seconds=1.1 compile=0.7 name=An earlier exhaust must fit the elapsed exposure
+[testset] depth=2 seconds=13.1 compile=9.7 name=A run with a gas continues from a file
+[testset] depth=2 seconds=1.3 compile=1.3 name=Invalid gases are refused
+[testset] depth=1 seconds=37.7 compile=32.4 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.8 compile=1.8 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=1.1 compile=1.1 name=Pairs with unequal weights recombine by rate and weight
+[testset] depth=2 seconds=1.0 compile=1.0 name=One electron scatters before it recombines
+[testset] depth=2 seconds=4.2 compile=4.2 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=2.0 compile=2.0 name=A co-moving atom needs neither a clock draw nor an exact event search
+[testset] depth=2 seconds=1.1 compile=1.1 name=Electrons ionize the free atoms near them, true
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize the free atoms near them, cell_local
+[testset] depth=2 seconds=4.1 compile=3.9 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=2.9 compile=2.2 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=2.0 compile=1.4 name=Common-weight survivors keep seed rows ahead of ordered births
+[testset] depth=2 seconds=8.4 compile=5.7 name=A run with recombination continues from a file
+[testset] depth=2 seconds=1.0 compile=0.9 name=Invalid recombination is refused
+[testset] depth=2 seconds=2.1 compile=2.1 name=A recombination fixes the velocity before a single ionization
+[testset] depth=1 seconds=35.1 compile=29.4 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=1.1 compile=0.8 name=Recombination moments at Float64 with partial removal false
+[testset] depth=1 seconds=2.6 compile=1.9 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=2 seconds=2.2 compile=2.2 name=A light wave follows its discrete dispersion relation (EMPIC1D, false)
+[testset] depth=2 seconds=2.4 compile=2.4 name=A light wave follows its discrete dispersion relation (EMPIC, false)
+[testset] depth=2 seconds=1.1 compile=1.1 name=One step of scattered particles satisfies the discrete equations (EMPIC1D, false)
+[testset] depth=2 seconds=1.7 compile=1.7 name=One step of scattered particles satisfies the discrete equations (EMPIC, false)
+[testset] depth=1 seconds=10.3 compile=9.8 name=models/empic.jl
+[testset] depth=1 seconds=1.0 compile=0.8 name=models/empic_integer_fft.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=A transfer of charge changes only the field in Gauss's law
+[testset] depth=2 seconds=1.8 compile=1.7 name=The first change of a node is found to the last bit
+[testset] depth=2 seconds=1.3 compile=1.2 name=Ambiguous events, inconsistent charges and invalid input are rejected
+[testset] depth=1 seconds=5.3 compile=5.1 name=models/empic_ngp_localization.jl
+[testset] depth=2 seconds=9.7 compile=9.6 name=Particles follow Heun's method between the changes of their nodes
+[testset] depth=2 seconds=2.0 compile=2.0 name=An early crossing can preserve the next trial horizon
+[testset] depth=2 seconds=6.2 compile=6.1 name=Each species follows its own deadlines
+[testset] depth=2 seconds=1.8 compile=1.8 name=One attempt and an empty step do not change the input
+[testset] depth=2 seconds=1.6 compile=1.5 name=The sum over a step refuses rows that do not belong together
+[testset] depth=1 seconds=22.4 compile=21.8 name=models/empic_ngp_persistent.jl
+[testset] depth=2 seconds=2.3 compile=2.2 name=An operation locks the model, and a locked model refuses all of them
+[testset] depth=3 seconds=4.6 compile=3.0 name=schema 1
+[testset] depth=3 seconds=2.1 compile=1.3 name=schema 3
+[testset] depth=3 seconds=1.1 compile=0.8 name=schema 5
+[testset] depth=3 seconds=1.3 compile=1.0 name=schema 6
+[testset] depth=3 seconds=1.9 compile=1.3 name=schema 7
+[testset] depth=3 seconds=1.5 compile=1.1 name=schema 8
+[testset] depth=2 seconds=14.7 compile=9.8 name=Each checkpoint schema continues its run and refuses damaged files
+[testset] depth=2 seconds=3.8 compile=3.8 name=Altered models and invalid input are rejected
+[testset] depth=1 seconds=21.9 compile=16.3 name=models/empic_ngp_restart.jl
+[testset] depth=2 seconds=1.8 compile=0.4 name=A restart repeats the run and refuses damaged files (EMPIC1D, true)
+[testset] depth=2 seconds=1.7 compile=1.5 name=Only true zero may skip the first collection push
+[testset] depth=1 seconds=6.0 compile=3.4 name=models/empic_restart.jl
+[testset] depth=2 seconds=3.4 compile=3.4 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=2 seconds=1.5 compile=1.5 name=Infeasible requests and altered plans are rejected
+[testset] depth=1 seconds=5.0 compile=4.9 name=models/empic_schedule_planning.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=Uniform beams follow their exact motion (EMPIC1D, :calendar)
+[testset] depth=2 seconds=1.8 compile=1.7 name=Uniform beams follow their exact motion (EMPIC, :calendar)
+[testset] depth=3 seconds=2.3 compile=2.3 name=EMPIC1D, Float32, NGP()
+[testset] depth=3 seconds=1.4 compile=1.4 name=EMPIC1D, Float32, TSC()
+[testset] depth=3 seconds=2.5 compile=2.5 name=EMPIC1D, Float32, PCS()
+[testset] depth=3 seconds=1.3 compile=1.3 name=EMPIC1D, Float64, NGP()
+[testset] depth=3 seconds=1.4 compile=1.4 name=EMPIC1D, Float64, TSC()
+[testset] depth=3 seconds=1.8 compile=1.8 name=EMPIC1D, Float64, PCS()
+[testset] depth=3 seconds=3.7 compile=3.7 name=EMPIC, Float32, NGP()
+[testset] depth=3 seconds=1.6 compile=1.6 name=EMPIC, Float32, TSC()
+[testset] depth=3 seconds=2.4 compile=2.4 name=EMPIC, Float32, PCS()
+[testset] depth=3 seconds=1.5 compile=1.5 name=EMPIC, Float64, NGP()
+[testset] depth=3 seconds=1.4 compile=1.4 name=EMPIC, Float64, TSC()
+[testset] depth=3 seconds=2.1 compile=2.1 name=EMPIC, Float64, PCS()
+[testset] depth=2 seconds=23.5 compile=23.4 name=Scattered species move like the electrons and ions of the scalar model
+[testset] depth=2 seconds=1.2 compile=1.2 name=Pending species keep their deadlines across field thirds
+[testset] depth=2 seconds=1.0 compile=1.0 name=A previous field partition must accommodate every retained kick
+[testset] depth=2 seconds=1.5 compile=1.3 name=Saved continuity belongs to each actual segment
+[testset] depth=2 seconds=2.0 compile=1.1 name=Persistent restart cannot introduce a charge jump
+[testset] depth=3 seconds=2.3 compile=0.8 name=EMPIC common
+[testset] depth=3 seconds=3.0 compile=1.1 name=EMPIC calendar
+[testset] depth=2 seconds=11.6 compile=7.1 name=Restart, rejected steps and invalid input
+[testset] depth=2 seconds=1.8 compile=1.8 name=Invalid options and altered collections are rejected
+[testset] depth=2 seconds=6.3 compile=6.3 name=Identical moving distributions cancel before current rounding
+[testset] depth=1 seconds=56.1 compile=49.6 name=models/empic_species.jl
+[testset] depth=2 seconds=2.0 compile=0.6 name=The longitudinal parts of E and J are exact, Float64 on (4, 4) cells
+[testset] depth=2 seconds=1.0 compile=0.6 name=The field equations hold for numbers of every size, (EMPIC1D, Float64, (4,))
+[testset] depth=2 seconds=2.8 compile=2.0 name=The field equations hold for numbers of every size, (EMPIC, Float64, (4, 4, 4))
+[testset] depth=2 seconds=1.0 compile=0.8 name=A population moves like its single particles, EMPIC1D
+[testset] depth=1 seconds=14.4 compile=9.8 name=models/full_pic.jl
+[testset] depth=2 seconds=4.6 compile=4.5 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.6 compile=3.6 name=Tied final residuals in Float64
+[testset] depth=2 seconds=2.0 compile=1.9 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.7 compile=1.6 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=3.3 compile=3.2 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=5.8 compile=3.0 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.1 compile=1.1 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=3.2 compile=3.1 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.0 compile=0.6 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.4 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=31.8 compile=24.9 name=models/implicit_em.jl
+[testset] depth=2 seconds=1.9 compile=1.6 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=9.5 compile=8.9 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.4 compile=3.7 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=17.2 compile=14.5 name=models/implicit_em_moments.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=1.1 compile=0.7 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=7.7 compile=7.6 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=1.2 compile=0.4 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=2.1 compile=0.9 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=14.5 compile=11.6 name=models/paired_empic.jl
+[testset] depth=0 seconds=521.0 compile=435.7 name=HybridPlasmaPIC
+Test Summary:   |  Pass  Total     Time
+HybridPlasmaPIC | 17523  17523  8m41.0s
+exit = 0

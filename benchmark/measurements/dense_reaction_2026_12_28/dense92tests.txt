@@ -1,0 +1,26 @@
+HybridPlasmaPIC: Error During Test at <checkout>\test\runtests.jl:120
+  Got exception outside of a @test
+  No test file starts with integrators/implicit_em
+  Stacktrace:
+   [1] error(s::String)
+     @ Base .\error.jl:44
+   [2] selected_files()
+     @ Main <checkout>\test\runtests.jl:54
+   [3] top-level scope
+     @ <checkout>\test\runtests.jl:121
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\runtests.jl:124 [inlined]
+   [6] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [7] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [8] _start()
+     @ Base .\client.jl:577
+[testset] depth=0 seconds=1.0 compile=1.0 name=HybridPlasmaPIC
+Test Summary:   | Error  Total  Time
+HybridPlasmaPIC |     1      1  1.0s
+ERROR: LoadError: Some tests did not pass: 0 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1

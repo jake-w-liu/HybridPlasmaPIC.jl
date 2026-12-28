@@ -121,3 +121,29 @@ Julia scripts here were formatted after the runs.
 * The [cross-check](crosscheck.txt) validated 320 nonlinear
   observations and 8,192 first-passage samples. The largest endpoint
   error was 2.50 × 10⁻¹⁶. All [12 passage checks](score.txt) passed.
+
+## Integrated CPU results
+
+A broader run started at `49cb72c4` with the three numerical repairs
+above. The [first invocation](dense92tests.txt) selected a nonexistent
+integrators/implicit_em file and stopped before testing. With
+models/implicit_em as the selector the [rerun](dense92all.txt)
+passed 17,421 checks. [JET](dense92jet.txt) gave no package and 86
+external reports. All [18 older cases](dense92replay.txt) continued
+through their next step from both file formats.
+
+In a second checkout containing the same solver corrections plus
+the regression fixtures, the serial CGL change in `9357d12a` and
+the implicit EM changes in `19830f57`, all [17,523 checks](ledger92final.txt)
+passed. The [same 18 histories](ledger92replay.txt) also passed
+on this combination. [Integrated JET](../implicit_history_2026_12_28/ledger90jet.txt)
+remained at zero package and 86 external reports. Both runs used
+Julia 1.13.5, one Julia and BLAS thread, -O1, bounds checking and a
+1300M heap hint for the following selectors.
+
+```sh
+julia --startup-file=no -O1 --check-bounds=yes --heap-size-hint=1300M test/runtests.jl coupling/ particles/collisions particles/ionization_bounds integrators/ionizing_e integrators/collisional_electrostatic models/implicit_em models/empic models/paired_empic models/full_pic
+```
+
+Use the [earlier 18-case inputs](../ionization_history_2026_12_27/README.md)
+for `benchmark/ionizing_electrostatic.jl replay` with -O2.

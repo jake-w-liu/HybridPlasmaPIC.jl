@@ -763,6 +763,17 @@ retains the earlier failed fits and raw hashes. Thirty-two independent
 histories produced identical results in 2.320 seconds on one thread
 and 0.714 on four.
 
+**CPU integration and CI.** The [combined selection](../benchmark/measurements/dense_reaction_2026_12_28/README.md#integrated-cpu-results)
+passed 17,523 assertions including the new regressions. Eighteen
+older states continued exactly across both formats. JET reported
+86 external findings and none in the package. All 11 jobs passed
+at [`0f09d301`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52212679453)
+and [`9357d12a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52214468728).
+The formatting job at `531e0ca5` found a second-pass change in
+the transverse probe. `de3d956b` applied it, and the
+[formatter job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52217603746/job/161475982721)
+passed at `010dbf0c`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
