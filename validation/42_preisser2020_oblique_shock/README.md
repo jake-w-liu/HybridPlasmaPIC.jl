@@ -282,3 +282,16 @@ compare the wall, an escape boundary and a finite Ohmic coefficient
 at 1% helium and both cell widths. They isolate an upstream
 short-wavelength disturbance. The short runs cannot determine how
 much of the later downstream discrepancy it explains.
+
+## Time weighting and longitudinal boundaries
+
+An [independent history calculation](../../benchmark/measurements/oblique_history_2026_12_28/README.md)
+uses all 92 aligned full-width magnetic profiles at ages 20 to 247.5.
+For any nonnegative weights summing to one, the archived pressure
+runs still differ by at least 11.33% and 6.17% of the weighted
+magnetic rise for 1% and 10% helium. The enthalpy runs have lower
+bounds of 10.36% and 5.60%. All four exceed the 5% criterion.
+The calculation leaves the proton-density discrepancy open.
+A separate frozen-field test illustrates how a packet can return
+from the inflow during the comparison interval. Establishing its
+effect in an evolving shock requires further measurements.

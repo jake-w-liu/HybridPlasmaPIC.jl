@@ -954,6 +954,14 @@ latest receipt a second time. After checking the earliest possible
 opening, the [MPI tests](../benchmark/measurements/radiation_history_2026_12_28/README.md#distributed-antenna-pulse)
 passed on two, four and eight local ranks.
 
+**Cases 42 and 46.** All 45 independent magnetic profile
+calculations reproduced the [history and strip comparisons](../benchmark/measurements/oblique_history_2026_12_28/README.md).
+For the recorded full-width reference profiles, even arbitrary
+nonnegative time weighting cannot meet the magnetic criterion.
+The independent dense, sparse, nonlinear and production rate
+calculations agree for a frozen wall problem. That result alone
+cannot establish the cause of the discrepancy in the live shock.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

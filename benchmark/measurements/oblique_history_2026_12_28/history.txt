@@ -1,0 +1,19 @@
+1% He, matched row 63, time 157.5, upstream xy angle 65.011566 deg, Bz -0.002582
+  whole-box mean n: 2.019106885914 0.020395001568, net speed: 3.300006048 3.300000498
+  early speed 1.588238676186, mean behind 2.762159288042, peak 3.723726326604
+  84 windows: peaks 3.542248480 to 3.723726327, largest shift 4.182984% of early rise
+  job run width_di vs_early% all_times_bound% nine_time_bound% strip_bound% minimum_single_strip%
+  42 base 16 13.115376 11.328082 12.652639 8.879484 9.970903
+  42 steps 16 12.639469 10.811923 12.148414 8.322927 9.609654
+  42 width 32 11.206236 9.334852 10.668913 8.763803 9.486199
+  42_enthalpy base 16 12.228571 10.363457 11.729703 8.014779 9.338249
+  42_enthalpy steps 16 11.620607 9.784847 11.153301 7.737473 9.329293
+  42_enthalpy width 32 11.420990 9.595140 10.890499 9.055547 9.783526
+  46 mesh 16 17.065978 15.244560 16.687439 13.202967 14.520386
+10% He, matched row 64, time 160.0, upstream xy angle 64.894801 deg, Bz +0.000543
+  whole-box mean n: 1.850401160189 0.205599973707, net speed: 3.300004028 3.299999178
+  early speed 1.554049938471, mean behind 2.792283492927, peak 3.546774793827
+  84 windows: peaks 3.336896723 to 3.549519593, largest shift 3.347899% of early rise
+  job run width_di vs_early% all_times_bound% nine_time_bound% strip_bound% minimum_single_strip%
+  42 ten_percent 16 7.222916 6.174041 6.934420 2.919374 6.003584
+  42_enthalpy ten_percent 16 6.946192 5.604243 6.554106 2.487951 5.331059
