@@ -818,6 +818,18 @@ replay](../benchmark/measurements/raycon_power_2026_12_28/README.md#integration-
 passed 4,013 package checks, 847 coupled checks and 52 historical
 comparisons. JET found no package reports and 86 external reports.
 
+**Reproducibility of archived tables.** The global CSV ignore pattern
+omitted eleven files at `a9498813`. The two Preisser verifiers and
+the source-moment checker could not run from a clean checkout.
+The restored [pressure](../benchmark/measurements/preisser_pressure_2026_12_27/README.md)
+and [strip](../benchmark/measurements/preisser_strips_2026_12_27/README.md)
+tables matched eight sources, 2,000 cells, 82 cuts, 19,200 strip errors
+and 24 summary rows. The largest strip error difference was 8.33 × 10⁻¹⁷.
+The [moment checks](../benchmark/measurements/source_moments_2026_12_28/check.py)
+reproduced the archived output. The [motion](../benchmark/measurements/cuda_motion_2026_12_27/summary.csv)
+and [projection](../benchmark/measurements/projection_2026_12_27/README.md)
+medians matched their raw traces.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
