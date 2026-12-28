@@ -459,6 +459,14 @@ absolute device check and fail the restart limit by one ulp. The solver
 now checks both before publication. [Physical CUDA trials](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#gauss-receipt-at-a-rounding-boundary)
 on both versions reject the lower bound and accept equality.
 
+**P36 surviving parents.** A partial recombination could restore a
+different ion velocity or ballistic origin despite retaining the same
+parent. The new replay checks both surviving rows and matches any
+later electron cooling to distinct births. The [focused suite](../benchmark/measurements/recombination_replay_2026_12_28/check83.txt)
+passed 5,855 checks and all [18 historical cases](../benchmark/measurements/recombination_replay_2026_12_28/replay83.txt)
+continued from raw files and archives. [Case 49](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200288115/job/161428355147)
+passed 64 of 64 on Julia 1.13.5 at the earlier `5fbbaf52`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

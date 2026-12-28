@@ -667,3 +667,32 @@ end
         check_damage(run, "no earlier removals" => put(Q(100), :total, :field_work))
     end
 end
+
+@testset "A partial removal retains the parents until a later birth" begin
+    for birth in (false, true)
+        electrons = [(1 / 8, (0, 1, 0), 1), (5 / 8, (0, 2, 0), 2)]
+        ions = [(1 / 8, (0, 3, 0), 2), (5 / 8, (0, 4, 0), 1)]
+        species = rows(electrons, ions)
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = birth ? 1 : 0,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+            recombination = deepcopy(ALWAYS),
+        )
+        step!(run..., 1 / 8)
+        @test first.(getfield.(run[1].recombination.events, :ids)) == [1, 2]
+        @test run[1].last.events == birth
+        # The second electron can cool. The first ion cannot change, and
+        # both surviving parents still have their collision positions.
+        H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
+        check_damage(
+            run,
+            "electron survivor" => put(37.0, :source, :inner, :species, 1, :v, 2, 1),
+            "ion survivor" => put(37.0, :source, :inner, :species, 2, :v, 2, 1),
+            "product origin" => put(3 / 16, :transport, :origins, 1, :ion_position, 1),
+            "product origin" => put(11 / 16, :transport, :origins, 2, :electron_position, 1),
+        )
+    end
+end

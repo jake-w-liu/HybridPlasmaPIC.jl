@@ -685,24 +685,84 @@ function _ionizing_es_single_primary(st, e, p, history, last)
     incoming = map((v, r) -> Q(v) + r / mass, final, last.recoil)
     stored = map(x -> _from_exact(T, x), incoming)
     all(isfinite, stored) && map(Q, stored) == incoming || return false
+    n = history === nothing ? 0 : length(history.targets)
+    return _ionizing_es_primary_transition(st, e.m, stored, final, history, n, last)
+end
 
+function _ionizing_es_primary_transition(st, m::T, stored, final, history, n, last) where {T}
+    Q = _exact_rational
     drift =
-        history === nothing ? st.neutral_velocity :
-        st.neutral_streams[history.targets[end]].velocity
+        history === nothing ? st.neutral_velocity : st.neutral_streams[history.targets[n]].velocity
     frame = map(Q, drift)
-    energy = Q(e.m) * sum(abs2, map(-, incoming, frame)) / 2
+    energy = Q(m) * sum(abs2, map(-, map(Q, stored), frame)) / 2
     energy > Q(st.E_iz) || return false
     section = st.cross_section
     if section isa _IonizingESTabulatedSection
         iszero(_ionization_cross_section_at(section.law, energy)) && return false
     end
-    remaining = Q(e.m) * sum(abs2, map(-, map(Q, final), frame)) / 2
-    (energy - remaining) * last.neutral == last.kinetic_loss || return false
-    if history === nothing && section isa Real && !_ionizing_es_moving(st)
-        threshold = sqrt(T(2)) * sqrt(st.E_iz) / sqrt(e.m)
-        return _ionization_primary_after(nothing, stored, e.m, st.E_iz, threshold) == final
+    if last !== nothing
+        remaining = Q(m) * sum(abs2, map(-, map(Q, final), frame)) / 2
+        (energy - remaining) * last.neutral == last.kinetic_loss || return false
     end
-    return _ionization_primary_after(frame, stored, e.m, st.E_iz, zero(T)) == final
+    if history === nothing && section isa Real && !_ionizing_es_moving(st)
+        threshold = sqrt(T(2)) * sqrt(st.E_iz) / sqrt(m)
+        return _ionization_primary_after(nothing, stored, m, st.E_iz, threshold) == final
+    end
+    return _ionization_primary_after(frame, stored, m, st.E_iz, zero(T)) == final
+end
+
+# No surviving parent moves after recombination. Only a later ionization
+# can change its velocity, and only for an electron. Match such changes
+# to distinct births in order, including their recorded target velocities.
+function _ionizing_es_partial_survivors(st, phase, saved, e, i, last_e, history, uses)
+    iszero(saved.last.events) && return nothing
+    records = Dict{UInt64,Int}()
+    for j = (length(saved.events)-saved.last.events+1):length(saved.events)
+        event = saved.events[j]
+        for s = 1:2
+            iszero(event.after[s]) || (records[event.ids[s]] = j)
+        end
+    end
+    isempty(records) && return nothing
+    k = 0
+    for (s, ps) in enumerate((e, i)), p in eachindex(ps.id)
+        j = get(records, ps.id[p], 0)
+        iszero(j) && continue
+        event = saved.events[j]
+        if haskey(saved, :transport)
+            origin = saved.transport.origins[j]
+            start = s == 1 ? origin.electron_position : origin.ion_position
+            isequal(map(x -> x[p], ps.x), start) ||
+                throw(ArgumentError("recombination survivor differs from the product origin"))
+        end
+        before = s == 1 ? event.electron_velocity : event.ion_velocity
+        after = map(v -> v[p], ps.v)
+        isequal(before, after) && continue
+        s == 1 || throw(ArgumentError("recombination ion survivor changed velocity"))
+        while true
+            k += 1
+            k <= length(last_e) ||
+                throw(ArgumentError("recombination electron survivor lacks a matching birth"))
+            birth = last_e[k]
+            e.weight[p] == e.weight[birth] && all(x -> isequal(x[p], x[birth]), e.x) || continue
+            n = phase.total.events - length(last_e) + k
+            if uses !== nothing
+                row = uses[n]
+                isequal(before, row.before) && isequal(after, row.after) || continue
+            else
+                if length(last_e) == 1
+                    Q = _exact_rational
+                    mass = Q(e.m) * phase.last.neutral
+                    recoil = map((u, v) -> mass * (Q(u) - Q(v)), before, after)
+                    recoil == phase.last.recoil || continue
+                end
+                _ionizing_es_primary_transition(st, e.m, before, after, history, n, nothing) ||
+                    continue
+            end
+            break
+        end
+    end
+    return nothing
 end
 
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
@@ -979,6 +1039,10 @@ function _validate_ionizing_es_checkpoint(
         product_stock === nothing ? nothing : _ionizing_es_replay_products(st, s, recombination)
     last_e = length(e.weight)-s.last.events+1:length(e.weight)
     last_i = length(i.weight)-s.last.events+1:length(i.weight)
+    if st.recombination isa _IonizingESPartialRecombination
+        uses = feedback === nothing ? nothing : recombination.product_uses
+        _ionizing_es_partial_survivors(st, s, recombination, e, i, last_e, history, uses)
+    end
     first_birth = s.total.events - s.last.events
     if recombination === nothing
         _ionizing_es_previous_primaries(e.weight, s.initial_counts[1], first_birth, s.step)

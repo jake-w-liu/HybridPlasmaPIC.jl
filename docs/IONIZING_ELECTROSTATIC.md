@@ -807,7 +807,12 @@ recombination, the earlier weights must also admit a partition into ordered
 batches of distinct primaries. Each new electron becomes eligible in the
 next batch. The unequal-weight recombination record supplies the actual
 steps. Its replay applies each removal and surviving weight before matching
-that step's ordered births. Within each step the removal events must
+that step's ordered births. For a partial removal in the latest
+interval the surviving ion retains its velocity. A surviving electron
+can change velocity only by cooling at a compatible later ionization.
+These changes must match distinct births in order. With ballistic
+products the stored collision positions must also agree with the
+survivors. Within each step the removal events must
 follow the electron storage order, which compaction preserves. The
 order matters because it determines the order of atoms available to
 future ionization. With common weights the solver also checks each
