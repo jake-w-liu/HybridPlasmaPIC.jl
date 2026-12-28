@@ -293,8 +293,46 @@ inlet. At the interpolated front it changes from 0.2315 to 0.2343.
 The [trace](length_trace.tsv) uses the interpolated norm of the
 mode at adjacent nodes. It cannot identify a reflected wave or
 separate its effect from the new upstream population.
-The [replication plan](replication.md) fixes two further pairs
-before estimating how the length response varies across seeds.
+### Matched length replications
+
+The [replication plan](replication.md) fixed seeds 2 and 3 before
+running them. All six simulations used the same a4a4c8cb project and
+[driver](length.jl), including the original scalar reduction. They
+precede the change in scalar rounding at 2104c273. Doubling the
+distance to the inlet left the same three published targets outside
+tolerance in every pair. All 18 direct comparisons between the two
+lengths passed. The published magnetic profile error dropped in all
+three pairs, by at most 0.805 percentage points. Even the best of
+the six was 10.55% against 5%. Peak and proton errors moved in
+opposite directions depending on the seed.
+
+| Seed | Front speed at 80 | Front speed at 160 | Peak B error at 80 → 160 | B profile error | Proton error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [1](length_metrics.tsv) | 1.54519 | 1.54990 | 8.88% → 8.50% | 13.12% → 12.37% | 11.15% → 11.07% |
+| [2](seed2/length_metrics.tsv) | 1.57577 | 1.58085 | 8.05% → 7.47% | 11.35% → 10.55% | 11.96% → 11.75% |
+| [3](seed3/length_metrics.tsv) | 1.56366 | 1.56191 | 7.69% → 8.30% | 11.32% → 11.11% | 10.87% → 11.13% |
+
+The paired speed change ranged from −0.00175 to +0.00508. Inlet
+π/2 RMS decreased by more than half on every seed. At the front
+the change was smaller and had both signs. These three pairs cannot
+bound the infinite-domain solution or attribute the remaining profile
+errors to a particular mechanism.
+
+Run the commands above for each seed. For example, after producing
+both histories for seed 2, run the following here. Replace 2 by 3 for
+the other replicate.
+
+```sh
+python analyze.py DIR OUTPUT --seed 2 --logs seed2/len120s2l80.txt seed2/len120s2l160.txt
+python paired.py
+```
+
+The [second](seed2.txt) and [third](seed3.txt) reductions checked
+identical input streams within each pair and matched all 127 Julia
+values per run within 4.45 × 10⁻¹⁶. [paired.py](paired.py) uses the
+stored summaries, recomputes speeds from the trajectories and checks
+[all 54 decisions and six maximum error changes](paired.txt) without
+the full histories. The original validation decisions stand.
 
 ## Length and registration of the published profiles
 

@@ -1091,6 +1091,12 @@ in another species and impossible elapsed sums have regression controls.
 The corrected source passed 7,077 package, 2,075 scientific and 72
 prior-writer checks. Tighter caustic failures remain excluded.
 
+**P26 longitudinal domain.** With [two prospective repeats](../benchmark/measurements/oblique_history_2026_12_28/README.md#matched-length-replications),
+all 18 inter-box comparisons passed. Each of six completed histories
+still missed the published peak field, magnetic profile and proton
+profile. The maximum shift in magnetic profile error was 0.805
+percentage points. The three seeds do not resolve the discrepancy.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

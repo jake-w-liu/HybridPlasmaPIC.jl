@@ -1,0 +1,71 @@
+1 80 speed 1.5451922038226815 inlet and front RMS at k=pi/2 0.01374020663031409 0.23152616703943268
+1 160 speed 1.5498957914256861 inlet and front RMS at k=pi/2 0.00477489459553034 0.2342914522283464
+1 80 published speed 2.7103276736% 5% pass
+1 80 published behind 3.0537603202% 5% pass
+1 80 published peak 8.8835736552% 5% fail
+1 80 published B 13.1153756222% 5% fail
+1 80 published protons 11.1492171504% 10% fail
+1 80 published helium 6.3259192992% 10% pass
+1 160 published speed 2.4141764922% 5% pass
+1 160 published behind 3.0007102380% 5% pass
+1 160 published peak 8.4974916811% 5% fail
+1 160 published B 12.3676578348% 5% fail
+1 160 published protons 11.0727245424% 10% fail
+1 160 published helium 5.8342127487% 10% pass
+1 160 80 speed 0.3044014584% 5% pass
+1 160 80 behind 0.0514780655% 5% pass
+1 160 80 peak 0.3545823867% 5% pass
+1 160 80 B 1.6166119547% 5% pass
+1 160 80 protons 1.7265435601% 10% pass
+1 160 80 helium 0.7653671858% 10% pass
+2 80 speed 1.5757675191887324 inlet and front RMS at k=pi/2 0.011248438597840825 0.14359379063074143
+2 160 speed 1.5808467386736733 inlet and front RMS at k=pi/2 0.003706138675409603 0.1355092310913398
+2 80 published speed 0.7852193240% 5% pass
+2 80 published behind 2.7697674102% 5% pass
+2 80 published peak 8.0548793452% 5% fail
+2 80 published B 11.3546096874% 5% fail
+2 80 published protons 11.9584640594% 10% fail
+2 80 published helium 5.8722290564% 10% pass
+2 160 published speed 0.4654172967% 5% pass
+2 160 published behind 2.6890842806% 5% pass
+2 160 published peak 7.4655976501% 5% fail
+2 160 published B 10.5497402747% 5% fail
+2 160 published protons 11.7478180614% 10% fail
+2 160 published helium 5.4075158759% 10% pass
+2 160 80 speed 0.3223330487% 5% pass
+2 160 80 behind 0.0785086233% 5% pass
+2 160 80 peak 0.5453540818% 5% pass
+2 160 80 B 2.4073711321% 5% pass
+2 160 80 protons 2.3317348147% 10% pass
+2 160 80 helium 0.7008190695% 10% pass
+3 80 speed 1.5636629712911871 inlet and front RMS at k=pi/2 0.012220911533926513 0.23595873812539037
+3 160 speed 1.5619137299201586 inlet and front RMS at k=pi/2 0.004865095950841576 0.22955260429136035
+3 80 published speed 1.5473559020% 5% pass
+3 80 published behind 2.3740575244% 5% pass
+3 80 published peak 7.6861732725% 5% fail
+3 80 published B 11.3174574166% 5% fail
+3 80 published protons 10.8711625920% 10% fail
+3 80 published helium 6.6623744485% 10% pass
+3 160 published speed 1.6574930872% 5% pass
+3 160 published behind 2.3369239953% 5% pass
+3 160 published peak 8.3025729531% 5% fail
+3 160 published B 11.1127892344% 5% fail
+3 160 published protons 11.1292841993% 10% fail
+3 160 published helium 6.2268905627% 10% pass
+3 160 80 speed 0.1118681841% 5% pass
+3 160 80 behind 0.0362724015% 5% pass
+3 160 80 peak 0.5724037376% 5% pass
+3 160 80 B 1.3488905040% 5% pass
+3 160 80 protons 1.4096982622% 10% pass
+3 160 80 helium 0.5850584185% 10% pass
+Front speed ranges
+80 1.5451922038226815 1.5757675191887324
+160 1.5498957914256861 1.5808467386736733
+160 minus 80 -0.0017492413710284982 0.0050792194849409444
+Changes in published errors in percentage points (160 minus 80)
+speed -0.29615118 -0.31980203 +0.11013719 maximum absolute 0.31980203
+behind -0.05305008 -0.08068313 -0.03713353 maximum absolute 0.08068313
+peak -0.38608197 -0.58928170 +0.61639968 maximum absolute 0.61639968
+B -0.74771779 -0.80486941 -0.20466818 maximum absolute 0.80486941
+protons -0.07649261 -0.21064600 +0.25812161 maximum absolute 0.25812161
+helium -0.49170655 -0.46471318 -0.43548389 maximum absolute 0.49170655
