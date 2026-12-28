@@ -16,7 +16,9 @@ population may be empty and the serial predictor can reuse its scratch.
 The independent scatter avoids relying on those overwritten arrays.
 
 The profile of the coupled 5 by 4 and 4 by 3 by 3 runs saw no uploads
-during the measured step. Both downloaded 2,672 bytes over 144 calls.
+during the measured step. The 2D run downloaded 2,468 bytes over
+142 calls and the 3D run downloaded 2,672 bytes over 144 calls on
+each CUDA version.
 These small-grid totals depend on the chosen population and step.
 
 Run the following script at the repository root, with one BLAS thread,
