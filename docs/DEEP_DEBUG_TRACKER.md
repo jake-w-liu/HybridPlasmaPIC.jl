@@ -851,6 +851,14 @@ All 11 [CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/5
 passed at `010dbf0c` and the [Case 49 job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52216387657/job/161479945614)
 passed 64 checks at `d6979877`.
 
+**P18 overflow in historical work.** Sixteen finite rows of
+magnitude 1.87 × 10³⁰⁷ overflowed the floating sum. Two independent
+species sums could overflow even with zero net work. The solver now
+uses the signed bins in those channels. The physical 6.6.0 repeat
+passed the 13 regression assertions. The combined 6.4.1 repeat
+also exercised both file formats and a one-unit change to the large
+rational receipt.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

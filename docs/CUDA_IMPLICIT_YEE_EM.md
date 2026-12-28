@@ -292,7 +292,12 @@ the total energy change of the accepted reductions. Five signed integer
 accumulators also sum the represented particle and grid rows on the GPU.
 The solver retains the previous reduction when its sign matches and the
 difference is at most `min(16eps(Float64), atol + rtol) * max(1, abs(sum))`.
-Otherwise it reports the exact sum of those rows. The reduction uses
+Otherwise it reports the exact sum of those rows. A floating-point
+partial sum can overflow even if every contribution is finite. In that
+case the affected channel uses the signed bins directly. This also
+covers exact cancellation between two overflowing species reductions.
+A work receipt can exceed the Float64 range because its stored type
+is rational. The reduction uses
 3,600 bytes of persistent device storage and supports up to 2³⁸ markers.
 The rationals do not recover rounding within individual rows. A historical
 interval whose work was lost during reduction fails replay if its receipt

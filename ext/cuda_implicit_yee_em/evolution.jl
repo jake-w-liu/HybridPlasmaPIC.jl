@@ -961,6 +961,26 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
     return _ciy_norms(st, "implicit Yee field solve and particle residual")
 end
 
+# A Float64 partial sum can overflow even if every work row is finite
+# and opposing populations have exactly zero net work. Only that slot
+# loses its historical value. The signed bins still contain every row.
+function _ciy_previous_work(st)
+    return ntuple(5) do d
+        if d > 3
+            value = sum(st.field_work[d-3])
+            return isfinite(value) ? _CH._exact_rational(value) : nothing
+        end
+        total = zero(Rational{BigInt})
+        for w in st.motion
+            isempty(w.work[d]) && continue
+            value = sum(w.work[d])
+            isfinite(value) || return nothing
+            total += _CH._exact_rational(value)
+        end
+        return total
+    end
+end
+
 # The velocity and field kernels already checked all five per-row values.
 # Opposing populations can cancel inside a single species, before the
 # rational host sum. Retain historical receipts only for resolved sums.
@@ -979,11 +999,12 @@ function _ciy_work(st)
     _ch_enqueue!(st, label, _ciy_sum_digits!, st.configuration.n, digits, st.field_work, 3, 5)
     _ch_status!(st.status, st.stream, label)
     raw = Array(digits)
-    previous = _cie_work(st)
+    previous = _ciy_previous_work(st)
     rate = _CH._exact_rational(min(16eps(Float64), _ciy_endpoint_limit(st.configuration)))
     return ntuple(5) do d
         exact = _ciy_digit_sum(raw, d, 5)
         prior = previous[d]
+        prior === nothing && return exact
         prior == exact && return prior
         sign(prior) == sign(exact) &&
             abs(prior - exact) <= rate * max(1, abs(exact)) &&

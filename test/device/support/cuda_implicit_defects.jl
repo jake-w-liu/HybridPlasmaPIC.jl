@@ -275,3 +275,65 @@ end
         @test snapshot(step!(trial(defect / 2))).latest.velocity_residual == defect
     end
 end
+
+@testset "Signed work survives overflowing Float64 reductions" begin
+    # At unit plasma frequency with Ey = vy = a initially, midpoint at
+    # h = 1/2 gives Ey = 23a/17 and vy = 7a/17. Each work row is finite,
+    # but its 16-cell sum exceeds Float64. Keep the signed rational total.
+    n, a = 16, 0x1p511
+    p = ParticleSet{1,Float64}(n; q = -1, m = 1)
+    p.x[1] .= 0:(n-1)
+    p.weight .= 1
+    p.v[2] .= a
+    st = init!(
+        cuda_implicit_yee_em_stepper(
+            (n,),
+            (Float64(n),),
+            resident(p);
+            dt = 0.5,
+            background_charge = 1,
+            E = map(device, (zeros(n), fill(a, n), zeros(n))),
+        ),
+    )
+    final = snapshot(step!(st))
+    @test all(x -> abs(x / a - 23 / 17) < 1e-10, final.fields.E[2])
+    @test all(x -> abs(x / a - 7 / 17) < 1e-10, only(final.species).v[2])
+    for (d, total) in enumerate(final.latest.work)
+        @test abs(total) > floatmax(Float64)
+        expected = d == 5 ? 120 // 289 : -120 // 289
+        @test abs(total / (n * Rational{BigInt}(a)^2) - expected) < 1e-10
+    end
+
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = 0)
+        @test isequal(snapshot(load_checkpoint!(st, raw)), final)
+        @test isequal(snapshot(load_archive!(st, archive)), final)
+        work = Base.setindex(final.latest.work, final.latest.work[1] + 1, 1)
+        serialize(raw, merge(final, (; latest = merge(final.latest, (; work)))))
+        @test_throws "receipt differs" load_checkpoint!(st, raw)
+        @test isequal(snapshot(st), final)
+    end
+
+    # Opposing populations can have a representable zero total even
+    # though their separate floating reductions each overflow.
+    beams = map((-a, a)) do speed
+        stream = ParticleSet{1,Float64}(n; q = 1, m = 0x1p100)
+        stream.x[1] .= 0:(n-1)
+        stream.weight .= 1
+        stream.v[2] .= speed
+        resident(stream)
+    end
+    opposed = init!(
+        cuda_implicit_yee_em_stepper(
+            (n,),
+            (Float64(n),),
+            collect(beams);
+            dt = 1.0,
+            background_charge = -2,
+            E = map(device, (zeros(n), fill(a, n), zeros(n))),
+        ),
+    )
+    @test all(iszero, snapshot(step!(opposed)).latest.work)
+end
