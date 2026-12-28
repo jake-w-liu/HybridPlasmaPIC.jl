@@ -1,0 +1,8 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(trial = 0, name = :raw, time = 14.1165508, bytes = 1126219397, gctime = 0.4821009, peak_bytes = 0x0000000058afb000)
+(trial = 32, name = :continue, time = 4.99546, bytes = 2798822342, gctime = 0.6740722, peak_bytes = 0x0000000058afb000)
+(trial = 0, name = :archive, time = 0.2890858, bytes = 89799351, gctime = 0.0555787, peak_bytes = 0x0000000058afb000)
+(trial = 32, name = :continue, time = 4.7063974, bytes = 2795720496, gctime = 0.6038269, peak_bytes = 0x0000000058afb000)
+Test Summary:           | Pass  Total   Time
+Raycon feedback history |   26     26  29.4s
+exit = 0

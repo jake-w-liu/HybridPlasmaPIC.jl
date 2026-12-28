@@ -1,0 +1,7 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r312-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Test Summary:                                 | Pass  Total     Time
+Resolved live receiver costs and continuation |  120    120  1m53.0s
+exit = 0
