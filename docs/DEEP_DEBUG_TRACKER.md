@@ -830,6 +830,14 @@ reproduced the archived output. The [motion](../benchmark/measurements/cuda_moti
 and [projection](../benchmark/measurements/projection_2026_12_27/README.md)
 medians matched their raw traces.
 
+**Oblique shock at time 40.** All four [Case 42 histories](../benchmark/measurements/oblique_pressure_2026_12_28/README.md#full-four-run-comparison-with-the-enthalpy-gradient)
+finished with the specific enthalpy gradient. All twelve internal
+checks passed. The same six published checks missed their limits.
+In both mixtures the region three or more ion inertial lengths
+behind the front already exceeds the magnetic profile tolerance.
+The independent calculation recovered all 60 decisions across
+the earlier two cases and the new four histories.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

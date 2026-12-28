@@ -1,0 +1,46 @@
+Case, comparison and channel          RMS% x<=-3% inner% x>=3% x_max signed_gap
+42 published_base B                  13.11538 11.94595 5.21851 1.44033    -6 +0.7870722
+42 published_base protons            11.14922 8.16899 7.58727 0.07722    -1 +0.6512240
+42 published_base helium             6.32592 6.26255 0.89063 0.06745  -8.5 +0.0096259
+42 published_ten_percent B           7.22292 5.26786 4.73970 1.39839    -1 +0.3348414
+42 published_ten_percent protons     11.38080 5.73576 9.82923 0.09922    -1 +0.8103894
+42 published_ten_percent helium      5.34518 4.65321 2.63014 0.02959   -12 -0.0670276
+42 steps B                           2.57581 2.46712 0.72276 0.16050    -3 +0.1600986
+42 steps protons                     2.52731 2.20337 1.23495 0.08563    -3 +0.1317785
+42 steps helium                      1.00283 0.84816 0.52583 0.09896  -7.5 -0.0015930
+42 width B                           3.46851 3.02626 1.63362 0.45125  -5.5 -0.1446059
+42 width protons                     3.58864 2.99261 1.97854 0.08981  -0.5 -0.1738261
+42 width helium                      0.98189 0.83624 0.50853 0.07879  -1.5 -0.0014920
+42 24 verified, 6 failures published_base_peak published_base_B_profile published_base_protons_profile published_ten_percent_peak published_ten_percent_B_profile published_ten_percent_protons_profile
+46 published_mesh B                  17.06598 12.90738 10.52313 3.72976    -6 +0.8524663
+46 published_mesh protons            10.41912 6.32674 8.27634 0.18043    -1 +0.5320795
+46 published_mesh helium             8.49338 8.17982 2.28554 0.06676  -8.5 +0.0130915
+46 mesh B                            7.39140 3.85529 5.88098 2.27676    -2 +0.4525320
+46 mesh protons                      6.46712 4.78990 4.34207 0.16406    -2 +0.4575073
+46 mesh helium                       2.78855 2.36330 1.47761 0.08637  -3.5 -0.0046760
+46 12 verified, 4 failures published_mesh_peak published_mesh_B_profile published_mesh_protons_profile mesh_B_profile
+42_enthalpy published_base B         12.22857 10.85404 5.42024 1.53260    -6 +0.6905626
+42_enthalpy published_base protons   11.08133 7.50784 8.14982 0.09315    -1 +0.7195527
+42_enthalpy published_base helium    5.95364 5.86628 1.01287 0.08141    -9 +0.0091696
+42_enthalpy published_ten_percent B  6.94619 5.39436 4.18853 1.26755    -6 +0.2982979
+42_enthalpy published_ten_percent protons 11.72502 5.92265 10.11868 0.10256    -1 +0.7713399
+42_enthalpy published_ten_percent helium 5.02280 4.20223 2.75093 0.04616  -2.5 +0.0658589
+42_enthalpy steps B                  2.24425 2.04552 0.88746 0.25472    -3 +0.0904034
+42_enthalpy steps protons            2.52073 2.29490 1.04009 0.07565  -6.5 -0.1386934
+42_enthalpy steps helium             1.07371 0.95359 0.48603 0.08540  -1.5 +0.0017222
+42_enthalpy width B                  3.00306 2.57873 1.46459 0.47274  -9.5 -0.1225779
+42_enthalpy width protons            3.47648 2.40111 2.51232 0.09414  -0.5 -0.2047799
+42_enthalpy width helium             0.85083 0.62146 0.57418 0.08947    -2 -0.0014915
+42_enthalpy 24 verified, 6 failures published_base_peak published_base_B_profile published_base_protons_profile published_ten_percent_peak published_ten_percent_B_profile published_ten_percent_protons_profile
+enthalpy - pressure base B           2.82030 2.70970 0.77559 0.10031  -5.5 -0.1992092
+enthalpy - pressure base protons     2.49773 2.29854 0.97545 0.06210    -6 -0.1133317
+enthalpy - pressure base helium      0.92867 0.89914 0.23015 0.03172    -8 -0.0017173
+enthalpy - pressure steps B          2.57278 2.36890 0.97869 0.22286  -5.5 -0.1449799
+enthalpy - pressure steps protons    2.52918 2.31264 1.02318 0.03946    -6 -0.1338269
+enthalpy - pressure steps helium     0.89028 0.67803 0.57396 0.05872    -1 +0.0015741
+enthalpy - pressure width B          1.20388 1.03868 0.60098 0.09640  -4.5 +0.0602143
+enthalpy - pressure width protons    1.01237 0.82039 0.59301 0.01370  -2.5 -0.0498522
+enthalpy - pressure width helium     0.58520 0.53888 0.22767 0.01527  -9.5 +0.0013715
+enthalpy - pressure ten_percent B    1.83222 1.43833 1.12540 0.14746    -8 -0.0748158
+enthalpy - pressure ten_percent protons 2.33585 1.43684 1.84157 0.01823  -1.5 +0.1457720
+enthalpy - pressure ten_percent helium 1.08986 0.95835 0.51822 0.02826  -1.5 -0.0143916

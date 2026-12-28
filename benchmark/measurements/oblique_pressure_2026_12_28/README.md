@@ -121,3 +121,51 @@ evaluations reuse workspace. Allocated bytes per call still rose slightly.
 | --- | ---: | ---: | ---: | ---: |
 | 65 × 32 | 270.39, 185.41 | 331.23, 231.17 | 13,560 and 13,976 | 272,984 |
 | 33 × 8 × 8 | 220.87, 222.98 | 259.09, 260.51 | 15,256 and 15,832 | 294,176 |
+
+## Full four-run comparison with the enthalpy gradient
+
+The [Case 42 job at `5fbbaf52`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200269267/job/161428428051)
+ran the four histories through time 40 on Julia 1.13.5. The
+[artifact](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200269267/artifacts/18018009429)
+has SHA-256 `6b6607b7bd77ee434b4f2474727942d237dd657735c88ea2466fe0ed6fad9dbd`.
+The tables retain the [metrics](metrics42_enthalpy.tsv), [aligned
+profiles](profiles42_enthalpy.tsv) and [log scalars](scalars42_enthalpy.txt).
+The same data attribution and coordinate conventions above apply.
+
+Run `python compare.py` with Python 3.10 or later. This [independent
+calculation](compare.py) uses 50-digit decimal arithmetic, checks
+the CSV digests and recalculates the decisions using the original
+thresholds. The published speed and mean behind the shock come
+from the original metrics. The field peak comes from the profile.
+The [output](compare.txt) reproduces all 60 recorded decisions.
+The original and enthalpy jobs have identical published samples.
+Both use the same seeds. Only the original force has a recorded
+mesh comparison here.
+
+| He++ | Quantity | Error with pressure | Error with enthalpy | RMS change between profiles | Limit |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1% | Peak field | 8.88% | 8.54% | — | 5% |
+| 1% | Field profile | 13.12% | 12.23% | 2.82% | 5% |
+| 1% | Proton profile | 11.15% | 11.08% | 2.50% | 10% |
+| 1% | Helium profile | 6.33% | 5.95% | 0.93% | 10% |
+| 10% | Peak field | 9.44% | 8.20% | — | 5% |
+| 10% | Field profile | 7.22% | 6.95% | 1.83% | 5% |
+| 10% | Proton profile | 11.38% | 11.73% | 2.34% | 10% |
+| 10% | Helium profile | 5.35% | 5.02% | 1.09% | 10% |
+
+Each profile change uses the same published denominator as the two
+errors. The six missed limits are unchanged. With enthalpy the largest
+field excess in both mixtures occurs six ion inertial lengths behind
+the front, +0.691 and +0.298 respectively. The region x ≤ −3 alone
+contributes 10.85% and 5.39% to the field errors, already over 5%.
+The largest proton excess lies one length behind in each mixture.
+For 10% He++ the central 11 points alone contribute 10.12% to the
+proton error. These contributions use the original denominator of
+41 points. No profile was recentered or rescaled.
+
+The half-step and double-width controls passed all twelve comparisons
+against the enthalpy base run. The associated field changes were
+2.24% and 3.00% of the base rise. Suppressing the initial magnetic
+source therefore leaves substantial profile errors. This experiment
+does not isolate the remaining differences in shock age, transverse
+extent, marker loading, dissipation or kinetic model.

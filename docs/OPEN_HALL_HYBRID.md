@@ -124,6 +124,9 @@ profile comparison and cannot explain its discrepancies.
 [Case 42](../validation/42_preisser2020_oblique_shock/README.md) and
 [case 46](../validation/46_oblique_shock_mesh/README.md) retain the default
 policy, original comparisons and unresolved discrepancies.
+The [full Case 42 enthalpy run](../benchmark/measurements/oblique_pressure_2026_12_28/README.md#full-four-run-comparison-with-the-enthalpy-gradient)
+passed all twelve internal checks and still failed the same six
+comparisons with published data.
 
 ## Completed external interval
 

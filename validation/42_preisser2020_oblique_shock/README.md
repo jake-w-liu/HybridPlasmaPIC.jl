@@ -269,4 +269,10 @@ in every member. It keeps the prescribed seeds, cells, integration times,
 reference data and tolerances. It adds `_enthalpy` to the case ID and
 writes under `enthalpy/artifacts` by default. The [opening source and
 short runs](../../benchmark/measurements/oblique_pressure_2026_12_28/README.md) motivate the comparison.
-Only the full histories can test the profiles and convergence.
+The [four full histories at `5fbbaf52`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200269267/job/161428428051)
+passed 18 of 24 checks. All half-step and width comparisons passed.
+Both mixtures still exceeded the published peak, magnetic profile
+and proton profile limits. The field errors were 12.23% and 6.95%.
+[Independent rescoring](../../benchmark/measurements/oblique_pressure_2026_12_28/README.md#full-four-run-comparison-with-the-enthalpy-gradient)
+shows that points at least three ion inertial lengths behind the
+front alone exceed the 5% field limit in both mixtures.
