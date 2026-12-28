@@ -71,6 +71,13 @@ contributions. Each receiver applies its own mask. One test sends
 opposite unit charges and a residual of 2⁻⁸⁰ from different ranks.
 It forces a single-node replay. A 2⁻¹⁶⁰ input forces complete replay.
 
+An untouched cell needs no private integer accumulators, even in a
+complete replay. The first local or incoming term creates them.
+Each marker supplies one signed weight for all requested components.
+The stencil copies its amplitudes before the next marker reuses them.
+On the [sparse 65³ test](../benchmark/measurements/pencil_exact_moments_2026_12_28/current/moments.md),
+peak rank allocation per deposit fell from 59.70 to 19.55 MB.
+
 For the [paired samples](../benchmark/measurements/pencil_implicit_2026_12_26/),
 use Julia 1.13.5 with MPI.jl, PencilArrays and PencilFFTs and run
 

@@ -833,10 +833,19 @@ function _pencil_deposit_moments!(
         midpoints,
         pending,
     ) && return nothing
+    # A single out-of-range marker triggers replay on every pencil. Leave
+    # untouched nodes at a shared read-only zero until a local or remote
+    # contribution reaches them.
+    fresh() = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(F))
+    unused = fresh()
+    function local_row!(owned, node)
+        row = owned[node...]
+        row === unused || return row
+        return owned[node...] = fresh()
+    end
     sums, outgoing =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment preparation") do
             Totals = NTuple{F,HybridPlasmaPIC._DyadicSum}
-            fresh() = ntuple(_ -> HybridPlasmaPIC._DyadicSum(), Val(F))
             totals = similar(out, Totals)
             # Allocate mutable integer accumulators only for unresolved nodes.
             # The mask is local. Form every remote contribution, and let the
@@ -845,18 +854,27 @@ function _pencil_deposit_moments!(
             needed = PencilArrays.global_view(pending)
             wanted(node) = !_pencil_contains(layout.by_rank[layout.rank], node) || needed[node...]
             for i in eachindex(parent(totals))
-                mask[i] && (parent(totals)[i] = fresh())
+                mask[i] && (parent(totals)[i] = unused)
             end
             owned = PencilArrays.global_view(totals)
             packets = [Dict{_PencilNode,Totals}() for _ in layout.by_rank]
-            parts, product = HybridPlasmaPIC._dyadic_parts, HybridPlasmaPIC._dyadic_product
+            parts, mul! = HybridPlasmaPIC._dyadic_parts, HybridPlasmaPIC._mul_int64!
+            # The stencil visitor copies each amplitude into its own mutable
+            # term. Share q*w across the components and reuse its storage,
+            # including the multiplier needed when C long is only 32 bits.
+            signed, multiplier = BigInt(), BigInt()
+            currents = ntuple(_ -> BigInt(), Val(F))
             for (s, ps) in enumerate(species)
                 charge = parts(ps.q)
+                numerator = HybridPlasmaPIC._set_int64!(BigInt(), charge[1])
                 function amplitudes(p)
                     weight = parts(ps.weight[p])
-                    return map(components) do c
-                        c == 0 ? product(charge, weight) :
-                        product(charge, weight, parts(ps.v[c][p]))
+                    mul!(signed, numerator, weight[1], multiplier)
+                    power = charge[2] + weight[2]
+                    return map(components, currents) do c, current
+                        c == 0 && return signed, power
+                        v = parts(ps.v[c][p])
+                        return mul!(current, signed, v[1], multiplier), power + v[2]
                     end
                 end
                 _pencil_at_midpoints(ps, midpoints, s) do
@@ -872,7 +890,8 @@ function _pencil_deposit_moments!(
                         add!(total, term) = HybridPlasmaPIC._dyadic_add!(total, term...)
                         rank = _pencil_node_owner(layout, node)
                         row =
-                            rank == layout.rank ? owned[node...] : get!(fresh, packets[rank], node)
+                            rank == layout.rank ? local_row!(owned, node) :
+                            get!(fresh, packets[rank], node)
                         foreach(add!, row, terms)
                         return nothing
                     end
@@ -905,13 +924,14 @@ function _pencil_deposit_moments!(
                 needed[node...] || continue
                 # The incoming integers belong to this packet alone. The
                 # adder may overwrite them when it aligns the exponents.
-                row = owned[node...]
+                row = local_row!(owned, node)
                 for c = 1:F
                     HybridPlasmaPIC._dyadic_add!(row[c], value[c]...)
                 end
             end
         end
         offsets = map(Q, backgrounds)
+        bases = map(x -> HybridPlasmaPIC._from_exact(T, x), offsets)
         inverse = HybridPlasmaPIC._PreparedFactor(inv(volume))
         nearest, lead = HybridPlasmaPIC._boris_accuracy_mode(), BigInt()
         total = parent(sums)
@@ -921,7 +941,9 @@ function _pencil_deposit_moments!(
             for c in eachindex(storage)
                 # Most moments have no background. Reuse the cell-volume
                 # factor, with exact rounding if its bound is inconclusive.
-                value = if iszero(offsets[c])
+                value = if iszero(row[c].integer)
+                    bases[c]
+                elseif iszero(offsets[c])
                     HybridPlasmaPIC._round_product(
                         T,
                         row[c].integer,

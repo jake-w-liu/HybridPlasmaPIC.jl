@@ -1,0 +1,54 @@
+Test Summary:              | Pass  Total  Time
+independent replay Float64 |   80     80  7.7s
+Test Summary:              | Pass  Total  Time
+independent replay Float64 |   80     80  7.7s
+Test Summary:              | Pass
+
+Total  Time
+independent replay Float64 |   80     80  7.7s
+Test Summary:              | Pass  Total  Time
+independent replay Float64 |   80     80  7.7s
+Test Summary:              |
+Test Summary:              |
+Test Summary:              |
+Test Summary:              |
+Pass
+Pass
+Pass
+Pass
+Total
+Total
+Total
+Time
+Time
+
+Time
+
+independent replay Float32
+
+Total
+independent replay Float32
+ |
+Time
+ |
+independent replay Float32
+  80
+
+  80
+ |
+   80
+independent replay Float32
+   80
+  80
+5.1s
+ |
+5.1s
+   80
+
+  80
+
+5.1s
+   80
+
+5.1s
+exit = 0

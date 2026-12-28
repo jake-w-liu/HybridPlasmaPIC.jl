@@ -1421,6 +1421,14 @@ one to three dimensions, Float32 and Float64. A fresh forward transform
 checks the stored fields. This isolates the field block from the
 coupled particle solve.
 
+**P18 sparse exact moments.** Independent rational CIC, TSC and
+PCS controls passed 160 checks per rank on two and four local ranks.
+Lazy integer rows and one signed weight per marker reduced the
+[largest rank allocation](../benchmark/measurements/pencil_exact_moments_2026_12_28/current/moments.md)
+from 59.70 to 19.55 MB for sparse full replay on 65³ cells and
+from 20.83 to 13.72 MB for 8,192 pairs per rank on 33³. These are
+deposit measurements. Multi-node scaling remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
