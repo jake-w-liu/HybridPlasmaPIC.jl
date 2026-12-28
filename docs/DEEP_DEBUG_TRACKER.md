@@ -1590,6 +1590,14 @@ trial. Each CUDA version passed 2,104 focused assertions and
 the paired runs passed 72 restorations. This scope covers the
 force check on one physical GPU.
 
+**P18 serial trial overflow.** An unrepresentable trial deposit could
+escape through an argument error and bypass the solver's probe retry.
+[The range test](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range)
+reproduces a full-length overflow and a finite half-length action in
+both precisions. It also verifies the two initial refusal reasons,
+rollback and a subsequent valid step. Serial and 2, 4 and 8 rank tests
+passed. The 1,440-row scan and both auxiliary sweeps remained identical.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

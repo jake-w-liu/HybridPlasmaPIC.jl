@@ -988,6 +988,18 @@ function _implicit_em_longitudinal!(w, g, z::Vector{Float32})
     return nothing
 end
 
+# The shared depositors report out-of-range source arrays as argument
+# errors. In a nonlinear trial the positions and velocities are iterates.
+# A failed deposit must allow a smaller probe or the original line trial.
+function _implicit_em_trial_deposit!(deposit!, arrays, reason)
+    try
+        return deposit!()
+    catch err
+        err isa ArgumentError && any(a -> !all(isfinite, a), arrays) || rethrow()
+        throw(_ImplicitEMTrialError(reason))
+    end
+end
+
 function _implicit_em_residual!(
     out::Vector{T},
     st::ImplicitEMPICStepper{D,T},
@@ -996,11 +1008,16 @@ function _implicit_em_residual!(
 ) where {D,T}
     w, g = st.work, st.g
     _implicit_em_unpack!(w, g, z, _implicit_em_reduce_turns(st))
-    _implicit_em_charge!(w.endpoint.rho_np1, st, w.endpoint_species)
+    _implicit_em_trial_deposit!((w.endpoint.rho_np1,), :charge_range) do
+        _implicit_em_charge!(w.endpoint.rho_np1, st, w.endpoint_species)
+    end
     active =
         all(w.mobile) ? w.midpoint_species :
         [ps for (i, ps) in enumerate(w.midpoint_species) if w.mobile[i]]
-    _empic_signed_current!(w.endpoint.Jraw, w.endpoint.J, w.curlB, active, g, st.shape, (1, 2, 3))
+    _implicit_em_trial_deposit!(w.endpoint.Jraw, :current_range) do
+        f = w.endpoint
+        _empic_signed_current!(f.Jraw, f.J, w.curlB, active, g, st.shape, (1, 2, 3))
+    end
     _empic_correct_current!(
         w.endpoint.J,
         w.endpoint.Jraw,

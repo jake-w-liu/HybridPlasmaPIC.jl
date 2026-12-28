@@ -171,3 +171,30 @@ The [two](wk253impl2.txt), [four](wk253impl4.txt) and
 passed 1,727, 3,251 and 6,299 assertions on one Windows host.
 The vector correction also applies to pencils. The axial transform
 specialization is limited to the serial Float32 line.
+
+## Charge and current outside the representable range
+
+A separate trial can temporarily deposit nonfinite charge or
+current. The shared depositor raises an argument error. This used to
+bypass recovery in the serial implicit solver. A three-node test
+moves coincident clouds apart or carries one cloud twice around
+the box. The initial residual now reports the charge or current
+range failure and preserves the complete accepted state. A subsequent
+stationary step succeeds.
+
+In a one-node experiment a marker with weight
+`floatmax(T) × (1 − 3√ε/8)` has speed one. A forward probe adds
+√ε/2 to the midpoint speed and overflows the current. Halving the
+probe makes the result finite. Both attempts count toward the
+budget. The [serial tests](wk265serial.txt) passed 1,260 assertions
+including these checks in both precisions. The
+[two](wk265impl2.txt), [four](wk265impl4.txt) and [eight](wk265impl8.txt)
+rank controls passed 1,727, 3,251 and 6,299 assertions.
+
+The [496 histories](wk265split.txt), [18 direct controls](wk265named.txt)
+and [timings](wk265timing.txt) used the same precision and solver
+budgets. The full output rows of the [1,440-case sweep](wk265scan.txt),
+[192-grid comparison](wk265grid.txt) and [676 attempts](wk265workload.txt)
+matched the preceding revision byte for byte. The
+[homogeneous](wk265quant.txt) and [nonuniform](wk265energy.txt)
+controls still expose the storage limitations above.

@@ -780,6 +780,67 @@ end
     end
 end
 
+@testset "Nonfinite trial deposits reject a solve in $T" for T in (Float32, Float64)
+    for charge in (false, true)
+        # Coincident populations cancel exactly at the opening. The
+        # moving charge either reaches the next node or travels two
+        # full periods with an unrepresentable midpoint current.
+        count = charge ? 2 : 1
+        ps = [ParticleSet{1,T}(count; q, m = 1) for q in (1, -1)]
+        for p in ps
+            fill!(p.weight, floatmax(T) * (charge ? T(0.75) : T(0.5)))
+        end
+        fill!(ps[1].v[1], charge ? T(0.125) : T(4))
+        st = ImplicitEMPICStepper(FourierGrid((3,), (T(3),)), CIC(), ps; mobile = [true, false])
+        init!(st, ps)
+        h = charge ? T(8) : T(1.5)
+        before = saved_state(st, ps)
+        failure = try
+            step!(st, ps, h)
+        catch err
+            err isa ImplicitEMConvergenceError || rethrow()
+            err
+        end
+        @test failure.reason === :initial_domain
+        @test failure.cause.ex.reason === (charge ? :charge_range : :current_range)
+        @test !st.busy && failure.residual_evaluations == 1
+        @test failure.linear_iterations == failure.newton_iterations == 0
+        @test isempty(differences(saved_state(st, ps), before))
+        fill!(ps[1].v[1], zero(T))
+        step!(st, ps, one(T))
+        @test st.step[] == 1 && iszero(st.last_report.energy_change)
+    end
+
+    # The first probe increases the midpoint speed by sqrt(eps)/2.
+    # Halving it makes the current representable again.
+    ps = [ParticleSet{1,T}(1; q, m = 1) for q in (1, -1)]
+    for p in ps
+        p.x[1][1] = T(0.25)
+        p.weight[1] = floatmax(T) * (1 - 3sqrt(eps(T)) / 8)
+    end
+    ps[1].v[1][1] = one(T)
+    st = ImplicitEMPICStepper(
+        FourierGrid((1,), (one(T),)),
+        CIC(),
+        ps;
+        mobile = [true, false],
+        max_jv_shrink = 1,
+    )
+    init!(st, ps)
+    H._implicit_em_stage!(st, ps, 2floatmin(T))
+    H._implicit_em_ready_constraints!(st)
+    w = st.work
+    H._implicit_pic_residual!(w.residual, st, w.z)
+    A = H._ImplicitHybridJacobian(st)
+    fill!(A.scale, one(T))
+    direction = zero(w.z)
+    direction[1] = one(T)
+    H._implicit_pic_jv!(w.action, A, direction)
+    @test w.residual_evaluations == 3
+    @test w.probe[1] == 1 + sqrt(eps(T)) / 2
+    @test all(isfinite, w.action)
+end
+
 @testset "A rejected finite probe or line trial reports its actual residuals" begin
     for (reason, h, options) in (
         (:linear_residual, 40STEP, (; max_linear = 1)),

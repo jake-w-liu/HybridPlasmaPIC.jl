@@ -235,6 +235,12 @@ one velocity spacing. The [three-step history comparison](../benchmark/measureme
 found 380 completions among 496 histories, up from 318. The
 remaining 116 histories still failed the original gates.
 
+A nonfinite charge or current deposited by a serial trial is a
+[trial range failure](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range).
+An initial failure rejects the solve without changing the accepted
+state. A finite-difference probe can shrink within the configured
+`max_jv_shrink` limit. Both probes count as residual evaluations.
+
 After a rejected full line trial with converged velocity rows, the next
 halved trial may use a vacuum correction at fixed velocity. Each extra
 action counts against `max_linear` and appears in `linear_iterations`.
