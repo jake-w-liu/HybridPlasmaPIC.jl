@@ -136,3 +136,60 @@ end
     @test all(v -> all(iszero, v), a.fields.gradp)
     @test all(v -> all(iszero, v), a.fields.E)
 end
+
+# With a single axial field, Pdd equals p_parallel exactly, even when
+# p_parallel rounds away in p_parallel - p_perp. On the four-node axis
+# n = (1,2,1,1) gives p_parallel = (1,8,1,1) and D p_parallel at the
+# origin is 7π/4. NGP keeps the density fixed during these short steps.
+@testset "Axial CGL pressure $T $axis" for T in (Float32, Float64), axis = 1:3
+
+    D = max(2, axis)
+    n = ntuple(d -> d == axis ? 4 : 2, D)
+    ps = ParticleSet{D,T}(prod(n))
+    for (i, I) in enumerate(CartesianIndices(n))
+        for d = 1:D
+            ps.x[d][i] = I[d] - 1
+        end
+        ps.weight[i] = I[axis] == 2 ? 2 : 1
+    end
+    law = CGLElectrons{T}(ldexp(one(T), 60), one(T))
+    B = ntuple(d -> device(fill(T(d == axis), n)), 3)
+    make(ions) = cuda_hybrid_stepper(
+        n,
+        T.(n),
+        HybridModel(law),
+        device(ions);
+        dt = T(1 / 64),
+        B,
+        shape = NGP(),
+    )
+    st = init!(make(ps))
+    initial = cuda_hybrid_host_snapshot(st)
+    @test initial.policy === 2
+    @test initial.gyrotropic.fields.parallel == initial.fields.n .^ 3
+    grad = T(7π / 4)
+    @test initial.fields.gradp[axis][1] ≈ grad rtol = 8eps(T) atol = 0
+    for d in setdiff(1:3, axis)
+        @test all(iszero, initial.fields.gradp[d])
+    end
+    @test initial.fields.E[axis][1] ≈ -grad rtol = 8eps(T) atol = 0
+    s = cuda_hybrid_host_snapshot(step!(st))
+    @test only(s.species).v[axis][1] ≈ -grad / 128 rtol = 16eps(T) atol = 0
+    @test iszero(sum(Rational{BigInt}, s.fields.n .* s.fields.E[axis]))
+    in_directory() do dir
+        raw = joinpath(dir, "raw")
+        serialize(raw, (; s..., policy = 1))
+        @test_throws "constitutive replay" load_checkpoint!(st, raw)
+        @test isequal(cuda_hybrid_host_snapshot(st), s)
+        save_checkpoint(raw, st)
+        reader = make(ParticleSet{D,T}(1))
+        load_checkpoint!(reader, raw)
+        @test isequal(cuda_hybrid_host_snapshot(reader), s)
+        for state in (reader, st)
+            step!(state; dt = T(1 / 128))
+        end
+        result = cuda_hybrid_host_snapshot(reader)
+        @test isequal(result, cuda_hybrid_host_snapshot(st))
+        @test only(result.species).v[axis][1] ≈ -grad * T(5 / 256) rtol = 16eps(T) atol = 0
+    end
+end

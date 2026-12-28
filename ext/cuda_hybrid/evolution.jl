@@ -429,18 +429,18 @@ function _ch_frozen_dissipation(st, B, h)
     return rates
 end
 
-function _ch_advance_B!(st, B, h)
+function _ch_advance_B!(st, B, h, rhs! = _ch_rhs!)
     w = st.work
     hb = h / st.NB
     half, whole, finish = _CH._RK4Affine(hb, 2), _CH._RK4Affine(hb, 1), _CH._RK4Affine(hb, 6)
     for _ = 1:st.NB
-        _ch_rhs!(st, w.rates[1], B)
+        rhs!(st, w.rates[1], B)
         _ch_launch!(st, "RK4 stage2", _ch_affine!, length(B[1]), w.trial, B, (w.rates[1],), half)
-        _ch_rhs!(st, w.rates[2], w.trial)
+        rhs!(st, w.rates[2], w.trial)
         _ch_launch!(st, "RK4 stage3", _ch_affine!, length(B[1]), w.trial, B, (w.rates[2],), half)
-        _ch_rhs!(st, w.rates[3], w.trial)
+        rhs!(st, w.rates[3], w.trial)
         _ch_launch!(st, "RK4 stage4", _ch_affine!, length(B[1]), w.trial, B, (w.rates[3],), whole)
-        _ch_rhs!(st, w.rates[4], w.trial)
+        rhs!(st, w.rates[4], w.trial)
         _ch_launch!(st, "RK4 finish", _ch_affine!, length(B[1]), B, B, w.rates, finish)
     end
     return nothing

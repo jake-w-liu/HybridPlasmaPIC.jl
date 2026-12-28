@@ -132,9 +132,19 @@ In particular, dropping the third component in D2 changes the electric
 field. The kernel evaluates the products with scaled Float64 arithmetic
 and rounds both pressures and the symmetric stress components to the
 grid precision. The derivative of p⊥ is taken separately to preserve
-small variations in the anisotropic part.
+small variations in the anisotropic part. If B has only one nonzero
+component throughout the grid and that axis is active, the tensor
+is diagonal. The solver differentiates p∥ along that axis and p⊥
+along the remaining axes. This preserves the entire parallel force
+when p∥ is too small to affect the rounded difference p∥ − p⊥.
+The device detects this case in the principal pressure reduction.
 
-Cartesian schema 14 stores p⊥ in `fields.pe` and the complete div P
+Cartesian schemas 14 and 33 use policy 2 for this direct axial derivative.
+A reader replays a policy 1 record using separate pressure and stress
+derivatives. Zero time, rejection and a second save preserve the policy.
+A new initialization or a successful positive step selects policy 2.
+
+The checkpoint stores p⊥ in `fields.pe` and the complete div P
 in `fields.gradp`. The magnitude and p∥ are in `gyrotropic.fields`.
 Diagnostics integrate the represented p⊥ + p∥/2 over the cell volume
 and report the largest defect of each invariant. Restore compares

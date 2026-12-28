@@ -528,6 +528,16 @@ returned one at all three probe depths on CUDA.jl 6.6.0 and passed
 44 image and tie checks. CUDA.jl 6.4.1 also passed the seam, tie,
 CIC and PCS deposition, gather and restart checks in a separate run.
 
+**P14 axial pressure.** For a unit guide, C⊥ = 2⁶⁰ and C∥ = 1,
+the stress difference discarded a finite parallel pressure. With
+n = (1, 2, 1, 1) this erased both a force of 7π/4 and the first
+velocity increment −7π/512 in D2 and D3. Directly differentiating
+the principal pressures restored both precisions. Policy 1 intervals
+still replay with the original arithmetic. The 6.6.0 device run passed
+807 checks including changed-count CGL continuation. An independent
+finite-inclination test at B = (1, 2⁻³⁰, 0) still produced zero
+instead of 2π in D1. That case requires a separate correction.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

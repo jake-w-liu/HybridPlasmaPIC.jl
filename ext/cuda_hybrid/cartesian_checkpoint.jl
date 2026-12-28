@@ -28,6 +28,7 @@ _cx_temperature_policy(st::_CartesianHybrid{D,T}) where {D,T} =
     T === Float64 && st.g.heat !== nothing ? 2 : _CH_POLICY
 
 function _cx_policy(st)
+    _cx_cgl(st.configuration) && return 2
     if length(st.g.n) > 1 && st.g.heat !== nothing
         a = st.configuration.adiabatic
         a.perpendicular > a.parallel && return 3
@@ -35,17 +36,17 @@ function _cx_policy(st)
     return _cx_temperature_policy(st)
 end
 
-function _cx_replay!(st, f, h, heat_policy)
+function _cx_replay!(st, f, h, policy)
     w = st.work
     if f.opening !== nothing
-        _cx_replay_pressure!(st, f, h, heat_policy)
+        _cx_replay_pressure!(st, f, h, policy)
         copyto!(w.pe, f.pe)
     end
     if f.gyrotropic === nothing
         _cx_pressure!(st, w, f.n)
     else
-        _cx_cgl_replay!(st, f, h)
-        _cx_cgl_force!(st, w, f.n, f.B)
+        _cx_cgl_replay!(st, f, h, policy)
+        _cx_cgl_force!(st, w, f.n, f.B, policy)
     end
     _cx_ohm!(st, w, f.B, f.ui, f.friction)
     checks(g) = (g.pe, g.ninv, g.gradp..., g.E..., g.J..., _cx_cgl_pair(g.gyrotropic)...)
@@ -203,12 +204,12 @@ end
 function _ch_snapshot_locked(st::_CartesianHybrid, species)
     return _ch_scope(st) do
         _cx_boundary(st, species)
-        _cx_replay!(st, st.fields, st.last_dt, st.last_heat_policy)
+        _cx_replay!(st, st.fields, st.last_dt, st.last_policy)
         metadata = _cx_metadata(st)
         saved = (
             integrator = :cuda_hybrid_cartesian,
             schema = _cx_schema(st.configuration),
-            policy = st.last_heat_policy,
+            policy = st.last_policy,
             configuration = st.configuration,
             metadata = metadata,
             initialized = st.initialized,

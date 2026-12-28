@@ -40,7 +40,7 @@ mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
     step::Int
     last_dt::T
     last_dissipation::Union{Nothing,_CXBound}
-    last_heat_policy::Int
+    last_policy::Int
 end
 
 _cx_array(T, n) = CUDA.CuArray{T,length(n),CUDA.DeviceMemory}(undef, n)
@@ -579,10 +579,17 @@ function _cx_forward!(st, buf, a, scale)
     return nothing
 end
 
-function _cx_derivatives!(st, out, inputs, scale::T, ::Val{Operation}) where {T,Operation}
+function _cx_derivatives!(
+    st,
+    out,
+    inputs,
+    scale::T,
+    ::Val{Operation},
+    components = eachindex(out),
+) where {T,Operation}
     fft = st.fourier
     n = length(fft.accumulator)
-    for c in eachindex(out)
+    for c in components
         f, symbols = if Operation === :laplacian
             (_cx_laplace_modes!, st.g.full)
         elseif Operation === :divergence
@@ -727,9 +734,9 @@ function _cx_ohm!(st, f, B, u, drag = f.friction)
     )
 end
 
-function _ch_rhs!(st::_CartesianHybrid, out, B)
+function _ch_rhs!(st::_CartesianHybrid, out, B, policy = _cx_policy(st))
     w = st.work
-    w.gyrotropic === nothing || _cx_cgl_force!(st, w, w.frozen_n, B)
+    w.gyrotropic === nothing || _cx_cgl_force!(st, w, w.frozen_n, B, policy)
     _cx_ohm!(st, w, B, w.frozen_ui)
     _cx_spectral!(st, out, w.E)
     _ch_launch!(st, "Faraday", _ch_negate!, length(w.pe), out)
@@ -834,7 +841,7 @@ function _cx_commit!(
     step,
     last,
     rates = nothing,
-    heat_policy = _cx_policy(st),
+    policy = _cx_policy(st),
 )
     for (ps, r) in zip(st.species, rows)
         ps.x, ps.v, ps.weight, ps.id, ps.tag = r.x, r.v, r.weight, r.id, r.tag
@@ -844,7 +851,7 @@ function _cx_commit!(
     st.fields, st.candidate = st.candidate, st.fields
     st.time, st.step, st.last_dt = time, step, last
     st.last_dissipation = rates
-    st.last_heat_policy = heat_policy
+    st.last_policy = policy
     st.initialized = true
     st.primed = step != 0
     return st

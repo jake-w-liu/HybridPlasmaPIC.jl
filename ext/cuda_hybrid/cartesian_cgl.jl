@@ -116,7 +116,38 @@ function _cx_cgl_tensor!(
     return nothing
 end
 
-function _cx_cgl_force!(st, f, n, B)
+# A single active magnetic component makes the pressure tensor diagonal.
+# Detect this case in the existing pressure-bound reduction. Combining
+# the anisotropic stress with p_perp after differentiation can otherwise
+# erase the complete derivative of a much smaller parallel pressure.
+@inline function _cx_cgl_extrema(pp, pa, x, y, z)
+    mask = Int32(!iszero(x)) | (Int32(!iszero(y)) << 1) | (Int32(!iszero(z)) << 2)
+    return max(pp, pa), mask
+end
+@inline _cx_cgl_merge(a, b) = (max(a[1], b[1]), a[2] | b[2])
+
+function _cx_cgl_axial!(st, f, axis, bound, safe)
+    D = ndims(f.pe)
+    buf = first(st.fourier.inputs)
+    fill!(st.status, Int64(0))
+    for (parallel, p) in ((false, f.pe), (true, f.gyrotropic.fields.parallel))
+        !parallel && D == 1 && continue
+        scale =
+            bound <= safe ? one(eltype(p)) :
+            _CH.SpectralOperators._fft_input_scale(maximum(abs, p), safe)
+        _cx_forward!(st, buf, p, scale)
+        for d = 1:D
+            (d == axis) == parallel || continue
+            _cx_derivatives!(st, f.gradp, (buf,), scale, Val(:first), d:d)
+        end
+    end
+    for d = (D+1):3
+        fill!(f.gradp[d], zero(eltype(f.pe)))
+    end
+    return _ch_status!(st.status, st.stream, "Cartesian axial CGL derivatives")
+end
+
+function _cx_cgl_force!(st, f, n, B, policy = _cx_policy(st))
     w = st.work.gyrotropic
     law = st.configuration.cgl
     _ch_launch!(
@@ -140,8 +171,18 @@ function _cx_cgl_force!(st, f, n, B)
     # principal pressures therefore bound all entries of (pa-pp) b b.
     # For large inputs keep the separate scales for every Fourier call
     # so small transverse entries do not vanish under a common scaling.
-    bound = _cx_magnitude((f.pe, f.gyrotropic.fields.parallel))
+    bound, mask = mapreduce(
+        _cx_cgl_extrema,
+        _cx_cgl_merge,
+        f.pe,
+        f.gyrotropic.fields.parallel,
+        B...;
+        init = (zero(eltype(n)), Int32(0)),
+    )
     safe = _CH.SpectralOperators._fft_safe_magnitude(eltype(n), length(n), st.g.gain)
+    if policy == 2 && ispow2(mask) && mask < (1 << D)
+        return _cx_cgl_axial!(st, f, trailing_zeros(mask) + 1, bound, safe)
+    end
     if bound <= safe
         return _cx_cgl_derivatives!(st, f, w)
     end
@@ -192,7 +233,7 @@ function _cx_cgl_derivatives!(st, f, w)
     _ch_status!(st.status, st.stream, "Cartesian CGL derivatives")
 end
 
-function _cx_cgl_replay!(st, f, h)
+function _cx_cgl_replay!(st, f, h, policy)
     r = f.gyrotropic.opening
     w = st.work
     _ch_launch!(st, "CGL opening", _ch_vector_values!, length(f.n), _cx_cgl_history(r))
@@ -211,7 +252,8 @@ function _cx_cgl_replay!(st, f, h)
         foreach(copyto!, B, r.B)
         copyto!(w.frozen_n, r.n)
         foreach(copyto!, w.frozen_ui, r.ui)
-        _ch_advance_B!(st, B, h)
+        rhs!(s, out, b) = _ch_rhs!(s, out, b, policy)
+        _ch_advance_B!(st, B, h, rhs!)
         _ch_launch!(st, "CGL magnetic stages", _cye_replay_fields!, length(f.n), B, f.B)
     end
     return nothing
