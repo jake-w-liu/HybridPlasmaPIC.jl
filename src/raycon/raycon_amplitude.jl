@@ -182,6 +182,7 @@ end
 # The phase enters the adaptive error norm. Older feedback receipts can
 # therefore have different samples even though the phase drives no forces.
 const _legacy_maslov_replay = Base.ScopedValues.ScopedValue(false)
+const _legacy_power_replay = Base.ScopedValues.ScopedValue(false)
 
 # Maslov/Legendre transform at a caustic (port of ray.m 'caustic_list'):
 # invert the focusing tensor, update amplitude and phase, toggle the space.
@@ -339,6 +340,14 @@ function integrate_ray_amplitude(
     Ws = u[5:7]
     lnE2s = [u[8]]
     lnPs = [u[end]]
+    # Advance log(P/P0) and the deposited fractions. Adding each small
+    # optical depth to a nonzero log(P0) can round away the entire loss.
+    # The public log still rounds once to its absolute representation.
+    # Replay of every older phase or Stix policy uses absolute power.
+    legacy = _legacy_power_replay[] || _legacy_maslov_replay[] || _legacy_stix_replay[]
+    relative = !legacy && damping && isfinite(lnP0) && !iszero(lnP0) && isfinite(exp(lnP0))
+    relative && (u[end] = 0.0)
+    initial_log = u[end]
     phases = [u[9]]
     deps = u[species]
     inks = [inkspace]
@@ -410,7 +419,7 @@ function integrate_ray_amplitude(
             continue
         end
         σ += h
-        u = _book_deposition!(unew, u, species, lnP0)
+        u = _book_deposition!(unew, u, species, initial_log)
         k1 = ks[7]
         h *= min(growth, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
         growth = 5.0
@@ -441,14 +450,14 @@ function integrate_ray_amplitude(
         append!(ys, view(u, 1:4))
         append!(Ws, view(u, 5:7))
         push!(lnE2s, u[8])
-        push!(lnPs, u[end])
+        push!(lnPs, relative ? lnP0 + u[end] : u[end])
         push!(phases, u[9])
         append!(deps, view(u, species))
         push!(inks, inkspace)
         # The switch limit applies to the next representation. Keep the
         # accepted endpoint and its deposition in the current one.
         if at_limit
-            status = u[end] <= lnP0 + log(eps()) ? :absorbed : :caustic_failure
+            status = u[end] <= initial_log + log(eps()) ? :absorbed : :caustic_failure
             break
         end
         if σ >= σe
@@ -456,6 +465,7 @@ function integrate_ray_amplitude(
             break
         end
     end
+    relative && (deps .*= exp(lnP0))
     return _amplitude_trace(sigmas, ys, Ws, lnE2s, lnPs, phases, deps, inks, ns, nmaslov, status)
 end
 

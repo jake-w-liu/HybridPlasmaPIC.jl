@@ -1,0 +1,56 @@
+13.4835357666016 GiB available
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\base\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+mode = "write"
+(name = "../old\\Float64-single-midpoint", mode = "write")
+(name = :build, time = 5.9461258, bytes = 592991051, gc = 0.6212553, peak = 0x0000000040ef7000)
+(name = :advance, time = 5.1897028, bytes = 810453168, gc = 0.1604941, peak = 0x00000000418d5000)
+(name = :diag, time = 0.2242733, bytes = 24049824, gc = 0.0, peak = 0x00000000418d5000)
+(name = :raw, time = 3.088985, bytes = 356744214, gc = 0.0474253, peak = 0x00000000418d5000)
+(name = :archive, time = 0.78165, bytes = 157615143, gc = 0.0571131, peak = 0x00000000418d5000)
+filesize(raw) = 58481
+filesize(arc) = 59037
+(name = "../old\\Float64-single-resolved", mode = "write")
+(name = :build, time = 0.1552852, bytes = 38178443, gc = 0.0, peak = 0x00000000418d5000)
+(name = :advance, time = 0.1497994, bytes = 58634585, gc = 0.045338, peak = 0x00000000418d5000)
+(name = :diag, time = 0.114394, bytes = 7658194, gc = 0.0, peak = 0x00000000418d5000)
+(name = :raw, time = 0.2312226, bytes = 41336187, gc = 0.0, peak = 0x00000000418d5000)
+(name = :archive, time = 0.2220016, bytes = 41618947, gc = 0.0457045, peak = 0x00000000418d5000)
+filesize(raw) = 60480
+filesize(arc) = 61036
+(name = "../old\\Float32-multi-midpoint", mode = "write")
+(name = :build, time = 5.8804805, bytes = 974685171, gc = 0.7638725, peak = 0x0000000042e18000)
+(name = :advance, time = 0.813359, bytes = 114289240, gc = 0.085319, peak = 0x0000000043a8b000)
+(name = :diag, time = 0.3042005, bytes = 25538320, gc = 0.0743686, peak = 0x0000000043a8b000)
+(name = :raw, time = 1.9101864, bytes = 204219513, gc = 0.0494403, peak = 0x0000000043a8b000)
+(name = :archive, time = 0.3261515, bytes = 72587975, gc = 0.0, peak = 0x0000000043a8b000)
+filesize(raw) = 41699
+filesize(arc) = 42255
+(name = "../old\\Float32-multi-resolved", mode = "write")
+(name = :build, time = 0.1757289, bytes = 40673235, gc = 0.0, peak = 0x0000000043a8b000)
+(name = :advance, time = 0.1856499, bytes = 57464938, gc = 0.0548173, peak = 0x0000000043a8b000)
+(name = :diag, time = 0.1032565, bytes = 10327443, gc = 0.0, peak = 0x0000000043a8b000)
+(name = :raw, time = 0.1701528, bytes = 36175779, gc = 0.0, peak = 0x0000000043a8b000)
+(name = :archive, time = 0.1304891, bytes = 36337492, gc = 0.0, peak = 0x0000000043a8b000)
+filesize(raw) = 43955
+filesize(arc) = 44511
+(name = "../old\\Float64-joint-midpoint", mode = "write")
+(name = :build, time = 0.5477236, bytes = 73705524, gc = 0.1035367, peak = 0x0000000043df5000)
+(name = :advance, time = 0.351254, bytes = 93908559, gc = 0.0, peak = 0x0000000043df5000)
+(name = :diag, time = 0.4694605, bytes = 17268419, gc = 0.320941, peak = 0x0000000043df5000)
+(name = :raw, time = 1.2589827, bytes = 149979237, gc = 0.0, peak = 0x0000000043df5000)
+(name = :archive, time = 0.5728978, bytes = 72515271, gc = 0.2929761, peak = 0x0000000043df5000)
+filesize(raw) = 73166
+filesize(arc) = 73722
+(name = "../old\\Float64-joint-resolved", mode = "write")
+(name = :build, time = 0.0823272, bytes = 27814904, gc = 0.0, peak = 0x0000000043df5000)
+(name = :advance, time = 0.2224848, bytes = 74845476, gc = 0.0574297, peak = 0x0000000044242000)
+(name = :diag, time = 0.1298729, bytes = 11258315, gc = 0.0, peak = 0x0000000044242000)
+(name = :raw, time = 0.282202, bytes = 53504274, gc = 0.0, peak = 0x0000000044242000)
+(name = :archive, time = 0.2397401, bytes = 53960314, gc = 0.0387578, peak = 0x000000004428e000)
+filesize(raw) = 74826
+filesize(arc) = 75382
+Test Summary:                            | Pass  Total   Time
+Fresh historical Raycon maps and restart |   12     12  44.5s

@@ -547,6 +547,25 @@ end
     @test all(iszero, absorbed.dep) && all(==(-Inf), absorbed.lnP)
 end
 
+@testset "A small optical depth survives a nonunit launch" begin
+    # The integrated fraction at this span is the initial absorption
+    # rate times the span to within 5e-13 relative. For these nonzero
+    # offsets the change in log power is smaller than half a spacing.
+    span = 1e-16
+    state = [START; zeros(9)]
+    rates = R._amp_rhs(CMOD, state, false, true)
+    @test rates[end] < 0
+    for initial in (0.0, 16.0, -32.0, -650.0, 709.0)
+        wave = integrate_ray_amplitude(CMOD, START, zeros(2, 2), 0, span; lnP0 = initial)
+        @test wave.status === :end_of_span
+        fraction = wave.dep[:, end] ./ exp(initial)
+        @test sum(fraction) ≈ -span * rates[end] rtol = 5e-13
+        @test fraction ≈ span .* rates[10:12] rtol = 5e-13
+        @test all(issorted, eachrow(wave.dep))
+        @test wave.lnP[end] ≈ initial + span * rates[end] rtol = 5e-13
+    end
+end
+
 @testset "The rays keep the launched power, damping = $damping" for damping in (true, false)
     result = trace_rays(CMOD; LAUNCH..., sigma_span = 2.5e-2, amplitude = true, damping)
     @test length(result.amplitude) == length(result.rays) > 1

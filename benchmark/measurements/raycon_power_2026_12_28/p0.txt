@@ -1,0 +1,15 @@
+24.8788986206055 GiB available
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\base\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+k = 1
+(report(run)).pending_energy[2, 2, :] = Rational{BigInt}[0, 1//16384, 1//16384]
+(report(run)).last_work.ideal = 1//16384
+k = 2
+(report(run)).pending_energy[2, 2, :] = Rational{BigInt}[1//32768, 3//32768, 3//32768]
+(report(run)).last_work.ideal = 0//1
+p.opening_pending[2, 2, :] = Rational{BigInt}[1//32768, 1//32768, 1//16384]
+(report(run)).last_work.ideal = 3//32768
+(report(restored)).last_work.ideal = 1//16384
+(toroidal_annulus_diagnostics(restored...)).accounting_defect = 0//1

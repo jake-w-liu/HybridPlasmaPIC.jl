@@ -146,6 +146,23 @@ end
     end
 end
 
+@testset "Both maps replay the original absolute tube power" begin
+    samples = [(PLAIN.base.n[1], HEAT[1])]
+    for deposition in (:midpoint, :resolved)
+        heat = electrons(PLAIN; lnE20 = -32, scale = exp(32), sigma_span = 1e-20, deposition)
+        run() = H._tah_rf_trace_feedback(PLAIN.mesh, heat, samples)
+        old = Base.ScopedValues.with(run, H.Raycon._legacy_power_replay => true)
+        current = run()
+        @test iszero(last(old)[1]) && last(current)[1] > 0
+        replay(density, power) =
+            H._tah_rf_feedback_replay(PLAIN.mesh, heat, (; samples, density, power))
+        @test replay(current...) === nothing
+        @test replay(old...) === nothing
+        @test_throws "replay differs" replay(first(old), last(current))
+        @test !H.Raycon._legacy_power_replay[]
+    end
+end
+
 @testset "Unchanged profiles repeat the prescribed source" begin
     # Both traces agree within the tolerance 1e-6 of the integration.
     electron_trace(T) =

@@ -1,0 +1,177 @@
+12.286922454834 GiB available
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\work\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+[testset] depth=2 seconds=27.9 compile=27.8 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=6.9 compile=5.7 name=A restart continues the schedule
+[testset] depth=1 seconds=35.6 compile=34.1 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=1.9 compile=1.4 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.2 compile=0.7 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=1.7 compile=1.4 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.3 compile=1.0 name=A state fits only an equal model
+[testset] depth=2 seconds=1.7 compile=1.7 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=9.7 compile=7.3 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=3.4 compile=2.1 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=1.8 compile=1.5 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=3.8 compile=3.0 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=2.2 compile=1.4 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=12.5 compile=8.6 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=1.3 compile=1.2 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=1.0 compile=0.4 name=Pending ion heat can only survive whole releases
+[testset] depth=2 seconds=2.4 compile=0.2 name=A restart keeps the waiting energy
+[testset] depth=1 seconds=8.1 compile=4.5 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=1.2 compile=1.1 name=A sample is the average over the volume of a flux surface
+[testset] depth=2 seconds=6.2 compile=5.1 name=Feedback across a deuterium resonance
+[testset] depth=2 seconds=1.9 compile=0.4 name=Both maps can replay a receipt from the original inverse phase
+[testset] depth=2 seconds=1.5 compile=1.1 name=Unchanged profiles repeat the prescribed source
+[testset] depth=2 seconds=3.7 compile=3.1 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=1.2 compile=1.1 name=Empty feedback reservoirs reproduce the unheated trajectory
+[testset] depth=2 seconds=1.2 compile=0.8 name=An edited opening sample cannot replace a readable checkpoint
+[testset] depth=2 seconds=4.7 compile=1.6 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=7.1 compile=1.0 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=3.9 compile=0.6 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=4.8 compile=0.8 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=16.4 compile=1.2 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=7.9 compile=5.3 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=2 seconds=3.2 compile=0.7 name=Resolved launch policies, release and continuation
+[testset] depth=1 seconds=66.5 compile=24.9 name=raycon/annulus_feedback.jl
+[testset] depth=2 seconds=1.4 compile=0.9 name=The plasma takes the power of the rays
+[testset] depth=1 seconds=3.7 compile=3.0 name=raycon/annulus_heating.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=The dispersion relation
+[testset] depth=2 seconds=1.7 compile=1.5 name=A wave converts into another one
+[testset] depth=2 seconds=1.8 compile=0.3 name=The wave front bends as the neighbouring rays do
+[testset] depth=2 seconds=1.5 compile=1.5 name=Refused inputs
+[testset] depth=1 seconds=11.0 compile=7.5 name=raycon/raycon.jl
+[testset] depth=0 seconds=147.4 compile=90.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1490   1490  2m27.4s
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\work\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+k = 1
+(report(run)).pending_energy[2, 2, :] = Rational{BigInt}[0, 1//16384, 1//16384]
+(report(run)).last_work.ideal = 1//16384
+k = 2
+(report(run)).pending_energy[2, 2, :] = Rational{BigInt}[1//32768, 3//32768, 3//32768]
+(report(run)).last_work.ideal = 0//1
+p.opening_pending[2, 2, :] = Rational{BigInt}[1//32768, 1//32768, 1//16384]
+e = ArgumentError("annular ion RF pending heat needs more release intervals")
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\work\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+rate = 2.903810109657021
+(span = 1.0e-18, exponent = 0.0, status = :end_of_span, lost = 2.9038101096570134e-18, recovered = 0.9999999999999973, lnP = -2.9038101096570184e-18)
+(span = 1.0e-18, exponent = -32.0, status = :end_of_span, lost = 2.9038101096570134e-18, recovered = 0.9999999999999973, lnP = -32.0)
+(span = 1.0e-18, exponent = 16.0, status = :end_of_span, lost = 2.9038101096570134e-18, recovered = 0.9999999999999973, lnP = 16.0)
+(span = 1.0e-18, exponent = -650.0, status = :end_of_span, lost = 2.9038101096570134e-18, recovered = 0.9999999999999973, lnP = -650.0)
+(span = 1.0e-16, exponent = 0.0, status = :end_of_span, lost = 2.9038101096571505e-16, recovered = 1.0000000000000446, lnP = -2.903810109657156e-16)
+(span = 1.0e-16, exponent = -32.0, status = :end_of_span, lost = 2.9038101096571505e-16, recovered = 1.0000000000000446, lnP = -32.0)
+(span = 1.0e-16, exponent = 16.0, status = :end_of_span, lost = 2.9038101096571505e-16, recovered = 1.0000000000000446, lnP = 16.0)
+(span = 1.0e-16, exponent = -650.0, status = :end_of_span, lost = 2.9038101096571505e-16, recovered = 1.0000000000000446, lnP = -650.0)
+(span = 1.0e-14, exponent = 0.0, status = :end_of_span, lost = 2.903810109671204e-14, recovered = 1.0000000000048843, lnP = -2.9038101096712513e-14)
+(span = 1.0e-14, exponent = -32.0, status = :end_of_span, lost = 2.903810109671204e-14, recovered = 1.0000000000048843, lnP = -32.00000000000003)
+(span = 1.0e-14, exponent = 16.0, status = :end_of_span, lost = 2.903810109671204e-14, recovered = 1.0000000000048843, lnP = 15.999999999999972)
+(span = 1.0e-14, exponent = -650.0, status = :end_of_span, lost = 2.903810109671204e-14, recovered = 1.0000000000048843, lnP = -650.0)
+(span = 1.0e-12, exponent = 0.0, status = :end_of_span, lost = 2.903810111073596e-12, recovered = 1.0000000004878333, lnP = -2.9038101110778172e-12)
+(span = 1.0e-12, exponent = -32.0, status = :end_of_span, lost = 2.903810111073596e-12, recovered = 1.0000000004878333, lnP = -32.000000000002906)
+(span = 1.0e-12, exponent = 16.0, status = :end_of_span, lost = 2.903810111073596e-12, recovered = 1.0000000004878333, lnP = 15.999999999997096)
+(span = 1.0e-12, exponent = -650.0, status = :end_of_span, lost = 2.903810111073596e-12, recovered = 1.0000000004878333, lnP = -650.000000000003)
+(span = 1.0e-10, exponent = 0.0, status = :end_of_span, lost = 2.903810251322729e-10, recovered = 1.0000000487861476, lnP = -2.90381025174434e-10)
+(span = 1.0e-10, exponent = -32.0, status = :end_of_span, lost = 2.9038102513227295e-10, recovered = 1.0000000487861476, lnP = -32.00000000029038)
+(span = 1.0e-10, exponent = 16.0, status = :end_of_span, lost = 2.903810251322729e-10, recovered = 1.0000000487861476, lnP = 15.999999999709619)
+(span = 1.0e-10, exponent = -650.0, status = :end_of_span, lost = 2.903810251322729e-10, recovered = 1.0000000487861476, lnP = -650.0000000002904)
+(span = 1.0e-8, exponent = 0.0, status = :end_of_span, lost = 2.9038242762879108e-8, recovered = 1.0000048786354325, lnP = -2.9038243184488937e-8)
+(span = 1.0e-8, exponent = -32.0, status = :end_of_span, lost = 2.9038242762879108e-8, recovered = 1.0000048786354325, lnP = -32.00000002903824)
+(span = 1.0e-8, exponent = 16.0, status = :end_of_span, lost = 2.9038242762879105e-8, recovered = 1.0000048786354323, lnP = 15.999999970961756)
+(span = 1.0e-8, exponent = -650.0, status = :end_of_span, lost = 2.9038242762879108e-8, recovered = 1.0000048786354325, lnP = -650.0000000290382)
+(span = 1.0e-6, exponent = 0.0, status = :end_of_span, lost = 2.905227215960758e-6, recovered = 1.0004880161753775, lnP = -2.9052314361415246e-6)
+(span = 1.0e-6, exponent = -32.0, status = :end_of_span, lost = 2.9052272159607584e-6, recovered = 1.0004880161753775, lnP = -32.00000290523143)
+(span = 1.0e-6, exponent = 16.0, status = :end_of_span, lost = 2.905227215960758e-6, recovered = 1.0004880161753775, lnP = 15.999997094768563)
+(span = 1.0e-6, exponent = -650.0, status = :end_of_span, lost = 2.905227215960758e-6, recovered = 1.0004880161753775, lnP = -650.0000029052314)
+(span = 0.0001, exponent = 0.0, status = :end_of_span, lost = 0.00030500445859399725, recovered = 1.05035951758575, lnP = -0.0003050509819139994)
+(span = 0.0001, exponent = -32.0, status = :end_of_span, lost = 0.00030500445859399725, recovered = 1.05035951758575, lnP = -32.000305050981915)
+(span = 0.0001, exponent = 16.0, status = :end_of_span, lost = 0.00030500445859399725, recovered = 1.05035951758575, lnP = 15.999694949018085)
+(span = 0.0001, exponent = -650.0, status = :end_of_span, lost = 0.00030500445859399725, recovered = 1.05035951758575, lnP = -650.0003050509819)
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\work\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+mode = "read"
+(name = "../old\\Float64-single-midpoint", mode = "read")
+(name = :build, time = 0.117789, bytes = 44375530, gc = 0.0, peak = 0x0000000045091000)
+(name = :load, time = 0.5493557, bytes = 95635584, gc = 0.3792672, peak = 0x00000000453d6000)
+(name = :unarchive, time = 0.4722708, bytes = 95672944, gc = 0.3058528, peak = 0x00000000453d6000)
+(name = :advance, time = 0.1197931, bytes = 61363403, gc = 0.0262787, peak = 0x00000000453d6000)
+(name = :diag, time = 0.0723148, bytes = 7080058, gc = 0.0, peak = 0x00000000453d6000)
+(name = :advance, time = 0.1532781, bytes = 61361140, gc = 0.033078, peak = 0x0000000045613000)
+(name = :diag, time = 0.010773, bytes = 6570963, gc = 0.0, peak = 0x0000000045613000)
+(name = "../old\\Float64-single-resolved", mode = "read")
+(name = :build, time = 0.0663123, bytes = 29875397, gc = 0.0, peak = 0x000000004561c000)
+(name = :load, time = 0.5660145, bytes = 104465880, gc = 0.3892556, peak = 0x0000000045d7d000)
+(name = :unarchive, time = 0.5710253, bytes = 104546696, gc = 0.4007961, peak = 0x0000000045d7d000)
+(name = :advance, time = 0.1120371, bytes = 66707428, gc = 0.0, peak = 0x0000000045d7d000)
+(name = :diag, time = 0.0115601, bytes = 6590779, gc = 0.0, peak = 0x0000000045d7d000)
+(name = :advance, time = 0.1919578, bytes = 66707412, gc = 0.0817646, peak = 0x0000000045d7d000)
+(name = :diag, time = 0.0118676, bytes = 6574356, gc = 0.0, peak = 0x0000000045d7d000)
+(name = "../old\\Float32-multi-midpoint", mode = "read")
+(name = :build, time = 0.9386732, bytes = 89485209, gc = 0.4594861, peak = 0x0000000045d7d000)
+(name = :load, time = 0.8172087, bytes = 115331051, gc = 0.3667492, peak = 0x0000000045d7d000)
+(name = :unarchive, time = 0.1616314, bytes = 91992559, gc = 0.0186248, peak = 0x0000000045d7d000)
+(name = :advance, time = 0.0949562, bytes = 60216084, gc = 0.0, peak = 0x0000000045d7d000)
+(name = :diag, time = 0.0802218, bytes = 11122523, gc = 0.0, peak = 0x0000000045d7d000)
+(name = :advance, time = 0.0819541, bytes = 59914980, gc = 0.0, peak = 0x0000000045d7d000)
+(name = :diag, time = 0.014582, bytes = 9358724, gc = 0.0, peak = 0x0000000045d7d000)
+(name = "../old\\Float32-multi-resolved", mode = "read")
+(name = :build, time = 0.1269252, bytes = 40672673, gc = 0.0, peak = 0x0000000045d7d000)
+(name = :load, time = 0.5396261, bytes = 100690728, gc = 0.3496573, peak = 0x0000000046001000)
+(name = :unarchive, time = 0.5027314, bytes = 100125082, gc = 0.3562734, peak = 0x0000000046001000)
+(name = :advance, time = 0.1169332, bytes = 64717107, gc = 0.025217, peak = 0x0000000046001000)
+(name = :diag, time = 0.0780683, bytes = 10351987, gc = 0.0, peak = 0x0000000046001000)
+(name = :advance, time = 0.1626511, bytes = 64714860, gc = 0.0341689, peak = 0x0000000046001000)
+(name = :diag, time = 0.0098004, bytes = 9386828, gc = 0.0, peak = 0x0000000046001000)
+(name = "../old\\Float64-joint-midpoint", mode = "read")
+(name = :build, time = 0.2628064, bytes = 46608754, gc = 0.0747553, peak = 0x0000000046001000)
+(name = :load, time = 0.6331379, bytes = 113723536, gc = 0.3772519, peak = 0x0000000046080000)
+(name = :unarchive, time = 0.4748835, bytes = 106960224, gc = 0.3371304, peak = 0x0000000046080000)
+(name = :advance, time = 0.2396569, bytes = 74158675, gc = 0.0974776, peak = 0x00000000460c0000)
+(name = :diag, time = 0.0487252, bytes = 10564450, gc = 0.0, peak = 0x00000000460c0000)
+(name = :advance, time = 0.4692995, bytes = 73855676, gc = 0.3585525, peak = 0x00000000460c0000)
+(name = :diag, time = 0.0160108, bytes = 10308100, gc = 0.0, peak = 0x00000000460c0000)
+(name = "../old\\Float64-joint-resolved", mode = "read")
+(name = :build, time = 0.0619929, bytes = 27814424, gc = 0.0, peak = 0x00000000460d0000)
+(name = :load, time = 0.5838879, bytes = 121003560, gc = 0.3751862, peak = 0x00000000460d0000)
+(name = :unarchive, time = 1.017131, bytes = 120837240, gc = 0.7831995, peak = 0x00000000460d0000)
+(name = :advance, time = 0.5296682, bytes = 82276404, gc = 0.405219, peak = 0x00000000460d0000)
+(name = :diag, time = 0.0765009, bytes = 11004426, gc = 0.0, peak = 0x00000000460d0000)
+(name = :advance, time = 0.5247923, bytes = 82278491, gc = 0.3872867, peak = 0x000000004611d000)
+(name = :diag, time = 0.0177134, bytes = 10345763, gc = 0.0, peak = 0x000000004611d000)
+Test Summary:                            | Pass  Total   Time
+Fresh historical Raycon maps and restart |   30     30  18.6s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<scratch>\\work\\src\\HybridPlasmaPIC.jl"
+(n = 2, doses = [0.32155131149985977, 2.8702693699335202e-5], transfer = [0.006499157314164076, 4.2659871712292784e-10], waiting = [0.003061001659879082, 2.0957967929630451e-10])
+(name = 2, time = 1.3566389, bytes = 329555899, gc = 0.7699185, peak = 0x00000000465f7000)
+(n = 4, doses = [0.3215513470345841, 2.8702652363109405e-5], transfer = [0.00649918327212251, 4.2659987323782934e-10], waiting = [0.003061013604881518, 2.0957966939019585e-10])
+(name = 4, time = 2.4093987, bytes = 571930064, gc = 1.5752152, peak = 0x00000000469ea000)
+(n = 8, doses = [0.3215513660282241, 2.870263181652844e-5], transfer = [0.006499196268305651, 4.265987471724764e-10], waiting = [0.0030610195855727924, 2.0957966516335625e-10])
+(name = 8, time = 5.4398866, bytes = 1107415705, gc = 3.8078253, peak = 0x00000000469ea000)
+(n = 16, doses = [0.32155137580802445, 2.8702621571278792e-5], transfer = [0.006499202770091108, 4.266033778656019e-10], waiting = [0.0030610225776604764, 2.0957966320847098e-10])
+(name = 16, time = 10.8346516, bytes = 2184041204, gc = 7.4337559, peak = 0x00000000469ea000)
+field = :dose1
+differences = (3.5534724329711054e-8, 1.8993639994135947e-8, 9.779800358433732e-9)
+order = 0.9306762936728817
+field = :dose2
+differences = (4.133622579698213e-11, 2.0546580963584724e-11, 1.024524964919702e-11)
+order = 1.0062257650827642
+field = :v1
+differences = (9.276021039438869e-6, 4.640240858986793e-6, 2.306568607092331e-6)
+order = 1.003878943677855
+field = :v2
+differences = (6.452153450607727e-8, 3.86923614636763e-8, 2.172518945934125e-8)
+order = 0.7852059959332077
+Test Summary:             | Pass  Total   Time
+Mixed receiver refinement |  188    188  20.4s

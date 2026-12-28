@@ -114,6 +114,10 @@ as `:resolved_chord_cic_v1`. Restore requires matching policies and
 replays live sources with that rule. Midpoint configurations and records
 keep their existing layout. The older Stix replay compatibility path
 applies only to midpoint records.
+Both policies also replay earlier traces that integrated absolute
+log power. Restore requires an exact match of the entire saved map
+and launch partition to one solver version. New intervals always
+integrate the power fraction from the start of each ray segment.
 
 On the [60 MHz comparison](../benchmark/measurements/raycon_resolved_2026_12_27/README.md)
 at ray tolerance `1e-9` and 32 radial cells, the sum of absolute nodal

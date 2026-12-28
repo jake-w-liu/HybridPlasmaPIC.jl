@@ -737,6 +737,13 @@ and check the time grid for constant envelopes. The first corrected
 selection passed 1,454 assertions including unchanged raw and
 archive continuation. This is a necessary history check.
 
+**Raycon small optical depths.** Adding the log attenuation to a
+nonzero log launch erased a finite dose. Integrate the relative log
+and species fractions and restore the launch scale on output. The
+[physical controls](../benchmark/measurements/raycon_power_2026_12_28/README.md) retain
+the lost dose, the release check in `010dbf0c`, 1,490 focused tests,
+30 historical restart checks and 188 mixed-receiver checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

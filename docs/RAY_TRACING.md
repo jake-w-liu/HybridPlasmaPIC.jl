@@ -160,6 +160,10 @@ Differences from the MATLAB original:
   representations. The inverse transform uses the opposite signature of
   the stored inverse tensor, so switching to wave number space and back
   without crossing a focus preserves the phase.
+  Each damped segment advances the log of its power fraction and the
+  deposited fractions from a unit launch. The output restores the
+  segment's original power scale. A positive dose can be resolved even
+  when the absolute `lnP` samples round to the same number.
   A ray that reaches the switch limit keeps its last
   accepted sample and deposition in its current representation. It stops
   as `:absorbed` when the remaining power fraction is at most `eps()`
@@ -170,9 +174,12 @@ instead of `tb`, and the conversion (`dispertok`) chain has no field-curvature
 terms and omits second derivatives of `(s, θ)`. The exact eigenvalue tracing
 path includes them.
 
-Limits: the deposition formulas are upstream's draft physics. They are
-checked for internal consistency and limits but not benchmarked against an
-independent absorption code.
+The deposition formulas follow the upstream draft model. A
+[separate SI calculation](../benchmark/measurements/raycon_m063_2026_12_27/README.md)
+checks absorption in the specified annulus example. The
+[small-depth tests](../benchmark/measurements/raycon_power_2026_12_28/README.md)
+separate launch power from attenuation. Experimental validation of
+the damping model remains open.
 
 ### The finite branch near a cyclotron pole
 
