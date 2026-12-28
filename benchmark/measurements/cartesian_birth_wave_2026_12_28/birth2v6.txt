@@ -1,0 +1,8 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", T = Float32, D = 2, threads = 1, blas = 1)
+(law = :supply, phase = "time and mesh", rss = 0x00000000674be000)
+(law = :supply, phase = "complete", rss = 0x000000006808e000)
+(law = :photo, phase = "time and mesh", rss = 0x000000006831a000)
+(law = :photo, phase = "complete", rss = 0x000000006831a000)
+Test Summary:                 | Pass  Total   Time
+Cold wave with growing source | 2688   2688  31.2s
+exit = 0

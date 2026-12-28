@@ -204,8 +204,10 @@ births before replaying charge and fields. The live device inventory
 also checks the ordered depths against their original neutral ordinals.
 See the [physical GPU study](../benchmark/measurements/cartesian_growth_2026_12_28/README.md)
 for growth at two scales, timing and sampling orders, rejection tests
-and continuation across CUDA versions. Full coupled field convergence
-with finite sources remains open.
+and continuation across CUDA versions. A [coupled cold wave](../benchmark/measurements/cartesian_birth_wave_2026_12_28/README.md)
+gave time orders 0.969–1.029 and mesh orders 1.883–1.894 on D2
+Float32 and D3 Float64 TSC. This comparison isolates the current
+response from cold births. Nonzero recoil needs separate validation.
 
 ## Cartesian proper velocity
 
