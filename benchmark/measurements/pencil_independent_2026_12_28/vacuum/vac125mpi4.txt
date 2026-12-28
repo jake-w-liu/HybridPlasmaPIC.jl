@@ -1,0 +1,67 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic |  633    633  1m18.1s
+peak=1267216384
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (0, 4)
+raw and charge (scale = 1//1, t = 1, raw = 4.973799150320701e-14, charge = 8.490457267176851e-15)
+rational midpoint (n = (3, 5, 3), T = Float64, kind = :spectral, scale = 1//1, sub = (1, 1), v = [-0.403701668929522, 7.862542542378429, 0.5386863406932622, 0.3513841055268102, -3.9422078945344965, -0.07537727348629188], E = [0.17936963909647924, 1.6752969023070579, -0.31318352411377787], J = [0.5650428872281661, -11.902375218456463, -0.494531807089777], shift = [-0.017418854308095123, 0.9914089088986519, 0.049292896293328885, 0.05321150659542564, -0.49638799340840606, -0.012523579592893241])
+dense (:spectral, (3, 5, 3), (1, 1), Float64, 1, true, 7.188694084447889e-14, -1.573726380334514e-13, 3.7143805348867046e-17, 4, 8, 13793069, 0.1609762)
+raw and charge (scale = 1//1, t = 2, raw = 2.255795550354378e-11, charge = 1.5637826346126105e-12)
+dense (:spectral, (3, 5, 3), (1, 1), Float64, 2, true, 2.106403940160817e-11, -6.374201398825574e-10, 8.543476171820982e-17, 3, 7, 8768118, 0.0208883)
+raw and charge (scale = 1//1, t = 3, raw = 4.8192561052928795e-11, charge = 4.27377026892767e-12)
+dense (:spectral, (3, 5, 3), (1, 1), Float64, 3, true, 4.2950532019858656e-11, 4.1070726351887795e-12, 8.655336721716958e-17, 3, 7, 8365359, 0.0837621)
+raw and charge (scale = 1//64, t = 1, raw = 5.689893001203927e-15, charge = 1.359953217816487e-15)
+rational midpoint (n = (3, 5, 3), T = Float64, kind = :spectral, scale = 1//64, sub = (1, 1), v = [-0.006307838577023781, 0.12285222722466295, 0.008416974073332221, 0.0054903766488564095, -0.06159699835210151, -0.0011777698982233106], E = [0.002802650610882488, 0.02617651409854778, -0.004893492564277779], J = [0.008828795112940095, -0.18597461278838223, -0.007727059485777766], shift = [-0.0002721695985639863, 0.015490764201541435, 0.0007702015045832638, 0.0008314297905535256, -0.007756062397006345, -0.0001956809311389569])
+dense (:spectral, (3, 5, 3), (1, 1), Float64, 1, true, 5.99407676271646e-14, 3.9028024096664426e-15, 8.87530844518948e-19, 3, 7, 7702345, 0.0165659)
+raw and charge (scale = 1//64, t = 2, raw = 1.887379141862766e-14, charge = 4.039263621356584e-15)
+dense (:spectral, (3, 5, 3), (1, 1), Float64, 2, true, 1.2139421412538098e-13, -5.945455689088872e-16, 1.1224763449663416e-18, 3, 7, 8081127, 0.0229789)
+raw and charge (scale = 1//64, t = 3, raw = 3.91631171936524e-14, charge = 9.062887778179773e-15)
+dense (:spectral, (3, 5, 3), (1, 1), Float64, 3, true, 1.7588708267624042e-13, -5.927421366565788e-16, 1.3516251807873294e-18, 3, 7, 8047078, 0.0682971)
+Test Summary:                                                           | Pass  Total  Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   54     54  7.3s
+peak=1268813824
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic |  547    547  1m18.0s
+peak=1281441792
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (1, 4)
+Test Summary:                                                           | Pass  Total  Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   54     54  7.4s
+peak=1281441792
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic |  515    515  1m18.0s
+peak=1293934592
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (2, 4)
+Test Summary:                                                           | Pass  Total  Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   54     54  7.4s
+peak=1293934592
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic |  535    535  1m17.9s
+peak=1275236352
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (3, 4)
+Test Summary:                                                           | Pass  Total  Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   54     54  7.4s
+peak=1276395520
+exit = 0

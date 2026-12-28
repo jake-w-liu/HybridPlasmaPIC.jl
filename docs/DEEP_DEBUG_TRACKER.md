@@ -1071,6 +1071,15 @@ and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/81962ad2-6.txt
 suites passed 85,718 checks each in 49m49s and 51m29s. The focused
 coarse studies are separate and remain failed.
 
+**P18 spectral vacuum inverse.** A packed FFT could lose an electric
+mode or produce nonfinite search directions at zero source. A
+rounded wave parameter could also erase a cross term. The [split
+inverse and extreme-mode checks](../benchmark/measurements/pencil_independent_2026_12_28/vacuum/README.md) reduced a
+unit error to below 2.63 × 10⁻¹⁹. The 882 serial and 1,216, 2,230
+and 4,258 distributed assertions passed, as did [homogeneous
+two-species checks](../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/README.md), finite plane and wave controls.
+The extra transforms and exact arithmetic cost more on extreme cases.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

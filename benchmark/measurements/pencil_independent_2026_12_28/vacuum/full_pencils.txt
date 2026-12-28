@@ -1,0 +1,32 @@
+2026-12-28T15:13:12.9841991+08:00 free=23.4069023132324 C:\Program Files\Microsoft MPI\Bin\\mpiexec.exe -n 2 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=cli --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes full_pencils.jl
+(T = Float32, peak = 0x000000003fbf0000)
+(T = Float64, peak = 0x000000003fbf0000)
+Test Summary:           | Pass  Total   Time
+vacuum scales on rank 0 |   49     49  41.0s
+Test Summary:           | Pass  Total   Time
+vacuum scales on rank 1 |   47     47  41.1s
+(T = Float32, c = 7.523164f-37, h = 9.536743f-7, t = 7.51f-43, ratio = 7.523164f-37, err = 0.0f0)
+(T = Float32, c = 7.523164f-37, h = 1.8626451f-9, t = 1.0f-45, ratio = 7.523164f-37, err = 0.0f0)
+(T = Float32, c = 7.523164f-37, h = 9.094947f-13, t = 0.0f0, ratio = 7.523164f-37, err = 0.0f0)
+(T = Float64, c = 9.556619453472961e-299, h = 8.881784197001252e-16, t = 8.8885951836e-314, ratio = 9.556619453472961e-299, err = 2.0137218162232993e-16)
+(T = Float64, c = 9.556619453472961e-299, h = 5.169878828456423e-26, t = 5.0e-324, ratio = 9.556619453472961e-299, err = 2.0137218162232993e-16)
+(T = Float64, c = 9.556619453472961e-299, h = 7.888609052210118e-31, t = 0.0, ratio = 9.556619453472961e-299, err = 2.0137218162232993e-16)
+(c = 1.0, h = 1.0, bytes = 48320, seconds = 2.65e-5, peak = 1069481984)
+(c = 1.4411518807585587e17, h = 4.81482486096809e-35, bytes = 96608, seconds = 5.03e-5, peak = 1069481984)
+(c = 9.556619453472961e-299, h = 7.888609052210118e-31, bytes = 244056, seconds = 0.0001498, peak = 1069481984)
+Test Summary:     |
+Test Summary:     |
+Pass
+Pass
+Total
+Total
+ Time
+ Time
+
+Pencil regression |
+Pencil regression
+ 673    673
+ |
+46.0s
+ 543    543  46.0s
+2026-12-28T15:15:15.5055429+08:00 exit=0

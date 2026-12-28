@@ -626,18 +626,30 @@ Base.eltype(::_ImplicitHybridJacobian{<:_AbstractImplicitEM{D,T}}) where {D,T} =
 # of E and b of B leave the residuals e - g*curl(c*b) and c*b + g*curl(e). For the sum
 # f = e + im*c*b of a wave with the wave vector k this is f - t x f with t = g*k, and the inverse
 # is (1 + [t x] + t*t')/(1 + t^2). The factor `ratio` is c in the units of the unknowns.
-struct _ImplicitEMVacuumInverse{S,D,T}
+struct _ImplicitEMVacuumInverse{S,D,T,W}
     state::S
     t::NTuple{D,Vector{T}}
     ratio::T
+    magnetic::W
 end
+
+_implicit_em_magnetic_buffers(st::ImplicitEMPICStepper) = ntuple(_ -> similar(st.g.cbuf), 3)
 
 function _implicit_pic_right_preconditioner(st::_AbstractImplicitEM{D,T}, previous = I) where {D,T}
     Q, w = _exact_rational, st.work
     g = Q(w.h) * Q(st.c) / 2
     t = map(axis -> T[_from_exact(T, g * Q(k)) for k in axis], st.g.kvec)
     ratio = _from_exact(T, Q(st.c) * Q(w.magnetic_scale) / Q(w.electric_scale))
-    return _ImplicitEMVacuumInverse(st, t, ratio)
+    # A packed FFT can erase the smaller block when the scales are far
+    # apart. Split before the packing alone can cost half the mantissa.
+    # The restart uses the same three extra local spectra for every action.
+    limit = sqrt(eps(T))
+    # Only the first frequency vanishes on these odd axes. A rounded
+    # subnormal or zero t can lose a term restored by r or its reciprocal.
+    normal(axis) = all(i -> floatmin(T) <= abs(axis[i]) <= floatmax(T) / 2, 2:length(axis))
+    packed = limit <= ratio <= inv(limit) && all(normal, t)
+    magnetic = packed ? nothing : _implicit_em_magnetic_buffers(st)
+    return _ImplicitEMVacuumInverse(st, t, ratio, magnetic)
 end
 
 function LinearAlgebra.mul!(
@@ -646,25 +658,32 @@ function LinearAlgebra.mul!(
     src::Vector{T},
 ) where {D,T}
     g, ratio = N.state.g, N.ratio
-    waves, cells = (g.cbuf, g.tbuf, g.abuf), length(g.cbuf)
+    electric_waves, cells = (g.cbuf, g.tbuf, g.abuf), length(g.cbuf)
+    packed = N.magnetic === nothing
+    waves = packed ? electric_waves : (electric_waves..., N.magnetic...)
     electric(c) = length(src) - (7 - c) * cells
     copyto!(out, src)
     for (c, wave) in enumerate(waves)
         e = electric(c)
         for i in eachindex(wave)
-            wave[i] = complex(src[e+i], ratio * src[e+3cells+i])
+            wave[i] = packed ? complex(src[e+i], ratio * src[e+3cells+i]) : complex(src[e+i])
         end
         g.plan * wave
     end
     for I in CartesianIndices(g.cbuf)
         t = ntuple(d -> d <= D ? N.t[d][I[d]] : zero(T), Val(3))
-        _implicit_em_vacuum_mode!(waves, t, I)
+        if packed
+            _implicit_em_vacuum_mode!(waves, t, I)
+        else
+            _implicit_em_separate_mode!(waves, t, I, N)
+        end
     end
     for (c, wave) in enumerate(waves)
         e = electric(c)
         g.iplan * wave
         for i in eachindex(wave)
-            out[e+i], out[e+3cells+i] = real(wave[i]), imag(wave[i]) / ratio
+            out[e+i] = real(wave[i])
+            packed && (out[e+3cells+i] = imag(wave[i]) / ratio)
         end
     end
     return out
@@ -678,6 +697,59 @@ end
     turned = (u[2] * f[3] - u[3] * f[2], u[3] * f[1] - u[1] * f[3], u[1] * f[2] - u[2] * f[1])
     for c = 1:3
         waves[c][I] = s * (s * f[c] + turned[c]) + u[c] * along
+    end
+    return nothing
+end
+
+# In separate spectra, the even part of the inverse acts on each field
+# independently. Only the odd cross products contain the scale ratio.
+@inline function _implicit_em_separate_block(f, other, u, direct, parallel, gain)
+    along = parallel * (u[1] * f[1] + u[2] * f[2] + u[3] * f[3])
+    turned = (
+        u[2] * other[3] - u[3] * other[2],
+        u[3] * other[1] - u[1] * other[3],
+        u[1] * other[2] - u[2] * other[1],
+    )
+    return ntuple(c -> direct * f[c] + u[c] * along + im * gain * turned[c], 3)
+end
+
+# If a scale or a wave overflows, reconstruct from the represented factors.
+# The reciprocal of 1 + |t|² avoids an irrational square root in this form.
+@noinline function _implicit_em_wide_blocks(
+    e,
+    b,
+    I,
+    N::_ImplicitEMVacuumInverse{S,D,T},
+) where {S,D,T}
+    st, Q = N.state, _exact_rational
+    w = st.work
+    ratio = Q(st.c) * Q(w.magnetic_scale) / Q(w.electric_scale)
+    g = Q(w.h) * Q(st.c) / 2
+    t = ntuple(d -> d <= D ? g * Q(st.g.kvec[d][I[d]]) : zero(g), 3)
+    scale = inv(1 + sum(abs2, t))
+    E, B = map(_spectral_exact_complex, e), map(_spectral_exact_complex, b)
+    rounded(z) = complex(_from_exact(T, real(z)), _from_exact(T, imag(z)))
+    return map(rounded, _implicit_em_separate_block(E, B, t, scale, scale, scale * ratio)),
+    map(rounded, _implicit_em_separate_block(B, E, t, scale, scale, -scale / ratio))
+end
+
+@inline function _implicit_em_separate_mode!(waves, t::NTuple{3,T}, I, N) where {T}
+    e = ntuple(c -> waves[c][I], 3)
+    b = ntuple(c -> waves[c+3][I], 3)
+    all(iszero, e) && all(iszero, b) && return nothing
+    s = inv(hypot(one(T), t...))
+    a, d = s * N.ratio, s / N.ratio
+    preserved = all(j -> I[j] == 1 || abs(t[j]) >= floatmin(T), 1:length(N.t))
+    E, B = if preserved && floatmin(T) <= a <= floatmax(T) && floatmin(T) <= d <= floatmax(T)
+        u = map(x -> s * x, t)
+        _implicit_em_separate_block(e, b, u, s^2, one(T), a),
+        _implicit_em_separate_block(b, e, u, s^2, one(T), -d)
+    else
+        _implicit_em_wide_blocks(e, b, I, N)
+    end
+    for c = 1:3
+        waves[c][I] = E[c]
+        waves[c+3][I] = B[c]
     end
     return nothing
 end

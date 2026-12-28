@@ -1,0 +1,77 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (0, 8)
+rational midpoint (n = (3, 5, 5), T = Float64, kind = :spectral, sub = (1, 1), v = [-0.403701668929522, 7.862542542378429, 0.5386863406932622, 0.3513841055268102, -3.9422078945344965, -0.07537727348629188], E = [0.17936963909647924, 1.6752969023070579, -0.31318352411377787], J = [0.5650428872281661, -11.902375218456463, -0.494531807089777], shift = [-0.017418854308095123, 0.9914089088986519, 0.049292896293328885, 0.05321150659542564, -0.49638799340840606, -0.012523579592893241])
+dense (:spectral, (3, 5, 5), (1, 1), Float64, 1, true, 1.493805079633148e-13, -2.8397860707300224e-14, 1.8087047864970624e-17, 4, 8, 271877711, 10.247378)
+dense (:spectral, (3, 5, 5), (1, 1), Float64, 2, true, 2.3776536295372352e-11, -1.0659523826598845e-9, 4.926543823307217e-17, 3, 7, 8906782, 0.9912423)
+dense (:spectral, (3, 5, 5), (1, 1), Float64, 3, true, 5.6925131275420426e-11, 1.3691063574943963e-11, 8.268306266655178e-17, 3, 7, 8610550, 0.6557279)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.5s
+peak=1095618560
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (1, 8)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.4s
+peak=1140371456
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (2, 8)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.4s
+peak=1099476992
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (3, 8)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.5s
+peak=1133060096
+Source <checkout>\src\HybridPlasmaPIC.jl rank 4 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (4, 8)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.5s
+peak=1142845440
+Source <checkout>\src\HybridPlasmaPIC.jl rank 5 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (5, 8)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.5s
+peak=1096495104
+Source <checkout>\src\HybridPlasmaPIC.jl rank 6 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (6, 8)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.5s
+peak=1098551296
+Source <checkout>\src\HybridPlasmaPIC.jl rank 7 / 8
+Testing ../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+layout (7, 8)
+Test Summary:                                                           | Pass  Total   Time
+../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/mpi |   18     18  45.5s
+peak=1095340032
+exit = 0

@@ -1,0 +1,9 @@
+hom120mpi2.txt 1 exact profiles, scales ['1']
+hom120mpi4.txt 1 exact profiles, scales ['1']
+hom120mpi8.txt 1 exact profiles, scales ['1']
+hom120serial.txt 5 exact profiles, scales ['1']
+hom121mpi2.txt 2 exact profiles, scales ['1', '1/64']
+hom121mpi4.txt 2 exact profiles, scales ['1', '1/64']
+hom121mpi8.txt 2 exact profiles, scales ['1', '1/64']
+hom121serial.txt 8 exact profiles, scales ['1', '1/64']
+total scalars reproduced 396

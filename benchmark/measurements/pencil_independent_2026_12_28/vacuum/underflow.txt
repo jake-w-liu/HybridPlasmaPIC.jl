@@ -1,0 +1,14 @@
+2026-12-28T15:11:33.5432751+08:00 free=26.5901069641113 C:\Program Files\Microsoft MPI\Bin\\mpiexec.exe -n 2 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=cli --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes underflow.jl
+(T = Float32, peak = 0x000000003d5d3000)
+(T = Float64, peak = 0x00000000414ca000)
+Test Summary:           | Pass  Total   Time
+vacuum scales on rank 0 |   33     33  40.4s
+Test Summary:           | Pass  Total   Time
+vacuum scales on rank 1 |   31     31  40.4s
+(T = Float32, c = 7.523164f-37, h = 9.536743f-7, t = 7.51f-43, ratio = 7.523164f-37, err = 0.00027942657f0)
+(T = Float32, c = 7.523164f-37, h = 1.8626451f-9, t = 1.0f-45, ratio = 7.523164f-37, err = 0.040874302f0)
+(T = Float32, c = 7.523164f-37, h = 9.094947f-13, t = 0.0f0, ratio = 7.523164f-37, err = 0.9068997f0)
+(T = Float64, c = 9.556619453472961e-299, h = 8.881784197001252e-16, t = 8.8885951836e-314, ratio = 9.556619453472961e-299, err = 1.8283041747224615e-11)
+(T = Float64, c = 9.556619453472961e-299, h = 5.169878828456423e-26, t = 5.0e-324, ratio = 9.556619453472961e-299, err = 0.04087427833267021)
+(T = Float64, c = 9.556619453472961e-299, h = 7.888609052210118e-31, t = 0.0, ratio = 9.556619453472961e-299, err = 0.9068996821171089)
+2026-12-28T15:12:48.0260642+08:00 exit=0

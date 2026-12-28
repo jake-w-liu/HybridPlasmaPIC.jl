@@ -340,3 +340,14 @@ of cold electrons in a plane and compares them with the linear equations.
 
 Not established: nonlinear stability at large steps. The [gate record](IMPLICIT_YEE_EM.md#package-gates)
 covers this model too.
+
+## Separated electric and magnetic scales
+
+Packing the two right-hand sides into one complex signal can erase
+the smaller Fourier mode. The [vacuum inverse](../benchmark/measurements/pencil_independent_2026_12_28/vacuum/README.md)
+separates the spectra at extreme scales. The most sensitive cross
+terms use the original represented factors if the wave parameter
+or field ratio falls outside the working range. This costs three
+extra local spectra for that solve. The [exact homogeneous reference](../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/README.md)
+checks both velocity blocks, the fields and currents, followed by
+an independent simultaneous solve of all substep endpoints.

@@ -1,0 +1,21 @@
+[testset] depth=2 seconds=10.3 compile=10.2 name=Tied final residuals in Float32
+[testset] depth=2 seconds=8.2 compile=8.2 name=Tied final residuals in Float64
+[testset] depth=2 seconds=4.8 compile=4.7 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=2.4 compile=2.3 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=7.5 compile=7.4 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=9.0 compile=4.8 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=4.4 compile=4.4 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=12.6 compile=12.4 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=1.6 compile=1.6 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.8 compile=1.8 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.8 compile=0.8 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=2.1 compile=0.2 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=73.5 compile=63.2 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.4 compile=1.8 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=10.4 compile=9.6 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.4 compile=3.6 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=19.3 compile=15.4 name=models/implicit_em_moments.jl
+[testset] depth=0 seconds=93.2 compile=79.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  882    882  1m33.2s
+exit = 0

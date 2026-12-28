@@ -658,3 +658,10 @@ end
         end
     end
 end
+
+@testset "Separated pencil Maxwell scales in $T" for T in (Float32, Float64)
+    n = (3, 5, 5)
+    grid = distributed_fourier_grid(n, T.(n); process_grid = (2, RANKS ÷ 2))
+    build(ps; kwargs...) = distributed_implicit_empic(grid, ps; kwargs...)
+    check_vacuum_scales(T, build, RANK == 0)
+end

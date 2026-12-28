@@ -384,3 +384,13 @@ now includes the projected fields in its local maximum. Ranks use the
 existing collective maximum. The final coupled check is unchanged.
 On the affected sample the maximum residual fell from 1.019e−11 to
 3.33e−14 against the original tolerance of 1e−11.
+
+## Maxwell inverse and physical controls
+
+All ranks choose the [packed or separate transforms](../benchmark/measurements/pencil_independent_2026_12_28/vacuum/README.md)
+from the global scales and grid metadata. Each rank retains only
+its own spectra. The inverse handles a wave parameter that underflows
+before division by the scale ratio. The [uniform two-species test](../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/README.md)
+matched an exact fractional midpoint solution at 2, 4 and 8 ranks.
+A separate charged-plane and traveling-wave experiment passed all
+446 checks per rank at two ranks. These tests ran on a single node.

@@ -1,0 +1,73 @@
+2026-12-28T15:09:31.3770216+08:00 free=20.8401336669922 C:\Program Files\Microsoft MPI\Bin\\mpiexec.exe -n 2 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=cli --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes verify.jl
+(T = Float32, peak = 0x000000003e7e8000)
+
+vacuum scales on rank 1: Test Failed at <scratch>\vacuum_tests.jl:52
+  Expression: ≈([only(v) for v = p.v], T[0.6, -0.8, 0], atol = 256 * eps(T))
+   Evaluated: [0.5999999992088804, -0.8000000015822393, 0.0] ≈ [0.6, -0.8, 0.0] (atol=5.684341886080802e-14)
+
+vacuum scales on rank 0: Test Failed at <scratch>\vacuum_tests.jl:52
+  Expression: ≈([only(v) for v = p.v], T[0.6, -0.8, 0], atol = 256 * eps(T))
+   Evaluated: [0.5999999992088804, -0.8000000015822393, 0.0] ≈ [0.6, -0.8, 0.0] (atol=5.684341886080802e-14)
+
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_vacuum_scales(T::Type{Float64}, build::var"#s#s##0"{var"#s#3#5"{FourierGrid{3, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 3, Tuple{Int64, Int64, Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 3, UnitRange{Int64}}, Float64}}}}, root::Bool)
+     @ Main <scratch>\vacuum_tests.jl:52
+   [3] top-level scope
+     @ <scratch>\verify.jl:10
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\verify.jl:15 [inlined]
+
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_vacuum_scales(T::Type{Float64}, build::var"#s#s##0"{var"#s#3#5"{FourierGrid{3, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 3, Tuple{Int64, Int64, Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 3, UnitRange{Int64}}, Float64}}}}, root::Bool)
+     @ Main <scratch>\vacuum_tests.jl:52
+   [3] top-level scope
+     @ <scratch>\verify.jl:10
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\verify.jl:15 [inlined]
+
+vacuum scales on rank 0: Test Failed at <scratch>\vacuum_tests.jl:52
+  Expression: ≈([only(v) for v = p.v], T[0.6, -0.8, 0], atol = 256 * eps(T))
+   Evaluated: [0.5999999992088804, -0.8000000015822393, 0.0] ≈ [0.6, -0.8, 0.0] (atol=5.684341886080802e-14)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_vacuum_scales(T::Type{Float64}, build::var"#p#p##0"{var"#p#4#6"{HybridPlasmaPICPencilFFTSExt.DistributedFourierGrid{Float64, HybridPlasmaPICPencilFFTSExt.DistributedPencilFFTPlan{PencilFFTs.PencilFFTPlan{ComplexF64, 3, false, 3, 2, 0, PencilFFTs.GlobalFFTParams{Float64, 3, false, Tuple{PencilFFTs.Transforms.FFT, PencilFFTs.Transforms.FFT, PencilFFTs.Transforms.FFT}}, Tuple{PencilFFTs.PencilPlan1D{ComplexF64, ComplexF64, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.NoPermutation, Vector{UInt8}}, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.NoPermutation, Vector{UInt8}}, PencilFFTs.Transforms.FFT, FFTW.cFFTWPlan{ComplexF64, -1, false, 3, Int64}, FFTW.cFFTWPlan{ComplexF64, 1, false, 3, Int64}}, PencilFFTs.PencilPlan1D{ComplexF64, ComplexF64, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.Permutation{(2, 1, 3), 3}, Vector{UInt8}}, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.Permutation{(2, 1, 3), 3}, Vector{UInt8}}, PencilFFTs.Transforms.FFT, FFTW.cFFTWPlan{ComplexF64, -1, false, 3, Int64}, FFTW.cFFTWPlan{ComplexF64, 1, false, 3, Int64}}, PencilFFTs.PencilPlan1D{ComplexF64, ComplexF64, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.Permutation{(3, 2, 1), 3}, Vector{UInt8}}, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.Permutation{(3, 2, 1), 3}, Vector{UInt8}}, PencilFFTs.Transforms.FFT, FFTW.cFFTWPlan{ComplexF64, -1, false, 3, Int64}, FFTW.cFFTWPlan{ComplexF64, 1, false, 3, Int64}}}, PencilArrays.Transpositions.PointToPoint, Vector{UInt8}}, MPI.Comm}, PencilArrays.PencilArray{ComplexF64, 3, Array{ComplexF64, 3}, 3, 0, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.NoPermutation, Vector{UInt8}}}, PencilArrays.PencilArray{ComplexF64, 3, Array{ComplexF64, 3}, 3, 0, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.Permutation{(3, 2, 1), 3}, Vector{UInt8}}}, PencilArrays.PencilArray{Float64, 3, Array{Float64, 3}, 3, 0, PencilArrays.Pencils.Pencil{3, 2, StaticPermutations.NoPermutation, Vector{UInt8}}}}}}, root::Bool)
+     @ Main <scratch>\vacuum_tests.jl:52
+   [3] top-level scope
+     @ <scratch>\verify.jl:10
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\verify.jl:18 [inlined]
+(T = Float64, peak = 0x000000003fdc2000)
+Test Summary:           | Pass  Fail  Total   Time
+vacuum scales on rank 1 |   30     1     31  43.4s
+Test Summary:           | Pass  Fail  Total   Time
+vacuum scales on rank 0 |   31     2     33  43.4s
+RNG of the outermost testset:
+RNG of the outermost testset: Random.Xoshiro(0x9fa1690b1234dec4, 0x11c579495d5c0588, 0xfb1a5d339665f250, 0xee26f3122a914492, 0x3f864c68443f8aea)
+ERROR: LoadError: Some tests did not pass: 31 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\verify.jl:9
+Random.Xoshiro(
+job aborted:
+[ranks] message
+
+[0] process exited without calling finalize
+
+[1] terminated
+
+---- error analysis -----
+
+[0] on X202605221330
+<home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe ended prematurely and may have crashed. exit code 1
+
+---- error analysis -----
+2026-12-28T15:10:50.5730783+08:00 exit=-3

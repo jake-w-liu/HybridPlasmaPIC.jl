@@ -19,6 +19,13 @@ function HPIC._gmres_dot(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEM
     return MPI.Allreduce(HPIC.BLAS.dot(x, y), +, A.state.g.fft.comm)
 end
 
+function HPIC._implicit_em_magnetic_buffers(st::DistributedImplicitEMPIC)
+    g = st.g
+    return HPIC._mpi_collective_stage(g.fft.comm, _PENCIL_IMPLICIT_CONTEXT, "vacuum spectra") do
+        ntuple(_ -> HPIC.distributed_fft_output(g.fft), 3)
+    end
+end
+
 # The same vacuum Maxwell inverse as the serial solver. Each rank owns a
 # different set of spectral modes, with the output pencil's permutation.
 function mul!(
@@ -28,7 +35,9 @@ function mul!(
 ) where {T}
     g, ratio = N.state.g, N.ratio
     comm, context = g.fft.comm, _PENCIL_IMPLICIT_CONTEXT
-    spectra = (g.spectral, g.spectral_work...)
+    electric_waves = (g.spectral, g.spectral_work...)
+    packed = N.magnetic === nothing
+    spectra = packed ? electric_waves : (electric_waves..., N.magnetic...)
     input = parent(g.physical)
     cells = length(input)
     electric(c) = length(src) - (7 - c) * cells
@@ -36,7 +45,7 @@ function mul!(
     for (c, wave) in enumerate(spectra)
         e = electric(c)
         for i in eachindex(input)
-            input[i] = complex(src[e+i], ratio * src[e+3cells+i])
+            input[i] = packed ? complex(src[e+i], ratio * src[e+3cells+i]) : complex(src[e+i])
         end
         HPIC.distributed_fft_forward!(wave, g.fft, g.physical)
     end
@@ -44,14 +53,19 @@ function mul!(
         waves = map(PencilArrays.global_view, spectra)
         for I in CartesianIndices(first(waves))
             t = ntuple(d -> N.t[d][I[d]], 3)
-            HPIC._implicit_em_vacuum_mode!(waves, t, I)
+            if packed
+                HPIC._implicit_em_vacuum_mode!(waves, t, I)
+            else
+                HPIC._implicit_em_separate_mode!(waves, t, I, N)
+            end
         end
     end
     for (c, wave) in enumerate(spectra)
         e = electric(c)
         HPIC.distributed_fft_inverse!(g.physical, g.fft, wave)
         for i in eachindex(input)
-            out[e+i], out[e+3cells+i] = real(input[i]), imag(input[i]) / ratio
+            out[e+i] = real(input[i])
+            packed && (out[e+3cells+i] = imag(input[i]) / ratio)
         end
     end
     return out

@@ -943,3 +943,10 @@ end
         end
     end
 end
+
+@testset "Separated Maxwell scales in $T" for T in (Float32, Float64)
+    n = (3, 5, 5)
+    grid = FourierGrid(n, T.(n))
+    build(ps; kwargs...) = ImplicitEMPICStepper(grid, CIC(), ps; kwargs...)
+    check_vacuum_scales(T, build, true)
+end
