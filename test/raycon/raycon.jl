@@ -548,6 +548,15 @@ end
     @test !is_valid(analyze_conversion(CMOD, rim, [1, 0, 0, 0], [0, 0, 1, 0]))
 end
 
+@testset "A zero midplane gradient contributes zero at large refractive index" begin
+    plasma = changed(; model = :cld3x3, freq = 1e6, kphi = 0.0)
+    core = R._detU_core(plasma, (0.77, 0.0, -31.5, 0.0); need2nd = true)
+    @test norm(core.DD) > 1e9 && iszero(core.G[2])
+    @test iszero(R._detU_directional(core.DD, core.G[2]))
+    @test all(isfinite, core.T2)
+    @test iszero(core.T2[2, [1, 3, 4]])
+end
+
 @testset "The polarization is independent of the near-null basis" begin
     V = ComplexF64[1 0; 0 0.6im; 0 0.8]
     G = ComplexF64[2.1 1+im; 1-im -1]
@@ -559,6 +568,19 @@ end
         basis = V * U
         rotated = R._conversion_polarization(transpose(U) * G * conj(U), basis)
         @test conj(basis) * rotated ≈ physical rtol = 1e-13
+    end
+
+    # In a circular mode the transverse components have equal magnitude.
+    # Check the phase against a second, linearly polarized mode.
+    V = ComplexF64[1 0; 0 1; 0 0]
+    circular = ComplexF64[1 im; -im 1]
+    linear = ComplexF64[0 0; 0 1]
+    for U in (ComplexF64[1 0; 0 1], ComplexF64[3 4im; 4im 3] / 5)
+        basis = V * U
+        mode(G) = R._conversion_polarization(transpose(U) * G * conj(U), basis)
+        a, b = mode(circular), mode(linear)
+        @test conj(basis) * a ≈ [1, -im, 0] / sqrt(2) rtol = 1e-13
+        @test dot(a, b) ≈ im / sqrt(2) rtol = 1e-13
     end
 end
 
@@ -577,6 +599,20 @@ end
         (split.saddle[2], split.saddle[4], split.transmitted[2], split.transmitted[4]),
     )
     @test abs(dispersion_U(plasma, collect(split.transmitted))) <= 1e-8
+    # At perpendicular incidence both models have the same transverse
+    # dispersion relation. The nonzero transverse eigenvalue changes
+    # sign across this crossing, selecting the other branch.
+    function transverse(y)
+        (; omp2, omc) = stix_elements(plasma, y[1], y[2])
+        w = plasma.omega
+        f = 1 - sum(omp2 ./ (w .* (w .+ omc)))
+        g = 1 - sum(omp2 ./ (w .* (w .- omc)))
+        index = (plasma.cnst.c * y[3] / w)^2
+        return (; index, root = 2 * f * g / (f + g), gap = index - f - g)
+    end
+    child = transverse(split.transmitted)
+    @test child.index ≈ child.root rtol = 1e-10
+    @test child.gap * transverse(split.incoming).gap < 0
     for other in near
         @test split.tau ≈ other.tau rtol = 1e-7
         @test split.transmitted[1] ≈ other.transmitted[1] rtol = 1e-7

@@ -142,7 +142,10 @@ such conversions.
 For `:cld3x3` the two polarizations now come from the dominant
 eigenvectors by magnitude of the reduced Hermitian matrices. Each phase
 makes the largest component of the physical conjugate polarization real
-and positive. The previous fixed start for power iteration depended on
+and positive. For circular polarization, components within 32 spacings
+of the peak magnitude tie in frame order. This avoids a quarter-turn
+phase jump when the two transverse magnitudes differ by rounding.
+The previous fixed start for power iteration depended on
 the choice of basis in the near-null subspace. The `:cld2x2` iteration
 is unchanged. Feedback restore can replay the earlier rules for an
 entire recorded map and power partition. See the
@@ -196,8 +199,12 @@ Differences from the MATLAB original:
 
 - no globals or GUI; explicit problem and result structs;
 - flux-surface root finding by Brent's method to `1e-12` (upstream `1e-4`);
-- an own Dormand–Prince 4(5) integrator with upstream tolerances; conversion
-  and caustic monitors are checked at accepted steps;
+- a Dormand–Prince 4(5) integrator with upstream tolerances.
+  Conversion and caustic monitors run on accepted steps. Only local minima
+  after the first 15 samples of a segment can trigger conversion.
+  Refining the integration can bring an earlier minimum past that
+  threshold, even changing the sign of the incident radial wave number.
+  Check the event location and both amplitude statuses under refinement.
 - analytic field-magnitude derivatives instead of finite differences;
 - a circular-basis evaluation of the finite cold-plasma eigenvalue and its
   derivatives close to a cyclotron pole, described below;
@@ -206,8 +213,10 @@ Differences from the MATLAB original:
 - upstream bugs fixed: the sign of `∂D12/∂ω`, `∂D13/∂ω`, `∂D23/∂ω`, and the
   swapped `∂²/∂kz²` and `∂²/∂kr∂kz` off-diagonal expressions;
 - `:cld3x3` conversion uses exact determinant derivatives and Tracy–Kaufman
-  near-null-subspace coupling instead of upstream's sign-broken 3×3 terms; it
-  reduces to the 2×2 result when the electrostatic branch decouples;
+  near-null-subspace coupling. At perpendicular incidence the electrostatic
+  component decouples from the transverse tensor. The full determinant
+  still contains the varying factor `N⊥² − P`, so its saddle and conversion
+  coefficients can differ from those of `:cld2x2`.
 - the amplitude layer, disabled upstream, is completed: Riccati focusing
   tensor, `lnE²` and eikonal phase, Maslov switching at caustics, cyclotron
   (fundamental and second harmonic) and Landau/TTMP damping with per-species

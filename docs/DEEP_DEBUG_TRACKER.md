@@ -1259,6 +1259,13 @@ earlier intervals. The new [clock controls](../benchmark/measurements/ray_branch
 cover 18,000 genuine sequences, 256 kicks and 182 package assertions.
 A partial set of release times cannot determine every earlier step.
 
+**P38 circular phase and exact zero derivatives.** A one-spacing
+change could rotate the polarization phase by a quarter turn. A dense
+symmetric plasma also produced two nonfinite determinant variations.
+[Independent checks](../benchmark/measurements/ray_branch_2026_12_28/poles/midplane/phase/README.md) cover 500 unitary rotations,
+the 1 MHz Hessian and the 62 MHz transmitted root. All 29 Case 33 checks
+pass. Conversion timing and amplitude convergence still need work.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

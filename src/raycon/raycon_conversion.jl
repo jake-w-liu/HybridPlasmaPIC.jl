@@ -431,6 +431,9 @@ function _detU_bilinear(
     Gj::Matrix{ComplexF64},
     diag::Bool,
 )
+    # On the midplane ∂DD/∂Z can vanish exactly. In a dense plasma
+    # norm(A)/1e-300 can overflow, turning a zero variation into Inf*0.
+    (iszero(Gi) || (!diag && iszero(Gj))) && return 0.0
     normA = max(norm(A), 1e-300)
     if diag
         λ = normA / max(norm(Gi), 1e-300)
@@ -451,6 +454,7 @@ end
 # first directional derivative of det(A + q·G) at q = 0, exact for 2×2 and 3×3
 # (the cubic coefficient det(G) is subtracted for 3×3)
 function _detU_directional(A::Matrix{ComplexF64}, G::Matrix{ComplexF64})
+    iszero(G) && return 0.0
     normA = max(norm(A), 1e-300)
     λ = normA / max(norm(G), 1e-300)
     f⁺ = _hdet(A .+ λ .* G)
@@ -555,7 +559,11 @@ function _conversion_polarization(gd, basis)
     F = eigen(Hermitian(gd))
     v = F.vectors[:, argmax(abs.(F.values))]
     physical = conj(basis) * v
-    pivot = physical[argmax(abs.(physical))]
+    # Circular polarization has equal transverse magnitudes. A rotation
+    # can split the tie by a few ulps and otherwise shift beta by π/2.
+    amplitudes = abs.(physical)
+    peak = maximum(amplitudes)
+    pivot = physical[findfirst(x -> peak - x <= 32eps(peak), amplitudes)]
     return v .* (conj(pivot) / abs(pivot))
 end
 
@@ -569,7 +577,8 @@ Full mode-conversion analysis at detection point `z0` with ray velocity `zdot`
 and acceleration `zddot` (port of `ray.m 'convert_list'` + the dispertok
 'Mon'/'Sdl'/'Trs'/'Cnv' operators): saddle-point Newton iteration (≤30 steps,
 tol 1e-4), symplectic normal form `eig(J₄·∇∇U)` with the upstream hyperbola
-quality gates, uncoupled polarizations by power iteration, coupling constant
+quality gates, uncoupled polarizations by power iteration for `:cld2x2` or a
+reduced Hermitian solve for `:cld3x3`, coupling constant
 `η`, `τ = e^{−πη²}`, `β = √(2πτ)/(η·Γ(−iη²))`, and the transmitted-ray launch
 point found by a root solve along the incoming→saddle direction.
 """

@@ -1,0 +1,147 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\pc173-src\\src\\HybridPlasmaPIC.jl"
+Test Summary: | Pass  Total   Time
+raycon/raycon |  675    675  28.5s
+Sys.free_memory() = 0x00000003418d0000
+Base.gc_live_bytes() = 53906771
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\pc173-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+#= <checkout>\controls.jl:106 =# @allocated(constructor(u())) = 5528
+model = :cld2x2
+n = 1.0e16
+mode_residual(p, cw.transmitted) = 2.8379694623080913e-13
+cw.eta2 = 0.0948973826819315
+total = 0.04076220397836614
+map((x->begin
+            #= <checkout>\controls.jl:193 =#
+            x.status
+        end), normrun.amplitude) = [:end_of_span, :end_of_span]
+model = :cld2x2
+n = 1.0e20
+mode_residual(p, cw.transmitted) = 1.9515182871140504e-13
+cw.eta2 = 0.09489738268193659
+total = 0.04076220397836614
+map((x->begin
+            #= <checkout>\controls.jl:193 =#
+            x.status
+        end), normrun.amplitude) = [:end_of_span, :end_of_span]
+#= <checkout>\controls.jl:197 =# @allocated(trace_rays(units, p; k..., kw..., W0 = w)) = 71135467
+model = :cld2x2
+n = 1.0e23
+mode_residual(p, cw.transmitted) = 3.384255405774195e-13
+cw.eta2 = 0.09489738268192763
+total = 0.04076220397836614
+map((x->begin
+            #= <checkout>\controls.jl:193 =#
+            x.status
+        end), normrun.amplitude) = [:end_of_span, :end_of_span]
+model = :cld3x3
+n = 1.0e16
+mode_residual(p, cw.transmitted) = 5.477195343368271e-12
+cw.eta2 = 0.09244157729454018
+total = 0.040762203978366135
+map((x->begin
+            #= <checkout>\controls.jl:193 =#
+            x.status
+        end), normrun.amplitude) = [:end_of_span, :end_of_span]
+model = :cld3x3
+n = 1.0e20
+mode_residual(p, cw.transmitted) = 4.137204773681185e-12
+cw.eta2 = 0.09244157729453822
+total = 0.040762203978366135
+map((x->begin
+            #= <checkout>\controls.jl:193 =#
+            x.status
+        end), normrun.amplitude) = [:end_of_span, :end_of_span]
+#= <checkout>\controls.jl:197 =# @allocated(trace_rays(units, p; k..., kw..., W0 = w)) = 103854251
+model = :cld3x3
+n = 1.0e23
+mode_residual(p, cw.transmitted) = 5.477195343368271e-12
+cw.eta2 = 0.09244157729454018
+total = 0.040762203978366135
+map((x->begin
+            #= <checkout>\controls.jl:193 =#
+            x.status
+        end), normrun.amplitude) = [:end_of_span, :end_of_span]
+w.status = :end_of_span
+w.nmaslov = 2
+length(w.inkspace) = 105
+count((i->begin
+            #= <checkout>\joint.jl:148 =#
+            w.inkspace[i] != w.inkspace[i - 1] && w.sigma[i] != w.sigma[i - 1]
+        end), 2:length(w.sigma)) = 2
+w.status = :end_of_span
+w.nmaslov = 1
+length(w.inkspace) = 16
+count((i->begin
+            #= <checkout>\joint.jl:148 =#
+            w.inkspace[i] != w.inkspace[i - 1] && w.sigma[i] != w.sigma[i - 1]
+        end), 2:length(w.sigma)) = 1
+err = ArgumentError("invalid Raycon Maslov switch count")
+err = ArgumentError("invalid Raycon Maslov switch count")
+inkspace = Bool[0, 1, 0]
+nmaslov = 2
+el.annulus_power = 1//4
+err = ArgumentError("root not bracketed in [-31.5, 0.0]")
+T = Float64
+dep = :midpoint
+filesize(raw) = 69541
+filesize(arc) = 70097
+costs = Any[(0.1120472, 45827686), (0.0560532, 21872019), (0.0263441, 20391080)]
+Sys.maxrss() = 0x000000003e19e000
+T = Float32
+dep = :resolved
+filesize(raw) = 46312
+filesize(arc) = 46868
+costs = Any[(0.0476573, 40260014), (0.0489419, 13982475), (0.0178104, 12508152)]
+Sys.maxrss() = 0x000000004108d000
+(model = :cld2x2, theta = 0.001, span = 0.015, good = true, splits = 1, switches = [1, 1])
+(model = :cld2x2, theta = 0.001, span = 0.02, good = true, splits = 1, switches = [2, 1])
+(model = :cld2x2, theta = 0.1, span = 0.015, good = true, splits = 1, switches = [2, 1])
+(model = :cld2x2, theta = 0.1, span = 0.02, good = true, splits = 1, switches = [2, 1])
+(model = :cld2x2, theta = 0.3, span = 0.015, good = true, splits = 1, switches = [2, 1])
+(model = :cld2x2, theta = 0.3, span = 0.02, good = true, splits = 1, switches = [2, 1])
+(model = :cld3x3, theta = 0.001, span = 0.015, good = true, splits = 1, switches = [1, 1])
+(model = :cld3x3, theta = 0.001, span = 0.02, good = true, splits = 1, switches = [2, 1])
+(model = :cld3x3, theta = 0.1, span = 0.015, good = true, splits = 1, switches = [2, 1])
+(model = :cld3x3, theta = 0.1, span = 0.02, good = true, splits = 1, switches = [2, 1])
+(model = :cld3x3, theta = 0.3, span = 0.015, good = true, splits = 1, switches = [1, 1])
+(model = :cld3x3, theta = 0.3, span = 0.02, good = true, splits = 1, switches = [2, 1])
+Test Summary:     | Pass  Total     Time
+Independent audit |  559    559  1m09.0s
+running 33_raycon_paper_validation ... pass (0.97s)
+Summary written to <checkout>\case33\validation_summary.csv
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_R_m error=0.0 tolerance=0.02
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_kR_inv_m error=1.375736094809561 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / tracy_tau_formula_max_abs_error error=0.0 tolerance=1.0e-12
+[PASS] 33_raycon_paper_validation / tracy_beta_unitarity_max_abs_error error=2.220446049250313e-16 tolerance=1.0e-10
+[PASS] 33_raycon_paper_validation / tracy_transmitted_dispersion_max_abs error=2.0833113012486137e-11 tolerance=1.0e-8
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_R_m error=0.0260402426296511 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_kR_inv_m error=1.239983669752453 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_R_m error=0.0292591967358109 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_kR_inv_m error=2.7276120608783714 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_tau error=0.029940030318140215 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_eta2_over_B error=0.04418571740945609 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig4_midplane_tau_symmetry error=0.00288491315945974 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig4_second_tau error=0.027055117158680475 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_R_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_Z_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kR_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kZ_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_7_off_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_incoming_kZ_inv_m error=1.3112730252161402 tolerance=1.5
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_tau error=0.029672148065241905 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_second_tau error=0.03308845827749582 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_R_m error=7.077915203890228e-5 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_Z_m error=0.00021964717385480892 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_strong_coupling_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_first_eta2_over_B error=0.10158421160973496 tolerance=0.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_second_eta2_over_B error=1.5545679509729329 tolerance=1.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_min_eta2_over_B_first4 error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_max_tau_first4 error=0.0 tolerance=0.0
+exit = 0
