@@ -1,0 +1,30 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\ac250-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(D = 1, T = Float32, m = 32, extent = 0.20968031839721527, shifts = 0, count = 0, maxid = 17, position = 0.002446272434637242, velocity = 0.008294653848496147, discrete = 3.1447125434791445e-6)
+(D = 1, T = Float32, m = 64, extent = 0.4204361216271303, shifts = 0, count = 0, maxid = 35, position = 0.001907855368668332, velocity = 0.006804471351153418, discrete = 3.6788722328484624e-6)
+(D = 1, T = Float32, m = 128, extent = 0.8412880394933173, shifts = 76, count = 1, maxid = 87, position = 0.0016687247028750463, velocity = 0.005906078199352571, discrete = 3.823778714995285e-6)
+(D = 1, T = Float32, m = 256, extent = 1.6828643183682375, shifts = 208, count = 2, maxid = 252, position = 0.0009767286985445378, velocity = 0.003419175480701947, discrete = 3.7609845587871504e-6)
+(D = 1, T = Float64, m = 32, extent = 0.20968031839721527, shifts = 0, count = 0, maxid = 24, position = 0.002446535068519884, velocity = 0.00829456071765855, discrete = 8.347489366400396e-14)
+(D = 1, T = Float64, m = 64, extent = 0.4204361216271303, shifts = 0, count = 0, maxid = 40, position = 0.001905831370454858, velocity = 0.006804094102076497, discrete = 8.837375276016246e-14)
+(D = 1, T = Float64, m = 128, extent = 0.8412880394933173, shifts = 76, count = 1, maxid = 77, position = 0.0016674717929214822, velocity = 0.005905853565657648, discrete = 9.9253938401489e-14)
+(D = 1, T = Float64, m = 256, extent = 1.6828643183682375, shifts = 208, count = 2, maxid = 222, position = 0.0009764335843465699, velocity = 0.0034191606785735074, discrete = 8.659739592076221e-14)
+(D = 2, T = Float32, m = 32, extent = 0.21094819451042088, shifts = 0, count = 0, maxid = 192, position = 0.0036505519666873987, velocity = 0.011619744140053456, discrete = 3.702272910188764e-6)
+(D = 2, T = Float32, m = 64, extent = 0.4209937297852469, shifts = 0, count = 0, maxid = 60, position = 0.00221153498233273, velocity = 0.007742150439938256, discrete = 4.212219464783118e-6)
+(D = 2, T = Float32, m = 128, extent = 0.8415845349438441, shifts = 76, count = 152, maxid = 59, position = 0.001781401691658302, velocity = 0.006359544829780683, discrete = 3.72722460539876e-6)
+(D = 2, T = Float32, m = 256, extent = 1.683017017081602, shifts = 206, count = 568, maxid = 7935, position = 0.0010150862384670223, velocity = 0.0034662544688223162, discrete = 4.260248694265556e-6)
+(D = 2, T = Float64, m = 32, extent = 0.21094819451042088, shifts = 0, count = 0, maxid = 224, position = 0.0036491187279863446, velocity = 0.011619439056521685, discrete = 7.666089985036706e-14)
+(D = 2, T = Float64, m = 64, extent = 0.4209937297852469, shifts = 0, count = 0, maxid = 960, position = 0.00221095534955007, velocity = 0.007741537600145287, discrete = 9.892087149410145e-14)
+(D = 2, T = Float64, m = 128, extent = 0.8415845349438441, shifts = 76, count = 152, maxid = 3521, position = 0.0017810774521572759, velocity = 0.006359459936449929, discrete = 1.111610803405938e-13)
+(D = 2, T = Float64, m = 256, extent = 1.683017017081602, shifts = 206, count = 568, maxid = 9471, position = 0.001013965284897056, velocity = 0.0034660058881385014, discrete = 1.3655743202889425e-13)
+(D = 3, T = Float32, m = 32, extent = 0.2103636000342477, shifts = 0, count = 0, maxid = 672, position = 0.004951528271233241, velocity = 0.015435707525101372, discrete = 3.952692022801685e-6)
+(D = 3, T = Float32, m = 64, extent = 0.42071034614234176, shifts = 0, count = 0, maxid = 255, position = 0.002549678183609738, velocity = 0.008750890828616187, discrete = 3.836540257928789e-6)
+(D = 3, T = Float32, m = 128, extent = 0.84137805865638, shifts = 76, count = 29184, maxid = 119, position = 0.0018937918415469213, velocity = 0.006620850120118094, discrete = 4.019515779662974e-6)
+(D = 3, T = Float64, m = 32, extent = 0.2103636000342477, shifts = 0, count = 0, maxid = 31, position = 0.004949984732645629, velocity = 0.015435245054564728, discrete = 1.304512053934559e-13)
+(D = 3, T = Float64, m = 64, extent = 0.42071034614234176, shifts = 0, count = 0, maxid = 2104, position = 0.002549218305799239, velocity = 0.00874994809581392, discrete = 9.880984919163893e-14)
+(D = 3, T = Float64, m = 128, extent = 0.84137805865638, shifts = 76, count = 29184, maxid = 1279, position = 0.0018898811513503588, velocity = 0.006620621486085165, discrete = 1.1268763699945339e-13)
+Test Summary:                   | Pass  Total     Time
+Periodic CIC diagonal traversal |   72     72  1m05.1s
+exit = 0

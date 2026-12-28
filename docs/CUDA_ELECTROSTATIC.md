@@ -135,7 +135,11 @@ CIC continuum comparison remains outside the required order interval.
 [Independent particle calculations](../benchmark/measurements/cuda_wave_controls_2026_12_27/README.md#one-electron-per-cell)
 reproduced the second harmonic from deposition and gathering. With TSC
 at the same loading, the position and velocity orders were 1.7254–1.8994
-in both precisions across D1–3.
+in both precisions across D1–3. A [plane calculation with cell crossings](../benchmark/measurements/cuda_cic_crossings_2026_12_28/README.md)
+also matched both physical CUDA runs through 128 cells per side in
+D1–3. Even after removing the time integration error, the largest
+CIC errors in the reduced calculation fell only at first order
+between 2,048 and 4,096 planes.
 
 ## Signed charge accumulation
 
