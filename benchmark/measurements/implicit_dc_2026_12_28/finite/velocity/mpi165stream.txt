@@ -1,0 +1,39 @@
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Threads.nthreads() = 1
+pathof(H) = "<scratch>\\sh165-src\\src\\HybridPlasmaPIC.jl"
+NR = 2
+RANK = 0
+FFTW.get_num_threads() = 1
+Threads.nthreads() = 1
+pathof(H) = "<scratch>\\sh165-src\\src\\HybridPlasmaPIC.jl"
+NR = 2
+RANK = 1
+name = "double"
+length(lines) = 90
+name = "double"
+length(lines) = 90
+count((x->begin
+            #= <checkout>\study.jl:32 =#
+            occursin(" PASS ", x)
+        end), lines) = 90
+count((x->begin
+            #= <checkout>\study.jl:32 =#
+            occursin(" PASS ", x)
+        end), lines) = 90
+name = "double-rect"
+length(lines) = 72
+count((x->begin
+            #= <checkout>\study.jl:32 =#
+            occursin(" PASS ", x)
+        end), lines) = 72
+name = "double-rect"
+length(lines) = 72
+count((x->begin
+            #= <checkout>\study.jl:32 =#
+            occursin(" PASS ", x)
+        end), lines) = 72
+exit = 0

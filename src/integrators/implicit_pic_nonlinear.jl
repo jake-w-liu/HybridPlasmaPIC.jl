@@ -31,7 +31,12 @@ _implicit_pic_all(st, ok) = ok
 _implicit_pic_any(st, changed) = changed
 _implicit_pic_max(st, value) = value
 
-function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector{T}) where {T}
+function _implicit_pic_jv!(
+    out::Vector{T},
+    A::_ImplicitHybridJacobian,
+    p::Vector{T},
+    resolve_velocity = false,
+) where {T}
     st, w = A.state, A.state.work
     _implicit_pic_all(st, all(isfinite, p)) ||
         throw(_implicit_pic_failure(st, :nonfinite_jv_direction))
@@ -48,6 +53,18 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
     Q = _exact_rational
     epsilon = _from_exact(T, Q(sqrt(eps(T))) * Q(zscale) / Q(pnorm))
     isfinite(epsilon) && epsilon > zero(T) || throw(_implicit_pic_failure(st, :jv_scale))
+    if resolve_velocity
+        # A field-dominated correction can perturb the velocities by only
+        # a few ulps. Each midpoint then rounds again before CIC deposition.
+        # Reserve a quarter of the digits for velocity differences, with
+        # the same bound on the size of the whole scaled perturbation.
+        peak = _implicit_pic_max(st, maximum(abs, view(p, 1:nv); init = zero(T)))
+        if !iszero(peak)
+            fraction = sqrt(sqrt(eps(T)))
+            needed = sqrt(eps(T)) * fraction / peak
+            epsilon = max(epsilon, min(needed, epsilon / fraction, floatmax(T)))
+        end
+    end
     nearest = _boris_accuracy_mode()
     cause = nothing
     for _ = 0:st.controls.max_jv_shrink
@@ -159,15 +176,57 @@ function _implicit_pic_counters_valid(report, controls, field_rows)
     return least <= report.residual_evaluations <= most
 end
 
-function _implicit_pic_linear_residual!(st, A, delta)
+function _implicit_pic_linear_residual!(st, A, delta, resolve_velocity = false)
     w = st.work
     _implicit_pic_all(st, all(isfinite, delta)) ||
         throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
-    mul!(w.action, A, delta)
+    _implicit_pic_jv!(w.action, A, delta, resolve_velocity)
     for i in eachindex(w.action)
         w.action[i] += w.residual[i]
     end
     return _gmres_norm(A, w.action)
+end
+
+# Krylov vectors on opposite sides of a CIC node can sample different
+# slopes. At fixed velocities the field rows have the vacuum Jacobian.
+# If that correction still fails, take the current Boris kick as the
+# velocity update, then correct the fields once more if necessary.
+# Each refinement spends one linear iteration and probes the full action.
+function _implicit_em_refine!(st, A, N, delta, nv, start, residual, limit)
+    w = st.work
+    for pass = 1:3
+        isfinite(residual) && residual > limit || break
+        w.linear_iterations - start < st.controls.max_linear || break
+        if pass == 2
+            _implicit_pic_any(st, !all(iszero, view(w.rhs, 1:nv))) || break
+            copyto!(delta, 1, w.rhs, 1, nv)
+        else
+            _implicit_pic_any(st, !all(iszero, delta)) || break
+            mul!(w.trial, N, w.action)
+            for i = (nv+1):length(delta)
+                delta[i] -= w.trial[i]
+            end
+        end
+        _implicit_hybrid_linear_tick!(st)
+        residual = _implicit_pic_linear_residual!(st, A, delta, pass >= 2)
+    end
+    return residual
+end
+
+# Even a one-ulp velocity change can move the deposited charge by more
+# than the field residual. If the particle rows already pass, try the
+# vacuum update with those velocities fixed on the next halved trial.
+function _implicit_em_backtrack!(st, A, N, delta, nv, limit)
+    w = st.work
+    _implicit_pic_all(st, all(x -> abs(x) <= w.tolerance, view(w.residual, 1:nv))) || return
+    _implicit_pic_any(st, !all(iszero, view(delta, 1:nv))) || return
+    mul!(w.trial, N, w.rhs)
+    fill!(view(w.trial, 1:nv), zero(eltype(delta)))
+    _implicit_pic_any(st, !all(iszero, w.trial)) || return
+    _implicit_hybrid_linear_tick!(st)
+    residual = _implicit_pic_linear_residual!(st, A, w.trial)
+    isfinite(residual) && residual <= limit && copyto!(delta, w.trial)
+    return nothing
 end
 
 function _implicit_pic_solve!(
@@ -214,23 +273,12 @@ function _implicit_pic_solve!(
             N = _implicit_pic_right_preconditioner(st, N)
         end
         tick = () -> _implicit_hybrid_linear_tick!(st)
+        start = w.linear_iterations
         delta = _gmres!(w.solver, A, w.rhs; N, atol = target, itmax = controls.max_linear, tick)
         linear_residual = _implicit_pic_linear_residual!(st, A, delta)
-        if st isa _AbstractImplicitEM &&
-           isfinite(linear_residual) &&
-           linear_residual > rhsnorm / 2 &&
-           w.solver.iterations < controls.max_linear &&
-           _implicit_pic_any(st, !all(iszero, delta))
-            # At a CIC node different Arnoldi directions can sample different
-            # slopes. With the velocity update held fixed the Maxwell rows
-            # have the vacuum Jacobian. Spend one remaining linear iteration
-            # on those rows, then recheck the full forward difference.
-            mul!(w.trial, N, w.action)
-            for i = (nv+1):length(delta)
-                delta[i] -= w.trial[i]
-            end
-            tick()
-            linear_residual = _implicit_pic_linear_residual!(st, A, delta)
+        if st isa _AbstractImplicitEM && linear_residual > rhsnorm / 2
+            linear_residual =
+                _implicit_em_refine!(st, A, N, delta, nv, start, linear_residual, rhsnorm / 2)
         end
         isfinite(linear_residual) && linear_residual <= rhsnorm / 2 ||
             throw(_implicit_pic_failure(st, :linear_residual))
@@ -265,6 +313,12 @@ function _implicit_pic_solve!(
                 cause = CapturedException(err, catch_backtrace())
             end
             w.backtracks = Base.checked_add(w.backtracks, 1)
+            if st isa _AbstractImplicitEM &&
+               alpha == one(T) &&
+               controls.max_backtrack > 0 &&
+               w.linear_iterations - start < controls.max_linear
+                _implicit_em_backtrack!(st, A, N, delta, nv, rhsnorm / 2)
+            end
             alpha /= 2
         end
         accepted || throw(_implicit_pic_failure(st, :backtrack_limit, cause))

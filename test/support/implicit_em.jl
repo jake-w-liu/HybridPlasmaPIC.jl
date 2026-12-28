@@ -28,16 +28,17 @@ function check_projection_dc(T, build, mine, paint!)
     @test maximum(abs, w.endpoint.B[3] .- third) <= 4eps(T)
 
     tol = 128eps(T)
-    function streams(weight; options...)
+    function streams(weight; shift = 0, options...)
         ps = [ParticleSet{3,T}(length(mine); q, m = 4096weight) for q in (1, -1)]
         for (j, i) in enumerate(mine)
+            plane = mod1(cells[i][3] + shift, 3)
             for p in ps
-                p.id[j], p.weight[j] = i, cells[i][3] == 2 ? one(T) : weight
+                p.id[j], p.weight[j] = i, plane == 2 ? one(T) : weight
                 for k = 1:3
                     p.x[k][j] = cells[i][k] - 1
                 end
             end
-            ps[1].v[3][j] = sign(seed[i])
+            ps[1].v[3][j] = plane == 3 ? -one(T) : one(T)
         end
         model = build(
             ps;
@@ -69,16 +70,21 @@ function check_projection_dc(T, build, mine, paint!)
     # to the left of its opening node after two turns. CIC moves -6d
     # of its charge left. Ampere fixes mean E and the three-point
     # inverse spectral derivative fixes the remaining field from rho.
-    weights, u, mass = [32, 1, 32], [1, 1, -1], 2^17
+    u = [1, 1, -1]
     next_plane(x) = circshift(x, -1)
-    d, E = zeros(3), zeros(3)
-    for _ = 1:12
-        rho = 6 .* (weights .* d .- next_plane(weights .* d))
-        mean_E = -2sum(weights .* (u .+ d))
-        E = mean_E .- (next_plane(rho) .- circshift(rho, 1)) ./ ((2pi / 3) * sqrt(3))
-        # Gather the half field at displacement 3d for the half kick.
-        d = (3 / (2mass)) .* (E .+ 3 .* d .* (E .- circshift(E, 1)))
+    function plane_solution(weight)
+        weights, mass = [weight, 1, weight], 4096weight
+        d, E = zeros(3), zeros(3)
+        for _ = 1:12
+            rho = 6 .* (weights .* d .- next_plane(weights .* d))
+            mean_E = -2sum(weights .* (u .+ d))
+            E = mean_E .- (next_plane(rho) .- circshift(rho, 1)) ./ ((2pi / 3) * sqrt(3))
+            # Gather the half field at displacement 3d for the half kick.
+            d = (3 / (2mass)) .* (E .+ 3 .* d .* (E .- circshift(E, 1)))
+        end
+        return d, E
     end
+    d, E = plane_solution(32)
     @test all(x -> -1 / 6 < x < 0, d)
     st = streams(T(32); max_jv_shrink = 0)
     r = implicit_em_diagnostics(st).last_report
@@ -91,6 +97,33 @@ function check_projection_dc(T, build, mine, paint!)
     @test maximum(abs, 6 .* parent(st.fields.J[3]) .+ parent(expected)) <= 2tol
     p, v = st.owners[1], u .+ 2d
     @test all(i -> abs(p.v[3][i] - v[cells[p.id[i]][3]]) <= 2tol, eachindex(p.id))
+
+    # Here one ulp in the mean velocity can move enough weighted charge
+    # to exceed the field tolerance. Check the physical Ampere row and
+    # the three-plane current separately. A ballistic orbit is excluded
+    # even when its missing kick is smaller than the velocity tolerance.
+    for weight in (128, 256), shift = 0:2
+        drift, field = plane_solution(weight)
+        model = streams(T(weight); shift, max_jv_shrink = 0)
+        report = implicit_em_diagnostics(model).last_report
+        @test max(report.velocity_residual, report.electric_residual, report.magnetic_residual) <=
+              report.tolerance ==
+              tol
+        @test max(report.gauss, report.continuity, report.magnetic_divergence) <= 256eps(T)
+        @test report.energy_change == sum(report.defects)
+        @test report.residual_evaluations ==
+              2 + report.linear_iterations + 2report.newton_iterations + report.backtracks
+        paint!(expected, T[-field[mod1(I[3] + shift, 3)] / 6 for I in cells])
+        current = parent(model.fields.J[3])
+        @test maximum(abs, current .- parent(expected)) <= 2tol
+        @test maximum(abs, parent(model.fields.E[3]) .+ 6 .* current) <= tol
+        mobile = model.owners[1]
+        @test all(eachindex(mobile.id)) do i
+            k = mod1(cells[mobile.id[i]][3] + shift, 3)
+            speed = mobile.v[3][i]
+            speed < u[k] && abs(speed - (u[k] + 2drift[k])) <= tol
+        end
+    end
 end
 
 # Adding a zero-mean axial gradient cannot change the transverse

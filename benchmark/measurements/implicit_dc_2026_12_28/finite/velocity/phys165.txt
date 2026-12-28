@@ -1,0 +1,12 @@
+(T = Float32, p = 7, axes = 9, maxima = (0.21619342104449976, 1.2971605262669985, 2.0, 0.2567452283401508))
+(T = Float32, p = 8, axes = 9, maxima = (0.10024667598299516, 2.601480055897971, 2.0, 0.12804433638939372))
+(T = Float64, p = 7, axes = 9, maxima = (0.20781972705900567, 66.18679375803418, 66.5, 1.246853023240247))
+(T = Float64, p = 8, axes = 9, maxima = (0.20730710181517017, 47.88678930359673, 49.0, 0.597856386096013))
+Test Summary:                                                    | Pass  Total   Time
+Accepted sources and orbit in independent three-plane arithmetic |    4      4  25.1s
+(RANK = 0, probes = ((0.0003452668f0, 3.0f0), (0.006569503f0, 54.0f0)))
+Test Summary:                                 | Pass  Total  Time
+Velocity perturbation active on just one rank |    6      6  1.9s
+Test Summary:                                 | Pass  Total  Time
+No line budget refuses the stalled correction |    2      2  0.6s
+exit = 0

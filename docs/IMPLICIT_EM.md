@@ -177,11 +177,22 @@ its own.
 At a CIC node, different Krylov directions can sample different slopes of
 the cloud. The forward difference of the full correction can then miss
 the required factor of two reduction in the linear residual. If a linear
-iteration remains, both spectral solvers can use one to refine the field
-rows. At fixed particle velocities, these rows have the vacuum Maxwell
-Jacobian. A fresh forward difference of the whole refined correction
-must pass the same factor of two test before line search. The report
-includes this refinement in `linear_iterations`.
+iteration remains, both spectral solvers can refine the field rows.
+At fixed velocities these rows have the vacuum Maxwell Jacobian. If
+that correction falls short, the solver can take the current Boris
+kick for the velocity rows, then refine the field rows once more.
+A field-dominated direction can otherwise perturb a velocity by just
+one or two spacings. The last two probes target a largest normalized
+velocity perturbation of `eps(T)^(3/4)`, with an increase in the step
+capped at `eps(T)^(-1/4)` times the usual step.
+
+After a rejected full line trial with converged velocity rows, the next
+halved trial may use a vacuum correction at fixed velocity. Each extra
+action counts against `max_linear` and appears in `linear_iterations`.
+The full forward difference must pass the same factor of two check for
+any direction entering line search. The Armijo, backtracking and physical
+checks still apply. [The three-plane study](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/README.md)
+includes high-weight failures and successful steps on up to eight ranks.
 
 Set `component_forcing=true` to cap the absolute GMRES target at one
 quarter of the largest normalized equation defect at each Newton step.

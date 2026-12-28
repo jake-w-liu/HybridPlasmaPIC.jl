@@ -1229,6 +1229,14 @@ solve brings the maximum difference from the midplane below 1.14 × 10⁻¹⁴.
 Case 33 gates and 3,473 Raycon and annulus tests. A longer trace can
 still fail at a caustic. The work on P38 remains open.
 
+**P18 finite-weight streaming.** Resolving weak Boris corrections
+and rechecking field-only directions within the existing budgets recovered
+34 previously declined cubic cases in each of serial and two-rank runs.
+All 90 now pass in both. [The study](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/README.md)
+also covers 216 rectangular cases, independent velocity and field checks,
+3,626 package assertions and two, four and eight ranks. Four of 18
+serial trials at W = 4096 still stop without publication.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

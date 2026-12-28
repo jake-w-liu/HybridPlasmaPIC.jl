@@ -1,0 +1,20 @@
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Threads.nthreads() = 1
+pathof(H) = "<scratch>\\sh165-src\\src\\HybridPlasmaPIC.jl"
+NR = 1
+RANK = 0
+name = "single"
+length(lines) = 90
+count((x->begin
+            #= <checkout>\study.jl:32 =#
+            occursin(" PASS ", x)
+        end), lines) = 90
+name = "single-rect"
+length(lines) = 144
+count((x->begin
+            #= <checkout>\study.jl:32 =#
+            occursin(" PASS ", x)
+        end), lines) = 144
+exit = 0
