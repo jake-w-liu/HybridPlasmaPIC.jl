@@ -914,6 +914,15 @@ cells has a separate lower bound. [Enumeration and device regressions](../benchm
 passed on CPU and both CUDA versions. The shared Metal path still
 requires hardware testing.
 
+**Integrated NVIDIA repeat through `0dcc425c`.** The Julia 1.13.5
+standalone CUDA suites ran on the RTX PRO 4000 outside MPI.
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/0dcc425c-6.4.1.txt)
+passed 84,298 checks in 34m07s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/0dcc425c-6.txt)
+passed the same count in 34m22s. The later implicit wave study at
+[`ea983b5a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52227971078)
+passed all 11 CI jobs. The two CI CUDA jobs check host loading.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
