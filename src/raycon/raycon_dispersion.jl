@@ -9,6 +9,7 @@
 # field-curvature corrections from the (e_n, e_b, e_p) basis rotation.
 
 @inline function _poloidal_coords(eq::SolovevEquilibrium, r::Float64, z::Float64)
+    r > 0 || _legacy_branches() || throw(DomainError(r, "Raycon needs a positive major radius"))
     rho = sqrt((r - eq.r0)^2 + z^2)
     theta = atan(eq.r0 - r, -z) + π / 2
     return rho, theta
@@ -198,7 +199,7 @@ end
 # by multiplying numerator and denominator by δ = ω−sΩ first. In this form
 # the finite eigenvalue and both derivatives remain regular through resonance.
 # Direct differentiation of det(DD−U I) cancels terms growing as δ⁻⁴.
-function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j)
+function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j, estimate)
     # Spatial functions depend on R,Z only. The other independent variables
     # are kR,kZ,ω,kφ. Differentiate at fixed values of all other coordinates.
     spatial(v, r, z, rr, rz, zz) = _RayPartial(
@@ -226,6 +227,7 @@ function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j)
     cyclotron(k) = _ray_chain(b, sign_pole * st.omc[k], sign_pole * st.omc[k] / g.b, 0.0)
     delta = omega - cyclotron(pole)
     F = one
+    P = one
     gap = _RayPartial(0.0)
     for k in eachindex(st.omc)
         wp2 = st.omp2[k]
@@ -235,6 +237,7 @@ function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j)
         oc = cyclotron(k)
         regular = inv(omega + oc)
         F = F - weight * regular
+        estimate === nothing || (P = P - weight * inv(omega))
         # Several species with the same charge-to-mass ratio share one pole.
         ratio = st.omc[k] == st.omc[pole] ? one : delta * inv(omega - oc)
         gap = gap + weight * (ratio - delta * regular)
@@ -244,13 +247,44 @@ function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j)
     !iszero(gap.value) && abs(delta.value * A.value) <= abs(gap.value) || return nothing
     r = delta * inv(gap)
     diagonal = X - F
+    if estimate !== nothing
+        return _circular_root3(estimate, diagonal, A, parallel * parallel, P, r)
+    end
     # The finite eigenvalue must be the one nearest zero.
     1 + 2r.value * diagonal.value > 0 || return nothing
     a = _RayPartial(2.0) * A * r
     return diagonal - A * a * inv(one + sqrt(one + a * a))
 end
 
-function _circular_eigenvalue(prob, g, st, rho, theta, kr, kz, need1st, need2nd)
+# Keep the longitudinal component. In a basis aligned with k⊥ the determinant
+# of DD − U I times r is y[d + r(d² − A²)] − A N∥²[1 + 2r(d + A)],
+# where d = X − F − U and y = 2A − P − U. This polynomial is regular
+# at the pole. Start from the nearest Hermitian eigenvalue, then iterate
+# with mixed partials so the gradient and Hessian satisfy the same equation.
+function _circular_root3(estimate, diagonal, A, parallel2, P, r)
+    U = _RayPartial(estimate)
+    one, two = _RayPartial(1.0), _RayPartial(2.0)
+    coupling = A * parallel2
+    for iteration = 1:5
+        d = diagonal - U
+        y = two * A - P - U
+        block = d + r * (d * d - A * A)
+        residual = y * block - coupling * (one + two * r * (d + A))
+        slope = block + y * (one + two * r * d) - two * r * coupling
+        iszero(slope.value) && return nothing
+        correction = residual * inv(slope)
+        U = U + correction
+        # Even an exact initial root needs one iteration for the gradient
+        # and a second one for the mixed derivative.
+        scale = max(1.0, abs(diagonal.value), abs(A.value), abs(U.value))
+        if iteration >= 3 && abs(correction.value) <= 64eps() * scale
+            return U
+        end
+    end
+    return nothing
+end
+
+function _circular_eigenvalue(prob, g, st, rho, theta, kr, kz, need1st, need2nd, estimate)
     # With dimensionless detuning d, the determinant Hessian divides terms
     # of order d⁻⁴ by a gap of order d⁻¹. Switch before eps()/d³ reaches
     # 1e-9 (the next binary fraction above cbrt(eps()/1e-9)).
@@ -268,7 +302,7 @@ function _circular_eigenvalue(prob, g, st, rho, theta, kr, kz, need1st, need2nd)
     db = _dmagnetic(prob.eq, rho, theta)
     # Capture the chosen species once. The search variable is reassigned in the loop.
     selected = pole
-    entry(i, j) = _circular_derivative(prob, g, st, prof, db, kr, kz, selected, i, j)
+    entry(i, j) = _circular_derivative(prob, g, st, prof, db, kr, kz, selected, i, j, estimate)
     f = entry(5, 6)
     f === nothing && return nothing
     dU = zeros(need1st ? 5 : 0)
@@ -297,6 +331,7 @@ function _disp_core(
     kz::Float64;
     need1st::Bool = false,
     need2nd::Bool = false,
+    launch_seed::Bool = false,
 )
     prob.model in (:cld2x2, :cld3x3) || throw(
         ArgumentError("eigenvalue dispersion supports :cld2x2 and :cld3x3 (got $(prob.model))"),
@@ -345,8 +380,9 @@ function _disp_core(
     cD23 = conj(D23)
     F = eigen(Hermitian(DD))
     ind = argmin(abs.(F.values))
-    regular = if !is3x3
-        _circular_eigenvalue(prob, geo, st, rho, theta, kr, kz, need1st, need2nd)
+    regular = if !is3x3 || (!launch_seed && !_legacy_branches())
+        estimate = is3x3 ? F.values[ind] : nothing
+        _circular_eigenvalue(prob, geo, st, rho, theta, kr, kz, need1st, need2nd, estimate)
     end
     U = regular === nothing ? F.values[ind] : regular.U
     pol = F.vectors[:, ind]
@@ -906,6 +942,10 @@ end
 
 # Earlier feedback traces used the nearest eigenvalue without a residual check.
 const _legacy_launch_replay = Base.ScopedValues.ScopedValue(false)
+# The next solver verified only the nearest eigenvalue. It also divided
+# by the unscaled complex gamma function at a conversion.
+const _legacy_branch_replay = Base.ScopedValues.ScopedValue(false)
+_legacy_branches() = _legacy_branch_replay[] || _legacy_launch_replay[]
 
 # The nearest eigenvalue can jump from +λ to −λ where two branches
 # exchange order in magnitude. Only accept a zero to the precision of
@@ -916,7 +956,28 @@ function _launch_on_surface(prob, core, krho)
     delta = (prob.cnst.c / prob.omega) * (2e-12 + 4eps(abs(krho)))
     scale = max(index^2, maximum(abs, core.DD))
     bound = (2index + delta) * delta + 64eps() * scale
-    return isfinite(bound) && abs(core.U) <= bound
+    isfinite(bound) && abs(core.U) <= bound || return false
+    _legacy_branches() && return true
+    krho <= 0 || return false
+
+    # At large |N| a longitudinal eigenvalue can round to zero even
+    # when the determinant has a definite sign. Check the polynomial
+    # with the vacuum cancellation done analytically. The three squared
+    # indices change by at most d under the root tolerance and rounding.
+    d = (2index + delta) * delta + 64eps() * index^2
+    (; S, D, P) = core.st
+    transverse = core.Nn^2 + core.Nb^2
+    parallel = core.Np^2
+    a = transverse + parallel + abs(S)
+    b = parallel + abs(S)
+    if size(core.DD, 1) == 2
+        tolerance = (a + b + d) * d + 64eps() * (a * b + D^2)
+    else
+        c = abs(S) * transverse + abs(P) * b
+        change = d * (c + (a + d) * (abs(S) + abs(P)) + D^2)
+        tolerance = change + 64eps() * (a * c + D^2 * (transverse + abs(P)))
+    end
+    return isfinite(tolerance) && abs(_launch_determinant(core)) <= tolerance
 end
 
 # Rotate the transverse basis along k⊥. The resulting determinant is
@@ -941,6 +1002,7 @@ component `kρ` such that `U = 0`, starting from
 """
 function adjust_to_dispersion(prob::RayconProblem, y; m::Real = 0.0)
     r, zc, kr, kz = _validated_state4(y)
+    r > 0 || throw(ArgumentError("Raycon launch needs a positive major radius"))
     rho, theta = _poloidal_coords(prob.eq, r, zc)
     mrho = Float64(m) / rho
     arg = kr^2 + kz^2 - mrho^2
@@ -950,12 +1012,36 @@ function adjust_to_dispersion(prob::RayconProblem, y; m::Real = 0.0)
     ct = cos(theta)
     point(k) = (r, zc, k * ct - mrho * st, -(k * st + mrho * ct))
     tensor(k) = _disp_core(prob, point(k)...)
-    krho = _fzero_near(k -> dispersion_U(prob, point(k)), krho0)
+    # Keep the original Hermitian branch search as a proposal. Near a
+    # pole, changing the scalar function here moves otherwise valid 3×3
+    # launches even when their residuals pass. Validate the result with the full regular
+    # equation and determinant before accepting it for propagation.
+    proposal(k) = _disp_core(prob, _validated_state4(point(k))...; launch_seed = true).U
+    # A large initial guess can jump across both inward and outward
+    # roots in one bracket expansion. Try the signed inward interval
+    # on exhaustion, retaining the same residual checks as for a hit.
+    determinant(k) = _launch_determinant(tensor(k))
+    inward() = _brent(determinant, krho0, 0.0)
+    on_miss = _legacy_branches() ? nothing : inward
+    krho = _fzero_near(proposal, krho0; on_miss)
     if !_legacy_launch_replay[] && !_launch_on_surface(prob, tensor(krho), krho)
+        # The longitudinal eigenvalue can also be a slightly inaccurate
+        # zero of a real high-index branch. Polish it locally before
+        # a wide bracket can move the launch to a different branch.
+        if !_legacy_branches() && krho < 0
+            radius = sqrt(eps()) * abs(krho) + 2e-12
+            lo, hi = krho - radius, min(krho + radius, 0.0)
+            a, b = determinant(lo), determinant(hi)
+            if isfinite(a) && isfinite(b) && (iszero(a) || iszero(b) || signbit(a) != signbit(b))
+                polished = _brent(determinant, lo, hi)
+                _launch_on_surface(prob, tensor(polished), polished) &&
+                    return collect(point(polished))
+            end
+        end
         # Look for the inner branch between the trial wave and kρ = 0.
         # Expanding this bracket in both directions can select an
         # unrelated large, outward wave on the far side of a stop band.
-        krho = _brent(k -> _launch_determinant(tensor(k)), min(krho, krho0), 0.0)
+        krho = _brent(determinant, min(krho, krho0), 0.0)
         _launch_on_surface(prob, tensor(krho), krho) ||
             throw(ArgumentError("Raycon launch does not satisfy the dispersion relation"))
     end

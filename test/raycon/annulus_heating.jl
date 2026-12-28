@@ -226,6 +226,31 @@ end
     end
 end
 
+@testset "Check both sampling grids of a supplied trace" begin
+    history = path(PLACES, TAKEN)
+    ray = (; status = :end_of_span, sigma = [0.0, 2.0], y = history.y[:, [1, 3]])
+    wave = (;
+        history...,
+        phase = zeros(3),
+        W = zeros(3, 3),
+        lnE2 = [0.0, -1.0, -Inf],
+        lnP = [0.0, -1.0, -Inf],
+    )
+    data = (rays = [ray], amplitude = [wave])
+    @test electrons(MESH, data).annulus_power == electrons(MESH).annulus_power
+    @test ions(MESH, data).node_power == ions(MESH).node_power
+    for key in (:sigma, :y, :phase, :W, :lnE2, :lnP)
+        damaged = deepcopy(data)
+        geometry = key in (:sigma, :y)
+        sample = only(geometry ? damaged.rays : damaged.amplitude)
+        getproperty(sample, key)[1] = NaN
+        message = geometry ? "invalid Raycon geometric samples" : "invalid Raycon amplitude samples"
+        @test_throws message electrons(MESH, damaged)
+        @test_throws message ions(MESH, damaged)
+        @test_throws message joint(damaged)
+    end
+end
+
 @testset "Refused traces and options" begin
     absent = trace(path(PLACES, zero(TAKEN)))
     along(dep; places = PLACES, options...) = trace(path(places, dep; options...))

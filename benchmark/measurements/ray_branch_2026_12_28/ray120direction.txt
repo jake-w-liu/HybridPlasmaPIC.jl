@@ -1,0 +1,97 @@
+(model = :cld2x2, s = 0.5, theta = 2.0, kr = -100.0, u = 4.547473508864641e-13, old = [0.5987898150398414, -0.15559709280817258, -113.03089889866744, -246.97701987387103], radial = 271.6130196651465, new = [0.5987898150398414, -0.15559709280817258, 4.505145299296848, 9.843922068748867])
+(model = :cld2x2, s = 0.9, theta = 3.0, kr = -100.0, u = 7.105427357601002e-15, old = [0.42920839640468406, -0.03432401069382414, -122.03487233585528, -17.395649185986986], radial = 123.26848208942312, new = nothing)
+model = :cld2x2
+identical = 340
+changed = 2
+(model = :cld3x3, s = 0.5, theta = 2.0, kr = -100.0, u = 1.1589914505084597e-12, old = [0.5987898150398414, -0.15559709280817258, -120.26970874059917, -262.79410794106167], radial = 289.00786496060437, new = [0.5987898150398414, -0.15559709280817258, 4.5052072268837895, 9.844057382994968])
+(model = :cld3x3, s = 0.9, theta = 3.0, kr = -100.0, u = 0.0, old = [0.42920839640468406, -0.03432401069382414, 2.6574918626076874e8, 3.788162782627495e7], radial = -2.6843555600000006e8, new = nothing)
+
+Every changed small-residual launch in the archived comparison: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31
+  Expression: radial(old) > 0
+   Evaluated: -2.6843555600000006e8 > 0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(model = :cld3x3, s = 0.95, theta = 0.001, kr = -100.0, u = 0.0, old = [0.8537915034186948, -0.00018379156468255374, -2.147482674258216e9, 2.147483390085824e6], radial = -2.1474837480000005e9, new = nothing)
+
+Every changed small-residual launch in the archived comparison: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31
+  Expression: radial(old) > 0
+   Evaluated: -2.1474837480000005e9 > 0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(model = :cld3x3, s = 0.95, theta = 0.1, kr = -100.0, u = 0.0, old = [0.8533881474320345, -0.018400189636951433, 1.510913974213392e9, -1.5159705815202534e8], radial = 1.5185001499880252e9, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -31.5, u = -4.182227225755479e-15, old = [0.41168164450843225, -0.036822388587955376, -15.09689881345237, -2.1520107369998014], radial = 15.249508319804345, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -50.0, u = -1.1786644828397318e-14, old = [0.41168164450843225, -0.036822388587955376, -15.096898813452368, -2.1520107369998014], radial = 15.249508319804345, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -20.0, u = -3.324351255579262e-13, old = [0.41168164450843225, -0.036822388587955376, -15.096898813452016, -2.152010736999751], radial = 15.24950831980399, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -40.0, u = 1.1360895045642493e-14, old = [0.41168164450843225, -0.036822388587955376, -15.096898813452372, -2.152010736999802], radial = 15.249508319804349, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -1.0, u = 7.485418289501206e-15, old = [0.41168164450843225, -0.036822388587955376, -15.096898813452396, -2.1520107369998054], radial = 15.249508319804374, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -100.0, u = -1.4307143318077615e-15, old = [0.41168164450843225, -0.036822388587955376, -15.096898813452388, -2.1520107369998045], radial = 15.249508319804365, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -10.0, u = 1.155570423600775e-13, old = [0.41168164450843225, -0.036822388587955376, -15.096898813452523, -2.1520107369998236], radial = 15.2495083198045, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -25.0, u = -4.182227225755479e-15, old = [0.41168164450843225, -0.036822388587955376, -15.09689881345237, -2.1520107369998014], radial = 15.249508319804345, new = nothing)
+(model = :cld3x3, s = 0.95, theta = 3.0, kr = -5.0, u = -8.279748684048885e-15, old = [0.41168164450843225, -0.036822388587955376, -15.096898813452361, -2.1520107369998005], radial = 15.249508319804336, new = nothing)
+(model = :cld3x3, s = 0.97, theta = 0.5, kr = -100.0, u = 0.0, old = [0.8462311024805927, -0.09627549007306398, 1.3326092518574066e9, -7.280077522785717e8], radial = 1.5185001499880254e9, new = nothing)
+(model = :cld3x3, s = 0.99, theta = 0.001, kr = -100.0, u = 0.0, old = [0.8606694649585478, -0.00019066952851506141, -2.147482674258216e9, 2.147483390085824e6], radial = -2.1474837480000005e9, new = nothing)
+
+Every changed small-residual launch in the archived comparison: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31
+  Expression: radial(old) > 0
+   Evaluated: -2.1474837480000005e9 > 0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(model = :cld3x3, s = 0.99, theta = 0.5, kr = -100.0, u = 0.0, old = [0.8494460127725112, -0.09803180357016349, 9.422970129565058e8, -5.147792043505056e8], radial = 1.0737417240000004e9, new = nothing)
+(model = :cld3x3, s = 0.99, theta = 3.0, kr = -100.0, u = 0.0, old = [0.3970988249978134, -0.038901119097470224, 1.4942381055764422e8, 2.1299847647977956e7], radial = -1.509342859372708e8, new = [0.3970988249978134, -0.038901119097470224, 5.547835801670052, 0.7908248150717806])
+
+Every changed small-residual launch in the archived comparison: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31
+  Expression: radial(old) > 0
+   Evaluated: -1.509342859372708e8 > 0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(model = :cld3x3, s = 0.99, theta = -0.7, kr = -100.0, u = 0.0, old = [0.8371576029953426, 0.14079490670903744, -1.1614131290771022e9, -9.782447835389103e8], radial = -1.5185003499880252e9, new = nothing)
+
+Every changed small-residual launch in the archived comparison: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31
+  Expression: radial(old) > 0
+   Evaluated: -1.5185003499880252e9 > 0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+model = :cld3x3
+identical = 330
+changed = 18
+Test Summary:                                                  | Pass  Fail  Total   Time
+Every changed small-residual launch in the archived comparison |   23     5     28  12.7s
+RNG of the outermost testset: Random.Xoshiro(0x8a48490719d5cfab, 0x82d40c83a70716ee, 0x5e5f0937a7de33af, 0xeb890c6cd40f2dba, 0x5b5ef3a222ac56f6)
+ERROR: LoadError: Some tests did not pass: 23 passed, 5 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\ray_branch_2026_12_28\direction.jl:3
+exit = 1

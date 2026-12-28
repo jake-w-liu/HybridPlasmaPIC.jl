@@ -1,0 +1,48 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\ray120-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(n = 1.0e15, tol = 0.0001, legacy = true, nsteps = 16, status = :end_of_span, gain = 0.0, depth = -0.0, loss = 0.0, closure = 1.0)
+(n = 1.0e15, tol = 0.0001, legacy = false, nsteps = 24, status = :end_of_span, gain = 0.0, depth = 6.465016574809183e-5, loss = 6.464807597116115e-5, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-6, legacy = true, nsteps = 22, status = :end_of_span, gain = 0.0, depth = -0.0, loss = 0.0, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-6, legacy = false, nsteps = 31, status = :end_of_span, gain = 0.0, depth = 3.880003928461889e-5, loss = 3.879928657282969e-5, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-8, legacy = true, nsteps = 38, status = :end_of_span, gain = 0.0, depth = 6.6387224457651414e-276, loss = 6.638722445765129e-276, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-8, legacy = false, nsteps = 50, status = :end_of_span, gain = 0.0, depth = 3.9356685166578544e-5, loss = 3.935591070240497e-5, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-10, legacy = true, nsteps = 78, status = :end_of_span, gain = 0.0, depth = 1.2917804187538109e-11, loss = 1.291780418745465e-11, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-10, legacy = false, nsteps = 96, status = :end_of_span, gain = 0.0, depth = 3.9352828710813356e-5, loss = 3.9352054398406676e-5, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-12, legacy = true, nsteps = 184, status = :end_of_span, gain = 0.0, depth = 1.7228577372012754e-19, loss = 1.7228577372012722e-19, closure = 1.0)
+(n = 1.0e15, tol = 1.0e-12, legacy = false, nsteps = 229, status = :end_of_span, gain = 0.0, depth = 3.9352827393923806e-5, loss = 3.935205308156895e-5, closure = 1.0)
+(n = 1.0e17, tol = 0.0001, legacy = true, nsteps = 16, status = :end_of_span, gain = 0.0, depth = -0.0, loss = 0.0, closure = 1.0)
+(n = 1.0e17, tol = 0.0001, legacy = false, nsteps = 26, status = :end_of_span, gain = 0.0, depth = 0.003949416746699894, loss = 0.003941628057347471, closure = 1.0)
+(n = 1.0e17, tol = 1.0e-6, legacy = true, nsteps = 22, status = :end_of_span, gain = 0.0, depth = -0.0, loss = 0.0, closure = 1.0)
+(n = 1.0e17, tol = 1.0e-6, legacy = false, nsteps = 37, status = :end_of_span, gain = 0.0, depth = 0.003928464954487933, loss = 0.003920758630682363, closure = 0.9999999999999999)
+(n = 1.0e17, tol = 1.0e-8, legacy = true, nsteps = 38, status = :end_of_span, gain = 0.0, depth = 9.375333086422717e-161, loss = 9.3753330864227e-161, closure = 1.0)
+(n = 1.0e17, tol = 1.0e-8, legacy = false, nsteps = 60, status = :end_of_span, gain = 0.0, depth = 0.003928072686699155, loss = 0.003920367900804269, closure = 1.0)
+(n = 1.0e17, tol = 1.0e-10, legacy = true, nsteps = 78, status = :end_of_span, gain = 0.0, depth = 6.753174898828008e-12, loss = 6.753174898805193e-12, closure = 1.0)
+(n = 1.0e17, tol = 1.0e-10, legacy = false, nsteps = 119, status = :end_of_span, gain = 0.0, depth = 0.003928072308339415, loss = 0.003920367523927838, closure = 1.0)
+(n = 1.0e17, tol = 1.0e-12, legacy = true, nsteps = 184, status = :end_of_span, gain = 0.0, depth = 1.0447361797770982e-12, loss = 1.0447361797765507e-12, closure = 1.0)
+(n = 1.0e17, tol = 1.0e-12, legacy = false, nsteps = 283, status = :end_of_span, gain = 0.0, depth = 0.003928072296542211, loss = 0.0039203675121768835, closure = 1.0)
+(n = 1.0e18, tol = 0.0001, legacy = true, nsteps = 15, status = :end_of_span, gain = 0.0, depth = -0.0, loss = 0.0, closure = 1.0)
+(n = 1.0e18, tol = 0.0001, legacy = false, nsteps = 28, status = :end_of_span, gain = 0.0, depth = 0.038696770201076716, loss = 0.037957615159338286, closure = 0.9999999999999999)
+(n = 1.0e18, tol = 1.0e-6, legacy = true, nsteps = 21, status = :end_of_span, gain = 4.0054756614135503e-13, depth = -4.0054756614135503e-13, loss = 0.0, closure = 1.0000000000004006)
+(n = 1.0e18, tol = 1.0e-6, legacy = false, nsteps = 39, status = :end_of_span, gain = 0.0, depth = 0.038627377972448834, loss = 0.03789085457791373, closure = 0.9999999999999999)
+(n = 1.0e18, tol = 1.0e-8, legacy = true, nsteps = 37, status = :end_of_span, gain = 9.738975063578671e-9, depth = -9.738975063578671e-9, loss = 0.0, closure = 1.0000000097389752)
+(n = 1.0e18, tol = 1.0e-8, legacy = false, nsteps = 70, status = :end_of_span, gain = 0.0, depth = 0.03862959270402496, loss = 0.03789298538905819, closure = 0.9999999999999999)
+(n = 1.0e18, tol = 1.0e-10, legacy = true, nsteps = 77, status = :end_of_span, gain = 0.0, depth = 5.415967773137706e-38, loss = 5.415967773137697e-38, closure = 1.0)
+(n = 1.0e18, tol = 1.0e-10, legacy = false, nsteps = 140, status = :end_of_span, gain = 0.0, depth = 0.03862959190141611, loss = 0.03789298461686259, closure = 1.0)
+(n = 1.0e18, tol = 1.0e-12, legacy = true, nsteps = 329, status = :end_of_span, gain = 0.0, depth = 0.03862959189298069, loss = 0.03789298460874681, closure = 0.9999999999999999)
+(n = 1.0e18, tol = 1.0e-12, legacy = false, nsteps = 329, status = :end_of_span, gain = 0.0, depth = 0.03862959189298069, loss = 0.03789298460874681, closure = 0.9999999999999999)
+legacy = true
+(sort(times))[18] = 0.0089665
+(sort(bytes))[18] = 4711216
+legacy = false
+(sort(times))[18] = 0.0092972
+(sort(bytes))[18] = 4824864
+legacy = false
+(sort(times))[18] = 0.0086561
+(sort(bytes))[18] = 4824864
+legacy = true
+(sort(times))[18] = 0.0085873
+(sort(bytes))[18] = 4711216
+Sys.maxrss() = 0x0000000021d77000
+exit = 0

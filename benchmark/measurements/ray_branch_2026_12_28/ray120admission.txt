@@ -1,0 +1,15 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\ray120-src\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+(model = :cld2x2, extended = false, stats = Dict(:outward_recovered => 1, :refused => 431, :identical => 353, :outward_refused => 1, :bracket => 6))
+  7.870222 seconds (140.93 M allocations: 3.540 GiB, 7.36% gc time, 50.57% compilation time)
+(model = :cld3x3, extended = false, stats = Dict(:outward_recovered => 1, :refused => 425, :identical => 343, :outward_refused => 9, :false_zero_recovered => 1, :bracket => 6, :false_zero_refused => 7))
+  5.039428 seconds (137.66 M allocations: 3.474 GiB, 8.20% gc time, 2.44% compilation time)
+(model = :cld2x2, extended = true, stats = Dict(:outward_recovered => 8, :refused => 569, :identical => 240, :outward_refused => 37, :bracket => 106))
+  5.132337 seconds (191.60 M allocations: 4.528 GiB, 10.02% gc time)
+(model = :cld3x3, extended = true, stats = Dict(:outward_recovered => 8, :refused => 442, :identical => 212, :false_zero_recovered => 45, :outward_refused => 16, :bracket => 74, :polished => 1, :false_zero_refused => 162))
+  7.034607 seconds (204.31 M allocations: 5.150 GiB, 8.54% gc time)
+Test Summary:                                        | Pass  Total   Time
+Every launch checked against the full complex matrix | 7628   7628  25.1s
+exit = 0

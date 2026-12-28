@@ -357,6 +357,10 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     end
     result = attempt()
     result == expected && return first(result)
+    # One release checked the eigenvalue residual but still allowed
+    # outward roots and used the original conversion quotient.
+    branches = Base.ScopedValues.with(attempt, Raycon._legacy_branch_replay => true)
+    branches == expected && return first(branches)
     # Before launch residual checks, a nearest-eigenvalue jump could
     # pass the scalar root search. Only replay an entire saved result.
     previous_launch = Raycon._legacy_launch_replay => true

@@ -1,15 +1,16 @@
 # raycon_magnetic.jl — magnetic field amplitude, flux-coordinate metric and
 # Stix basis vectors with 1st/2nd derivatives (port of magnetic.m+dmagnetic.m).
 #
-# Basis (components in cylindrical (r, φ, z)): e_n = ∇s/|∇s| (normal), e_b = B̂
-# (parallel), e_p = complement (e_b × e_n orientation as upstream); the wave
+# Basis (components in cylindrical (r, φ, z)): e_n = ∇s/|∇s| (normal), e_p = B̂
+# (parallel), e_b = e_p × e_n (binormal, as upstream). The wave
 # vector is projected as k_{n,b,p} = kr·e_{n,b,p}r + kφ·e_{n,b,p}φ + kz·e_{n,b,p}z.
 #
 # The field derivatives are analytic. Differencing b at a fixed spatial step
 # amplifies roundoff in the Hessian and makes amplitude/conversion results
 # sensitive to the last-bit changes introduced by SI/normalized round trips.
 
-# Solovev gives Bφ = b0*r0/r, Br = -ψ_z/r and Bz = ψ_r/r. Differentiate
+# Only the magnitude enters here. Reversing both poloidal signs relative
+# to e_p below leaves it and all its derivatives unchanged. Differentiate
 # b = sqrt(Bφ² + Br² + Bz²): b_ij = (B_i·B_j + B·B_ij - b_i*b_j)/b.
 function _dmagnetic(eq::SolovevEquilibrium, rho::Float64, theta::Float64)
     r = rho * cos(theta) + eq.r0

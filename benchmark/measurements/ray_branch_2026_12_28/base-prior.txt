@@ -1,0 +1,30 @@
+12/28/2026 13:43:24 11.3731269836426 GiB physical free <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe base prior.jl write
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\base\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+mode = "write"
+launch = :outward
+deposition = :midpoint
+Float64(report.rf_heating.cumulative_work) = 9.05629629203531e-5
+filesize(raw) = 47638
+filesize(arc) = 48194
+launch = :outward
+deposition = :resolved
+Float64(report.rf_heating.cumulative_work) = 9.05629629203531e-5
+filesize(raw) = 47752
+filesize(arc) = 48308
+launch = :narrow
+deposition = :midpoint
+Float64(report.rf_heating.cumulative_work) = 2.842997904162953e-99
+filesize(raw) = 47168
+filesize(arc) = 47724
+launch = :narrow
+deposition = :resolved
+Float64(report.rf_heating.cumulative_work) = 4.241771414793719e-98
+filesize(raw) = 47874
+filesize(arc) = 48430
+Test Summary:                                             | Pass  Total   Time
+Historical payload through a new branch or damping policy |    4      4  17.0s
+ 17.461566 seconds (32.45 M allocations: 1.579 GiB, 4.30% gc time, 95.72% compilation time)
+12/28/2026 13:44:15 exit 0

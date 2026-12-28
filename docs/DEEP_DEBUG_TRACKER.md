@@ -1045,6 +1045,14 @@ fraction means on all three targets. It preserved all 36 archived
 profile verdicts. Allowing [independent shifts and length scales](../benchmark/measurements/oblique_history_2026_12_28/README.md#length-and-registration-of-the-published-profiles)
 still leaves every magnetic error over 5%.
 
+**P38 branches and absorption.** [The launch and trajectory controls](../benchmark/measurements/ray_branch_2026_12_28/README.md)
+found outward and spurious roots, conversion underflow, missed narrow
+resonances and a singular Hessian on a finite branch. The repair
+also checks supplied traces and accepted exposure. All 7,008 focused
+tests and 29 Case 33 metrics passed. The record keeps the failed
+historical comparisons and coarse RK4 check. The next review found
+a separate transmitted-side defect.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

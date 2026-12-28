@@ -111,6 +111,34 @@ end
     check_damage(run, message => put(x -> x + tick / 3, :rf_elapsed))
 end
 
+@testset "A different exact sum can round to the same accepted RF clock" begin
+    for T in (Float32, Float64)
+        dt = T(STEP)
+        run = annulus(T; rf_heating = heat(T; limit = 4Q(dt)))
+        st = first(run)
+        foreach(_ -> step!(run..., dt), 1:3)
+        saved = H._checkpoint_state(run...)
+        # (dt, nextfloat(dt), dt) and (dt, dt, dt) give the same public
+        # clock, but they spend different amounts of launch energy.
+        other = Q(dt) + Q(nextfloat(dt)) + Q(dt)
+        @test dt + nextfloat(dt) + dt == st.time && other != st.rf_elapsed
+        @test H._tah_rf_elapsed_valid(other, nothing, st.time, st.step, dt)
+        st.rf_elapsed = other
+        for operation in (
+            () -> report(run...),
+            () -> step!(run..., zero(T)),
+            () -> step!(run..., dt),
+            () -> H._checkpoint_state(run...),
+        )
+            @test_throws "RF clock differs from the accepted interval" operation()
+        end
+        H._restore_checkpoint_state!(run..., saved)
+        @test report(run...).cumulative_exposure == 3Q(dt)
+        step!(run..., dt)
+        @test iszero(report(run...).launch_reservoir.remaining_energy)
+    end
+end
+
 @testset "The RF sum can retain a step hidden by clock rounding" begin
     for T in (Float32, Float64)
         tiny, h = nextfloat(zero(T)), one(T)

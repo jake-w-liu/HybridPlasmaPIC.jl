@@ -25,7 +25,9 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
 
 - `electron_species` must select a negative-charge Raycon species.
 - Each ray must end with status `:end_of_span` or `:left_domain`, in both the
-  ray and the amplitude result, with finite samples. The amplitude may also end
+  ray and the amplitude result, with finite samples. The geometric and
+  amplitude trajectories have independent sample grids. Only the log
+  amplitude and log power admit `-Inf` for a zero wave. The amplitude may also end
   as `:absorbed`, and a ray born after that point (`:parent_absorbed`) carries
   no power. Its amplitude history must be empty. The launch ray cannot
   have that status. Anything else, including
@@ -178,6 +180,12 @@ cannot identify every past duration. Cumulative scheduled values
 depend only on the published time. Unit gain over an exactly represented clock reproduces
 the unscheduled source bitwise, and zero gain reproduces unheated evolution.
 
+Different exact sums of timesteps can round to the same published clock.
+The model keeps a private copy of the accepted electron RF elapsed and
+opening times. Editing either public value prevents diagnostics,
+advancement and writes until restore or reinitialization. The checkpoint
+layout and the checks on the earlier timestep history stay unchanged.
+
 A scheduled electron source binds its knots in the configuration and stores
 `rf_opening`. Both the electron and ion sources cache the integrated gain
 at each knot. The model verifies these values against the knots when it
@@ -284,12 +292,14 @@ the opening samples, latest map and exact ledger. Restore uses the same
 bound geometry, profile settings, units, calibration and launch context to
 replay that trace before publication. The annular checkpoint uses schema
 86017 and binds the source policy in its configuration. Earlier launches
-could converge to a jump between eigenvalues. Restore can recognize
-such a trace by replaying the previous launch search and requiring the
-entire saved map and power partition to match. Every new trace uses
-the [dispersion check](RAY_TRACING.md#raycon-tokamak-mode-conversion).
-Earlier records
-of this schema can have different adaptive steps near cyclotron resonance.
+could select an outward wave, a jump between eigenvalues or a numerical
+zero at large refractive index. Restore can replay the previous launch
+checks with their original conversion coefficients, damping steps and
+three-component dispersion derivatives.
+It requires the entire saved map and power partition to match.
+Every new trace uses the [current launch and resonance checks](RAY_TRACING.md#raycon-tokamak-mode-conversion).
+Earlier records of this schema can have different adaptive steps near
+cyclotron resonance.
 When the current replay disagrees, leaves its admitted domain or exceeds
 the calibrated launch, the reader retries with the former inverse Maslov
 phase. The phase contributes to the adaptive error norm and can change

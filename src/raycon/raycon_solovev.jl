@@ -138,7 +138,7 @@ end
 
 # Scalar root find from a starting guess with automatic bracket expansion —
 # the port of MATLAB fzero(f, x0) used by inittok/adjust_disp_m/dispertok'Trs'.
-function _fzero_near(f, x0::Float64; maxexpand::Int = 60)
+function _fzero_near(f, x0::Float64; maxexpand::Int = 60, on_miss = nothing)
     f0 = f(x0)
     f0 == 0 && return x0
     isfinite(f0) || throw(ArgumentError("function not finite at the starting guess"))
@@ -162,6 +162,7 @@ function _fzero_near(f, x0::Float64; maxexpand::Int = 60)
         (isfinite(fa) && isfinite(fb)) ||
             throw(ArgumentError("root search left the function domain"))
     end
+    on_miss === nothing || return on_miss()
     throw(ArgumentError("could not bracket a root near $x0"))
 end
 

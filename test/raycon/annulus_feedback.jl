@@ -101,6 +101,24 @@ const HEAT = PLAIN.base.T
     end
 end
 
+@testset "An outward launch can only replay its complete earlier map" begin
+    prob = H.Raycon.cmod_parameters(; kphi = -30.0)
+    sampled = H.Raycon.plasma_profiles(prob, 0.4)
+    samples = [(sampled.n[1], sampled.T[1])]
+    for deposition in (:midpoint, :resolved)
+        launch = (; theta = 2.0, m = -2, sigma_span = 1e-5, deposition)
+        heat = electrons((; PLAIN..., prob); launch...)
+        run() = H._tah_rf_trace_feedback(PLAIN.mesh, heat, samples)
+        old = Base.ScopedValues.with(run, H.Raycon._legacy_branch_replay => true)
+        @test !iszero(first(last(old)))
+        @test_throws ArgumentError run()
+        replay(saved) = H._tah_rf_replay_map(run, saved, "map mismatch", deposition)
+        @test replay(old) == first(old)
+        @test_throws "map mismatch" replay((first(old), reverse(last(old))))
+        @test !H.Raycon._legacy_branch_replay[]
+    end
+end
+
 @testset "Feedback across a deuterium resonance" begin
     # First accepted opening samples of benchmark/raycon_feedback.jl.
     samples = [(8.857154873092955e19, 2.4818443749673045)]
@@ -112,6 +130,31 @@ end
     @test ray.status == wave.status == :end_of_span
     @test last(ray.sigma) == last(wave.sigma) == 0.008
     @test sum(wave.dep[:, end]) + exp(last(wave.lnP)) ≈ 1 atol = 1e-12
+
+    # The three-component tensor retains longitudinal coupling. Its
+    # original determinant Hessian failed inside the deuterium crossing.
+    record = H._tah_rf_ray_record(PLAIN.prob)
+    full = H._tah_rf_ray_problem((; record..., model = :cld3x3))
+    base = [(PLAIN.base.n[1], PLAIN.base.T[1])]
+    function absorbed(tol)
+        source = electrons((; PLAIN..., prob = full); rtol = tol, atol = tol / 10)
+        density, power = H._tah_rf_trace_feedback(PLAIN.mesh, source, base)
+        @test sum(power) == POWER && minimum(power) > 0
+        @test H._tah_rf_integrated_power(PLAIN.mesh, density) == first(power)
+        return Float64(sum(power[1:2]) / POWER)
+    end
+    @test absorbed(1e-6) ≈ absorbed(1e-9) atol = 1e-5
+    # This short ray starts just within the pole treatment. The old
+    # determinant still completes here with a different deposition map.
+    for deposition in (:midpoint, :resolved)
+        options = (; theta = 1.5025, sigma_span = 1e-5, rtol = 1e-7, atol = 1e-8, deposition)
+        source = electrons((; PLAIN..., prob = full); options...)
+        pole_trace() = H._tah_rf_trace_feedback(PLAIN.mesh, source, base)
+        previous = Base.ScopedValues.with(pole_trace, H.Raycon._legacy_branch_replay => true)
+        replayed = H._tah_rf_replay_map(pole_trace, previous, "pole mismatch", deposition)
+        @test replayed == first(previous)
+        @test !H.Raycon._legacy_branch_replay[]
+    end
 
     # Without ion damping the deposition is still active past the resonance.
     # Earlier checkpoints used the determinant derivatives for the entire path.

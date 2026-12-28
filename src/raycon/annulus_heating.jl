@@ -128,6 +128,19 @@ function _tah_ray_absorption_paths(normalized_trace)
         first_path.status === :parent_absorbed &&
         throw(ArgumentError("the Raycon launch ray cannot have an absorbed parent"))
     return Iterators.filter(zip(rays, amplitude)) do (ray, transport)
+        # The geometric ray and its amplitude solve take independent
+        # adaptive steps. Check the geometry on its own sampling grid.
+        if hasproperty(ray, :sigma) || hasproperty(ray, :y)
+            hasproperty(ray, :sigma) &&
+                hasproperty(ray, :y) &&
+                ray.sigma isa Vector{Float64} &&
+                ray.y isa Matrix{Float64} &&
+                !isempty(ray.sigma) &&
+                size(ray.y) == (4, length(ray.sigma)) &&
+                all(isfinite, ray.sigma) &&
+                issorted(ray.sigma) &&
+                all(isfinite, ray.y) || throw(ArgumentError("invalid Raycon geometric samples"))
+        end
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
             return true
         end
@@ -161,6 +174,19 @@ function _tah_ray_absorption_history(ray, transport, species_count)
         all(isfinite, y) &&
         all(isfinite, dep) ||
         throw(ArgumentError("invalid Raycon trajectory or deposition history"))
+    # Prescribed profiles can supply just the deposition history. When
+    # given a full transport record, only the logs of a zero wave may
+    # have a nonfinite value.
+    for key in (:W, :phase, :lnE2, :lnP)
+        hasproperty(transport, key) || continue
+        values = getproperty(transport, key)
+        shape = key === :W ? (3, length(sigma)) : (length(sigma),)
+        logarithm = key in (:lnE2, :lnP)
+        values isa AbstractArray{<:Real} &&
+            size(values) == shape &&
+            all(x -> isfinite(x) || (logarithm && x == -Inf), values) ||
+            throw(ArgumentError("invalid Raycon amplitude samples"))
+    end
     return sigma, y, dep
 end
 

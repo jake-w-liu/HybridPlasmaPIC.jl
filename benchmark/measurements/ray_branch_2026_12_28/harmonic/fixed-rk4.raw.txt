@@ -1,0 +1,8 @@
+(n = 256, loss = 0.9932033765084347, residual = -3.979039320256561e-13)
+(n = 512, loss = 0.9932033786334254, residual = 6.252776074688882e-13)
+(n = 1024, loss = 0.9932033787155524, residual = -5.684341886080801e-13)
+Tritium fixed RK4 optical depth: Test Failed at <scratch>\fixed.jl:37
+  Expression: maximum(q) - minimum(q) < 2.0e-9
+   Evaluated: 2.2071177108173856e-9 < 2.0e-9
+Tritium fixed RK4 optical depth |    1     1      2  1.6s
+ERROR: LoadError: Some tests did not pass: 1 passed, 1 failed, 0 errored, 0 broken.

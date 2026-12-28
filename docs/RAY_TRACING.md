@@ -127,14 +127,25 @@ conversion records a `RayconConversion` with `eta2`, `tau = exp(−π·eta2)` an
 `beta`. At a conversion the transmitted ray is queued as a new ray and the
 incident ray continues as the converted one. Conversion analysis runs for
 `:cld2x2` and `:cld3x3`.
+The conversion amplitude has squared magnitude `−expm1(−2π·eta2)`.
+The phase uses the imaginary part of the complex log gamma function.
+This preserves the converted wave when transmission rounds to zero.
 
 The launch point must have positive major radius. The launch search
-keeps the specified poloidal mode and adjusts the radial wave number.
+keeps the specified poloidal mode and requires `kρ ≤ 0`. This condition
+selects the radial wave vector. To determine the direction of energy
+propagation, evaluate the group velocity on that branch.
 The eigenvalue closest to zero can jump between two nonzero values
-of opposite sign. When the resulting wave fails the dispersion check,
-the search brackets a root of the continuous determinant between
-the more negative trial wave number and zero. If that interval fails
-to bracket a root or the new residual is too large, the launch fails.
+of opposite sign. At large refractive index the longitudinal eigenvalue
+can also round to zero. The launch checks the determinant with the
+highest vacuum powers cancelled analytically, as well as the eigenvalue.
+The solver first refines an inaccurate inward root if the determinant
+changes sign within a small neighborhood. When the direction or
+dispersion check still fails, or the initial search cannot bracket
+an eigenvalue zero, the search brackets a root of the
+determinant between the more negative trial wave number and zero.
+If that interval fails to bracket a root or the new residual is too
+large, the launch fails. Other branches may exist outside this interval.
 
 Units: the methods that take `PlasmaUnits` first (`RayconProblem`,
 `cmod_parameters`, `launch_ray`, `integrate_ray`, `integrate_ray_amplitude`,
@@ -156,7 +167,7 @@ Differences from the MATLAB original:
 - an own Dormand–Prince 4(5) integrator with upstream tolerances; conversion
   and caustic monitors are checked at accepted steps;
 - analytic field-magnitude derivatives instead of finite differences;
-- a circular-basis evaluation of the finite `:cld2x2` eigenvalue and its
+- a circular-basis evaluation of the finite cold-plasma eigenvalue and its
   derivatives close to a cyclotron pole, described below;
 - after `max_conversions` the ray keeps tracing without further conversion
   detection (upstream stops it);
@@ -176,6 +187,19 @@ Differences from the MATLAB original:
   deposited fractions from a unit launch. The output restores the
   segment's original power scale. A positive dose can be resolved even
   when the absolute `lnP` samples round to the same number.
+  The two embedded integrators can miss the same narrow absorption peak.
+  A damped step that crosses a warm ion's fundamental or second harmonic
+  must end and start within one local Doppler width `|k∥| vth` of that
+  resonance. The solver halves the step and retries if the crossing is
+  too wide or if the quadrature would increase the tube power.
+  A ray that grazes a resonance can leave the detuning on the same
+  side at both endpoints. A reversal of `dB/dσ` toward the resonance
+  triggers a second check. The step times the larger endpoint slope of
+  the harmonic frequency estimates its excursion. If the estimate can
+  bring the ray within seven Doppler widths, the step is halved until
+  the excursion is within one width or the turn is no longer close.
+  This local estimate cannot detect every interior extremum, especially
+  if the field turns more than once within the proposed step.
   A ray that reaches the switch limit keeps its last
   accepted sample and deposition in its current representation. It stops
   as `:absorbed` when the remaining power fraction is at most `eps()`
@@ -186,7 +210,14 @@ instead of `tb`, and the conversion (`dispertok`) chain has no field-curvature
 terms and omits second derivatives of `(s, θ)`. The exact eigenvalue tracing
 path includes them.
 
-The deposition formulas follow the upstream draft model. A
+The deposition formulas follow the upstream draft model. In the
+right-handed frame `(e_n, e_b, e_p)`, the parallel axis `e_p` points
+along `(ψ_Z/R, B₀R₀/R, −ψ_R/R)` and `e_b = e_p × e_n`. The draft
+cyclotron factor is `|E_n − i E_b|²`. For positive ions the singular
+part of the cold transverse matrix near the fundamental instead has
+eigenvector proportional to `(1, −i)`, whose Hermitian projection
+uses `E_n + i E_b`. This distinction matters when interpreting
+the draft absorption as a model of cyclotron heating. A
 [separate SI calculation](../benchmark/measurements/raycon_m063_2026_12_27/README.md)
 checks absorption in the specified annulus example. The
 [small-depth tests](../benchmark/measurements/raycon_power_2026_12_28/README.md)
@@ -211,8 +242,20 @@ Raycon cancels `δ` against the resonant denominator for every species
 sharing the pole before taking derivatives. This avoids subtracting
 terms of order `δ⁻⁴` in the determinant Hessian. The switch applies at
 `|δ|/ω < 1/128` when the circular splitting is at least `A` and the
-finite eigenvalue is closest to zero. It leaves the three-component
-model unchanged. The original Stix tensor must still be representable
+finite eigenvalue is closest to zero.
+
+For `:cld3x3`, put `d = X − F − U` and `y = 2A − P − U`. Rotating
+the first transverse axis along `k⊥` and multiplying the characteristic
+determinant by `r` gives
+
+```text
+r det(DD − U I) = y [d + r(d² − A²)] − A N∥² [1 + 2r(d + A)].
+```
+
+The last term retains longitudinal coupling. Near the same isolated
+pole Raycon starts from the closest Hermitian eigenvalue and applies
+Newton iteration to this regular equation, including the mixed
+derivatives. The original Stix tensor must still be representable
 at each sampled point. Its value at the exact pole is singular.
 
 The [derivative tests](../test/raycon/raycon.jl) construct the Solovev

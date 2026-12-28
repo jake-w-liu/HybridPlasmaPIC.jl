@@ -111,8 +111,54 @@ function _damping_rates(prob::RayconProblem, core, kn::Float64, kb::Float64, kp:
     return Q
 end
 
+# Both DP formulas can miss the same narrow Gaussian. On a crossing
+# require each endpoint to lie within one local Doppler width. Reuse
+# the accepted and final-stage plasma samples without another solve.
+const _DampingSample =
+    @NamedTuple{omc::Vector{Float64}, T::Vector{Float64}, kp::Float64, dlnB::Float64}
+
+function _unresolved_resonance(prob, before, after, h)
+    iszero(before.kp) && iszero(after.kp) && return false
+    for s in eachindex(prob.amass)
+        prob.acharge[s] > 0 && prob.n0[s] > 0 && before.T[s] > 0 && after.T[s] > 0 || continue
+        for harmonic = 1:2
+            a = prob.omega - harmonic * before.omc[s]
+            b = prob.omega - harmonic * after.omc[s]
+            same_side = a > 0 && b > 0 || a < 0 && b < 0
+            if same_side
+                # A ray can graze a resonance or cross it twice. Look for
+                # a reversal in dB/dσ directed toward that resonance.
+                sign(a) * before.dlnB > 0 && sign(b) * after.dlnB < 0 || continue
+            end
+            mass = prob.amass[s] * prob.cnst.mp
+            left = abs(before.kp) * sqrt(2000 * before.T[s] * prob.cnst.e / mass)
+            right = abs(after.kp) * sqrt(2000 * after.T[s] * prob.cnst.e / mass)
+            if same_side
+                # Estimate the frequency excursion from the two slopes.
+                # Subdivide a nearby turn until changes are on the scale
+                # of the Doppler width. Seven widths put a Gaussian below eps().
+                width = max(left, right)
+                swing =
+                    h *
+                    harmonic *
+                    max(abs(before.omc[s] * before.dlnB), abs(after.omc[s] * after.dlnB))
+                swing > width && min(abs(a), abs(b)) <= swing + 7width && return true
+            elseif abs(a) > left || abs(b) > right
+                return true
+            end
+        end
+    end
+    return false
+end
+
 # amplitude RHS: extended state (x(4), W(3), lnE2, phase, dep(nspec), lnP)
-function _amp_rhs(prob::RayconProblem, u::Vector{Float64}, inkspace::Bool, damping::Bool)
+function _amp_rhs(
+    prob::RayconProblem,
+    u::Vector{Float64},
+    inkspace::Bool,
+    damping::Bool,
+    sample = nothing,
+)
     core = _disp_core(prob, u[1], u[2], u[3], u[4]; need1st = true, need2nd = true)
     dU = core.dU_vec
     H = core.dU_mat
@@ -144,6 +190,12 @@ function _amp_rhs(prob::RayconProblem, u::Vector{Float64}, inkspace::Bool, dampi
         kn = u[3] * g.ener + prob.kphi * g.enef + u[4] * g.enez
         kb = u[3] * g.eber + prob.kphi * g.ebef + u[4] * g.ebez
         kp = u[3] * g.eper + prob.kphi * g.epef + u[4] * g.epez
+        if sample !== nothing
+            ds = g.dsdr * du[1] + g.dsdz * du[2]
+            dt = g.dtdr * du[1] + g.dtdz * du[2]
+            dlnB = (g.dbds * ds + g.dbdt * dt) / g.b
+            sample[] = (; core.st.omc, core.st.T, kp, dlnB)
+        end
         Q = _damping_rates(prob, core, kn, kb, kp)
         # dx/dσ = ∂U/∂k = −v_g·∂U/∂ω. Attenuation along the traced path
         # uses absolute elapsed time for either orientation. The temporal
@@ -353,9 +405,10 @@ function integrate_ray_amplitude(
     status = :max_steps
     hmin = 16 * eps(max(abs(σ0), abs(σe)))
 
+    sample = damping && !legacy && !_legacy_branches() ? Ref{_DampingSample}() : nothing
     local k1
     try
-        k1 = _amp_rhs(prob, u, inkspace, damping)
+        k1 = _amp_rhs(prob, u, inkspace, damping, sample)
     catch e
         e isa DomainError && return _amplitude_trace(
             sigmas,
@@ -386,6 +439,7 @@ function integrate_ray_amplitude(
         :nonfinite_rhs,
     )
 
+    opening = sample === nothing ? nothing : sample[]
     ks = Vector{Vector{Float64}}(undef, 7)
     growth = 5.0
     for _ = 1:max_steps
@@ -397,7 +451,7 @@ function integrate_ray_amplitude(
         ks[1] = k1
         # `inkspace` changes in this loop, so the closure gets its present value.
         unew = let inkspace = inkspace
-            _dp_step!(ks, v -> _amp_rhs(prob, v, inkspace, damping), u, h)
+            _dp_step!(ks, v -> _amp_rhs(prob, v, inkspace, damping, sample), u, h)
         end
         if unew === nothing
             if h <= 5hmin || _dp_at_edge(k1, u, h, rtol, atol)
@@ -416,6 +470,16 @@ function integrate_ray_amplitude(
         if err > 1.0
             h *= max(0.2, 0.9 * err^(-0.2))
             continue
+        end
+        if sample !== nothing
+            # A negative DP weight can turn a poorly sampled loss
+            # into gain. Retry before updating either energy account.
+            if unew[end] > u[end] || _unresolved_resonance(prob, opening, sample[], h)
+                h /= 2
+                growth = 1.0
+                continue
+            end
+            opening = sample[]
         end
         σ += h
         u = _book_deposition!(unew, u, species, initial_log)

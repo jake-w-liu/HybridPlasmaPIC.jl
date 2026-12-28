@@ -118,6 +118,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     rk_defect::_CompositeQ
     rf_elapsed::_CompositeQ
     rf_opening::T
+    _committed_rf_clock::Union{Nothing,Tuple{_CompositeQ,T}}
     rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
     _committed_rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
     pressure_bath::Union{Nothing,_TAHPressureBathPhase}
@@ -196,6 +197,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             rk_defect,
             rf_elapsed,
             rf_opening,
+            rf_heating === nothing ? nothing : (deepcopy(rf_elapsed), rf_opening),
             rf_feedback,
             deepcopy(rf_feedback),
             pressure_bath,
@@ -1253,6 +1255,11 @@ function _tah_ready(st, species)
         rf_opening = st.rf_opening,
         material_history,
     )
+    # Different exact sums can round to the same time. Only the accepted
+    # sum and opening determine the remaining launch energy and last dose.
+    st.rf_heating === nothing ||
+        isequal((st.rf_elapsed, st.rf_opening), st._committed_rf_clock) ||
+        throw(ArgumentError("annular RF clock differs from the accepted interval"))
     observed = _tah_rhs!(
         st.work.endpoint_rate,
         st,
@@ -1288,6 +1295,7 @@ function _tah_publish!(
     provenance = false,
     material_history = nothing,
 )
+    committed_rf_clock = st.rf_heating === nothing ? nothing : (deepcopy(rf_elapsed), rf_opening)
     committed_rf_feedback = deepcopy(rf_feedback)
     committed_ion_rf_phase = deepcopy(ion_rf_phase)
     # All graph/range/source/boundary/ledger checks and allocations precede these stores.
@@ -1310,6 +1318,7 @@ function _tah_publish!(
     st.initial_energy, st.controller_work = initial, controller
     st.stage_defect, st.rk_defect = defect, rk
     st.rf_elapsed, st.rf_opening = rf_elapsed, rf_opening
+    st._committed_rf_clock = committed_rf_clock
     st.rf_feedback = rf_feedback
     st._committed_rf_feedback = committed_rf_feedback
     st.pressure_bath = pressure_bath

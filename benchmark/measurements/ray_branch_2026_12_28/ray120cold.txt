@@ -1,0 +1,130 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\ray120-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-1.0, 0.3, 0.1, 0.03, 0.0001, 37, :end_of_span, 0.0, -89961.83603269843, 0.9999999999999982, 0.46793869760562673, [0.46793869760562673, -0.5316448209457214])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-1.0, 0.3, 0.1, 0.03, 1.0e-6, 61, :end_of_span, 0.0, -89958.4661411255, 0.9999999999999982, 0.04314087458243045, [0.04314087458243045, -0.37659245682253656])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-1.0, 0.3, 0.1, 0.03, 1.0e-8, 118, :end_of_span, 0.0, -89958.39071409544, 0.9999999999999982, 0.023567476918938627, [0.13765336839303227, -0.023567476918938627])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-1.0, 0.3, 0.1, 0.03, 1.0e-10, 268, :end_of_span, 0.0, -89958.39037085033, 0.9999999999999981, 0.02184936703416599, [0.02184936703416599, -0.0412690560272675])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-1.0, 0.3, 0.1, 0.03, 1.0e-12, 645, :end_of_span, 0.0, -89958.39036476218, 0.9999999999999982, 0.004581358476213593, [0.020518654795556326, -0.004581358476213593])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.01, 0.0001, 37, :end_of_span, 0.0, -85542.56706275934, 0.9999999999999982, 0.08743422384264773, [0.08743422384264773, -0.558573474368794])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.01, 1.0e-6, 55, :end_of_span, 0.0, -85546.37463692766, 0.9999999999999982, 0.000288714205486452, [0.000288714205486452, -0.41303707130035816])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.01, 1.0e-8, 112, :end_of_span, 0.0, -85546.3174642506, 0.9999999999999982, 0.0691535509087221, [0.0691535509087221, -0.09045479688162222])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.01, 1.0e-10, 250, :end_of_span, 0.0, -85546.31753790476, 0.9999999999999982, 0.029828023594659272, [0.029828023594659272, -0.033235000992589796])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.01, 1.0e-12, 594, :end_of_span, 0.0, -85546.3175307745, 0.9999999999999982, 0.010557105383394235, [0.014570454636765096, -0.010557105383394235])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.03, 0.0001, 34, :end_of_span, 0.0, -85548.95788156625, 0.9999999999999982, 0.4489333995902757, [0.4489333995902757, -0.5620089995481005])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.03, 1.0e-6, 51, :end_of_span, 0.0, -85545.49151578335, 0.9999999999999982, 0.06344918010284083, [0.36790724428892224, -0.06344918010284083])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.03, 1.0e-8, 110, :end_of_span, 0.0, -85545.45657742303, 0.9999999999999982, 0.02240292719061252, [0.1391176418970698, -0.02240292719061252])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.03, 1.0e-10, 244, :end_of_span, 0.0, -85545.45626319069, 0.9999999999999982, 0.02957852082527232, [0.02957852082527232, -0.03349628484939519])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.03, 1.0e-12, 593, :end_of_span, 0.0, -85545.4562559986, 0.9999999999999982, 0.005742186994483288, [0.01936609288441439, -0.005742186994483288])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.3, 0.0001, 31, :end_of_span, 0.0, -85527.40268239896, 0.9999999999999982, 0.014819441874149911, [0.7180834723301249, -0.014819441874149911])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.3, 1.0e-6, 53, :end_of_span, 0.0, -85533.86905204358, 0.9999999999999982, 0.06990166069288316, [0.36486756037481194, -0.06990166069288316])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.3, 1.0e-8, 106, :end_of_span, 0.0, -85533.8355287362, 0.9999999999999982, 0.034981409050135324, [0.12649726624766766, -0.034981409050135324])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.3, 1.0e-10, 239, :end_of_span, 0.0, -85533.83523885097, 0.9999999999999982, 0.026664804109797074, [0.03639033216676125, -0.026664804109797074])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 0.3, 1.0e-12, 577, :end_of_span, 0.0, -85533.83523143125, 0.9999999999999981, 0.009201727850247853, [0.01591753002424721, -0.009201727850247853])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 3.0, 0.0001, 30, :end_of_span, -3.1851577107846365e-101, -85413.69451417074, 0.9999999999999982, 0.040279814334507676, [0.040279814334507676, -0.5907362010024914])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 3.0, 1.0e-6, 49, :end_of_span, -3.1851577107846365e-101, -85418.2706491868, 0.9999999999999982, 0.05216515338917312, [0.05216515338917312, -0.3735079434822127])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 3.0, 1.0e-8, 97, :end_of_span, -3.1851577107846365e-101, -85418.26523326118, 0.9999999999999982, 0.05121093572089947, [0.05121093572089947, -0.1086618613033636])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 3.0, 1.0e-10, 221, :end_of_span, -3.1851577107846365e-101, -85418.26520580589, 0.9999999999999981, 0.016334138323311303, [0.016334138323311303, -0.046615018314657176])
+(kphi, s, theta, t, tol, length(a.sigma), a.status, maximum(diff(a.lnP)), a.lnP[var"end"], a.dep[3, var"end"], minimum(abs, args), if isnothing(j)
+        nothing
+    else
+        args[j - 1:j]
+    end) = (-10.0, 0.4, 0.001, 3.0, 1.0e-12, 539, :end_of_span, -3.1851577107846365e-101, -85418.26520289271, 0.9999999999999981, 0.0058099495838269165, [0.0058099495838269165, -0.0192180982512637])
+exit = 0

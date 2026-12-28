@@ -144,7 +144,7 @@ end
     end
 end
 
-# Independent 2×2 eigenvalue in the original Stix form. Resolve the cancellation
+# Independent eigenvalue in the original Stix form. Resolve the cancellation
 # with 256 bits. Construct the field and parallel projection in cylindrical
 # coordinates directly from ψ, including the sign of both poloidal components.
 function stix_eigenvalue(p, (r, z, kr, kz, om, kf))
@@ -158,7 +158,7 @@ function stix_eigenvalue(p, (r, z, kr, kz, om, kf))
     b = sqrt(br^2 + bz^2 + bf^2)
     parallel = (c.c / om * (kr * br + kz * bz + kf * bf) / b)^2
     transverse = (c.c / om)^2 * (kr^2 + kz^2 + kf^2) - parallel
-    S, D = one(r), zero(r)
+    S, D, P = one(r), zero(r), one(r)
     for i in eachindex(p.amass)
         n = p.n0[i] * (1 - p.na[i] * s2)^p.nb[i]
         q, m = big(c.e) * p.acharge[i], big(c.mp) * p.amass[i]
@@ -166,10 +166,30 @@ function stix_eigenvalue(p, (r, z, kr, kz, om, kf))
         term = n * q^2 / (m * c.eps0 * (oc^2 - om^2))
         S += term
         D += oc / om * term
+        P -= n * q^2 / (m * c.eps0 * om^2)
     end
     middle = parallel + transverse / 2 - S
     width = hypot(D, transverse / 2)
-    return middle - sign(middle) * width
+    transverse_root = middle - sign(middle) * width
+    p.model === :cld2x2 && return transverse_root
+    # In these high-density test plasmas the longitudinal correction is
+    # less than one. Bisect the unscaled three-component determinant.
+    function determinant(u)
+        a, b = parallel - S - u, parallel + transverse - S - u
+        return (a * b - D^2) * (transverse - P - u) - transverse * parallel * b
+    end
+    lo, hi = transverse_root - 1, transverse_root + 1
+    below = signbit(determinant(lo))
+    @assert below != signbit(determinant(hi))
+    for _ = 1:200
+        mid = (lo + hi) / 2
+        if signbit(determinant(mid)) == below
+            lo = mid
+        else
+            hi = mid
+        end
+    end
+    return (lo + hi) / 2
 end
 
 @testset "The finite eigenvalue on both sides of ion cyclotron resonance" begin
@@ -199,6 +219,18 @@ end
             hessian = [derivative(v -> derivative(f, v, i), x, j) for i = 1:4, j = 1:4]
             @test issymmetric(core.dU_mat)
             agree(core.dU_mat, hessian; rtol = 1e-8, atol = 1e-8)
+            # Test both derivatives of the complete tensor at the same
+            # points. Differencing the unscaled determinant in Float64
+            # loses the finite root and can break Hessian symmetry.
+            complete = changed(; model = :cld3x3, p.freq, p.amass, p.acharge, p.n0, p.na, p.nb)
+            full = R._disp_core(complete, y...; need1st = true, need2nd = true)
+            g(v) = stix_eigenvalue(complete, v)
+            @test full.U ≈ g(x) atol = 1e-8
+            slopes3 = [derivative(g, x, i) for i = 1:6]
+            agree([full.dU_vec[2:5]; full.dU_vec[1]; full.dUdkf], slopes3; rtol = 1e-8)
+            curvature = [derivative(v -> derivative(g, v, i), x, j) for i = 1:4, j = 1:4]
+            @test issymmetric(full.dU_mat)
+            agree(full.dU_mat, curvature; rtol = 1e-8, atol = 1e-8)
             # Equal masses and opposite charges give D = 0. Neither circular
             # component is isolated, even though both are close to resonance.
             p.amass[1] = 2.0
@@ -307,6 +339,52 @@ end
         stop = (; LAUNCH..., s = 0.7, theta = 3.0)
         @test_throws ArgumentError launch_ray(problem; stop...)
     end
+end
+
+@testset "An inward launch cannot select an outward wave or a numerical zero" begin
+    for model in (:cld2x2, :cld3x3)
+        problem = cmod_parameters(; model, kphi = -30.0)
+        # The nearest root on the other side of kρ = 0 is a real
+        # wave at kρ ≈ +90. The inward interval has no bracket.
+        @test_throws ArgumentError launch_ray(problem; LAUNCH..., theta = 2.0, m = -2)
+        reflected = [-0.75, 0.002, -31.5, 0.0]
+        @test_throws "positive major radius" adjust_to_dispersion(problem, reflected)
+        @test integrate_ray(problem, reflected, 0, 1e-5).status == :left_domain
+        wave = integrate_ray_amplitude(problem, reflected, zeros(2, 2), 0, 1e-5)
+        @test wave.status == :left_domain && all(iszero, wave.dep)
+    end
+    # At large |N| the longitudinal eigenvalue of the rounded tensor
+    # can vanish. Rebuild the tensor with enough precision to retain
+    # all plasma terms in the vacuum cancellation.
+    position = map_flux(FULL.eq, 0.4, 3.0)
+    k = -7.592502249940127e9
+    y = (position.r, position.z, k * cos(3.0), -k * sin(3.0))
+    core = R._disp_core(FULL, y...)
+    S, D, P = big.((core.st.S, core.st.D, core.st.P))
+    n, b, p = big.((core.Nn, core.Nb, core.Np))
+    matrix = [
+        b^2+p^2-S (-n*b-im*D) (-n*p)
+        (-n*b+im*D) n^2+p^2-S (-b*p)
+        (-n*p) (-b*p) n^2+b^2-P
+    ]
+    @test abs(det(matrix)) / (n^2 + b^2 + p^2)^2 > 100
+    @test !R._launch_on_surface(FULL, core, k)
+    # In the transverse problem the expanding search skips both roots
+    # between kρ = -95 and +280. The interval from the initial guess to
+    # zero contains just the inward root of the Stix determinant.
+    transverse = launch_ray(CMOD; LAUNCH..., theta = 3.0, kr = -1000.0)
+    @test transverse[3] * cos(3.0) - transverse[4] * sin(3.0) ≈ -19.930895908048 atol = 1e-8
+    @test abs(stix_eigenvalue(CMOD, big.((transverse..., CMOD.omega, CMOD.kphi)))) < 1e-8
+    launch = launch_ray(FULL; LAUNCH..., theta = 3.0, kr = -1000.0)
+    @test launch[3] * cos(3.0) - launch[4] * sin(3.0) ≈ -19.931735333729 atol = 1e-8
+    fixed = R._disp_core(FULL, launch...)
+    @test abs(fixed.U) < 1e-8 && norm(fixed.DD * fixed.pol) < 1e-8
+
+    # A genuine large-index branch must stay near its original root.
+    # An independent 70-digit Stix determinant gives kρ ≈ −4390.18.
+    high = cmod_parameters(; model = :cld3x3, kphi = -5.0)
+    y = launch_ray(high; LAUNCH..., theta = 2.0, kr = -4390.2, m = -2)
+    @test y[3] * cos(2.0) - y[4] * sin(2.0) ≈ -4390.183861936098 atol = 1e-5
 end
 
 @testset "A ray stops where it cannot go on" begin
@@ -602,6 +680,96 @@ end
         @test fraction ≈ span .* rates[10:12] rtol = 5e-13
         @test all(issorted, eachrow(wave.dep))
         @test wave.lnP[end] ≈ initial + span * rates[end] rtol = 5e-13
+    end
+end
+
+@testset "Cold ions can absorb a wave between two widely spaced samples" begin
+    # The 30 eV helium resonance fits between all stages of an otherwise
+    # accepted step. Both embedded formulas missed almost the entire loss.
+    problem = changed(; kphi = -1.0, t0 = [0.0, 0.0, 0.03])
+    start = launch_ray(problem; LAUNCH..., s = 0.3, theta = 0.1)
+    run(rtol) =
+        integrate_ray_amplitude(problem, start, zeros(2, 2), 0, 0.01; rtol, atol = rtol / 10)
+    fine = run(1e-12)
+    @test fine.status === :end_of_span && last(fine.lnP) < -89000
+    for tol in (1e-4, 1e-6, 1e-8)
+        wave = run(tol)
+        @test wave.status === :end_of_span && issorted(wave.lnP; rev = true)
+        @test last(wave.lnP) ≈ last(fine.lnP) rtol = 2tol
+        @test wave.dep[:, end] ≈ [0, 0, 1] atol = 1e-12
+    end
+
+    # At half the charge-to-mass ratio only the second harmonic
+    # crosses here. This dilute population takes part of the launch.
+    other = changed(; kphi = -1.0, t0 = zeros(3))
+    for (field, value) in zip(SPECIES, (6.0, 2.0, 1e18, 0.7, 3.0, 0.03, 1.0, 1.0))
+        push!(getproperty(other, field), value)
+    end
+    y = launch_ray(other; LAUNCH..., s = 0.3, theta = 0.1)
+    trace(tol) =
+        integrate_ray_amplitude(other, y, zeros(2, 2), 0, 0.01; rtol = tol, atol = tol / 10)
+    reference_loss = trace(1e-12).dep[4, end]
+    sample = trace(1e-8)
+    @test sample.status === :end_of_span && issorted(sample.lnP; rev = true)
+    @test 0.0378 < reference_loss < 0.038
+    @test sample.dep[4, end] ≈ reference_loss atol = 1e-8
+end
+
+@testset "A grazing second harmonic can absorb a ray without a sign change" begin
+    # Set ω = 2Ω₃ at (0.67, -0.13) and k∥ = 0.03 there. Choose the
+    # perpendicular direction on the dispersion surface with dB/dσ = 0,
+    # then integrate backward by 0.00055. Both endpoint detunings have
+    # the same sign. One unrestricted step missed almost all the loss.
+    p = changed(;
+        acharge = [-1.0, 1.0, 1.0],
+        n0 = [1e20, 9.9e19, 1e18],
+        na = fill(0.9, 3),
+        nb = ones(3),
+        t0 = [0.0, 0.0, 0.003],
+        ta = fill(0.9, 3),
+        freq = 8.044655022533296e7,
+        kphi = 0.4396366496055082,
+    )
+    y = [0.6701294738788204, -0.13538267476799803, -1.0614586148222853, 38.703852746963]
+    detuning(r, z) = p.omega - 2stix_elements(p, r, z).omc[3]
+    @test abs(dispersion_U(p, y)) < 1e-8
+    @test abs(detuning(0.67, -0.13)) < 2eps(p.omega)
+    run(step, tol) = integrate_ray_amplitude(
+        p,
+        y,
+        zeros(2, 2),
+        0,
+        0.001;
+        initial_step = step,
+        rtol = tol,
+        atol = tol / 10,
+    )
+    trial, fine = run(0.001, 1e-6), run(1e-10, 1e-11)
+    @test trial.status === fine.status === :end_of_span
+    @test detuning(y[1:2]...) * detuning(fine.y[1:2, end]...) > 0
+    @test 0.99320 < fine.dep[3, end] < 0.99321
+    @test trial.dep[3, end] ≈ fine.dep[3, end] atol = 1e-6
+end
+
+@testset "A vanishing transmission leaves the converted power intact" begin
+    # The original ratio sqrt(2π exp(−πx))/(η Γ(−ix)) at x = |η|²,
+    # evaluated independently with mpmath at 70 decimal digits.
+    for (eta, expected) in (
+        (10.0 + 12.0im, -0.7188936782128065 + 0.6951200467729742im),
+        (50.0 - 3.0im, -0.2842028713577265 + 0.9587641669941694im),
+    )
+        @test R._conversion_beta(eta, abs2(eta), 0.0) ≈ expected atol = 1e-11
+    end
+    @test iszero(R._conversion_beta(0.0im, 0.0, 1.0))
+    for (kphi, m) in ((9.25, 1), (10.0, 0))
+        problem = cmod_parameters(; model = :cld3x3, kphi)
+        wave = (; LAUNCH..., s = 0.97, theta = 3.0, m, sigma_span = 0.02, max_conversions = 1)
+        result = trace_rays(problem; wave..., amplitude = true, damping = false)
+        c = only(result.conversions).conversion
+        @test is_valid(c) && iszero(c.tau)
+        @test abs2(c.beta) ≈ 1 atol = 2eps()
+        @test all(a -> a.status in (:left_domain, :end_of_span), result.amplitude)
+        @test sum(a -> exp(last(a.lnP)), result.amplitude) ≈ 1 atol = 2eps()
     end
 end
 

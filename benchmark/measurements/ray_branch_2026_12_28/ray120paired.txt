@@ -1,0 +1,809 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\ray120-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -7.60803557672538, 0.007608038112737415] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7908057399638725, -0.012121004305315354, -7.453195075965386, 0.7478138839358807] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -5.980739568293509, 3.2672929172660186] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7562880831684472, -0.1343857272722043, -2.819481899379402, 4.391082889618157] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.30197163583229, 1.3259639004628778] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7764585863306932, 0.08966883026686842, -5.811109235172431, -4.894629786387429] === nothing
+model = :cld2x2
+expanded = false
+length(cases) = 792
+baseline = Dict(:unchanged => 353, :outward_recovered => 1, :previously_refused => 437, :outward_refused => 1)
+maximum_absolute = 5.9117155615240335e-12
+maximum_pol = 1.6542494213361446e-10
+  7.464417 seconds (140.31 M allocations: 3.514 GiB, 7.11% gc time, 47.33% compilation time)
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -7.608471587170032, 0.007608474123327404] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7908057399638725, -0.012121004305315354, -7.453611565015582, 0.7478556722281593] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -5.981034317950633, 3.2674539397375866] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7562880831684472, -0.1343857272722043, -2.819596722196434, 4.391261715560368] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.302308943174005, 1.326011982458393] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7764585863306932, 0.08966883026686842, -5.81148698565885, -4.8949479612328535] === nothing
+model = :cld3x3
+expanded = false
+length(cases) = 792
+baseline = Dict(:unchanged => 343, :outward_recovered => 1, :previously_refused => 431, :high_k_refused => 7, :high_k_recovered => 1, :outward_refused => 9)
+maximum_absolute = 1.957443632033269e-9
+maximum_pol = 2.16583361948521e-9
+  5.370500 seconds (138.30 M allocations: 3.502 GiB, 7.22% gc time, 10.10% compilation time)
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.798552231865883, 2.075158542070019] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -5.669154344815006, 0.005669156234533252] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.7985522318656186, 2.075158542069875] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -14.622114705901271, 7.98809767061536] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -5.669154344814742, 0.005669156234532988] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -17.38587808782873, 0.017385883883121827] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.7985522318656573, 2.075158542069896] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -14.622114705901268, 7.988097670615359] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -5.66915434481497, 0.0056691562345332165] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -17.385878087828715, 0.017385883883121813] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.30197163583229, 1.3259639004628778] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -5.980739568293509, 3.2672929172660186] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -7.60803557672538, 0.007608038112737415] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.301971635831949, 1.3259639004628292] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.729242932002462, 8.59292457711079] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -5.980739568293617, 3.2672929172660776] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -18.58847230010458, 0.018588478496262446] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -7.608035576725376, 0.0076080381127374115] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 19.731437399492027, 2.812648191184106] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.30197163583222, 1.325963900462868] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -22.052707576730516, 12.047449056964904] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -26.5422072319277, 14.50007389675195] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.729242932002466, 8.592924577110791] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -5.980739568293614, 3.267292917266076] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -25.707334645279783, 0.02570734321439193] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -30.701801764532803, 0.030701811998467436] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -18.588472300104673, 0.018588478496262537] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -7.608035576724915, 0.00760803811273695] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, 3.171304513734132, 23.834960497974237] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 13.980244941570424, 25.957237410583527] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -1.3072663121141603, 24.134190333641392] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 13.980244941570863, 25.957237410583286] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -1.3072663121138945, 24.134190333641392] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, 3.1713045137340306, 23.83496049797429] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 13.980244941572005, 25.957237410582664] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -1.3072663121140777, 24.134190333641392] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, 3.171304513734041, 23.834960497974286] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 13.980244941571055, 25.957237410583183] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -1.3072663121141406, 24.134190333641392] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 1.124020614389797, 21.35883692220024] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.121858877479239, -12.482340271213186] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -4.639930091597982, -19.563948097307673] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 1.1240206143897837, 21.35883692220024] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -22.909427475924915, -13.05197477888652] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -23.302688712331268, -20.86436316718815] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.12185887747906, -12.482340271213285] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -11.783952189600623, -24.121099110775937] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -4.639930091598061, -19.563948097307673] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 1.1240206143897997, 21.35883692220024] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -22.909427475924915, -13.051974778886517] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -23.30268871233129, -20.864363167188138] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.121858877479168, -12.482340271213225] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -11.783952189600184, -24.121099110775937] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -4.639930091598265, -19.563948097307673] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.522069070255527, -0.02108704264883849, 6.173294607198611, 0.8799818056352436] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, 3.9268248197930045, 8.580268767292445] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 15.554740204647217, 2.217274444590945] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.522069070255527, -0.02108704264883849, 6.1732946071985655, 0.8799818056352371] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, 3.926824819793004, 8.580268767292443] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -12.383536264314252, 6.765156694265744] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -14.569196726821485, 0.01456920158322073] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 24.804537163520497, 3.535801025217299] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 15.554740204647226, 2.2172744445909465] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.522069070255527, -0.02108704264883849, 6.173294607198488, 0.8799818056352261] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, 3.926824819792978, 8.580268767292388] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -24.907992862318178, 13.607298517695781] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -28.95712726499114, 15.819350723588153] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -19.40506045190252, 10.601032840443617] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -12.383536264314303, 6.765156694265772] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -28.782935378095218, 0.028782944972407676] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -33.32174512291101, 0.033321756230160156] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -22.556783885802147, 0.02255679140473063] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -14.569196726821517, 0.014569201583220764] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -7.7253764597275945, 31.736243562133303] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -8.920890482372913, 19.577508922401915] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 14.388971819068315, -19.147513478073357] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.567133439246458, 27.516185929345426] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 2.108633323901344, 32.44272839577461] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -0.9917367701169582, 21.285237693831053] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -14.128590896695494, 24.14701166249975] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -7.725376459727626, 31.736243562133303] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -8.920890482372483, 19.577508922401915] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 14.388971819068308, -19.14751347807336] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.56713343924649, 27.516185929345443] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 2.1086333239013424, 32.44272839577461] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -0.9917367701169528, 21.28523769383105] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -14.128590896695629, 24.14701166249975] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -7.725376459727356, 31.736243562133303] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -8.920890482372913, 19.577508922401915] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, -7.459083850607997, 6.6018300782602815] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 11.828946086545896, 22.884787042123875] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, -7.459083850607996, 6.601830078260282] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -26.78756797715861, -10.933336967098505] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -28.006419171081973, -18.294703506018568] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -20.78727436113966, -9.387309686489937] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -16.517888680787866, -24.11636517270677] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -11.380247634898604, -31.717137931670134] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -12.330409869285855, -19.55625761496649] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 11.828946086545919, 22.884787042123875] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, -7.459083850607996, 6.601830078260283] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -26.787567977158616, -10.933336967098501] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -28.006419171081976, -18.294703506018564] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -20.78727436113979, -9.387309686489864] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -16.517888680787863, -24.11636517270677] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -11.380247634898547, -31.717137931670134] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -12.330409869285788, -19.55625761496649] === nothing
+model = :cld2x2
+expanded = true
+length(cases) = 960
+baseline = Dict(:unchanged => 240, :outward_recovered => 8, :previously_refused => 675, :outward_refused => 37)
+maximum_absolute = 5.820766091346741e-11
+maximum_pol = 7.362751605834237e-10
+  7.209780 seconds (191.59 M allocations: 4.527 GiB, 8.25% gc time)
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.798865104960584, 2.0753294654206598] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -5.669784893936073, 0.005669786783864502] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.798865104960436, 2.0753294654205785] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -14.623220520107589, 7.988701779669576] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -5.66978489393574, 0.005669786783864169] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -17.387271817073124, 0.0173872776128308] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -5.669784893935996, 0.005669786783864426] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -17.387271817073113, 0.017387277612830786] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.302308943174005, 1.326011982458393] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -5.981034317950633, 3.2674539397375866] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -7.608471587170032, 0.007608474123327404] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.302308943173546, 1.3260119824583274] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.7298737229673, 8.59326917978545] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -5.981034317950768, 3.2674539397376603] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -18.589183674125376, 0.018589189870520367] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -7.6084715871700395, 0.007608474123327411] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 9.302308943174, 1.326011982458392] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -22.05340202651625, 12.04782843661192] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -26.54287141936145, 14.50043674400073] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -30.702500692413768, 0.030702510926581376] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, 3.16909093736653, 23.836169780255318] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 13.935575757009396, 25.981640297328507] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -1.3249002882154437, 24.13420796762337] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 13.935575757009023, 25.981640297328713] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -1.3249002882153134, 24.13420796762337] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, 3.1690909373664375, 23.836169780255368] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 13.935575757008884, 25.981640297328788] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -1.3249002882156362, 24.13420796762337] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 1.1279080810130817, 21.359391067128705] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.122999573070265, -12.481717106371654] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -4.641875928935928, -19.563946151469686] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -22.91026616209303, -13.05151660254468] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -23.303877821433435, -20.86371355392494] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.122999573069965, -12.481717106371818] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -11.784943734129302, -24.12109811923108] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -4.641875928936008, -19.563946151469686] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -22.910266162093045, -13.05151660254467] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -23.30387782143341, -20.863713553924953] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -15.12299957307012, -12.481717106371734] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -11.784943734129309, -24.12109811923108] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.522069070255527, -0.02108704264883849, 6.173377985501429, 0.8799936909240778] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, 3.9269107130411807, 8.580456447463694] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5495205375552139, -0.017173930882951546, 15.554886606905676, 2.217295313726787] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.522069070255527, -0.02108704264883849, 6.17337798550137, 0.8799936909240693] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, 3.9269107130411807, 8.580456447463694] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7841452880334332, -0.062357855056601144, -12.383760821137193, 6.765279370217228] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.791062550934418, -0.00012106259128861777, -14.569415887952397, 0.014569420744424697] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -24.908244735808232, 13.607436116810526] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -28.78315240515153, 0.02878316199953633] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -7.727222231683715, 31.736245407905876] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -8.92207791559807, 19.577510109835536] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 14.390141977440633, -19.147346676042535] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.567849638339828, 27.516577190693358] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 2.107758687928351, 32.44320621158436] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -0.9925358031882503, 21.28567420758737] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -14.129546963655963, 24.14701261856703] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -7.727222231683706, 31.736245407905876] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -8.92207791559833, 19.577510109835536] === nothing
+kr = -1000.0
+k(old) = -4390.183861463791
+k(new) = -4390.183861935988
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -3.567849638339748, 27.516577190693315] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, 2.107758687928394, 32.44320621158434] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -7.7272222316836165, 31.736245407905876] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -8.922077915597605, 19.577510109835536] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, -7.45880068452049, 6.602448807449408] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5756541989068653, -0.013448667799399768, 11.829202163928883, 22.88482354506958] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, -7.45880068452049, 6.602448807449408] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7482244549084579, -0.04273421448316386, -26.787686513565593, -10.933272210364231] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -28.006551859371967, -18.294631018075368] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -20.787398169572086, -9.387242049635038] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7528744744030887, -8.287450202792454e-5, -16.51796368735156, -24.116365097700182] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7330347748501342, -6.303479586173426e-5, -11.380371876342153, -31.71713780742865] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7722046147142346, -0.00010220464878245315, -12.330487829539138, -19.55625753700621] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.5826646159799616, -0.19083129555703718, -7.458800684520685, 6.602448807448982] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7295332355648871, -0.0325231548175547, -28.006551859371953, -18.29463101807538] === nothing
+
+Direction and determinant checks over both launch grids: Test Failed at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:54
+  Expression: new === nothing
+   Evaluated: [0.7664159797546634, -0.052672289800701086, -20.787398169572334, -9.387242049634903] === nothing
+model = :cld3x3
+expanded = true
+length(cases) = 960
+baseline = Dict(:unchanged => 212, :outward_recovered => 8, :high_k_refused => 162, :previously_refused => 516, :high_k_recovered => 45, :outward_refused => 16, :polished => 1)
+maximum_absolute = 1.210719347000122e-8
+maximum_pol = 9.862166225832307e-9
+  7.591545 seconds (204.17 M allocations: 5.140 GiB, 8.53% gc time)
+Test Summary:                                           | Pass  Fail  Total   Time
+Direction and determinant checks over both launch grids | 7447   192   7639  27.7s
+RNG of the outermost testset: Random.Xoshiro(0xec1d0c80ad4f78a8, 0x975f6717671f1c92, 0xf3dc0bef4311e3de, 0xd99dc671fd25a16e, 0x68d7ea911e0dabb6)
+ERROR: LoadError: Some tests did not pass: 7447 passed, 192 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\ray_branch_2026_12_28\paired.jl:91
+exit = 1

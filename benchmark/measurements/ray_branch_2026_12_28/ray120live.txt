@@ -1,0 +1,14 @@
+ERROR: LoadError: AssertionError: isnothing(curr)
+Stacktrace:
+ [1] compare_launches()
+   @ Main <checkout>\benchmark\measurements\ray_launch_2026_12_28\trajectory.jl:25
+ [2] top-level scope
+   @ <checkout>\benchmark\measurements\ray_launch_2026_12_28\trajectory.jl:50
+ [3] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [4] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [5] _start()
+   @ Base .\client.jl:577
+in expression starting at <checkout>\benchmark\measurements\ray_launch_2026_12_28\trajectory.jl:50
+exit = 1

@@ -1,0 +1,74 @@
+12/28/2026 13:31:29 15.2328071594238 GiB physical free <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe base traced.jl
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\base\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(kphi = 9.25, m = 1, W0 = nothing, damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [252.24291099033047], beta = ComplexF64[0.0 - 0.0im])
+(kphi = 9.25, m = 1, W0 = nothing, damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [252.24291099033047], beta = ComplexF64[0.0 - 0.0im])
+(kphi = 9.25, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [252.24291099033047], beta = ComplexF64[0.0 - 0.0im])
+(kphi = 9.25, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [252.24291099033047], beta = ComplexF64[0.0 - 0.0im])
+(kphi = 9.25, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [252.24291099033047], beta = ComplexF64[0.0 - 0.0im])
+(kphi = 9.25, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [252.24291099033047], beta = ComplexF64[0.0 - 0.0im])
+(kphi = 9.5, m = 1, W0 = nothing, damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [312.67380518055137], beta = ComplexF64[0.0 + 0.0im])
+(kphi = 9.5, m = 1, W0 = nothing, damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [312.67380518055137], beta = ComplexF64[0.0 + 0.0im])
+(kphi = 9.5, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [312.67380518055137], beta = ComplexF64[0.0 + 0.0im])
+(kphi = 9.5, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [312.67380518055137], beta = ComplexF64[0.0 + 0.0im])
+(kphi = 9.5, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [312.67380518055137], beta = ComplexF64[0.0 + 0.0im])
+(kphi = 9.5, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:left_domain, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [312.67380518055137], beta = ComplexF64[0.0 + 0.0im])
+(kphi = -12.75, m = 1, W0 = nothing, damping = false, length = 1, rays = [:end_of_span, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [396.4526809982685], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.75, m = 1, W0 = nothing, damping = true, length = 1, rays = [:end_of_span, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [396.4526809982685], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.75, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = false, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :caustic_failure], totals = [0.0, 0.0], total = 0.0, eta2 = [396.4526809982685], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.75, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = true, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :caustic_failure], totals = [0.0, 0.0], total = 0.0, eta2 = [396.4526809982685], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.75, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = false, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [396.4526809982685], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.75, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = true, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [396.4526809982685], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.5, m = 1, W0 = nothing, damping = false, length = 1, rays = [:end_of_span, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [311.8838739852362], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.5, m = 1, W0 = nothing, damping = true, length = 1, rays = [:end_of_span, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [311.8838739852362], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.5, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = false, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [311.8838739852362], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.5, m = 1, W0 = [0.0 0.0; 0.0 0.0], damping = true, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [311.8838739852362], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.5, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = false, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [311.8838739852362], beta = ComplexF64[0.0 - 0.0im])
+(kphi = -12.5, m = 1, W0 = [-200.0 -0.0; -0.0 -200.0], damping = true, length = 1, rays = [:end_of_span, :end_of_span], status = [:end_of_span, :end_of_span], totals = [0.0, 0.0], total = 0.0, eta2 = [311.8838739852362], beta = ComplexF64[0.0 - 0.0im])
+kphi = 10.0
+m = 0
+W0 = nothing
+damping = false
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+kphi = 10.0
+m = 0
+W0 = nothing
+damping = true
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+kphi = 10.0
+m = 0
+W0 = [0.0 0.0; 0.0 0.0]
+damping = false
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+kphi = 10.0
+m = 0
+W0 = [0.0 0.0; 0.0 0.0]
+damping = true
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+kphi = 10.0
+m = 0
+W0 = [-200.0 -0.0; -0.0 -200.0]
+damping = false
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+kphi = 10.0
+m = 0
+W0 = [-200.0 -0.0; -0.0 -200.0]
+damping = true
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+(kphi = -12.0, m = -1, W0 = nothing, damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [1798.296756661523], beta = ComplexF64[NaN + NaN*im])
+(kphi = -12.0, m = -1, W0 = nothing, damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [1798.296756661523], beta = ComplexF64[NaN + NaN*im])
+(kphi = -12.0, m = -1, W0 = [0.0 0.0; 0.0 0.0], damping = false, length = 1, rays = [:left_domain, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [1798.296756661523], beta = ComplexF64[NaN + NaN*im])
+(kphi = -12.0, m = -1, W0 = [0.0 0.0; 0.0 0.0], damping = true, length = 1, rays = [:left_domain, :end_of_span], status = [:caustic_failure, :parent_amplitude_unavailable], totals = [1.0, 0.0], total = 1.0, eta2 = [1798.296756661523], beta = ComplexF64[NaN + NaN*im])
+kphi = -12.0
+m = -1
+W0 = [-200.0 -0.0; -0.0 -200.0]
+damping = false
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+kphi = -12.0
+m = -1
+W0 = [-200.0 -0.0; -0.0 -200.0]
+damping = true
+e = ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude")
+12/28/2026 13:31:48 exit 0

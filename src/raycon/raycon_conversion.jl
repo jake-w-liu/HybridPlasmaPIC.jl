@@ -27,7 +27,9 @@ Complex gamma function (port of `cgamma.m`: Stirling series after shifting
 `Re(z)` into [9, 10), conjugate symmetry for `Im(z) < 0`). Accurate to ~12
 digits on the upstream test domain −10 < Re(z) < 10, |Im(z)| < 10.
 """
-function cgamma(z::Number)
+cgamma(z::Number) = exp(_ray_loggamma(z))
+
+function _ray_loggamma(z::Number)
     zc = ComplexF64(z)
     flip = imag(zc) < 0
     flip && (zc = conj(zc))
@@ -55,7 +57,19 @@ function cgamma(z::Number)
     lng -= zm3 / 360
     lng += zm1 / 12 + (zc - 0.5) * log(zc) - zc + 0.5 * log(2π)
     flip && (lng = conj(lng))
-    return exp(lng)
+    return lng
+end
+
+# |Γ(−ix)|² = π/(x sinh(πx)) gives |β|² = 1 − exp(−2πx).
+# At large x transmission can underflow long before the gamma function,
+# so their quotient can lose the entire converted wave or become 0/0.
+function _conversion_beta(eta, eta2, tau)
+    _legacy_branches() && return sqrt(2π * tau) / (eta * cgamma(-im * eta2))
+    isfinite(eta2) || throw(ArgumentError("nonfinite Raycon conversion coupling"))
+    iszero(eta2) && return -im * sqrt(2π) * conj(eta)
+    phase = -angle(eta) - imag(_ray_loggamma(-im * eta2))
+    isfinite(phase) || throw(ArgumentError("nonfinite Raycon conversion phase"))
+    return sqrt(-expm1(-2π * eta2)) * cis(phase)
 end
 
 # real determinant of a small Hermitian matrix (for the conversion layer all
@@ -705,7 +719,7 @@ function _conversion_coefficients(
     eta = (pol1' * transpose(Deff) * pol2) / sqrt(complex(braket))
     eta2 = real(eta * conj(eta))
     tau = exp(-π * eta2)
-    beta = sqrt(2π * tau) / (eta * cgamma(-im * eta2))
+    beta = _conversion_beta(eta, eta2, tau)
 
     # transmitted ray: root of U along the incoming→saddle direction (≈ the
     # mirror point through the saddle, upstream guess factor 2)

@@ -1,0 +1,78 @@
+ions = false
+path = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\history-e"
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(trial = 0, name = :raw, time = 13.6352839, bytes = 1046369779, gctime = 0.765803, peak_bytes = 0x0000000047dc3000)
+(trial = 32, name = :continue, time = 4.8502105, bytes = 2843842250, gctime = 0.3965727, peak_bytes = 0x0000000047dc3000)
+(trial = 0, name = :archive, time = 0.3029928, bytes = 92158698, gctime = 0.0241014, peak_bytes = 0x0000000047dc3000)
+(trial = 32, name = :continue, time = 4.6619103, bytes = 2829992438, gctime = 0.351414, peak_bytes = 0x0000000047dc3000)
+ 27.792295 seconds (236.21 M allocations: 6.650 GiB, 6.01% gc time, 64.68% compilation time)
+ions = true
+path = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\history-i"
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(trial = 0, name = :raw, time = 1.3357135, bytes = 153357746, gctime = 0.0376543, peak_bytes = 0x0000000047dc3000)
+(trial = 32, name = :continue, time = 5.4096778, bytes = 2791254011, gctime = 0.5299242, peak_bytes = 0x0000000047dc3000)
+(trial = 0, name = :archive, time = 0.1599581, bytes = 85257944, gctime = 0.023803, peak_bytes = 0x0000000047dc3000)
+(trial = 32, name = :continue, time = 4.1966282, bytes = 2789484272, gctime = 0.4401984, peak_bytes = 0x0000000047dc3000)
+ 12.919333 seconds (224.39 M allocations: 5.837 GiB, 8.46% gc time, 17.83% compilation time)
+Test Summary:                        | Pass  Total   Time
+Read and continue in a fresh process |   12     12  40.8s
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\ray120-src\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+mode = "read"
+(name = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\older\\Float64-single-midpoint", mode = "read")
+(name = :build, time = 1.0105764, bytes = 101286276, gc = 0.2118783, peak = 0x0000000047dc3000)
+(name = :load, time = 0.3386043, bytes = 67574100, gc = 0.0345286, peak = 0x0000000047dc3000)
+(name = :unarchive, time = 0.0885979, bytes = 60698602, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.2311575, bytes = 77568467, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.3551573, bytes = 7058187, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.0788027, bytes = 61716892, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.0438385, bytes = 6544157, gc = 0.0264139, peak = 0x0000000047dc3000)
+(name = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\older\\Float64-single-resolved", mode = "read")
+(name = :build, time = 0.2910644, bytes = 38514016, gc = 0.0397312, peak = 0x0000000047dc3000)
+(name = :load, time = 0.1501274, bytes = 66406835, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :unarchive, time = 0.1492135, bytes = 66055713, gc = 0.0427368, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.0877058, bytes = 67069964, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.3487254, bytes = 7671082, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.0872244, bytes = 67069932, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.0093501, bytes = 6565260, gc = 0.0, peak = 0x0000000047dc3000)
+(name = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\older\\Float32-multi-midpoint", mode = "read")
+(name = :build, time = 8.2816382, bytes = 975944504, gc = 0.3886086, peak = 0x0000000047dc3000)
+(name = :load, time = 4.7709125, bytes = 340996803, gc = 0.2722584, peak = 0x0000000047dc3000)
+(name = :unarchive, time = 0.1276956, bytes = 56941861, gc = 0.0316491, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.3345859, bytes = 78593175, gc = 0.0436126, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.4989532, bytes = 19493093, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.1255507, bytes = 60233324, gc = 0.038417, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.0110504, bytes = 9350692, gc = 0.0, peak = 0x0000000047dc3000)
+(name = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\older\\Float32-multi-resolved", mode = "read")
+(name = :build, time = 0.2152451, bytes = 40662323, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :load, time = 0.1387282, bytes = 61039509, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :unarchive, time = 0.1389071, bytes = 60668533, gc = 0.041489, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.1192485, bytes = 65064739, gc = 0.0294268, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.3941957, bytes = 10330027, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.1454077, bytes = 65064883, gc = 0.0464762, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.0114276, bytes = 9364852, gc = 0.0, peak = 0x0000000047dc3000)
+(name = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\older\\Float64-joint-midpoint", mode = "read")
+(name = :build, time = 0.6218663, bytes = 74185038, gc = 0.0327448, peak = 0x0000000047dc3000)
+(name = :load, time = 1.5610324, bytes = 172941441, gc = 0.0538395, peak = 0x0000000047dc3000)
+(name = :unarchive, time = 0.1856031, bytes = 72107335, gc = 0.0371051, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.1676312, bytes = 74513108, gc = 0.035015, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.4083897, bytes = 16471027, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.3932285, bytes = 74210244, gc = 0.0507658, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.0178802, bytes = 10298811, gc = 0.0, peak = 0x0000000047dc3000)
+(name = "<scratch>\\ray120-src\\benchmark\\measurements\\ray_branch_2026_12_28\\harmonic\\logs\\older\\Float64-joint-resolved", mode = "read")
+(name = :build, time = 0.0992618, bytes = 27811576, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :load, time = 0.2565603, bytes = 79455730, gc = 0.0566473, peak = 0x0000000047dc3000)
+(name = :unarchive, time = 0.1122363, bytes = 79226514, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.1687283, bytes = 82680930, gc = 0.0358517, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.4107765, bytes = 11279329, gc = 0.0, peak = 0x0000000047dc3000)
+(name = :advance, time = 0.1697703, bytes = 82615275, gc = 0.0425707, peak = 0x0000000047dc3000)
+(name = :diag, time = 0.0151724, bytes = 10333795, gc = 0.0, peak = 0x0000000047dc3000)
+Test Summary:                            | Pass  Total   Time
+Fresh historical Raycon maps and restart |   30     30  39.5s
+exit = 0
