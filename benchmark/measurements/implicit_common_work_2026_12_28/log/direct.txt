@@ -1,0 +1,8 @@
+[12/28/2026 14:01:07] free=13.9174270629883 ranks=1 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 --heap-size-hint=1G --check-bounds=yes -O0 --project=<study>/dep ../direct.jl
+T = Float32
+counts = [462, 786]
+T = Float64
+counts = [462, 786]
+Test Summary:                                | Pass  Total  Time
+Common midpoint, independent direct solution | 2912   2912  1.4s
+[12/28/2026 14:01:15] status=0

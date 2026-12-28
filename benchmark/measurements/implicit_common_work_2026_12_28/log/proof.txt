@@ -1,0 +1,9 @@
+{'bits': 23, 'f': 1, 't': 0.0, 'old': True, 'shared': True, 'attainable': True}
+{'bits': 23, 'f': 2, 't': 0.0, 'old': True, 'shared': False, 'attainable': False}
+{'bits': 23, 'f': 2, 't': 1.1920928955078125e-07, 'old': True, 'shared': False, 'attainable': False}
+{'bits': 23, 'f': -1, 't': 0.0, 'old': False, 'shared': False, 'attainable': False}
+{'bits': 52, 'f': 1, 't': 0.0, 'old': True, 'shared': True, 'attainable': True}
+{'bits': 52, 'f': 2, 't': 0.0, 'old': True, 'shared': False, 'attainable': False}
+{'bits': 52, 'f': 2, 't': 2.220446049250313e-16, 'old': True, 'shared': False, 'attainable': False}
+{'bits': 52, 'f': -1, 't': 0.0, 'old': False, 'shared': False, 'attainable': False}
+Both precisions and all independent 2-D solves passed

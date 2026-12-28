@@ -1,0 +1,6 @@
+empty!(ARGS)
+append!(ARGS, ["check", "2"])
+include("history.jl")
+empty!(ARGS)
+append!(ARGS, ["models/implicit_em", "models/implicit_yee_em.jl", "integrators/implicit_clock"])
+include(joinpath(pwd(), "test/runtests.jl"))

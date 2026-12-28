@@ -1,0 +1,132 @@
+[12/28/2026 13:57:28] free=20.1199951171875 ranks=1 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 --heap-size-hint=1G --check-bounds=yes -O0 --project=<study>/dep ../complete1.jl
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<study>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+MPIPreferences.binary = "MicrosoftMPI_jll"
+MPI.Get_library_version() = "Microsoft MPI 10.1.12498.52"
+ranks = 1
+Base.pkgversion.((MPI, PencilFFTs, PencilArrays)) = (v"0.20.29", v"0.15.4", v"0.19.13")
+(T = Float64, Wraw = -0.03529461008030325, W = -0.03367152388905191)
+(T = Float64, method = :equal, diag = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", validated = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", save = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", restored = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint")
+(T = Float64, method = :multiple, diag = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", validated = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", save = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", restored = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint")
+(T = Float64, method = :independent, diag = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", validated = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", save = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", restored = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint")
+(trial = 0, op = :setup, time = 0.001175, bytes = 628424, peak = 1115987968)
+(trial = 0, op = :restore, time = 0.0080326, bytes = 1173444, peak = 1115987968)
+(trial = 0, op = :step, time = 0.5823528, bytes = 83420254, peak = 1115987968)
+(trial = 0, op = :diagnostics, time = 0.0331739, bytes = 12314920, peak = 1115987968)
+(trial = 0, op = :save, time = 0.0372898, bytes = 956543, peak = 1115987968)
+(T = Float64, exact = false, field = 4.440892098500626e-15, particle = 2.1760371282653068e-14)
+(trial = 1, op = :setup, time = 0.0013689, bytes = 628440, peak = 1115987968)
+(trial = 1, op = :restore, time = 0.0094929, bytes = 1173396, peak = 1115987968)
+(trial = 1, op = :step, time = 0.0578874, bytes = 8427568, peak = 1115987968)
+(trial = 1, op = :diagnostics, time = 0.0019038, bytes = 727486, peak = 1115987968)
+(trial = 1, op = :save, time = 0.0595247, bytes = 1925179, peak = 1115987968)
+(T = Float64, exact = false, field = 4.440892098500626e-15, particle = 2.1760371282653068e-14)
+(trial = 2, op = :setup, time = 0.0014119, bytes = 628456, peak = 1115987968)
+(trial = 2, op = :restore, time = 0.0104391, bytes = 1173428, peak = 1115987968)
+(trial = 2, op = :step, time = 0.0142207, bytes = 8420816, peak = 1115987968)
+(trial = 2, op = :diagnostics, time = 0.0019447, bytes = 728510, peak = 1115987968)
+(trial = 2, op = :save, time = 0.0408257, bytes = 1048475, peak = 1115987968)
+(T = Float64, exact = false, field = 4.440892098500626e-15, particle = 2.1760371282653068e-14)
+(trial = 3, op = :setup, time = 0.001145, bytes = 628344, peak = 1115987968)
+(trial = 3, op = :restore, time = 0.0099533, bytes = 1173268, peak = 1115987968)
+(trial = 3, op = :step, time = 0.0148782, bytes = 8420944, peak = 1115987968)
+(trial = 3, op = :diagnostics, time = 0.001587, bytes = 728526, peak = 1115987968)
+(trial = 3, op = :save, time = 0.0500582, bytes = 1048523, peak = 1115987968)
+(T = Float64, exact = false, field = 4.440892098500626e-15, particle = 2.1760371282653068e-14)
+(trial = 4, op = :setup, time = 0.0014258, bytes = 628440, peak = 1115987968)
+(trial = 4, op = :restore, time = 0.0093944, bytes = 1173364, peak = 1115987968)
+(trial = 4, op = :step, time = 0.0157195, bytes = 8420880, peak = 1115987968)
+(trial = 4, op = :diagnostics, time = 0.0019059, bytes = 727454, peak = 1115987968)
+(trial = 4, op = :save, time = 0.0404606, bytes = 1048619, peak = 1115987968)
+(T = Float64, exact = false, field = 4.440892098500626e-15, particle = 2.1760371282653068e-14)
+(trial = 5, op = :setup, time = 0.0014582, bytes = 628504, peak = 1115987968)
+(trial = 5, op = :restore, time = 0.0089929, bytes = 1173332, peak = 1115987968)
+(trial = 5, op = :step, time = 0.0155674, bytes = 8421056, peak = 1115987968)
+(trial = 5, op = :diagnostics, time = 0.0015619, bytes = 728510, peak = 1115987968)
+(trial = 5, op = :save, time = 0.043746, bytes = 1048395, peak = 1115987968)
+(T = Float64, exact = false, field = 4.440892098500626e-15, particle = 2.1760371282653068e-14)
+(T = Float32, Wraw = -0.03529461823210832, W = -0.03367153364371542)
+(T = Float32, method = :equal, diag = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", validated = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", save = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", restored = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint")
+(T = Float32, method = :multiple, diag = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", validated = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", save = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", restored = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint")
+(T = Float32, method = :independent, diag = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", validated = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", save = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint", restored = "ArgumentError: implicit EM current differs from the reported grid work at a common midpoint")
+(trial = 0, op = :setup, time = 0.0013547, bytes = 486296, peak = 1115987968)
+(trial = 0, op = :restore, time = 0.0072041, bytes = 1152264, peak = 1115987968)
+(trial = 0, op = :step, time = 0.3737065, bytes = 54717494, peak = 1115987968)
+(trial = 0, op = :diagnostics, time = 0.0065071, bytes = 863282, peak = 1115987968)
+(trial = 0, op = :save, time = 0.0287112, bytes = 957851, peak = 1115987968)
+(T = Float32, exact = false, field = 1.6763806f-8, particle = 1.1641532f-10)
+(trial = 1, op = :setup, time = 0.0011286, bytes = 486072, peak = 1115987968)
+(trial = 1, op = :restore, time = 0.0067209, bytes = 1152296, peak = 1115987968)
+(trial = 1, op = :step, time = 0.0112671, bytes = 5992419, peak = 1115987968)
+(trial = 1, op = :diagnostics, time = 0.0018897, bytes = 732418, peak = 1115987968)
+(trial = 1, op = :save, time = 0.0548792, bytes = 1860600, peak = 1115987968)
+(T = Float32, exact = false, field = 1.6763806f-8, particle = 1.1641532f-10)
+(trial = 2, op = :setup, time = 0.0013848, bytes = 486216, peak = 1115987968)
+(trial = 2, op = :restore, time = 0.0092897, bytes = 1152232, peak = 1115987968)
+(trial = 2, op = :step, time = 0.0095832, bytes = 5992451, peak = 1115987968)
+(trial = 2, op = :diagnostics, time = 0.0019824, bytes = 731362, peak = 1115987968)
+(trial = 2, op = :save, time = 0.030491, bytes = 1040088, peak = 1115987968)
+(T = Float32, exact = false, field = 1.6763806f-8, particle = 1.1641532f-10)
+(trial = 3, op = :setup, time = 0.0013688, bytes = 486232, peak = 1115987968)
+(trial = 3, op = :restore, time = 0.0060114, bytes = 1152280, peak = 1115987968)
+(trial = 3, op = :step, time = 0.010754, bytes = 5992483, peak = 1115987968)
+(trial = 3, op = :diagnostics, time = 0.0017143, bytes = 731314, peak = 1115987968)
+(trial = 3, op = :save, time = 0.0332861, bytes = 1040040, peak = 1115987968)
+(T = Float32, exact = false, field = 1.6763806f-8, particle = 1.1641532f-10)
+(trial = 4, op = :setup, time = 0.00133, bytes = 486152, peak = 1115987968)
+(trial = 4, op = :restore, time = 0.0078427, bytes = 1152264, peak = 1115987968)
+(trial = 4, op = :step, time = 0.0793557, bytes = 5993091, peak = 1115987968)
+(trial = 4, op = :diagnostics, time = 0.0016552, bytes = 731282, peak = 1115987968)
+(trial = 4, op = :save, time = 0.0389035, bytes = 1040120, peak = 1115987968)
+(T = Float32, exact = false, field = 1.6763806f-8, particle = 1.1641532f-10)
+(trial = 5, op = :setup, time = 0.001388, bytes = 486296, peak = 1115987968)
+(trial = 5, op = :restore, time = 0.009182, bytes = 1152216, peak = 1115987968)
+(trial = 5, op = :step, time = 0.0125284, bytes = 5992547, peak = 1115987968)
+(trial = 5, op = :diagnostics, time = 0.0017974, bytes = 731266, peak = 1115987968)
+(trial = 5, op = :save, time = 0.0458787, bytes = 1040056, peak = 1115987968)
+(T = Float32, exact = false, field = 1.6763806f-8, particle = 1.1641532f-10)
+Test Summary:                | Pass  Total   Time
+History, costs and work on 1 |  200    200  17.1s
+[testset] depth=2 seconds=6.3 compile=6.3 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=1.5 compile=1.5 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=4.9 compile=4.9 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=1.5 compile=1.5 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=3.8 compile=3.7 name=Two resolved implicit intervals require two resolved half steps each
+[testset] depth=2 seconds=2.9 compile=2.9 name=Two resolved implicit intervals require two resolved half steps each
+[testset] depth=1 seconds=21.0 compile=20.8 name=integrators/implicit_clock.jl
+[testset] depth=2 seconds=3.5 compile=3.4 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.3 compile=3.2 name=Tied final residuals in Float64
+[testset] depth=2 seconds=1.7 compile=1.6 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.4 compile=1.2 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=5.8 compile=5.7 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=6.7 compile=2.9 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.2 compile=1.2 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=6.7 compile=6.5 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=1.1 compile=1.1 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=2.6 compile=0.6 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=2.0 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=40.7 compile=30.8 name=models/implicit_em.jl
+[testset] depth=2 seconds=1.5 compile=1.0 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=3.3 compile=2.7 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.3 compile=3.5 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=11.3 compile=7.7 name=models/implicit_em_moments.jl
+[testset] depth=2 seconds=3.2 compile=2.9 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=3.0 compile=2.9 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=6.8 compile=6.7 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=9.8 compile=8.8 name=Live fields match the conditioned subcycle solution
+[testset] depth=2 seconds=3.8 compile=3.4 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=5.3 compile=4.4 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=1.0 compile=0.2 name=Relativistic substeps on a line solve the midpoint equations
+[testset] depth=2 seconds=3.3 compile=3.0 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=1.3 compile=0.3 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=4.2 compile=3.0 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=4.9 compile=2.0 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=5.4 compile=1.8 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=1.4 compile=0.7 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=56.0 compile=41.7 name=models/implicit_yee_em.jl
+[testset] depth=0 seconds=129.2 compile=101.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1815   1815  2m09.2s
+[12/28/2026 14:00:11] status=0

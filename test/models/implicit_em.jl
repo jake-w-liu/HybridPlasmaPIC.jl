@@ -343,6 +343,8 @@ end
         # The charge no longer balances the current or the electric field.
         "constraint_tolerance" => s -> (s.fields.J[1][1] += 1; s),
         "constraint_tolerance" => s -> (s.fields.E[1][1] += 1; s),
+        # A nonzero correction work is impossible for identical currents.
+        "common midpoint" => s -> (foreach(copyto!, s.fields.Jraw, s.fields.J); s),
         "opening charge scale differs" => inflated,
         "opening charge scale differs" => s -> rescaled(s, 1 // 2, 1),
         "opening magnetic scale differs" => s -> rescaled(s, 1, 2),

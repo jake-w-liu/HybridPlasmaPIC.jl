@@ -268,7 +268,16 @@ error. Componentwise, `|δ| ≤ eps(T) max(1, |E₀|, |E₁|)` under nearest
 rounding, including subnormals. Thus `‖δ‖² ≤ eps(T)² (3NV + 2U₀ + 2U₁)`.
 Applying Cauchy–Schwarz with `‖E₀ + δ‖² ≤ 2(2U₀ + ‖δ‖²)` gives a
 necessary check on signed work. A zero current cannot support nonzero
-work. Other histories can share these bounds.
+work.
+
+Both recorded works use the same rounded midpoint, so this bound must
+also hold for every linear combination of J and Jraw. Write D for the
+bound on h²‖E₀ + δ‖² and x and y for their respective values of
+`2W − h⟨E₁,J⟩`. The two margins are `D‖J‖² − x²` and `D‖Jraw‖² − y²`.
+Their product must be at least `(D⟨J,Jraw⟩ − xy)²` for the quadratic
+bound to be nonnegative in every direction. This checks proportional
+currents as well. Identical currents require identical grid work.
+Other histories can share these bounds.
 
 The Maxwell endpoint check itself keeps the checkpoint schemas. Earlier reports
 contain only the raw Maxwell norms. Restore retains the saved report

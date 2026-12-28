@@ -171,7 +171,9 @@ field work. A smaller solver tolerance need not remove correction work.
 For a completed step, live validation and restore reduce the mobile mass,
 kinetic energy, three momentum components, field energy and two inner
 products for each of the raw and corrected currents alongside the three
-constraint maxima. Each rank checks the [opening particle and field
+constraint maxima. The same reduction includes the inner product of the
+two currents so both work values must be consistent with a common
+rounded electric midpoint. Each rank checks the [opening particle and field
 bounds](IMPLICIT_EM.md) and the current work against these exact global
 sums, even when its pencil holds no particles. Diagnostics reuse the
 global sums. The final residual checks tied rows before the collective

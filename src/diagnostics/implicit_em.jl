@@ -199,9 +199,10 @@ end
 # Work W = h <Emid,J> determines <2Emid - E1,J>. Cauchy-Schwarz
 # bounds that projection even when the file has no opening fields.
 function _implicit_em_check_current(h, work, projection, norm2, limit)
-    (2work - h * projection)^2 <= h^2 * norm2 * limit ||
-        throw(ArgumentError("implicit EM current differs from the reported grid work"))
-    return nothing
+    value = 2work - h * projection
+    margin = h^2 * norm2 * limit - value^2
+    margin >= 0 || throw(ArgumentError("implicit EM current differs from the reported grid work"))
+    return value, margin
 end
 
 function _implicit_em_field_moments(st, fields)
@@ -216,12 +217,14 @@ function _implicit_em_field_moments(st, fields)
     end
     J, raw = map(parent, fields.J), map(parent, fields.Jraw)
     current = pair(J)
-    uncorrected = raw == J ? current : pair(raw)
-    return (closing, current..., uncorrected...)
+    raw == J && return (closing, current..., current..., current[2])
+    uncorrected = pair(raw)
+    overlap = volume * _exact_array_dot(J, raw)
+    return (closing, current..., uncorrected..., overlap)
 end
 
 function _implicit_em_check_field_history(st, report, totals)
-    closing, projection, norm2, raw_projection, raw_norm2 = totals
+    closing, projection, norm2, raw_projection, raw_norm2, overlap = totals
     opening2 = _implicit_em_check_opening_field(st, report, closing)
     # The spectral mean rounds once. Per component the resulting error
     # in 2Emid is at most eps(T) * max(1, |E0|, |E1|), also for underflow.
@@ -231,8 +234,17 @@ function _implicit_em_check_field_history(st, report, totals)
     error2 = Q(eps(typeof(st.c)))^2 * (volume * 3 * prod(st.g.n) + opening2 + 2closing)
     limit = 2 * (opening2 + error2)
     h = Q(report.dt)
-    _implicit_em_check_current(h, report.current_work, projection, norm2, limit)
-    _implicit_em_check_current(h, report.raw_work, raw_projection, raw_norm2, limit)
+    x, margin = _implicit_em_check_current(h, report.current_work, projection, norm2, limit)
+    y, raw_margin = _implicit_em_check_current(h, report.raw_work, raw_projection, raw_norm2, limit)
+    # Both works use the same rounded midpoint. Cauchy-Schwarz must hold
+    # for every linear combination of J and Jraw. The two margins are the
+    # diagonal entries of that quadratic form. Check its determinant too,
+    # without dividing by a norm that may vanish.
+    (h^2 * limit * overlap - x * y)^2 <= margin * raw_margin || throw(
+        ArgumentError(
+            "implicit EM current differs from the reported grid work at a common midpoint",
+        ),
+    )
     return closing
 end
 

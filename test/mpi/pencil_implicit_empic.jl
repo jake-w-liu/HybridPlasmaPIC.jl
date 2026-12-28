@@ -272,6 +272,18 @@ end
     @test MPI.Allreduce(Int(RANK != 0 && 101 in model.owners[1].id), +, COMM) == 1
     compare(model, serial)
     before = state(model)
+    # The measured correction work is nonzero. Giving the two currents
+    # identical values, or changing that copy by one small term on just
+    # one rank, passes their separate bounds but cannot give both works.
+    raw = map(parent, model.fields.Jraw)
+    original = map(copy, raw)
+    foreach(copyto!, raw, map(parent, model.fields.J))
+    @test_throws "common midpoint" implicit_em_diagnostics(model)
+    RANK == 1 && (raw[1][1] = nextfloat(raw[1][1]))
+    @test_throws "common midpoint" step!(model, model.owners, h)
+    @test !model.busy
+    foreach(copyto!, raw, original)
+    @test state(model) == before
     @test step!(model, model.owners, 0) === model
     @test_throws message(1, "configuration differs") step!(
         model,

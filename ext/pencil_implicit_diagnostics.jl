@@ -8,9 +8,9 @@ function _implicit_divergences!(st, f, h, history = nothing)
         SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[3]), f.J, g)
     end
     z = zero(Rational{BigInt})
-    # Combine three maxima, five particle sums and five field sums in one collective.
+    # Combine three maxima, five particle sums and six field sums in one collective.
     # A particle can have changed owner since the opening of this step.
-    initial = history === nothing ? (z, z, z) : ntuple(_ -> z, 13)
+    initial = history === nothing ? (z, z, z) : ntuple(_ -> z, 14)
     values = _pencil_exact_sum(
         g.fft.comm,
         _PENCIL_IMPLICIT_CONTEXT,
@@ -55,7 +55,7 @@ function _implicit_constraints!(
         (w.charge_scale, w.divergence_scale),
     )
     reservoirs = if report !== nothing
-        field = HPIC._implicit_em_check_field_history(st, report, values[9:13])
+        field = HPIC._implicit_em_check_field_history(st, report, values[9:14])
         (values[5], field, values[6:8]...)
     end
     return constraints, reservoirs
