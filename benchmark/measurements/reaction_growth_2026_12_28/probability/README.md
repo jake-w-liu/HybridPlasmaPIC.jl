@@ -74,3 +74,9 @@ missed the paired screen at 1.49969. A [four-call repeat](control_followup.txt)
 passed six screens in 66 more pairs. The [original and repeat results](controls.csv)
 retain both failures. This shared workstation study leaves the full
 resource gate and migration costs open.
+
+Run [metrics.py](metrics.py) to reconstruct all 18 model rows and
+[verify_controls.py](verify_controls.py) to check all 24 control
+rows against their 264 raw pairs. The earlier publication omitted
+both CSV files because the repository ignores generated tables.
+The archived copies include both original misses.
