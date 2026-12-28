@@ -351,7 +351,7 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
         try
             return retrace()
         catch err
-            err isa Union{ArgumentError,DomainError} || rethrow()
+            err isa Union{ArgumentError,DomainError,Raycon._RayHessianError} || rethrow()
             return nothing
         end
     end
@@ -387,7 +387,7 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     historical == expected && return first(historical)
     # Resolved maps were introduced after the historical Stix scheme.
     deposition === :resolved && throw(ArgumentError(mismatch))
-    previous = Base.ScopedValues.with(retrace, previous_launch, Raycon._legacy_stix_replay => true)
+    previous = Base.ScopedValues.with(attempt, previous_launch, Raycon._legacy_stix_replay => true)
     previous == expected || throw(ArgumentError(mismatch))
     return first(previous)
 end

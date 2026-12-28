@@ -8,6 +8,15 @@
 # -sign(∂U/∂ω), `dUdomega`). Spatial derivatives of U include the
 # field-curvature corrections from the (e_n, e_b, e_p) basis rotation.
 
+# A historical branch can reach a point where its Hessian is unusable.
+# Keep that failure distinct from programming errors and from singular
+# saddles which the conversion search handles as domain errors.
+struct _RayHessianError <: Exception
+    asymmetry::Float64
+end
+Base.showerror(io::IO, e::_RayHessianError) =
+    print(io, "raycon dispersion Hessian lost symmetry (asymmetry $(e.asymmetry))")
+
 @inline function _poloidal_coords(eq::SolovevEquilibrium, r::Float64, z::Float64)
     r > 0 || _legacy_branches() || throw(DomainError(r, "Raycon needs a positive major radius"))
     rho = sqrt((r - eq.r0)^2 + z^2)
@@ -816,8 +825,7 @@ function _disp_core(
         M = M .+ dB_mat
         dU_mat = real.(M ./ subsum3)
         maxasym = maximum(abs.(dU_mat .- transpose(dU_mat)))
-        maxasym <= 1e-10 * max(1.0, maximum(abs.(dU_mat))) ||
-            error("raycon dispersion Hessian lost symmetry (asymmetry $maxasym)")
+        maxasym <= 1e-10 * max(1.0, maximum(abs.(dU_mat))) || throw(_RayHessianError(maxasym))
     else
         subsum = real(D11 + D22 - 2 * U)
         dU_mat =

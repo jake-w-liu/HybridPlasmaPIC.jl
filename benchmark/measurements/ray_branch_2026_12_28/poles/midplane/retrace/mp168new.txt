@@ -1,0 +1,142 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\sym160-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+model = :cld3x3
+deposition = :midpoint
+theta = 0.001
+Float64.(last(current)) = (0.02690076855008356, 0.037577061392741425, 0.18552217005717503)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\tilted.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "raycon dispersion Hessian lost symmetry (asymmetry 0.00011134339172258478)"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\tilted.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\tilted.jl:70 [inlined]
+model = :cld3x3
+deposition = :midpoint
+theta = 0.08
+Float64.(last(current)) = (0.02760241500889978, 0.03821825409069089, 0.18417933090040933)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :midpoint
+theta = 0.24
+Float64.(last(current)) = (0.02938870950386556, 0.03889381150515586, 0.18171747899097856)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\tilted.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "raycon dispersion Hessian lost symmetry (asymmetry 8.618101395541089e-5)"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\tilted.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\tilted.jl:70 [inlined]
+model = :cld3x3
+deposition = :midpoint
+theta = 0.4
+Float64.(last(current)) = (0.031011385061230388, 0.03911484097735607, 0.17987377396141355)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\tilted.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "raycon dispersion Hessian lost symmetry (asymmetry 1.2411443577775572e-5)"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\tilted.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\tilted.jl:70 [inlined]
+model = :cld3x3
+deposition = :resolved
+theta = 0.001
+Float64.(last(current)) = (0.02840975859995119, 0.0360680713428738, 0.18552217005717503)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\tilted.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "raycon dispersion Hessian lost symmetry (asymmetry 0.00011134339172258478)"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\tilted.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\tilted.jl:70 [inlined]
+model = :cld3x3
+deposition = :resolved
+theta = 0.08
+Float64.(last(current)) = (0.029480655051646626, 0.03634001404794404, 0.18417933090040933)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :resolved
+theta = 0.24
+Float64.(last(current)) = (0.03178203751933128, 0.03650048348969014, 0.18171747899097856)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\tilted.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "raycon dispersion Hessian lost symmetry (asymmetry 8.618101395541089e-5)"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\tilted.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\tilted.jl:70 [inlined]
+model = :cld3x3
+deposition = :resolved
+theta = 0.4
+Float64.(last(current)) = (0.034180575825717686, 0.03594565021286877, 0.17987377396141355)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\tilted.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "raycon dispersion Hessian lost symmetry (asymmetry 1.2411443577775572e-5)"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\tilted.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\tilted.jl:70 [inlined]
+Test Summary:                  | Pass  Fail  Total   Time
+Replay earlier conversion maps |   50     6     56  26.4s
+RNG of the outermost testset: Random.Xoshiro(0xd843c09799385bd8, 0x29e5d902367425b0, 0x520eebe7842b2e4e, 0x1d2251f102662075, 0xbc3024bae23797a1)
+ERROR: LoadError: Some tests did not pass: 50 passed, 6 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\tilted.jl:47
+exit = 1

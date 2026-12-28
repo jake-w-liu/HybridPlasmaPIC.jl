@@ -1266,6 +1266,12 @@ symmetric plasma also produced two nonfinite determinant variations.
 the 1 MHz Hessian and the 62 MHz transmitted root. All 29 Case 33 checks
 pass. Conversion timing and amplitude convergence still need work.
 
+**P38 feedback policy replay.** Old traces that failed a Hessian
+or amplitude check could interrupt replay of other policies or mask the
+expected mismatch. [Three fresh-process comparisons](../benchmark/measurements/ray_branch_2026_12_28/poles/midplane/retrace/README.md)
+checked zero and oblique launch angles, changed partitions and rejection
+of mixed maps. A historical split continued after both restore formats.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

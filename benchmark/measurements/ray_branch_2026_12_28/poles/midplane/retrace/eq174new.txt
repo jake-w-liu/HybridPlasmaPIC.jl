@@ -1,0 +1,55 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\pc173-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+model = :cld2x2
+deposition = :midpoint
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld2x2
+deposition = :midpoint
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld2x2
+deposition = :resolved
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld2x2
+deposition = :resolved
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :midpoint
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :midpoint
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :resolved
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :resolved
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+Test Summary:                  | Pass  Total     Time
+Replay earlier conversion maps |   56     56  4m32.5s
+exit = 0

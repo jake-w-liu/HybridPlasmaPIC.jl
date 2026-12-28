@@ -1,0 +1,114 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\sym160-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+model = :cld2x2
+deposition = :midpoint
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\maps.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "ArgumentError: RF heating requires a complete ray and amplitude result"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\maps.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\maps.jl:70 [inlined]
+model = :cld2x2
+deposition = :midpoint
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\maps.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "ArgumentError: RF heating requires a complete ray and amplitude result"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\maps.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\maps.jl:70 [inlined]
+model = :cld2x2
+deposition = :resolved
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld2x2
+deposition = :resolved
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :midpoint
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\maps.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "ArgumentError: RF heating requires a complete ray and amplitude result"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\maps.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\maps.jl:70 [inlined]
+model = :cld3x3
+deposition = :midpoint
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+
+Replay earlier conversion maps: Test Failed at <checkout>\maps.jl:70
+  Expression: replay((first(saved), reverse(last(saved))))
+    Expected: "midplane mismatch"
+     Message: "ArgumentError: RF heating requires a complete ray and amplitude result"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\maps.jl:48
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\maps.jl:70 [inlined]
+model = :cld3x3
+deposition = :resolved
+theta = 0.0
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+model = :cld3x3
+deposition = :resolved
+theta = 1.0e-8
+Float64.(last(current)) = (0.0, 0.0, 0.25)
+first(saved) != first(current) = false
+last(saved) != last(current) = false
+Test Summary:                  | Pass  Fail  Total     Time
+Replay earlier conversion maps |   52     4     56  5m04.8s
+RNG of the outermost testset: Random.Xoshiro(0x60ddc4efe4c95389, 0x6f45b9ac51413e1d, 0xcb2fed2ca12edc00, 0x4a4ec37972252953, 0xaec5ec261d7b7b25)
+ERROR: LoadError: Some tests did not pass: 52 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\maps.jl:47
+exit = 1

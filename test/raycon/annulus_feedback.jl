@@ -141,6 +141,68 @@ end
     end
 end
 
+@testset "Saved 3 by 3 conversions retain an entire power partition" begin
+    base = H.Raycon.cmod_parameters(; model = :cld3x3, kphi = 1.0)
+    fields = (:cnst, :eq, :amass, :acharge, :n0, :na, :nb, :t0, :ta, :tb, :kphi, :model)
+    prob = H.Raycon.RayconProblem(; (n => getfield(base, n) for n in fields)..., freq = 62e6)
+    sampled = H.Raycon.plasma_profiles(prob, 0.4)
+    samples = [(sampled.n[1], sampled.T[1])]
+    W0 = [0.0 0.0; 0.0 -900.0] .* inertial_length(PLAIN.units)^2
+    launch = (; s = 0.55, theta = 0.0, W0, sigma_span = 0.012, max_conversions = 1)
+    for deposition in (:midpoint, :resolved)
+        heat = electrons((; PLAIN..., prob); launch..., deposition)
+        run() = H._tah_rf_trace_feedback(PLAIN.mesh, heat, samples)
+        old = Base.ScopedValues.with(run, H.Raycon._legacy_midplane_replay => true)
+        current = run()
+        @test first(current) != first(old) && last(current) != last(old)
+        replay(saved) = H._tah_rf_replay_map(run, saved, "conversion mismatch", deposition)
+        @test replay(old) == first(old)
+        @test replay(current) == first(current)
+        @test_throws "conversion mismatch" replay((first(old), last(current)))
+        @test !H.Raycon._legacy_midplane_replay[]
+    end
+end
+
+@testset "A failed historical retrace can neither validate a map nor block its replay" begin
+    saved = ([1, 2], (3, 4, 5))
+    failed() = throw(H.Raycon._RayHessianError(0.1))
+    retrace() = H.Raycon._legacy_stix_replay[] ? saved : failed()
+    @test H._tah_rf_replay_map(retrace, saved, "map mismatch") == first(saved)
+    @test_throws "map mismatch" H._tah_rf_replay_map(failed, saved, "map mismatch")
+    @test_throws "unexpected" H._tah_rf_replay_map(() -> error("unexpected"), saved, "map mismatch")
+    @test !H.Raycon._legacy_stix_replay[]
+end
+
+@testset "Replay a split with the previous polarization convention" begin
+    prob = H.Raycon.cmod_parameters(; model = :cld3x3)
+    # Keep the wave powered through the crossing. With the usual warm
+    # ions the electron map can be unchanged beyond this split.
+    prob.t0 .= (1.1, 0.0, 0.0)
+    base = H.Raycon.plasma_profiles(prob, 0.4)
+    samples = [(base.n[1], base.T[1])]
+    policy = H.Raycon._legacy_midplane_replay
+    for deposition in (:midpoint, :resolved)
+        launch = (; sigma_span = 0.02, max_conversions = 1, deposition)
+        heat = electrons((; PLAIN..., prob); launch...)
+        profile = H._tah_rf_profile_correction(heat.ray, prob, 1, samples)
+        plasma = H.Raycon._with_electron_profile(prob, profile)
+        trace() = H._tah_rf_run_trace(heat.ray, plasma)
+        previous = only(Base.ScopedValues.with(trace, policy => true).conversions)
+        current = only(trace().conversions)
+        @test previous.conversion.saddle == current.conversion.saddle
+        @test previous.conversion.eta2 != current.conversion.eta2
+        run() = H._tah_rf_trace_feedback(PLAIN.mesh, heat, samples)
+        old = Base.ScopedValues.with(run, policy => true)
+        new = run()
+        @test first(old) != first(new) && last(old) != last(new)
+        replay(saved) = H._tah_rf_replay_map(run, saved, "split mismatch", deposition)
+        @test replay(old) == first(old)
+        @test replay(new) == first(new)
+        @test_throws "split mismatch" replay((first(old), last(new)))
+        @test !policy[]
+    end
+end
+
 @testset "Feedback across a deuterium resonance" begin
     # First accepted opening samples of benchmark/raycon_feedback.jl.
     samples = [(8.857154873092955e19, 2.4818443749673045)]
