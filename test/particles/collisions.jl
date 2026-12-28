@@ -156,6 +156,24 @@ end
     end
 end
 
+@testset "Resolved oblique scattering near each quarter turn, $T" for T in (Float32, Float64)
+    v = (T(1), T(-2), T(3))
+    u = (T(-4), T(5), T(-6))
+    z = T(-3 / 8)
+    for quarter = 0:4, t in (prevfloat(T(quarter) / 4), T(quarter) / 4, nextfloat(T(quarter) / 4))
+        0 <= t < 1 || continue
+        s, c = sincospi(2t)
+        r = sqrt(1 - z * z)
+        direction = (r * c, r * s, z)
+        reference = H._neutral_exact_scatter(v, u, direction, t, T(2), T(3))
+        @test isequal(H._neutral_precise_scatter(v, u, direction, t, T(2), T(3)), reference)
+        if H._boris_accuracy_mode()
+            bounded = H._neutral_bounded_scatter(v, u, z, t, T(2), T(3))
+            @test bounded === nothing || isequal(bounded, reference)
+        end
+    end
+end
+
 @testset "Small mass fractions can transfer a resolved velocity, $T" for T in (Float32, Float64)
     high, low = T == Float32 ? (100, -60) : (900, -190)
     m = ldexp(one(T), high)

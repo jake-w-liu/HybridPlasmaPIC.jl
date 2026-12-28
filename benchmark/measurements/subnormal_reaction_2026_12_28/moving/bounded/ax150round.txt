@@ -1,0 +1,19 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\ax150-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, group = :ordinary, decided = 1024)
+(T = Float32, group = :ordinary, baseline = (bytes = 83208272, median_ms = 194.2761), current = (bytes = 0, median_ms = 1.8638000000000001))
+(T = Float32, group = :oblique, decided = 1024)
+(T = Float32, group = :oblique, baseline = (bytes = 80907744, median_ms = 266.31719999999996), current = (bytes = 0, median_ms = 1.737))
+(T = Float32, group = :quadrants, decided = 1024)
+(T = Float32, group = :scales, decided = 1024)
+(T = Float64, group = :ordinary, decided = 1024)
+(T = Float64, group = :ordinary, baseline = (bytes = 171399384, median_ms = 402.1829), current = (bytes = 0, median_ms = 1.1235))
+(T = Float64, group = :oblique, decided = 1)
+(T = Float64, group = :oblique, baseline = (bytes = 162598360, median_ms = 496.35420000000005), current = (bytes = 162439408, median_ms = 458.5348))
+(T = Float64, group = :quadrants, decided = 768)
+(T = Float64, group = :scales, decided = 463)
+Test Summary:                                   |  Pass  Total   Time
+Round the centre and relative velocity together | 14545  14545  21.8s
+exit = 0

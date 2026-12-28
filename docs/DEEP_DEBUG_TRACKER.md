@@ -1168,6 +1168,13 @@ suites passed 85,797 checks each on Julia 1.13.5, taking 41m47s and
 40m49s in the test harness. These results predate the ordered bath
 and Coulomb source.
 
+**P36 cost of oblique scattering.** [All 8,192 outgoing velocities](../benchmark/measurements/subnormal_reaction_2026_12_28/moving/bounded/README.md)
+matched the prior high-precision calculation. The new bound resolved
+6,352 without that fallback. Float32 warm allocation for 65,536 ordinary
+markers with a supplied workspace dropped from 82,008 bytes to zero.
+The Float64 near-cancellation stress test still needed 1,023 fallbacks
+in 1,024 attempts. A separate drifted subnormal kick remained under review.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

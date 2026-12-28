@@ -966,9 +966,62 @@ function _neutral_direction_squares(direction, turn)
     return (radial * Q(cosine)^2, radial * Q(sine)^2, axial)
 end
 
+# The rare oblique correction may involve a single small component.
+# Reduce the azimuth to at most pi/4 before summing degrees 28 and 29.
+# At this radius both Taylor remainders are below 2^-110. The low part
+# of pi has half an ulp of 2^-106, included in the radius below.
+@noinline function _neutral_bounded_azimuth(turn)
+    p = _BoundedDouble((Float64(pi), 1.2246467991473532e-16), 0x1p-105)
+    q = round(Int, 4Float64(turn))
+    r = 2Float64(turn) - q / 2
+    x = _bounded(r) * p
+    y = -(x * x)
+    c = t = _bounded(1.0)
+    s = u = x
+    for i = 1:14
+        t = t * y / _bounded(Float64(2i * (2i - 1)))
+        u = u * y / _bounded(Float64(2i * (2i + 1)))
+        c += t
+        s += u
+    end
+    if !iszero(r)
+        c = _bounded_result(c.value, c.error + 0x1p-110)
+        s = _bounded_result(s.value, s.error + 0x1p-110)
+    end
+    q == 1 && return -s, c
+    q == 2 && return -c, -s
+    q == 3 && return s, -c
+    return c, s
+end
+
+@noinline function _neutral_bounded_scatter(v, u, z, turn, mp::T, mn::T) where {T}
+    axial = _bounded(z)
+    cosϕ, sinϕ = _neutral_bounded_azimuth(turn)
+    radial = abs(z) == one(T) ? _BOUNDED_ZERO : _bounded_sqrt(_bounded(1.0) - axial * axial)
+    direction = (radial * cosϕ, radial * sinϕ, axial)
+    fraction = _bounded(mn) / (_bounded(mp) + _bounded(mn))
+    g = map(-, map(_bounded, v), map(_bounded, u))
+    speed = _bounded_sqrt(_formula_dot(_BoundedNumber(), g, g))
+    result = ntuple(Val(3)) do d
+        # Keeping the common mass fraction outside the subtraction also
+        # preserves grazing kicks when the incoming particle is slow.
+        value = _bounded(v[d]) + fraction * (speed * direction[d] - g[d])
+        _bounded_round(T, value)
+    end
+    return all(last, result) ? map(first, result) : nothing
+end
+
 # Round the centre and signed radial component together. Rounding
 # separately can erase a small speed or change a following birth.
 @noinline function _neutral_precise_scatter(v, u, direction, turn, mp::T, mn) where {T}
+    if T <: Union{Float32,Float64} && mn isa T && _boris_accuracy_mode()
+        trial = _neutral_bounded_scatter(v, u, direction[3], turn, mp, mn)
+        trial === nothing || return trial
+    end
+    return _neutral_exact_scatter(v, u, direction, turn, mp, mn)
+end
+
+@noinline function _neutral_exact_scatter(v, u, direction, turn, mp::T, mn) where {T}
     Q = _exact_rational
     fraction = Q(mn) / (Q(mp) + Q(mn))
     relative = map(-, map(Q, v), map(Q, u))
