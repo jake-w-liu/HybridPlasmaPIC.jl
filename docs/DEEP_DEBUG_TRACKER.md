@@ -1195,6 +1195,12 @@ valid cases tested. On both physical CUDA versions 1,409 checks passed.
 A separate 4,096-cell angular control distinguished the source order.
 The isolated bounds still admitted 8,479 impossible counts.
 
+**P18 scale after gradient removal.** [A 5 × 5 × 3 transverse wave](../benchmark/measurements/implicit_dc_2026_12_28/planes/scale/README.md)
+previously lost up to 1,619 subnormal units. All 40 seeded and unseeded
+cases now give the exact inputs on that component. The 384 additional
+projection checks, 7,226 serial assertions and 1,347, 2,491 and 4,779
+rank-local assertions on two, four and eight ranks passed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

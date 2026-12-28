@@ -332,6 +332,32 @@ function _agreed_scale(
     return SpectralOperators._fft_input_scale(magnitude, safe)
 end
 
+# A removed axial gradient need not set the scale of an independent
+# transverse wave. When scaling would be required, bound the actual
+# FFT inputs and the restored uniform component on the physical grid.
+function _pencil_projection_magnitude(
+    fields,
+    g::DistributedFourierGrid{T},
+    projection,
+    gain,
+) where {T}
+    peak = _finite_vector_magnitude(fields)
+    projection === nothing && return peak
+    peak <= SpectralOperators._fft_safe_magnitude(T, g.count, gain) && return peak
+    bound = zero(T)
+    for c = 1:3
+        input = HybridPlasmaPIC._empic_projection_input!(
+            parent(g.staging),
+            parent(fields[c]),
+            c,
+            projection,
+        )
+        mean = HybridPlasmaPIC._from_exact(T, projection[c].dc / g.count)
+        bound = max(bound, maximum(abs, input), abs(mean))
+    end
+    return bound
+end
+
 # Scale one validated field into the physical transform input, agree any
 # lost-nonzero rescaling error, then transform it into `spectral`.
 function _forward_field!(
@@ -655,7 +681,7 @@ function _pencil_project_divfree!(
     ) do
         _require_vector_field("component", B, g)
         _require_distinct_components(B, "project_divfree! components must not alias each other")
-        _finite_vector_magnitude(B)
+        _pencil_projection_magnitude(B, g, projection, one(T))
     end
     return _project_divfree!(B::NTuple{3,R}, g, local_magnitude::T, projection)
 end

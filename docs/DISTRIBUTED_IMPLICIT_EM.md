@@ -166,7 +166,9 @@ to detect [nearly planar inputs](../benchmark/measurements/implicit_dc_2026_12_2
 If the largest plane spread is at most √ε times the peak, it subtracts
 a plane value in transform scratch wherever the subtraction is exact
 by the factor-of-two criterion. The original sum determines the uniform
-term. A mean that would become subnormal under transform scaling can
+term. When the unshifted field requires scaling, a [new bound](../benchmark/measurements/implicit_dc_2026_12_28/planes/scale/README.md)
+uses the shifted transform inputs and the retained physical mean.
+A mean that would become subnormal under transform scaling can
 be returned in physical space after the inverse. The stored raw current
 and trial fields remain available for the original checks.
 

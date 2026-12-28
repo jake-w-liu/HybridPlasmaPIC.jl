@@ -454,9 +454,11 @@ function _pencil_empic_constraint!(
     g = model.g
     magnitude, gain =
         HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "constraint preflight") do
-            local_max = max(_finite_vector_magnitude(raw), _finite_magnitude(rho_n))
+            multiplier = _pencil_empic_projection_gain(g, divisor, current)
+            peak = _pencil_projection_magnitude(raw, g, projection, multiplier)
+            local_max = max(peak, _finite_magnitude(rho_n))
             current && (local_max = max(local_max, _finite_magnitude(rho_np1)))
-            local_max, _pencil_empic_projection_gain(g, divisor, current)
+            local_max, multiplier
         end
     scale = _agreed_scale(g, magnitude, gain)
     spectra = (g.spectral, g.spectral_work...)

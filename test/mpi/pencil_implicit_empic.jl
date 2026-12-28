@@ -50,16 +50,25 @@ end
     build(ps; kwargs...) = distributed_implicit_empic(g, ps; kwargs...)
     check_projection_dc(T, build, RANK+1:RANKS:prod(DC_CELLS), (a, x) -> fill_cells!(x, a))
     check_projection_planes(T, build, RANK+1:RANKS:prod(DC_CELLS), (a, x) -> fill_cells!(x, a))
-    # A large gradient forces FFT rescaling. Even if the normalized
-    # mean loses precision or rounds to zero, its physical value survives.
+    # Removing a large gradient must leave both a small uniform mode
+    # and an independent transverse wave at their original scale.
     empty = ParticleSet{3,T}[]
     st = build(empty)
     tiny, large = nextfloat(zero(T)), floatmax(T) / 4
     for small in (3tiny, 6000tiny)
         fill_cells!(cell -> (large, small, -large)[cell[3]+1], st.fields.E[3])
+        wave = cell -> (small, -small, zero(T))[cell[3]+1]
+        fill_cells!(wave, st.fields.E[1])
         init!(st, empty)
         @test all(==(small / 3), parent(st.fields.E[3]))
+        @test iszero(largest_error(wave, st.fields.E[1]))
     end
+    # A large retained uniform field still forces scaling. Recover
+    # the independent mean after the inverse transform in this case.
+    fill!(parent(st.fields.E[1]), large / 1024)
+    fill_cells!(cell -> (large, 6000tiny, -large)[cell[3]+1], st.fields.E[3])
+    init!(st, empty)
+    @test all(==(2000tiny), parent(st.fields.E[3]))
 end
 
 @testset "Raw and projected pencil Maxwell residuals in $T" for T in (Float32, Float64)

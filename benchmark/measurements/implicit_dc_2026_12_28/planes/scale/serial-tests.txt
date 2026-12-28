@@ -1,0 +1,9 @@
+RAM 13.0964317321777
+Test Summary:   | Pass  Total     Time
+P18 implicit_em |  839    839  1m19.4s
+Test Summary:           | Pass  Total   Time
+P18 implicit_em_moments |  107    107  17.5s
+Test Summary:           | Pass  Total  Time
+P18 spectral_projection |  378    378  3.1s
+Test Summary: | Pass  Total   Time
+P18 full_pic  | 5902   5902  21.4s

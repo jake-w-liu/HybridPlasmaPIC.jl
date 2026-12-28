@@ -1,0 +1,17 @@
+RAM 24.813591003418
+RESCALED (Float32, (1, 2)) old,new seconds/bytes per 1000 ((0.0001309, 0), (0.0013203, 624000))
+ORDINARY (Float32, (1, 2)) old,new seconds/bytes per 1000 ((0.0001303, 0), (0.0001545, 0))
+RESCALED (Float32, (2, 1)) old,new seconds/bytes per 1000 ((0.0001592, 0), (0.0014172, 624000))
+ORDINARY (Float32, (2, 1)) old,new seconds/bytes per 1000 ((0.0001142, 0), (0.0001321, 0))
+RESCALED (Float64, (1, 2)) old,new seconds/bytes per 1000 ((8.79e-5, 0), (0.0010517, 624000))
+ORDINARY (Float64, (1, 2)) old,new seconds/bytes per 1000 ((0.0001302, 0), (0.0001579, 0))
+RESCALED (Float64, (2, 1)) old,new seconds/bytes per 1000 ((0.0001591, 0), (0.0012696, 624000))
+ORDINARY (Float64, (2, 1)) old,new seconds/bytes per 1000 ((0.0001169, 0), (0.0001399, 0))
+Test Summary:                                 | Pass  Total   Time
+Transverse pencil scale, all projected blocks |  192    192  21.8s
+Test Summary:                                 | Pass  Total   Time
+Transverse pencil scale, all projected blocks |  192    192  21.8s
+Test Summary: | Pass  Total     Time
+P18 two ranks |  608    608  1m02.1s
+Test Summary: | Pass  Total     Time
+P18 two ranks |  739    739  1m02.3s
