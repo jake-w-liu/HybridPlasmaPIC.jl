@@ -203,7 +203,10 @@ function _dcp_drift!(
                 _ch_flag!(status, 4, p, 2)
                 return nothing
             end
-            wrapped, _ = _cye_wrap(endpoint, L)
+            wrapped = endpoint
+            if endpoint < 0 || endpoint >= L
+                wrapped, _, _ = _dcp_wrap_residue(x[p], abs(distance), Int64(0), distance < 0, L)
+            end
             if !(_ch_supported(wrapped) && 0 <= wrapped < L)
                 _ch_flag!(status, 4, p, 3)
                 return nothing

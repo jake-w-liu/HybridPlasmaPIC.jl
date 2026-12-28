@@ -1,0 +1,5 @@
+Neighbor seam reproduction on CUDA.jl 6.4.1, Julia 1.13.5, RTX PRO 4000 Blackwell
+(shape = HybridPlasmaPIC.CIC(), lo = 1, n = 1996, wrong = 145, missed = 145, first = (9.244463733058732e-33, -5.551115123125784e-17), got = 0.0, expected = 0.9999999999999999, mask = (1, 0, 0))
+(shape = HybridPlasmaPIC.CIC(), lo = 9, n = 2, wrong = 2, missed = 0, first = (0.9999999999999999, 1.6653345369377348e-16), got = 0.0, expected = 5.551115123125783e-17, mask = (0, 0, 1))
+(shape = HybridPlasmaPIC.TSC(), lo = 1, n = 1996, wrong = 145, missed = 145, first = (9.244463733058732e-33, -5.551115123125784e-17), got = 0.0, expected = 0.9999999999999999, mask = (1, 0, 0))
+(shape = HybridPlasmaPIC.TSC(), lo = 9, n = 2, wrong = 2, missed = 0, first = (0.9999999999999999, 1.6653345369377348e-16), got = 0.0, expected = 5.551115123125783e-17, mask = (0, 0, 1))

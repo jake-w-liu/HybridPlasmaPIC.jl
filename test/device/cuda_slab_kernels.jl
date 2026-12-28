@@ -100,6 +100,28 @@ end
     end
 end
 
+@testset "Neighbor drift rounds once at the seam with $shape" for shape in (CIC(), TSC())
+    Q = Rational{BigInt}
+    for (lo, hi, x, v, lane) in (
+        (1, 8, 3 * 0x1.0p-108, -nextfloat(0x1.0p-54), 2),
+        (1, 8, 0.0, -0x1.0p-54, 1),
+        (9, 16, prevfloat(1.0), 3 * 0x1.0p-54, 3),
+    )
+        # Rounding x + v before reducing the period puts the first
+        # crossing back on cell one and loses the last one's low bits.
+        exact = Float64(mod(Q(x) + Q(v), Q(1)))
+        y = exact == 1.0 ? 0.0 : exact
+        xn, vn = dev(zeros(1)), dev(zeros(1))
+        masks = ntuple(_ -> dev(zeros(Int32, 1)), 3)
+        mesh = (dev(zeros(8)), 0.0, 1.0, 1.0, 1 / 16, 16, lo, hi, shape, (0.0, 0.0))
+        status = launch!(K._dcp_drift!, xn, vn, masks, dev([x]), dev([v]), mesh..., 1)
+        @test all(iszero, status)
+        @test only(Array(xn)) == y
+        @test only(Array(vn)) == v
+        @test map(a -> only(Array(a)), masks) == ntuple(i -> i == lane, 3)
+    end
+end
+
 @testset "Device prefix sum and periodic Gauss residual" begin
     ρ = [1.0, 2.0, -3.0, 0.0, 1.5, 3.0, -0.5, 4.0]
     field = Float64[]

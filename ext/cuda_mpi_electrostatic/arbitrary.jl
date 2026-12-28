@@ -108,7 +108,14 @@ end
 @inline function _dcp_general_wrap(x, h, v, L)
     remainder, quotient, resolved = _dcp_drift_residue(h, v, L)
     resolved || return (0.0, Int64(0), false)
-    if v < 0
+    return _dcp_wrap_residue(x, remainder, quotient, v < 0, L)
+end
+
+# The neighbor path has already rounded its signed displacement. Use
+# the same single rounding at the seam as the unrestricted router, with
+# no product division on this path.
+@inline function _dcp_wrap_residue(x, remainder, quotient, negative, L)
+    if negative
         if remainder <= x
             return CUDA.sub_rn(x, remainder), -quotient, true
         end

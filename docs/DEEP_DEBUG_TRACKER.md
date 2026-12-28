@@ -1447,6 +1447,14 @@ drift. The [field tests](../benchmark/measurements/cuda_implicit_em_2026_12_28/R
 passed all 132 checks on each CUDA version, both precisions, on the
 physical RTX PRO 4000 outside MPI.
 
+**P15 neighbor drift.** Single rounding at the periodic seam repaired
+145 wrong destinations per shape among the negative cases and two lost
+positive residues per shape. A separate 512-bit calculation exposed
+663 rounded-sum reference errors. After correction the
+[route tests](../benchmark/measurements/slab_routes_2026_12_28/seams/README.md)
+passed 30,980 checks and 3,996 targeted crossings per CUDA runtime.
+Inter-device transport is still unverified.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

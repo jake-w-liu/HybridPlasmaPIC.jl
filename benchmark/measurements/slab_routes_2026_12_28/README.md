@@ -42,3 +42,11 @@ extracted from each packet in receiver order. The host replay includes
 18 million successive Float32 additions and the Float64 clock boundary
 at 2⁵³ steps. Cross-rank transport, rollback and multi-GPU scaling still
 require more devices.
+
+These logs predate the single-rounding correction to neighbor drift.
+The current route test reduces the exact rational endpoint by the
+period before rounding. The recorded version rounded the sum first,
+which can change the cell of a negative crossing at the seam.
+
+[Corrected neighbor crossings](seams/README.md) include the reference
+comparison and the new physical runs on both CUDA versions.

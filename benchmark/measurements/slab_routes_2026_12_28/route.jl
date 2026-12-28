@@ -52,9 +52,10 @@ function randommoves(rng, shape, n, lo, hi, L, M)
     final_x = Array(xx)
     @test isequal(Array(vv), v0)
     expected = ntuple(_ -> zeros(Int32, M), 3)
+    Q = Rational{BigInt}
     for i = 1:M
-        endpos = x0[i] + v0[i]
-        y = endpos < 0 ? endpos + L : (endpos >= L ? endpos - L : endpos)
+        # h = 1. Round once after reducing the exact sum by the period.
+        y = Float64(mod(Q(x0[i]) + Q(v0[i]), Q(L)))
         y = y >= L ? 0.0 : y
         @test final_x[i] == y
         cell = K._dcp_restart_cell(y, geo)

@@ -105,7 +105,9 @@ The step copies no complete particle or field arrays to the host.
 
 `migration=:neighbor` is the default. It requires strictly less than
 half a cell of represented displacement and at most one checked logical
-cell crossing. Particles can enter the immediate left or right slab. At
+cell crossing. The solver rounds the displacement and then rounds the
+wrapped position once, so a crossing near the seam selects the same
+cell as direct routing. Particles can enter the immediate left or right slab. At
 the destination, local stayers precede arrivals from the left and then
 arrivals from the right. If both exits lead to the same remote cell,
 the sign of the drift selects the packet. [Single-device checks](../benchmark/measurements/slab_routes_2026_12_28/README.md)
