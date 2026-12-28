@@ -170,6 +170,43 @@ end
     end
 end
 
+@testset "Lorentz bounds retain the endpoint half-spacing" begin
+    # The magnetic midpoint rounds back to the opening field, even
+    # though Faraday changed the central face by one spacing. The
+    # face weights at x = 5/2 are (1, 6, 1)/8 and h*q/m is one.
+    h, b = 0x1p-24, 0x1p30
+    @test 4h == eps(b)
+    @test (b + nextfloat(b)) / 2 == b
+    for kinematics in (:nonrelativistic, :relativistic), limit in (0, 8), amplitude in (0.0, 2.0)
+        p = ParticleSet{1,Float64}(1; q = 1 / h, m = 1)
+        p.x[1][1], p.v[2][1], p.v[3][1], p.weight[1] = 2.5, 1.0, 1.0, 0.0
+        ey = amplitude .* [1, 1, 1, -1, -1, -1, -1, 1]
+        st = init!(
+            cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                resident(p);
+                dt = h,
+                c = 3.0,
+                E = map(device, (zeros(8), ey, zeros(8))),
+                B = map(device, (zeros(8), fill(b, 8), fill(b, 8))),
+                max_iterations = 1,
+                max_crossings = limit,
+                kinematics,
+            ),
+        )
+        if iszero(amplitude)
+            @test step!(st) === st
+        else
+            velocity = kinematics === :relativistic ? inv(sqrt(1 + 2 / BigFloat(9))) : 1.0
+            @test velocity * (BigFloat(nextfloat(b)) - b) * 3 / 8 > 1.01e-11
+            before = snapshot(st)
+            @test_throws "iteration budget" step!(st)
+            @test isequal(snapshot(st), before)
+        end
+    end
+end
+
 @testset "A signed drift survives cancellation across empty and moving populations" begin
     for direction in (-1, 1), turns in (0, 1, 2)
         speed = direction * (turns == 0 ? 0.25 : 8.0turns)

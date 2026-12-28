@@ -110,3 +110,37 @@ bounds at admission. Independent [CUDA.jl 6.4.1](gauss_fixed641.txt)
 and [6.6.0](gauss_fixed660.txt) tests rejected the smaller bound and
 continued exactly at equality. The test checks the unrounded inequality
 with BigFloat.
+
+## Force from endpoint means
+
+The [probe](endpoints.jl) reconstructs the actual balance from the
+represented endpoints in BigFloat. Run it in the project root with
+the CUDA extension active on one NVIDIA device. The [original](endpoint_before.txt)
+and [revised](endpoint_after.txt) probes ran outside MPI in CUDA.jl
+6.6.0 and Julia 1.13.5 with one Julia and one BLAS thread. The original
+production files matched `1aab6da7`.
+
+With Bᵧ = B𝓏 = 2³⁰, one Faraday update changes the central B𝓏 by a
+single spacing. Its rounded midpoint equals the opening value. At
+x = 5/2 the three face weights are (1,6,1)/8. The magnetic product
+difference lost 3/8 of that spacing, giving a classical Lorentz defect
+of 8.94 × 10⁻⁸ against a limit of 1.01 × 10⁻¹¹. The proper momentum
+case gave 8.09 × 10⁻⁸. The single- and multi-cell kernels now also
+enclose the means before interpolation. Each refused the first trial
+and preserved the previous state. All four equilibria passed.
+
+## Gauss and continuity from stored values
+
+For alternating charge 1.1 and spacing 0.625 the reported Gauss
+residual was zero. The exact product differed from the field jump by
+2⁻⁵⁴. The solver now refuses this initialization at 2 × 10⁻²³ and
+accepts it at 2 × 10⁻¹³. A second example with spacing 13/16 and
+mean field 2¹⁷ exceeded the default tolerance by a factor 1.00000179.
+It also fails before publication. The GPU bounds both terms in each
+local balance, rounds down the tolerance using the lower bound for
+the scale, and rounds up the defect. The saved normalized residuals
+have their previous meaning.
+
+The [minimum](endpoint85t641.txt) and [current](endpoint85t6.txt) CUDA
+projects each passed 4,067 checks with `test/runtests.jl device/cuda_implicit
+device/cuda_pec_midpoint`, including the new production tests.

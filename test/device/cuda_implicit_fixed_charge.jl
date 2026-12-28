@@ -208,6 +208,36 @@ end
     end
 end
 
+@testset "Gauss admission includes the discarded charge product" begin
+    for (dx, density, bias, atol, rtol) in
+        ((0.625, 1.1, 0.0, 1e-23, 1e-23), (0.8125, 1.2307692307816616, 0x1p17, 1e-13, 1e-11))
+        # The staggered Nyquist mode has face values bias ± dx*density/2.
+        half = dx * density / 2
+        div = (bias + half) - (bias - half)
+        enclosed = BigFloat(dx) * density
+        @test abs(div - dx * density) <= atol + rtol * max(1.0, div, dx * density)
+        @test abs(div - enclosed) > BigFloat(atol) + rtol * max(1.0, div, enclosed)
+        function build(relative)
+            ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            return cuda_implicit_yee_em_stepper(
+                (8,),
+                (8dx,),
+                ps;
+                dt = 0.125,
+                background_charge = device(density .* (-1.0) .^ (0:7)),
+                mean_electric_x = bias,
+                atol,
+                rtol = relative,
+            )
+        end
+        st = build(rtol)
+        @test_throws "normalized Gauss" init!(st)
+        @test !st.initialized
+        passed = step!(init!(build(2e-11)))
+        @test snapshot(passed).step == 1
+    end
+end
+
 @testset "Signed charge retry across scales and tile boundaries" begin
     for n in (8, 8194)
         function model(fixed)

@@ -174,12 +174,19 @@ trial fails. These checks apply to the represented midpoint fields
 and orbit weights. Even if two separate fields pass their relative
 checks, cancellation in the magnetic products can expose the remaining
 error. The solver also [propagates the field bounds through the force](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#product-cancellation-and-conducting-intervals)
-and requires the original and bounded residuals to pass.
+and requires the original and bounded residuals to pass. It also
+[forms the midpoint directly from both endpoints](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#force-from-endpoint-means)
+with directed rounding before gathering the fields. A one-spacing
+change can otherwise vanish in a rounded midpoint.
 
 For Gauss and continuity, a trial must satisfy both the local device
 test and the normalized limit used on restart. Rounding a scaled
 tolerance can otherwise admit a receipt one ulp above that limit.
 The solver checks both before publication, including at initialization.
+It also retains the discarded parts of the field and charge differences,
+the spacing products and the impulse difference. The [enclosed local
+balance](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#gauss-and-continuity-from-stored-values)
+uses the lower bound on each scale to evaluate the tolerance.
 
 By default iterate velocities by bounded Picard substitution starting at v0.
 Accept the current trial only if its actual Lorentz, Ampère and Faraday

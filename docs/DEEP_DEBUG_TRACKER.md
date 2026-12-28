@@ -491,6 +491,14 @@ represented probability. [Both now fail](../benchmark/measurements/recombination
 in Float32 and Float64. The wider run passed 5,884 checks. Both
 restart formats continued for all 18 historical workloads.
 
+**P18 endpoint means and Gauss products.** The rounded magnetic
+midpoint hid a Lorentz defect over 8,000 times the limit. The rounded
+cell charge hid an excessive Gauss defect even at default tolerances.
+Directed intervals now check the means before interpolation and both
+sides of the local Gauss and continuity equations. [Both physical
+suites](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#force-from-endpoint-means)
+passed 4,067 focused checks per CUDA version.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

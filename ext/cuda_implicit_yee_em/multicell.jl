@@ -211,15 +211,18 @@ function _ciy_long_impulse!(status, I, data, keys, offsets, acc, limit, width)
     return nothing
 end
 
+@inline _ciy_offsets(a::_CIYLongData, n) = a.span > n ? (0:n-1) : ((a.shift-1):(a.shift+a.span+2))
+@inline _ciy_orbit_weights(a::_CIYLongData, j, n) =
+    a.span > n ? _ciy_fold_weights(a, j, n) : _ciy_long_weights(a, j)
+
 @inline function _ciy_gather(E, B, a::_CIYLongData, n, electric, magnetic, tolerance)
     ex = ey = ez = by = bz = _ciy_exact(0.0)
     valid = true
     @inbounds begin
         bx = B[1][_cie_cell(a.cell, n)]
-        offsets = a.span > n ? (0:n-1) : ((a.shift-1):(a.shift+a.span+2))
-        for j in offsets
+        for j in _ciy_offsets(a, n)
             i = _cie_cell(a.cell + j, n)
-            s, f = a.span > n ? _ciy_fold_weights(a, j, n) : _ciy_long_weights(a, j)
+            s, f = _ciy_orbit_weights(a, j, n)
             ex, ok1 = _ciy_gather_part(ex, E[1][i], f)
             ey, ok2 = _ciy_gather_part(ey, E[2][i], s)
             ez, ok3 = _ciy_gather_part(ez, E[3][i], s)

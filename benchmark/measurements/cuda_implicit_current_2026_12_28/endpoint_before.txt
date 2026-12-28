@@ -1,0 +1,13 @@
+(v"1.13.5", 1, 1, v"6.6.0", "<checkout>\src\HybridPlasmaPIC.jl", CUDACore.CuDevice(0))
+gauss (tol = 1.0e-13, accepted = true, reported = 0.0, defect = 5.5511151231257827021181583404541015625e-17, ratio = 0.00027755575615628914)
+gauss (tol = 1.0e-23, accepted = true, reported = 0.0, defect = 5.5511151231257827021181583404541015625e-17, ratio = 2.7755575615628916e6)
+mid (mode = :nonrelativistic, lim = 0, B0 = 1.073741824e9, E0 = 0.0, accepted = true, actual_step = 0.0, reported = 0.0, defect = 0.0, ratio = 0.0)
+mid (mode = :nonrelativistic, lim = 0, B0 = 1.073741824e9, E0 = 2.0, accepted = true, actual_step = 2.384185791015625e-7, reported = 3.469446951953614e-17, defect = 8.94069671630859375e-8, ratio = 8852.174966642173)
+mid (mode = :nonrelativistic, lim = 8, B0 = 1.073741824e9, E0 = 0.0, accepted = true, actual_step = 0.0, reported = 0.0, defect = 0.0, ratio = 0.0)
+mid (mode = :nonrelativistic, lim = 8, B0 = 1.073741824e9, E0 = 2.0, accepted = true, actual_step = 2.384185791015625e-7, reported = 3.469446951953614e-17, defect = 8.94069671630859375e-8, ratio = 8852.174966642173)
+mid (mode = :relativistic, lim = 0, B0 = 1.073741824e9, E0 = 0.0, accepted = true, actual_step = 0.0, reported = 0.0, defect = 0.0, ratio = 0.0)
+mid (mode = :relativistic, lim = 0, B0 = 1.073741824e9, E0 = 2.0, accepted = true, actual_step = 2.384185791015625e-7, reported = 3.469446951953614e-17, defect = 8.087164465188600432340230353863721586179678253234565901086584902635585661227328e-8, ratio = 8007.093529889704)
+mid (mode = :relativistic, lim = 8, B0 = 1.073741824e9, E0 = 0.0, accepted = true, actual_step = 0.0, reported = 0.0, defect = 0.0, ratio = 0.0)
+mid (mode = :relativistic, lim = 8, B0 = 1.073741824e9, E0 = 2.0, accepted = true, actual_step = 2.384185791015625e-7, reported = 3.469446951953614e-17, defect = 8.087164465188600432340230353863721586179678253234565901086584902635585661227328e-8, ratio = 8007.093529889704)
+defaultgauss (accepted = true, reported = 1.0099920899517966e-11, defect = 1.010001804413462878073914907872676849365234375e-11, ratio = 1.000001786537983)
+exit = 0

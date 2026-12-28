@@ -26,6 +26,16 @@ end
     return isfinite(lo) && isfinite(hi) ? max(abs(lo), abs(hi)) : Inf
 end
 
+# A lower bound on the scale keeps the relative tolerance conservative.
+@inline function _ciy_abs_lower(x)
+    return max(0.0, CUDA.add_rm(x[1], x[2]), -CUDA.add_rp(x[1], x[3]))
+end
+
+@inline function _ciy_balance_ok(a, b, atol, rtol)
+    scale = max(1.0, _ciy_abs_lower(a), _ciy_abs_lower(b))
+    return _ciy_abs_bound(_ciy_difference(a, b)) <= CUDA.fma_rm(rtol, scale, atol)
+end
+
 @inline function _ciy_mean(a, b)
     return _ciy_compensated_add(_ciy_scale(0.5, _ciy_exact(a)), _ciy_scale(0.5, _ciy_exact(b)))
 end

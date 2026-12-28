@@ -644,10 +644,8 @@ function _ciy_constraints!(st, opening, closing, impulse)
     _ch_enqueue!(
         st,
         "implicit Yee Gauss and continuity",
-        _cie_constraints!,
+        _ciy_endpoint_constraints!,
         n,
-        nothing,
-        nothing,
         opening.rho,
         closing.rho,
         closing.E[1],
@@ -659,7 +657,7 @@ function _ciy_constraints!(st, opening, closing, impulse)
     # The device checks the local absolute residuals. Rounding the
     # scaled tolerance can admit a quotient one ulp above the limit
     # in the restart receipt. Check both before publishing any state.
-    norms = _ciy_norms(st, "implicit Yee Gauss and continuity")
+    norms = _ciy_norms(st, "implicit Yee normalized Gauss and continuity")
     max(norms...) <= atol + rtol ||
         throw(ArgumentError("CUDA implicit Yee normalized Gauss or continuity exceeds tolerance"))
     return norms
@@ -909,6 +907,10 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
             ps.weight,
             st.mid_E,
             st.mid_B,
+            st.fields.E,
+            st.fields.B,
+            st.candidate.E,
+            st.candidate.B,
             ps.q,
             ps.m,
             kicks[s],

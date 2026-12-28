@@ -8,6 +8,27 @@
 end
 @inline _cie_constraint!(status, ::Nothing, i, value, slot) = _ciy_maximum!(status, slot, value)
 
+# Preserve the rounded receipt but also check Gauss and continuity from
+# the stored operands. A rounded spacing-density product, for example,
+# can make a nonzero Gauss defect disappear before the subtraction.
+function _ciy_endpoint_constraints!(status, rho0, rho1, E, I, dx, atol, rtol, n)
+    _cie_constraints!(status, nothing, nothing, rho0, rho1, E, I, dx, atol, rtol, n)
+    i = _ch_index()
+    if i <= n
+        j = _cye_previous(i, n)
+        @inbounds begin
+            divergence = _ciy_difference(_ciy_exact(E[i]), _ciy_exact(E[j]))
+            enclosed = _ciy_scale(dx, _ciy_exact(rho1[i]))
+            change = _ciy_difference(_ciy_exact(rho1[i]), _ciy_exact(rho0[i]))
+            source = _ciy_scale(dx, change)
+            inflow = _ciy_difference(_ciy_exact(I[j]), _ciy_exact(I[i]))
+            _ciy_balance_ok(divergence, enclosed, atol, rtol) &&
+                _ciy_balance_ok(source, inflow, atol, rtol) || _ch_flag!(status, 6, i, 2)
+        end
+    end
+    return nothing
+end
+
 # Openings and endpoints are sorted separately, since charge must be a
 # deterministic function of the public coordinates, even after a crossing.
 function _ciy_keys!(status, keys, x, L, dx, n, count)
@@ -394,6 +415,35 @@ end
     return (ex, ey, ez), (bx, by, bz), valid, (x, y, z), (_ciy_exact(bx), u, w)
 end
 
+# The represented midpoint can lose half a spacing when the endpoints
+# differ by an odd number of spacings. Enclose the force from the actual
+# endpoints too, after the rounded gather passes its own checks.
+@inline _ciy_offsets(a, n) = -2:3
+@inline function _ciy_orbit_weights(a, j, n)
+    k = j + 3
+    @inbounds return a.nodes[k], k <= 5 ? a.faces[k] : 0.0
+end
+
+@inline function _ciy_endpoint_sample(total, initial, final, i, weight)
+    @inbounds value = _ciy_mean(initial[i], final[i])
+    return _ciy_compensated_add(total, _ciy_scale(weight, value))
+end
+
+@inline function _ciy_endpoint_gather(E0, B0, E1, B1, a, n)
+    ex = ey = ez = by = bz = _ciy_exact(0.0)
+    @inbounds bx = _ciy_exact(B0[1][_cie_cell(a.cell, n)])
+    for j in _ciy_offsets(a, n)
+        i = _cie_cell(a.cell + j, n)
+        s, f = _ciy_orbit_weights(a, j, n)
+        ex = _ciy_endpoint_sample(ex, E0[1], E1[1], i, f)
+        ey = _ciy_endpoint_sample(ey, E0[2], E1[2], i, s)
+        ez = _ciy_endpoint_sample(ez, E0[3], E1[3], i, s)
+        by = _ciy_endpoint_sample(by, B0[2], B1[2], i, f)
+        bz = _ciy_endpoint_sample(bz, B0[3], B1[3], i, f)
+    end
+    return (ex, ey, ez), (bx, by, bz)
+end
+
 @inline function _ciy_add_product(a, b, c)
     term, multiplied = _cye_product(b, c)
     value, added = _cye_sum(a, term)
@@ -446,6 +496,10 @@ function _ciy_force!(
     weights,
     E,
     B,
+    E0,
+    B0,
+    E1,
+    B1,
     q,
     m,
     kick,
@@ -518,6 +572,10 @@ function _ciy_force!(
                 bound = _ciy_lorentz_bound(v0, v1, p, v, e, b, kick, rel)
                 if bound <= tolerance
                     bound = _ciy_lorentz_bound(v0, v1, p, v, eb, bb, kick, rel)
+                end
+                if bound <= tolerance
+                    ee, be = _ciy_endpoint_gather(E0, B0, E1, B1, a, n)
+                    bound = _ciy_lorentz_bound(v0, v1, p, v, ee, be, kick, rel)
                 end
                 bound <= tolerance || _ciy_maximum!(status, 5, bound)
             end
