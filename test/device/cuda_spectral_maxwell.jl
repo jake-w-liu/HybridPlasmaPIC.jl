@@ -71,6 +71,51 @@ function wave(n, T)
     X._cpem_solve!(s, w, a, b, h, c2)
     @test_throws ArgumentError defects(s, w, a, b, h, c2)
 end
+# Isolate the arithmetic following the inverse transform. Every balance
+# except div B contains a small opening term that rounds away in a sum.
+function endpoint_bounds(T, sign)
+    n = (3,)
+    s, w, a, b = setup(n, T)
+    small = sign * 0x1p-54
+    for v in (a.E..., a.B..., a.rho)
+        fill!(v, T(small))
+    end
+    for v in (b.E..., b.B..., b.rho)
+        fill!(v, T(-sign))
+    end
+    foreach(v -> fill!(v, zero(T)), b.J)
+    data = zeros(ComplexF64, 3, 9)
+    data[:, 1:3] .= -3 * sign
+    data[:, 4:6] .= 3 * sign
+    data[:, 7] .= 3 * small
+    data[:, 9] .= 3 * sign
+    copyto!(w.output, data)
+    fill!(s.status, 0)
+    X._ch_enqueue!(
+        s,
+        "spectral endpoint arithmetic",
+        X._cpem_defects!,
+        3,
+        a.E,
+        a.B,
+        a.rho,
+        b.E,
+        b.B,
+        b.J,
+        b.rho,
+        w.output,
+        1.0,
+        1.0,
+    )
+    CUDA.synchronize()
+    record = Array(s.status)
+    X._ch_check_status(record, "spectral endpoint arithmetic")
+    expected = [abs(small), abs(small), nextfloat(1.0), 0.0, abs(small)]
+    @test reinterpret(Float64, record[5:9]) == expected
+end
+@testset "Directed endpoint bounds $T, sign $sign" for T in (Float32, Float64), sign in (-1, 1)
+    endpoint_bounds(T, sign)
+end
 @testset "Three-component implicit Maxwell block on $n, $T" for n in ((9,), (9, 7), (9, 7, 5)),
     T in (Float32, Float64)
 

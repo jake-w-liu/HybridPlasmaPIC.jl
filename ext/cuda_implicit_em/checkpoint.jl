@@ -1,0 +1,246 @@
+function _cpem_host_fields(f)
+    return (; E = map(Array, f.E), B = map(Array, f.B), rho = Array(f.rho))
+end
+function _cpem_host_state(s, st::_CPEM{T}) where {T}
+    cfg = st.configuration
+    D = length(cfg.n)
+    _ch_keys(
+        s,
+        (
+            :integrator,
+            :schema,
+            :phase,
+            :configuration,
+            :initialized,
+            :time,
+            :step,
+            :species,
+            :fields,
+            :offsets,
+            :opening,
+            :latest,
+            :runtime,
+        ),
+    )
+    s.integrator === :cuda_implicit_empic &&
+        s.schema === 1 &&
+        s.phase === :synchronized_integer &&
+        typeof(s.configuration) === typeof(cfg) &&
+        isequal(s.configuration, cfg) &&
+        s.initialized === true ||
+        throw(ArgumentError("CUDA implicit EM checkpoint configuration or phase differs"))
+    _cex_clock(st, s.time, s.step)
+    _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
+    all(x -> x isa String && !isempty(x), values(s.runtime)) ||
+        throw(ArgumentError("invalid CUDA implicit EM provenance"))
+    function state_arrays(state, primed, history)
+        arrays = _cx_host_particles(state.species, cfg, Val(D), T)
+        _cex_bin_layout(state.species, cfg, st.shape)
+        _cx_host_offsets!(arrays, state.offsets, state.species, cfg.L, primed, Val(D))
+        f = state.fields
+        _ch_keys(f, history ? (:E, :B, :rho) : (:E, :B, :rho, :J, :Jraw))
+        groups = history ? (f.E, f.B) : (f.E, f.B, f.J, f.Jraw)
+        all(a -> a isa NTuple{3,Array{T,D}}, groups) && f.rho isa Array{T,D} ||
+            throw(ArgumentError("invalid CUDA implicit EM field layout"))
+        physical = history ? (f.E..., f.B..., f.rho) : _cpem_arrays(f)
+        all(a -> size(a) == cfg.n, physical) ||
+            throw(ArgumentError("CUDA implicit EM grid sizes differ"))
+        _ch_host_supported(physical)
+        append!(arrays, physical)
+        return arrays
+    end
+    arrays = state_arrays(s, s.step > 0, false)
+    if iszero(s.step)
+        s.latest === nothing &&
+            s.opening === nothing &&
+            all(a -> all(iszero, a), (s.fields.J..., s.fields.Jraw...)) ||
+            throw(ArgumentError("invalid CUDA implicit EM initialization state"))
+    else
+        s.latest isa _CPEMReport && 1 <= s.latest.iterations <= cfg.max_iterations ||
+            throw(ArgumentError("invalid CUDA implicit EM solve report"))
+        _ch_keys(s.opening, (:species, :fields, :offsets))
+        append!(arrays, state_arrays(s.opening, s.step > 1, true))
+        for (a, b) in zip(s.opening.species, s.species)
+            all(k -> isequal(getproperty(a, k), getproperty(b, k)), (:weight, :id, :tag)) ||
+                throw(ArgumentError("CUDA implicit EM marker inventory changed across a step"))
+        end
+    end
+    _CH._particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("CUDA implicit EM checkpoint arrays overlap"))
+    return nothing
+end
+_CH._validate_checkpoint_state(s, st::_CPEM) = _cpem_host_state(s, st)
+
+function _cpem_snapshot(st, rows)
+    _cpem_boundary(st, rows)
+    _cex_metadata(st)
+    fields = (;
+        _cpem_host_fields(st.fields)...,
+        J = map(Array, st.fields.J),
+        Jraw = map(Array, st.fields.Jraw),
+    )
+    offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
+    opening = if st.step > 0
+        previous = map(st.species, st.motion) do ps, w
+            _ch_host_particle((; w.opening.x, w.opening.v, ps.weight, ps.id, ps.tag, ps.q, ps.m))
+        end
+        before = map(m -> map(Array, m.offsets.opening), st.motion)
+        (; species = previous, fields = _cpem_host_fields(st.opening), offsets = before)
+    end
+    state = (;
+        integrator = :cuda_implicit_empic,
+        schema = 1,
+        phase = :synchronized_integer,
+        st.configuration,
+        st.initialized,
+        st.time,
+        st.step,
+        species = map(_ch_host_particle, rows),
+        fields,
+        offsets,
+        opening,
+        st.latest,
+        runtime = _ch_runtime(st),
+    )
+    _cpem_host_state(state, st)
+    return state
+end
+
+# Rebuild in independent device storage. Replaying just the last interval
+# checks all the entries of the solve report, both current fields, the
+# closing positions and the actual velocity iterate used for deposition.
+function _cpem_replay(st::_CPEM{T,P}, s) where {T,P}
+    _cpem_host_state(s, st)
+    cfg = st.configuration
+    D = length(cfg.n)
+    opening = s.step > 0 ? s.opening : s
+    rows = P[
+        _CH.ParticleSet{D,T}(
+            map(_ch_device_vector, r.x),
+            map(_ch_device_vector, r.v),
+            _ch_device_vector(r.weight),
+            _ch_device_vector(r.id),
+            _ch_device_vector(r.tag),
+            r.q,
+            r.m,
+        ) for r in opening.species
+    ]
+    fresh = _CH.cuda_implicit_empic(
+        cfg.n,
+        cfg.L,
+        rows;
+        dt = cfg.dt,
+        c = cfg.c,
+        shape = st.shape,
+        background_charge = cfg.background_charge,
+        mobile = cfg.mobile,
+        max_iterations = cfg.max_iterations,
+        nonlinear_atol = cfg.nonlinear_atol,
+        constraint_atol = cfg.constraint_atol,
+    )
+    _ces_scope(fresh) do
+        f = fresh.fields
+        for (a, b) in zip(
+            (f.E..., f.B..., f.rho),
+            (opening.fields.E..., opening.fields.B..., opening.fields.rho),
+        )
+            copyto!(a, b)
+        end
+        for (m, tail) in zip(fresh.motion, opening.offsets)
+            foreach(copyto!, m.offsets.accepted, tail)
+        end
+        # The previous currents are not arguments of the midpoint map.
+        # Validate its initial charge, particle chart and field constraints.
+        _cpem_particles(fresh, rows, fresh.motion, s.step > 1)
+        x = map((ps, m) -> _cx_chart(fresh, ps.x, m, :accepted), rows, fresh.motion)
+        _cex_signed_scatter!(fresh, f, rows, x, true, nothing)
+        mid = fresh.fourier.mid
+        foreach(copyto!, mid.E, f.E)
+        foreach(copyto!, mid.B, f.B)
+        _cpem_check!(fresh, fresh.fourier, f, f, 0.0, Float64(cfg.c)^2)
+        _cpem_constraints(fresh)
+        fresh.initialized = true
+        if s.step > 0
+            fresh.time = _CH._fixed_step_replayed_time(cfg.dt, s.step - 1)
+            fresh.step = s.step - 1
+            # The interval before the opening is not part of the file.
+            trial = _cpem_stage(fresh, _cpem_propose!(fresh))
+            _cpem_publish!(
+                fresh,
+                trial,
+                _CH._validated_step_clock(fresh.time, fresh.step, cfg.dt)...,
+            )
+        end
+        actual = _cpem_snapshot(fresh, rows)
+        isequal(actual, (; s..., runtime = actual.runtime)) ||
+            throw(ArgumentError("CUDA implicit EM last interval did not replay exactly"))
+    end
+    return fresh
+end
+
+function _cpem_with_state(f, s)
+    _ces_acquire(s)
+    try
+        return _ces_scope(f, s)
+    finally
+        _ces_release(s)
+    end
+end
+function _CH.cuda_implicit_em_host_snapshot(st::_CPEM, rows::AbstractVector = st.species)
+    _cpem_with_state(st) do
+        _cpem_snapshot(st, rows)
+    end
+end
+function _CH.cuda_implicit_em_host_diagnostics(st::_CPEM, rows::AbstractVector = st.species)
+    _cpem_with_state(st) do
+        _cpem_boundary(st, rows)
+        report = st.latest
+        defects = if report !== nothing
+            k, p, u, j, f = report.work
+            (k - p, p - u, u - j, j + f)
+        end
+        return (; st.time, st.step, latest = report, defects)
+    end
+end
+function _cpem_checked_snapshot(st, rows)
+    s = _cpem_snapshot(st, rows)
+    _cpem_replay(st, s)
+    return s
+end
+function _CH.save_checkpoint(path::AbstractString, st::_CPEM, rows::AbstractVector = st.species)
+    _cpem_with_state(st) do
+        _CH._save_checkpoint(path, st, _cpem_checked_snapshot(st, rows))
+    end
+end
+function _CH.archive_run(
+    path::AbstractString,
+    st::_CPEM,
+    rows::AbstractVector = st.species;
+    kwargs...,
+)
+    _cpem_with_state(st) do
+        _CH._archive_run(path, st, _cpem_checked_snapshot(st, rows); kwargs...)
+    end
+end
+function _cpem_restore!(st, rows, read_state)
+    _cpem_with_state(st) do
+        _cpem_storage(st, rows; rebind = true)
+        _cex_metadata(st)
+        temp = _cpem_replay(st, read_state())
+        CUDA.synchronize(temp.stream)
+        for (ps, p) in zip(st.species, temp.species)
+            ps.x, ps.v, ps.weight, ps.id, ps.tag = p.x, p.v, p.weight, p.id, p.tag
+        end
+        st.fields, st.opening, st.candidate = temp.fields, temp.opening, temp.candidate
+        st.motion, st.bindings = temp.motion, temp.bindings
+        st.time, st.step, st.latest = temp.time, temp.step, temp.latest
+        st.initialized = true
+        return st
+    end
+end
+_CH.load_checkpoint!(st::_CPEM, path::AbstractString) = _CH.load_checkpoint!(st, st.species, path)
+_CH.load_checkpoint!(st::_CPEM, rows::AbstractVector, path::AbstractString) =
+    _cpem_restore!(st, rows, () -> Serialization.deserialize(path))
+_CH.load_archive!(st::_CPEM, path::AbstractString) = _CH.load_archive!(st, st.species, path)
+_CH.load_archive!(st::_CPEM, rows::AbstractVector, path::AbstractString) =
+    _cpem_restore!(st, rows, () -> _CH.load_run(path).state)

@@ -1,0 +1,3 @@
+Test Summary:                      | Pass  Total     Time
+Coupled CUDA spectral midpoint PIC | 1320   1320  1m32.5s
+exit = 0

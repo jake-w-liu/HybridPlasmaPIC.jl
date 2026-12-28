@@ -1,0 +1,71 @@
+--- a/ext/cuda_implicit_em/evolution.jl
++++ b/ext/cuda_implicit_em/evolution.jl
+@@ -366 +366 @@
+-function _cpem_paths!(s, first)
++function _cpem_paths!(s, first, initial)
+@@ -371,6 +371 @@
+-        if !s.configuration.mobile[i]
+-            foreach(copyto!, w.x, ps.x)
+-            foreach(copyto!, trial, ps.v)
+-            w.offsets === nothing || foreach(copyto!, w.offsets.proposed, w.offsets.accepted)
+-            continue
+-        end
++        s.configuration.mobile[i] || continue
+@@ -393,0 +389 @@
++            initial,
+@@ -431,0 +428,11 @@
++# If a uniform background neutralizes a single population, the mean
++# mode has plasma frequency squared -ρbg*q/m. Its midpoint equation
++# has diagonal 1 + (h*ωp/2)^2. Use its inverse as a relaxation factor,
++# bounded below by 1/2 for nonuniform modes. A fixed population need
++# not have uniform density and supplies no such estimate.
++function _cpem_relaxation(cfg)
++    length(cfg.scalars) == 1 || return 1.0
++    diagonal = -Float64(cfg.background_charge) * (Float64(cfg.dt) / 2 * only(cfg.half_kick))
++    return inv(1 + clamp(diagonal, 0.0, 1.0))
++end
++
+@@ -447,0 +455 @@
++            _cpem_relaxation(c),
+@@ -510,3 +518,3 @@
+-    positions = map(w -> _cx_chart(s, w.x, w, :proposed), s.motion)
+-    for (ps, m) in zip(s.species, s.motion)
+-        foreach(copyto!, m.v, ps.v)
++    positions = map(eachindex(s.motion)) do i
++        m = s.motion[i]
++        cfg.mobile[i] ? _cx_chart(s, m.x, m, :proposed) : _cx_chart(s, s.species[i].x, m, :accepted)
+@@ -518 +526 @@
+-        _cpem_paths!(s, first)
++        _cpem_paths!(s, first, i == 1)
+@@ -548,0 +557,7 @@
++        # Stationary charges used their opening coordinates throughout
++        # the iteration. Copy only the one endpoint needed for replay.
++        if !s.configuration.mobile[i]
++            foreach(copyto!, m.x, ps.x)
++            foreach(copyto!, _cpem_trial(m, first), ps.v)
++            m.offsets === nothing || foreach(copyto!, m.offsets.proposed, m.offsets.accepted)
++        end
+--- a/ext/cuda_implicit_em/particles.jl
++++ b/ext/cuda_implicit_em/particles.jl
+@@ -3 +3 @@
+-function _cpem_drift!(status, mid, out, x, v, trial, h, L, count)
++function _cpem_drift!(status, mid, out, x, v, trial, initial, h, L, count)
+@@ -7,0 +8 @@
++                initial && (trial[d][p] = v[d][p])
+@@ -56 +57 @@
+-function _cpem_predict!(status, next, trial, v, x, E, B, kick, dx, n, shape, count)
++function _cpem_predict!(status, next, trial, v, x, E, B, kick, relaxation, dx, n, shape, count)
+@@ -71,0 +73,11 @@
++                old = trial[d][p]
++                # Always test the undamped Boris residual. Relaxation
++                # affects only the direction of a subsequent proposal.
++                _cpem_max!(status, 4, Float64(a) - Float64(old), p)
++                if relaxation != 1.0 && a != old
++                    value = fma(relaxation, predicted[d] - Float64(old), Float64(old))
++                    mixed = eltype(v[d])(value)
++                    if _ch_supported(mixed) && mixed != old && (iszero(value) || !iszero(mixed))
++                        a = mixed
++                    end
++                end
+@@ -73 +84,0 @@
+-                _cpem_max!(status, 4, Float64(a) - Float64(trial[d][p]), p)

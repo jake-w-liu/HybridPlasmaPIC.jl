@@ -68,6 +68,7 @@ const _CUDAArchiveModel = Union{
     CUDAElectrostaticStepper,
     CUDAToroidalSolidElectrostatic,
     CUDAImplicitElectrostaticStepper,
+    CUDAImplicitEMPICStepper,
     CUDAImplicitYeeEMPICStepper,
     CUDAYeeEMStepper,
     CUDASlabGyrokineticPIC,

@@ -1,0 +1,30 @@
+Uniform oscillation results and diagnostics only.
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(n = (9, 9, 9), T = Float32, trace = (iterations = 4, bytes = 4472, kernels = 133, copies = [("[copy device to device memory]", 11664) => 3, ("[copy device to pageable memory]", 72) => 12, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0034435, 200511.0, 0.0, 4.0), data = [(0.0035591, 200559, 0, 4), (0.002663, 200527, 0, 4), (0.0029702, 200543, 0, 4), (0.0036151, 200527, 0, 4), (0.0034435, 200495, 0, 4), (0.0038829, 200479, 0, 4), (0.0039447, 200495, 0, 4), (0.0039219, 200447, 0, 4), (0.0033672, 200511, 0, 4), (0.0028131, 200511, 0, 4), (0.002693, 200543, 0, 4), (0.0028239, 200527, 0, 4), (0.0033769, 200495, 0, 4), (0.0036041, 200479, 0, 4), (0.0041781, 200495, 0, 4)])
+(n = (17, 17, 17), T = Float32, trace = (iterations = 4, bytes = 4472, kernels = 133, copies = [("[copy device to device memory]", 78608) => 3, ("[copy device to pageable memory]", 72) => 12, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0035262, 200271.0, 0.0, 4.0), data = [(0.0037224, 200239, 0, 4), (0.0035835, 200255, 0, 4), (0.0038644, 200271, 0, 4), (0.0036233, 200287, 0, 4), (0.0034894, 200271, 0, 4), (0.003619, 200287, 0, 4), (0.0035235, 200271, 0, 4), (0.0034778, 200271, 0, 4), (0.0035864, 200239, 0, 4), (0.0034738, 200287, 0, 4), (0.0035262, 200287, 0, 4), (0.0034535, 200239, 0, 4), (0.0034872, 200255, 0, 4), (0.0035355, 200255, 0, 4), (0.0035161, 200239, 0, 4)])
+(n = (33, 33, 33), T = Float32, trace = (iterations = 4, bytes = 4472, kernels = 133, copies = [("[copy device to device memory]", 574992) => 3, ("[copy device to pageable memory]", 72) => 12, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0131453, 200367.0, 0.0, 4.0), data = [(0.0131939, 200367, 0, 4), (0.0139414, 200383, 0, 4), (0.0134472, 200383, 0, 4), (0.0133598, 200335, 0, 4), (0.0130473, 200351, 0, 4), (0.0132067, 200367, 0, 4), (0.01308, 200335, 0, 4), (0.0133138, 200351, 0, 4), (0.0130466, 200367, 0, 4), (0.0130036, 200367, 0, 4), (0.0129453, 200383, 0, 4), (0.0129757, 200351, 0, 4), (0.0131453, 200367, 0, 4), (0.0131347, 200383, 0, 4), (0.013242, 200383, 0, 4)])
+Float64 (9, 9, 9): Test Failed at <scratch>\base212.jl:79
+  Expression: maximum(abs, s.fields.E[2] .- sin(phase) / 8) < 100 * eps(T)
+   Evaluated: 1.3709866575339902e-13 < 2.220446049250313e-14
+Float64 (9, 9, 9): Test Failed at <scratch>\base212.jl:80
+  Expression: maximum(abs, (only(s.species)).v[2] .- cos(phase) / 8) < 100 * eps(T)
+   Evaluated: 7.754907827006718e-14 < 2.220446049250313e-14
+(n = (9, 9, 9), T = Float64, trace = (iterations = 6, bytes = 4760, kernels = 189, copies = [("[copy device to device memory]", 23328) => 3, ("[copy device to pageable memory]", 72) => 16, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0045993, 229743.0, 0.0, 6.0), data = [(0.0049021, 229743, 0, 6), (0.004416, 229743, 0, 6), (0.0046978, 229759, 0, 6), (0.0045939, 229759, 0, 6), (0.0052324, 229663, 0, 6), (0.0046202, 229759, 0, 6), (0.004479, 229743, 0, 6), (0.0051078, 261319, 0, 7), (0.0057349, 230415, 0, 6), (0.0073102, 229695, 0, 6), (0.0045767, 229727, 0, 6), (0.0045993, 229711, 0, 6), (0.0042719, 229759, 0, 6), (0.0045199, 229727, 0, 6), (0.0045452, 229727, 0, 6)])
+Float64 (17, 17, 17): Test Failed at <scratch>\base212.jl:79
+  Expression: maximum(abs, s.fields.E[2] .- sin(phase) / 8) < 100 * eps(T)
+   Evaluated: 1.374594882364022e-13 < 2.220446049250313e-14
+Float64 (17, 17, 17): Test Failed at <scratch>\base212.jl:80
+  Expression: maximum(abs, (only(s.species)).v[2] .- cos(phase) / 8) < 100 * eps(T)
+   Evaluated: 7.853440120442201e-14 < 2.220446049250313e-14
+(n = (17, 17, 17), T = Float64, trace = (iterations = 6, bytes = 4760, kernels = 189, copies = [("[copy device to device memory]", 157216) => 3, ("[copy device to pageable memory]", 72) => 16, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0119313, 230159.0, 0.0, 6.0), data = [(0.0122252, 230159, 0, 6), (0.012129, 230127, 0, 6), (0.0127228, 230159, 0, 6), (0.011724, 230159, 0, 6), (0.0118595, 230111, 0, 6), (0.0114594, 230143, 0, 6), (0.0114508, 230111, 0, 6), (0.013517, 261735, 0, 7), (0.01146, 230895, 0, 6), (0.011452, 230159, 0, 6), (0.0118842, 230159, 0, 6), (0.012199, 230127, 0, 6), (0.0119313, 230127, 0, 6), (0.0120139, 230143, 0, 6), (0.012155, 230159, 0, 6)])
+Float64 (33, 33, 33): Test Failed at <scratch>\base212.jl:79
+  Expression: maximum(abs, s.fields.E[2] .- sin(phase) / 8) < 100 * eps(T)
+   Evaluated: 1.294103713078698e-13 < 2.220446049250313e-14
+Float64 (33, 33, 33): Test Failed at <scratch>\base212.jl:80
+  Expression: maximum(abs, (only(s.species)).v[2] .- cos(phase) / 8) < 100 * eps(T)
+   Evaluated: 6.855627177060342e-14 < 2.220446049250313e-14
+(n = (33, 33, 33), T = Float64, trace = (iterations = 6, bytes = 4760, kernels = 189, copies = [("[copy device to device memory]", 1149984) => 3, ("[copy device to pageable memory]", 72) => 16, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0170289, 230175.0, 0.0, 6.0), data = [(0.0170289, 230143, 0, 6), (0.0166236, 230159, 0, 6), (0.0166761, 230191, 0, 6), (0.0169339, 230159, 0, 6), (0.0177969, 230175, 0, 6), (0.0174337, 230175, 0, 6), (0.0175456, 230191, 0, 6), (0.0195596, 261767, 0, 7), (0.0192849, 260671, 0, 7), (0.0169471, 230159, 0, 6), (0.0173214, 230175, 0, 6), (0.0172307, 230143, 0, 6), (0.0169441, 230175, 0, 6), (0.016961, 230191, 0, 6), (0.0169725, 230175, 0, 6)])
+Synchronized uniform plasma oscillation |   84     6     90  26.0s
+exit = 1

@@ -1479,6 +1479,19 @@ passed. The physical thresholds still failed in six of 24 Case 42
 and three of 12 Case 46 comparisons. The peak, profile and mesh
 discrepancies remain open.
 
+**P18 single-GPU spectral midpoint solver.** An independent review found
+that cyclic shifts of a signed three-cell stream could erase the raw
+current mean, two half-kicks could erase a whole representable axial
+impulse, and rounded differences could hide an Ampère defect of 2⁻⁵⁴.
+Signed DC reductions, a single axial electric kick and directed bounds
+on the represented Lorentz and Maxwell equations now cover these cases.
+A 20-step oscillation also exposed density drift from rounding absolute
+positions. Both storage precisions carry coordinate remainders.
+[Physical tests](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#coupled-spectral-midpoint-pic-on-one-nvidia-device) passed 1,904 checks per
+CUDA version and 72 raw or archive restorations between versions. The
+17³ Float32 timing regressed. Scaling, wider boundary support and final
+independent review remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

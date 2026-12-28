@@ -1,0 +1,263 @@
+--- a/ext/cuda_implicit_em/checkpoint.jl
++++ b/ext/cuda_implicit_em/checkpoint.jl
+@@ -39 +39,6 @@
+-        _cx_host_offsets!(arrays, state.offsets, state.species, cfg.L, primed, Val(D))
++        if T === Float32
++            _cx_host_offsets!(arrays, state.offsets, state.species, cfg.L, primed, Val(D))
++        else
++            state.offsets === nothing ||
++                throw(ArgumentError("unexpected CUDA implicit EM displacement"))
++        end
+@@ -82 +87,3 @@
+-    offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
++    offsets =
++        _cx_compensated(st.configuration) ? map(m -> map(Array, m.offsets.accepted), st.motion) :
++        nothing
+@@ -87 +94,2 @@
+-        before = map(m -> map(Array, m.offsets.opening), st.motion)
++        before =
++            offsets === nothing ? nothing : map(m -> map(Array, m.offsets.opening), st.motion)
+@@ -149,2 +157,4 @@
+-        for (m, tail) in zip(fresh.motion, opening.offsets)
+-            foreach(copyto!, m.offsets.accepted, tail)
++        if T === Float32
++            for (m, tail) in zip(fresh.motion, opening.offsets)
++                foreach(copyto!, m.offsets.accepted, tail)
++            end
+--- a/ext/cuda_implicit_em/evolution.jl
++++ b/ext/cuda_implicit_em/evolution.jl
+@@ -42,2 +42,2 @@
+-    pair = _cx_offset_buffers(Val(D), n)
+-    offsets =
++    offsets = if T === Float32
++        pair = _cx_offset_buffers(Val(D), n)
+@@ -44,0 +45 @@
++    end
+@@ -74 +75,3 @@
+-        tails = (offsets.accepted..., offsets.middle..., offsets.opening..., offsets.proposed...)
++        tails =
++            offsets === nothing ? () :
++            (offsets.accepted..., offsets.middle..., offsets.opening..., offsets.proposed...)
+@@ -121 +123,0 @@
+-        (w.dc, 9 * _CYP_BINS),
+@@ -239 +241 @@
+-    cfg = merge(cfg, (; particle_coordinates = :compensated))
++    T === Float32 && (cfg = merge(cfg, (; particle_coordinates = :compensated)))
+@@ -290 +292 @@
+-        off = w.offsets.accepted
++        off = w.offsets === nothing ? nothing : w.offsets.accepted
+@@ -364 +366 @@
+-function _cpem_paths!(s, first, initial)
++function _cpem_paths!(s, first)
+@@ -369 +371,6 @@
+-        s.configuration.mobile[i] || continue
++        if !s.configuration.mobile[i]
++            foreach(copyto!, w.x, ps.x)
++            foreach(copyto!, trial, ps.v)
++            w.offsets === nothing || foreach(copyto!, w.offsets.proposed, w.offsets.accepted)
++            continue
++        end
+@@ -371,2 +378,6 @@
+-        mid = (; x = w.xmid, v = w.vmid, offsets = (; r.accepted, proposed = r.middle))
+-        out = (; w.x, offsets = (; r.accepted, r.proposed))
++        mid = (;
++            x = w.xmid,
++            v = w.vmid,
++            offsets = r === nothing ? nothing : (; r.accepted, proposed = r.middle),
++        )
++        out = (; w.x, offsets = r === nothing ? nothing : (; r.accepted, r.proposed))
+@@ -383 +393,0 @@
+-            initial,
+@@ -422,11 +431,0 @@
+-# If a uniform background neutralizes a single population, the mean
+-# mode has plasma frequency squared -ρbg*q/m. Its midpoint equation
+-# has diagonal 1 + (h*ωp/2)^2. Use its inverse as a relaxation factor,
+-# bounded below by 1/2 for nonuniform modes. A fixed population need
+-# not have uniform density and supplies no such estimate.
+-function _cpem_relaxation(cfg)
+-    length(cfg.scalars) == 1 || return 1.0
+-    diagonal = -Float64(cfg.background_charge) * (Float64(cfg.dt) / 2 * only(cfg.half_kick))
+-    return inv(1 + clamp(diagonal, 0.0, 1.0))
+-end
+-
+@@ -449 +447,0 @@
+-            _cpem_relaxation(c),
+@@ -512,3 +510,3 @@
+-    positions = map(eachindex(s.motion)) do i
+-        m = s.motion[i]
+-        cfg.mobile[i] ? _cx_chart(s, m.x, m, :proposed) : _cx_chart(s, s.species[i].x, m, :accepted)
++    positions = map(w -> _cx_chart(s, w.x, w, :proposed), s.motion)
++    for (ps, m) in zip(s.species, s.motion)
++        foreach(copyto!, m.v, ps.v)
+@@ -520 +518 @@
+-        _cpem_paths!(s, first, i == 1)
++        _cpem_paths!(s, first)
+@@ -551,7 +548,0 @@
+-        # Stationary charges used their opening coordinates throughout
+-        # the iteration. Copy only the one endpoint needed for replay.
+-        if !s.configuration.mobile[i]
+-            foreach(copyto!, m.x, ps.x)
+-            foreach(copyto!, _cpem_trial(m, first), ps.v)
+-            foreach(copyto!, m.offsets.proposed, m.offsets.accepted)
+-        end
+@@ -562,0 +554 @@
++            off === nothing ? nothing :
+--- a/ext/cuda_implicit_em/maxwell.jl
++++ b/ext/cuda_implicit_em/maxwell.jl
+@@ -17,2 +17 @@
+-    dc = _CHStatus(undef, 9 * _CYP_BINS)
+-    return (; input, output, forward, inverse, mid, varied, dc)
++    return (; input, output, forward, inverse, mid, varied)
+@@ -47 +46 @@
+-function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, count) where {N}
++function _cpem_pack!(status, input, varied, fields::NTuple{N}, count) where {N}
+@@ -64,5 +62,0 @@
+-            # A longitudinal projection can remove every nonzero mode.
+-            # Accumulate the signed DC inputs before any FFT rounding.
+-            if dc !== nothing && d <= 9
+-                _cyp_bin_add!(dc, 9, d, x)
+-            end
+@@ -87 +81 @@
+-function _cpem_constants!(status, input, varied, dc, fields::NTuple{N}, count) where {N}
++function _cpem_constants!(status, input, varied, fields::NTuple{N}, count) where {N}
+@@ -102,2 +95,0 @@
+-            elseif dc !== nothing && d <= 9 && i == 1
+-                input[1+(d-1)*count] = complex(_cyp_bin_value(dc, 9, d))
+@@ -241,6 +232,0 @@
+-# Keep the original rounded residual and also bound the discarded terms
+-# from the represented endpoints and Fourier derivatives. Subtracting
+-# the opening field first can otherwise hide an entire small component.
+-@inline _cpem_delta(a, b) = _ciy_difference(_ciy_exact(Float64(a)), _ciy_exact(Float64(b)))
+-@inline _cpem_defect(row) = max(abs(row[1]), _ciy_abs_bound(row))
+-
+@@ -259,11 +245,6 @@
+-                    rhs = _ciy_difference(
+-                        _ciy_scale(c2, _ciy_exact(curlB)),
+-                        _ciy_exact(Float64(J[d][i])),
+-                    )
+-                    re = _ciy_difference(_cpem_delta(E[d][i], openE[d][i]), _ciy_scale(h, rhs))
+-                    rb = _ciy_compensated_add(
+-                        _cpem_delta(B[d][i], openB[d][i]),
+-                        _ciy_scale(h, _ciy_exact(curlE)),
+-                    )
+-                    de = max(de, _cpem_defect(re))
+-                    db = max(db, _cpem_defect(rb))
++                    re =
++                        (Float64(E[d][i]) - Float64(openE[d][i])) -
++                        h * (c2 * curlB - Float64(J[d][i]))
++                    rb = (Float64(B[d][i]) - Float64(openB[d][i])) + h * curlE
++                    de = max(de, abs(re))
++                    db = max(db, abs(rb))
+@@ -273,7 +254,4 @@
+-                continuity = _ciy_compensated_add(
+-                    _cpem_delta(r1[i], r0[i]),
+-                    _ciy_scale(h, _ciy_exact(real(out[i+8count]) / count)),
+-                )
+-                _cpem_max!(status, 9, _cpem_defect(continuity), i)
+-            end
+-            gauss = _cpem_delta(real(out[i+6count]) / count, r1[i])
++                continuity = (Float64(r1[i]) - Float64(r0[i])) + h * (real(out[i+8count]) / count)
++                _cpem_max!(status, 9, continuity, i)
++            end
++            gauss = real(out[i+6count]) / count - Float64(r1[i])
+@@ -281 +259 @@
+-            _cpem_max!(status, 7, _cpem_defect(gauss), i)
++            _cpem_max!(status, 7, gauss, i)
+@@ -288 +266 @@
+-function _cpem_fft!(s, w, fields, count, dc = nothing)
++function _cpem_fft!(s, w, fields, count)
+@@ -290,2 +268 @@
+-    dc === nothing || fill!(dc, 0)
+-    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, dc, fields)
++    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, fields)
+@@ -293 +270 @@
+-    _ch_enqueue!(s, "Maxwell constants", _cpem_constants!, count, w.input, w.varied, dc, fields)
++    _ch_enqueue!(s, "Maxwell constants", _cpem_constants!, count, w.input, w.varied, fields)
+@@ -299 +276 @@
+-    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count, w.dc)
++    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count)
+--- a/ext/cuda_implicit_em/particles.jl
++++ b/ext/cuda_implicit_em/particles.jl
+@@ -1,30 +0,0 @@
+-# Float64 needs a low word too. Adjacent nodes in the same uniformly
+-# drifting cloud can have different spacings. Rounding each update at
+-# the magnitude of the absolute coordinate eventually separates them.
+-@inline function _cx_offset_valid(x::Float64, tail, L::Float64, primed)
+-    _ch_supported(tail) && (primed || iszero(tail)) || return false
+-    origin = iszero(x) && tail < 0 ? L : x
+-    return origin + tail == origin
+-end
+-
+-@inline function _cx_compensated_drift(x::Float64, tail, v, h, L::Float64)
+-    move = CUDA.mul_rn(v, h)
+-    if !_ch_supported(move) || _CH._deposition_product_lost(v, h, move)
+-        return NaN, NaN
+-    end
+-    low = CUDA.fma_rn(v, h, -move)
+-    # Reduce each part first, including the FMA remainder on long
+-    # flights. Centered shifts use exact subtractions at the seam.
+-    high = _ch_center_shift(abs(move) >= L ? rem(move, L) : move, L)
+-    low = _ch_center_shift(abs(low) >= L ? rem(low, L) : low, L)
+-    a, e = _cx_two_sum(_ch_center_shift(x, L), high)
+-    b, f = _cx_two_sum(_ch_center_shift(a, L), low)
+-    c, g = _cx_two_sum(_ch_center_shift(b, L), tail)
+-    z, r = _cx_two_sum(c, CUDA.add_rn(CUDA.add_rn(e, f), g))
+-    if z < 0
+-        t, u = _cx_two_sum(L, z)
+-        z, r = _cx_two_sum(t, CUDA.add_rn(u, r))
+-    end
+-    return (iszero(z) || z == L ? 0.0 : z), r
+-end
+-
+@@ -32,2 +2,2 @@
+-# the accepted position, including the same opening remainder.
+-function _cpem_drift!(status, mid, out, x, v, trial, initial, h, L, count)
++# the accepted position, including the same Float32 opening remainder.
++function _cpem_drift!(status, mid, out, x, v, trial, h, L, count)
+@@ -38 +7,0 @@
+-                initial && (trial[d][p] = v[d][p])
+@@ -87,14 +56 @@
+-# A rounded prediction can equal the trial even when the represented
+-# endpoints violate the midpoint equation. Check the actual Lorentz
+-# balance as well, with the absolute tolerance used by this solver.
+-@inline function _cpem_lorentz_defect(u, t, mid, e, scaled_b, kick, d)
+-    j, k = _cye_next(d, 3), _cye_previous(d, 3)
+-    left = _ciy_rotation(scaled_b[k], mid[j], u[j], t[j], nothing)
+-    right = _ciy_rotation(scaled_b[j], mid[k], u[k], t[k], nothing)
+-    electric = _ciy_scale(2 * kick, _ciy_exact(e[d]))
+-    impulse = _ciy_compensated_add(electric, _ciy_difference(left, right))
+-    change = _ciy_difference(_ciy_exact(t[d]), _ciy_exact(u[d]))
+-    return _ciy_abs_bound(_ciy_difference(change, impulse))
+-end
+-
+-function _cpem_predict!(status, next, trial, v, x, E, B, kick, relaxation, dx, n, shape, count)
++function _cpem_predict!(status, next, trial, v, x, E, B, kick, dx, n, shape, count)
+@@ -107,5 +62,0 @@
+-            t = ntuple(d -> Float64(trial[d][p]), Val(3))
+-            mid = map(_ciy_mean, u, t)
+-            # Scale B before either velocity product. An unscaled v × B
+-            # can overflow for parallel motion, even at zero charge.
+-            scaled_b = map(z -> _ciy_scale(2 * kick, _ciy_exact(z)), b)
+@@ -120,19 +71 @@
+-                # With no rotation in this component the whole electric
+-                # impulse can be rounded once. Two half-kicks can each
+-                # vanish even if the full impulse spans a spacing.
+-                axial = iszero(b[_cye_next(d, 3)]) && iszero(b[_cye_previous(d, 3)])
+-                target = axial ? CUDA.fma_rn(2 * kick, e[d], u[d]) : predicted[d]
+-                a = _cpem_store(status, target, eltype(v[d]), p, d)
+-                old = trial[d][p]
+-                # Always test the undamped Boris residual. Relaxation
+-                # affects only the direction of a subsequent proposal.
+-                drift = _cpem_delta(a, t[d])
+-                defect = _cpem_lorentz_defect(u, t, mid, e, scaled_b, kick, d)
+-                _cpem_max!(status, 4, max(_ciy_abs_bound(drift), defect), p)
+-                if relaxation != 1.0 && a != old
+-                    value = fma(relaxation, target - Float64(old), Float64(old))
+-                    mixed = eltype(v[d])(value)
+-                    if _ch_supported(mixed) && mixed != old && (iszero(value) || !iszero(mixed))
+-                        a = mixed
+-                    end
+-                end
++                a = _cpem_store(status, predicted[d], eltype(v[d]), p, d)
+@@ -139,0 +73 @@
++                _cpem_max!(status, 4, Float64(a) - Float64(trial[d][p]), p)

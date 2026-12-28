@@ -1,0 +1,138 @@
+# Cartesian implicit electromagnetic PIC on one NVIDIA GPU
+
+Use `cuda_implicit_empic` for a periodic, collocated spectral mesh in
+one to three dimensions with three velocity components. Every axis
+must have an odd number of nodes, at least three. The [staggered
+line solver](CUDA_IMPLICIT_YEE_EM.md) uses separate fields, particle
+clocks and files. The [distributed spectral solver](DISTRIBUTED_IMPLICIT_EM.md)
+runs on CPU pencils.
+
+## A uniform transverse oscillation
+
+The positive background cancels the negative charge. With one unit
+marker at each node and a uniform velocity of 1/8 in the second
+direction, the mean electric field and the velocity rotate into one
+another at unit plasma frequency.
+
+```julia
+using HybridPlasmaPIC
+import CUDA
+CUDA.allowscalar(false)
+n = (5, 3)
+p = ParticleSet{2,Float32}(prod(n); q = -1, m = 1)
+for (i, I) in enumerate(CartesianIndices(n))
+    p.x[1][i], p.x[2][i] = I[1] - 1, I[2] - 1
+    p.weight[i] = 1
+    p.v[2][i] = 1/8
+end
+dev(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+electrons = ParticleSet{2,Float32}(map(dev, p.x), map(dev, p.v),
+    dev(p.weight), dev(p.id), dev(p.tag), p.q, p.m)
+st = cuda_implicit_empic(n, Float32.(n), electrons;
+    dt = 1/8, c = 2, background_charge = 1)
+init!(st)
+step!(st)
+d = cuda_implicit_em_host_diagnostics(st)
+s = cuda_implicit_em_host_snapshot(st)
+```
+
+Supply a single resident particle set or a vector. All leaves must
+use CUDA device memory, the same context and the precision of the
+domain lengths. Use a Boolean sequence for `mobile`. A stationary
+population contributes charge only. Optional `E` and `B` seeds each
+contain three device arrays of the grid shape. Initialization projects
+the fields onto the charge and divergence constraints, preserving the
+mean modes. A nonzero mean charge beyond the absolute Gauss tolerance
+fails this check. CIC, TSC and PCS are available.
+
+## Equations and stopping tests
+
+The accepted state holds synchronized positions, velocities and
+fields. At fixed positive step h the velocity trial gives a mean
+velocity and thus both the midpoint and the final positions. Each
+position starts from the opening coordinate. Both precisions carry
+a Float64 remainder through the periodic seam. In Float64 the
+drift includes the rounding error of the velocity product. The current uses the
+midpoint cloud and velocity. The new charge uses the endpoint cloud.
+Signed integer bins sum the represented contributions before rounding
+to the grid precision.
+
+For each nonzero wave vector k the longitudinal current is
+`i k (ρ₁ − ρ₀) / (h |k|²)`. The transverse raw current and the raw
+mean current remain. The solver takes the density difference before
+the forward transform. It sums the nine electric, magnetic and raw
+current components in signed integer bins for the mean mode.
+This avoids losing a small mean between large opposite terms.
+Faraday and Ampère use the arithmetic means of
+the two magnetic and electric fields. Eliminating the magnetic field
+on each transverse mode gives the denominator
+`1 + h² c² |k|² / 4`. The endpoint longitudinal electric field follows
+from Gauss's law. The solver uses batched ComplexF64 cuFFT transforms
+in both precisions. If a field is constant along every line parallel
+to one axis, its spectrum on all nonzero frequencies of that axis
+vanishes exactly. The solver verifies equality on the device before
+enforcing this identity.
+
+A Boris kick at the gathered midpoint fields predicts the next
+velocity. For motion parallel to a coordinate-aligned magnetic
+field, the solver rounds the full electric impulse once along that
+axis. For a single species with a uniform neutralizing background,
+a uniform electric oscillation has frequency squared ω² = −ρbg q/m.
+The solver scales the proposed velocity change by
+`1 / (1 + clamp((hω/2)², 0, 1))` in this case. All other collections
+use the full proposal.
+
+The stepper keeps the trial that supplied the accepted current.
+It checks both the difference from the full prediction and the
+integrated Lorentz equation on that trial. It transforms the stored,
+rounded fields and current again to check the Maxwell equations.
+Directed rounding bounds residual arithmetic on the represented
+data. Transform error and uncertainty in the input data lie outside
+these bounds. The absolute maxima of the velocity and the two
+integrated Maxwell residuals must each be at
+most `nonlinear_atol` (default 64ε). Gauss error, magnetic divergence
+and integrated continuity must each be at most `constraint_atol`
+(default 256ε). These tolerances are in the supplied units. The
+fixed-point iteration has a default limit of 40. A step that fails
+keeps the preceding accepted state. A zero-duration step checks
+the opening without advancing the clock.
+
+The iteration requires a contractive interval. This implementation
+does not guarantee convergence at arbitrarily large h. The configured
+interval, light speed, nonzero wave numbers and nonzero half-kicks
+must lie between 2⁻⁸⁰ and 2⁸⁰ in magnitude. Extreme dynamic ranges
+can exhaust the FFT or deposition bounds. The solver rejects
+unsupported storage values. A small absolute residual alone gives
+no relative accuracy guarantee for a weak impulse.
+
+## Ownership, work and restart
+
+The stepper owns the supplied particle sets. It exchanges their
+position and velocity buffers after successful steps. Access the
+current leaves through the sets, without retaining earlier buffer
+references across steps. Keep the device state private to the solver.
+Wait for external device writes to finish before construction.
+
+The diagnostics return the iteration count, six residual maxima and
+five work sums in `latest`. In order these are kinetic energy change,
+electric work at the markers, raw grid work, corrected grid work and
+field energy change. The four differences returned as `defects`
+telescope to the change in kinetic plus field energy. Integer bins
+sum rounded binary64 terms, including factored differences of squares.
+This identity accounts for defects in the discrete work balance.
+It does not guarantee energy conservation. Control words and work
+bins cross to the host during a step. A host snapshot additionally
+copies the particle and field state.
+
+Use `save_checkpoint(path, st)` or `archive_run(path, st; rng_seed=17)`.
+Restore with `load_checkpoint!(st, path)` or `load_archive!(st, path)`.
+Schema 1 stores the fixed settings, integer clock, live state and
+the preceding opening needed to replay the last interval. Save and
+restore rebuild the opening on independent device storage and require
+an exact replay, including the solve report and both currents. A
+destination may begin with different particle counts. A failed
+restore preserves its earlier state. Files from other solvers are
+incompatible. A different device or transform implementation may
+produce different last bits and fail replay.
+
+See the [coupled checks and wave study](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#coupled-spectral-midpoint-pic-on-one-nvidia-device).

@@ -14,7 +14,8 @@ function _cpem_spectral_workspace(n, T)
     inverse = CUDA.cuFFT.plan_bfft!(output, axes)
     mid = (; E = _cx_vectors(T, n), B = _cx_vectors(T, n))
     varied = _CHStatus(undef, 1)
-    return (; input, output, forward, inverse, mid, varied)
+    dc = _CHStatus(undef, 9 * _CYP_BINS)
+    return (; input, output, forward, inverse, mid, varied, dc)
 end
 
 function _cpem_field_storage(T, n)
@@ -43,7 +44,7 @@ end
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
-function _cpem_pack!(status, input, varied, fields::NTuple{N}, count) where {N}
+function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, count) where {N}
     i = _ch_index()
     if i <= count
         field = first(fields)
@@ -59,6 +60,11 @@ function _cpem_pack!(status, input, varied, fields::NTuple{N}, count) where {N}
             if !_ch_supported(x) || abs(x) > 0x1p400
                 _ch_flag!(status, 8, i, d)
                 x = 0.0
+            end
+            # A longitudinal projection can remove every nonzero mode.
+            # Accumulate the signed DC inputs before any FFT rounding.
+            if dc !== nothing && d <= 9
+                _cyp_bin_add!(dc, 9, d, x)
             end
             if d <= N
                 for a in eachindex(origin)
@@ -78,7 +84,7 @@ end
 # axis has zero amplitude. Odd-length FFTs can leak a constant into
 # other modes. Reimpose only these exact symmetries, even for Float32
 # inputs. Keep every mode on an axis with any observed variation.
-function _cpem_constants!(status, input, varied, fields::NTuple{N}, count) where {N}
+function _cpem_constants!(status, input, varied, dc, fields::NTuple{N}, count) where {N}
     i = _ch_index()
     if i <= count
         idx = CartesianIndices(size(first(fields)))[i]
@@ -93,6 +99,8 @@ function _cpem_constants!(status, input, varied, fields::NTuple{N}, count) where
                 input[i+(d-1)*count] = complex(0.0)
             elseif iszero(axes)
                 input[i+(d-1)*count] = complex(_cpem_input(fields, d, 1) * count)
+            elseif dc !== nothing && d <= 9 && i == 1
+                input[1+(d-1)*count] = complex(_cyp_bin_value(dc, 9, d))
             end
         end
     end
@@ -230,6 +238,12 @@ end
     return nothing
 end
 
+# Keep the original rounded residual and also bound the discarded terms
+# from the represented endpoints and Fourier derivatives. Subtracting
+# the opening field first can otherwise hide an entire small component.
+@inline _cpem_delta(a, b) = _ciy_difference(_ciy_exact(Float64(a)), _ciy_exact(Float64(b)))
+@inline _cpem_defect(row) = max(abs(row[1]), _ciy_abs_bound(row))
+
 function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count)
     i = _ch_index()
     if i <= count
@@ -242,38 +256,47 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
                 for d = 1:3
                     curlB = real(out[i+(d-1)*count]) / count
                     curlE = real(out[i+(d+2)*count]) / count
-                    re =
-                        (Float64(E[d][i]) - Float64(openE[d][i])) -
-                        h * (c2 * curlB - Float64(J[d][i]))
-                    rb = (Float64(B[d][i]) - Float64(openB[d][i])) + h * curlE
-                    de = max(de, abs(re))
-                    db = max(db, abs(rb))
+                    rhs = _ciy_difference(
+                        _ciy_scale(c2, _ciy_exact(curlB)),
+                        _ciy_exact(Float64(J[d][i])),
+                    )
+                    re = _ciy_difference(_cpem_delta(E[d][i], openE[d][i]), _ciy_scale(h, rhs))
+                    rb = _ciy_compensated_add(
+                        _cpem_delta(B[d][i], openB[d][i]),
+                        _ciy_scale(h, _ciy_exact(curlE)),
+                    )
+                    de = max(de, _cpem_defect(re))
+                    db = max(db, _cpem_defect(rb))
                 end
                 _cpem_max!(status, 5, de, i)
                 _cpem_max!(status, 6, db, i)
-                continuity = (Float64(r1[i]) - Float64(r0[i])) + h * (real(out[i+8count]) / count)
-                _cpem_max!(status, 9, continuity, i)
+                continuity = _ciy_compensated_add(
+                    _cpem_delta(r1[i], r0[i]),
+                    _ciy_scale(h, _ciy_exact(real(out[i+8count]) / count)),
+                )
+                _cpem_max!(status, 9, _cpem_defect(continuity), i)
             end
-            gauss = real(out[i+6count]) / count - Float64(r1[i])
+            gauss = _cpem_delta(real(out[i+6count]) / count, r1[i])
             divB = real(out[i+7count]) / count
-            _cpem_max!(status, 7, gauss, i)
+            _cpem_max!(status, 7, _cpem_defect(gauss), i)
             _cpem_max!(status, 8, divB, i)
         end
     end
     return nothing
 end
 
-function _cpem_fft!(s, w, fields, count)
+function _cpem_fft!(s, w, fields, count, dc = nothing)
     fill!(w.varied, 0)
-    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, fields)
+    dc === nothing || fill!(dc, 0)
+    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, dc, fields)
     LinearAlgebra.mul!(w.input, w.forward, w.input)
-    _ch_enqueue!(s, "Maxwell constants", _cpem_constants!, count, w.input, w.varied, fields)
+    _ch_enqueue!(s, "Maxwell constants", _cpem_constants!, count, w.input, w.varied, dc, fields)
     return nothing
 end
 function _cpem_solve!(s, w, opening, f, h, c2)
     count = length(f.rho)
     initial = (opening.E..., opening.B...)
-    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count)
+    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count, w.dc)
     _ch_enqueue!(s, "Maxwell solve", _cpem_solve_modes!, count, w.output, w.input, s.g.k, h, c2)
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(

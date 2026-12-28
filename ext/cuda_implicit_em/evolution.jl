@@ -1,0 +1,608 @@
+# Three field banks preserve the opening that produced the last accepted
+# endpoint through any number of rejected proposals. No accepted particle
+# leaf changes before publication.
+const _CPEMReport = @NamedTuple{
+    iterations::Int,
+    velocity::Float64,
+    ampere::Float64,
+    faraday::Float64,
+    gauss::Float64,
+    magnetic_divergence::Float64,
+    continuity::Float64,
+    work::NTuple{5,Rational{BigInt}},
+}
+mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
+    const g::G
+    const configuration::C
+    const dt::T
+    const shape::S
+    const species::Vector{P}
+    const owners::Vector{P}
+    bindings::Vector{Tuple}
+    fields::F
+    candidate::F
+    opening::F
+    motion::Vector{W}
+    const raw::_CHStatus
+    const work_digits::_CHStatus
+    const fourier::H
+    const status::_CHStatus
+    const context::CUDA.CuContext
+    const device::CUDA.CuDevice
+    const stream::CUDA.CuStream
+    const busy::Threads.Atomic{Bool}
+    initialized::Bool
+    time::T
+    step::Int
+    latest::Union{Nothing,_CPEMReport}
+end
+function _cpem_motion(::Val{D}, T, n) where {D}
+    pos() = ntuple(_ -> _cx_array(T, (n,)), Val(D))
+    vel() = _cx_vectors(T, (n,))
+    pair = _cx_offset_buffers(Val(D), n)
+    offsets =
+        (; pair..., middle = map(similar, pair.accepted), opening = map(similar, pair.accepted))
+    return (;
+        x = pos(),
+        v = vel(),
+        xmid = pos(),
+        vmid = vel(),
+        next = vel(),
+        opening = (; x = pos(), v = vel()),
+        offsets,
+    )
+end
+
+_cpem_arrays(f) = (f.E..., f.B..., f.J..., f.Jraw..., f.rho)
+function _cpem_storage(s, rows; rebind = false)
+    cfg, ctx, dev, n = s.configuration, s.context, s.device, s.g.n
+    axes(rows) == axes(s.species) == axes(s.owners) == axes(s.motion) == axes(s.bindings) &&
+        length(rows) == length(cfg.scalars) ||
+        throw(ArgumentError("CUDA implicit EM population layout changed"))
+    arrays = Any[]
+    for (i, ps) in enumerate(rows)
+        ps === s.species[i] === s.owners[i] ||
+            throw(ArgumentError("CUDA implicit EM population changed"))
+        _cx_check_particles(ps, cfg.scalars[i], ctx, dev)
+        leaves = _cx_binding(ps)
+        rebind ||
+            leaves === s.bindings[i] ||
+            throw(ArgumentError("CUDA implicit EM particle leaves changed"))
+        append!(arrays, leaves)
+        m = s.motion[i]
+        offsets = m.offsets
+        tails = (offsets.accepted..., offsets.middle..., offsets.opening..., offsets.proposed...)
+        for a in (
+            m.x...,
+            m.v...,
+            m.xmid...,
+            m.vmid...,
+            m.next...,
+            m.opening.x...,
+            m.opening.v...,
+            tails...,
+        )
+            _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), ctx, dev)
+            push!(arrays, a)
+        end
+    end
+    _cex_bin_layout(rows, cfg, s.shape)
+    sum(ps -> big(length(ps.weight)), rows) * 3 <= big(1) << 38 ||
+        throw(ArgumentError("CUDA implicit EM work bin capacity exceeded"))
+    w = s.fourier
+    for a in (
+        _cpem_arrays(s.fields)...,
+        _cpem_arrays(s.candidate)...,
+        _cpem_arrays(s.opening)...,
+        w.mid.E...,
+        w.mid.B...,
+    )
+        _cx_check_array(a, n, ctx, dev)
+        push!(arrays, a)
+    end
+    for (a, m) in zip(s.g.k, n)
+        _cx_check_array(a, (m,), ctx, dev)
+        push!(arrays, a)
+    end
+    for (a, plan, lanes) in ((w.input, w.forward, 15), (w.output, w.inverse, 9))
+        dims = (n..., lanes)
+        _cx_check_array(a, dims, ctx, dev)
+        plan.ctx == ctx &&
+            plan.input_size == dims &&
+            plan.output_size == dims &&
+            Tuple(plan.region) == ntuple(identity, length(n)) &&
+            _cuda_fft_handle_active(plan.handle) ||
+            throw(ArgumentError("CUDA implicit EM transform layout or handle changed"))
+        push!(arrays, a)
+    end
+    for (a, len) in (
+        (s.status, 9),
+        (w.varied, 1),
+        (w.dc, 9 * _CYP_BINS),
+        (s.raw, _cex_bins(typeof(s.dt)) * prod(n)),
+        (s.work_digits, 5 * _CYP_BINS),
+    )
+        _ch_vector_binding(a, len, ctx, dev)
+        push!(arrays, a)
+    end
+    _ch_independent(arrays)
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("CUDA implicit EM requires nearest rounding and gradual underflow"))
+    return nothing
+end
+
+function _cpem_bounded(T, value, name)
+    x = _cex_scalar(T, value, name)
+    0x1p-80 <= x <= 0x1p80 ||
+        throw(ArgumentError("CUDA implicit EM $name outside the admitted interval"))
+    return x
+end
+
+function _CH.cuda_implicit_empic(
+    n::Tuple,
+    L::Tuple,
+    species;
+    dt,
+    c = 1,
+    shape = _CH.CIC(),
+    background_charge = 0,
+    mobile = nothing,
+    E = nothing,
+    B = nothing,
+    max_iterations = 40,
+    nonlinear_atol = nothing,
+    constraint_atol = nothing,
+)
+    D = length(n)
+    1 <= D <= 3 &&
+        length(L) == D &&
+        all(i -> i isa Integer && 3 <= i <= _CH_INDEX_LIMIT && isodd(i), n) || throw(
+        ArgumentError(
+            "CUDA implicit EM requires one to three odd periodic axes of at least three nodes",
+        ),
+    )
+    T = typeof(first(L))
+    T <: _CXReal && L isa NTuple{D,T} ||
+        throw(ArgumentError("CUDA implicit EM requires matching Float32 or Float64 lengths"))
+    n = map(Int, n)
+    prod(big.(n)) <= fld(_CH_INDEX_LIMIT, _cex_bins(T)) && all(k -> k <= maxintfloat(T), n) ||
+        throw(ArgumentError("CUDA implicit EM mesh exceeds the signed bin limit"))
+    shape isa Union{_CH.CIC,_CH.TSC,_CH.PCS} ||
+        throw(ArgumentError("CUDA implicit EM requires CIC, TSC or PCS"))
+    h = _cpem_bounded(T, dt, "time step")
+    light = _cpem_bounded(T, c, "light speed")
+    bg = _cex_scalar(T, background_charge, "fixed charge")
+    tol = _cex_scalar(T, something(nonlinear_atol, 64eps(T)), "nonlinear tolerance")
+    limits = _cex_scalar(T, something(constraint_atol, 256eps(T)), "constraint tolerance")
+    tol >= 0 &&
+        limits >= 0 &&
+        max_iterations isa Integer &&
+        !(max_iterations isa Bool) &&
+        1 <= max_iterations <= typemax(Int) ||
+        throw(ArgumentError("invalid CUDA implicit EM solver controls"))
+    P = _CXParticle{D,T}
+    source = species isa _CH.ParticleSet ? [species] : species
+    source isa AbstractVector &&
+        axes(source, 1) == Base.OneTo(length(source)) &&
+        !isempty(source) &&
+        all(p -> p isa P, source) || throw(
+        ArgumentError(
+            "CUDA implicit EM requires device particles of matching dimension and precision",
+        ),
+    )
+    rows = P[p for p in source]
+    flags = mobile === nothing ? ntuple(_ -> true, length(rows)) : Tuple(mobile)
+    length(flags) == length(rows) && all(x -> x isa Bool, flags) ||
+        throw(ArgumentError("invalid CUDA implicit EM mobility mask"))
+    ctx, dev = CUDA.context(rows[1].weight), CUDA.device(rows[1].weight)
+    leaves = Any[]
+    for p in rows
+        _cx_check_particles(p, (p.q, p.m), ctx, dev)
+        append!(leaves, _cx_binding(p))
+    end
+    for seed in (E, B)
+        seed === nothing && continue
+        seed isa NTuple{3,CUDA.CuArray{T,D,CUDA.DeviceMemory}} ||
+            throw(ArgumentError("invalid CUDA implicit EM field seed"))
+        foreach(a -> _cx_check_array(a, n, ctx, dev), seed)
+        append!(leaves, seed)
+    end
+    _ch_independent(leaves)
+    foreach(x -> _cx_normal(x, "domain length"), L)
+    m = _CH.SpectralOperators._fourier_metadata(n, L)
+    foreach(x -> _cx_normal(x, "cell spacing"), m.dx)
+    for a in m.kvec, k in a
+        iszero(k) || _cpem_bounded(T, abs(k), "wave number")
+    end
+    volume = _cx_normal(prod(m.dx), "cell volume")
+    kicks = map(rows) do ps
+        x = _ces_kick_factor(Float64(ps.q), Float64(ps.m), Float64(h))
+        iszero(x) || _cpem_bounded(Float64, abs(x), "half kick")
+        x
+    end
+    cfg = (;
+        n,
+        L,
+        dx = m.dx,
+        dt = h,
+        c = light,
+        background_charge = bg,
+        mobile = flags,
+        scalars = Tuple((ps.q, ps.m) for ps in rows),
+        half_kick = Tuple(kicks),
+        shape = nameof(typeof(shape)),
+        charge_sum = :signed_bins_v1,
+        max_iterations = Int(max_iterations),
+        nonlinear_atol = tol,
+        constraint_atol = limits,
+    )
+    cfg = merge(cfg, (; particle_coordinates = :compensated))
+    _cex_bin_layout(rows, cfg, shape)
+    CUDA.functional() && CUDA.cuFFT.functional() ||
+        throw(ArgumentError("CUDA implicit EM requires CUDA and cuFFT"))
+    CUDA.context()
+    CUDA.stream()
+    return CUDA.context!(ctx) do
+        stream = CUDA.CuStream()
+        _ch_scope(ctx, stream) do
+            g = (; n, L, dx = m.dx, volume, k = map(a -> _CXVector{T}(a), m.kvec))
+            f = _cpem_field_storage(T, n)
+            foreach(a -> fill!(a, zero(T)), _cpem_arrays(f))
+            E === nothing || foreach(copyto!, f.E, E)
+            B === nothing || foreach(copyto!, f.B, B)
+            motion = [_cpem_motion(Val(D), T, length(p.weight)) for p in rows]
+            st = _CPEM(
+                g,
+                cfg,
+                h,
+                shape,
+                rows,
+                copy(rows),
+                Tuple[_cx_binding(p) for p in rows],
+                f,
+                _cpem_field_storage(T, n),
+                _cpem_field_storage(T, n),
+                motion,
+                _CHStatus(undef, _cex_bins(T) * prod(n)),
+                _CHStatus(undef, 5 * _CYP_BINS),
+                _cpem_spectral_workspace(n, T),
+                _CHStatus(undef, 9),
+                ctx,
+                dev,
+                stream,
+                Threads.Atomic{Bool}(false),
+                false,
+                zero(T),
+                0,
+                nothing,
+            )
+            _cpem_storage(st, rows)
+            CUDA.synchronize(stream)
+            return st
+        end
+    end
+end
+
+function _cpem_particles(s, rows, motion, primed)
+    label = "implicit EM opening particles"
+    fill!(s.status, 0)
+    for (ps, w) in zip(rows, motion)
+        off = w.offsets.accepted
+        _ch_enqueue!(
+            s,
+            label,
+            _cx_particles!,
+            length(ps.weight),
+            ps.x,
+            ps.v,
+            ps.weight,
+            s.g.L,
+            off,
+            primed,
+        )
+    end
+    _ch_status!(s.status, s.stream, label)
+    return nothing
+end
+
+function _cpem_constraints(s)
+    CUDA.synchronize(s.stream)
+    data = Array(s.status)
+    _ch_check_status(data, "implicit EM field certificate")
+    e, b, g, d, r = ntuple(i -> reinterpret(Float64, data[i+4]), Val(5))
+    max(e, b) <= s.configuration.nonlinear_atol ||
+        throw(ArgumentError("CUDA implicit EM Maxwell residual exceeds tolerance"))
+    max(g, d, r) <= s.configuration.constraint_atol ||
+        throw(ArgumentError("CUDA implicit EM constraint residual exceeds tolerance"))
+    return e, b, g, d, r
+end
+
+function _cpem_boundary(s, rows)
+    s.initialized || throw(ArgumentError("CUDA implicit EM is not initialized"))
+    _cex_clock(s, s.time, s.step)
+    (s.latest === nothing) == iszero(s.step) ||
+        throw(ArgumentError("CUDA implicit EM receipt differs from clock"))
+    _cpem_storage(s, rows)
+    _cpem_particles(s, rows, s.motion, s.step > 0)
+    positions = map((ps, m) -> _cx_chart(s, ps.x, m, :accepted), rows, s.motion)
+    _cex_signed_scatter!(s, s.fields, rows, positions, true, nothing)
+    return nothing
+end
+
+function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
+    _ces_acquire(s)
+    try
+        motion, bindings = _ces_scope(s) do
+            _cpem_storage(s, rows; rebind = true)
+            m = [_cpem_motion(Val(length(s.g.n)), T, length(ps.weight)) for ps in rows]
+            _cpem_particles(s, rows, m, false)
+            positions = map((ps, w) -> _cx_chart(s, ps.x, w, :accepted), rows, m)
+            f = s.candidate
+            _cex_signed_scatter!(s, f, rows, positions, false, nothing)
+            foreach(a -> fill!(a, zero(T)), f.Jraw)
+            # A zero-duration projection reads only the seed E and B.
+            seed = (; s.fields.E, s.fields.B, f.rho)
+            c2 = Float64(s.configuration.c)^2
+            _cpem_solve!(s, s.fourier, seed, f, 0.0, c2)
+            _cpem_check!(s, s.fourier, seed, f, 0.0, c2)
+            _cpem_constraints(s)
+            (m, Tuple[_cx_binding(ps) for ps in rows])
+        end
+        s.fields, s.candidate = s.candidate, s.fields
+        s.motion, s.bindings = motion, bindings
+        s.step = 0
+        s.time = zero(T)
+        s.latest = nothing
+        s.initialized = true
+        return s
+    finally
+        _ces_release(s)
+    end
+end
+
+_cpem_trial(w, first) = first ? w.v : w.next
+function _cpem_paths!(s, first, initial)
+    label = "implicit EM midpoint orbit"
+    fill!(s.status, 0)
+    for (i, (ps, w)) in enumerate(zip(s.species, s.motion))
+        trial = _cpem_trial(w, first)
+        s.configuration.mobile[i] || continue
+        r = w.offsets
+        mid = (; x = w.xmid, v = w.vmid, offsets = (; r.accepted, proposed = r.middle))
+        out = (; w.x, offsets = (; r.accepted, r.proposed))
+        _ch_enqueue!(
+            s,
+            label,
+            _cpem_drift!,
+            length(ps.weight),
+            mid,
+            out,
+            ps.x,
+            ps.v,
+            trial,
+            initial,
+            s.dt,
+            s.g.L,
+        )
+    end
+    # A failed path may have returned without writing a coordinate.
+    _ch_status!(s.status, s.stream, label)
+    return nothing
+end
+
+function _cpem_sources!(s, midpoints, positions)
+    f, g, c = s.candidate, s.g, s.configuration
+    _cex_signed_scatter!(s, f, s.species, positions, false, nothing)
+    label = "implicit EM current"
+    for d = 1:3
+        fill!(s.raw, Int64(0))
+        for (i, (ps, w, x)) in enumerate(zip(s.species, s.motion, midpoints))
+            c.mobile[i] && !iszero(ps.q) || continue
+            _ch_enqueue!(
+                s,
+                label,
+                _cpem_current!,
+                length(ps.weight),
+                s.raw,
+                x,
+                w.vmid[d],
+                ps.weight,
+                ps.q,
+                g.volume,
+                g.dx,
+                g.n,
+                s.shape,
+            )
+        end
+        _ch_enqueue!(s, label, _cex_bin_finish!, length(f.rho), f.Jraw[d], s.raw, false)
+    end
+    return nothing
+end
+
+# If a uniform background neutralizes a single population, the mean
+# mode has plasma frequency squared -ρbg*q/m. Its midpoint equation
+# has diagonal 1 + (h*ωp/2)^2. Use its inverse as a relaxation factor,
+# bounded below by 1/2 for nonuniform modes. A fixed population need
+# not have uniform density and supplies no such estimate.
+function _cpem_relaxation(cfg)
+    length(cfg.scalars) == 1 || return 1.0
+    diagonal = -Float64(cfg.background_charge) * (Float64(cfg.dt) / 2 * only(cfg.half_kick))
+    return inv(1 + clamp(diagonal, 0.0, 1.0))
+end
+
+function _cpem_prediction!(s, first, midpoints)
+    g, c, mid = s.g, s.configuration, s.fourier.mid
+    for (i, (ps, w, x)) in enumerate(zip(s.species, s.motion, midpoints))
+        c.mobile[i] || continue
+        _ch_enqueue!(
+            s,
+            "implicit EM velocity",
+            _cpem_predict!,
+            length(ps.weight),
+            _cpem_trial(w, !first),
+            _cpem_trial(w, first),
+            ps.v,
+            x,
+            mid.E,
+            mid.B,
+            c.half_kick[i],
+            _cpem_relaxation(c),
+            g.dx,
+            g.n,
+            s.shape,
+        )
+    end
+    CUDA.synchronize(s.stream)
+    data = Array(s.status)
+    _ch_check_status(data, "implicit EM particle and field trial")
+    return reinterpret(Float64, data[4])
+end
+
+function _cpem_work!(s, first, midpoints, h, c2)
+    g, mid, f = s.g, s.fourier.mid, s.candidate
+    digits = s.work_digits
+    fill!(digits, 0)
+    for (i, (ps, m, x)) in enumerate(zip(s.species, s.motion, midpoints))
+        s.configuration.mobile[i] || continue
+        _ch_enqueue!(
+            s,
+            "implicit EM particle work",
+            _cpem_particle_work!,
+            length(ps.weight),
+            digits,
+            x,
+            ps.v,
+            _cpem_trial(m, first),
+            m.vmid,
+            ps.weight,
+            Float64(ps.m),
+            Float64(ps.q),
+            h,
+            mid.E,
+            g.dx,
+            g.n,
+            s.shape,
+        )
+    end
+    _ch_enqueue!(
+        s,
+        "implicit EM field work",
+        _cpem_grid_work!,
+        length(f.rho),
+        digits,
+        s.fields.E,
+        s.fields.B,
+        f.E,
+        f.B,
+        mid.E,
+        f.Jraw,
+        f.J,
+        h,
+        c2,
+        Float64(g.volume),
+    )
+    _ch_status!(s.status, s.stream, "implicit EM work")
+    raw = Array(digits)
+    return ntuple(i -> _ciy_digit_sum(raw, i, 5), Val(5))
+end
+
+function _cpem_propose!(s)
+    cfg = s.configuration
+    midpoints = map(w -> _cx_chart(s, w.xmid, w, :middle), s.motion)
+    positions = map(eachindex(s.motion)) do i
+        m = s.motion[i]
+        cfg.mobile[i] ? _cx_chart(s, m.x, m, :proposed) : _cx_chart(s, s.species[i].x, m, :accepted)
+    end
+    h = Float64(s.dt)
+    c2 = Float64(cfg.c)^2
+    for i = 1:cfg.max_iterations
+        first = isodd(i)
+        _cpem_paths!(s, first, i == 1)
+        _cpem_sources!(s, midpoints, positions)
+        _cpem_solve!(s, s.fourier, s.fields, s.candidate, h, c2)
+        velocity = _cpem_prediction!(s, first, midpoints)
+        velocity <= cfg.nonlinear_atol || continue
+        # Publish the velocity that generated the accepted sources. The
+        # prediction serves only as the independent velocity residual.
+        _cpem_check!(s, s.fourier, s.fields, s.candidate, h, c2)
+        ampere, faraday, gauss, magnetic_divergence, continuity = _cpem_constraints(s)
+        work = _cpem_work!(s, first, midpoints, h, c2)
+        return (;
+            iterations = i,
+            velocity,
+            ampere,
+            faraday,
+            gauss,
+            magnetic_divergence,
+            continuity,
+            work,
+        )
+    end
+    throw(ArgumentError("CUDA implicit EM iteration limit"))
+end
+
+function _cpem_stage(s, latest)
+    first = isodd(latest.iterations)
+    rows = similar(s.species)
+    bindings = similar(s.bindings)
+    motion = similar(s.motion)
+    D, T = length(s.g.n), typeof(s.dt)
+    for (i, (ps, m)) in enumerate(zip(s.species, s.motion))
+        # Stationary charges used their opening coordinates throughout
+        # the iteration. Copy only the one endpoint needed for replay.
+        if !s.configuration.mobile[i]
+            foreach(copyto!, m.x, ps.x)
+            foreach(copyto!, _cpem_trial(m, first), ps.v)
+            foreach(copyto!, m.offsets.proposed, m.offsets.accepted)
+        end
+        p = _CH.ParticleSet{D,T}(m.x, _cpem_trial(m, first), ps.weight, ps.id, ps.tag, ps.q, ps.m)
+        rows[i] = p
+        bindings[i] = _cx_binding(p)
+        off = m.offsets
+        offsets =
+            (; accepted = off.proposed, proposed = off.opening, off.middle, opening = off.accepted)
+        motion[i] = merge(
+            m,
+            (;
+                x = m.opening.x,
+                v = m.opening.v,
+                next = _cpem_trial(m, !first),
+                opening = (; ps.x, ps.v),
+                offsets,
+            ),
+        )
+    end
+    CUDA.synchronize(s.stream)
+    return (; rows, bindings, motion, latest)
+end
+
+function _cpem_publish!(s, trial, time, step)
+    for (ps, p) in zip(s.species, trial.rows)
+        ps.x, ps.v = p.x, p.v
+    end
+    s.motion, s.bindings = trial.motion, trial.bindings
+    s.opening, s.fields, s.candidate = s.fields, s.candidate, s.opening
+    s.latest, s.time, s.step = trial.latest, time, step
+    return s
+end
+
+function _CH.step!(s::_CPEM{T}, rows::AbstractVector = s.species; dt::Real = s.dt) where {T}
+    _ces_acquire(s)
+    try
+        h = _cex_scalar(T, dt, "time step")
+        iszero(h) ||
+            h == s.dt ||
+            throw(ArgumentError("CUDA implicit EM requires its fixed interval"))
+        prepared = _ces_scope(s) do
+            _cpem_boundary(s, rows)
+            iszero(h) && return nothing
+            time, step = _CH._validated_step_clock(s.time, s.step, h)
+            trial = _cpem_stage(s, _cpem_propose!(s))
+            return (; trial..., time, step)
+        end
+        prepared === nothing && return s
+        return _cpem_publish!(s, prepared, prepared.time, prepared.step)
+    finally
+        _ces_release(s)
+    end
+end

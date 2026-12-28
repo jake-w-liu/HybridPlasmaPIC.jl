@@ -219,6 +219,7 @@ include("models/cuda_electrostatic.jl")
 include("models/cuda_toroidal_solid_electrostatic.jl")
 include("models/cuda_implicit_electrostatic.jl")
 include("models/cuda_implicit_yee_em.jl")
+include("models/cuda_implicit_em.jl")
 include("models/cuda_yee_em.jl")
 include("models/cuda_adaptive_maxwell.jl")
 include("models/cuda_slab_gyrokinetic.jl")
@@ -461,6 +462,10 @@ export HybridStepper,
     cuda_implicit_electrostatic_host_snapshot,
     cuda_implicit_electrostatic_host_diagnostics,
     CUDAImplicitYeeEMPICStepper,
+    CUDAImplicitEMPICStepper,
+    cuda_implicit_empic,
+    cuda_implicit_em_host_snapshot,
+    cuda_implicit_em_host_diagnostics,
     cuda_implicit_yee_em_stepper,
     cuda_implicit_yee_em_host_snapshot,
     cuda_implicit_yee_em_host_diagnostics,
