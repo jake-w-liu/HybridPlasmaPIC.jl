@@ -130,6 +130,7 @@ function slab_restart(comm, base, schema)
                 if fault === :ownership && rank == 3
                     species[1].x[1][1] = 0.0
                 end
+                fault === :no_active_weight && fill!(species[1].weight, 0.0)
                 record = (; fields, species, transfer = (rank + 1, rank + 1))
                 arbitrary || return record
                 receipt = fault === :winding && rank == 3 ? reverse(winding) : winding
@@ -169,7 +170,21 @@ function slab_restart(comm, base, schema)
     if bath !== nothing
         ids = [copy(p.id) for p in state.species]
         @test E._dcp_bath_require_ids(comm, ids) === nothing
+        @test E._dcp_bath_check_weight(reader, state.species, phase.bath) === nothing
         if schema == 9
+            # The second population still has positive weights, but its
+            # bath frequency is zero. No rank can have made this transfer.
+            empty = remap(fixture(:no_active_weight))
+            @test_throws "without active weight" E._dcp_bath_check_weight(
+                reader,
+                empty.species,
+                phase.bath,
+            )
+            zero_bath = E._ces_zero_bath(phase.bath.epoch)
+            @test E._dcp_bath_check_weight(reader, empty.species, zero_bath) === nothing
+            # Just one positive active marker on another rank suffices.
+            reader.rank == 2 && (empty.species[1].weight[1] = 1.0)
+            @test E._dcp_bath_check_weight(reader, empty.species, phase.bath) === nothing
             # Copy a zero-weight marker's ID from rank 0 to rank 2.
             id = first(seeds[1].id)
             reader.rank == 2 && (ids[1][1] = id)

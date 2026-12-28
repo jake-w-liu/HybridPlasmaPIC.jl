@@ -160,6 +160,11 @@ the electrostatic field uses the owned periodic Gauss solve.
 
 ## Resident neutral velocity bath
 
+At restore and snapshot, a nonzero transfer requires a positive-weight
+marker in a population with an active bath on at least one rank.
+The [three-reader test](../benchmark/measurements/device_source_history_2026_12_28/README.md#transfers-with-no-active-mass)
+includes a positive-weight population with zero collision frequency.
+
 Pass `velocity_bath=(frequency=(0.4, 0.0), temperature=0.1, seed=42)` to
 enable a prescribed homogeneous Ornstein–Uhlenbeck bath for the first of
 two species. A scalar `frequency` applies to all species. Temperatures and

@@ -53,3 +53,19 @@ julia --startup-file=no -t1 benchmark/measurements/device_source_history_2026_12
 julia --startup-file=no -t1 test/runtests.jl device/cuda_electrostatic.jl
 julia --startup-file=no -t1 test/device/cuda_host_repartition.jl
 ```
+
+## Transfers with no active mass
+
+A velocity bath cannot transfer momentum or energy if no active
+population has a marker of positive weight. A population with positive
+weight and zero collision rate is inactive. The MPI host reader now
+requires at least one eligible marker across all ranks for a nonzero
+transfer. A local pencil can legitimately have none.
+
+The [three-reader recheck](slab74repartition.txt) passed 193 assertions
+per rank using CUDA.jl 6.4.1, Julia 1.13.5 and Microsoft MPI. The
+[independent run](mpi_final.txt) used CUDA.jl 6.6.0. Neither test
+launches a distributed GPU step. The [whole-package JET run](slab74jetcheck.txt)
+included the clock change and found no package reports and 84 in
+Base and dependencies. The [single-device run](finalcheck.txt) covers
+the new rate limits and both routing shapes.

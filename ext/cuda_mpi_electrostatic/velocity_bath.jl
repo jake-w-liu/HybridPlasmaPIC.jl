@@ -60,6 +60,21 @@ function _dcp_bath_require_ids(comm, ids; source = "velocity bath")
     end
 end
 
+# The bath preserves all weights, even across migration. The phase has
+# already been agreed across ranks, but an active marker can live anywhere.
+function _dcp_bath_check_weight(st, species, phase)
+    isequal(phase, _ces_zero_bath(phase.epoch)) && return nothing
+    active = _dcp_stage(st, "velocity bath active weights") do
+        coefficients = _ces_bath(st.configuration).coefficients
+        any(eachindex(species)) do s
+            !_ces_bath_identity(coefficients[s]) && any(>(0), species[s].weight)
+        end
+    end
+    _DCPMPI.Allreduce(Int(active), max, st.comm) == 1 ||
+        throw(ArgumentError("MPI/CUDA velocity bath without active weight has a transfer"))
+    return nothing
+end
+
 function _dcp_bath_bind(species, previous, settings)
     return map(eachindex(species)) do s
         ps = species[s]

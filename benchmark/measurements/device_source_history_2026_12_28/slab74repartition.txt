@@ -1,0 +1,7 @@
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  193    193  12.3s
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  193    193  12.3s
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  193    193  12.3s
+exit = 0

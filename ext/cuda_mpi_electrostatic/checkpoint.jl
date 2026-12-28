@@ -67,6 +67,7 @@ function _dcp_snapshot_locked(st; include_stock = true)
     if include_stock && st.photo_stock !== nothing
         _dcp_photo_verify_clock(st, st.pair_supply, st.time)
     end
+    st.bath === nothing || _dcp_bath_check_weight(st, snapshot.species, st.bath)
     return snapshot
 end
 
@@ -308,6 +309,7 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
     end
     if bath !== nothing && !admitted_ids
         _dcp_bath_require_ids(st.comm, (ps.id for ps in state.species))
+        _dcp_bath_check_weight(st, state.species, bath)
     end
     prepared = _dcp_gpu(st, "resident checkpoint replacements") do
         _dcp_storage(st)
