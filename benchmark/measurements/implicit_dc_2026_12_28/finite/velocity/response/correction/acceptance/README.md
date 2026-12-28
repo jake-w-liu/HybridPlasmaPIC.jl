@@ -79,3 +79,7 @@ marker. No reversed axial kick was recorded in this sweep.
 The [control with the axial curl change alone](wk300scan.txt) gave
 exactly the same 1,440 output rows as this revision. The three newly
 refused histories above are present in that control.
+
+The [eight-rank run](wk282impl8.txt) on one Windows host passed
+6,427 pencil implicit assertions across the ranks on the acceptance
+candidate based on `759e3ed9`. This is a CPU MPI check.

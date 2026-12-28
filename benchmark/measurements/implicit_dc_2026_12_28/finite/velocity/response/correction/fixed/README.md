@@ -57,3 +57,9 @@ still have 15 successful second intervals. [Warm timings](wk304timing.txt),
 [work checks](wk304energy.txt) and [storage limits](wk304quant.txt)
 are retained separately. These measurements cover a shared Windows
 workstation. No throughput gain is asserted.
+
+The pencil implicit EM tests on the candidate based on `53045386`
+passed [1,759 assertions at two ranks](wk304impl2.txt),
+[3,315 at four ranks](wk304impl4.txt) and
+[6,427 at eight ranks](wk304impl8.txt). These are sums over ranks
+on one Windows host. They do not qualify multiple nodes or GPUs.

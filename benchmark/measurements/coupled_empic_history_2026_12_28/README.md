@@ -106,3 +106,15 @@ is 100 times the new median divided by the old one, minus 100.
 Every median allocation decreased. All six raw restores took longer
 in this run on the shared workstation. These data do not establish a
 restore speedup. They do not address convergence of the time controller.
+
+## Second process pair
+
+The [baseline](cc314baseline.txt) and [candidate](cc314final.txt)
+repeated the six workloads in new processes. The same source trees
+gave 45.9–46.7% lower raw save allocations, 45.6–46.3% lower archive
+save allocations, 18.1–19.1% lower raw restore allocations and
+18.1–19.0% lower archive restore allocations. Median save time fell
+39.7–41.1% for raw files and 31.2–49.3% for archives. Raw reads were
+6.6–27.0% faster this time. Archive reads ranged from 27.4% faster to
+6.4% slower. The direction of the read times changed between runs.
+The [earlier reader](cc296reader.txt) also passed its 200 checks.
