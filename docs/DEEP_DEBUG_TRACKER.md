@@ -1153,6 +1153,8 @@ also resumed with positive heating after rejection of the false pole.
 
 **P38 normalized masses and Maslov histories.** Two proton references now recover an exact mass-3 receiver. Conversion inputs are checked at solver precision before products. Heating rejects invalid representation changes while permitting a position-space reset on conversion. [Independent checks](../benchmark/measurements/ray_branch_2026_12_28/poles/representation/README.md) passed 1,473 package assertions, 559 controls, 12 restoration checks and all 29 Case 33 comparisons.
 
+**P18 lost uniform current.** A periodic projection erased the mean and accepted a zero residual on 24 of 36 large-contrast currents. Summing the represented inputs before projection and restoring lost means passed 108 current and 108 field controls, a prior two-rank history, 7,184 serial checks and the 2/4/8-rank suites. [Evidence and costs](../benchmark/measurements/implicit_dc_2026_12_28/README.md) include the failed unconditional replacement. Finite-mass convergence and nonuniform transverse fields remain under investigation.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -152,6 +152,12 @@ fields. Public marker IDs and tags are independent of these addresses.
 
 The raw current comes from the midpoint markers. A distributed spectral
 projection sets its divergence to match the actual endpoint charge change.
+The implicit solver sums the three raw current, three electric and three
+magnetic components before projection. The nine exact scalar sums share
+a collective reduction. The owner of the zero mode accounts for transform
+scaling and restores any mean lost beyond the retained spectrum's
+rounding bound. [Opposing streams](../benchmark/measurements/implicit_dc_2026_12_28/README.md) exercise this
+case even when the solver would otherwise accept a zero residual.
 Projected endpoint E and B and the opening fields form the means used for
 the Boris force and both curls. Every Arnoldi inner product, norm, block
 scale and accept or retry decision uses all ranks. The right preconditioner

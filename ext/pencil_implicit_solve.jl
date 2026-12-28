@@ -13,6 +13,22 @@ function _implicit_pencil_maxima(st, values::NTuple{3,T}) where {T}
     return (buffer[1], buffer[2], buffer[3])
 end
 
+# The current, electric and magnetic projections retain the same zero
+# modes as the serial solve. Combine their sums in one reduction.
+function _implicit_pencil_dc(st, fields)
+    z = zero(Rational{BigInt})
+    return _pencil_exact_sum(
+        st.g.fft.comm,
+        _PENCIL_IMPLICIT_CONTEXT,
+        "local zero modes",
+        "projection zero modes",
+        map(_ -> z, fields),
+        (a, b) -> map(+, a, b),
+    ) do
+        HPIC._implicit_em_dc(fields)
+    end
+end
+
 function HPIC._gmres_norm(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEMPIC}, x)
     comm = A.state.g.fft.comm
     n = HPIC.BLAS.nrm2(x)
@@ -207,6 +223,7 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         context,
     )
     opening = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), w.old.rho_n)
+    dc = _implicit_pencil_dc(st, (w.endpoint.Jraw..., w.endpoint.E..., w.endpoint.B...))
     _pencil_empic_constraint!(
         st,
         endpoint.J,
@@ -215,7 +232,8 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         endpoint.rho_np1,
         w.h,
         Val(true),
-        context,
+        context;
+        dc_sums = dc[1:3],
     )
     _pencil_empic_constraint!(
         st,
@@ -225,9 +243,10 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         nothing,
         one(T),
         Val(false),
-        context,
+        context;
+        dc_sums = dc[4:6],
     )
-    SpectralOperators.project_divfree!(endpoint.B, g)
+    _pencil_project_divfree!(endpoint.B, g, dc[7:9])
     curlE, curlB = _implicit_trial(st, "field midpoint") do
         HPIC._implicit_em_midpoint!(w)
         wrap(a) = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), a)

@@ -1,0 +1,39 @@
+Selected output from the unconditional zero-mode replacement experiment
+Julia 1.13.5 source=<scratch>/source\src\HybridPlasmaPIC.jl ranks=2 role=newread
+reloaded max_field=0.0 max_particle=0.0
+Test Summary:  | Pass  Total  Time
+Saved boundary |   66     66  0.7s
+Test Summary:  | Pass  Total  Time
+Saved boundary |   66     66  0.7s
+reloaded max_field=0.0 max_particle=0.0
+Test Summary:  | Pass  Total  Time
+Test Summary:  | Pass  Total  Time
+Test Summary:             |
+ max_field=
+Test Summary:             |
+original against updated max_field=3.7615743853081085e-13 max_particle=1.1124434706744069e-13
+: Test Failed at
+Test Failed at
+Cross-version continuation: Test Failed at <scratch>/source\benchmark/measurements/implicit_history_2026_12_27/pencils.jl:65
+Cross-version continuation: Test Failed at <scratch>/source\benchmark/measurements/implicit_history_2026_12_27/pencils.jl:65
+Cross-version continuation: Test Failed at <scratch>/source\benchmark/measurements/implicit_history_2026_12_27/pencils.jl:65
+Cross-version continuation: Test Failed at <scratch>/source\benchmark/measurements/implicit_history_2026_12_27/pencils.jl:65
+ERROR:
+LoadError:
+LoadError:
+Some tests did not pass: 32 passed, 34 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\history.jl:13
+Some tests did not pass: 26 passed, 40 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\history.jl:13
+
+job aborted:
+[ranks] message
+
+[0-1] process exited without calling finalize
+
+---- error analysis -----
+
+[0-1] on X202605221330
+<home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe ended prematurely and may have crashed. exit code 1
+
+---- error analysis -----

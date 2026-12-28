@@ -1,0 +1,43 @@
+Julia 1.13.5 source=<checkout>\src\HybridPlasmaPIC.jl ranks=2 role=newcheck
+reloaded max_field=0.0 max_particle=0.0
+Test Summary:  | Pass  Total  Time
+Saved boundary |   66     66  0.7s
+Test Summary:  | Pass  Total  Time
+Saved boundary |   66     66  0.8s
+updated
+Test Summary:             |
+ max_field=
+Pass
+0.0 max_particle=
+Total
+0.0
+Time
+
+
+Updated writer and reader |
+Test Summary:             |
+  66
+Pass
+   66
+Total
+0.0s
+Time
+Updated writer and reader |   66     66  0.0s
+original against updated max_field=0.0 max_particle=0.0
+original against updated max_field=
+Test Summary:              |
+0.0
+Pass
+ max_particle=
+Total
+0.0
+Time
+
+Cross-version continuation |
+Test Summary:              |
+  66     66  0.0s
+Pass
+
+Total  Time
+Cross-version continuation |   66     66  0.0s
+exit = 0

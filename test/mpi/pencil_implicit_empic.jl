@@ -44,6 +44,13 @@ end
     check_tied_rows(T, build, RANK == 0)
 end
 
+@testset "Opposing longitudinal currents on separate pencils in $T" for T in (Float32, Float64)
+    layout = (RANKS ÷ 2, 2)
+    g = distributed_fourier_grid(DC_CELLS, T.(DC_CELLS); process_grid = layout)
+    build(ps; kwargs...) = distributed_implicit_empic(g, ps; kwargs...)
+    check_projection_dc(T, build, RANK+1:RANKS:prod(DC_CELLS), (a, x) -> fill_cells!(x, a))
+end
+
 @testset "Raw and projected pencil Maxwell residuals in $T" for T in (Float32, Float64)
     layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
     g = distributed_fourier_grid(ROW_CELLS, T.(ROW_LENGTHS); process_grid = layout)

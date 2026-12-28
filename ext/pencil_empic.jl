@@ -448,7 +448,8 @@ function _pencil_empic_constraint!(
     rho_np1,
     divisor::T,
     ::Val{current},
-    context,
+    context;
+    dc_sums = nothing,
 ) where {T,current}
     g = model.g
     magnitude, gain =
@@ -485,6 +486,7 @@ function _pencil_empic_constraint!(
                 end
             end
         end
+        _pencil_projection_dc!(components, dc_sums, scale)
         all(a -> all(isfinite, parent(a)), spectra) || throw(
             ArgumentError("complete electromagnetic projected Fourier coefficient is not finite"),
         )

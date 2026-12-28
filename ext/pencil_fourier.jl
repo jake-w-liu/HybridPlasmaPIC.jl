@@ -352,6 +352,20 @@ end
 
 _staging_buffers(g::DistributedFourierGrid) = (g.staging, g.staging_work[1], g.staging_work[2])
 
+# The forward transforms use inputs divided by scale. Only the owner of
+# the global zero mode needs to install the three normalized sums.
+function _pencil_projection_dc!(waves, sums, scale::T) where {T}
+    sums === nothing && return nothing
+    dc = CartesianIndex(1, 1, 1)
+    checkbounds(Bool, first(waves), dc) || return nothing
+    denominator = HybridPlasmaPIC._exact_rational(scale)
+    for c = 1:3
+        value = HybridPlasmaPIC._from_exact(T, sums[c] / denominator)
+        HybridPlasmaPIC._empic_restore_dc!(waves[c], dc, value)
+    end
+    return nothing
+end
+
 function _publish_components!(out::NTuple{3,R}, staging::NTuple{3,R}) where {R}
     for c = 1:3
         copyto!(parent(out[c]), parent(staging[c]))
@@ -590,9 +604,12 @@ divergence-free part `(I - k kᵀ/|k|²) B̂`, using the derivative-resolved
 (Nyquist-zeroed) wavenumbers; modes whose such wavenumber is zero, including DC
 and mixed DC/Nyquist modes, are unchanged. Rules otherwise follow `deriv!`.
 """
-function SpectralOperators.project_divfree!(
+SpectralOperators.project_divfree!(B, g::DistributedFourierGrid) =
+    _pencil_project_divfree!(B, g, nothing)
+function _pencil_project_divfree!(
     B,
     g::DistributedFourierGrid{T,<:Any,<:Any,<:Any,R},
+    dc_sums,
 ) where {T,R}
     local_magnitude::Union{Float32,Float64} = HybridPlasmaPIC._mpi_collective_stage(
         g.fft.comm,
@@ -603,13 +620,14 @@ function SpectralOperators.project_divfree!(
         _require_distinct_components(B, "project_divfree! components must not alias each other")
         _finite_vector_magnitude(B)
     end
-    return _project_divfree!(B::NTuple{3,R}, g, local_magnitude::T)
+    return _project_divfree!(B::NTuple{3,R}, g, local_magnitude::T, dc_sums)
 end
 
 function _project_divfree!(
     B::NTuple{3,R},
     g::DistributedFourierGrid{T,F,A,B_,R},
     local_magnitude::T,
+    dc_sums,
 ) where {T,F,A,B_,R}
     context = "Distributed divergence-free projection"
     # The projector is dimensionless; the serial method uses a unit gain.
@@ -619,7 +637,9 @@ function _project_divfree!(
         _forward_field!(spectral[c], B[c], g, scale, context)
     end
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "mode projection") do
-        SpectralOperators._project_fourier_modes!(map(PencilArrays.global_view, spectral), g.kvec)
+        waves = map(PencilArrays.global_view, spectral)
+        SpectralOperators._project_fourier_modes!(waves, g.kvec)
+        _pencil_projection_dc!(waves, dc_sums, scale)
     end
     staging = _staging_buffers(g)
     for c = 1:3

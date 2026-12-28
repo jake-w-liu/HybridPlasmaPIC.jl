@@ -1,0 +1,36 @@
+[testset] depth=2 seconds=4.2 compile=4.0 name=The longitudinal parts of E and J are exact, Float64 on (4,) cells
+[testset] depth=2 seconds=3.9 compile=2.4 name=The longitudinal parts of E and J are exact, Float64 on (4, 4) cells
+[testset] depth=2 seconds=1.9 compile=1.8 name=The longitudinal parts of E and J are exact, Float32 on (4,) cells
+[testset] depth=2 seconds=1.9 compile=1.4 name=The field equations hold for numbers of every size, (EMPIC1D, Float64, (4,))
+[testset] depth=2 seconds=1.0 compile=0.6 name=The field equations hold for numbers of every size, (EMPIC1D, Float32, (4,))
+[testset] depth=2 seconds=3.9 compile=3.2 name=The field equations hold for numbers of every size, (EMPIC, Float64, (4, 4, 4))
+[testset] depth=2 seconds=2.8 compile=2.6 name=A population moves like its single particles, EMPIC1D
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid input is rejected and stays visible
+[testset] depth=2 seconds=3.9 compile=3.9 name=Both currents cancel when two equal beams have different marker orders
+[testset] depth=2 seconds=1.9 compile=1.9 name=The current retains a unit of signed weight during a drift
+[testset] depth=1 seconds=32.6 compile=27.7 name=models/full_pic.jl
+[testset] depth=2 seconds=7.4 compile=7.4 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=5.5 compile=5.5 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=2.7 compile=2.6 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.0 compile=3.0 name=Tied final residuals in Float64
+[testset] depth=2 seconds=3.1 compile=3.0 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.0 compile=0.9 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=5.9 compile=5.8 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=8.4 compile=4.6 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=2.9 compile=2.9 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=8.1 compile=8.0 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=1.8 compile=1.8 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.4 compile=1.4 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.4 compile=0.7 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.8 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=60.6 compile=51.2 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.1 compile=1.7 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=8.9 compile=8.3 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.1 compile=3.5 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=16.9 compile=14.0 name=models/implicit_em_moments.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Removing a longitudinal seed 2 Float32
+[testset] depth=1 seconds=3.1 compile=3.0 name=models/spectral_projection.jl
+[testset] depth=0 seconds=113.8 compile=96.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 7184   7184  1m53.8s
+exit = 0

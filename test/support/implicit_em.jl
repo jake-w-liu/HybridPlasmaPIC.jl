@@ -3,6 +3,63 @@
 const ROW_CELLS = (5, 5, 5)
 const ROW_LENGTHS = (5, 5, 2.5)
 
+# The z derivative removes every nonconstant mode of this longitudinal
+# input. The remaining mean is one third even if the first Fourier sum
+# would cancel both large terms against the small one.
+const DC_CELLS = (5, 5, 3)
+function check_projection_dc(T, build, mine, paint!)
+    cells = CartesianIndices(DC_CELLS)
+    large = T(2)^(precision(T) + 5)
+    seed = [(large, one(T), -large)[I[3]] for I in cells]
+    third = T(1 / 3)
+    empty = ParticleSet{3,T}[]
+    vacuum = build(empty)
+    paint!(vacuum.fields.E[3], seed)
+    raw = copy(parent(vacuum.fields.E[3]))
+    init!(vacuum, empty)
+    @test maximum(abs, parent(vacuum.fields.E[3]) .- third) <= 4eps(T)
+    # Exercise both endpoint projections on a trial, before acceptance.
+    HybridPlasmaPIC._implicit_em_stage!(vacuum, empty, T(1 / 8))
+    w, n = vacuum.work, length(raw)
+    w.z[2n+1:3n] .= vec(raw)
+    w.z[5n+1:6n] .= vec(raw)
+    HybridPlasmaPIC._implicit_em_residual!(w.residual, vacuum, w.z, false)
+    @test maximum(abs, w.endpoint.E[3] .- third) <= 4eps(T)
+    @test maximum(abs, w.endpoint.B[3] .- third) <= 4eps(T)
+
+    # Opposing streams travel two periods in six time units. The
+    # midpoint and endpoint are on the same nodes as the opening and
+    # the mass makes the kick smaller than half an ulp at unit speed.
+    ps = [ParticleSet{3,T}(length(mine); q, m = 4096large) for q in (1, -1)]
+    for (j, i) in enumerate(mine)
+        for p in ps
+            p.id[j], p.weight[j] = i, abs(seed[i])
+            for k = 1:3
+                p.x[k][j] = cells[i][k] - 1
+            end
+        end
+        ps[1].v[3][j] = sign(seed[i])
+    end
+    tol = 128eps(T)
+    st = build(
+        ps;
+        mobile = [true, false],
+        c = 2,
+        reduce_turns = true,
+        nonlinear_atol = tol,
+        nonlinear_rtol = 0,
+    )
+    init!(st, ps)
+    @test step!(st, ps, T(6)) === st
+    @test parent(st.fields.Jraw[3]) == raw
+    @test all(iszero, parent(st.fields.rho_np1))
+    @test maximum(abs, parent(st.fields.J[3]) .- third) <= 4eps(T)
+    @test maximum(abs, parent(st.fields.E[3]) .+ 2) <= 2tol
+    r = implicit_em_diagnostics(st).last_report
+    @test r.newton_iterations > 0 && r.electric_residual <= tol
+    @test abs(r.current_work / length(cells) + 2) <= 2tol
+end
+
 # One zero-weight marker sees a uniform field. The rounded Boris endpoint
 # is always e, but for a negative opening velocity the true discrepancy
 # from the initial Newton guess is e + eps(e)/2, just above tolerance.

@@ -830,6 +830,24 @@ end
         _implicit_em_check_tie(after, before, scale, tolerance, h, rate)
     return value
 end
+# Gradients have zero mean. A forward FFT can lose the entire uniform
+# mode of a nearly longitudinal field or current before the projection
+# removes the other modes. Retain its sum from the stored inputs.
+function _implicit_em_dc(fields)
+    # Reuse one bounded accumulator even for widely separated exponents.
+    total = _ExactProductSum()
+    return map(fields) do field
+        _reset_product_sum!(total)
+        for value in field
+            iszero(value) || _add_product!(total, value, one(value))
+        end
+        _exact_rational(total)
+    end
+end
+function _implicit_em_project!(fields, rho, g)
+    return _spectral_divergence_project!(fields, rho, g; dc_sums = _implicit_em_dc(fields))
+end
+
 function _implicit_em_residual!(
     out::Vector{T},
     st::ImplicitEMPICStepper{D,T},
@@ -843,10 +861,18 @@ function _implicit_em_residual!(
         all(w.mobile) ? w.midpoint_species :
         [ps for (i, ps) in enumerate(w.midpoint_species) if w.mobile[i]]
     _empic_signed_current!(w.endpoint.Jraw, w.endpoint.J, w.curlB, active, g, st.shape, (1, 2, 3))
-    _empic_correct_current!(w.endpoint.J, w.endpoint.Jraw, w.old.rho_n, w.endpoint.rho_np1, g, w.h)
+    _empic_correct_current!(
+        w.endpoint.J,
+        w.endpoint.Jraw,
+        w.old.rho_n,
+        w.endpoint.rho_np1,
+        g,
+        w.h;
+        dc_sums = _implicit_em_dc(w.endpoint.Jraw),
+    )
     all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
-    _empic_gauss!(w.endpoint.E, w.endpoint.rho_np1, g)
-    _spectral_divergence_project!(w.endpoint.B, nothing, g)
+    _implicit_em_project!(w.endpoint.E, w.endpoint.rho_np1, g)
+    _implicit_em_project!(w.endpoint.B, nothing, g)
     _implicit_em_midpoint!(w)
     curl!(w.curlE, w.midpoint.E, g)
     curl!(w.curlB, w.midpoint.B, g)
@@ -1232,7 +1258,7 @@ function init!(st::ImplicitEMPICStepper{D,T}, species::AbstractVector) where {D,
         )
         _implicit_em_charge!(w.endpoint.rho_n, st, w.endpoint_species)
         copyto!(w.endpoint.rho_np1, w.endpoint.rho_n)
-        _empic_gauss!(w.endpoint.E, w.endpoint.rho_n, st.g)
+        _implicit_em_project!(w.endpoint.E, w.endpoint.rho_n, st.g)
         foreach(a -> fill!(a, zero(T)), (w.endpoint.J..., w.endpoint.Jraw...))
         _implicit_em_initial_constraints!(st, w.endpoint, w.endpoint_species)
         prepared, counts = _implicit_em_replacements(w.endpoint_species)

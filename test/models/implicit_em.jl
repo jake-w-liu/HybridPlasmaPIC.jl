@@ -5,6 +5,16 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/implicit_em.jl")
 
+@testset "Longitudinal projections retain the uniform mode in $T" for T in (Float32, Float64)
+    g = FourierGrid(DC_CELLS, T.(DC_CELLS))
+    build(ps; kwargs...) = ImplicitEMPICStepper(g, CIC(), ps; kwargs...)
+    check_projection_dc(T, build, 1:prod(DC_CELLS), copyto!)
+    tiny, large = nextfloat(zero(T)), floatmax(T)
+    row = repeat(T[large, large, tiny, -large, -large], 1024)
+    expected = 1024 * Rational{BigInt}(tiny)
+    @test H._implicit_em_dc((row, -row)) == (expected, -expected)
+end
+
 @testset "Tied final residuals in $T" for T in (Float32, Float64)
     g = FourierGrid(ROW_CELLS, T.(ROW_CELLS))
     build(ps; kwargs...) = ImplicitEMPICStepper(g, CIC(), ps; kwargs...)

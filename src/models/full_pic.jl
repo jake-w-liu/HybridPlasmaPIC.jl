@@ -2983,11 +2983,26 @@ function _em_projection_input!(work, input, bounds)
     return sensitive
 end
 
+# Repair a lost uniform mode after longitudinal projection. A correction
+# of size d shifts every cell by d/N. Each retained coefficient divided
+# by N is bounded by the largest physical component. Keep ordinary FFT
+# rounding if this change is within one epsilon of that lower bound.
+function _empic_restore_dc!(wave, dc, value::T) where {T}
+    difference = abs(real(wave[dc]) - value)
+    iszero(difference) && return nothing
+    for mode in wave
+        difference <= eps(T) * max(abs(real(mode)), abs(imag(mode))) && return nothing
+    end
+    wave[dc] = value
+    return nothing
+end
+
 function _spectral_divergence_project!(
     F::NTuple{3,Array{T,D}},
     source,
     g::FourierGrid{D,T},
-    meter = nothing,
+    meter = nothing;
+    dc_sums = nothing,
 ) where {D,T}
     srchat = g.sbuf
     bounds = _em_density_transform_bounds(T, length(srchat))
@@ -3052,6 +3067,7 @@ function _spectral_divergence_project!(
     end
     for d = 1:components
         _empic_fft_charge!(meter, 1)
+        dc_sums === nothing || _empic_restore_dc!(buffers[d], 1, _from_exact(T, dc_sums[d]))
         g.iplan * buffers[d]
         F[d] .= real.(buffers[d])
     end
@@ -3527,7 +3543,8 @@ function _empic_correct_current!(
     rho_np1,
     g::FourierGrid{D,T},
     dt::T,
-    meter = nothing,
+    meter = nothing;
+    dc_sums = nothing,
 ) where {D,T}
     buffers = (g.cbuf, g.tbuf, g.abuf)
     delta = g.sbuf
@@ -3582,6 +3599,7 @@ function _empic_correct_current!(
     end
     for c = 1:3
         _empic_fft_charge!(meter, 1)
+        dc_sums === nothing || _empic_restore_dc!(buffers[c], dc, _from_exact(T, dc_sums[c]))
         g.iplan * buffers[c]
     end
     for c = 1:3
