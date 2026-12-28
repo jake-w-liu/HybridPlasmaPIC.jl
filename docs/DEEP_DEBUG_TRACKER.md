@@ -1103,6 +1103,14 @@ one collective. The routed path keeps per-population return by ID.
 All 18 paired wave samples used fewer bytes. Reported physics values
 agreed and peak memory increased. Time and strong scaling remain open.
 
+**P14 matched Coulomb histories.** Two impossible cross counts
+survived restore, checkpoint replacement and another physical step.
+Full matching forces identical occupancies in the two self stages.
+The [validator and independent enumeration](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/README.md)
+now check feasible parities for every other active population.
+Both NVIDIA environments passed 5,122 checks. The charged-cell
+study uses a stationary field and an active speed floor.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -344,6 +344,14 @@ can start empty. The configuration must match, including the precision,
 cell rule, weight policy and all source coefficients. Other Cartesian
 schemas and the original D1 family keep their prior layouts.
 
+When two equal-size species match every particle without reuse,
+their cell populations agree throughout the corresponding intervals.
+If both self channels are active they contribute equal event and
+triplet counts. A restore, step or write also checks which parities
+the remaining self channels could supply. [Charged cells and restart
+controls](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/README.md)
+cover D1–3 in both floating-point precisions on both CUDA versions.
+
 [The independent comparisons](../benchmark/measurements/cartesian_coulomb_2026_12_28/README.md)
 cover the grid selection, Philox draws, self and cross laws, moments,
 angular diffusion and sampling. The isolated-cell experiment measures

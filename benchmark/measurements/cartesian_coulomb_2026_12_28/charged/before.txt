@@ -1,0 +1,8 @@
+Start 2026-12-28T07:24:27.3782318Z RAM 15.3931922912598 GPU 22.267578125 GiB
+(T = Float32, count = 2, prior_self = 1, prior_triplets = 0, prior_matched = 2, loaded = true, resaved = true, overwrote_archive = true, advanced = true)
+Test Summary:                                    | Pass  Total   Time
+Complete matching constrains both self histories |    5      5  24.3s
+(T = Float64, count = 3, prior_self = 4, prior_triplets = 1, prior_matched = 3, loaded = true, resaved = true, overwrote_archive = true, advanced = true)
+Test Summary:                                    | Pass  Total   Time
+Complete matching constrains both self histories |    5      5  12.2s
+Stop 2026-12-28T07:25:13.3065179Z exit 0

@@ -325,3 +325,75 @@ end
         end
     end
 end
+
+@testset "Complete matching and self counts" for (T, count, extra) in (
+    (Float32, 2, false),
+    (Float64, 3, false),
+    (Float64, 3, true),
+)
+    # The first species occupies one cell, the other has one row in
+    # the second cell. Complete matching in an earlier interval would
+    # require identical per-cell occupancies. Both self counts from
+    # these two species would then be even. Three extra markers can
+    # supply an odd triplet count only with an odd number of events.
+    function paired(; third = false, pairing = :matched, enabled = true)
+        split = extra && enabled && !third
+        cells = split ? 3 : 2
+        rows = map(1:((third || split) ? 3 : 2)) do i
+            ps = ParticleSet{1,T}(count; q = i == 1 ? -1 : 1, m = i)
+            fill!(ps.x[1], T(0.25))
+            i == 2 && enabled && !third && (ps.x[1][end] = T(1.25))
+            i == 3 && split && (ps.x[1] .= T[0.25, 1.25, 2.25])
+            ps.v[3] .= T(0.125i) .* (1:count)
+            resident(ps)
+        end
+        cross = (; species = (1, 2), gcoeff = 0.125, pairing)
+        gcoeff = enabled ? 1.0 : (1.0, 0.0)
+        coulomb = (; gcoeff, u_floor = 1 / 8, seed = 89, cross)
+        model = cuda_electrostatic_stepper(
+            (cells,),
+            (T(cells),),
+            rows;
+            dt = 1 / 64,
+            shape = NGP(),
+            coulomb,
+        )
+        return step!(step!(init!(model)))
+    end
+    st = paired()
+    original = snapshot(st)
+    src = original.coulomb_source
+    phase = src.phase
+    @test (phase.pair_events, phase.triplets) == (count == 2 ? (1, 0) : (4, 1))
+    @test (phase.cross.pair_events, phase.cross.total_pair_events) == (count - 1, 2count - 2)
+    change = (; phase.cross..., total_pair_events = 2count - 1)
+    bad = (; phase..., cross = change)
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "bad"), joinpath(dir, "saved")
+        serialize(raw, (; original..., coulomb_source = (; src..., phase = bad)))
+        archive_run(archive, st; rng_seed = 89)
+        bytes = read(archive)
+        @test_throws "cross Coulomb counts" load_checkpoint!(st, raw)
+        @test isequal(snapshot(st), original)
+        st.coulomb = bad
+        try
+            @test_throws "cross Coulomb counts" step!(st)
+            @test_throws "cross Coulomb counts" archive_run(archive, st; rng_seed = 89)
+        finally
+            st.coulomb = phase
+        end
+        @test read(archive) == bytes
+        @test isequal(snapshot(st), original)
+        reader = load_archive!(paired(), archive)
+        @test reader !== st
+        @test isequal(snapshot(step!(reader)), snapshot(step!(st)))
+        # Reuse can give count events with unequal occupancies. A third
+        # active species can supply an unpaired self event or triplet.
+        for control in
+            (paired(; pairing = :reuse), paired(; third = true), paired(; enabled = false))
+            save_checkpoint(raw, control)
+            expected = snapshot(control)
+            @test isequal(snapshot(load_checkpoint!(control, raw)), expected)
+        end
+    end
+end

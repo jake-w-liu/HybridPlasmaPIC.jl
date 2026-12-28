@@ -109,6 +109,45 @@ function _des_cross_events_fit(bounds, pairs, events, triplets, intervals)
     return true
 end
 
+# Four bits describe the possible parities of (events, triplets).
+_des_event_bit(events, triplets) = 1 << (isodd(events) + 2isodd(triplets))
+
+function _des_self_parities(n, cells)
+    mask = 0
+    # Reducing t >= 3 triplets by two frees six rows and two cells.
+    # Two ordinary pairs in a remaining triplet cell and two singletons
+    # preserve both parities. It suffices to try zero, one or two triplets.
+    for t = 0:2, p = 0:1
+        left = n - 3t - 2p
+        left < 0 && continue
+        # Put as many additional pairs as possible in groups of two.
+        # Without triplets, reserve one cell for all ordinary pairs.
+        singles = mod(left, 4)
+        singles + max(t, p == 1 || left >= 4) <= cells || continue
+        mask |= _des_event_bit(3t + p, t)
+    end
+    return mask
+end
+
+function _des_add_parities(a, b)
+    mask = 0
+    for i = 0:3, j = 0:3
+        iszero((a >> i) & (b >> j) & 1) || (mask |= 1 << (i ⊻ j))
+    end
+    return mask
+end
+
+function _des_parity_fits(mask, events, triplets, intervals)
+    if intervals > 1 && mask != 1
+        # In a group of four parities the sums of two draws form a
+        # subgroup: a singleton, a pair, or all four. Further pairs of
+        # intervals therefore leave the set unchanged.
+        even = _des_add_parities(mask, mask)
+        mask = iseven(intervals) ? even : _des_add_parities(even, mask)
+    end
+    return !iszero(mask & _des_event_bit(events, triplets))
+end
+
 # Population sizes are constant over a collision epoch. Use only array lengths
 # so that accepted, candidate and restored ledgers obey the same bounds.
 function _des_coulomb_inventory(active, owner, phase, step, species, cells, cross)
@@ -123,14 +162,27 @@ function _des_coulomb_inventory(active, owner, phase, step, species, cells, cros
         (; pair_events, triplets, total_pair_events, total_triplets) = phase
         last = phase.cross.pair_events
         earlier = phase.cross.total_pair_events - last
+        prior_events = total_pair_events - pair_events
+        prior_triplets = total_triplets - triplets
+        prior_steps = max(step - 1, 0)
         _des_cross_events_fit(bounds, last, pair_events, triplets, !iszero(step)) &&
-            _des_cross_events_fit(
-                bounds,
-                earlier,
-                total_pair_events - pair_events,
-                total_triplets - triplets,
-                max(step - 1, 0),
-            ) || throw(ArgumentError("$owner cross Coulomb counts exceed the population bound"))
+            _des_cross_events_fit(bounds, earlier, prior_events, prior_triplets, prior_steps) ||
+            throw(ArgumentError("$owner cross Coulomb counts exceed the population bound"))
+        full_last = step > 0 && last == a
+        full_prior = prior_steps > 0 && earlier == Int128(prior_steps) * a
+        if !reuse && self_a && self_b && a == b && (full_last || full_prior)
+            # Matching every row forces equal occupancies in each cell
+            # of every interval. The two self stages then contribute
+            # identical counts, leaving only the other species' parities.
+            mask = _des_event_bit(0, 0)
+            for i in eachindex(species)
+                (i in cross.species || !active(i)) && continue
+                mask = _des_add_parities(mask, _des_self_parities(length(species[i].weight), cells))
+            end
+            (!full_last || _des_parity_fits(mask, pair_events, triplets, 1)) && (
+                !full_prior || _des_parity_fits(mask, prior_events, prior_triplets, prior_steps)
+            ) || throw(ArgumentError("$owner cross Coulomb counts contradict self events"))
+        end
     end
     return nothing
 end
