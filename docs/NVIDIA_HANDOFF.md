@@ -98,6 +98,11 @@ and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/2962f46e-6.txt
 runs each passed 15,322 assertions in fresh projects. Registry downloads
 reported DNS failures, so Pkg resolved against the local registry.
 These runs precede the newer explicit Gauss checks and Cartesian CGL.
+At `a9498813` both physical suites passed 82,223 assertions.
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/a9498813-6.4.1.txt)
+took 33m58.4s and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/a9498813-6.txt)
+took 31m59.4s in the device test harness. These runs predate the
+[change to the implicit work reduction](../benchmark/measurements/implicit_work_2026_12_28/README.md).
 The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) now admits D1–3
 isothermal, quadratic, [algebraic CGL](CUDA_CARTESIAN_HYBRID.md#algebraic-cgl-pressure) and evolving-pressure electrons with four ion
 shapes at both precisions. Conducting pressure includes constant and

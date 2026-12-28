@@ -868,6 +868,11 @@ passed at steps 77 and 78 for both file formats. The occupied-bin
 transfer and the new rule cut the large wave download from 4,752 to
 1,256 bytes per step. Two of eight writer timings increased.
 
+At `a9498813`, [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/a9498813-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/a9498813-6.txt)
+each passed 82,223 checks outside MPI on the RTX PRO 4000 Blackwell.
+These runs preceded the latest work report changes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
