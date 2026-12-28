@@ -677,16 +677,35 @@ end
 # In a batch of one the entire recoil belongs to one primary. For each
 # possible row, recover its stored incoming velocity before testing the
 # threshold, the area at that energy, cooling and the target-frame loss.
-function _ionizing_es_single_primary(st, e, p, history, last)
+function _ionizing_es_single_primary(st, e, p, history, phase, before)
     Q = _exact_rational
     T = typeof(e.m)
+    last = phase.last
     final = map(v -> v[p], e.v)
     mass = Q(e.m) * last.neutral
     incoming = map((v, r) -> Q(v) + r / mass, final, last.recoil)
     stored = map(x -> _from_exact(T, x), incoming)
     all(isfinite, stored) && map(Q, stored) == incoming || return false
+    before === nothing || before == stored || return false
     n = history === nothing ? 0 : length(history.targets)
-    return _ionizing_es_primary_transition(st, e.m, stored, final, history, n, last)
+    _ionizing_es_primary_transition(st, e.m, stored, final, history, n, last) || return false
+
+    # A positive cross section can still give zero probability at the
+    # represented duration. Replay the opening rate without taking a draw.
+    dt = phase.inner.last_dt
+    remaining = phase.initial_neutral - phase.total.neutral + last.neutral
+    section = st.cross_section
+    if history === nothing && section isa Real
+        rate, _ = _ionizing_es_target_rates(st, section, remaining)
+        frame = _ionizing_es_moving(st) ? map(Q, st.neutral_velocity) : nothing
+        probability = _ionization_candidate_probability(frame, stored, e.m, st.E_iz, rate, dt)
+        return probability !== nothing && probability > 0
+    end
+    used = history === nothing ? nothing : map(-, history.used, history.last_used)
+    scale, law = _ionizing_es_target_law(st, section)
+    batch = _ionizing_es_target_batch(st, scale, law, remaining, used)
+    hazard = sum(j -> _ionization_velocity_hazard(batch, incoming, j), eachindex(batch.rates))
+    return _ionization_hazard_probability(T, dt, hazard) > 0
 end
 
 function _ionizing_es_primary_transition(st, m::T, stored, final, history, n, last) where {T}
@@ -762,24 +781,36 @@ function _ionizing_es_partial_survivors(st, phase, saved, e, i, last_e, history,
             break
         end
     end
-    return nothing
+    return (; records, events = saved.events)
 end
 
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
 # still precede the newborns, which were appended in primary order. Matching
 # the first possible row leaves all later choices open, even at repeated
 # positions. Product reuse also records each cooled primary velocity.
-function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, last)
+function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, phase, residuals)
     earlier = uses === nothing ? 0 : length(uses) - length(last_e)
     k = 1
     for primary = 1:(first(last_e)-1)
         birth = last_e[k]
         isequal(e.weight[primary], e.weight[birth]) || continue
         all(x -> isequal(x[primary], x[birth]), e.x) || continue
+        # A partial removal fixes the incoming velocity even when the
+        # saved row appears unchanged after ionization.
+        before = nothing
+        if residuals !== nothing
+            j = get(residuals.records, e.id[primary], 0)
+            iszero(j) || (before = residuals.events[j].electron_velocity)
+        end
         if uses !== nothing
+            before === nothing || isequal(before, uses[earlier+k].before) || continue
             isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || continue
         elseif length(last_e) == 1
-            _ionizing_es_single_primary(st, e, primary, history, last) || continue
+            _ionizing_es_single_primary(st, e, primary, history, phase, before) || continue
+        elseif before !== nothing
+            after = map(v -> v[primary], e.v)
+            n = phase.total.events - length(last_e) + k
+            _ionizing_es_primary_transition(st, e.m, before, after, history, n, nothing) || continue
         end
         k == length(last_e) && return nothing
         k += 1
@@ -1118,7 +1149,7 @@ function _validate_ionizing_es_checkpoint(
         product_stock === nothing ? nothing : _ionizing_es_replay_products(st, s, recombination)
     last_e = length(e.weight)-s.last.events+1:length(e.weight)
     last_i = length(i.weight)-s.last.events+1:length(i.weight)
-    if st.recombination isa _IonizingESPartialRecombination
+    residuals = if st.recombination isa _IonizingESPartialRecombination
         uses = feedback === nothing ? nothing : recombination.product_uses
         _ionizing_es_partial_survivors(st, s, recombination, e, i, last_e, history, uses)
     end
@@ -1178,7 +1209,7 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionization field work exceeds the closing field energy"))
         if replay === nothing && maxwell === nothing && !(cell_stock isa _IonizingESCellStock)
             uses = feedback === nothing ? nothing : recombination.product_uses
-            _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, s.last)
+            _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, s, residuals)
         end
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),

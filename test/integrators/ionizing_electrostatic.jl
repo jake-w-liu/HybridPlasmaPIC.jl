@@ -612,6 +612,40 @@ end
     @test iszero(one_birth(2.0^30)[1].last.kinetic_loss)
 end
 
+@testset "A positive area can still yield a zero reaction probability" begin
+    function source(section, options)
+        ps = together(UNIT, [(1 / 8,)]; speed = 0)
+        ps[1].v[2][1] = 1
+        return started(
+            UNIT,
+            ps;
+            neutral_inventory = 1,
+            cross_section = section,
+            E_iz = 1 / 8,
+            options...,
+        )
+    end
+    for options in (
+            (;),
+            (neutral_velocity = (0.0, -0.25, 0.0),),
+            (neutral_streams = ((fraction = 1, velocity = (0.0, -0.25, 0.0)),),),
+        ),
+        section in (identity, a -> table((0.0, 2.0), (a, a)))
+
+        old = source(section(CERTAIN), options)
+        tiny = section(nextfloat(0.0))
+        fresh = source(tiny, options)
+        foreach(run -> step!(run..., 1 / 16), (old, fresh))
+        @test (old[1].last.events, fresh[1].last.events) == (1, 0)
+        stale = merge(H._checkpoint_state(old...), (cross_section = tiny,))
+        check_rejected(
+            () -> H._restore_checkpoint_state!(fresh..., stale),
+            "matching ordered primary",
+            fresh...,
+        )
+    end
+end
+
 @testset "Ionization cannot add more than the closing field energy" begin
     species = together(UNIT, [(1 / 8,)]; speed = 0)
     species[1].v[2][1] = 1

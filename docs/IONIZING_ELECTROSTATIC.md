@@ -810,7 +810,14 @@ steps. Its replay applies each removal and surviving weight before matching
 that step's ordered births. For a partial removal in the latest
 interval the surviving ion retains its velocity. A surviving electron
 can change velocity only by cooling at a compatible later ionization.
-These changes must match distinct births in order. With ballistic
+These changes must match distinct births in order. For a single birth
+in a cold reservoir the inferred incoming velocity must also agree
+with any recorded removal, even if the saved velocity appears unchanged.
+The opening stock, target law and saved interval must give a positive
+represented event probability. Replay takes no new random draw.
+[The single-birth controls](../benchmark/measurements/recombination_replay_2026_12_28/README.md#checking-a-single-primary)
+cover both a vanishing probability and equal energy losses with
+different recoils. With ballistic
 products the stored collision positions must also agree with the
 survivors. Within each step the removal events must
 follow the electron storage order, which compaction preserves. The

@@ -25,3 +25,23 @@ Run `test/runtests.jl integrators/ionizing_es_recombination` for the
 recombination tests. The wider run includes `models/paired_empic`,
 `particles/collisions`, `integrators/collisional_electrostatic`,
 `integrators/ionizing_e` and `particles/ionization_bounds`.
+
+## Checking a single primary
+
+A tabulated neutral can remove kinetic energy 12 from an electron of
+unit mass at speed 5, leaving speed 1. The change from 7 to 5 would
+lose the same energy, but the recombination event fixes the incoming
+speed at 5. An unchanged row previously bypassed this comparison.
+The replay now checks the original velocity even on that row.
+A second case has positive area but represents the probability of a
+birth over 1/16 unit of time as zero. The cold-target replay uses the
+opening stock and cross section at the inferred incoming energy.
+It evaluates the hazard without advancing the RNG.
+
+With `after`, [both precisions rejected all three changes](finalphases83.txt).
+The [wider run](final83check83.txt) passed 5,884 checks. The
+[field-only](energy83replay83.txt) and [combined](final83replay83.txt)
+implementations each replayed 18 checkpoint and archive pairs from
+`1291924a` and repeated the next step. The [earlier measurements](../ionization_history_2026_12_27/README.md#reproduction)
+describe the workloads. These checks do not identify every earlier
+primary when a file omits its ID.

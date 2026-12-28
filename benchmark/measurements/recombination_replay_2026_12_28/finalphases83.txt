@@ -1,0 +1,21 @@
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+VERSION = v"1.13.5"
+(scenario = :field, err = ArgumentError("recombination field work changed without a change in charge"))
+(scenario = :field, outcome = :rejected)
+(scenario = :rate, err = ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+(scenario = :rate, outcome = :rejected)
+(scenario = :residual, err = ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+(scenario = :residual, outcome = :rejected)
+Test Summary:                                 | Pass  Total   Time
+Recombination and primary transitions Float32 |    9      9  12.2s
+(scenario = :field, err = ArgumentError("recombination field work changed without a change in charge"))
+(scenario = :field, outcome = :rejected)
+(scenario = :rate, err = ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+(scenario = :rate, outcome = :rejected)
+(scenario = :residual, err = ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+(scenario = :residual, outcome = :rejected)
+Test Summary:                                 | Pass  Total   Time
+Recombination and primary transitions Float64 |    9      9  10.2s
+exit = 0

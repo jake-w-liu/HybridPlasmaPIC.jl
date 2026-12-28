@@ -484,6 +484,13 @@ trial even if the endpoint is regular. The [physical comparisons](../benchmark/m
 include rollback, continued historical states and transfer sizes.
 Both CUDA versions passed 778 supplemental checks each.
 
+**P36 inferred primary.** Changing a speed transition from 5 → 1 to
+7 → 5 preserved the energy loss, but contradicted the parent recorded
+at recombination. A separate history attributed a birth to zero
+represented probability. [Both now fail](../benchmark/measurements/recombination_replay_2026_12_28/README.md#checking-a-single-primary)
+in Float32 and Float64. The wider run passed 5,884 checks. Both
+restart formats continued for all 18 historical workloads.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

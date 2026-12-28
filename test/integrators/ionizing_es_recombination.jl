@@ -692,6 +692,32 @@ end
     end
 end
 
+@testset "A recombination fixes the velocity before a single ionization" begin
+    still = (0, 0, 0)
+    electrons = [(1 / 8, still, 1), (5 / 8, (0, 5, 0), 2)]
+    ions = [(1 / 8, still, 2), (5 / 8, still, 1)]
+    run = started(
+        UNIT,
+        rows(electrons, ions);
+        neutral_inventory = 1,
+        cross_section = table((0, 1), (CERTAIN, CERTAIN)),
+        E_iz = 12,
+        recombination = deepcopy(ALWAYS),
+    )
+    step!(run..., 1 / 16)
+    @test run[2][1].v[2][1] == 1
+    # Both 5 to 1 and 7 to 5 cost 12. The removal records 5 as the
+    # incoming speed, so an unchanged 5 cannot match the second recoil.
+    function switch_speed(record)
+        saved = deepcopy(record)
+        saved.source.inner.species[1].v[2][1] = 5
+        receipt = merge(saved.source.last, (recoil = (Q(0), Q(2), Q(0)),))
+        source = merge(saved.source, (last = receipt, total = receipt))
+        return merge(saved, (; source))
+    end
+    check_damage(run, "matching ordered primary" => switch_speed)
+end
+
 @testset "A partial removal retains the parents until a later birth" begin
     for birth in (false, true)
         electrons = [(1 / 8, (0, 1, 0), 1), (5 / 8, (0, 2, 0), 2)]
