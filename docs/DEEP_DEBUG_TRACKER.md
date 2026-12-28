@@ -1408,6 +1408,12 @@ Fourteen controls still had stationary axial velocities with residuals
 of two to six epsilons. At W = 4,096 the Float32 kinetic energy change
 can have the wrong sign even when the velocities respond correctly.
 
+**P26–27 and P38 hosted checks at `c383debe`.** The firehose,
+ion cyclotron, Weibel, reconnection and Raycon runs passed
+81, 81, 4, 79 and 29 metrics. All [274 recorded decisions](../benchmark/measurements/hosted_instabilities_2026_12_28/README.md)
+matched their individual job logs. These runs exclude the two
+oblique shock campaigns.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

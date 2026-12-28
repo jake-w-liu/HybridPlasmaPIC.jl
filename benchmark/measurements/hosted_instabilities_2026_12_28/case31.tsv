@@ -1,0 +1,5 @@
+metric	measured	expected	error_kind	error	tolerance	status
+weibel_unstable_Bz_growth	0.15992536242467584	0.02	margin	0.0	0.0	pass
+weibel_no_stream_stays_at_noise	0.0005047766163440132	0.0	margin	0.0	0.0	pass
+weibel_threshold_matches_theory	0.0	0.0	absolute	0.0	0.0	pass
+weibel_streaming_vs_control_Bz_energy_separation	316.82403115853566	100.0	margin	0.0	0.0	pass
