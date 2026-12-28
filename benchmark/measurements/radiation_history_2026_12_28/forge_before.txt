@@ -1,0 +1,36 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\HybridPlasmaPIC.jl"
+s.schema_version = 4
+st.n_sub = 1
+dt = (0.12500000000000003, 0.0625, 0.125)
+phase.public_before = 0.18750000000000003
+phase.exact_before = 6755399441055745//36028797018963968
+fake.exact_before = 13510798882111489//72057594037927936
+st2.source_phase == fake = true
+st.source_phase.exact_before - st2.source_phase.exact_before = 1//72057594037927936
+s.schema_version = 4
+st.n_sub = 3
+dt = (0.125, 0.0625)
+phase.public_before = 0.125
+phase.exact_before = 18014398509481983//144115188075855872
+fake.exact_before = 9007199254740993//72057594037927936
+st2.source_phase == fake = true
+st.source_phase.exact_before - st2.source_phase.exact_before = -3//144115188075855872
+s.schema_version = 10
+st.n_sub = 1
+dt = (0.12500000000000003, 0.0625, 0.125)
+phase.public_before = 0.18750000000000003
+phase.exact_before = 6755399441055745//36028797018963968
+fake.exact_before = 13510798882111489//72057594037927936
+st2.source_phase == fake = true
+st.source_phase.exact_before - st2.source_phase.exact_before = 1//72057594037927936
+s.schema_version = 10
+st.n_sub = 3
+dt = (0.125, 0.0625)
+phase.public_before = 0.125
+phase.exact_before = 18014398509481983//144115188075855872
+fake.exact_before = 9007199254740993//72057594037927936
+st2.source_phase == fake = true
+st.source_phase.exact_before - st2.source_phase.exact_before = -3//144115188075855872

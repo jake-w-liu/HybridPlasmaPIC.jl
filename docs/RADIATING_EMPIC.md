@@ -195,6 +195,12 @@ and `released`. Stored energy plus cumulative release and escape equals
 the cumulative drag loss. This is a partition of that loss, so include
 it only once in a combined energy balance.
 
+The receiver keeps cumulative momentum as an exact rational. If cooling
+repeatedly frees just enough capacity to accept part of each transfer,
+successive factors `A/E` can introduce new denominator factors. The stored
+receipt, checkpoint size and cost of later steps can then grow with the
+number of accepted steps, even at fixed mesh and particle count.
+
 ```julia
 sample = radiation_ledger(state) do snapshot
     (; step = snapshot.source_clock[2], heat = snapshot.radiation.receiver.stored_energy)
@@ -248,8 +254,10 @@ Restore checks the following conditions.
   checks the exact macro count, nested event calendar and pending kicks.
 - schemas 4–5: the saved `source_phase` (prior public clock and both exact
   endpoints of the latest interval) replays against the field clock or the
-  nested event report. For schema 4 the first macro duration determines
-  every repeated fast interval. At later boundaries the exact prior sum
+  nested event report. For schema 4 the first repeated fast interval must
+  come from a representable macro duration divided by `n_sub`. Without
+  subcycling, the sum of two earlier durations must round to the opening
+  clock in a single addition. At later boundaries the exact prior sum
   must lie on the fast-step lattice and agree with the public clock within
   the accumulated half-ulp rounding bound;
 - schema 6: accepted field and particle stages and their work receipts are

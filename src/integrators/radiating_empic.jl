@@ -361,11 +361,19 @@ function _radiating_prior_clock(start, before::T, count, n_sub) where {T}
     count == 1 && return true
     sum_fast = start / n_sub
     minimum_fast = 2 * floatmin(T)
+    # Without subcycling the first two intervals have just one rounding.
+    n_sub == 1 && return _source_elapsed_matches(start, before, count - 1, minimum_fast)
     if count == 2
         first_fast = _from_exact(T, sum_fast)
+        # A represented fast interval can fall between two possible results
+        # of full / n_sub. Check the nearest full interval. At a power of two
+        # the product is exact unless it overflows, otherwise the rounding
+        # interval around first_fast is symmetric.
+        full = min(first_fast * n_sub, floatmax(T))
         return isfinite(first_fast) &&
                first_fast >= minimum_fast &&
                _exact_rational(first_fast) == sum_fast &&
+               full / n_sub == first_fast &&
                isequal(before, _fixed_step_replayed_time(first_fast, n_sub))
     end
     additions = Base.checked_mul(count - 1, n_sub)

@@ -923,6 +923,13 @@ passed the same count in 34m22s. The later implicit wave study at
 [`ea983b5a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52227971078)
 passed all 11 CI jobs. The two CI CUDA jobs check host loading.
 
+**P38 radiation chronology.** The previous reader admitted
+two impossible source phases in schemas 4 and 10. The reader now
+checks the first macro quotient and the single addition of two
+unsplit intervals. [The confirmation runs](../benchmark/measurements/radiation_history_2026_12_28/README.md)
+also reproduce growing exact momentum denominators when cooling
+keeps freeing a fraction of the receiver capacity.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -179,6 +179,23 @@ end
             refused = ["prior clock differs from its history" => shift],
         )
     end
+    # An exact half-ulp tie must round to the even neighbour. Three
+    # repetitions of the fast interval below reproduce the public clock,
+    # but no represented macro interval divided by three can yield it.
+    h = 1 / 8
+    fast = nextfloat(h / 3)
+    @test h / 3 < fast < nextfloat(h) / 3
+    @test fast + fast + fast == h
+    for (n_sub, durations, offset) in
+        ((1, (nextfloat(h), h / 2, h), -Q(eps(3 / 16)) / 2), (3, (h, h / 2), 3Q(eps(h / 3))))
+        move = x -> x + offset
+        damage = put(move, :source_phase, :exact_before) ∘ put(move, :source_phase, :exact_after)
+        check_restart(
+            () -> beam((; n_sub); receiver = (; capacity = 1)),
+            (run...) -> advance(run, durations...);
+            refused = ["prior clock differs from its history" => damage],
+        )
+    end
 end
 
 @testset "A fixed field clock must replay before observation, advance or save" begin
