@@ -253,6 +253,65 @@ end
     end
 end
 
+@testset "CAM-CL writers check their saved phase" begin
+    function cam(shape)
+        ions = row(8, 8)
+        ions.x[1] .= 0:7
+        foreach(a -> fill!(a, 0.0), ions.v)
+        B = map(device, (ones(8), zeros(8), zeros(8)))
+        return init_camcl!(
+            cuda_camcl_stepper(
+                (8,),
+                (8.0,),
+                HybridModel(THERMAL),
+                [resident(ions)];
+                dt = DT,
+                B,
+                shape,
+            ),
+        )
+    end
+    for shape in (NGP(), PCS())
+        @test_throws "CIC or TSC" cam(shape)
+    end
+    in_directory() do dir
+        raw, arc = joinpath(dir, "cyclic"), joinpath(dir, "archive")
+        for shape in (CIC(), TSC()), advanced in (false, true)
+            st = cam(shape)
+            advanced && step_camcl!(st)
+            save_checkpoint(raw, st)
+            archive_run(arc, st)
+            original = (read(raw), read(arc))
+            for target in (:E, :weight, :lag)
+                field = if target === :E
+                    st.fields.E[1]
+                elseif target === :weight
+                    only(st.species).weight
+                else
+                    st.accepted.pair.lag[2]
+                end
+                fill!(field, 0.25)
+                CUDA.synchronize()
+                @test_throws ArgumentError save_checkpoint(raw, st)
+                @test_throws ArgumentError archive_run(arc, st)
+                @test (read(raw), read(arc)) == original
+                @test load_checkpoint!(st, raw) === st
+            end
+            if advanced
+                saved = cuda_camcl_host_snapshot(st)
+                core = (; saved.core..., step = 2)
+                receipt =
+                    (; saved.receipt..., opening_time = 2floatmin(Float64), bootstrap = :persistent)
+                serialize(raw, (; saved..., core, receipt))
+                @test_throws "opening clock" load_checkpoint!(st, raw)
+                @test isequal(cuda_camcl_host_snapshot(st), saved)
+            end
+            @test load_archive!(st, arc) === st
+            @test step_camcl!(st, DT / 2) === st
+        end
+    end
+end
+
 @testset "The friction share must stay positive" begin
     # The charge ratio and density are normal, but their product rounds to zero.
     tiny = floatmin(Float64)

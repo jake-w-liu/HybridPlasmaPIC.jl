@@ -591,6 +591,14 @@ The first CUDA.jl 6.6.0 comparison passed 686 D1 checks, 18 RK4
 checks, 28 historical controls and 144 clock checks. A separate
 temporal study missed six fits and requires independent follow-up.
 
+**P14 CUDA CAM-CL publication.** A modified electric field or a
+changed accepted weight could replace the last good file and fail
+on the next load. Writers now check the accepted charge and the
+carried force against the last published magnetic pair, retaining a
+pending magnetic edit. The cyclic replay uses an existing candidate
+bank. The integrated 6.4.1 controls passed 748 D1 checks, including
+the writer, initial moments and the cyclic receipt.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

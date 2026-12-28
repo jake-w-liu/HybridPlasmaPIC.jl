@@ -111,6 +111,8 @@ function _CH.cuda_camcl_stepper(
             "resident CUDA CAM-CL requires ideal Float64 isothermal or quadratic polytropic electrons",
         ),
     )
+    length(n) == length(L) == 1 && only(L) isa Float64 && shape isa Union{_CH.CIC,_CH.TSC} ||
+        throw(ArgumentError("resident CUDA CAM-CL requires Float64 D1 and CIC or TSC"))
     nb, h = _cc_count(NB), _ch_duration(dt)
     _cc_interval(h, nb)
     core = _CH.cuda_hybrid_stepper(n, L, model, species; dt = h, NB = nb, shape, B)

@@ -12,7 +12,7 @@ _cc_host_opening(o) = (
     velocity = map(Array, o.velocity),
 )
 
-function _cc_snapshot(st, species)
+function _cc_snapshot(st, species; checkpoint = false)
     return _cc_guard(st) do
         c = st.core
         _ch_acquire(c)
@@ -20,9 +20,9 @@ function _cc_snapshot(st, species)
             return _ch_scope(c) do
                 _cc_storage(st)
                 core = _ch_snapshot_locked(c, species)
-                if !c.primed
+                if checkpoint || !c.primed
                     _ch_replay_charges!(c, species, c.fields)
-                    _ch_replay_initial_velocity!(c, species, c.fields, only(c.g.dx))
+                    c.primed || _ch_replay_initial_velocity!(c, species, c.fields, only(c.g.dx))
                 end
                 saved = (
                     integrator = :cuda_camcl_d1,
@@ -35,6 +35,12 @@ function _cc_snapshot(st, species)
                     receipt = st.receipt,
                 )
                 _cc_admit(saved, st)
+                if checkpoint
+                    # The public B can hold a pending magnetic edit. The
+                    # carried force belongs to the published pair average.
+                    c.primed && _cc_replay(st, saved, st.candidate)
+                    _ch_replay_force!(c, c.fields, st.accepted.pair.output)
+                end
                 saved
             end
         finally
@@ -81,8 +87,10 @@ function _cc_admit_phase(s, st, arrays)
     opening_time = receipt.opening_time
     isfinite(opening_time) &&
         0 <= opening_time < core.time &&
-        (core.step == 1 ? isequal(opening_time, 0.0) : opening_time > 0) ||
-        throw(ArgumentError("resident CUDA CAM-CL opening clock is invalid"))
+        (
+            core.step == 1 ? isequal(opening_time, 0.0) :
+            opening_time >= 2 * _CH._resolved_clock_lower_bound(Float64, core.step - 1)
+        ) || throw(ArgumentError("resident CUDA CAM-CL opening clock is invalid"))
     time, count = _CH._validated_step_clock(opening_time, core.step - 1, core.last_dt)
     isequal(time, core.time) &&
         count == core.step &&
@@ -155,10 +163,9 @@ function _cc_admit(s, st)
     return nothing
 end
 
-function _cc_replay(st, s)
+function _cc_replay(st, s, bank = _cc_bank(st.core.g.n[1]))
     c = st.core
     nx = c.g.n[1]
-    bank = _cc_bank(nx)
     if s.receipt === nothing
         _cc_seed_pair!(bank.pair, s.pair.output)
     else
@@ -220,7 +227,7 @@ end
 
 _CH._validate_checkpoint_state(s, st::_ResidentCUDACAMCL) = _cc_admit(s, st)
 _CH._checkpoint_state(st::_ResidentCUDACAMCL, species::AbstractVector = st.species) =
-    _cc_snapshot(st, species)
+    _cc_snapshot(st, species; checkpoint = true)
 _CH._restore_checkpoint_state!(st::_ResidentCUDACAMCL, species::AbstractVector, s) =
     _cc_restore!(st, species, s)
 _CH._restore_checkpoint_state!(st::_ResidentCUDACAMCL, s) = _cc_restore!(st, st.species, s)
@@ -230,7 +237,7 @@ function _CH.save_checkpoint(
     st::_ResidentCUDACAMCL,
     species::AbstractVector = st.species,
 )
-    _CH._atomic_serialize(path, _cc_snapshot(st, species))
+    _CH._atomic_serialize(path, _cc_snapshot(st, species; checkpoint = true))
     return path
 end
 
@@ -249,7 +256,7 @@ function _CH.archive_run(
     boundary_desc::AbstractString = "Periodic D1 resident CUDA ideal CAM-CL",
     kwargs...,
 )
-    s = _cc_snapshot(st, species)
+    s = _cc_snapshot(st, species; checkpoint = true)
     meta = _CH._capture_metadata(typeof(st); rng_seed, normalization, boundary_desc, kwargs...)
     return _CH.save_run(path, s, meta)
 end
