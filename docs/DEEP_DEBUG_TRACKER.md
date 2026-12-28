@@ -884,6 +884,14 @@ and [6.6.0](../benchmark/measurements/cartesian_coulomb_2026_12_28/d1new.txt).
 The four modes rejected both writes, preserved the files and
 continued after restoring the original velocities.
 
+**P14 self collision underflow.** With normal relative speed
+2⁻⁹⁰⁰, unit speed floor and coefficient 2⁻⁵¹², the half-speed product
+rounded nonzero components to zero. The old kernel could publish a
+collision with no update. The new test includes loss of just one
+component at 2⁻⁶⁷⁵, loss at the smallest normal speed, a resting
+pair and a unit-speed control. All eight regression assertions and
+six reproducer checks passed on CUDA.jl 6.6.0.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

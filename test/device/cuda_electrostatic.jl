@@ -214,6 +214,26 @@ end
 scatter(species, coulomb) = model(species; n = CELLS, L = Float64(CELLS), coulomb)
 const LAW = (gcoeff = 1.28, u_floor = 1 / 64, seed = 19)
 
+@testset "Self Coulomb rejects a nonzero kick lost to underflow" begin
+    law = (gcoeff = 2.0^-512, u_floor = 1.0, seed = 19)
+    function tiny_pair(v)
+        ps = population([0.25, 0.25], (0, 0, [v, 0.0]); q = 0)
+        return model(ps; coulomb = law)
+    end
+    # The floor fixes the tangent scale near 2^-258. At speed 2^-675
+    # only the axial kick vanishes, and at 2^-900 all components vanish.
+    for v in (2.0^-675, 2.0^-900, floatmin(Float64))
+        st = tiny_pair(v)
+        saved = snapshot(st)
+        @test_throws "Coulomb pair scatter" step!(st)
+        @test isequal(snapshot(st), saved)
+    end
+    st = step!(tiny_pair(1.0))
+    @test !all(iszero, only(snapshot(st).species).v[1])
+    still = step!(tiny_pair(0.0))
+    @test all(a -> all(iszero, a), only(snapshot(still).species).v)
+end
+
 @testset "Collision counts respect the bound species" begin
     cross = (species = (1, 2), gcoeff = 1.28)
     species = [population([x], (0, 0, 0); q) for (q, x) in ((1, 0.25), (-1, 2.25))]

@@ -414,6 +414,11 @@ end
         )
         valid || return false
         kick = map(u -> (speed / 2) * u, change)
+        # Zero is valid for an exactly absent component. Reject underflow
+        # of a finite nonzero component, as in the cross-species kernel.
+        for d = 1:3
+            !_ch_zero(change[d]) && _ch_zero(kick[d]) && return false
+        end
         newa = keep_a ? map(CUDA.add_rn, a, kick) : a
         newb = keep_b ? map(CUDA.sub_rn, b, kick) : b
         all(_ch_supported, (kick..., newa..., newb...)) || return false
