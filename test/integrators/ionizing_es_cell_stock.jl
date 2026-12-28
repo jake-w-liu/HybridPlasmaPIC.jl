@@ -251,6 +251,22 @@ end
     )
 end
 
+@testset "A cell cannot drain three quarters of its supply at exposure one" begin
+    pulse = (times = (0, 1 / 4), rates = (4, 4))
+    run = started(
+        UNIT,
+        together(UNIT, [(1 / 8,)]; speed = 0);
+        neutral_cells = stock(fill(8, 4)),
+        neutral_cell_exhaust = fill(pulse, 4),
+        cross_section = 0,
+        E_iz = 0,
+    )
+    foreach(_ -> step!(run..., 1 / 8), 1:3)
+    changed = put(Q(6), :cell_exhaust_phase, :total, 1)
+    balanced = put(Q(2), :cell_exhaust_phase, :opening, 1)
+    check_damage(run, "integrated exposure" => (balanced ∘ changed))
+end
+
 @testset "Invalid neutral cells are refused" begin
     species = together(UNIT, spread(2))
     cells = stock((1, 2, 3, 4))

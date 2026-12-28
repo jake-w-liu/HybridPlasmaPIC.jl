@@ -410,6 +410,30 @@ end
     check_damage(drained, prior => put(Q(0), :bath_total_exhaust, :mass))
 end
 
+@testset "An earlier drain preserves common drift and cannot empty a warm bath" begin
+    pulse = (times = (0, 1 / 4), rates = (4, 4))
+    run = started(
+        UNIT,
+        together(UNIT, [(1 / 8,)]; speed = 0);
+        neutral_inventory = 8,
+        neutral_thermal_energy = 4,
+        neutral_velocity = (0.0, 0.25, 0.0),
+        neutral_exhaust = pulse,
+        cross_section = 0,
+        E_iz = 0,
+    )
+    foreach(_ -> step!(run..., 1 / 8), 1:3)
+    # The pulse has ended. The claimed 3/4 exceeds 1-exp(-1).
+    function excess(r)
+        return merge(r, (mass = Q(30), momentum = (Q(0), Q(15 // 2), Q(0))))
+    end
+    check_damage(
+        run,
+        "integrated exposure" => put(excess, :bath_total_exhaust),
+        "changed a common velocity" => put(Q(1), :bath_total_exhaust, :momentum, 1),
+    )
+end
+
 @testset "A run with a gas continues from a file" begin
     law, wind = table((0, 1), (1 / 8, 1 / 8)), (-0.25, 0.125, 0.0)
     settings = (; neutral_inventory = 64, neutral_velocity = wind, neutral_thermal_energy = 30)

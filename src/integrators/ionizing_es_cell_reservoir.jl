@@ -385,8 +385,7 @@ function _ionizing_es_validate_cell_reservoir(
                 zero(phase.opening_elapsed),
                 phase.opening_elapsed,
             )
-            previous <= supply_bound * exposure &&
-                (iszero(supply_bound) || previous < supply_bound) ||
+            _ionizing_es_exhaust_bound(previous, supply_bound, exposure) ||
                 throw(ArgumentError("earlier cold cell drain exceeds the integrated exposure"))
             if transported === nothing && exposure > 0
                 # Without transport the mass before every earlier drain is at

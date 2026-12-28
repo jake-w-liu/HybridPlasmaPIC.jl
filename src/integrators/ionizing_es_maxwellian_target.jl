@@ -339,6 +339,16 @@ function _ionizing_es_maxwell_split(policy, opening, closing, stock)
     return (; removed, remaining)
 end
 
+# With total exposure X and supply S, the amount remaining from S after
+# subtracting only these drains is at least S / prod(1+xᵢ). Late feed,
+# other sinks and rounding withdrawals down can only reduce the drain.
+# Since exp(-X) >= (2-X)/(2+X), the upper bound below is rational even
+# for long histories. In a transported cell use the entire domain supply.
+function _ionizing_es_exhaust_bound(removed, supplied, exposure)
+    return (2 + exposure) * removed <= 2 * exposure * supplied &&
+           (iszero(supplied) || removed < supplied)
+end
+
 function _ionizing_es_maxwell_validate_removed(row)
     row isa _IonizingESMaxwellDebit &&
         all(isfinite, (row.mass, row.energy, row.momentum...)) &&

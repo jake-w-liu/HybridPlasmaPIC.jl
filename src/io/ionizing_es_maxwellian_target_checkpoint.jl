@@ -213,7 +213,7 @@ end
 
 # Reactions use the opening stock, so a spurious earlier drain can change
 # the next draw even when the latest interval has zero exposure.
-function _ionizing_es_check_earlier_exhaust(st, bath, step, time, debit, removed)
+function _ionizing_es_check_earlier_exhaust(st, bath, step, time, debit, removed, targets)
     step <= 1 && return nothing # The initial history is already checked.
     start = zero(time)
     if step == 2
@@ -238,10 +238,20 @@ function _ionizing_es_check_earlier_exhaust(st, bath, step, time, debit, removed
     supplied = unit * _ionizing_es_neutral_supply(st, time, nothing)
     initial = unit * st.initial_neutral - debit.mass
     scale = big(1) << (_IONIZING_ES_STOCK_BITS - 1)
-    removed.mass <= exposure * supplied &&
-        (iszero(supplied) || removed.mass < supplied) &&
+    _ionizing_es_exhaust_bound(removed.mass, supplied, exposure) &&
         scale * (1 + exposure) * removed.mass >= (scale - 1) * exposure * initial ||
         throw(ArgumentError("earlier Maxwellian exhaust disagrees with the integrated exposure"))
+    # A shared velocity component makes the slip exactly zero at each
+    # drain. Its momentum must leave with the same rounded mass.
+    feed = bath.feed
+    drift = iszero(st.initial_neutral) && feed !== nothing ? feed.velocity : st.neutral_velocity
+    for d = 1:3
+        u = drift[d]
+        feed === nothing || feed.velocity[d] == u || continue
+        all(v -> v[d] == u, targets) || continue
+        removed.momentum[d] == removed.mass * _exact_rational(u) ||
+            throw(ArgumentError("earlier Maxwellian exhaust changed a common velocity"))
+    end
     return nothing
 end
 
@@ -316,7 +326,15 @@ function _ionizing_es_replay_maxwell_bath(
     total = _ionizing_es_maxwell_combine(+, older, recent)
     previous_state = _ionizing_es_maxwell_state(st, bath, older, previous_time, older_exhaust)
     if bath.exhaust !== nothing
-        _ionizing_es_check_earlier_exhaust(st, bath, s.step, previous_time, older, older_exhaust)
+        _ionizing_es_check_earlier_exhaust(
+            st,
+            bath,
+            s.step,
+            previous_time,
+            older,
+            older_exhaust,
+            view(targets, 1:old_events),
+        )
         stock = _ionizing_es_maxwell_state(st, bath, total, s.time, older_exhaust)
         expected = _ionizing_es_maxwell_split(bath.exhaust, previous_time, s.time, stock)
         expected.removed == last_exhaust || throw(

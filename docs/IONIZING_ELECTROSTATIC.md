@@ -953,6 +953,13 @@ post-reaction bath and saved clock. At step two, the opening time
 also permits a complete replay of the first exhaust. For longer
 histories the earlier debit must fit the integrated exposure, supplied
 mass and reaction debit. The individual earlier intervals are absent.
+For total earlier exposure `X` the cumulative drain from supply `S`
+cannot exceed `S (1 − exp(−X))`. The reader uses the conservative
+rational bound `(2 + X) R ≤ 2 X S` for drain `R` in the bath and
+each cold cell. For a transported cell, `S` includes the whole domain.
+When initial gas, feed and all earlier sampled targets share one
+velocity component, the exhaust must carry that component times its
+removed mass exactly.
 [Earlier restart controls](../benchmark/measurements/ionization_history_2026_12_27/README.md)
 cover both formats. The accepted bath requires positive
 mass with nonnegative internal energy, or a balanced empty stock.
