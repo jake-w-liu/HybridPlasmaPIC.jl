@@ -1182,6 +1182,13 @@ projection and work controls, 7,210 package assertions and 1,303,
 2,403 and 4,603 rank-local checks on two, four and eight ranks. The
 scale of a removed gradient can still affect a separate subnormal wave.
 
+**P18 finite marker mass at CIC knots.** A [three-plane calculation](../benchmark/measurements/implicit_dc_2026_12_28/finite/README.md)
+showed that the midpoint acceleration changes the projected current.
+One budgeted Maxwell correction and a fresh full action recovered all 18
+formerly rejected Float64 cases across serial and two-rank runs. The
+36 primary solves passed the original gates. Weights 128 and 256 still
+have refusals in the wider sweep.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

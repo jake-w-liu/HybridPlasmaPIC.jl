@@ -1,0 +1,11 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 2
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic |  733    733  1m14.7s
+peak=1265422336
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 2
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic |  602    602  1m14.6s
+peak=1286221824
+exit = 0

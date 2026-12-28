@@ -1,0 +1,21 @@
+Test Summary:                              | Pass  Total   Time
+Finite mass checkpoint replay and rollback |    8      8  20.3s
+(T = Float32, power = 5, independent_trial = (1.0f0, 81.0f0, 0.0f0))
+(T = Float32, power = 5, status = :pass)
+(T = Float64, power = 5, independent_trial = (0.5, 31.0, 0.0))
+(T = Float64, power = 5, status = :pass)
+(T = Float32, power = 6, independent_trial = (1.0f0, 78.0f0, 0.0f0))
+(T = Float32, power = 6, status = :pass)
+(T = Float64, power = 6, independent_trial = (0.5, 141.0, 0.0))
+(T = Float64, power = 6, status = :pass)
+(T = Float32, power = 7, independent_trial = (0.0f0, 111.0f0, 0.0f0))
+(T = Float32, power = 7, status = :linear_residual, ratios = Float32[0.8574165, 0.83376896, 0.84587896, 0.8336641, 0.84188634, 1.1203889, 0.9231452, 0.8354884])
+(T = Float64, power = 7, independent_trial = (1.0, 201.5, 0.0))
+(T = Float64, power = 7, status = :pass)
+(T = Float32, power = 8, independent_trial = (0.0f0, 115.0f0, 0.0f0))
+(T = Float32, power = 8, status = :linear_residual, ratios = Float32[2.034831, 1.7707746, 1.6704428, 2.1814747, 2.4749913, 1.9444885, 1.8164967, 0.20360978])
+(T = Float64, power = 8, independent_trial = (0.5, 282.0, 0.0))
+(T = Float64, power = 8, status = :pass)
+Test Summary:                       | Pass  Total  Time
+Residual floor and density contrast |    8      8  3.1s
+exit = 0

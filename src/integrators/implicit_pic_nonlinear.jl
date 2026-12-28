@@ -159,6 +159,17 @@ function _implicit_pic_counters_valid(report, controls, field_rows)
     return least <= report.residual_evaluations <= most
 end
 
+function _implicit_pic_linear_residual!(st, A, delta)
+    w = st.work
+    _implicit_pic_all(st, all(isfinite, delta)) ||
+        throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
+    mul!(w.action, A, delta)
+    for i in eachindex(w.action)
+        w.action[i] += w.residual[i]
+    end
+    return _gmres_norm(A, w.action)
+end
+
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,_AbstractImplicitEM,ImplicitYeeEMPICStepper},
     ::Type{T},
@@ -204,13 +215,23 @@ function _implicit_pic_solve!(
         end
         tick = () -> _implicit_hybrid_linear_tick!(st)
         delta = _gmres!(w.solver, A, w.rhs; N, atol = target, itmax = controls.max_linear, tick)
-        _implicit_pic_all(st, all(isfinite, delta)) ||
-            throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
-        mul!(w.action, A, delta)
-        for i in eachindex(w.action)
-            w.action[i] += w.residual[i]
+        linear_residual = _implicit_pic_linear_residual!(st, A, delta)
+        if st isa _AbstractImplicitEM &&
+           isfinite(linear_residual) &&
+           linear_residual > rhsnorm / 2 &&
+           w.solver.iterations < controls.max_linear &&
+           _implicit_pic_any(st, !all(iszero, delta))
+            # At a CIC node different Arnoldi directions can sample different
+            # slopes. With the velocity update held fixed the Maxwell rows
+            # have the vacuum Jacobian. Spend one remaining linear iteration
+            # on those rows, then recheck the full forward difference.
+            mul!(w.trial, N, w.action)
+            for i = (nv+1):length(delta)
+                delta[i] -= w.trial[i]
+            end
+            tick()
+            linear_residual = _implicit_pic_linear_residual!(st, A, delta)
         end
-        linear_residual = _gmres_norm(A, w.action)
         isfinite(linear_residual) && linear_residual <= rhsnorm / 2 ||
             throw(_implicit_pic_failure(st, :linear_residual))
         accepted = false

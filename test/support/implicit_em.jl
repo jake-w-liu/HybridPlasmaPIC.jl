@@ -27,30 +27,36 @@ function check_projection_dc(T, build, mine, paint!)
     @test maximum(abs, w.endpoint.E[3] .- third) <= 4eps(T)
     @test maximum(abs, w.endpoint.B[3] .- third) <= 4eps(T)
 
+    tol = 128eps(T)
+    function streams(weight; options...)
+        ps = [ParticleSet{3,T}(length(mine); q, m = 4096weight) for q in (1, -1)]
+        for (j, i) in enumerate(mine)
+            for p in ps
+                p.id[j], p.weight[j] = i, cells[i][3] == 2 ? one(T) : weight
+                for k = 1:3
+                    p.x[k][j] = cells[i][k] - 1
+                end
+            end
+            ps[1].v[3][j] = sign(seed[i])
+        end
+        model = build(
+            ps;
+            mobile = [true, false],
+            c = 2,
+            reduce_turns = true,
+            nonlinear_atol = tol,
+            nonlinear_rtol = 0,
+            options...,
+        )
+        init!(model, ps)
+        @test step!(model, ps, T(6)) === model
+        return model
+    end
+
     # Opposing streams travel two periods in six time units. The
     # midpoint and endpoint are on the same nodes as the opening and
     # the mass makes the kick smaller than half an ulp at unit speed.
-    ps = [ParticleSet{3,T}(length(mine); q, m = 4096large) for q in (1, -1)]
-    for (j, i) in enumerate(mine)
-        for p in ps
-            p.id[j], p.weight[j] = i, abs(seed[i])
-            for k = 1:3
-                p.x[k][j] = cells[i][k] - 1
-            end
-        end
-        ps[1].v[3][j] = sign(seed[i])
-    end
-    tol = 128eps(T)
-    st = build(
-        ps;
-        mobile = [true, false],
-        c = 2,
-        reduce_turns = true,
-        nonlinear_atol = tol,
-        nonlinear_rtol = 0,
-    )
-    init!(st, ps)
-    @test step!(st, ps, T(6)) === st
+    st = streams(large)
     @test parent(st.fields.Jraw[3]) == raw
     @test all(iszero, parent(st.fields.rho_np1))
     @test maximum(abs, parent(st.fields.J[3]) .- third) <= 4eps(T)
@@ -58,6 +64,33 @@ function check_projection_dc(T, build, mine, paint!)
     r = implicit_em_diagnostics(st).last_report
     @test r.newton_iterations > 0 && r.electric_residual <= tol
     @test abs(r.current_work / length(cells) + 2) <= 2tol
+
+    # At finite mass the mean velocity u+d leaves every marker just
+    # to the left of its opening node after two turns. CIC moves -6d
+    # of its charge left. Ampere fixes mean E and the three-point
+    # inverse spectral derivative fixes the remaining field from rho.
+    weights, u, mass = [32, 1, 32], [1, 1, -1], 2^17
+    next_plane(x) = circshift(x, -1)
+    d, E = zeros(3), zeros(3)
+    for _ = 1:12
+        rho = 6 .* (weights .* d .- next_plane(weights .* d))
+        mean_E = -2sum(weights .* (u .+ d))
+        E = mean_E .- (next_plane(rho) .- circshift(rho, 1)) ./ ((2pi / 3) * sqrt(3))
+        # Gather the half field at displacement 3d for the half kick.
+        d = (3 / (2mass)) .* (E .+ 3 .* d .* (E .- circshift(E, 1)))
+    end
+    @test all(x -> -1 / 6 < x < 0, d)
+    st = streams(T(32); max_jv_shrink = 0)
+    r = implicit_em_diagnostics(st).last_report
+    @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <= r.tolerance == tol
+    @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps(T)
+    @test r.energy_change == sum(r.defects)
+    expected = similar(st.fields.E[3])
+    paint!(expected, T[E[I[3]] for I in cells])
+    @test maximum(abs, parent(st.fields.E[3]) .- parent(expected)) <= 2tol
+    @test maximum(abs, 6 .* parent(st.fields.J[3]) .+ parent(expected)) <= 2tol
+    p, v = st.owners[1], u .+ 2d
+    @test all(i -> abs(p.v[3][i] - v[cells[p.id[i]][3]]) <= 2tol, eachindex(p.id))
 end
 
 # Adding a zero-mean axial gradient cannot change the transverse

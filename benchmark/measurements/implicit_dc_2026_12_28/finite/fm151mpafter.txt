@@ -1,0 +1,28 @@
+Test Summary:                                                           | Pass  Total  Time
+Physical pencil opposing streams, exact controls, and tied rows Float32 |   30     30  7.9s
+Test Summary:                                                           | Pass  Total  Time
+Physical pencil opposing streams, exact controls, and tied rows Float32 |   30     30  7.9s
+Test Summary:                                                           |
+Test Summary:                                                           |
+Pass
+Pass  Total  Time
+Physical pencil opposing streams, exact controls, and tied rows Float64 |   30
+Total
+   30
+Time
+7.3s
+Physical pencil opposing streams, exact controls, and tied rows Float64 |   30     30  7.3s
+Test Summary:                                                |
+Test Summary:                                                |
+Pass
+Pass  Total
+Total  Time
+Time
+Budget, ordinary march and checkpoint after field refinement
+
+ |
+Budget, ordinary march and checkpoint after field refinement
+  14
+ |   14     14  5.5s
+   14  5.5s
+exit = 0

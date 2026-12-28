@@ -174,6 +174,15 @@ always starts from the exact inverse of the midpoint equations without particles
 for each Fourier mode. Light that crosses many cells in a step then needs no iterations of
 its own.
 
+At a CIC node, different Krylov directions can sample different slopes of
+the cloud. The forward difference of the full correction can then miss
+the required factor of two reduction in the linear residual. If a linear
+iteration remains, both spectral solvers can use one to refine the field
+rows. At fixed particle velocities, these rows have the vacuum Maxwell
+Jacobian. A fresh forward difference of the whole refined correction
+must pass the same factor of two test before line search. The report
+includes this refinement in `linear_iterations`.
+
 Set `component_forcing=true` to cap the absolute GMRES target at one
 quarter of the largest normalized equation defect at each Newton step.
 At high particle counts the Euclidean norm can be dominated by many

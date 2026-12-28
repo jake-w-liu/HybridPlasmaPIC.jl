@@ -1,0 +1,6 @@
+Primary sweep finished, checking the finite-mass reference
+Test Summary:                                     | Pass  Total     Time
+P18 Serial ordinary solves, rollover, and restart |  839    839  1m02.6s
+Test Summary:            | Pass  Total   Time
+P18 Signed moment checks |  107    107  18.1s
+exit = 0
