@@ -979,6 +979,14 @@ or skipped IDs. The stepper now checks the admitted maximum separately
 before moving any particles. [Physical checks](../benchmark/measurements/cartesian_growth_2026_12_28/README.md)
 include legal first births after a changed-prefix restart.
 
+**Integrated NVIDIA repeat through [`a4a4c8cb`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52229503025).**
+On the Windows RTX PRO 4000 Blackwell with Julia 1.13.5 outside
+MPI, [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/a4a4c8cb-6.4.1.txt)
+passed 84,816 checks in 40m39s. [CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/a4a4c8cb-6.txt)
+passed the same count in 38m58s. All 11 hosted jobs passed at this
+revision and again at [`a51ef5fe`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52232469073).
+The hosted jobs check CUDA extension loading on the CPU.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
