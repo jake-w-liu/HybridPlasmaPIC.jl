@@ -1,0 +1,56 @@
+Starting finalpass with 20.0500068664551 GiB free at 2026-12-29T00:41:33.1269179+08:00
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+(mode = RoundingMode{:Nearest}(), mult = -1, expected = -1.0, raw = -1.0, scaled = -1.0, root = -1.0, ledger = -1//1)
+(mode = RoundingMode{:Nearest}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 1//1)
+(mode = RoundingMode{:Up}(), mult = -1, expected = -1.0, raw = -1.0, scaled = -1.0, root = -1.0, ledger = -1//1)
+(mode = RoundingMode{:Up}(), mult = 1, expected = 1.0000000000000000000000000016, raw = 1.0000000000000000000000000016, scaled = 1.0000000000000000000000000016, root = 1.0000000000000000000000000016, ledger = 618970019642690137449562113//618970019642690137449562112)
+(mode = RoundingMode{:Down}(), mult = -1, expected = -1.0000000000000000000000000016, raw = -1.0000000000000000000000000016, scaled = -1.0000000000000000000000000016, root = -1.0000000000000000000000000016, ledger = -618970019642690137449562113//618970019642690137449562112)
+(mode = RoundingMode{:Down}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 1//1)
+(mode = RoundingMode{:ToZero}(), mult = -1, expected = -1.0, raw = -1.0, scaled = -1.0, root = -1.0, ledger = -1//1)
+(mode = RoundingMode{:ToZero}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 1//1)
+(mode = RoundingMode{:FromZero}(), mult = -1, expected = -1.0000000000000000000000000016, raw = -1.0000000000000000000000000016, scaled = -1.0000000000000000000000000016, root = -1.0000000000000000000000000016, ledger = -618970019642690137449562113//618970019642690137449562112)
+(mode = RoundingMode{:FromZero}(), mult = 1, expected = 1.0000000000000000000000000016, raw = 1.0000000000000000000000000016, scaled = 1.0000000000000000000000000016, root = 1.0000000000000000000000000016, ledger = 618970019642690137449562113//618970019642690137449562112)
+Test Summary:                                                      | Pass  Total  Time
+Unscaled conversion with compact MPFR and analytic rounding target |   40     40  0.0s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Float32 ordinary affine root n=5000 passes=5 median ns/call=4248.8 bytes/call=3392.0 live difference after three GCs (bytes)=6576 compiler seconds=0.0
+Float32 cancellation affine root n=3000 passes=5 median ns/call=5236.8 bytes/call=4696.0 live difference after three GCs (bytes)=6592 compiler seconds=0.0
+Float32 exact oblique scatter n=750 passes=5 median ns/call=18479.9 bytes/call=18480.0 live difference after three GCs (bytes)=6528 compiler seconds=0.0
+Float32 MCC 32768 supplied workspace n=10 passes=5 median ns/call=1.82876e6 bytes/call=0.0 live difference after three GCs (bytes)=6144 compiler seconds=0.0
+Float32 exact sum 32768 one subnormal n=10 passes=5 median ns/call=69760.0 bytes/call=1728.0 live difference after three GCs (bytes)=6016 compiler seconds=0.0
+Float32 exact sum 32768, FTZ enabled n=10 passes=5 median ns/call=64000.0 bytes/call=1784.0 live difference after three GCs (bytes)=6256 compiler seconds=0.0
+Float64 ordinary affine root n=5000 passes=5 median ns/call=3979.6 bytes/call=3496.0 live difference after three GCs (bytes)=6736 compiler seconds=0.0
+Float64 cancellation affine root n=3000 passes=5 median ns/call=8320.2 bytes/call=8368.0 live difference after three GCs (bytes)=6736 compiler seconds=0.0
+Float64 exact oblique scatter n=750 passes=5 median ns/call=27776.9 bytes/call=20320.0 live difference after three GCs (bytes)=6144 compiler seconds=0.0
+Float64 MCC 32768 supplied workspace n=10 passes=5 median ns/call=1.58341e6 bytes/call=0.0 live difference after three GCs (bytes)=6320 compiler seconds=0.0
+Float64 exact sum 32768 one subnormal n=10 passes=5 median ns/call=66690.0 bytes/call=2312.0 live difference after three GCs (bytes)=6272 compiler seconds=0.0
+Float64 exact sum 32768, FTZ enabled n=10 passes=5 median ns/call=66220.0 bytes/call=2136.0 live difference after three GCs (bytes)=6608 compiler seconds=0.0
+Peak process working set (bytes)=641204224
+Test Summary:                                    | Pass  Total  Time
+Exponential scale remains outside exact rational |    9      9  0.1s
+Test Summary:                                 | Pass  Total  Time
+Exact arithmetic after compact exponent guard | 7177   7177  5.1s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                            | Pass  Total  Time
+RF heating, cancellation, signed underflow, pending work | 1444   1444  0.6s
+Test Summary:                                                       | Pass  Total  Time
+Electron ion cell heat, pivot order, zero weight, and exact budgets |  576    576  2.6s
+Test Summary:                                    | Pass  Total  Time
+Elliptic annulus, rotating diffuse thermal walls |  360    360  1.8s
+Test Summary:                                                    | Pass  Total  Time
+Relativistic capture uses physical gamma and cancels rest energy |   44     44  0.2s
+Peak working set bytes from Sys.maxrss() = 673918976
+Test Summary:          | Pass  Total   Time
+RF heating and restart |  182    182  39.6s
+Test Summary:                       | Pass  Total   Time
+Yee open and terminal/drift capture | 1479   1479  57.8s
+Exit 0 2026-12-29T00:44:00.5148772+08:00

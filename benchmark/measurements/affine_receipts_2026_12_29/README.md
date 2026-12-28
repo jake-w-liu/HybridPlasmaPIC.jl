@@ -46,3 +46,21 @@ checks, 776 collision, 134 cell drag and 827 annular wall checks
 with [scatter_post.jl](scatter_post.jl). The independent
 [physics driver](physics.jl) passed [2,424 checks](physics.txt)
 on RF work, drag, rotating boundaries and relativistic capture.
+
+## Narrow exponent ranges
+
+At 90-bit precision with MPFR exponents limited to [−128,128],
+(2²⁶⁰ + 1)/(2²⁶⁰ − 1) lies just above one. Neither integer
+fits separately. The [probe](compact_pre.jl) failed [24 of 40
+checks](compact_pre.txt). The direct conversion produced NaN or
+the wrong magnitude. A radiation work calculation could raise an
+exception or return twice the expected magnitude. Scaling the
+complete ratio when an operand falls outside the active exponent
+range passed both signs and all five rounding modes.
+
+[The repeat](finalpass.txt) with [finalpass.jl](finalpass.jl)
+passed 40 analytic, 7,177 arithmetic, 182 RF and 1,479 Yee checks.
+Its [warmed batches](warm.jl) include 32,768-marker neutral MCC
+with a supplied workspace. After the direction fixes, median time
+per call was 1.829 ms in Float32 and 1.583 ms in Float64 with zero
+allocated bytes in both precisions. These are absolute measurements.

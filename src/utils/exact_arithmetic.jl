@@ -397,10 +397,16 @@ end
 function _from_exact(::Type{BigFloat}, value::Rational{BigInt})
     n, d = numerator(value), denominator(value)
     iszero(n) && return zero(BigFloat)
+    # An integer operand can exceed the caller's MPFR exponent range even
+    # when the ratio is near one. Round the complete ratio in that case.
+    nb, db = ndigits(n; base = 2), ndigits(d; base = 2)
+    if min(nb, db) < Base.MPFR.get_emin() || max(nb, db) > Base.MPFR.get_emax()
+        return _from_exact(BigFloat, value, Int128(0))
+    end
     # Exact integer operands followed by one division follow the caller's precision
     # and rounding mode.
-    nfloat = BigFloat(n; precision = max(2, ndigits(n; base = 2)))
-    dfloat = BigFloat(d; precision = max(2, ndigits(d; base = 2)))
+    nfloat = BigFloat(n; precision = max(2, nb))
+    dfloat = BigFloat(d; precision = max(2, db))
     return nfloat / dfloat
 end
 

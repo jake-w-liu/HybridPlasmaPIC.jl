@@ -1,0 +1,333 @@
+Starting compact_pre with 21.6118583679199 GiB free at 2026-12-29T00:40:29.1674666+08:00
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+(mode = RoundingMode{:Nearest}(), mult = -1, expected = -1.0, raw = NaN, scaled = -1.0, root = :threw, ledger = :threw)
+(mode = RoundingMode{:Nearest}(), mult = 1, expected = 1.0, raw = NaN, scaled = 1.0, root = :threw, ledger = :threw)
+(mode = RoundingMode{:Up}(), mult = -1, expected = -1.0, raw = -0.0, scaled = -1.0, root = -0.0, ledger = :threw)
+(mode = RoundingMode{:Up}(), mult = 1, expected = 1.0000000000000000000000000016, raw = NaN, scaled = 1.0000000000000000000000000016, root = :threw, ledger = :threw)
+(mode = RoundingMode{:Down}(), mult = -1, expected = -1.0000000000000000000000000016, raw = -Inf, scaled = -1.0000000000000000000000000016, root = :threw, ledger = :threw)
+(mode = RoundingMode{:Down}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 2//1)
+(mode = RoundingMode{:ToZero}(), mult = -1, expected = -1.0, raw = -1.0, scaled = -1.0, root = -1.0, ledger = -2//1)
+(mode = RoundingMode{:ToZero}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 2//1)
+(mode = RoundingMode{:FromZero}(), mult = -1, expected = -1.0000000000000000000000000016, raw = NaN, scaled = -1.0000000000000000000000000016, root = :threw, ledger = :threw)
+(mode = RoundingMode{:FromZero}(), mult = 1, expected = 1.0000000000000000000000000016, raw = NaN, scaled = 1.0000000000000000000000000016, root = :threw, ledger = :threw)
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:29
+  Expression: raw == expected
+   Evaluated: NaN == -1.0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:29 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:31
+  Expression: root == expected
+   Evaluated: threw == -1.0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:31 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: threw == -1//1
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:29
+  Expression: raw == expected
+   Evaluated: NaN == 1.0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:29 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:31
+  Expression: root == expected
+   Evaluated: threw == 1.0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:31 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: threw == 1//1
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:29
+  Expression: raw == expected
+   Evaluated: -0.0 == -1.0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:29 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:31
+  Expression: root == expected
+   Evaluated: -0.0 == -1.0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:31 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: threw == -1//1
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:29
+  Expression: raw == expected
+   Evaluated: NaN == 1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:29 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:31
+  Expression: root == expected
+   Evaluated: threw == 1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:31 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: threw == 618970019642690137449562113//618970019642690137449562112
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:29
+  Expression: raw == expected
+   Evaluated: -Inf == -1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:29 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:31
+  Expression: root == expected
+   Evaluated: threw == -1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:31 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: threw == -618970019642690137449562113//618970019642690137449562112
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: 2//1 == 1//1
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: -2//1 == -1//1
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: 2//1 == 1//1
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:29
+  Expression: raw == expected
+   Evaluated: NaN == -1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:29 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:31
+  Expression: root == expected
+   Evaluated: threw == -1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:31 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: threw == -618970019642690137449562113//618970019642690137449562112
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:29
+  Expression: raw == expected
+   Evaluated: NaN == 1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:29 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:31
+  Expression: root == expected
+   Evaluated: threw == 1.0000000000000000000000000016
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:31 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+
+Unscaled conversion with compact MPFR and analytic rounding target: Test Failed at <audit>\compact_pre.jl:32
+  Expression: ledger == Q(expected)
+   Evaluated: threw == 618970019642690137449562113//618970019642690137449562112
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\compact_pre.jl:32 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] ratio_sweep()
+     @ Main <audit>\compact_pre.jl:28
+Test Summary:                                                      | Pass  Fail  Total  Time
+Unscaled conversion with compact MPFR and analytic rounding target |   16    24     40  0.8s
+RNG of the outermost testset: Xoshiro(0x9f31238f5acc61f5, 0x37f9b03dfe2c771d, 0x919ffcd6937eb0f1, 0x4668cc89de81d609, 0x0c1bbc3f4c581640)
+ERROR: LoadError: Some tests did not pass: 16 passed, 24 failed, 0 errored, 0 broken.
+in expression starting at <audit>\compact_pre.jl:36
+Exit 1 2026-12-29T00:40:57.5085666+08:00

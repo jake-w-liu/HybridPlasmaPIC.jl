@@ -91,6 +91,27 @@ end
     end
 end
 
+@testset "A ratio can fit the MPFR exponent range when its operands do not" begin
+    # The ratio exceeds one by less than half an ulp at 90 bits.
+    x = (power(260) + 1) / (power(260) - 1)
+    limit = Base.MPFR.get_emax()
+    try
+        Base.MPFR.set_emax!(128)
+        setprecision(BigFloat, 90) do
+            for mode in MODES, s in (-1, 1)
+                setrounding(BigFloat, mode) do
+                    away = mode === RoundFromZero || mode === (s < 0 ? RoundDown : RoundUp)
+                    unit = one(BigFloat)
+                    target = s * (away ? nextfloat(unit) : unit)
+                    @test H._from_exact(BigFloat, s * x) == target
+                end
+            end
+        end
+    finally
+        Base.MPFR.set_emax!(limit)
+    end
+end
+
 @testset "a + b/sqrt(c) is rounded once although both parts nearly cancel" begin
     root(T, x...) = H._round_inverse_root_sum(T, map(Q, x)..., "the sum")
     cases = ((-1, 1, 1 - Q(0.6)^2), (0.1, -0.7, 0.3), (-0.7, 0.1, 0.3), (3, 1, 2), (0, -1, 3))
