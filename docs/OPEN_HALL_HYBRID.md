@@ -128,6 +128,13 @@ The [full Case 42 enthalpy run](../benchmark/measurements/oblique_pressure_2026_
 passed all twelve internal checks and still failed the same six
 comparisons with published data.
 
+[Upstream wave packets](../benchmark/measurements/oblique_upstream_2026_12_28/README.md)
+on the alternating branch of the centered difference travel toward the
+inflow. A paired wall and escape experiment found 84.79–97.96% of the
+upstream vector difference power above half the axial Nyquist frequency.
+This result covers times up to 6. Its effect on the averaged downstream
+profiles at ages 20–40 remains unresolved.
+
 ## Completed external interval
 
 All of x, v, B, E and the moments are synchronous integer-time values. One step

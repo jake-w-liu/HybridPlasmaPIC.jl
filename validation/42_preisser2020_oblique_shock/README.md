@@ -276,3 +276,9 @@ and proton profile limits. The field errors were 12.23% and 6.95%.
 [Independent rescoring](../../benchmark/measurements/oblique_pressure_2026_12_28/README.md#full-four-run-comparison-with-the-enthalpy-gradient)
 shows that points at least three ion inertial lengths behind the
 front alone exceed the 5% field limit in both mixtures.
+
+[Paired short histories](../../benchmark/measurements/oblique_upstream_2026_12_28/README.md)
+compare the wall, an escape boundary and a finite Ohmic coefficient
+at 1% helium and both cell widths. They isolate an upstream
+short-wavelength disturbance. The short runs cannot determine how
+much of the later downstream discrepancy it explains.
