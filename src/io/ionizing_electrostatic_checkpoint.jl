@@ -205,12 +205,16 @@ _ionizing_es_elastic_checkpoint_policy(::_IonizingESRecoilNeutral) =
     (5, :recoiling_elastic_then_ionization_post_drift)
 
 const _IONIZING_ES_EXACT_COLD_RATE = :cold_exact_subnormal_rate_post_drift_backprime
+const _IONIZING_ES_EXACT_COLD_DEPTH = :cold_exact_subnormal_depth_post_drift_backprime
+const _IONIZING_ES_EXACT_ELASTIC_DEPTH = :elastic_exact_subnormal_depth_then_ionization_post_drift
 
 function _ionizing_es_checkpoint_snapshot(st::IonizingElectrostaticPIC, species::AbstractVector)
     _ionizing_es_validate_binding(st, species)
     _ionizing_es_boundary(st)
     version, policy, _ = _ionizing_es_checkpoint_policy(st)
-    if st.exact_subnormal_rate
+    if st.exact_ionization_depth
+        policy = _IONIZING_ES_EXACT_COLD_DEPTH
+    elseif st.exact_subnormal_rate
         policy = version == 15 ? _IONIZING_ES_EXACT_IMPACT_RATE : _IONIZING_ES_EXACT_COLD_RATE
     end
     state = (
@@ -325,6 +329,7 @@ function _ionizing_es_checkpoint_snapshot(st::IonizingElectrostaticPIC, species:
     elastic = st.elastic
     if elastic !== nothing
         elastic_version, elastic_policy = _ionizing_es_elastic_checkpoint_policy(elastic)
+        st.exact_elastic_depth && (elastic_policy = _IONIZING_ES_EXACT_ELASTIC_DEPTH)
         state = (
             integrator = :ionizing_espic,
             schema_version = elastic_version,
@@ -704,6 +709,17 @@ function _ionizing_es_previous_primaries(weights::Vector{T}, seeds, earlier, ste
     return nothing
 end
 
+# The old sampler already used the full squared speed when its norm
+# was subnormal or out of range. For normal speeds the new depth tag
+# is required exactly when the old probability would have been zero.
+function _ionizing_es_depth_possible(rate::T, speed::T, dt::T, v, exact_depth) where {T}
+    if isfinite(speed) && speed >= floatmin(T)
+        old_zero = _collision_new_depth(rate, speed, dt)
+        return exact_depth ? old_zero && _collision_exact_probability(v, rate, dt) > 0 : !old_zero
+    end
+    return !exact_depth && _collision_exact_probability(v, rate, dt) > 0
+end
+
 # In a batch of one the entire recoil belongs to one primary. For each
 # possible row, recover its stored incoming velocity before testing the
 # threshold, the area at that energy, cooling and the target-frame loss.
@@ -733,9 +749,14 @@ function _ionizing_es_single_primary(st, e, p, history, phase, before)
         if phase.source_policy === _IONIZING_ES_EXACT_COLD_RATE
             rate isa _IonizingESQ || return false
         elseif rate isa _IonizingESQ
+            phase.source_policy === _IONIZING_ES_EXACT_COLD_DEPTH && return false
             rate = _from_exact(T, rate)
         end
         frame = _ionizing_es_moving(st) ? map(Q, st.neutral_velocity) : nothing
+        if frame === nothing && rate isa T
+            tagged = phase.source_policy === _IONIZING_ES_EXACT_COLD_DEPTH
+            return _ionizing_es_depth_possible(rate, hypot(stored...), dt, stored, tagged)
+        end
         probability = _ionization_candidate_probability(frame, stored, e.m, st.E_iz, rate, dt)
         return probability !== nothing && probability > 0
     end
@@ -1035,7 +1056,10 @@ function _validate_ionizing_es_checkpoint(
         (version == 15 && s.source_policy === _IONIZING_ES_EXACT_IMPACT_RATE) ||
         (
             version in (1, 2) &&
-            s.source_policy === _IONIZING_ES_EXACT_COLD_RATE &&
+            (
+                s.source_policy === _IONIZING_ES_EXACT_COLD_RATE ||
+                (version == 1 && s.source_policy === _IONIZING_ES_EXACT_COLD_DEPTH)
+            ) &&
             st.product_stock === nothing &&
             s.last isa _IonizingESExchange &&
             s.last.events == 1
@@ -1339,7 +1363,16 @@ end
 # Undo the latest ionization and removal in moment space. The surviving
 # primaries no longer contain the removed electron weight, while their
 # cooling recoil and target-frame energy loss exclude the target work.
-function _ionizing_es_check_elastic_moments(st, phase, rec, history, transfer, count, drift)
+function _ionizing_es_check_elastic_moments(
+    st,
+    phase,
+    rec,
+    history,
+    transfer,
+    count,
+    drift,
+    exact_depth,
+)
     transfer == _zero_ionizing_es_elastic_exchange() && return nothing
     Q = _exact_rational
     e, last = phase.inner.species[1], phase.last
@@ -1392,14 +1425,17 @@ function _ionizing_es_check_elastic_moments(st, phase, rec, history, transfer, c
                 speed = hypot(g...)
                 rate = _ionizing_es_elastic_rate(st.elastic, st.inner.g)
                 dt = phase.inner.last_dt
-                isfinite(speed) &&
-                    speed > 0 &&
-                    (
-                        _collision_probability(rate, speed, dt, g) > 0 || (
-                            rate isa _IonizingESQ &&
-                            _collision_probability(st.elastic.nσ, speed, dt, g) > 0
-                        )
-                    ) || throw(ArgumentError("elastic exchange requires a possible collision"))
+                isfinite(speed) && speed > 0 ||
+                    throw(ArgumentError("elastic exchange requires a possible collision"))
+                possible = if rate isa _IonizingESQ
+                    !exact_depth && (
+                        _collision_probability(rate, speed, dt, g) > 0 ||
+                        _ionizing_es_depth_possible(st.elastic.nσ, speed, dt, g, false)
+                    )
+                else
+                    _ionizing_es_depth_possible(rate, speed, dt, g, exact_depth)
+                end
+                possible || throw(ArgumentError("elastic exchange requires a possible collision"))
                 _ionizing_es_check_elastic_radius(st, stored, drift, after, kinetic, mass)
             end
         end
@@ -1413,10 +1449,11 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     expected = _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS
     _validate_checkpoint_container(s, expected)
     version, policy = _ionizing_es_elastic_checkpoint_policy(elastic)
+    exact_depth = s.source_policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&
         s.schema_version === version &&
-        s.source_policy === policy ||
+        (s.source_policy === policy || exact_depth) ||
         throw(ArgumentError("unsupported ionizing ES elastic checkpoint schema or source order"))
     config = _ionizing_es_elastic_configuration(elastic)
     typeof(s.elastic_configuration) === typeof(config) &&
@@ -1447,6 +1484,12 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
         (phase.step != 1 || s.last_elastic == s.total_elastic) ||
         throw(ArgumentError("ionizing ES elastic exchange disagrees with its phase or inventory"))
     drift = _ionizing_es_cold_elastic_drift(elastic, s.last_elastic, s.total_elastic)
+    if exact_depth
+        drift !== nothing &&
+            s.last_elastic != z &&
+            !(_ionizing_es_elastic_rate(elastic, st.inner.g) isa _IonizingESQ) ||
+            throw(ArgumentError("invalid elastic depth policy"))
+    end
     _ionizing_es_check_elastic_moments(
         st,
         phase,
@@ -1455,6 +1498,7 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
         s.last_elastic,
         previous_count,
         drift,
+        exact_depth,
     )
     return history
 end
@@ -1777,6 +1821,8 @@ function _restore_checkpoint_state!(
     st.initial_counts = saved.initial_counts
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
+    st.exact_ionization_depth = saved.source_policy === _IONIZING_ES_EXACT_COLD_DEPTH
+    st.exact_elastic_depth = source.source_policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH
     st.exact_subnormal_rate =
         saved.source_policy === _IONIZING_ES_EXACT_IMPACT_RATE ||
         saved.source_policy === _IONIZING_ES_EXACT_COLD_RATE

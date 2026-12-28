@@ -1,0 +1,77 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\force127base-src\\src\\HybridPlasmaPIC.jl"
+(k = 27, ordinary = false, mn = 0.14285714300919553, expected = (0.0, 0.0, -0.0), observed = (5.0e-324, 0.0, -0.0), units = (0.4999999995343387, 0.0, -3.051757815342171e-5), error_eps = 4.503599635759104e15)
+(k = 28, ordinary = false, mn = 0.21473723397606032, expected = (0.0, 0.0, -0.0), observed = (5.0e-324, 0.0, -0.0), units = (0.4999999997671693, 0.0, -2.1579186447626335e-5), error_eps = 4.503599631564801e15)
+(k = 27, ordinary = true, mn = 0.14285714300919553, expected = (1.5258789048289145e-5, 0.0, -9.313225754828403e-10), observed = (1.5258789076710855e-5, 0.0, -9.313225746154785e-10), units = (Inf, 0.0, -Inf), error_eps = 8.388607945870535e6)
+(k = 28, ordinary = true, mn = 0.21473723397606032, expected = (1.5258789055394571e-5, 0.0, -6.585445082893779e-10), observed = (1.5258789069605427e-5, 0.0, -6.5854449671221e-10), units = (Inf, 0.0, -Inf), error_eps = 4.194304370935765e6)
+(words = (24, 24, 24, 0), C = -0.9999999944011451, turn = 0.28803815842474556, mn = 0.1742815289792201, u = (0.0, 0.0, 1.61895e-319), desired = (-0.12182896037256492, 0.4999999996500715, 2.722878620034257e-5), expected = (-0.0, 0.0, 0.0), observed = (-0.0, 5.0e-324, 0.0))
+st.last.events = 1
+st.nextid = 0x0000000000000005
+st.rng == Xoshiro(888) = false
+Eiz = 1.2332680465078064e-10
+Float64(true_ke) = 1.233268044781584e-10
+Float64(actual_ke) = 1.233268048234028e-10
+normal.last.events = 1
+normal.nextid = 0x0000000000000005
+normal.rng == Xoshiro(888) = false
+Test Summary:                   | Total  Time
+Resolved direction at the poles |     0  9.8s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\force127base-src\\src\\HybridPlasmaPIC.jl"
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :miss, elastic = true, change = false, policy = :cold_elastic_then_ionization_post_drift)
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :norm, elastic = true, change = false, policy = :cold_elastic_then_ionization_post_drift)
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :extra, elastic = true, change = true, policy = :cold_elastic_then_ionization_post_drift)
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :tie, elastic = true, change = false, policy = :cold_elastic_then_ionization_post_drift)
+(T = Float32, law = :miss, elastic = false, change = false, policy = :cold_post_drift_backprime)
+(T = Float32, law = :norm, elastic = false, change = false, policy = :cold_post_drift_backprime)
+(T = Float32, law = :extra, elastic = false, change = true, policy = :cold_post_drift_backprime)
+(T = Float32, law = :tie, elastic = false, change = false, policy = :cold_post_drift_backprime)
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :miss, elastic = true, change = false, policy = :cold_elastic_then_ionization_post_drift)
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :norm, elastic = true, change = false, policy = :cold_elastic_then_ionization_post_drift)
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :extra, elastic = true, change = true, policy = :cold_elastic_then_ionization_post_drift)
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :tie, elastic = true, change = false, policy = :cold_elastic_then_ionization_post_drift)
+(T = Float64, law = :miss, elastic = false, change = false, policy = :cold_post_drift_backprime)
+(T = Float64, law = :norm, elastic = false, change = false, policy = :cold_post_drift_backprime)
+(T = Float64, law = :extra, elastic = false, change = true, policy = :cold_post_drift_backprime)
+(T = Float64, law = :tie, elastic = false, change = false, policy = :cold_post_drift_backprime)
+Test Summary:     | Pass  Total   Time
+Numerical history |   16     16  18.2s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\force127base-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, law = :takizuka_abe, unequal = false, s = 0.25, n = 65536, aa = 0.6854769061377792, bb = 0.5726154044646767, zmean = -0.7266615380958423, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 3.1484960438810106e-7, maxp = 5.960464477539063e-8, maxe = 1.2593984177744488e-7, bytes = 448, ms = 6.4526)
+(T = Float32, law = :takizuka_abe, unequal = false, s = 2.0, n = 65536, aa = 0.0, bb = 0.3333333333333333, zmean = 1.1687401623662481, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 3.269577910636201e-7, maxp = 2.9802322387695312e-8, maxe = 1.3078311647540808e-7, bytes = 448, ms = 7.6480999999999995)
+(T = Float32, law = :takizuka_abe, unequal = true, s = 0.25, n = 65536, aa = 0.6854769188075711, bb = 0.5726154157078535, zmean = -0.9106245565527329, zaccept = 0.24456993503904587, zp = 1.5861524530660973, ze = 0.17805239627733338, max_sphere = 3.1484960438810106e-7, maxp = 3.1793616116046906, maxe = 0.6358723804178288, bytes = 448, ms = 6.6975999999999996)
+(T = Float32, law = :takizuka_abe, unequal = true, s = 2.0, n = 65536, aa = 0.0, bb = 0.3333333333333333, zmean = 0.7425497714094457, zaccept = 0.2026436604609248, zp = 0.8201108221502321, ze = 0.4273689652992279, max_sphere = 3.11517178719356e-7, maxp = 3.9982804656028748, maxe = 0.7996561286588495, bytes = 448, ms = 6.7588)
+(T = Float32, law = :exact_mean, unequal = false, s = 0.25, n = 65536, aa = 0.6065306440812863, bb = 0.47179555382466454, zmean = -1.5666546659716434, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 3.864063589098521e-7, maxp = 2.9802322387695312e-8, maxe = 1.5456254354173637e-7, bytes = 448, ms = 8.3421)
+(T = Float32, law = :exact_mean, unequal = false, s = 2.0, n = 65536, aa = 0.018315635112528258, bb = 0.32946320590968936, zmean = -1.1837734755157594, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 4.970355858002762e-7, maxp = 2.9802322387695312e-8, maxe = 1.9881423435341716e-7, bytes = 448, ms = 8.4586)
+(T = Float32, law = :exact_mean, unequal = true, s = 0.25, n = 65536, aa = 0.6065306620618379, bb = 0.4717955680824688, zmean = -0.9225868735532842, zaccept = 0.2026436604609248, zp = 0.8932248876888662, ze = 0.46731297551704426, max_sphere = 3.8027667548234945e-7, maxp = 3.6678287386894226, maxe = 0.733565511245436, bytes = 448, ms = 10.5461)
+(T = Float32, law = :exact_mean, unequal = true, s = 2.0, n = 65536, aa = 0.018315639456252815, bb = 0.3294632050395787, zmean = -0.7501028051814098, zaccept = 0.2026436604609248, zp = 0.8294254088118346, ze = 0.08618873565501244, max_sphere = 5.068952531050996e-7, maxp = 3.999776840209961, maxe = 0.7999555241861998, bytes = 448, ms = 9.6869)
+(T = Float64, law = :takizuka_abe, unequal = false, s = 0.25, n = 65536, aa = 0.6854769171522205, bb = 0.5726154142388984, zmean = -0.7266666080781156, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 6.661338147750939e-16, maxp = 2.220446049250313e-16, maxe = 2.7755575615628914e-16, bytes = 448, ms = 7.375)
+(T = Float64, law = :takizuka_abe, unequal = false, s = 2.0, n = 65536, aa = 0.0, bb = 0.3333333333333333, zmean = 1.1687743256150853, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 8.881784197001252e-16, maxp = 5.551115123125783e-17, maxe = 2.7755575615628914e-16, bytes = 448, ms = 8.4022)
+(T = Float64, law = :takizuka_abe, unequal = true, s = 0.25, n = 65536, aa = 0.6854769171522205, bb = 0.5726154142388984, zmean = -0.9106195654048148, zaccept = 0.24456993503904587, zp = 1.5861521276002428, ze = 0.17805714525903388, max_sphere = 6.661338147750939e-16, maxp = 3.1793616150189377, maxe = 0.6358723230037877, bytes = 448, ms = 9.6714)
+(T = Float64, law = :takizuka_abe, unequal = true, s = 2.0, n = 65536, aa = 0.0, bb = 0.3333333333333333, zmean = 0.7425840369315515, zaccept = 0.2026436604609248, zp = 0.820111291047577, ze = 0.427377247394563, max_sphere = 8.881784197001252e-16, maxp = 3.998280404302983, maxe = 0.7996560808605961, bytes = 448, ms = 7.3503)
+(T = Float64, law = :exact_mean, unequal = false, s = 0.25, n = 65536, aa = 0.6065306597126334, bb = 0.47179556621965, zmean = -1.5667110180379313, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 8.881784197001252e-16, maxp = 5.551115123125783e-17, maxe = 3.3306690738754696e-16, bytes = 448, ms = 11.1064)
+(T = Float64, law = :exact_mean, unequal = false, s = 2.0, n = 65536, aa = 0.01831563888873418, bb = 0.3294632051532609, zmean = -1.183793302443619, zaccept = 0.0, zp = 0.0, ze = 0.0, max_sphere = 1.1102230246251565e-15, maxp = 5.551115123125783e-17, maxe = 4.440892098500626e-16, bytes = 448, ms = 13.6325)
+(T = Float64, law = :exact_mean, unequal = true, s = 0.25, n = 65536, aa = 0.6065306597126334, bb = 0.47179556621965, zmean = -0.9226298093168699, zaccept = 0.2026436604609248, zp = 0.8932270926128245, ze = 0.46730699691774236, max_sphere = 8.881784197001252e-16, maxp = 3.6679390802181793, maxe = 0.7335878160436357, bytes = 448, ms = 8.8427)
+(T = Float64, law = :exact_mean, unequal = true, s = 2.0, n = 65536, aa = 0.01831563888873418, bb = 0.3294632051532609, zmean = -0.750120936159589, zaccept = 0.2026436604609248, zp = 0.8294259250493999, ze = 0.08618073490547797, max_sphere = 1.1102230246251565e-15, maxp = 3.999777288500037, maxe = 0.7999554577000068, bytes = 448, ms = 10.232800000000001)
+Test Summary:                                | Pass  Total  Time
+Independent cell-pair moments and statistics |   72     72  3.6s
+Sys.maxrss() = 0x0000000038f8e000
+exit = 0

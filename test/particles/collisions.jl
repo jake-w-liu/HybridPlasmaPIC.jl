@@ -204,6 +204,34 @@ ions(T; count = 0, q = 2) = electrons(T, fill([0.0, 0, 0], count); q, m = 100)
     @test ionize_mcc!(e, ions(Float32), 1024; nσ_iz = mass, E_iz = tiny, rng) == 0
 end
 
+@testset "The optical depth rounds only once at the first midpoint" begin
+    for T in (Float32, Float64)
+        q = nextfloat(zero(T))
+        # The norm or the product rounds to 1/2 before the last scaling.
+        # Use the stored velocities, rate and interval for the decision.
+        for (v, dt) in
+            ((T[0, 5/8, 0], T(4 / 5)), (T[0, 1/2, eps(T)], one(T)), (T[0, 1/2, 0], one(T)))
+            Q = Rational{BigInt}
+            hit = Q(dt)^2 * sum(x -> Q(x)^2, v) > 1 // 4
+            e = electrons(T, [v]; weight = 1)
+            rng = Draws(:uniform => 0)
+            @test ionize_mcc!(e, ions(T), dt; nσ_iz = q, E_iz = 0, rng) == hit
+            @test length(rng.record) == (hit ? 7 : 1)
+            p = particles(T, v)
+            rng = Draws(fill(:normal => 0, 3)..., :uniform => 0)
+            collide_neutral_mcc!(p, dt; nσ = q, T_n = 0, rng)
+            @test length(rng.record) == (hit ? 6 : 4)
+        end
+        for v in ((q, q, q), (3q, -q, 2q), (q, floatmin(T) / 4, -q)),
+            dt in (eps(T), one(T), inv(eps(T)))
+
+            rate = inv(floatmin(T))
+            expected = H._collision_exact_probability(v, rate, dt)
+            @test H._collision_probability(rate, hypot(v...), dt, v) === expected
+        end
+    end
+end
+
 @testset "An electron pays for each new pair, $T" for T in (Float32, Float64)
     # Half the mass times the squared speed is 1/4 times 14, 4, 6, 9 and 0.
     speeds = [[1, -2, 3], [0, 2, 0], [2, 1, -1], [1, 2, 2], [0, 0, 0.0]]

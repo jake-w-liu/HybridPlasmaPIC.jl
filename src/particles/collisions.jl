@@ -1055,6 +1055,7 @@ function _neutral_mcc_apply!(
     drift::NTuple{3,T},
     rng,
     work,
+    exact_depth = nothing,
 ) where {D,T}
     vx, vy, vz = ps.v
     unx, uny, unz = drift
@@ -1089,14 +1090,23 @@ function _neutral_mcc_apply!(
         isfinite(gmag) ||
             throw(ArgumentError("collide_neutral_mcc!: relative speed exceeds numeric range"))
         gmag > 0 || continue
-        Pcoll = _collision_probability(rate, gmag, dt, (gx, gy, gz))
-        rand(rng, T) < Pcoll || continue
+        draw, Pcoll = _collision_trial(rate, gmag, dt, (gx, gy, gz), rng)
+        draw < Pcoll || continue
+        if exact_depth !== nothing && rate isa T && iszero(vthn) && Pcoll < floatmin(T)
+            exact_depth[] |= _collision_new_depth(rate, gmag, dt)
+        end
         cosχ = 2 * rand(rng, T) - one(T)            # isotropic elastic scatter in CM
-        sinχ = sqrt(max(zero(T), one(T) - cosχ * cosχ))
+        # Near a pole the rounding of cosχ² alone can dominate the
+        # transverse kick. Keep the product remainder in the difference.
+        radial = one(T) - cosχ * cosχ
+        polar = T <: _IEEEFloat && radial < T(1 / 16384)
+        polar && (radial = fma(-cosχ, cosχ, one(T)))
+        sinχ = sqrt(max(zero(T), radial))
         turn = rand(rng, T)
         # A quarter turn has an exact zero component. A residual from
         # evaluating cos(π/2) or sin(π) can become a large transverse kick.
-        sy, cx = isinteger(4turn) ? sincospi(2turn) : sincos(twoπ * turn)
+        # The same reduction keeps an accurate azimuth on small polar kicks.
+        sy, cx = (polar || isinteger(4turn)) ? sincospi(2turn) : sincos(twoπ * turn)
         if T <: Union{Float16,Float32,Float64} &&
            (iszero(sinχ) || (iszero(cosχ) && isinteger(8turn)))
             initial = (vx[p], vy[p], vz[p])
@@ -1169,6 +1179,11 @@ function _neutral_mcc_apply!(
             mp,
             Vz + radius * cosχ,
         )
+        if polar && iszero(gx) && iszero(gy) && signbit(gz) == signbit(cosχ)
+            # Along the axis the increment is radius * (cosχ - sign(gz)).
+            # Subtract before multiplying when the two directions agree.
+            outz = fma(radius, cosχ - copysign(one(T), gz), vz[p])
+        end
         (isfinite(outx) && isfinite(outy) && isfinite(outz)) ||
             throw(ArgumentError("collide_neutral_mcc!: scattered velocity must be finite"))
         nvx[p] = outx
@@ -1269,11 +1284,62 @@ function _collision_exact_probability(v::NTuple{3,T}, rate, dt::T) where {T}
     return -expm1(-_sqrt_from_exact(T, depth_squared))
 end
 
+# Scale all subnormal components by the same power of two. Their squares
+# now fit easily in Float64, even for a lone minimum subnormal. Certify
+# the rounding of the complete depth before restoring its exponent. A
+# subnormal depth needs the exact path to avoid rounding twice.
+@noinline function _collision_tiny_probability(v::NTuple{3,T}, rate::T, dt::T) where {T}
+    if T <: Union{Float32,Float64} && _boris_accuracy_mode()
+        r, er = frexp(rate)
+        h, eh = frexp(dt)
+        e = exponent(floatmin(T))
+        scaled = map(x -> ldexp(Float64(x), -e), v)
+        factor = _bounded(r) * _bounded(h)
+        square = factor * factor * _formula_dot(_BoundedNumber(), scaled, scaled)
+        root = _bounded_root(T, square)
+        depth = ldexp(T(root), er + eh + e)
+        depth > floatmin(T) && return -expm1(-depth)
+    end
+    return _collision_exact_probability(v, rate, dt)
+end
+
 # A subnormal speed can lose most of its significand before a large
 # rate or duration restores the optical depth to the ordinary range.
 @inline function _collision_probability(rate::T, speed::T, dt::T, v) where {T}
-    isfinite(speed) && speed >= floatmin(T) && return _collision_probability(rate, speed, dt)
+    if isfinite(speed) && speed >= floatmin(T)
+        probability = _collision_probability(rate, speed, dt)
+        # A rounded norm or product can move the depth across half of the
+        # smallest subnormal. A zero draw then changes the event.
+        if T <: _IEEEFloat && probability < floatmin(T)
+            return _collision_exact_probability(v, rate, dt)
+        end
+        return probability
+    end
+    speed < floatmin(T) && return _collision_tiny_probability(v, rate, dt)
     return _collision_exact_probability(v, rate, dt)
+end
+
+# The exact depth may change a subnormal probability. A draw above
+# twice the smallest normal cannot fall in that interval. Avoid exact
+# arithmetic in that case while taking the same single draw.
+@inline function _collision_trial(rate, speed::T, dt::T, v, rng) where {T}
+    draw = rand(rng, T)
+    if rate isa T &&
+       T <: _IEEEFloat &&
+       isfinite(speed) &&
+       speed >= floatmin(T) &&
+       draw > 2floatmin(T)
+        return draw, _collision_probability(rate, speed, dt)
+    end
+    return draw, _collision_probability(rate, speed, dt, v)
+end
+
+# Earlier cold files used a rounded norm and a scaled product when
+# the speed was normal. Tag a birth or kick that was impossible then.
+@inline function _collision_new_depth(rate::T, speed::T, dt::T) where {T}
+    return isfinite(speed) &&
+           speed >= floatmin(T) &&
+           iszero(_collision_probability(rate, speed, dt))
 end
 
 # A density times area supplied as an exact product must keep its exponent
@@ -1570,6 +1636,13 @@ _ionization_has_targets(batch::_IonizationVelocityBatch, rate) = any(!iszero, ba
 _ionization_has_targets(target::_IonizationSingleTarget, rate) =
     _ionization_has_targets(target.source, rate)
 
+@inline function _ionization_select_target!(::Nothing, velocity, me, Eiz, rate, dt, rng, p)
+    lower, upper = _ionization_energy_bounds(velocity, me)
+    _ionization_eligible(velocity, me, Eiz, lower, upper) || return false
+    draw, probability = _collision_trial(rate, hypot(velocity...), dt, velocity, rng)
+    return draw < probability
+end
+
 @inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng, p)
     probability = _ionization_candidate_probability(frame, velocity, me, Eiz, rate, dt)
     return probability !== nothing && rand(rng, typeof(dt)) < probability
@@ -1810,6 +1883,7 @@ function _ionize_mcc_batch!(
     rng,
     frame = nothing,
     impact_work = nothing,
+    exact_depth = nothing,
 ) where {D,T}
     dtT = _represented_nonnegative_dt(T, dt; name = "ionize_mcc!")
     Eiz = _neutral_input("E_iz", E_iz, T)
@@ -1848,6 +1922,10 @@ function _ionize_mcc_batch!(
     end
     nb = length(born)
     nb == 0 && return 0
+    if exact_depth !== nothing && nb == 1 && frame === nothing && nσT isa T
+        p = only(born)
+        exact_depth[] = _collision_new_depth(nσT, hypot(evx[p], evy[p], evz[p]), dtT)
+    end
 
     # These fields are copied into newborns. Validate the complete selected batch
     # before reserving ids, cooling a primary, or appending either species.

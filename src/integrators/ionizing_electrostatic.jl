@@ -425,6 +425,8 @@ mutable struct IonizingElectrostaticPIC{
     last::_IonizingESExchange
     total::_IonizingESExchange
     exact_subnormal_rate::Bool
+    exact_ionization_depth::Bool
+    exact_elastic_depth::Bool
 
     function IonizingElectrostaticPIC(
         inner::S,
@@ -484,6 +486,8 @@ mutable struct IonizingElectrostaticPIC{
             initial_nextid,
             empty,
             empty,
+            false,
+            false,
             false,
         )
     end
@@ -1517,7 +1521,13 @@ function _ionizing_es_elastic_rate(elastic::_IonizingESRecoilNeutral{T}, g) wher
     return elastic.inventory * _exact_rational(elastic.cross_section) / prod(_exact_rational, g.L)
 end
 
-function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T}, h) where {D,T}
+function _ionizing_es_elastic_candidate!(
+    elastic,
+    es,
+    electrons::ParticleSet{D,T},
+    h,
+    exact_depth,
+) where {D,T}
     copy!(elastic.candidate_rng, elastic.rng)
     count = nparticles(electrons)
     count == 0 && return _zero_ionizing_es_elastic_exchange()
@@ -1550,6 +1560,7 @@ function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T
         drift,
         elastic.candidate_rng,
         es.Ep,
+        exact_depth,
     )
     exchange = _ionizing_es_finish_cooling(sums, electrons.m)
     return (bath_energy = exchange.kinetic_loss, bath_momentum = exchange.recoil)
@@ -1618,6 +1629,7 @@ function _ionizing_es_react!(
     time,
     impact_work,
     cell_opening,
+    exact_depth,
 ) where {D,T}
     e, i = work.staged
     ne, ni = nparticles(e), nparticles(i)
@@ -1657,6 +1669,7 @@ function _ionizing_es_react!(
         st.candidate_rng,
         frame,
         impact_work,
+        exact_depth,
     )
     nb == 0 && return _zero_ionizing_es_exchange(), st.nextid, nothing, z
     cooling = if receipt isa _IonizingESProductCooling
@@ -1792,10 +1805,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         work = _espic_collection(es)
         _espic_collection_advance_candidate!(es, st.species, work, h)
         elastic = st.elastic
+        exact_elastic, exact_ionization = Ref(false), Ref(false)
         elastic_update = if elastic === nothing
             nothing
         else
-            recent = _ionizing_es_elastic_candidate!(elastic, es, work.staged[1], h)
+            recent = _ionizing_es_elastic_candidate!(elastic, es, work.staged[1], h, exact_elastic)
             cumulative = (
                 bath_energy = elastic.total.bath_energy + recent.bath_energy,
                 bath_momentum = map(+, elastic.total.bath_momentum, recent.bath_momentum),
@@ -1803,7 +1817,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             if elastic isa _IonizingESRecoilNeutral
                 _ionizing_es_recoil_parameters(elastic, cumulative)
             end
-            (last = recent, total = cumulative)
+            exact_depth = exact_elastic[] && recent != _zero_ionizing_es_elastic_exchange()
+            (last = recent, total = cumulative, exact_depth = exact_depth)
         end
         rec = st.recombination
         recombination_update = if rec === nothing
@@ -1886,6 +1901,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 time,
                 impact_work,
                 cell_opening,
+                exact_ionization,
             )
         else
             (_zero_ionizing_es_exchange(), st.nextid, nothing, zero_stock)
@@ -2103,6 +2119,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         # Impact replay needs every active rate. Cold schemas can infer a
         # pre-collision velocity only for a batch with exactly one birth.
         st.exact_subnormal_rate = rate isa _IonizingESQ && (impact !== nothing || last.events == 1)
+        st.exact_ionization_depth = exact_ionization[]
+        st.exact_elastic_depth = elastic_update !== nothing && elastic_update.exact_depth
         return st
     finally
         st.busy[] = false

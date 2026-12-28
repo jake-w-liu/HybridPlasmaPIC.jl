@@ -598,6 +598,11 @@ the solver adds that component of the impulse directly. Rounding the two
 contributions to a large common drift separately could otherwise move
 the particle by more than the entire impulse and trigger a false ionization.
 This matters for nearly comoving beams and for light neutral targets.
+Near a pole, a fused multiply-add retains the difference `1 − cos²χ`
+before taking its square root. The azimuth uses `sincospi(2turn)` to avoid
+rounding the angle in radians. For an axial encounter that barely turns,
+the axial impulse uses `cosχ − sign(g_z)` before multiplying by the radius.
+Both changes can affect a subsequent threshold decision with the same draws.
 At a pole or an eighth turn in the equatorial plane, the solver
 rounds the centre and the signed radial component in one operation.
 For collinear relative velocities, forward scattering preserves the
@@ -933,11 +938,13 @@ The reverse triangle inequality gives the required bound
 | Schema | `source_policy` | Source |
 |---:|---|---|
 | 1 | `:cold_post_drift_backprime` | stationary target |
+| 1 | `:cold_exact_subnormal_depth_post_drift_backprime` | one stationary-target birth with zero probability under the earlier rounded norm and product |
 | 2 | `:moving_cold_post_drift_backprime` | moving target |
 | 1, 2 | `:cold_exact_subnormal_rate_post_drift_backprime` | cold target, one birth using an unrounded subnormal density times area |
 | 3 | `:neutral_quadrature_post_drift_backprime` | streams |
 | 4 | `:cold_elastic_then_ionization_post_drift` | prescribed elastic + nested ionization record |
 | 5 | `:recoiling_elastic_then_ionization_post_drift` | recoiling elastic + nested ionization record |
+| 4, 5 | `:elastic_exact_subnormal_depth_then_ionization_post_drift` | cold elastic exchange including a collision with zero probability under the earlier rounded norm and product |
 | 6 | `:tabulated_cold_post_drift_backprime` | table, stationary |
 | 7 | `:tabulated_moving_cold_post_drift_backprime` | table, moving |
 | 8 | `:tabulated_neutral_quadrature_post_drift_backprime` | table, streams |
@@ -969,6 +976,16 @@ The reverse triangle inequality gives the required bound
 | 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v2` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
 | 53–56 | `:cell_maxwellian_bath_post_drift_backprime_v1` | independent cell Maxwellians, D1 scalar/table then D2/D3 scalar/table |
 | 57–60 | `:ballistic_moment_cell_maxwellian_transport_before_reaction_v2` | the same cell Maxwellians with periodic moment transport |
+
+For a normal relative speed, rounding the norm or a partial product can
+move the optical depth across half the smallest positive subnormal.
+A zero uniform draw distinguishes these outcomes. For stationary scalar
+ionization and elastic scattering the sampler resolves the comparison
+using the squared velocity components and the full product for ambiguous
+small draws. When a birth or elastic exchange required this change, the
+corresponding policy identifies the law on replay. Earlier files keep
+their previous positive-probability check. Earlier readers will reject
+files with a new depth policy.
 
 Schema 15 records which rate the latest batch used. Schemas 1 and 2
 also record it when the latest batch has exactly one birth, so the

@@ -1,0 +1,120 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\polar133-src\\src\\HybridPlasmaPIC.jl"
+(idx = [2], a = (0.80671763f0, 0.001122714f0, -3.199993f0), b = (0.80671763f0, 0.0011227134f0, -3.199993f0), before = (3.187360338511146e-8, 7.052253530600235e-10, -1.430511474609375e-7), after = (3.187360338511146e-8, 1.2314874392534936e-10, -1.430511474609375e-7), l2 = 0.9999887761018861)
+(kind = :ordinary, T = Float32, seed = 33, j = 5267, z = -0.99999774f0, turn = 0.026355982f0, ratio = 1.0)
+(idx = [2], a = (0.7972644f0, -0.011789856f0, -3.1999772f0), b = (0.7972644f0, -0.011789834f0, -3.1999772f0), before = (2.7548750893528016e-8, -2.1900357090507584e-8, -4.76837158203125e-8), after = (2.7548750893528016e-8, -4.799378743515769e-10, -4.76837158203125e-8), l2 = 0.9292520798126415)
+(kind = :ordinary, T = Float32, seed = 33, j = 14164, z = -0.99999285f0, turn = 0.71371293f0, ratio = 1.0)
+(idx = [2], a = (0.80477923f0, -0.0012543029f0, 3.1999962f0), b = (0.80477923f0, -0.001254304f0, 3.1999962f0), before = (2.9770981002553993e-8, 1.0031955627870658e-9, 4.76837158203125e-8), after = (2.9770981002553993e-8, -4.454233365534758e-11, 4.76837158203125e-8), l2 = 0.9998411136016325)
+(kind = :ordinary, T = Float32, seed = 201, j = 2150, z = 0.9999988f0, turn = 0.95915097f0, ratio = 1.0)
+(idx = [1, 2], a = (0.811008f0, -0.016999437f0, 3.199936f0), b = (0.8110079f0, -0.01699935f0, 3.199936f0), before = (6.19297018888113e-8, -8.482015410344468e-8, 0.0), after = (2.3250571134206722e-9, 8.615227611793368e-10, 0.0), l2 = 0.02360957237542845)
+(kind = :ordinary, T = Float32, seed = 208, j = 6747, z = 0.99998f0, turn = 0.84145844f0, ratio = 0.027411611520831318)
+(idx = [2], a = (0.81002164f0, 0.016818661f0, 3.1999402f0), b = (0.81002164f0, 0.016818583f0, 3.1999402f0), before = (3.7278494169309065e-8, 7.937965463878416e-8, 9.5367431640625e-8), after = (3.7278494169309065e-8, 1.1485583710839637e-9, 9.5367431640625e-8), l2 = 0.7903753729440061)
+(kind = :ordinary, T = Float32, seed = 209, j = 7004, z = 0.9999813f0, turn = 0.16447437f0, ratio = 1.0)
+(T = Float32, kind = :ordinary, n = 16384, nrep = 13, changes = 5, ms = (0.8437, 0.8298), bytes = (448.0, 448.0), gain = 1.0167510243432152, checksum = (41083.229929775, 140.57295612679445, -9.074148482446617))
+(idx = [1, 2], a = (0.8067753170388416, 0.0011323613618141124, -3.1999926269972514), b = (0.8067753170388751, 0.0011323613618196998, -3.1999926269972514), before = (-3.336339980104441e-14, -5.587298434618235e-15, -1.7763568394002506e-16), after = (5.43132401727991e-17, 2.904106856367724e-20, -1.7763568394002506e-16), l2 = 0.005491039469318056)
+(kind = :ordinary, T = Float64, seed = 33, j = 5267, z = -0.999997695936641, turn = 0.026356031718564266, ratio = 0.005324268060189247)
+(idx = [1, 2], a = (0.7972582326770608, -0.01181629552802257, -3.199977008959899), b = (0.7972582326770593, -0.011816295528029153, -3.199977008959899), before = (1.542365975763588e-15, 6.583881681549961e-15, -1.7763568394002506e-16), after = (9.907604375088448e-17, 6.060902179776749e-19, -1.7763568394002506e-16), l2 = 0.03006865823530236)
+(kind = :ordinary, T = Float64, seed = 33, j = 14164, z = -0.9999928152999684, turn = 0.7137129704410998, ratio = 0.026980388246923434)
+(idx = [1, 2], a = (0.8046460914368115, -0.0012193675970506989, 3.1999963948381294), b = (0.8046460914367599, -0.0012193675970371453, 3.1999963948381294), before = (5.1691475993973006e-14, -1.3553823165143663e-14, 8.881784197001253e-17), after = (6.610534890322566e-17, -2.1180690237119479e-19, 8.881784197001253e-17), l2 = 0.002071867164324529)
+(kind = :ordinary, T = Float64, seed = 201, j = 2150, z = 0.9999988733869154, turn = 0.9591510163009013, ratio = 0.0017182299453079707)
+(idx = [1, 2], a = (0.8109761037943221, -0.01695022268957346, 3.1999362829744395), b = (0.8109761037943214, -0.016950222689572355, 3.1999362829744395), before = (7.100082917888973e-16, -1.1090301153735816e-15, 3.552713678800501e-16), after = (4.3874477013803373e-17, -2.2765377003787634e-18, 3.552713678800501e-16), l2 = 0.2624622798037136)
+(kind = :ordinary, T = Float64, seed = 208, j = 6747, z = 0.9999800884295122, turn = 0.8414584573716243, ratio = 0.3203442025200329)
+(idx = [1, 2], a = (0.8099993982087097, 0.01678133175113487, 3.1999403742788903), b = (0.8099993982087037, 0.01678133175112476, 3.1999403742788903), before = (6.030891277074424e-15, 1.0112769741963267e-14, 3.552713678800501e-16), after = (3.5686944098579024e-17, 2.801323970435517e-18, 3.552713678800501e-16), l2 = 0.030311829039344877)
+(kind = :ordinary, T = Float64, seed = 209, j = 7004, z = 0.9999813669621531, turn = 0.1644744195454757, ratio = 0.03513096579326235)
+(T = Float64, kind = :ordinary, n = 16384, nrep = 13, changes = 5, ms = (0.923, 0.8764000000000001), bytes = (448.0, 448.0), gain = 1.0531720675490643, checksum = (41083.229466801866, 140.57296314883598, -9.072683444548105))
+Test Summary:              | Pass  Total  Time
+Paired calls and reference |   88     88  4.6s
+Sys.maxrss() = 0x0000000020057000
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\polar133-src\\src\\HybridPlasmaPIC.jl"
+(k = 27, ordinary = false, mn = 0.14285714300919553, expected = (0.0, 0.0, -0.0), observed = (0.0, 0.0, -0.0), units = (0.4999999995343387, 0.0, -3.051757815342171e-5), error_eps = 4.503599627370496e15)
+(k = 28, ordinary = false, mn = 0.21473723397606032, expected = (0.0, 0.0, -0.0), observed = (0.0, 0.0, -0.0), units = (0.4999999997671693, 0.0, -2.1579186447626335e-5), error_eps = 4.503599627370496e15)
+(k = 27, ordinary = true, mn = 0.14285714300919553, expected = (1.5258789048289145e-5, 0.0, -9.313225754828403e-10), observed = (1.5258789048289145e-5, 0.0, -9.313225754828403e-10), units = (Inf, 0.0, -Inf), error_eps = 0.061941964156380425)
+(k = 28, ordinary = true, mn = 0.21473723397606032, expected = (1.5258789055394571e-5, 0.0, -6.585445082893779e-10), observed = (1.5258789055394573e-5, 0.0, -6.585445082893779e-10), units = (Inf, 0.0, -Inf), error_eps = 0.36898263947959936)
+(words = (24, 24, 24, 0), C = -0.9999999944011451, turn = 0.28803815842474556, mn = 0.1742815289792201, u = (0.0, 0.0, 1.61895e-319), desired = (-0.12182896037256492, 0.4999999996500715, 2.722878620034257e-5), expected = (-0.0, 0.0, 0.0), observed = (-0.0, 0.0, 0.0))
+st.last.events = 0
+st.nextid = 0x0000000000000003
+st.rng == Xoshiro(888) = true
+Eiz = 1.2332680465078064e-10
+Float64(true_ke) = 1.233268044781584e-10
+Float64(actual_ke) = 1.2332680447815834e-10
+normal.last.events = 0
+normal.nextid = 0x0000000000000003
+normal.rng == Xoshiro(888) = true
+Test Summary:                   | Pass  Total  Time
+Resolved direction at the poles |   10     10  8.4s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\polar133-src\\src\\HybridPlasmaPIC.jl"
+(Float32, (1, 0, 1, 0))
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :miss, elastic = true, replayed = "fixed")
+(Float32, (1, 0, 1, 0))
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :norm, elastic = true, replayed = "fixed")
+(Float32, (1, 0, 1, 0))
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :extra, elastic = true, replayed = "fixed")
+(Float32, (1, 0, 1, 0))
+(Float32, (1, 0, 1, 0))
+(T = Float32, law = :tie, elastic = true, replayed = "fixed")
+(T = Float32, law = :miss, elastic = false, replayed = "fixed")
+(T = Float32, law = :norm, elastic = false, replayed = "fixed")
+(T = Float32, law = :extra, elastic = false, replayed = "fixed")
+(T = Float32, law = :tie, elastic = false, replayed = "fixed")
+(Float64, (1, 0, 1, 0))
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :miss, elastic = true, replayed = "fixed")
+(Float64, (1, 0, 1, 0))
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :norm, elastic = true, replayed = "fixed")
+(Float64, (1, 0, 1, 0))
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :extra, elastic = true, replayed = "fixed")
+(Float64, (1, 0, 1, 0))
+(Float64, (1, 0, 1, 0))
+(T = Float64, law = :tie, elastic = true, replayed = "fixed")
+(T = Float64, law = :miss, elastic = false, replayed = "fixed")
+(T = Float64, law = :norm, elastic = false, replayed = "fixed")
+(T = Float64, law = :extra, elastic = false, replayed = "fixed")
+(T = Float64, law = :tie, elastic = false, replayed = "fixed")
+Test Summary:     | Pass  Total   Time
+Numerical history |   96     96  14.1s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\polar133-src\\src\\HybridPlasmaPIC.jl"
+[testset] depth=2 seconds=1.7 compile=1.7 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=3.4 compile=3.4 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.4 compile=2.3 name=Refused ionization changes nothing
+[testset] depth=1 seconds=16.2 compile=15.8 name=particles/collisions.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Bounds decide as the exact rules do, Float32
+[testset] depth=1 seconds=2.5 compile=2.4 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=2.6 compile=2.6 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize by the density, the area and the relative speed, moving
+[testset] depth=2 seconds=1.3 compile=1.3 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=4.1 compile=4.1 name=A subnormal density times area can give an ordinary optical depth
+[testset] depth=2 seconds=2.0 compile=1.6 name=A saved cold birth uses the rate precision of its original sampler
+[testset] depth=2 seconds=1.1 compile=1.0 name=A refused step changes nothing
+[testset] depth=2 seconds=1.2 compile=1.1 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=3.0 compile=2.0 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.3 compile=0.9 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=9.2 compile=6.1 name=A run continues from a file
+[testset] depth=2 seconds=1.8 compile=1.8 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.1 compile=0.8 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=36.6 compile=30.5 name=integrators/ionizing_electrostatic.jl
+[testset] depth=0 seconds=55.7 compile=49.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 3911   3911  55.7s
+Sys.maxrss() = 0x0000000038dee000
+exit = 0

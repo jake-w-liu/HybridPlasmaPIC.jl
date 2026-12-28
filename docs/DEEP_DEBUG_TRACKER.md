@@ -1126,6 +1126,14 @@ constants now preserve the supplied reference-ion mass, including
 the D and He cases. All 12 mass, 30 pole, 29 Case 33 and 1,314
 package checks passed. Long failed caustic traces remain ineligible.
 
+**P36 nearly axial kicks and first nonzero depth.** [Prior and
+corrected replays](../benchmark/measurements/subnormal_reaction_2026_12_28/polar/README.md) resolve false births
+and both signs of depth misclassification. All 64 reaction rows
+agreed with earlier local results. Eight ordinary batch equality
+comparisons failed. Replay localized the differences to five
+near-pole vectors in each precision, each closer to a 256-bit
+reference. Tiny-speed batches improved by 18.1–20.9× in this run.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

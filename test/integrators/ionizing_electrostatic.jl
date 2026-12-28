@@ -216,6 +216,79 @@ end
     end
 end
 
+@testset "An almost polar elastic collision leaves the primary below threshold" begin
+    mass = 0.1742815289792201
+    rate = inv(floatmin(Float64))
+    tiny = nextfloat(0.0)
+    for (u, dt, binding) in ((32768tiny, 64 / eps(), 0.0), (1.0, 1.0, 1.2332680465078064e-10))
+        rng = Xoshiro(24, 24, 24, 0)
+        gas = (; nσ = rate, mass, velocity = (0.0, 0.0, u), rng = copy(rng))
+        ntuple(_ -> randn(rng, Float64), 3)
+        rand(rng)
+        cosine = 2big(rand(rng)) - 1
+        sine, cosine_phi = sincospi(2big(rand(rng)))
+        radial = sqrt(1 - cosine^2)
+        factor = big(u) * mass / (1 + big(mass))
+        expected = Float64.(factor .* (radial * cosine_phi, radial * sine, 1 + cosine))
+        @test sum(x -> Q(x)^2, expected) / 2 <= Q(binding)
+
+        g = FourierGrid((2,), (1.0,))
+        ps = together(g, [(1 / 4,)]; speed = 0)
+        st, _ = started(
+            g,
+            ps;
+            neutral_inventory = 1,
+            cross_section = rate,
+            E_iz = binding,
+            elastic_neutral = gas,
+            rng = Xoshiro(888),
+        )
+        step!(st, ps, dt)
+        @test iszero(st.last.events) && st.nextid == 3
+        @test st.rng == Xoshiro(888) && st.elastic.rng == rng
+        measured = map(first, ps[1].v)
+        @test maximum(abs, measured .- expected) <= 64eps() * maximum(abs, expected)
+        H._validate_checkpoint_state(H._checkpoint_state(st, ps), st)
+    end
+end
+
+@testset "Cold ionization and elastic replay near zero optical depth" begin
+    for T in (Float32, Float64)
+        g = FourierGrid((2,), (one(T),))
+        q = nextfloat(zero(T))
+        # The rounded norm can also turn a depth just below half into a
+        # value just above it. A zero draw distinguishes both cases.
+        below = T === Float32 ? (1, 9, 9, 0.0061350847) : (1, 2, 15, 0.014907119849998597)
+        for (y, z, a, h) in ((5 / 8, 0, 1, 4 / 5), (1 / 2, eps(T), 1, 1), below),
+            elastic in (true, false)
+
+            ps = together(g, [(T(1 / 4),)]; speed = 0)
+            ps[1].v[2][1], ps[1].v[3][1] = T(y), T(z)
+            dt, rate = T(h), a * q
+            hit = (a * Q(dt))^2 * (Q(T(y))^2 + Q(T(z))^2) > 1 // 4
+            options = if elastic
+                gas = (; nσ = rate, mass = 1, velocity = (0, 0, 0), rng = Xoshiro(1, 0, 1, 0))
+                (; neutral_inventory = 0, cross_section = 0, elastic_neutral = gas)
+            else
+                (; neutral_inventory = 1, cross_section = rate, rng = Xoshiro(0, 1, 0, 0))
+            end
+            st, _ = started(g, ps; E_iz = 0, options...)
+            policy = H._checkpoint_state(st, ps).source_policy
+            step!(st, ps, dt)
+            changed = elastic ? ps[1].v[2][1] != T(y) : st.last.events == 1
+            @test changed == hit
+            saved = H._checkpoint_state(st, ps)
+            @test (saved.source_policy !== policy) == hit
+            H._restore_checkpoint_state!(st, ps, saved)
+            @test isempty(differences(contents(saved), contents(H._checkpoint_state(st, ps))))
+            if hit
+                wrong = merge(saved, (source_policy = policy,))
+                @test_throws ArgumentError H._validate_checkpoint_state(wrong, st)
+            end
+        end
+    end
+end
+
 @testset "A saved cold birth uses the rate precision of its original sampler" begin
     for T in (Float32, Float64), moving in (false, true)
         function run(stock, speed)
