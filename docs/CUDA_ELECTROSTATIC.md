@@ -91,7 +91,13 @@ lost its original position can fail trajectory replay.
 In schemas 1 and 2 each species scatters unsigned weights to a Float64 device grid.
 The solver divides by cell volume and converts to field precision
 before adding each signed charge contribution in population order.
-For wavevector k the electric multiplier is −i k / |k|². The odd
+A [3D cell](../benchmark/measurements/cuda_cartesian_volume_2026_12_29/README.md)
+can have a normal volume even when the first two widths multiply to
+zero, a subnormal or infinity. The constructor then rounds the exact
+product of all three represented widths. For wavevector k the electric
+multiplier is −i k / |k|². When this multiplier underflows, the kernel
+combines its scale with the Fourier charge before rounding the field.
+Nonzero components lost in the final field still fail. The odd
 derivative sets an even axis's Nyquist component to zero. A mode
 with another resolved component still contributes. The solver zeros
 the electric field of the joint null modes and retains their charge.

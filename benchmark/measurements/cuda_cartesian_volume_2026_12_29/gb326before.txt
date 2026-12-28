@@ -1,0 +1,670 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb301-src\\src\\HybridPlasmaPIC.jl"
+
+Float32 hybrid (3.7778932f22, 3.7778932f22, 2.646978f-23): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+     [1] _cx_normal
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+     [2] _cx_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, model::HybridModel{IsothermalElectrons{Float32}}, species::Vector{ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, cyclic::Bool; dt::Float32, NB::Int64, shape::CIC, B::Nothing, pe::Nothing, heat_operator::Nothing, species_drag::Nothing, polytropic_power::Nothing, particle_coordinates::Nothing)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\cartesian.jl:397
+   ┌ [3] _cx_stepper
+   │   @ <checkout>\ext\cuda_hybrid\cartesian.jl:298 [inlined]
+   ╰──── repeated 2 times
+     [5] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:288 [inlined]
+     [6] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:290 [inlined]
+     [7] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+       @ Main <scratch>\gb326.jl:25
+     [8] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+     [9] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [10] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [11] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [12] top-level scope
+       @ <scratch>\gb326.jl:37
+    [13] include(mod::Module, _path::String)
+       @ Base .\Base.jl:309
+    [14] exec_options(opts::Base.JLOptions)
+       @ Base .\client.jl:344
+    [15] _start()
+       @ Base .\client.jl:577
+
+Float32 hybrid (2.646978f-23, 2.646978f-23, 3.7778932f22): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+     [1] _cx_normal
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+     [2] _cx_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, model::HybridModel{IsothermalElectrons{Float32}}, species::Vector{ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, cyclic::Bool; dt::Float32, NB::Int64, shape::CIC, B::Nothing, pe::Nothing, heat_operator::Nothing, species_drag::Nothing, polytropic_power::Nothing, particle_coordinates::Nothing)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\cartesian.jl:397
+   ┌ [3] _cx_stepper
+   │   @ <checkout>\ext\cuda_hybrid\cartesian.jl:298 [inlined]
+   ╰──── repeated 2 times
+     [5] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:288 [inlined]
+     [6] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:290 [inlined]
+     [7] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+       @ Main <scratch>\gb326.jl:25
+     [8] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+     [9] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [10] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [11] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [12] top-level scope
+       @ <scratch>\gb326.jl:37
+    [13] include(mod::Module, _path::String)
+       @ Base .\Base.jl:309
+    [14] exec_options(opts::Base.JLOptions)
+       @ Base .\client.jl:344
+    [15] _start()
+       @ Base .\client.jl:577
+
+Float32 hybrid (3.970467f-23, 2.646978f-23, 3.7778932f22): Test Failed at <scratch>\gb326.jl:26
+  Expression: st.g.volume === v
+   Evaluated: 5.293956f-23 === 3.970467f-23
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+     @ Main <scratch>\gb326.jl:26
+   [3] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\gb326.jl:37
+
+Float32 hybrid (3.970467f-23, 2.646978f-23, 3.7778932f22): Test Failed at <scratch>\gb326.jl:32
+  Expression: if method == :hybrid
+    all(isone, state.fields.n)
+else
+    all(iszero, state.fields.rho)
+end
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+     @ Main <scratch>\gb326.jl:32
+   [3] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\gb326.jl:37
+
+Float32 hybrid (3.970467f-23, 2.646978f-23, 3.7778932f22): Test Failed at <scratch>\gb326.jl:32
+  Expression: if method == :hybrid
+    all(isone, state.fields.n)
+else
+    all(iszero, state.fields.rho)
+end
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+     @ Main <scratch>\gb326.jl:32
+   [3] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\gb326.jl:37
+
+Float32 electrostatic (3.7778932f22, 3.7778932f22, 2.646978f-23): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+    [1] _cx_normal
+      @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+    [2] _cex_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, species::Vector{ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float32, background_charge::Int64, shape::CIC, velocity_bath::Nothing, coulomb::Nothing, source_order::Nothing, pair_supply::Nothing, photoionization::Nothing, charge_sum::Nothing, relativistic_c::Nothing)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:121
+    [3] _cex_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:75 [inlined]
+    [4] #cuda_electrostatic_stepper#662
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:282 [inlined]
+    [5] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:233 [inlined]
+    [6] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:49 [inlined]
+    [7] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+      @ Main <scratch>\gb326.jl:25
+    [8] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] top-level scope
+      @ <scratch>\gb326.jl:37
+   [13] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [14] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [15] _start()
+      @ Base .\client.jl:577
+
+Float32 electrostatic (2.646978f-23, 2.646978f-23, 3.7778932f22): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+    [1] _cx_normal
+      @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+    [2] _cex_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, species::Vector{ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float32, background_charge::Int64, shape::CIC, velocity_bath::Nothing, coulomb::Nothing, source_order::Nothing, pair_supply::Nothing, photoionization::Nothing, charge_sum::Nothing, relativistic_c::Nothing)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:121
+    [3] _cex_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:75 [inlined]
+    [4] #cuda_electrostatic_stepper#662
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:282 [inlined]
+    [5] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:233 [inlined]
+    [6] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:49 [inlined]
+    [7] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+      @ Main <scratch>\gb326.jl:25
+    [8] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] top-level scope
+      @ <scratch>\gb326.jl:37
+   [13] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [14] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [15] _start()
+      @ Base .\client.jl:577
+
+Float32 electrostatic (3.970467f-23, 2.646978f-23, 3.7778932f22): Test Failed at <scratch>\gb326.jl:26
+  Expression: st.g.volume === v
+   Evaluated: 5.293956f-23 === 3.970467f-23
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+     @ Main <scratch>\gb326.jl:26
+   [3] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\gb326.jl:37
+
+Float32 electrostatic (3.970467f-23, 2.646978f-23, 3.7778932f22): Test Failed at <scratch>\gb326.jl:32
+  Expression: if method == :hybrid
+    all(isone, state.fields.n)
+else
+    all(iszero, state.fields.rho)
+end
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+     @ Main <scratch>\gb326.jl:32
+   [3] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\gb326.jl:37
+
+Float32 electrostatic (3.970467f-23, 2.646978f-23, 3.7778932f22): Test Failed at <scratch>\gb326.jl:32
+  Expression: if method == :hybrid
+    all(isone, state.fields.n)
+else
+    all(iszero, state.fields.rho)
+end
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] lattice(dx::Tuple{Float32, Float32, Float32}, method::Symbol)
+     @ Main <scratch>\gb326.jl:32
+   [3] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\gb326.jl:42 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\gb326.jl:37
+
+Float64 hybrid (8.997827589086393e161, 8.997827589086393e161, 1.1113793747425387e-162): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+     [1] _cx_normal
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+     [2] _cx_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, model::HybridModel{IsothermalElectrons{Float64}}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, cyclic::Bool; dt::Float64, NB::Int64, shape::CIC, B::Nothing, pe::Nothing, heat_operator::Nothing, species_drag::Nothing, polytropic_power::Nothing, particle_coordinates::Nothing)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\cartesian.jl:397
+   ┌ [3] _cx_stepper
+   │   @ <checkout>\ext\cuda_hybrid\cartesian.jl:298 [inlined]
+   ╰──── repeated 2 times
+     [5] #_ch_stepper#42
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:51 [inlined]
+     [6] _ch_stepper
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:29 [inlined]
+     [7] #cuda_hybrid_stepper#41
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:26 [inlined]
+     [8] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:19 [inlined]
+     [9] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:290 [inlined]
+    [10] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+       @ Main <scratch>\gb326.jl:25
+    [11] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [12] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [13] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [14] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [15] top-level scope
+       @ <scratch>\gb326.jl:37
+    [16] include(mod::Module, _path::String)
+       @ Base .\Base.jl:309
+    [17] exec_options(opts::Base.JLOptions)
+       @ Base .\client.jl:344
+    [18] _start()
+       @ Base .\client.jl:577
+
+Float64 hybrid (1.1113793747425387e-162, 1.1113793747425387e-162, 8.997827589086393e161): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+     [1] _cx_normal
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+     [2] _cx_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, model::HybridModel{IsothermalElectrons{Float64}}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, cyclic::Bool; dt::Float64, NB::Int64, shape::CIC, B::Nothing, pe::Nothing, heat_operator::Nothing, species_drag::Nothing, polytropic_power::Nothing, particle_coordinates::Nothing)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\cartesian.jl:397
+   ┌ [3] _cx_stepper
+   │   @ <checkout>\ext\cuda_hybrid\cartesian.jl:298 [inlined]
+   ╰──── repeated 2 times
+     [5] #_ch_stepper#42
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:51 [inlined]
+     [6] _ch_stepper
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:29 [inlined]
+     [7] #cuda_hybrid_stepper#41
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:26 [inlined]
+     [8] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:19 [inlined]
+     [9] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:290 [inlined]
+    [10] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+       @ Main <scratch>\gb326.jl:25
+    [11] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [12] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [13] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [14] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [15] top-level scope
+       @ <scratch>\gb326.jl:37
+    [16] include(mod::Module, _path::String)
+       @ Base .\Base.jl:309
+    [17] exec_options(opts::Base.JLOptions)
+       @ Base .\client.jl:344
+    [18] _start()
+       @ Base .\client.jl:577
+
+Float64 hybrid (1.667069062113808e-162, 1.1113793747425387e-162, 8.997827589086393e161): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+     [1] _cx_normal
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+     [2] _cx_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, model::HybridModel{IsothermalElectrons{Float64}}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, cyclic::Bool; dt::Float64, NB::Int64, shape::CIC, B::Nothing, pe::Nothing, heat_operator::Nothing, species_drag::Nothing, polytropic_power::Nothing, particle_coordinates::Nothing)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\cartesian.jl:397
+   ┌ [3] _cx_stepper
+   │   @ <checkout>\ext\cuda_hybrid\cartesian.jl:298 [inlined]
+   ╰──── repeated 2 times
+     [5] #_ch_stepper#42
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:51 [inlined]
+     [6] _ch_stepper
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:29 [inlined]
+     [7] #cuda_hybrid_stepper#41
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:26 [inlined]
+     [8] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\evolution.jl:19 [inlined]
+     [9] cuda_hybrid_stepper
+       @ <checkout>\ext\cuda_hybrid\cartesian.jl:290 [inlined]
+    [10] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+       @ Main <scratch>\gb326.jl:25
+    [11] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [12] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [13] macro expansion
+       @ <scratch>\gb326.jl:42 [inlined]
+    [14] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [15] top-level scope
+       @ <scratch>\gb326.jl:37
+    [16] include(mod::Module, _path::String)
+       @ Base .\Base.jl:309
+    [17] exec_options(opts::Base.JLOptions)
+       @ Base .\client.jl:344
+    [18] _start()
+       @ Base .\client.jl:577
+
+Float64 electrostatic (8.997827589086393e161, 8.997827589086393e161, 1.1113793747425387e-162): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+    [1] _cx_normal
+      @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+    [2] _cex_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float64, background_charge::Int64, shape::CIC, velocity_bath::Nothing, coulomb::Nothing, source_order::Nothing, pair_supply::Nothing, photoionization::Nothing, charge_sum::Nothing, relativistic_c::Nothing)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:121
+    [3] _cex_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:75 [inlined]
+    [4] #cuda_electrostatic_stepper#662
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:282 [inlined]
+    [5] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:233 [inlined]
+    [6] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:49 [inlined]
+    [7] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+      @ Main <scratch>\gb326.jl:25
+    [8] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] top-level scope
+      @ <scratch>\gb326.jl:37
+   [13] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [14] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [15] _start()
+      @ Base .\client.jl:577
+
+Float64 electrostatic (1.1113793747425387e-162, 8.997827589086393e161, 8.997827589086393e161): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 8 at index 5, component 2
+  Stacktrace:
+    [1] _ch_check_status
+      @ <checkout>\ext\cuda_hybrid\validation.jl:454 [inlined]
+    [2] _ch_status!(status::CUDACore.CuArray{Int64, 1, CUDACore.DeviceMemory}, stream::CUDACore.CuStream, label::String)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:448
+    [3] _cex_poisson_solve!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, f::@NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}; finish::Bool)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:474
+    [4] _cex_poisson_solve!
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:450 [inlined]
+    [5] (::HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}})()
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:552
+    [6] #_ch_scope##2
+      @ <checkout>\ext\cuda_hybrid\validation.jl:277 [inlined]
+    [7] stream!(f::HybridPlasmaPICCUDAExt.var"#_ch_scope##2#_ch_scope##3"{HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}}}, stream::CUDACore.CuStream)
+      @ CUDACore <home>\.julia\packages\CUDACore\yn2cv\lib\cudadrv\state.jl:324
+    [8] #_ch_scope##0
+      @ <checkout>\ext\cuda_hybrid\validation.jl:276 [inlined]
+    [9] context!
+      @ <home>\.julia\packages\CUDACore\yn2cv\lib\cudadrv\state.jl:158 [inlined]
+   [10] _ch_scope(f::HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}}, ctx::CUDACore.CuContext, stream::CUDACore.CuStream)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:275
+   [11] _ces_scope
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:73 [inlined]
+   [12] init!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:529
+   [13] init!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:527
+   [14] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+      @ Main <scratch>\gb326.jl:27
+   [15] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [16] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [17] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [18] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [19] top-level scope
+      @ <scratch>\gb326.jl:37
+   [20] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [21] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [22] _start()
+      @ Base .\client.jl:577
+
+Float64 electrostatic (1.1113793747425387e-162, 1.1113793747425387e-162, 8.997827589086393e161): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+    [1] _cx_normal
+      @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+    [2] _cex_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float64, background_charge::Int64, shape::CIC, velocity_bath::Nothing, coulomb::Nothing, source_order::Nothing, pair_supply::Nothing, photoionization::Nothing, charge_sum::Nothing, relativistic_c::Nothing)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:121
+    [3] _cex_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:75 [inlined]
+    [4] #cuda_electrostatic_stepper#662
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:282 [inlined]
+    [5] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:233 [inlined]
+    [6] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:49 [inlined]
+    [7] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+      @ Main <scratch>\gb326.jl:25
+    [8] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] top-level scope
+      @ <scratch>\gb326.jl:37
+   [13] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [14] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [15] _start()
+      @ Base .\client.jl:577
+
+Float64 electrostatic (8.997827589086393e161, 1.1113793747425387e-162, 1.1113793747425387e-162): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 8 at index 5, component 1
+  Stacktrace:
+    [1] _ch_check_status
+      @ <checkout>\ext\cuda_hybrid\validation.jl:454 [inlined]
+    [2] _ch_status!(status::CUDACore.CuArray{Int64, 1, CUDACore.DeviceMemory}, stream::CUDACore.CuStream, label::String)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:448
+    [3] _cex_poisson_solve!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, f::@NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}; finish::Bool)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:474
+    [4] _cex_poisson_solve!
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:450 [inlined]
+    [5] (::HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}})()
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:552
+    [6] #_ch_scope##2
+      @ <checkout>\ext\cuda_hybrid\validation.jl:277 [inlined]
+    [7] stream!(f::HybridPlasmaPICCUDAExt.var"#_ch_scope##2#_ch_scope##3"{HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}}}, stream::CUDACore.CuStream)
+      @ CUDACore <home>\.julia\packages\CUDACore\yn2cv\lib\cudadrv\state.jl:324
+    [8] #_ch_scope##0
+      @ <checkout>\ext\cuda_hybrid\validation.jl:276 [inlined]
+    [9] context!
+      @ <home>\.julia\packages\CUDACore\yn2cv\lib\cudadrv\state.jl:158 [inlined]
+   [10] _ch_scope(f::HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}}, ctx::CUDACore.CuContext, stream::CUDACore.CuStream)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:275
+   [11] _ces_scope
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:73 [inlined]
+   [12] init!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:529
+   [13] init!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:527
+   [14] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+      @ Main <scratch>\gb326.jl:27
+   [15] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [16] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [17] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [18] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [19] top-level scope
+      @ <scratch>\gb326.jl:37
+   [20] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [21] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [22] _start()
+      @ Base .\client.jl:577
+
+Float64 electrostatic (1.667069062113808e-162, 1.1113793747425387e-162, 8.997827589086393e161): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid cell volume must be positive normal
+  Stacktrace:
+    [1] _cx_normal
+      @ <checkout>\ext\cuda_hybrid\cartesian.jl:104 [inlined]
+    [2] _cex_stepper(n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float64, background_charge::Int64, shape::CIC, velocity_bath::Nothing, coulomb::Nothing, source_order::Nothing, pair_supply::Nothing, photoionization::Nothing, charge_sum::Nothing, relativistic_c::Nothing)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:121
+    [3] _cex_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:75 [inlined]
+    [4] #cuda_electrostatic_stepper#662
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:282 [inlined]
+    [5] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:233 [inlined]
+    [6] cuda_electrostatic_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:49 [inlined]
+    [7] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+      @ Main <scratch>\gb326.jl:25
+    [8] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] top-level scope
+      @ <scratch>\gb326.jl:37
+   [13] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [14] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [15] _start()
+      @ Base .\client.jl:577
+
+Float64 electrostatic (8.997827589086393e161, 1.1113793747425387e-162, 1.667069062113808e-162): Error During Test at <scratch>\gb326.jl:41
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 8 at index 5, component 1
+  Stacktrace:
+    [1] _ch_check_status
+      @ <checkout>\ext\cuda_hybrid\validation.jl:454 [inlined]
+    [2] _ch_status!(status::CUDACore.CuArray{Int64, 1, CUDACore.DeviceMemory}, stream::CUDACore.CuStream, label::String)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:448
+    [3] _cex_poisson_solve!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, f::@NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}; finish::Bool)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:474
+    [4] _cex_poisson_solve!
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:450 [inlined]
+    [5] (::HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}})()
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:552
+    [6] #_ch_scope##2
+      @ <checkout>\ext\cuda_hybrid\validation.jl:277 [inlined]
+    [7] stream!(f::HybridPlasmaPICCUDAExt.var"#_ch_scope##2#_ch_scope##3"{HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}}}, stream::CUDACore.CuStream)
+      @ CUDACore <home>\.julia\packages\CUDACore\yn2cv\lib\cudadrv\state.jl:324
+    [8] #_ch_scope##0
+      @ <checkout>\ext\cuda_hybrid\validation.jl:276 [inlined]
+    [9] context!
+      @ <home>\.julia\packages\CUDACore\yn2cv\lib\cudadrv\state.jl:158 [inlined]
+   [10] _ch_scope(f::HybridPlasmaPICCUDAExt.var"#889#890"{Float64, HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}}, ctx::CUDACore.CuContext, stream::CUDACore.CuStream)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:275
+   [11] _ces_scope
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:73 [inlined]
+   [12] init!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing}, species::Vector{ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:529
+   [13] init!(st::HybridPlasmaPICCUDAExt._CartesianES{Float64, ParticleSet{3, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, volume::Float64, gain::Float64, k::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float64, Float64, Float64}, dx::Tuple{Float64, Float64, Float64}, dt::Float64, background_charge::Float64, shape::Symbol, scalars::Tuple{Tuple{Float64, Float64}}, half_kick::Tuple{Float64}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, offsets::Nothing, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF64, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 3, 3, Nothing}}, Nothing, Nothing})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:527
+   [14] lattice(dx::Tuple{Float64, Float64, Float64}, method::Symbol)
+      @ Main <scratch>\gb326.jl:27
+   [15] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [16] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [17] macro expansion
+      @ <scratch>\gb326.jl:42 [inlined]
+   [18] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [19] top-level scope
+      @ <scratch>\gb326.jl:37
+   [20] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [21] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [22] _start()
+      @ Base .\client.jl:577
+Test Summary:                                                                                     | Pass  Fail  Error  Total   Time
+Extreme normal volumes                                                                            |   74     6     13     93  54.3s
+  Float32 hybrid (3.7778932f22, 3.7778932f22, 2.646978f-23)                                       |                 1      1   1.6s
+  Float32 hybrid (2.646978f-23, 3.7778932f22, 3.7778932f22)                                       |    7                   7  21.8s
+  Float32 hybrid (2.646978f-23, 2.646978f-23, 3.7778932f22)                                       |                 1      1   0.0s
+  Float32 hybrid (3.7778932f22, 2.646978f-23, 2.646978f-23)                                       |    7                   7   0.0s
+  Float32 hybrid (3.970467f-23, 2.646978f-23, 3.7778932f22)                                       |    4     3             7   0.8s
+  Float32 hybrid (3.7778932f22, 2.646978f-23, 3.970467f-23)                                       |    7                   7   0.0s
+  Float32 electrostatic (3.7778932f22, 3.7778932f22, 2.646978f-23)                                |                 1      1   0.0s
+  Float32 electrostatic (2.646978f-23, 3.7778932f22, 3.7778932f22)                                |    7                   7   6.5s
+  Float32 electrostatic (2.646978f-23, 2.646978f-23, 3.7778932f22)                                |                 1      1   0.0s
+  Float32 electrostatic (3.7778932f22, 2.646978f-23, 2.646978f-23)                                |    7                   7   0.0s
+  Float32 electrostatic (3.970467f-23, 2.646978f-23, 3.7778932f22)                                |    4     3             7   0.1s
+  Float32 electrostatic (3.7778932f22, 2.646978f-23, 3.970467f-23)                                |    7                   7   0.0s
+  Float64 hybrid (8.997827589086393e161, 8.997827589086393e161, 1.1113793747425387e-162)          |                 1      1   1.3s
+  Float64 hybrid (1.1113793747425387e-162, 8.997827589086393e161, 8.997827589086393e161)          |    7                   7  18.1s
+  Float64 hybrid (1.1113793747425387e-162, 1.1113793747425387e-162, 8.997827589086393e161)        |                 1      1   0.0s
+  Float64 hybrid (8.997827589086393e161, 1.1113793747425387e-162, 1.1113793747425387e-162)        |    7                   7   0.0s
+  Float64 hybrid (1.667069062113808e-162, 1.1113793747425387e-162, 8.997827589086393e161)         |                 1      1   0.0s
+  Float64 hybrid (8.997827589086393e161, 1.1113793747425387e-162, 1.667069062113808e-162)         |    7                   7   0.0s
+  Float64 electrostatic (8.997827589086393e161, 8.997827589086393e161, 1.1113793747425387e-162)   |                 1      1   0.0s
+  Float64 electrostatic (1.1113793747425387e-162, 8.997827589086393e161, 8.997827589086393e161)   |    1            1      2   3.3s
+  Float64 electrostatic (1.1113793747425387e-162, 1.1113793747425387e-162, 8.997827589086393e161) |                 1      1   0.0s
+  Float64 electrostatic (8.997827589086393e161, 1.1113793747425387e-162, 1.1113793747425387e-162) |    1            1      2   0.2s
+  Float64 electrostatic (1.667069062113808e-162, 1.1113793747425387e-162, 8.997827589086393e161)  |                 1      1   0.1s
+  Float64 electrostatic (8.997827589086393e161, 1.1113793747425387e-162, 1.667069062113808e-162)  |    1            1      2   0.2s
+RNG of the outermost testset: Random.Xoshiro(0xa00a76ec4b62ec51, 0x31c584f9168d079a, 0x685372182754e901, 0x208ef40b7e9e0928, 0x22e4eca0ca04d03c)
+ERROR: LoadError: Some tests did not pass: 74 passed, 6 failed, 13 errored, 0 broken.
+in expression starting at <scratch>\gb326.jl:36
+exit = 1

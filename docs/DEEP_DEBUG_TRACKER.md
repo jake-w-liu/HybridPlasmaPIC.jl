@@ -1718,6 +1718,14 @@ resource and writer assertions, and both fresh readers passed on the
 physical GPU. The separate cross-version checks verify the provenance
 of both endpoints.
 
+**P12–P14, A179 follow-up.** A first area outside normal range
+distorted the density of a uniform lattice by changing the volume.
+After repairing construction, six Float64 neutral lattices still
+failed because a weak Poisson multiplier vanished before acting on
+the charge. [The combined repair](../benchmark/measurements/cuda_cartesian_volume_2026_12_29/README.md)
+passed 264/264 checks on each CUDA release, including preserved errors
+for nonzero fields outside the admitted range.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

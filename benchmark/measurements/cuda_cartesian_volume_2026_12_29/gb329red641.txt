@@ -1,0 +1,577 @@
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: 0.0 + 0.0im == 7.220777503459318e-276 + 7.220777503459318e-276im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: 0.0 + 0.0im == 2.2250738585072014e-308 + 2.2250738585072014e-308im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: -0.0 - 0.0im == -7.220777503459318e-276 - 7.220777503459318e-276im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: -0.0 - 0.0im == -2.2250738585072014e-308 - 2.2250738585072014e-308im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 1])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: 0.0 + 0.0im == 7.220777503459318e-276 + 7.220777503459318e-276im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: 0.0 + 0.0im == 2.2250738585072014e-308 + 2.2250738585072014e-308im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: -0.0 - 0.0im == -7.220777503459318e-276 - 7.220777503459318e-276im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:28
+  Expression: only(Array(out)) == complex(value, value)
+   Evaluated: -0.0 - 0.0im == -2.2250738585072014e-308 - 2.2250738585072014e-308im
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Weak-axis Poisson fields: Test Failed at <scratch>\gb329red.jl:26
+  Expression: all(iszero, Array(status))
+   Evaluated: all(iszero, [8, 1, 2])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb329red.jl:10
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb329red.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:            | Pass  Fail  Total  Time
+Weak-axis Poisson fields |   52    44     96  5.9s
+RNG of the outermost testset: Random.Xoshiro(0x84bb9f6790cff251, 0x4585d9844a03cb91, 0x31a1fe9b76f34790, 0x373a02c4b9e556ed, 0xd00d385ed6e11b4f)
+ERROR: LoadError: Some tests did not pass: 52 passed, 44 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\gb329red.jl:9
+exit = 1

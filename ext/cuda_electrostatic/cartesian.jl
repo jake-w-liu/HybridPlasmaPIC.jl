@@ -118,7 +118,7 @@ function _cex_stepper(
     foreach(x -> _cx_normal(x, "domain length"), L)
     m = _CH.SpectralOperators._fourier_metadata(n, L)
     foreach(x -> _cx_normal(x, "cell width"), m.dx)
-    volume = _cx_normal(prod(m.dx), "cell volume")
+    volume = _cx_normal(_cx_cell_volume(m.dx), "cell volume")
     gain = zero(T)
     for axis in m.kvec, k in axis
         iszero(k) && continue

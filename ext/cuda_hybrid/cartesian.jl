@@ -100,6 +100,17 @@ _cx_grid_work(w) = (
     _cx_rate_arrays(w.rates)...,
 )
 
+# Retain the native reduction for ordinary spacing. In three dimensions
+# the first area can overflow, vanish or round in the subnormal range
+# even though the full cell has a normal volume. Only construction
+# needs this host calculation.
+_cx_cell_volume(dx) = prod(dx)
+function _cx_cell_volume(dx::NTuple{3,T}) where {T<:_CXReal}
+    area = dx[1] * dx[2]
+    floatmin(T) <= area <= floatmax(T) && return prod(dx)
+    return _CH._from_exact(T, prod(_CH._exact_rational, dx))
+end
+
 function _cx_normal(x, name)
     _ch_supported(x) && x > 0 || throw(ArgumentError("CUDA hybrid $name must be positive normal"))
     return x
@@ -394,7 +405,7 @@ function _cx_stepper(
     foreach(x -> _cx_normal(x, "domain length"), L)
     m = _CH.SpectralOperators._fourier_metadata(n, L)
     foreach(x -> _cx_normal(x, "cell width"), m.dx)
-    volume = _cx_normal(prod(m.dx), "cell volume")
+    volume = _cx_normal(_cx_cell_volume(m.dx), "cell volume")
     gain = sum(k -> maximum(abs, k), m.kvec)
     _ch_supported(gain) || throw(ArgumentError("CUDA hybrid invalid Fourier gain"))
     transport, diffusion = _cx_diffusion(T, model, m, rows, h, Int(NB), species_drag)

@@ -48,6 +48,17 @@ function _cex_assemble!(status, rho, raw, q, volume, count)
     return nothing
 end
 
+# A weak axis can lose its entire Fourier multiplier before it acts
+# on a large charge. Combine powers of two only after multiplying by
+# the source. The normalized norm is in [1,D].
+@inline function _cex_scaled_field(x, kd, m, norm2)
+    ex, ed, em = _cesr_exponent(x), _cesr_exponent(kd), _cesr_exponent(m)
+    a = ldexp(m, -em)
+    numerator = CUDA.mul_rn(ldexp(x, -ex), ldexp(kd, -ed))
+    field = CUDA.div_rn(CUDA.div_rn(CUDA.div_rn(numerator, a), norm2), a)
+    return ldexp(field, ex + ed - em - em)
+end
+
 # The odd derivative sets a Nyquist wave number to zero on its own
 # axis only. A mode with a resolved transverse component still contributes.
 function _cex_poisson!(status, out, source, k::NTuple{D}, component, count) where {D}
@@ -70,11 +81,14 @@ function _cex_poisson!(status, out, source, k::NTuple{D}, component, count) wher
                 end
                 gain = CUDA.div_rn(CUDA.div_rn(CUDA.div_rn(kd, m), norm2), m)
                 T = eltype(k[1])
-                re = T(CUDA.mul_rn(Float64(imag(v)), gain))
-                im = T(CUDA.mul_rn(-Float64(real(v)), gain))
-                if !_ch_supported(gain) ||
-                   iszero(gain) ||
-                   !_ch_supported(re) ||
+                x, y = Float64(imag(v)), -Float64(real(v))
+                if _ch_supported(gain) && !_ch_zero(gain)
+                    re, im = T(CUDA.mul_rn(x, gain)), T(CUDA.mul_rn(y, gain))
+                else
+                    re = T(_cex_scaled_field(x, kd, m, norm2))
+                    im = T(_cex_scaled_field(y, kd, m, norm2))
+                end
+                if !_ch_supported(re) ||
                    !_ch_supported(im) ||
                    (!iszero(imag(v)) && iszero(re)) ||
                    (!iszero(real(v)) && iszero(im))
