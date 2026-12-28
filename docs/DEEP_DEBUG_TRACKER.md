@@ -607,6 +607,18 @@ passed all 48 comparisons and 239 integration assertions. Four
 fresh processes passed 204 continuation checks each. The earlier
 writers could not advance the extreme Float32 history.
 
+**Physical CUDA at `1900be94`.** Both full suites passed 81,282
+assertions outside MPI with Julia 1.13.5 on the RTX PRO 4000.
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/1900be94-6.4.1.txt)
+took 36m44.6s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/1900be94-6.txt)
+took 35m35.4s. Both processes shared the device. These runs
+predate the seam, mixed conductivity and principal pressure fixes.
+All eleven core jobs and their steps passed at
+[`b4be6f98`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52207861777),
+[`31ef65af`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52209801959)
+and [`a62a6b9f`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52211102783).
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
