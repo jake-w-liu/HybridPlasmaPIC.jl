@@ -252,8 +252,12 @@ velocity, a first full trial can move a resolved streaming kick by
 one velocity spacing. The [three-step history comparison](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md)
 found 380 completions among 496 histories, up from 318.
 A [fixed-velocity retry](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/fixed/README.md)
-raised the count to 408. All 496 first steps now succeed. The
-remaining 88 histories still fail the original line search.
+raised the count to 408. A [second axial proposal](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/fixed/opposite/README.md)
+tries the opposite neighbor of the full kick if both currents lack a
+representable endpoint field. It raises the count to 416 with no loss
+of earlier successes. All 496 first steps succeed. Of the 80 remaining
+refusals, 24 have no field and current pair in the observed binades.
+The bounds and line search remain unchanged.
 
 A nonfinite charge or current deposited by a serial trial is a
 [trial range failure](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range).

@@ -330,12 +330,11 @@ end
 
 # With fixed velocities the axial current is independent of the fields.
 # If even the nearest representable Ampere target fails, further field
-# updates at those velocities cannot succeed. Try moving the axial current
-# toward zero by shifting resolved kicks by a single velocity spacing.
-function _implicit_em_axial_direction!(st, A, delta, nearest)
+# updates at those velocities cannot succeed.
+function _implicit_em_axial_blocked(st, nearest)
     w = st.work
     j = w.endpoint.J[1]
-    any(eachindex(j)) do i
+    return any(eachindex(j)) do i
         opening = w.old.E[1][i]
         target = fma(-w.h, j[i], opening)
         isfinite(target) || return false
@@ -352,21 +351,31 @@ function _implicit_em_axial_direction!(st, A, delta, nearest)
             w.tolerance,
         )
         return abs(defect) > w.tolerance
-    end || return false
-    mean = only(_implicit_em_dc((w.endpoint.Jraw[1],)))
-    iszero(mean) && return false
+    end
+end
+
+function _implicit_em_axial_direction!(st, A, delta, nearest, negative_mean, rounded)
+    w = st.work
     # The shift is less than half the resolved kick and cannot reverse it.
     spacing = eps(w.velocity_scale)
     i = 0
     changed = false
     for (s, ps) in enumerate(w.old_species)
         w.mobile[s] || continue
-        shift = signbit(ps.q) == signbit(mean) ? -spacing : spacing
+        shift = signbit(ps.q) == negative_mean ? -spacing : spacing
         for marker in eachindex(ps.weight)
             i += 1
             t = w.trial[i]
             if !iszero(ps.weight[marker]) && !iszero(w.z[i]) && abs(t - w.z[i]) > 2spacing
-                target = t + shift
+                target = if rounded === nothing
+                    t + shift
+                else
+                    # The neighboring value of the full kick avoids carrying
+                    # both half-kick errors into the alternate direction.
+                    neighbor = signbit(shift) ? nextfloat(rounded[i]) : prevfloat(rounded[i])
+                    gap = neighbor - t
+                    abs(gap) <= spacing && signbit(gap) != signbit(shift) ? neighbor : t
+                end
                 isfinite(target) || return false
                 delta[i] = _implicit_pic_quotient(target, w.z[i], A.scale[i], nearest)
                 changed |= target != t
@@ -406,8 +415,15 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
     nearest = _boris_accuracy_mode()
     # GMRES is finished for this update. Its scratch holds the alternate trial.
     u, f, update = w.solver.update, w.solver.w, w.solver.p
+    negative_mean = false
     if axial
-        _implicit_em_axial_direction!(st, A, delta, nearest) || return
+        _implicit_em_axial_blocked(st, nearest) || return
+        mean = only(_implicit_em_dc((w.endpoint.Jraw[1],)))
+        iszero(mean) && return
+        negative_mean = signbit(mean)
+        _implicit_em_axial_direction!(st, A, delta, nearest, negative_mean, nothing) || return
+        # Save the full kick at the same gather before probing either side.
+        _implicit_em_target!(update, w)
         copyto!(w.solver.V[1], w.action)
     elseif projected
         # One spacing of a large endpoint field can exceed the tolerance.
@@ -473,6 +489,14 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
                 return candidate
             end
             ((projected && !axial) || pass == 4) && return
+            if axial && pass == 1 && _implicit_em_axial_blocked(st, nearest)
+                # The first spacing toward zero mean current still has no
+                # representable field. Try the other side of the original
+                # kick before spending the remaining passes on the fields.
+                _implicit_em_axial_direction!(st, A, delta, nearest, negative_mean, update) ||
+                    return
+                continue
+            end
             mul!(update, N, f)
             for i = (nv+1):length(delta)
                 delta[i] -= update[i]

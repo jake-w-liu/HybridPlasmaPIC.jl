@@ -1755,6 +1755,14 @@ comparison is unchanged. [Both searches and a 4,096-bit reference](../benchmark/
 agreed in 30,000 comparisons. Allocations per 4,096 inputs fell from
 88.3 to 13.3 MB in Float32 and from 178.3 to 13.8 MB in Float64.
 
+**P18, A181.** After two currents miss the nearest representable
+axial field, a proposal on the opposite side of the full kick recovered
+8 of 88 refusals and 62 more in a [wider sweep](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/fixed/opposite/README.md).
+All 1,440 shifted rows matched. Kinetic sensitivity, 80 unresolved
+histories and 3,984 stationary markers that would move under a
+once-rounded kick remain visible. The serial group passed 4,186
+assertions and fresh continuation passed 208.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

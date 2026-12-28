@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r323a-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Test Summary:                        | Pass  Total   Time
+Unequal intervals in a fresh process |    4      4  11.4s
+exit = 0
