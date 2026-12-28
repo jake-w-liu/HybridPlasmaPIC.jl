@@ -581,6 +581,16 @@ Calibrating a Float32 Solovev equilibrium in its stored parameter
 precision also removed a normalization difference of 3.0614×10⁻⁹.
 The independent SI suite passed all 34 checks.
 
+**P13 and P14 specialized D1.** With a unit axial guide or a tilt
+of 2⁻³⁰, the dedicated CGL force could lose the entire derivative
+of the parallel stress. It now uses a direct derivative or a
+transverse correction under policy 2. A stale CGL or thermal
+opening could also replace a readable file. Writers now replay
+the latest four stages and check the explicit opening clock.
+The first CUDA.jl 6.6.0 comparison passed 686 D1 checks, 18 RK4
+checks, 28 historical controls and 144 clock checks. A separate
+temporal study missed six fits and requires independent follow-up.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

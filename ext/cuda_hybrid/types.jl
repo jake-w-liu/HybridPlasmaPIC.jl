@@ -198,6 +198,7 @@ mutable struct _CHCGL
     previous::_CHCGLOpening
     pending::_CHCGLOpening
     opening_time::Float64
+    last_policy::Int
 end
 
 _chg_field_arrays(f) = (f.magnitude, f.parallel, f.stress..., f.divergence...)
@@ -213,6 +214,7 @@ _chg_arrays(g::_CHCGL) = (
 
 _chg_active(closure) = closure isa _CH.CGLElectrons{Float64}
 const _CH_CGL_POLICY = :ideal_d1_cgl_odd_spectral_tensor_v1
+const _CH_CGL_FORCE_POLICY = 2
 const _CH_CGL_MINIMUM_B = 1e-12
 
 mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper

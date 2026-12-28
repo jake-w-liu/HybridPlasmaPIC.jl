@@ -394,7 +394,7 @@ function _ch_prepare_fields!(st, f)
     return nothing
 end
 
-function _ch_rhs!(st, out, B)
+function _ch_rhs!(st, out, B, policy = _CH_CGL_FORCE_POLICY)
     w = st.work
     if st.cgl === nothing
         _ch_constitutive!(st, w.E, w.J, B, w.frozen_ui, w.gradp, w.ninv, w.friction)
@@ -410,6 +410,7 @@ function _ch_rhs!(st, out, B)
             w.frozen_n,
             w.frozen_ui,
             w.ninv,
+            policy,
         )
     end
     _ch_curl!(st, out, w.E)
@@ -502,12 +503,13 @@ function _ch_commit!(
     end
     if cgl_update !== nothing
         cgl = st.cgl::_CHCGL
-        state, opening, opening_time = cgl_update
+        state, opening, opening_time, policy = cgl_update
         cgl.accepted, cgl.candidate = state, cgl.accepted
         if opening !== nothing
             cgl.previous, cgl.pending = opening, cgl.previous
         end
         cgl.opening_time = opening_time
+        cgl.last_policy = policy
     end
     st.primed = primed
     st.initialized = true
@@ -550,7 +552,9 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             replacements = _ch_replacements(species, motion)
             recycled = _ch_recycled_motion(species, motion)
             CUDA.synchronize(st.stream)
-            cgl = st.cgl === nothing ? nothing : (st.cgl.candidate, nothing, 0.0)
+            cgl =
+                st.cgl === nothing ? nothing :
+                (st.cgl.candidate, nothing, 0.0, _CH_CGL_FORCE_POLICY)
             (
                 replacements,
                 st.candidate,

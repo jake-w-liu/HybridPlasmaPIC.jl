@@ -210,6 +210,25 @@ function _ch_phase(initialized, primed, time, count, last; ready = true)
     return nothing
 end
 
+# A saved opening is the clock after step-1 accepted RK4 intervals.
+# Checking only opening + last_dt can hide even a subnormal opening
+# when the final step is much larger. Locate the first admissible
+# interval at the actual rounded h/NB/6 boundary, then use monotonicity
+# of floating-point addition to bound the preceding clock.
+function _ch_rk4_opening(t, step, NB)
+    step == 1 && return isequal(t, 0.0)
+    t >= _CH._resolved_clock_lower_bound(Float64, step - 1) || return false
+    tiny = floatmin(Float64)
+    h = (6 * tiny) * NB
+    while h / NB / 6 < tiny
+        h = nextfloat(h)
+    end
+    while prevfloat(h) / NB / 6 >= tiny
+        h = prevfloat(h)
+    end
+    return t >= _CH._fixed_step_replayed_time(h, step - 1, 0.0; saturate = true)
+end
+
 # Serial HybridStepper kick interval (extrapolated_leapfrog.jl `_step_hybrid!`):
 # the first step primes by h/2 and kicks by h; later steps kick across the two
 # adjacent half intervals with the same Float64 operation order.

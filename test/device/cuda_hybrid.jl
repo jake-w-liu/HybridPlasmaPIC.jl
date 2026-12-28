@@ -301,6 +301,82 @@ end
     @test_throws ArgumentError extension._ch_independent(Any[a, reinterpret(UInt64, a)])
 end
 
+@testset "D1 CGL principal pressure $shape" for shape in (CIC(), TSC())
+    ions = row(4, 4)
+    ions.x[1] .= 0:3
+    ions.weight .= (1, 2, 1, 1)
+    foreach(a -> fill!(a, 0), ions.v)
+    closure = CGLElectrons{Float64}(0x1p60, 1.0)
+    function make(tilt)
+        B = (ones(4), fill(tilt, 4), fill(-tilt, 4))
+        return model_of(4, closure, [ions]; B, shape)
+    end
+    for tilt in (0.0, 0x1p-30, 0x1p-24)
+        st = make(tilt)
+        s = cuda_hybrid_host_snapshot(st)
+        @test s.policy === 2
+        r = 2 * BigFloat(tilt)^2
+        diagonal(n) = BigFloat(n)^3 / (1 + r)^2 + BigFloat(closure.Cperp) * n * r / sqrt(1 + r)
+        n = s.fields.n
+        force = Float64(big(π) / 4 * (diagonal(n[2]) - diagonal(n[4])))
+        @test s.gyrotropic.fields.divergence[1][1] ≈ force rtol = 16eps() atol = 0
+        @test s.fields.E[1][1] ≈ -force / n[1] rtol = 16eps() atol = 0
+    end
+    st = make(0.0)
+    before = cuda_hybrid_host_snapshot(st)
+    saved = cuda_hybrid_host_snapshot(step!(st))
+    weight = shape isa CIC ? 1.0 : 0.75
+    expected = weight * before.fields.E[1][1] * DT / 2
+    @test only(saved.species).v[1][1] ≈ expected rtol = 16eps() atol = 0
+    in_directory() do dir
+        path = joinpath(dir, "axial")
+        serialize(path, (; saved..., policy = 1))
+        @test_throws ArgumentError load_checkpoint!(st, path)
+        @test isequal(cuda_hybrid_host_snapshot(st), saved)
+        save_checkpoint(path, st)
+        reader = load_checkpoint!(make(0.0), path)
+        @test isequal(cuda_hybrid_host_snapshot(reader), saved)
+        @test step!(reader; dt = DT / 2) === reader
+    end
+end
+
+@testset "D1 latest stages survive save $law" for law in (CONDUCTING, GYROTROPIC)
+    st = model_of(8, law, [row(8, 8)]; B = (ones(8), zeros(8), zeros(8)))
+    step!(st)
+    in_directory() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 0)
+        original = (read(raw), read(arc))
+        if law === CONDUCTING
+            fill!(st.thermal.accepted.adiabatic, 1.0)
+        else
+            fill!(st.cgl.previous.B[2], 1.0)
+        end
+        CUDA.synchronize()
+        @test_throws "do not replay" save_checkpoint(raw, st)
+        @test_throws "do not replay" archive_run(arc, st; rng_seed = 0)
+        @test (read(raw), read(arc)) == original
+        @test load_checkpoint!(st, raw) === st
+        saved = cuda_hybrid_host_snapshot(st)
+        # Each of these times rounds away in opening + last_dt.
+        for (step, opening_time) in
+            ((2, nextfloat(0.0)), (2, 2floatmin(Float64)), (3, 6floatmin(Float64)))
+            wrong = if law === CONDUCTING
+                (; saved..., step, latest_thermal = (; saved.latest_thermal..., opening_time))
+            else
+                latest = (; saved.gyrotropic.latest..., opening_time)
+                (; saved..., step, gyrotropic = (; saved.gyrotropic..., latest))
+            end
+            serialize(raw, wrong)
+            @test_throws "opening clock" load_checkpoint!(st, raw)
+            @test isequal(cuda_hybrid_host_snapshot(st), saved)
+        end
+        @test step!(st; dt = DT / 2) === st
+        @test load_archive!(st, arc) === st
+    end
+end
+
 @testset "Conducting pressure at the Nyquist frequency" begin
     # With one stationary ion per node the alternating pressure has zero
     # odd derivative. Heat is the only nonzero rate of the coupled system.

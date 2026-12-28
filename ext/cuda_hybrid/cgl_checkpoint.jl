@@ -44,7 +44,10 @@ function _chg_admit_checkpoint(s, st, arrays)
     end
     _ch_keys(opening, _CH_CGL_OPENING_KEYS)
     t = opening.opening_time
-    t isa Float64 && isfinite(t) && 0 <= t < s.time && (s.step == 1 ? isequal(t, 0.0) : t > 0) ||
+    t isa Float64 &&
+        isfinite(t) &&
+        0 <= t < s.time &&
+        _ch_rk4_opening(t, s.step, s.configuration.NB) ||
         throw(ArgumentError("CUDA hybrid CGL opening clock is invalid"))
     _ch_fixed_step(s.last_dt, s.configuration.NB)
     time, count = _CH._validated_step_clock(t, s.step - 1, s.last_dt)
@@ -62,11 +65,44 @@ function _chg_admit_checkpoint(s, st, arrays)
     return nothing
 end
 
+# Reproduce the latest magnetic cycle before writing or adopting a
+# record. Only private B and stage storage may change if replay fails.
+function _chg_replay_stages!(st, history, fields, h, policy)
+    w, B = st.work, st.candidate.B
+    foreach(copyto!, B, history.B)
+    copyto!(w.frozen_n, history.density)
+    foreach(copyto!, w.frozen_ui, history.velocity)
+    _chg_density_inverse!(st, w.ninv, w.frozen_n)
+    rhs!(s, out, b) = _ch_rhs!(s, out, b, policy)
+    _ch_advance_B!(st, B, h, rhs!)
+    _ch_launch!(
+        st,
+        "CUDA hybrid latest CGL magnetic RK4 stages do not replay",
+        _cye_replay_fields!,
+        length(fields.n),
+        B,
+        fields.B,
+    )
+    return nothing
+end
+
 function _chg_replay!(st, s, fields)
     w, count = st.work, st.g.n[1]
     extras = _chg_fields(count)
     _chg_density_inverse!(st, w.ninv, fields.n)
-    _chg_stage!(st, extras, w.pe, w.gradp[1], w.E, w.J, fields.B, fields.n, fields.ui, w.ninv)
+    _chg_stage!(
+        st,
+        extras,
+        w.pe,
+        w.gradp[1],
+        w.E,
+        w.J,
+        fields.B,
+        fields.n,
+        fields.ui,
+        w.ninv,
+        s.policy,
+    )
     isequal(Array(w.pe), s.fields.pe) &&
         isequal(Array(w.gradp[1]), s.fields.gradp[1]) &&
         isequal(Array(w.ninv), s.fields.ninv) &&
@@ -84,20 +120,14 @@ function _chg_replay!(st, s, fields)
         fields.J,
     )
     saved = s.gyrotropic.latest
-    saved === nothing && return extras, nothing, 0.0
+    saved === nothing && return extras, nothing, 0.0, s.policy
     history = _CHCGLOpening(
         map(_ch_device_vector, saved.B),
         _ch_device_vector(saved.density),
         map(_ch_device_vector, saved.velocity),
     )
-    B = map(copy, history.B)
-    copyto!(w.frozen_n, history.density)
-    foreach(copyto!, w.frozen_ui, history.velocity)
-    _chg_density_inverse!(st, w.ninv, w.frozen_n)
-    _ch_advance_B!(st, B, s.last_dt)
-    isequal(map(Array, B), s.fields.B) ||
-        throw(ArgumentError("CUDA hybrid latest CGL magnetic RK4 stages do not replay"))
-    return extras, history, saved.opening_time
+    _chg_replay_stages!(st, history, fields, s.last_dt, s.policy)
+    return extras, history, saved.opening_time, s.policy
 end
 
 function _chg_host_diagnostics(s)

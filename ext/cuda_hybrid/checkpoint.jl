@@ -101,7 +101,7 @@ function _ch_host_state(s, st)
     s.integrator === :cuda_hybrid_d1 &&
         s.schema === schema &&
         !(legacy && polytropic) &&
-        s.policy === _CH_POLICY ||
+        (s.policy === _CH_POLICY || (cgl && s.policy === _CH_CGL_FORCE_POLICY)) ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint family/schema/policy"))
     legacy ||
         s.interval_policy === _CH_INTERVAL_POLICY ||
@@ -452,7 +452,7 @@ function _ch_replay_force!(st, f, B = f.B)
     if st.cgl !== nothing
         stage = st.cgl.stage
         _chg_density_inverse!(st, w.ninv, f.n)
-        _chg_stage!(st, stage, w.pe, w.gradp[1], w.E, w.J, B, f.n, f.ui, w.ninv)
+        _chg_stage!(st, stage, w.pe, w.gradp[1], w.E, w.J, B, f.n, f.ui, w.ninv, st.cgl.last_policy)
         _ch_launch!(
             st,
             "checkpoint CGL pressure replay",
@@ -498,6 +498,13 @@ function _CH._checkpoint_state(st::_ResidentCUDAHybrid, species::AbstractVector)
         _ch_replay_charges!(st, species, st.fields)
         st.primed || _ch_replay_initial_velocity!(st, species, st.fields, only(st.g.dx))
         _ch_replay_force!(st, st.fields)
+        if st.primed
+            if st.cgl !== nothing
+                _chg_replay_stages!(st, st.cgl.previous, st.fields, st.last_dt, st.cgl.last_policy)
+            elseif st.thermal !== nothing
+                _cht_replay_stages!(st, st.thermal.accepted, st.fields, st.last_dt)
+            end
+        end
     end
     return saved
 end

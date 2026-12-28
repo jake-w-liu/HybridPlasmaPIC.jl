@@ -35,7 +35,7 @@ function _cht_admit_history(s, st, arrays)
     opening isa Float64 &&
         isfinite(opening) &&
         0 <= opening < s.time &&
-        (s.step == 1 ? isequal(opening, 0.0) : opening > 0) ||
+        _ch_rk4_opening(opening, s.step, s.configuration.NB) ||
         throw(ArgumentError("CUDA hybrid thermal opening clock is invalid"))
     _ch_fixed_step(s.last_dt, s.configuration.NB)
     time, count = _CH._validated_step_clock(opening, s.step - 1, s.last_dt)
@@ -60,6 +60,24 @@ function _cht_admit_history(s, st, arrays)
     isequal(history.opening_B[1], s.fields.B[1]) ||
         throw(ArgumentError("CUDA hybrid thermal history does not retain the axial field"))
     append!(arrays, physical)
+    return nothing
+end
+
+function _cht_replay_stages!(st, history, fields, h)
+    phase, trial = st.thermal.candidate, st.candidate
+    copyto!(phase.frozen_density, history.frozen_density)
+    foreach(copyto!, phase.frozen_velocity, history.frozen_velocity)
+    foreach(copyto!, trial.B, history.opening_B)
+    copyto!(trial.pe, history.opening_pressure)
+    _cht_evolve!(st, trial.B, trial.pe, phase, h)
+    _ch_launch!(
+        st,
+        "CUDA hybrid latest field, pressure or thermal work stages do not replay",
+        _cye_replay_fields!,
+        length(fields.n),
+        (trial.B..., trial.pe, phase.adiabatic, phase.conduction),
+        (fields.B..., fields.pe, history.adiabatic, history.conduction),
+    )
     return nothing
 end
 
@@ -90,18 +108,10 @@ function _cht_replay!(st, s, fields)
         _ch_device_vector(history.opening_pressure),
         _ch_device_vector(history.frozen_density),
         map(_ch_device_vector, history.frozen_velocity),
-        _ch_float(count),
-        _ch_float(count),
+        _ch_device_vector(history.adiabatic),
+        _ch_device_vector(history.conduction),
     )
-    B, pressure =
-        map(_ch_device_vector, history.opening_B), _ch_device_vector(history.opening_pressure)
-    _cht_evolve!(st, B, pressure, phase, s.last_dt)
-    isequal(map(Array, B), s.fields.B) &&
-        isequal(Array(pressure), s.fields.pe) &&
-        isequal(Array(phase.adiabatic), history.adiabatic) &&
-        isequal(Array(phase.conduction), history.conduction) || throw(
-        ArgumentError("CUDA hybrid latest field, pressure or thermal work stages do not replay"),
-    )
+    _cht_replay_stages!(st, phase, fields, s.last_dt)
     return phase, history.opening_time
 end
 

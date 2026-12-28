@@ -62,7 +62,7 @@ function _ch_snapshot_locked(st, species)
         saved = (
             integrator = :cuda_hybrid_d1,
             schema = _ch_schema(st),
-            policy = _CH_POLICY,
+            policy = st.cgl === nothing ? _CH_POLICY : st.cgl.last_policy,
             configuration = st.configuration,
             metadata = metadata,
             initialized = st.initialized,
