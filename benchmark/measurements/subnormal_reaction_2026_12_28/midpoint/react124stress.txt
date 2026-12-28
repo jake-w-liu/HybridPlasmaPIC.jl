@@ -1,0 +1,5 @@
+(T = Float32, total = 861, yes = 426, no = 435, miss = 0, spurious = 0, errors = 0)
+(T = Float64, total = 861, yes = 443, no = 418, miss = 0, spurious = 0, errors = 0)
+Test Summary:                     | Pass  Total  Time
+All axes at half a subnormal unit |    2      2  2.2s
+exit = 0

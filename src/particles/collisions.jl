@@ -915,7 +915,7 @@ end
 # The radius can be subnormal even at ordinary relative speed. Normalize
 # g and combine its exponent with the mass fraction before evaluating
 # μn (|g| n̂ − g). Add the impulse before rounding back to the original scale.
-function _neutral_tiny_scatter(v, g, μn::T, mn, mp, direction) where {T}
+function _neutral_tiny_scatter(v, u, g, μn::T, mn, mp, direction, turn) where {T}
     shift = precision(T)
     _, power = frexp(maximum(abs, g))
     scaled = map(x -> ldexp(x, -power), g)
@@ -928,27 +928,57 @@ function _neutral_tiny_scatter(v, g, μn::T, mn, mp, direction) where {T}
         b, eb = frexp(mp)
         ldexp(a / b, ea - eb + power + shift)
     end
-    return ntuple(Val(3)) do c
+    # Scaling postpones underflow, but a rounded impulse can still land
+    # on a subnormal midpoint. Check its neighborhood at the final scale.
+    margin = T(64) * eps(T) * abs(factor)
+    result = ntuple(Val(3)) do c
         initial = ldexp(v[c], shift)
         # A drift that overflows at this scale cannot move by one ulp.
-        isfinite(initial) || return v[c]
-        ldexp(initial + factor * (speed * direction[c] - scaled[c]), -shift)
+        isfinite(initial) || return (v[c], false)
+        value = initial + factor * (speed * direction[c] - scaled[c])
+        rounded = ldexp(value, -shift)
+        if T <: _IEEEFloat && abs(rounded) <= floatmin(T)
+            error = margin + eps(abs(value))
+            return rounded, ldexp(value - error, -shift) != ldexp(value + error, -shift)
+        end
+        return rounded, false
     end
+    any(last, result) && return _neutral_precise_scatter(v, u, direction, turn, mp, mn)
+    return map(first, result)
 end
 
-# At a pole or an equatorial eighth turn the nonzero components of the
-# outgoing direction have equal magnitudes. Round the centre and signed
-# radial component together. Rounding them separately can erase the
-# entire smaller velocity, even in an equal-mass forward scatter.
-@noinline function _neutral_symmetric_scatter(v, u, direction, mp::T, mn) where {T}
+# The polar cosine is a represented draw. A pole or an eighth turn
+# also gives exact squared transverse components. Use a wider angle
+# only for a general azimuth at an uncertain subnormal midpoint.
+function _neutral_direction_squares(direction, turn)
+    Q = _exact_rational
+    axial = Q(direction[3])^2
+    radial = 1 - axial
+    if iszero(radial) || isinteger(8turn)
+        count = !iszero(direction[1]) + !iszero(direction[2])
+        component = iszero(count) ? zero(axial) : radial / count
+        x = iszero(direction[1]) ? zero(axial) : component
+        return (x, radial - x, axial)
+    end
+    sine, cosine = setprecision(BigFloat, 192) do
+        sincospi(2BigFloat(turn))
+    end
+    return (radial * Q(cosine)^2, radial * Q(sine)^2, axial)
+end
+
+# Round the centre and signed radial component together. Rounding
+# separately can erase a small speed or change a following birth.
+@noinline function _neutral_precise_scatter(v, u, direction, turn, mp::T, mn) where {T}
     Q = _exact_rational
     fraction = Q(mn) / (Q(mp) + Q(mn))
     relative = map(-, map(Q, v), map(Q, u))
-    square = fraction^2 * sum(abs2, relative) / count(!iszero, direction)
+    radius2 = fraction^2 * sum(abs2, relative)
+    squares = _neutral_direction_squares(direction, turn)
     try
         return ntuple(Val(3)) do c
             center = Q(v[c]) - fraction * relative[c]
-            iszero(direction[c]) && return _from_exact(T, center)
+            square = radius2 * squares[c]
+            iszero(square) && return _from_exact(T, center)
             signed = direction[c] > 0 ? square : -square
             # signed / sqrt(square) gives the signed radial component.
             _round_inverse_root_sum(T, center, signed, square, "scattered velocity")
@@ -1072,7 +1102,7 @@ function _neutral_mcc_apply!(
             initial = (vx[p], vy[p], vz[p])
             partner = (vnx, vny, vnz)
             direction = (sinχ * cx, sinχ * sy, cosχ)
-            result = _neutral_symmetric_scatter(initial, partner, direction, mp, neutral_mass)
+            result = _neutral_precise_scatter(initial, partner, direction, turn, mp, neutral_mass)
             nvx[p], nvy[p], nvz[p] = result
             receive === nothing || receive(p, initial, result)
             continue
@@ -1081,7 +1111,17 @@ function _neutral_mcc_apply!(
         if radius < floatmin(T)
             direction = (sinχ * cx, sinχ * sy, cosχ)
             initial = (vx[p], vy[p], vz[p])
-            result = _neutral_tiny_scatter(initial, (gx, gy, gz), μn, neutral_mass, mp, direction)
+            partner = (vnx, vny, vnz)
+            result = _neutral_tiny_scatter(
+                initial,
+                partner,
+                (gx, gy, gz),
+                μn,
+                neutral_mass,
+                mp,
+                direction,
+                turn,
+            )
             nvx[p], nvy[p], nvz[p] = result
             receive === nothing || receive(p, initial, result)
             continue

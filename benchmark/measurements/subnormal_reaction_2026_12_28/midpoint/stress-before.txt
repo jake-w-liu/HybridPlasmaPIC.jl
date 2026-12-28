@@ -1,0 +1,45 @@
+(T = Float32, s = -1, seed = 1, axis = 1, units = 2, m = 0.4311401f0, expected = (-0.0f0, 0.0f0, 1.0f-45), observed = (-0.0f0, 0.0f0, 0.0f0))
+(T = Float32, s = -1, seed = 1, axis = 1, units = 5, m = 0.13701297f0, expected = (-0.0f0, 0.0f0, 1.0f-45), observed = (-0.0f0, 0.0f0, 0.0f0))
+(T = Float32, total = 861, yes = 426, no = 435, miss = 231, spurious = 41, errors = 272)
+
+All axes at half a subnormal unit: Test Failed at <scratch>\old\stress.jl:41
+  Expression: miss == spurious == errors == 0
+   Evaluated: 231 == 41 == 272 == 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] stress(T::Type{Float32}; maxseed::Int64)
+     @ Main <scratch>\old\stress.jl:41
+   [3] stress(T::Type)
+     @ Main <scratch>\old\stress.jl:2
+   [4] top-level scope
+     @ <scratch>\old\stress.jl:44
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <scratch>\old\stress.jl:44 [inlined]
+(T = Float64, s = -1, seed = 1, axis = 1, units = 2, m = 0.4311400322865487, expected = (-0.0, 0.0, 5.0e-324), observed = (-0.0, 0.0, 0.0))
+(T = Float64, s = -1, seed = 1, axis = 1, units = 5, m = 0.13701295182938233, expected = (-0.0, 0.0, 5.0e-324), observed = (-0.0, 0.0, 0.0))
+(T = Float64, total = 861, yes = 443, no = 418, miss = 243, spurious = 27, errors = 270)
+
+All axes at half a subnormal unit: Test Failed at <scratch>\old\stress.jl:41
+  Expression: miss == spurious == errors == 0
+   Evaluated: 243 == 27 == 270 == 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] stress(T::Type{Float64}; maxseed::Int64)
+     @ Main <scratch>\old\stress.jl:41
+   [3] stress(T::Type)
+     @ Main <scratch>\old\stress.jl:2
+   [4] top-level scope
+     @ <scratch>\old\stress.jl:44
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <scratch>\old\stress.jl:45 [inlined]
+Test Summary:                     | Fail  Total  Time
+All axes at half a subnormal unit |    2      2  3.9s
+RNG of the outermost testset: Xoshiro(0x0717c1143aa5c079, 0x444a54bbbf49770c, 0x980e8a2c3a67cdad, 0x7e1cedbd0fe37a76, 0x3f09f2500bc18338)
+ERROR: LoadError: Some tests did not pass: 0 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\old\stress.jl:43

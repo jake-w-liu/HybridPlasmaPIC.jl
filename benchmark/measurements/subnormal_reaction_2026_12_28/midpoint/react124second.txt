@@ -1,0 +1,12 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\react124-src\\src\\HybridPlasmaPIC.jl"
+(phase = :finite, T = Float32, n = 1024, b = 648, zrate = 0.045916252352514376, zm = 0.91767855878833, zc = 1.8992492217908423, err = 5.595158061311167e-7, bytes = 278986522)
+(phase = :warm, T = Float32, n = 1024, b = 264, bytes = 956655)
+(phase = :finite, T = Float64, n = 1024, b = 648, zrate = 0.045916252352514376, zm = 0.917678747865181, zc = 1.8992492356722173, err = 1.7763568394002505e-15, bytes = 244345484)
+(phase = :warm, T = Float64, n = 1024, b = 264, bytes = 1250629)
+Test Summary:                       | Pass  Total   Time
+independent rates, moments, restart |   60     60  32.3s
+exit = 0

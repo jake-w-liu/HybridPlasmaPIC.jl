@@ -1053,6 +1053,13 @@ tests and 29 Case 33 metrics passed. The record keeps the failed
 historical comparisons and coarse RK4 check. The next review found
 a separate transmitted-side defect.
 
+**P36 double rounding at the first subnormal midpoint.** [The independent
+control](../benchmark/measurements/subnormal_reaction_2026_12_28/midpoint/README.md) found 542 differences in
+1,722 boundary cases. The correction retained the required birth,
+identifiers and random streams. It passed all 1,722 comparisons,
+3,823 focused assertions and the 64 Case 49 thresholds. Timings on
+subnormal inputs increased. Ordinary allocations stayed at 448 bytes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

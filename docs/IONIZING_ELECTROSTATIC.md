@@ -607,6 +607,12 @@ this is exactly the partner velocity. Subtracting a separately rounded
 radius from the centre can lose the smaller of two very different
 speeds. The azimuthal draw also gives exact zeros at quarter turns.
 
+An ambiguous [subnormal impulse](../benchmark/measurements/subnormal_reaction_2026_12_28/midpoint/README.md)
+also uses a joint rounding of the centre and radial component.
+A second rounding at half of the least subnormal speed can change
+the following ionization decision. This path uses the same random
+draws and evaluates general azimuths at 192-bit precision.
+
 ### Recoiling elastic reservoir
 
 For a finite elastic bath that absorbs the recoil, give `inventory`,

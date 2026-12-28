@@ -1,0 +1,15 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\HybridPlasmaPIC.jl"
+(T = Float32, tiny = false, n = 16384, bytes = 448, median_ms = 0.8043, checksum = (41054.53364276886, 121.78211384185124, -28.517768250265817))
+(T = Float32, b = 7594, zrate = -0.31761510877363824, zmean = [-1.1221544618516708, 0.7564127849576564, -0.1771294964626202], zvar = [0.6754927444710471, -0.8701828546380339, 0.19469987941546374], error = 2.833135850366375e-7, energy = 2.2665086807371893e-7)
+(T = Float32, tiny = true, n = 16384, bytes = 57803200, median_ms = 107.8527, checksum = (1.8878292911383936e-41, 4.512181055125911e-43, -6.58610278232664e-44))
+(T = Float32, nb = 1635, loss = 817.5000880360712, zrate = 0.7468223588018125)
+(T = Float64, tiny = false, n = 16384, bytes = 448, median_ms = 0.9077999999999999, checksum = (41054.53319568876, 121.78210730250412, -28.516346435329105))
+(T = Float64, b = 7594, zrate = -0.31761510877363824, zmean = [-1.1221572387545666, 0.7564127443404762, -0.17712066528895984], zvar = [0.6754870406191564, -0.8701835675234859, 0.19469652690432948], error = 6.661338147750939e-16, energy = 6.661338147750939e-16)
+(T = Float64, tiny = true, n = 16384, bytes = 78774720, median_ms = 124.6103, checksum = (6.656e-320, 1.59e-321, -2.3e-322))
+(T = Float64, nb = 1635, loss = 817.5, zrate = 0.7468223588018125)
+Test Summary:       | Pass  Total  Time
+independent physics |   16     16  5.7s

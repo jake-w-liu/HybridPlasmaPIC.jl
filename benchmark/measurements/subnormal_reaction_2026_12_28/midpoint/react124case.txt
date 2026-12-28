@@ -1,0 +1,20 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\react124-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+part 1 took 11.9 s
+part 2 took 56.4 s
+part 3 took 5.1 s
+part 4 took 9.0 s
+part 5 took 1.5 s
+part 6 took 19.4 s
+part 7 took 1.2 s
+part 8 took 8.1 s
+part 9 took 0.0 s
+length(results) = 64
+count((x->begin
+            #= <checkout>\benchmark\measurements\subnormal_reaction_2026_12_28\cold\full49.jl:8 =#
+            x.status == "pass"
+        end), results) = 64
+Sys.maxrss() = 0x0000000045f0b000
+exit = 0

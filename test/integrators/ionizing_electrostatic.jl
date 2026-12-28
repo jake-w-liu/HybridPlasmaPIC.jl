@@ -292,6 +292,43 @@ end
     end
 end
 
+@testset "An elastic impulse just above the subnormal midpoint can ionize" begin
+    for (T, units, mass) in ((Float32, 2, 0.67932713f0), (Float64, 5, 0.1930459943118172))
+        tiny = nextfloat(zero(T))
+        velocity = (units * tiny, zero(T), zero(T))
+        rate = inv(floatmin(T))
+        gas = (; nσ = rate, mass, velocity, rng = Xoshiro(5))
+        rng = copy(gas.rng)
+        ntuple(_ -> randn(rng, T), 3)
+        rand(rng, T)
+        cosine = 2Q(rand(rng, T)) - 1
+        rand(rng, T)
+        # In units of tiny, the outgoing z component is just above 1/2.
+        # Rounding the scaled product first instead produces a tie at zero.
+        z = units * Q(mass) * cosine / (1 + Q(mass))
+        @test 1 // 2 < z < 3 // 2
+
+        g = FourierGrid((2,), (one(T),))
+        ps = together(g, [(T(1 / 4),)]; speed = 0)
+        st, _ = started(
+            g,
+            ps;
+            neutral_inventory = 1,
+            cross_section = rate,
+            E_iz = 0,
+            rng = Xoshiro(888),
+            elastic_neutral = gas,
+        )
+        # A speed of one subnormal unit gives an optical depth of 64.
+        step!(st, ps, T(64) / eps(T))
+        @test map(first, ps[1].v) == (zero(T), zero(T), tiny)
+        @test st.elastic.rng == rng
+        @test st.elastic.last.bath_energy == -Q(tiny)^2 / 2
+        @test st.last.events == 1 && st.nextid == 5
+        H._validate_checkpoint_state(H._checkpoint_state(st, ps), st)
+    end
+end
+
 @testset "A cold elastic encounter preserves a resolved common drift" begin
     for T in (Float32, Float64)
         # Each transverse kick is at most 2/3 of eps(T)/16. Rounding

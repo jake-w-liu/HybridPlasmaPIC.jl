@@ -1,0 +1,16 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\react124-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, units = 2, mn = 0.67932713f0, axis = 1, seed = 5, collision = 0.4113527f0, mu = 0.6180112361907959, turn = 0.49136972f0, desired = (0.17393396906980543, 0.03447318385440176, 0.5000000202535384), expected = (0.0f0, 0.0f0, 1.0f-45), actual = (0.0f0, 0.0f0, 1.0f-45))
+st.last.events = 1
+st.nextid = 0x0000000000000005
+st.rng == Xoshiro(888) = false
+(T = Float64, units = 5, mn = 0.1930459943118172, axis = 1, seed = 5, collision = 0.4113527070924652, mu = 0.6180112664677992, turn = 0.4913697257138979, desired = (0.1739339724188236, 0.03447317397823074, 0.5), expected = (0.0, 0.0, 5.0e-324), actual = (0.0, 0.0, 5.0e-324))
+st.last.events = 1
+st.nextid = 0x0000000000000005
+st.rng == Xoshiro(888) = false
+Test Summary:                | Pass  Total   Time
+shadowed Bernoulli decisions |    4      4  17.6s
+exit = 0
