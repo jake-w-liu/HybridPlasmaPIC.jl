@@ -1,0 +1,41 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+original = true
+tag = "original"
+op = :save
+n = 4096
+many = false
+st.last.events = 1
+!(iszero(st.last.field_rounding)) = false
+[round(s.time * 1000; digits = 3) for s = samples] = [17.586, 17.684, 18.656, 17.52, 15.958, 17.186, 17.176, 15.298, 15.52]
+(sort!([s.time * 1000 for s = samples]))[5] = 17.1857
+minimum((s.bytes for s = samples)) = 424812
+tag = "original"
+op = :restore
+n = 4096
+many = false
+st.last.events = 1
+!(iszero(st.last.field_rounding)) = false
+[round(s.time * 1000; digits = 3) for s = samples] = [3.901, 2.78, 2.741, 2.614, 2.465, 3.387, 2.442, 2.543, 2.335]
+(sort!([s.time * 1000 for s = samples]))[5] = 2.614
+minimum((s.bytes for s = samples)) = 1296664
+tag = "original"
+op = :save
+n = 4096
+many = true
+st.last.events = 4096
+!(iszero(st.last.field_rounding)) = true
+[round(s.time * 1000; digits = 3) for s = samples] = [14.174, 15.195, 15.791, 14.669, 17.4, 14.352, 14.57, 14.646, 18.137]
+(sort!([s.time * 1000 for s = samples]))[5] = 14.6693
+minimum((s.bytes for s = samples)) = 444726
+tag = "original"
+op = :restore
+n = 4096
+many = true
+st.last.events = 4096
+!(iszero(st.last.field_rounding)) = true
+[round(s.time * 1000; digits = 3) for s = samples] = [3.533, 3.508, 3.388, 3.184, 3.526, 3.34, 3.435, 3.664, 3.287]
+(sort!([s.time * 1000 for s = samples]))[5] = 3.4347000000000003
+minimum((s.bytes for s = samples)) = 2165986
+exit = 0

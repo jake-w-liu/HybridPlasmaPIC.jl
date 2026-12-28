@@ -749,7 +749,11 @@ streams.
 
 For legacy batches without primary IDs or sampled witnesses, the latest
 newborns must match surviving primaries in order, with the same positions
-and weights. Reused products also record the cooled primary velocities.
+and weights. With exactly one birth the recorded recoil and the candidate's
+closing velocity determine its incoming velocity. At least one matching row
+must admit that velocity at grid precision, exceed the energy threshold at
+a positive cross section and reproduce the cooling and kinetic loss.
+Reused products record the cooled primary velocities individually.
 Identical rows cannot be distinguished further. Earlier batches have moved.
 For earlier finite-mass impacts, the momentum of the primaries must
 fit their energy after subtracting consumed targets. The total incident
@@ -830,8 +834,15 @@ components the allowed maximum difference between FFT plans is
 `256eps(T) * max(maximum(abs, E_replay[d]), (maximum(ne) - minimum(ne)) / k_min[d])`,
 where `k_min[d] = 2π / L[d]`. This scale accounts for cancellation in the
 transform and the largest component of the Poisson multiplier. Restore
-copies the original field values verbatim. This verification adds one
-deposition and field solve per file operation.
+copies the original field values verbatim.
+
+Each file operation performs one deposition and field solve. If the latest
+step has births, a second solve omits the newborn pairs and checks the
+recorded field work. Identical opening and closing charge densities imply
+zero work. Otherwise, let `K` be the stored closing energy minus the work,
+`J` the energy of the replayed field before births and `δ_d` its component
+tolerance above. The reverse triangle inequality gives the required bound
+`(√K − √J)² ≤ prod(g.dx) * prod(g.n) * sum(δ_d²) / 2`.
 
 | Schema | `source_policy` | Source |
 |---:|---|---|

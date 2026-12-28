@@ -1,0 +1,59 @@
+[testset] depth=2 seconds=1.3 compile=1.3 name=Bounds decide as the exact rules do, Float32
+[testset] depth=2 seconds=1.0 compile=0.9 name=Bounds decide as the exact rules do, Float64
+[testset] depth=1 seconds=4.3 compile=4.1 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=11.6 compile=11.6 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.4 compile=1.4 name=Electrons ionize by the density, the area and the relative speed, moving
+[testset] depth=2 seconds=1.9 compile=1.9 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=1.4 compile=1.4 name=Only an energy above the binding energy ionizes
+[testset] depth=2 seconds=1.3 compile=1.3 name=Elastic collisions precede ionization, prescribed
+[testset] depth=2 seconds=1.1 compile=1.1 name=Elastic collisions precede ionization, recoiling
+[testset] depth=2 seconds=6.7 compile=6.6 name=A refused step changes nothing
+[testset] depth=2 seconds=2.3 compile=2.2 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=4.3 compile=3.1 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.6 compile=1.1 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=12.8 compile=9.3 name=A run continues from a file
+[testset] depth=2 seconds=2.0 compile=2.0 name=Invalid particles, targets and laws are refused
+[testset] depth=1 seconds=50.6 compile=44.8 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=4.0 compile=3.9 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=4.2 compile=4.2 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.4 compile=1.4 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=1.1 compile=1.1 name=A first half-cell shift and an exact exhaust receipt
+[testset] depth=2 seconds=1.0 compile=1.0 name=A cell cannot spend the same inventory in two batches
+[testset] depth=2 seconds=14.1 compile=12.0 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid neutral cells are refused
+[testset] depth=1 seconds=29.4 compile=27.0 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.6 compile=1.6 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.1 compile=1.1 name=Feed and exhaust change the gas between collisions, drifting
+[testset] depth=2 seconds=2.0 compile=1.9 name=A gas gives no more than it has
+[testset] depth=2 seconds=9.0 compile=8.9 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=3.7 compile=3.5 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.9 compile=1.9 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=1.1 compile=1.1 name=The gas of a cell spreads by drift and heat, warm
+[testset] depth=2 seconds=1.2 compile=1.0 name=An earlier exhaust must fit the elapsed exposure
+[testset] depth=2 seconds=15.3 compile=12.5 name=A run with a gas continues from a file
+[testset] depth=2 seconds=1.3 compile=1.3 name=Invalid gases are refused
+[testset] depth=2 seconds=1.1 compile=0.7 name=An empty transported cell restarts before and after another drift
+[testset] depth=1 seconds=42.4 compile=37.8 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.9 compile=1.9 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=1.3 compile=1.2 name=Pairs with unequal weights recombine by rate and weight
+[testset] depth=2 seconds=1.0 compile=1.0 name=One electron scatters before it recombines
+[testset] depth=2 seconds=3.9 compile=3.8 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=2.2 compile=2.2 name=A co-moving atom needs neither a clock draw nor an exact event search
+[testset] depth=2 seconds=1.6 compile=1.6 name=Electrons ionize the free atoms near them, true
+[testset] depth=2 seconds=1.2 compile=1.2 name=Electrons ionize the free atoms near them, cell_local
+[testset] depth=2 seconds=3.4 compile=3.2 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=3.5 compile=2.9 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=1.9 compile=1.4 name=Common-weight survivors keep seed rows ahead of ordered births
+[testset] depth=2 seconds=9.0 compile=6.9 name=A run with recombination continues from a file
+[testset] depth=2 seconds=1.1 compile=1.1 name=Invalid recombination is refused
+[testset] depth=1 seconds=34.1 compile=29.6 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=6.9 compile=6.9 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=8.1 compile=7.7 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=13.1 compile=13.1 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=1.8 compile=0.5 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=3.0 compile=1.2 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=34.6 compile=30.6 name=models/paired_empic.jl
+[testset] depth=0 seconds=195.7 compile=174.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4856   4856  3m15.7s
+exit = 0

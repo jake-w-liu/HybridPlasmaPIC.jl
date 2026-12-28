@@ -591,6 +591,27 @@ end
     @test_throws "charges and masses are fixed" step!(st, ps, 1)
 end
 
+@testset "One recoil identifies a compatible primary among coincident rows" begin
+    function one_birth(speed)
+        ps = together(UNIT, [(1 / 8,), (1 / 8,)]; speed = 0)
+        ps[1].v[2][2] = speed
+        run = started(UNIT, ps; neutral_inventory = 1, cross_section = CERTAIN, E_iz = 1 / 8)
+        step!(run..., 1 / 16)
+        @test run[1].last.events == 1
+        H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
+        return run
+    end
+    # Both rows match the weight and position. Only the second can have reacted.
+    function no_cooling(s)
+        z = Q(0)
+        changed = merge(s.last, (kinetic_loss = z, recoil = (z, z, z)))
+        return merge(s, (last = changed, total = changed))
+    end
+    check_damage(one_birth(1), "matching ordered primary" => no_cooling)
+    # At high energy the stored velocity really can stay unchanged.
+    @test iszero(one_birth(2.0^30)[1].last.kinetic_loss)
+end
+
 @testset "Ionization cannot add more than the closing field energy" begin
     species = together(UNIT, [(1 / 8,)]; speed = 0)
     species[1].v[2][1] = 1
@@ -599,5 +620,21 @@ end
     st = first(run)
     @test (st.last.events, st.total.events) == (1, 2)
     @test all(a -> all(iszero, a), st.inner.E)
-    check_damage(run, "ionization field work exceeds" => put(Q(1), :last, :field_rounding))
+    check_damage(
+        run,
+        "ionization field work exceeds" => put(Q(1), :last, :field_rounding),
+        "without a change in charge" => put(Q(-1), :last, :field_rounding),
+    )
+
+    # The electron now moves along the grid. Depositing the pair also
+    # changes the rounding of the density at its right stencil point.
+    ps = together(UNIT, [(1 / 8,)]; speed = 0)
+    ps[1].v[1][1] = 1.1
+    charged = started(UNIT, ps; neutral_inventory = 2, cross_section = CERTAIN, E_iz = 1 / 8)
+    step!(charged..., 1 / 16)
+    function change_both(s)
+        changed = merge(s.last, (field_rounding = Q(-1),))
+        return merge(s, (last = changed, total = changed))
+    end
+    check_damage(charged, "differs from the pre-birth field" => change_both)
 end

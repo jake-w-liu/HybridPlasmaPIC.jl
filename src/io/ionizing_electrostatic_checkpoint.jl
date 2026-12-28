@@ -674,11 +674,42 @@ function _ionizing_es_previous_primaries(weights::Vector{T}, seeds, earlier, ste
     return nothing
 end
 
+# In a batch of one the entire recoil belongs to one primary. For each
+# possible row, recover its stored incoming velocity before testing the
+# threshold, the area at that energy, cooling and the target-frame loss.
+function _ionizing_es_single_primary(st, e, p, history, last)
+    Q = _exact_rational
+    T = typeof(e.m)
+    final = map(v -> v[p], e.v)
+    mass = Q(e.m) * last.neutral
+    incoming = map((v, r) -> Q(v) + r / mass, final, last.recoil)
+    stored = map(x -> _from_exact(T, x), incoming)
+    all(isfinite, stored) && map(Q, stored) == incoming || return false
+
+    drift =
+        history === nothing ? st.neutral_velocity :
+        st.neutral_streams[history.targets[end]].velocity
+    frame = map(Q, drift)
+    energy = Q(e.m) * sum(abs2, map(-, incoming, frame)) / 2
+    energy > Q(st.E_iz) || return false
+    section = st.cross_section
+    if section isa _IonizingESTabulatedSection
+        iszero(_ionization_cross_section_at(section.law, energy)) && return false
+    end
+    remaining = Q(e.m) * sum(abs2, map(-, map(Q, final), frame)) / 2
+    (energy - remaining) * last.neutral == last.kinetic_loss || return false
+    if history === nothing && section isa Real && !_ionizing_es_moving(st)
+        threshold = sqrt(T(2)) * sqrt(st.E_iz) / sqrt(e.m)
+        return _ionization_primary_after(nothing, stored, e.m, st.E_iz, threshold) == final
+    end
+    return _ionization_primary_after(frame, stored, e.m, st.E_iz, zero(T)) == final
+end
+
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
 # still precede the newborns, which were appended in primary order. Matching
 # the first possible row leaves all later choices open, even at repeated
 # positions. Product reuse also records each cooled primary velocity.
-function _ionizing_es_validate_legacy_primaries(e, last_e, uses)
+function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, last)
     earlier = uses === nothing ? 0 : length(uses) - length(last_e)
     k = 1
     for primary = 1:(first(last_e)-1)
@@ -687,6 +718,8 @@ function _ionizing_es_validate_legacy_primaries(e, last_e, uses)
         all(x -> isequal(x[primary], x[birth]), e.x) || continue
         if uses !== nothing
             isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || continue
+        elseif length(last_e) == 1
+            _ionizing_es_single_primary(st, e, primary, history, last) || continue
         end
         k == length(last_e) && return nothing
         k += 1
@@ -698,21 +731,66 @@ end
 # differ even when a mode cancels. For component d the magnitude of the
 # Poisson multiplier is bounded by 1/k_min[d]. Use the deposited variation
 # as the source scale, independent of the field presented for validation.
-function _ionizing_es_field_matches(saved, replay, ne, g::FourierGrid{D,T}, d) where {D,T}
-    saved == replay && return true
-    (d > D || g.n[d] <= 2) && return false # No nonzero derivative modes.
-    error = maximum(j -> abs(saved[j] - replay[j]), eachindex(saved, replay))
-    isfinite(error) || return false
+function _ionizing_es_field_tolerance(replay, ne, g::FourierGrid{D,T}, d) where {D,T}
+    (d > D || g.n[d] <= 2) && return zero(_IonizingESQ)
     lo, hi = extrema(ne)
     Q = _exact_rational
     scale = max(Q(maximum(abs, replay)), (Q(hi) - Q(lo)) / Q(g.kvec[d][2]))
-    return Q(error) <= Q(256eps(T)) * scale
+    return Q(256eps(T)) * scale
+end
+
+function _ionizing_es_field_matches(saved, replay, ne, g, d)
+    saved == replay && return true
+    error = maximum(j -> abs(saved[j] - replay[j]), eachindex(saved, replay))
+    return isfinite(error) &&
+           _exact_rational(error) <= _ionizing_es_field_tolerance(replay, ne, g, d)
+end
+
+function _ionizing_es_before_births(ps::ParticleSet{D,T}, count) where {D,T}
+    rows = Base.OneTo(nparticles(ps) - count)
+    head(a) = view(a, rows)
+    return ParticleSet{D,T}(
+        map(head, ps.x),
+        map(head, ps.v),
+        head(ps.weight),
+        head(ps.id),
+        head(ps.tag),
+        ps.q,
+        ps.m,
+    )
+end
+
+function _ionizing_es_replay_field_work(saved, es, species, last)
+    # The survivors still occupy their post-removal positions. Cooling
+    # changed velocities only, so omitting the tails recovers the density
+    # just before the birth deposit.
+    before = map(ps -> _ionizing_es_before_births(ps, last.events), species)
+    work = _espic_collection_fields!(es, before)
+    if work.ne == saved.ne
+        iszero(last.field_rounding) ||
+            throw(ArgumentError("ionization field work changed without a change in charge"))
+        return nothing
+    end
+    g = es.g
+    prior = _ionizing_es_field_energy(saved.E, g) - last.field_rounding
+    replay = _ionizing_es_field_energy(work.E, g)
+    prior == replay && return nothing
+    # The file may come from another FFT plan. The reverse triangle
+    # inequality bounds |sqrt(prior) - sqrt(replay)|² by the field-error
+    # energy. Square only when both sides are positive to avoid a root.
+    error2 = sum(d -> _ionizing_es_field_tolerance(work.E[d], work.ne, g, d)^2, 1:3)
+    bound = length(work.ne) * prod(_exact_rational, g.dx) * error2 / 2
+    delta = prior + replay - bound
+    delta <= 0 ||
+        delta^2 <= 4 * prior * replay ||
+        throw(ArgumentError("ionization field work differs from the pre-birth field"))
+    return nothing
 end
 
 # The ionizing owner always deposits the closing populations, including
 # after a birth or removal. Verify in the solver's trial arrays only. The
 # caller restores the original field bits and never publishes this replay.
-function _ionizing_es_replay_fields(saved, es::ElectrostaticPIC{D,T}) where {D,T}
+function _ionizing_es_replay_fields(saved, es::ElectrostaticPIC{D,T}, last = nothing) where {D,T}
     g, work = es.g, _espic_collection(es)
     species = _checkpoint_populations(saved.species, Val(D), T)
     scratch = (work.ne, work.E..., work.density, g.cbuf, g.tbuf, g.abuf, g.sbuf)
@@ -728,6 +806,9 @@ function _ionizing_es_replay_fields(saved, es::ElectrostaticPIC{D,T}) where {D,T
     for d = 1:3
         _ionizing_es_field_matches(saved.E[d], work.E[d], work.ne, g, d) ||
             throw(ArgumentError("ionizing ES saved electric field differs from Poisson replay"))
+    end
+    if last !== nothing && last.events > 0
+        _ionizing_es_replay_field_work(saved, es, species, last)
     end
     return nothing
 end
@@ -954,7 +1035,7 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionization field work exceeds the closing field energy"))
         if replay === nothing && maxwell === nothing && !(cell_stock isa _IonizingESCellStock)
             uses = feedback === nothing ? nothing : recombination.product_uses
-            _ionizing_es_validate_legacy_primaries(e, last_e, uses)
+            _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, s.last)
         end
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
@@ -988,7 +1069,7 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
     _ionizing_es_check_earlier_births(s, st, last_stock, total_stock, history, maxwell, replay)
-    _ionizing_es_replay_fields(s.inner, st.inner)
+    _ionizing_es_replay_fields(s.inner, st.inner, s.last)
     feedback === nothing || return feedback
     return maxwell === nothing ? history : maxwell
 end

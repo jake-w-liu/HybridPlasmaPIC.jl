@@ -415,6 +415,14 @@ coefficient or CFL bounds. [Focused physical tests and costs](../benchmark/measu
 cover both runtimes and preserve the first slow variable result.
 Cancellation between gathered fields still requires a separate check.
 
+**P36 single-event cooling and birth field work.** A matching position
+and weight could conceal incompatible kinetic loss and recoil. The
+latest field change could also be impossible. [Independent trials](../benchmark/measurements/reaction_replay_2026_12_28/README.md)
+rejected the 62 raw or archived mutations and four in-memory cases
+accepted earlier. Both alternate FFT continuations and 18 historical
+model replays passed. The additional solve costs about 199 kB on save
+and restore for a 4,096-particle-per-sign run with one birth.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
