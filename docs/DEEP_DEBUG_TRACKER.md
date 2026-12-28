@@ -660,6 +660,13 @@ loading and wave refinement, and the 1.528× diagnostic flag with its
 two, four and eight local ranks. [JET](../benchmark/measurements/implicit_history_2026_12_28/ledger90jet.txt)
 reported zero package and 86 external findings.
 
+**Dense neutral plasmas.** Opposite orderings of one large Float32
+weight and 16,384 unit markers produced charge and current 16,384,
+a field of 512 and a spurious birth in the associated electrostatic
+control. Count stencil visits before deciding on exact replay.
+[All four shapes and six ordinary histories](../benchmark/measurements/dense_reaction_2026_12_28/README.md)
+passed. Float32 scratch rose by 2–4 KiB in these measurements.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

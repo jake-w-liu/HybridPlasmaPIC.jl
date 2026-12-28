@@ -1,0 +1,19 @@
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+(; reversed, initial_E, electron = (e.v[1])[n + 2], ion = (i.v[1])[n + 2], events = d.last_ionization.events, stock = d.neutral_remaining, nextid = d.nextid) = (reversed = false, initial_E = Float32[0.0, 0.0, 0.0], electron = 0.0f0, ion = 0.0f0, events = 0, stock = 4//1, nextid = 0x0000000000008005)
+(; reversed, initial_E, electron = (e.v[1])[n + 2], ion = (i.v[1])[n + 2], events = d.last_ionization.events, stock = d.neutral_remaining, nextid = d.nextid) = (reversed = true, initial_E = Float32[0.0, 4516.4863, -4516.4863], electron = -70.56656f0, ion = 70.5701f0, events = 1, stock = 3//1, nextid = 0x0000000000008007)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), n = [nparticles(p) for p = ps], rss = Sys.maxrss()) = (id = "Float32_CIC_16384_ionizing_128", ms = 4.8139, bytes = 110398.0, n = [16868, 16868], rss = 0x000000004a86b000)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), n = [nparticles(p) for p = ps], rss = Sys.maxrss()) = (id = "Float32_TSC_4096_ionizing_16x16", ms = 2.0343, bytes = 102022.0, n = [4214, 4214], rss = 0x000000004a86b000)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), n = [nparticles(p) for p = ps], rss = Sys.maxrss()) = (id = "Float64_CIC_4096_ionizing_128", ms = 1.1092, bytes = 79640.0, n = [4217, 4217], rss = 0x000000004a86b000)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), n = [nparticles(p) for p = ps], rss = Sys.maxrss()) = (id = "Float32_CIC_16384_paired_128", ms = 20.9159, bytes = 5.457512e6, n = [16896, 16896], rss = 0x000000004a86b000)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), n = [nparticles(p) for p = ps], rss = Sys.maxrss()) = (id = "Float32_TSC_4096_paired_16x16", ms = 16.0439, bytes = 4.056984e6, n = [4608, 4608], rss = 0x000000004a86b000)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), n = [nparticles(p) for p = ps], rss = Sys.maxrss()) = (id = "Float64_CIC_4096_paired_128", ms = 8.0333, bytes = 4.639512e6, n = [4608, 4608], rss = 0x000000004a86b000)
+Sys.maxrss() = 0x000000004a86b000
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+(; mode, axis, maxE, maxJ) = (mode = :general, axis = 1, maxE = 143.80685f0, maxJ = 148958.72f0)
+(; mode, axis, maxE, maxJ) = (mode = :general, axis = 2, maxE = 4516.4863f0, maxJ = 16384.0f0)
+(; mode, axis, maxE, maxJ) = (mode = :planar, axis = 1, maxE = 311.79645f0, maxJ = 149988.56f0)
+(; mode, axis, maxE, maxJ) = (mode = :planar, axis = 2, maxE = 4516.4863f0, maxJ = 16384.0f0)
+(mode, axis) = (:implicit, 1)
+implicit EM backtrack_limit; velocity/E/B residuals=(Inf32, Inf32, Inf32), tolerance=0.00037644347, Newton iterations=0
+(mode, axis) = (:implicit, 2)
+implicit EM linear_residual; velocity/E/B residuals=(Inf32, Inf32, Inf32), tolerance=4.676971e-5, Newton iterations=0

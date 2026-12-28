@@ -206,6 +206,31 @@ end
     end
 end
 
+@testset "A dense neutral beam carries no current through a paired birth" begin
+    # Adding single units after 2^24 rounds every one away in Float32.
+    # Enough such losses can masquerade as a resolved opposing current.
+    n = 16384
+    e, i = [ParticleSet{1,Float32}(n + 1; q, m = 1) for q in (-1, 1)]
+    i.id .+= n + 1
+    e.weight[1] = i.weight[end] = 2^24
+    e.v[2] .= i.v[2] .= 1
+    st = PairedEMPICStepper(
+        FourierGrid((3,), (3.0f0,)),
+        [e, i];
+        pair_rate = 32,
+        pair_weight = 1,
+        pair_capacity = 2,
+        velocity = (0, 1, 0),
+        c = 1,
+    )
+    init!(st)
+    for count = 1:2
+        step!(st, 1 / 32)
+        @test st.born == count
+        @test all(iszero, (st.inner.E..., st.inner.J...))
+    end
+end
+
 @testset "A live transfer must match the latest batch before observation or replacement" begin
     h = 1 / 16
     for operation in (electromagnetic_diagnostics, st -> step!(st, 0), st -> step!(st, h))

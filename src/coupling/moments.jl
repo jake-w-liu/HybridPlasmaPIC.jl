@@ -746,10 +746,12 @@ function _density_with_range!(
     ps::ParticleSet{D,T},
     g::FourierGrid{D,T},
     shape::ShapeFunction,
+    visits = nothing,
 ) where {D,T}
     _validate_deposition_inputs(nout, ps, ps.weight, g)
     factors = (ps.weight,)
-    state = _deposit_scalar_kernel!(nout, ps, factors, g, shape, Val(true))
+    state =
+        _deposit_scalar_kernel!(nout, ps, factors, g, shape, Val(true), 1:nparticles(ps), visits)
     return _finish_moment!(nout, nout, ps, factors, g, shape, one(T), state)
 end
 
@@ -846,6 +848,27 @@ function _recover_signed_rows!(
     return nothing
 end
 
+# Sequential deposition can lose many small terms after one large term. Even
+# an exactly cancelling sum can then exceed the half-significand screen.
+# Count contributions only if enough could hit one node, including repeated
+# images on a short periodic axis. With just two charges the usual comparison
+# uses one side, so allow a factor of three for their combined magnitude.
+function _signed_sum_visits(g::FourierGrid{D,T}, shape, species) where {D,T}
+    images = prod(cells -> cld(width(shape), cells), g.n)
+    limit = images * sum(nparticles, species; init = 0) + length(species) + 16
+    return limit * eps(T) < sqrt(eps(T)) / 3 ? nothing : zeros(Int, g.n)
+end
+
+# For k operations and u = eps/2, the usual k*u/(1-k*u) error in the
+# signed and unsigned sums gives k*u/(1-2k*u) times the computed magnitude.
+# This is bounded by k*eps for k*eps <= 1/2. The extra operations cover
+# velocity, stencil, charge and volume factors in up to three dimensions.
+@inline function _signed_sum_unresolved(value::T, magnitude, additions) where {T}
+    iszero(magnitude) && return false
+    fraction = (additions + 16) * eps(T)
+    return fraction >= T(0.5) || abs(value) <= fraction * magnitude
+end
+
 # Sum arbitrary species charge before rounding a range-sensitive total. The ES
 # electron-equivalent source uses sign=-1; EM uses sign=+1. Ordinary arithmetic
 # retains the established per-species deposition and accumulation order.
@@ -861,6 +884,7 @@ function _charge_density_sum!(
 ) where {D,T}
     fill!(rho, background)
     check = cancellation && T <: _IEEEFloat && shape isa Union{NGP,CIC,TSC,PCS}
+    visits = check ? _signed_sum_visits(g, shape, species) : nothing
     # Several moderate cancellations can erase a small term without any
     # single addition losing half a significand. With three or more terms
     # keep the absolute sum at each node. It bounds every previous partial
@@ -871,7 +895,7 @@ function _charge_density_sum!(
     pending = nothing
     eligible, lost = isfinite(sign) && isfinite(background), false
     for ps in species
-        state = _density_with_range!(density, ps, g, shape)
+        state = _density_with_range!(density, ps, g, shape, visits)
         eligible &= state.eligible && isfinite(ps.q)
         lost |= state.lost
         charge = sign * ps.q
@@ -883,7 +907,17 @@ function _charge_density_sum!(
                 magnitude[I] += abs(contribution)
                 scale = magnitude[I]
             end
-            if check && !iszero(scale) && abs(value) <= sqrt(eps(T)) * scale
+            if check &&
+               !iszero(scale) &&
+               (
+                   abs(value) <= sqrt(eps(T)) * scale || (
+                       visits !== nothing && _signed_sum_unresolved(
+                           value,
+                           magnitude === nothing ? scale + abs(contribution) : scale,
+                           visits[I] + length(species),
+                       )
+                   )
+               )
                 if pending === nothing
                     check = !_mirrored_charges(species, background)
                     check && (pending = Array{_DyadicSum}(undef, size(rho)))

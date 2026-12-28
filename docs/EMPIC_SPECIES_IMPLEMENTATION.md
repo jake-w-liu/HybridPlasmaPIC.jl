@@ -309,7 +309,12 @@ that together hide a unit of charge. It costs one extra grid for
 these larger sums. The replay
 combines all signed marker terms at that node with exact represented
 shape factors, divides by the exact volume, adds the background and
-rounds once. A perfectly mirrored pair can cancel without extra storage.
+rounds once. A perfectly mirrored pair can cancel without exact replay.
+[Many visits to one node](../benchmark/measurements/dense_reaction_2026_12_28/README.md) can
+also accumulate an error larger than the relative screen. When enough
+markers or repeated images could reach one node, the solver counts
+actual stencil visits per node and screens against the accumulated
+roundoff bound. This count also applies to signed midpoint currents.
 The scalar interface also handles signed marker weights, for which the
 whole charge deposit uses exact sums. Three colocated NGP electrons
 with weights `[2^p, 1, -2^p]` and `p = precision(T)` now deposit

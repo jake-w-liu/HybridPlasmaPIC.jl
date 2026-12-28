@@ -28,6 +28,26 @@ const CASES = (
     ),
 )
 
+@testset "Reordering a dense neutral cloud cannot supply ionization energy" begin
+    # Each species has the same weights at x = 0. Each small weight is
+    # half a spacing above the large one, so each addition rounds down.
+    # A resting pair one cell away would feel a spurious electric field.
+    n = 16384
+    e, i = ps = [ParticleSet{1,Float32}(n + 2; q, m = 1) for q in (-1, 1)]
+    i.id .+= n + 2
+    e.weight[1] = i.weight[n+1] = 2^24
+    e.x[1][end] = i.x[1][end] = 1
+    grid = FourierGrid((3,), (3.0f0,))
+    gas = (; neutral_inventory = 4, cross_section = 64, E_iz = 0.25, rng = Xoshiro(77))
+    st = init!(IonizingElectrostaticPIC(grid, ps; gas...), ps)
+    @test all(iszero, st.inner.E)
+    step!(st, ps, 1 / 32)
+    report = electrostatic_diagnostics(st, ps)
+    @test iszero(report.last_ionization.events)
+    @test report.neutral_remaining == 4
+    @test e.v[1][end] == i.v[1][end] == 0
+end
+
 @testset "Electrons ionize by the density, the area and the relative speed, $name" for name in
                                                                                        keys(CASES)
     for T in (name === :resting ? (Float32, Float64) : (Float64,))

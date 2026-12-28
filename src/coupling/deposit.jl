@@ -119,6 +119,7 @@ function _deposit_moments_kernel!(
     ::Val{checked},
     particles = 1:nparticles(ps),
     unsigned = nothing,
+    visits = nothing,
 ) where {D,T,K,checked}
     length(factorss) == K || throw(DimensionMismatch("one factor tuple is required per output"))
     for out in outs
@@ -152,6 +153,7 @@ function _deposit_moments_kernel!(
             idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
             sfactors = ntuple(d -> st[d][2][o[d]], D)
             checked && (all(_deposition_exact_operand, sfactors) || (emask = zero(UInt64)))
+            visits === nothing || (visits[idx...] += 1)
             for k = 1:K
                 w = _moment_stencil_value(vals[k], sfactors)
                 outs[k][idx...] += w
@@ -191,6 +193,7 @@ function _deposit_scalar_kernel!(
     shape::ShapeFunction,
     ::Val{checked},
     particles = 1:nparticles(ps),
+    visits = nothing,
 ) where {D,T,checked}
     fill!(out, zero(T))
     n = g.n
@@ -234,6 +237,7 @@ function _deposit_scalar_kernel!(
             end
             idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
             out[idx...] += w
+            visits === nothing || (visits[idx...] += 1)
         end
     end
     if checked

@@ -17,6 +17,7 @@ function _empic_signed_current!(
     isempty(species) && return out
     volume = _moment_volume(g)
     foreach(a -> fill!(a, zero(T)), magnitude)
+    visits = _signed_sum_visits(g, shape, species)
     lost = volume.lost
     for ps in species
         factors = map(c -> (ps.weight, ps.v[c]), components)
@@ -30,6 +31,7 @@ function _empic_signed_current!(
             Val(true),
             1:nparticles(ps),
             (values = magnitude, scale = scale),
+            visits,
         )
         for k = 1:K
             state = _finish_moment!(
@@ -64,7 +66,12 @@ function _empic_signed_current!(
             pending = nothing
             for I in eachindex(current)
                 bound = magnitude[k][I]
-                if !iszero(bound) && abs(current[I]) <= sqrt(eps(T)) * bound
+                if !iszero(bound) && (
+                    abs(current[I]) <= sqrt(eps(T)) * bound || (
+                        visits !== nothing &&
+                        _signed_sum_unresolved(current[I], bound, visits[I] + length(species))
+                    )
+                )
                     pending === nothing && (pending = Array{_DyadicSum}(undef, g.n))
                     pending[I] = _DyadicSum()
                 end
@@ -128,17 +135,20 @@ end
 function _empic_screened_Jx0(stage::EMPIC1D{T}, work) where {T}
     value = _empic1d_collection_Jx0(stage, work)
     bound = zero(T)
+    additions = length(work.staged)
     L = stage.g.L[1]
     for (i, ps) in enumerate(work.staged)
         work.mobile[i] || continue
         iszero(ps.q) && continue
+        additions += nparticles(ps)
         magnitude = zero(T)
         @inbounds for p in eachindex(ps.weight)
             magnitude += abs(ps.weight[p] * ps.v[1][p])
         end
         bound += abs(ps.q) * magnitude / L
     end
-    if !iszero(bound) && abs(value) <= sqrt(eps(T)) * bound
+    if !iszero(bound) &&
+       (abs(value) <= sqrt(eps(T)) * bound || _signed_sum_unresolved(value, bound, additions))
         total = _ExactTripleSum()
         for (i, ps) in enumerate(work.staged)
             work.mobile[i] || continue

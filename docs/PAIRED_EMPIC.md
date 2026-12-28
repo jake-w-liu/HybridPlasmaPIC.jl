@@ -64,7 +64,9 @@ that component from both populations together. It accumulates the exact
 products of represented charges, weights, velocities and stencil weights,
 then divides by the cell volume and rounds once. This check precedes the
 Fourier continuity correction and also covers cancellations within a
-population. Ordinary components retain the native accumulation order.
+population. Dense stencils also use a [visit count](../benchmark/measurements/dense_reaction_2026_12_28/README.md)
+to detect an accumulation of rounding errors that exceeds the relative
+screen. Ordinary components retain the native accumulation order.
 The [shared midpoint deposit](../benchmark/measurements/midpoint_current_2026_12_27/README.md)
 checks both populations during the same pass as the ordinary current.
 The screen does not guarantee correct rounding of every current.
