@@ -1,0 +1,6 @@
+[testset] depth=2 seconds=1.6 compile=1.5 name=A container returns its state, and damage is reported
+[testset] depth=1 seconds=3.5 compile=2.2 name=io/metadata.jl
+[testset] depth=0 seconds=4.0 compile=2.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total  Time
+HybridPlasmaPIC |   52     52  4.0s
+exit = 0

@@ -41,6 +41,33 @@ using HybridPlasmaPIC.SHA: sha256
     )
 end
 
+@testset "Metadata discovers a checkout on each archive" begin
+    root = pkgdir(HybridPlasmaPIC)
+    gitdir = readchomp(`git -C $root rev-parse --absolute-git-dir`)
+    head = readchomp(`git -C $root rev-parse HEAD`)
+    commit = HybridPlasmaPIC._metadata_git_commit
+    @test commit(joinpath(root, "src", "io")) == head
+    @test commit(gitdir) == head
+    in_directory() do directory
+        source = mkpath(joinpath(directory, "package", "src"))
+        withenv("GIT_DIR" => nothing) do
+            expected = try
+                readchomp(pipeline(`git -C $source rev-parse HEAD`; stderr = devnull))
+            catch
+                "unknown"
+            end
+            @test commit(source) == expected
+            withenv("GIT_DIR" => gitdir) do
+                @test commit(source) == head
+            end
+            # A source directory may become a checkout within a single run.
+            write(joinpath(directory, ".git"), "gitdir: $gitdir\n")
+            @test commit(source) == head
+            @test commit(source) == readchomp(`git -C $source rev-parse HEAD`)
+        end
+    end
+end
+
 @testset "Model types identify the backend without loading a device extension" begin
     for model in (
         CUDAHybridStepper,

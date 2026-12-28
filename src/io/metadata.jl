@@ -51,6 +51,35 @@ function _file_content_hash(path::AbstractString)
     return bytes2hex(SHA.sha256(read(path)))
 end
 
+# Installed packages and extracted archives often have no checkout. Avoid
+# starting a new git process for every archive in that case. A repository
+# can start at any ancestor, including a worktree pointer or a bare repo.
+function _may_have_git_repository(root)
+    haskey(ENV, "GIT_DIR") && return true
+    dir = realpath(root)
+    while true
+        (ispath(joinpath(dir, ".git")) || ispath(joinpath(dir, "HEAD"))) && return true
+        parent = dirname(dir)
+        parent == dir && return false
+        dir = parent
+    end
+end
+
+function _metadata_git_commit(root)
+    missing = try
+        !_may_have_git_repository(root)
+    catch
+        # Let git decide if an ancestor could not be inspected.
+        false
+    end
+    missing && return "unknown"
+    try
+        return readchomp(pipeline(`git -C $root rev-parse HEAD`; stderr = devnull))
+    catch
+        return "unknown"
+    end
+end
+
 const _SERIAL_RANK_LAYOUT = "serial;ranks=1;dims=(1);coords=(0);periodic=false"
 
 function _validated_rng_seed(rng_seed::Integer)
@@ -113,11 +142,7 @@ function _capture_metadata(
     rank_layout::AbstractString = "",
 )
     root = dirname(dirname(@__DIR__))
-    git_commit = try
-        readchomp(pipeline(`git -C $root rev-parse HEAD`; stderr = devnull))
-    catch # The package is not in a repository, or there is no git.
-        "unknown"
-    end
+    git_commit = _metadata_git_commit(root)
 
     project_hash = _file_content_hash(joinpath(root, "Project.toml"))
     manifest_hash = _file_content_hash(joinpath(root, "Manifest.toml"))

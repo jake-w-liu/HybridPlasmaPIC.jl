@@ -1,0 +1,16 @@
+before commit 55.722800 ms 3168 bytes
+before metadata 60.187400 ms 14192 bytes
+before cpu 0.370750 ms 2464 bytes
+before toml 1.052300 ms 5520 bytes
+after commit 52.515950 ms 3168 bytes
+after metadata 1.624600 ms 30784 bytes
+after cpu 0.395850 ms 2464 bytes
+after toml 0.618200 ms 5520 bytes
+gitold commit 67.941200 ms 3328 bytes
+gitold metadata 67.261000 ms 14512 bytes
+gitold cpu 0.384500 ms 2464 bytes
+gitold toml 0.642550 ms 5600 bytes
+gitnew commit 70.040800 ms 3328 bytes
+gitnew metadata 68.477600 ms 15488 bytes
+gitnew cpu 0.429550 ms 2464 bytes
+gitnew toml 0.913600 ms 5520 bytes
