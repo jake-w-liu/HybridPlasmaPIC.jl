@@ -136,7 +136,7 @@ function PairedEMPICStepper(
     weight = _require_finite_positive_real("pair weight", pair_weight, T)
     velocity isa NTuple{3,Real} ||
         throw(ArgumentError("paired EMPIC velocity requires three Cartesian components"))
-    drift = map(v -> _require_finite_real("source velocity", v, T), velocity)
+    drift = map(v -> _neutral_input("source velocity", v, T, _require_finite_real), velocity)
     rng_seed = _paired_empic_integer(seed, "source seed", UInt64)
     tag = _paired_empic_integer(birth_tag, "birth tag", UInt32)
     origins = _paired_empic_origins(rows, capacity, id_namespace)

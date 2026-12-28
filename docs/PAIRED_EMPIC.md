@@ -5,6 +5,7 @@ populations in a serial periodic Fourier grid of dimension 1–3. The first
 population has negative charge and the second has the equal opposite charge.
 Their masses may differ. This source prescribes a finite external reservoir
 with uniform positions over the domain and a common Cartesian injection velocity.
+Every nonzero velocity component must remain nonzero at grid precision.
 It models particle supply without impact-ionization chemistry, binding-energy
 loss or neutral transport.
 

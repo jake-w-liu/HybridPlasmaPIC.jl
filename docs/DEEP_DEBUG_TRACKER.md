@@ -400,6 +400,14 @@ clock and implicit changes. All eleven core CI jobs and their steps passed
 at [`0018bd6b`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52197736505)
 and [`69c9c69b`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52198247564).
 
+**P36 paired injection.** A nonzero velocity could round to zero when
+converted to grid precision. In a Float32 example with two masses of
+2⁵⁶ and weight 2⁹⁵, losing the specified 2⁻¹⁵¹ drift removed two units
+of momentum. Admission now rejects a lost component. A representable
+smallest subnormal and signed zero still pass. An independent reviewer
+tested the controls and the neighboring reaction and EM source tests
+on Julia 1.13.5.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

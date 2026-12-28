@@ -441,6 +441,7 @@ end
         "pair weight must be finite and positive" => with(; pair_weight = 0),
         "requires three Cartesian components" => with(; velocity = (1, 0)),
         "source velocity must be finite" => with(; velocity = (0, NaN, 0)),
+        "nonzero source velocity" => with(; velocity = (0, -tiny, 0)),
         "within UInt32 range" => with(; birth_tag = 2^32),
         "must be :shared or :per_species" => with(; id_namespace = :other),
         "positive unique IDs in each namespace" => named([1, LAST]),
@@ -453,6 +454,10 @@ end
     # which an electron may have too if each species counts for itself.
     @test named([1, top - 8])().id_origin == (top - 8, top - 8)
     @test named([LAST, top - 4]; id_namespace = :per_species)().id_origin == (top - 4, LAST)
+    @test isequal(
+        paired(; velocity = (0, big(nextfloat(0.0)), -0.0)).velocity,
+        (0.0, nextfloat(0.0), -0.0),
+    )
 
     # Edit a model after its first birth, then advance it.
     function after(edit!; act! = st -> step!(st, 1 / 16), options...)
