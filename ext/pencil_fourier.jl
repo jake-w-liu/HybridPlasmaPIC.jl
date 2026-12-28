@@ -334,36 +334,73 @@ end
 
 # Scale one validated field into the physical transform input, agree any
 # lost-nonzero rescaling error, then transform it into `spectral`.
-function _forward_field!(spectral, field, g::DistributedFourierGrid, scale, context)
+function _forward_field!(
+    spectral,
+    field,
+    g::DistributedFourierGrid,
+    scale,
+    context,
+    projection = nothing,
+    c = 0,
+)
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "input scaling") do
-        SpectralOperators._copy_fft_input!(parent(g.physical), parent(field), scale)
+        raw = parent(field)
+        input =
+            projection === nothing ? raw :
+            HybridPlasmaPIC._empic_projection_input!(parent(g.staging), raw, c, projection)
+        SpectralOperators._copy_fft_input!(parent(g.physical), input, scale)
     end
     return HybridPlasmaPIC.distributed_fft_forward!(spectral, g.fft, g.physical)
 end
 
 # Normalized inverse transform, then stage the rescaled real part privately.
-function _inverse_field!(staging, spectral, g::DistributedFourierGrid, scale, context)
+function _inverse_field!(
+    staging,
+    spectral,
+    g::DistributedFourierGrid,
+    scale,
+    context,
+    offset = zero(scale),
+)
     HybridPlasmaPIC.distributed_fft_inverse!(g.physical, g.fft, spectral)
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "output preparation") do
         SpectralOperators._store_fft_output!(parent(staging), parent(g.physical), scale)
+        iszero(offset) || (parent(staging) .+= offset)
     end
     return staging
 end
 
 _staging_buffers(g::DistributedFourierGrid) = (g.staging, g.staging_work[1], g.staging_work[2])
 
-# The forward transforms use inputs divided by scale. Only the owner of
-# the global zero mode needs to install the three normalized sums.
-function _pencil_projection_dc!(waves, sums, scale::T) where {T}
-    sums === nothing && return nothing
-    dc = CartesianIndex(1, 1, 1)
-    checkbounds(Bool, first(waves), dc) || return nothing
-    denominator = HybridPlasmaPIC._exact_rational(scale)
+function _pencil_project_mode!(waves, k, source, divisor, I)
+    original = ntuple(d -> waves[d][I], 3)
+    corrected = HybridPlasmaPIC._spectral_project_mode(original, k, source, divisor)
     for c = 1:3
-        value = HybridPlasmaPIC._from_exact(T, sums[c] / denominator)
-        HybridPlasmaPIC._empic_restore_dc!(waves[c], dc, value)
+        waves[c][I] = corrected[c]
     end
     return nothing
+end
+
+# Only the owner installs the three global zero modes. If scaling
+# would make their physical mean subnormal, every rank can restore it
+# after undoing the scale. This avoids rounding away a finite mean.
+function _pencil_projection_dc!(waves, projection, scale::T, count) where {T}
+    offsets = (zero(T), zero(T), zero(T))
+    projection === nothing && return offsets
+    dc = CartesianIndex(1, 1, 1)
+    owner = checkbounds(Bool, first(waves), dc)
+    !owner && isone(scale) && return offsets
+    denominator = HybridPlasmaPIC._exact_rational(scale)
+    return ntuple(3) do c
+        total = projection[c].dc
+        value = HybridPlasmaPIC._from_exact(T, total / denominator)
+        if !isone(scale) && !iszero(total) && abs(value) < count * floatmin(T)
+            owner && (waves[c][dc] = zero(T))
+            return HybridPlasmaPIC._from_exact(T, total / count)
+        end
+        owner && HybridPlasmaPIC._empic_restore_dc!(waves[c], dc, value)
+        return zero(T)
+    end
 end
 
 function _publish_components!(out::NTuple{3,R}, staging::NTuple{3,R}) where {R}
@@ -609,7 +646,7 @@ SpectralOperators.project_divfree!(B, g::DistributedFourierGrid) =
 function _pencil_project_divfree!(
     B,
     g::DistributedFourierGrid{T,<:Any,<:Any,<:Any,R},
-    dc_sums,
+    projection,
 ) where {T,R}
     local_magnitude::Union{Float32,Float64} = HybridPlasmaPIC._mpi_collective_stage(
         g.fft.comm,
@@ -620,30 +657,40 @@ function _pencil_project_divfree!(
         _require_distinct_components(B, "project_divfree! components must not alias each other")
         _finite_vector_magnitude(B)
     end
-    return _project_divfree!(B::NTuple{3,R}, g, local_magnitude::T, dc_sums)
+    return _project_divfree!(B::NTuple{3,R}, g, local_magnitude::T, projection)
 end
 
 function _project_divfree!(
     B::NTuple{3,R},
     g::DistributedFourierGrid{T,F,A,B_,R},
     local_magnitude::T,
-    dc_sums,
+    projection,
 ) where {T,F,A,B_,R}
     context = "Distributed divergence-free projection"
     # The projector is dimensionless; the serial method uses a unit gain.
     scale = _agreed_scale(g, local_magnitude, one(T))
     spectral = (g.spectral, g.spectral_work[1], g.spectral_work[2])
     for c = 1:3
-        _forward_field!(spectral[c], B[c], g, scale, context)
+        _forward_field!(spectral[c], B[c], g, scale, context, projection, c)
     end
-    HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "mode projection") do
+    offsets = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "mode projection") do
         waves = map(PencilArrays.global_view, spectral)
-        SpectralOperators._project_fourier_modes!(waves, g.kvec)
-        _pencil_projection_dc!(waves, dc_sums, scale)
+        if projection === nothing
+            SpectralOperators._project_fourier_modes!(waves, g.kvec)
+        else
+            # Use the same transverse projection as the implicit electric
+            # field. Normalizing all components by the largest can erase
+            # an independent transverse wave before rescaling.
+            for I in CartesianIndices(first(waves))
+                wave = ntuple(d -> g.kvec[d][I[d]], 3)
+                _pencil_project_mode!(waves, wave, zero(Complex{T}), one(T), I)
+            end
+        end
+        _pencil_projection_dc!(waves, projection, scale, g.count)
     end
     staging = _staging_buffers(g)
     for c = 1:3
-        _inverse_field!(staging[c], spectral[c], g, scale, context)
+        _inverse_field!(staging[c], spectral[c], g, scale, context, offsets[c])
     end
     return _publish_components!(B, staging)
 end

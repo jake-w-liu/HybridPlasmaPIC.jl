@@ -1,0 +1,61 @@
+scaled Float32 want=1.0e-45 got=0.0
+
+scaled longitudinal DC: Test Failed at <scratch>\tiny.jl:23
+  Expression: all((==)(small / 3), parent(st.fields.E[1]))
+   Evaluated: all(Base.Fix2{typeof(==), Float32}(==, 1.0f-45), Float32[0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\tiny.jl:23 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <scratch>\tiny.jl:8
+scaled Float32 want=1.401e-42 got=1.76e-42
+
+scaled longitudinal DC: Test Failed at <scratch>\tiny.jl:23
+  Expression: all((==)(small / 3), parent(st.fields.E[1]))
+   Evaluated: all(Base.Fix2{typeof(==), Float32}(==, 1.401f-42), Float32[1.76f-42 1.76f-42 1.76f-42; 1.76f-42 1.76f-42 1.76f-42; 1.76f-42 1.76f-42 1.76f-42;;; 1.76f-42 1.76f-42 1.76f-42; 1.76f-42 1.76f-42 1.76f-42; 1.76f-42 1.76f-42 1.76f-42;;; 1.76f-42 1.76f-42 1.76f-42; 1.76f-42 1.76f-42 1.76f-42; 1.76f-42 1.76f-42 1.76f-42])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\tiny.jl:23 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <scratch>\tiny.jl:8
+scaled Float64 want=5.0e-324 got=0.0
+
+scaled longitudinal DC: Test Failed at <scratch>\tiny.jl:23
+  Expression: all((==)(small / 3), parent(st.fields.E[1]))
+   Evaluated: all(Base.Fix2{typeof(==), Float64}(==, 5.0e-324), [0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\tiny.jl:23 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <scratch>\tiny.jl:8
+scaled Float64 want=4.94e-321 got=6.205e-321
+
+scaled longitudinal DC: Test Failed at <scratch>\tiny.jl:23
+  Expression: all((==)(small / 3), parent(st.fields.E[1]))
+   Evaluated: all(Base.Fix2{typeof(==), Float64}(==, 4.94e-321), [6.205e-321 6.205e-321 6.205e-321; 6.205e-321 6.205e-321 6.205e-321; 6.205e-321 6.205e-321 6.205e-321;;; 6.205e-321 6.205e-321 6.205e-321; 6.205e-321 6.205e-321 6.205e-321; 6.205e-321 6.205e-321 6.205e-321;;; 6.205e-321 6.205e-321 6.205e-321; 6.205e-321 6.205e-321 6.205e-321; 6.205e-321 6.205e-321 6.205e-321])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\tiny.jl:23 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <scratch>\tiny.jl:8
+Test Summary:          | Fail  Total   Time
+scaled longitudinal DC |    4      4  14.6s
+RNG of the outermost testset: Random.Xoshiro(0xf3a58ee2e7021079, 0x74e11698f33c0054, 0xefa72fe922c034f7, 0xd86987f52412e968, 0xeb6f79ef6afb7c20)
+ERROR: LoadError: Some tests did not pass: 0 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\tiny.jl:7

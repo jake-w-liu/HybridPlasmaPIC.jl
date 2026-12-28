@@ -449,7 +449,7 @@ function _pencil_empic_constraint!(
     divisor::T,
     ::Val{current},
     context;
-    dc_sums = nothing,
+    projection = nothing,
 ) where {T,current}
     g = model.g
     magnitude, gain =
@@ -461,10 +461,10 @@ function _pencil_empic_constraint!(
     scale = _agreed_scale(g, magnitude, gain)
     spectra = (g.spectral, g.spectral_work...)
     for c = 1:3
-        _forward_field!(spectra[c], raw[c], g, scale, context)
+        _forward_field!(spectra[c], raw[c], g, scale, context, projection, c)
     end
     _pencil_empic_source_forward!(model, rho_n, rho_np1, scale, context)
-    HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "constraint modes") do
+    offsets = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "constraint modes") do
         all(a -> all(isfinite, parent(a)), (spectra..., model._source_spectral)) || throw(
             ArgumentError(
                 "electromagnetic constraint requires finite represented Fourier coefficients",
@@ -478,22 +478,18 @@ function _pencil_empic_constraint!(
             if current
                 HybridPlasmaPIC._empic_current_mode!(components, wave, source, divisor, I, dc)
             elseif !HybridPlasmaPIC._spectral_mode_is_null(wave)
-                original = ntuple(d -> components[d][I], 3)
-                corrected =
-                    HybridPlasmaPIC._spectral_project_mode(original, wave, source[I], divisor)
-                for c = 1:3
-                    components[c][I] = corrected[c]
-                end
+                _pencil_project_mode!(components, wave, source[I], divisor, I)
             end
         end
-        _pencil_projection_dc!(components, dc_sums, scale)
+        shifts = _pencil_projection_dc!(components, projection, scale, g.count)
         all(a -> all(isfinite, parent(a)), spectra) || throw(
             ArgumentError("complete electromagnetic projected Fourier coefficient is not finite"),
         )
+        shifts
     end
     staging = _staging_buffers(g)
     for c = 1:3
-        _inverse_field!(staging[c], spectra[c], g, scale, context)
+        _inverse_field!(staging[c], spectra[c], g, scale, context, offsets[c])
     end
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "constraint output validation") do
         _finite_vector_magnitude(staging)

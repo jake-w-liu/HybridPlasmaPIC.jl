@@ -9,10 +9,54 @@ include("../support/implicit_em.jl")
     g = FourierGrid(DC_CELLS, T.(DC_CELLS))
     build(ps; kwargs...) = ImplicitEMPICStepper(g, CIC(), ps; kwargs...)
     check_projection_dc(T, build, 1:prod(DC_CELLS), copyto!)
+    check_projection_planes(T, build, 1:prod(DC_CELLS), copyto!)
     tiny, large = nextfloat(zero(T)), floatmax(T)
     row = repeat(T[large, large, tiny, -large, -large], 1024)
     expected = 1024 * Rational{BigInt}(tiny)
     @test H._implicit_em_dc((row, -row)) == (expected, -expected)
+end
+
+@testset "Transverse work on $n in $T" for T in (Float32, Float64), n in ((3,), (3, 5))
+    g = FourierGrid(n, T.(n))
+    large = T(2)^(precision(T) + 5)
+    ps = [ParticleSet{length(n),T}(3; q, m = 1) for q in (1, -1)]
+    for p in ps
+        p.x[1] .= (0, 1, 2)
+        p.weight .= (large, 1, large)
+    end
+    ps[1].v[3] .= (1, 1, -1)
+    st = ImplicitEMPICStepper(
+        g,
+        CIC(),
+        ps;
+        mobile = [true, false],
+        nonlinear_atol = 1 / 4,
+        nonlinear_rtol = 0,
+    )
+    st.fields.E[3][2] = 1
+    init!(st, ps)
+    # The initial guess passes. Only the small central marker does
+    # work, and the current is invisible to the divergence operator.
+    h = inv(8large)
+    step!(st, ps, h)
+    r = implicit_em_diagnostics(st).last_report
+    @test r.newton_iterations == 0
+    @test st.fields.J[3] == st.fields.Jraw[3]
+    @test r.current_work == r.raw_work == r.particle_work == h
+end
+
+@testset "A constant transverse plane on prime-length axes in $T" for T in (Float32, Float64)
+    n = (3, 7, 11)
+    g = FourierGrid(n, T.(n))
+    empty = ParticleSet{3,T}[]
+    st = ImplicitEMPICStepper(g, CIC(), empty)
+    large = T(2)^(precision(T) + 5)
+    for I in CartesianIndices(n)
+        st.fields.E[1][I] = (large, one(T), -large)[I[1]]
+    end
+    init!(st, empty)
+    @test maximum(abs, st.fields.E[1] .- T(1 / 3)) <= 8eps(T)
+    @test all(a -> maximum(abs, a) <= 8eps(T), st.fields.E[2:3])
 end
 
 @testset "Tied final residuals in $T" for T in (Float32, Float64)

@@ -1,0 +1,53 @@
+scaled Float32 want=1.0e-45 got=1.0e-45
+scaled Float32 want=1.401e-42 got=1.401e-42
+scaled Float64 want=5.0e-324 got=5.0e-324
+scaled Float64 want=4.94e-321 got=4.94e-321
+Test Summary:          | Pass  Total   Time
+scaled longitudinal DC |    4      4  14.6s
+Test Summary:          | Pass  Total   Time
+scaled longitudinal DC |    4      4  14.8s
+Test Summary:                 |
+Test Summary:                 | Pass
+Pass  Total
+Total
+Time
+Time
+
+Explicit pencil compatibility |    4
+
+    4  6.8s
+Explicit pencil compatibility
+
+ |    4      4  6.8s
+pencil axial combined Float32 1 target=(0.6666667f0, 0.33333328f0, 0.0f0) error=(0.0f0, 0.0f0, 0.0f0) physical=(0.6666667f0, 0.33333328f0, 0.0f0)
+pencil axial combined Float32 2 target=(0.0f0, 0.6666667f0, 0.16666664f0) error=(0.0f0, 0.0f0, 0.0f0) physical=(0.0f0, 0.6666667f0, 0.16666664f0)
+pencil axial combined Float32 3 target=(0.33333334f0, 0.0f0, 0.16666664f0) error=(0.0f0, 0.0f0, 0.0f0) physical=(0.33333334f0, 0.0f0, 0.16666664f0)
+pencil magnetic axial Float32 error=0.0 retained=8.271806e-25 expected=8.271806e-25
+pencil axial combined Float32 1 target=(0.6666667f0, 0.16666667f0, 0.0f0) error=(0.0f0, 0.0f0, 0.0f0) physical=(0.6666667f0, 0.16666667f0, 0.0f0)
+pencil axial combined Float32 2 target=(0.0f0, 0.16666667f0, 0.33333334f0) error=(0.0f0, 0.0f0, 0.0f0) physical=(0.0f0, 0.16666667f0, 0.33333334f0)
+pencil axial combined Float32 3 target=(0.33333334f0, 0.0f0, 0.6666667f0) error=(0.0f0, 0.0f0, 0.0f0) physical=(0.33333334f0, 0.0f0, 0.6666667f0)
+pencil magnetic axial Float32 error=0.0 retained=8.271806e-25 expected=8.271806e-25
+pencil axial combined Float64 1 target=(0.6666666666666666, 0.3333333333333333, 0.0) error=(0.0, 0.0, 0.0) physical=(0.6666666666666666, 0.3333333333333333, 0.0)
+pencil axial combined Float64 2 target=(0.0, 0.6666666666666666, 0.16666666666666666) error=(0.0, 0.0, 0.0) physical=(0.0, 0.6666666666666666, 0.16666666666666666)
+pencil axial combined Float64 3 target=(0.3333333333333333, 0.0, 0.16666666666666666) error=(0.0, 0.0, 0.0) physical=(0.3333333333333333, 0.0, 0.16666666666666666)
+pencil magnetic axial Float64 error=0.0 retained=2.409919865102884e-181 expected=2.409919865102884e-181
+pencil axial combined Float64 1 target=(0.6666666666666666, 0.16666666666666666, 0.0) error=(0.0, 0.0, 0.0) physical=(0.6666666666666666, 0.16666666666666666, 0.0)
+pencil axial combined Float64 2 target=(0.0, 0.16666666666666666, 0.3333333333333333) error=(0.0, 0.0, 0.0) physical=(0.0, 0.16666666666666666, 0.3333333333333333)
+pencil axial combined Float64 3 target=(0.3333333333333333, 0.0, 0.6666666666666666) error=(0.0, 0.0, 0.0) physical=(0.3333333333333333, 0.0, 0.6666666666666666)
+pencil magnetic axial Float64 error=0.0 retained=2.409919865102884e-181 expected=2.409919865102884e-181
+Test Summary:                        |
+Test Summary:                        |
+Pass
+Pass
+Total   Time
+Total   Time
+
+
+projection planes, current, exact DC
+projection planes, current, exact DC |
+ |   60
+  60     60
+   60
+11.0s
+11.0s
+exit = 0

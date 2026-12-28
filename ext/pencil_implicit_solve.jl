@@ -1,5 +1,5 @@
 # Each Krylov vector stores just the opening-owner velocity rows and six
-# physical pencils. Only scalar products, norms and decisions are global.
+# physical pencils. Projection uses the global extrema of each axial plane.
 HPIC._implicit_pic_all(st::DistributedImplicitEMPIC, ok) =
     MPI.Allreduce(Int(ok), min, st.g.fft.comm) == 1
 HPIC._implicit_pic_any(st::DistributedImplicitEMPIC, changed) =
@@ -15,9 +15,12 @@ end
 
 # The current, electric and magnetic projections retain the same zero
 # modes as the serial solve. Combine their sums in one reduction.
-function _implicit_pencil_dc(st, fields)
+function _implicit_pencil_projection(st, fields)
     z = zero(Rational{BigInt})
-    return _pencil_exact_sum(
+    owned = st._layout.by_rank[st._layout.rank]
+    bounds = HPIC._implicit_em_planes(fields, st.g.n, owned)
+    MPI.Allreduce!(bounds, MPI.MAX, st.g.fft.comm)
+    dc = _pencil_exact_sum(
         st.g.fft.comm,
         _PENCIL_IMPLICIT_CONTEXT,
         "local zero modes",
@@ -27,6 +30,7 @@ function _implicit_pencil_dc(st, fields)
     ) do
         HPIC._implicit_em_dc(fields)
     end
+    return HPIC._implicit_em_projection(dc, bounds, st.g.n, owned)
 end
 
 function HPIC._gmres_norm(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEMPIC}, x)
@@ -223,7 +227,8 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         context,
     )
     opening = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), w.old.rho_n)
-    dc = _implicit_pencil_dc(st, (w.endpoint.Jraw..., w.endpoint.E..., w.endpoint.B...))
+    projection =
+        _implicit_pencil_projection(st, (w.endpoint.Jraw..., w.endpoint.E..., w.endpoint.B...))
     _pencil_empic_constraint!(
         st,
         endpoint.J,
@@ -233,7 +238,7 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         w.h,
         Val(true),
         context;
-        dc_sums = dc[1:3],
+        projection = projection[1:3],
     )
     _pencil_empic_constraint!(
         st,
@@ -244,9 +249,9 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         one(T),
         Val(false),
         context;
-        dc_sums = dc[4:6],
+        projection = projection[4:6],
     )
-    _pencil_project_divfree!(endpoint.B, g, dc[7:9])
+    _pencil_project_divfree!(endpoint.B, g, projection[7:9])
     curlE, curlB = _implicit_trial(st, "field midpoint") do
         HPIC._implicit_em_midpoint!(w)
         wrap(a) = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), a)

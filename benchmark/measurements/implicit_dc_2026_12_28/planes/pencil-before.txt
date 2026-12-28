@@ -1,0 +1,8 @@
+pencil axial combined Float32 1 target=(0.6666667f0, 0.33333328f0, 0.0f0) error=(0.6666667f0, 0.33333328f0, 0.0f0) physical=(0.0f0, 0.0f0, 0.0f0)
+pencil axial combined Float32 2 target=(0.0f0, 0.6666667f0, 0.33333334f0) error=(0.0f0, 0.6666667f0, 0.33333334f0) physical=(0.0f0, 0.0f0, 0.0f0)
+pencil axial combined Float32 3 target=(0.33333334f0, 0.0f0, 0.6666667f0) error=(0.0f0, 0.0f0, 0.0f0) physical=(0.33333334f0, 0.0f0, 0.6666667f0)
+pencil magnetic axial Float32 error=1.0 retained=0.0 expected=8.271806e-25
+pencil axial combined Float64 1 target=(0.6666666666666666, 0.3333333333333333, 0.0) error=(0.6666666666666666, 0.3333333333333333, 0.0) physical=(0.0, 0.0, 0.0)
+pencil axial combined Float64 2 target=(0.0, 0.6666666666666666, 0.3333333333333333) error=(0.0, 0.6666666666666666, 0.3333333333333333) physical=(0.0, 0.0, 0.0)
+pencil axial combined Float64 3 target=(0.3333333333333333, 0.0, 0.6666666666666666) error=(0.0, 0.0, 0.0) physical=(0.3333333333333333, 0.0, 0.6666666666666666)
+pencil magnetic axial Float64 error=1.0 retained=0.0 expected=2.409919865102884e-181

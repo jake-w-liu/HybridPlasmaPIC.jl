@@ -1,0 +1,8 @@
+source <checkout>\src\HybridPlasmaPIC.jl
+prior Float32 (3,) raw/h 1.0 projected/h 0.0
+prior Float32 (3, 5) raw/h 1.0 projected/h 0.0
+prior Float64 (3,) raw/h 1.0 projected/h -21.333333333333332149095440399833023548126220703125
+prior Float64 (3, 5) raw/h 1.0 projected/h -21.333333333333332149095440399833023548126220703125
+Test Summary:                                | Pass  Total   Time
+historical complete turns and corrected work |   96     96  34.4s
+exit = 0

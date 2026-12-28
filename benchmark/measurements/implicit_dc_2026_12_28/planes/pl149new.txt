@@ -1,0 +1,43 @@
+source <checkout>\src\HybridPlasmaPIC.jl
+Test Summary:                                | Pass  Total   Time
+historical complete turns and corrected work |  480    480  33.3s
+work Float32 (-54.00001287460327, -54.00001287460327, -54.000014483929064, 54.00002574920961) residual 4.172325e-7
+projection metadata Float32 bytes 3784 seconds 3.978828125e-5
+work Float64 (-53.99999999999998, -53.99999999999998, -53.99999999999998, 53.999999999999964) residual 5.551115123125783e-16
+projection metadata Float64 bytes 4120 seconds 3.579609375e-5
+Test Summary:                         | Pass  Total   Time
+independent projection and exact work |  214    214  12.5s
+Test Summary:                 | Pass  Total  Time
+prime-axis longitudinal seeds |   42     42  0.2s
+[testset] depth=2 seconds=2.2 compile=2.0 name=The longitudinal parts of E and J are exact, Float64 on (4,) cells
+[testset] depth=2 seconds=2.9 compile=1.3 name=The longitudinal parts of E and J are exact, Float64 on (4, 4) cells
+[testset] depth=2 seconds=1.2 compile=1.0 name=The longitudinal parts of E and J are exact, Float32 on (4,) cells
+[testset] depth=2 seconds=1.6 compile=1.2 name=The field equations hold for numbers of every size, (EMPIC1D, Float64, (4,))
+[testset] depth=2 seconds=2.7 compile=2.0 name=The field equations hold for numbers of every size, (EMPIC, Float64, (4, 4, 4))
+[testset] depth=2 seconds=2.5 compile=2.3 name=A population moves like its single particles, EMPIC1D
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid input is rejected and stays visible
+[testset] depth=2 seconds=3.4 compile=3.4 name=Both currents cancel when two equal beams have different marker orders
+[testset] depth=2 seconds=1.9 compile=1.9 name=The current retains a unit of signed weight during a drift
+[testset] depth=1 seconds=25.8 compile=20.8 name=models/full_pic.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=1.5 compile=1.4 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=2.9 compile=2.8 name=Tied final residuals in Float32
+[testset] depth=2 seconds=2.7 compile=2.7 name=Tied final residuals in Float64
+[testset] depth=2 seconds=2.8 compile=2.6 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.0 compile=0.8 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=3.6 compile=3.5 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=8.4 compile=4.7 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.7 compile=1.7 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=6.6 compile=6.4 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.3 compile=0.6 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.8 compile=0.2 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=42.2 compile=33.1 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.1 compile=1.6 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=10.4 compile=9.9 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.4 compile=3.7 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=18.6 compile=15.6 name=models/implicit_em_moments.jl
+[testset] depth=1 seconds=2.7 compile=2.6 name=models/spectral_projection.jl
+[testset] depth=0 seconds=89.7 compile=72.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 7210   7210  1m29.7s
+exit = 0

@@ -60,6 +60,63 @@ function check_projection_dc(T, build, mine, paint!)
     @test abs(r.current_work / length(cells) + 2) <= 2tol
 end
 
+# Adding a zero-mean axial gradient cannot change the transverse
+# field. In particular a periodic x derivative sums to zero on each
+# x line, including when those lines belong to different pencils.
+function check_projection_planes(T, build, mine, paint!)
+    cells = CartesianIndices(DC_CELLS)
+    large = T(2)^(precision(T) + 5)
+    small = [I[1] == 2 ? T((1, 0, -1)[I[3]]) : zero(T) for I in cells]
+    seed = [small[I] + (large, 0, -large, 0, 0)[I[1]] for I in cells]
+    empty = ParticleSet{3,T}[]
+    st = build(empty)
+    paint!(st.fields.E[1], seed)
+    paint!(st.fields.E[2], small)
+    raw = copy(parent(st.fields.E[1]))
+    target = sum(parent(st.fields.E[2]); dims = 1)
+    fill!(parent(st.fields.E[2]), zero(T))
+    init!(st, empty)
+    error(a) = maximum(abs, sum(parent(a); dims = 1) .- target)
+    @test error(st.fields.E[1]) <= 32eps(T)
+    HybridPlasmaPIC._implicit_em_stage!(st, empty, T(1 / 8))
+    w, n = st.work, length(raw)
+    w.z[3n+1:4n] .= vec(raw)
+    HybridPlasmaPIC._implicit_em_residual!(w.residual, st, w.z, false)
+    @test error(w.endpoint.B[1]) <= 32eps(T)
+
+    # A transverse wave on an axial mode survives unchanged even if
+    # division by a much larger longitudinal wave would underflow.
+    huge = T(2)^(T === Float32 ? 80 : 600)
+    tiny = inv(huge)
+    wave = [T((1, -1, 0, 0, 0)[I[1]]) for I in cells]
+    paint!(st.fields.B[2], wave)
+    local_wave = parent(st.fields.B[2])
+    w.z[3n+1:4n] .= huge .* vec(local_wave)
+    w.z[4n+1:5n] .= tiny .* vec(local_wave)
+    HybridPlasmaPIC._implicit_em_residual!(w.residual, st, w.z, false)
+    @test maximum(abs, w.endpoint.B[2] ./ tiny .- local_wave) <= 32eps(T)
+
+    # Complete turns return both the midpoint and endpoint to their
+    # original nodes. The raw deposited current must remain intact.
+    ps = [ParticleSet{3,T}(length(mine); q, m = 1) for q in (1, -1)]
+    for (j, i) in enumerate(mine)
+        for p in ps
+            p.id[j], p.weight[j] = i, abs(seed[i])
+            for k = 1:3
+                p.x[k][j] = cells[i][k] - 1
+            end
+        end
+        ps[1].v[1][j] = sign(seed[i])
+    end
+    st = build(ps; mobile = [true, false], reduce_turns = true)
+    init!(st, ps)
+    HybridPlasmaPIC._implicit_em_stage!(st, ps, T(10))
+    w = st.work
+    HybridPlasmaPIC._implicit_em_residual!(w.residual, st, w.z, false)
+    @test w.endpoint.Jraw[1] == raw
+    @test error(w.endpoint.J[1]) <= 32eps(T)
+end
+
 # One zero-weight marker sees a uniform field. The rounded Boris endpoint
 # is always e, but for a negative opening velocity the true discrepancy
 # from the initial Newton guess is e + eps(e)/2, just above tolerance.

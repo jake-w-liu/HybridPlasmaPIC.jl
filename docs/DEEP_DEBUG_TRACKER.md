@@ -1175,6 +1175,13 @@ markers with a supplied workspace dropped from 82,008 bytes to zero.
 The Float64 near-cancellation stress test still needed 1,023 fallbacks
 in 1,024 attempts. A separate drifted subnormal kick remained under review.
 
+**P18 transverse structure.** [Nearly planar seeds](../benchmark/measurements/implicit_dc_2026_12_28/planes/README.md)
+lost a field amplitude of 2/3 and changed normalized unit work to zero
+or −21.33. The correction passed 480 earlier-history checks, 256
+projection and work controls, 7,210 package assertions and 1,303,
+2,403 and 4,603 rank-local checks on two, four and eight ranks. The
+scale of a removed gradient can still affect a separate subnormal wave.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

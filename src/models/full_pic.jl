@@ -2997,12 +2997,23 @@ function _empic_restore_dc!(wave, dc, value::T) where {T}
     return nothing
 end
 
+# Subtract only in FFT scratch. Keep both the deposited current and the
+# original inputs of the range-recovery path intact.
+function _empic_projection_input!(buffer, raw, d, projection)
+    shift = projection[d].shift
+    isempty(shift) && return raw
+    for I in CartesianIndices(raw)
+        buffer[I] = raw[I] - shift[I[d]]
+    end
+    return buffer
+end
+
 function _spectral_divergence_project!(
     F::NTuple{3,Array{T,D}},
     source,
     g::FourierGrid{D,T},
     meter = nothing;
-    dc_sums = nothing,
+    projection = nothing,
 ) where {D,T}
     srchat = g.sbuf
     bounds = _em_density_transform_bounds(T, length(srchat))
@@ -3037,6 +3048,7 @@ function _spectral_divergence_project!(
         g.plan * srchat
     end
     for d = 1:components
+        projection === nothing || _empic_projection_input!(buffers[d], F[d], d, projection)
         _empic_fft_charge!(meter, 1)
         g.plan * buffers[d]
     end
@@ -3067,7 +3079,8 @@ function _spectral_divergence_project!(
     end
     for d = 1:components
         _empic_fft_charge!(meter, 1)
-        dc_sums === nothing || _empic_restore_dc!(buffers[d], 1, _from_exact(T, dc_sums[d]))
+        projection === nothing ||
+            _empic_restore_dc!(buffers[d], 1, _from_exact(T, projection[d].dc))
         g.iplan * buffers[d]
         F[d] .= real.(buffers[d])
     end
@@ -3544,13 +3557,21 @@ function _empic_correct_current!(
     g::FourierGrid{D,T},
     dt::T,
     meter = nothing;
-    dc_sums = nothing,
+    projection = nothing,
 ) where {D,T}
     buffers = (g.cbuf, g.tbuf, g.abuf)
     delta = g.sbuf
     bounds = _em_density_transform_bounds(T, length(delta))
+    # On an odd implicit grid, the gradient has no component outside
+    # the spatial axes. A transform round trip can change an exactly
+    # transverse current and its work even though no mode needs editing.
+    # Explicit grids keep their original non-DC null-mode policy.
+    components = projection === nothing ? 3 : D
+    for c = (components+1):3
+        copyto!(J[c], Jraw[c])
+    end
     forward_sensitive = false
-    for c = 1:3
+    for c = 1:components
         @inbounds for I in eachindex(buffers[c], Jraw[c])
             value = Jraw[c][I]
             buffers[c][I] = value
@@ -3567,11 +3588,14 @@ function _empic_correct_current!(
     if forward_sensitive
         recovered = _empic_balanced_current(Jraw, rho_n, rho_np1, g, dt, meter)
         if recovered !== nothing
-            foreach(copyto!, J, recovered)
+            for c = 1:components
+                copyto!(J[c], recovered[c])
+            end
             return J
         end
     end
-    for c = 1:3
+    for c = 1:components
+        projection === nothing || _empic_projection_input!(buffers[c], Jraw[c], c, projection)
         _empic_fft_charge!(meter, 1)
         g.plan * buffers[c]
     end
@@ -3586,23 +3610,26 @@ function _empic_correct_current!(
             inverse_sensitive |=
                 _empic_extended_range(meter) && _em_transform_sensitive(delta[I], bounds)
         end
-        for c = 1:3
+        for c = 1:components
             inverse_sensitive |= _em_transform_sensitive(buffers[c][I], bounds)
         end
     end
     if inverse_sensitive && !forward_sensitive
         recovered = _empic_balanced_current(Jraw, rho_n, rho_np1, g, dt, meter)
         if recovered !== nothing
-            foreach(copyto!, J, recovered)
+            for c = 1:components
+                copyto!(J[c], recovered[c])
+            end
             return J
         end
     end
-    for c = 1:3
+    for c = 1:components
         _empic_fft_charge!(meter, 1)
-        dc_sums === nothing || _empic_restore_dc!(buffers[c], dc, _from_exact(T, dc_sums[c]))
+        projection === nothing ||
+            _empic_restore_dc!(buffers[c], dc, _from_exact(T, projection[c].dc))
         g.iplan * buffers[c]
     end
-    for c = 1:3
+    for c = 1:components
         J[c] .= real.(buffers[c])
     end
     return J

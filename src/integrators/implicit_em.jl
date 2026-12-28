@@ -844,8 +844,68 @@ function _implicit_em_dc(fields)
         _exact_rational(total)
     end
 end
+
+# A function of x_d in component d contributes only a gradient and the
+# uniform mode. A large such term can bury small transverse modes during
+# the forward transform, even when the original samples retain every bit.
+# Collect the two extrema in each plane, with both signs arranged for a
+# single maximum reduction across physical pencils.
+function _implicit_em_planes(fields, n, owned)
+    T = eltype(first(fields))
+    bounds = fill(T(-Inf), 2 * sum(n) * (length(fields) ÷ 3))
+    offset = 0
+    for (c, field) in enumerate(fields)
+        d = mod1(c, 3)
+        d > length(n) && continue
+        start = offset + first(owned[d]) - 1
+        for I in CartesianIndices(field)
+            i, x = start + I[d], field[I]
+            bounds[i] = max(bounds[i], x)
+            bounds[i+n[d]] = max(bounds[i+n[d]], -x)
+        end
+        offset += 2n[d]
+    end
+    return bounds
+end
+
+function _implicit_em_projection(dc, bounds::Vector{T}, n, owned) where {T}
+    empty = view(bounds, 1:0)
+    return ntuple(length(dc)) do c
+        d = mod1(c, 3)
+        d > length(n) && return (dc = dc[c], shift = empty)
+        offset = 2 * (sum(n) * div(c - 1, 3) + sum(n[1:(d-1)]; init = 0))
+        hi = view(bounds, (offset+1):(offset+n[d]))
+        lo = view(bounds, (offset+n[d]+1):(offset+2n[d]))
+        spread = maximum(i -> hi[i] + lo[i], eachindex(hi))
+        peak = max(maximum(hi), maximum(lo))
+        # A constant transverse plane can still acquire nonzero modes
+        # from the butterflies on a prime-sized axis.
+        if !iszero(peak) && spread <= sqrt(eps(T)) * peak
+            # The subtraction is exact when all values in the plane
+            # are within a factor two of its largest signed value.
+            for i in owned[d]
+                abs(hi[i]) < 2spread && (hi[i] = zero(T))
+            end
+            return (dc = dc[c], shift = view(hi, owned[d]))
+        end
+        return (dc = dc[c], shift = empty)
+    end
+end
+
+function _implicit_em_projection(fields, g)
+    dc = _implicit_em_dc(fields)
+    length(g.n) == 1 && return map(x -> (dc = x, shift = ()), dc)
+    owned = axes(first(fields))
+    return _implicit_em_projection(dc, _implicit_em_planes(fields, g.n, owned), g.n, owned)
+end
+
 function _implicit_em_project!(fields, rho, g)
-    return _spectral_divergence_project!(fields, rho, g; dc_sums = _implicit_em_dc(fields))
+    return _spectral_divergence_project!(
+        fields,
+        rho,
+        g;
+        projection = _implicit_em_projection(fields, g),
+    )
 end
 
 function _implicit_em_residual!(
@@ -868,7 +928,7 @@ function _implicit_em_residual!(
         w.endpoint.rho_np1,
         g,
         w.h;
-        dc_sums = _implicit_em_dc(w.endpoint.Jraw),
+        projection = _implicit_em_projection(w.endpoint.Jraw, g),
     )
     all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
     _implicit_em_project!(w.endpoint.E, w.endpoint.rho_np1, g)

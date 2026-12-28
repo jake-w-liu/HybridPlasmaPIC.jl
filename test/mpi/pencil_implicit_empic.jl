@@ -49,6 +49,17 @@ end
     g = distributed_fourier_grid(DC_CELLS, T.(DC_CELLS); process_grid = layout)
     build(ps; kwargs...) = distributed_implicit_empic(g, ps; kwargs...)
     check_projection_dc(T, build, RANK+1:RANKS:prod(DC_CELLS), (a, x) -> fill_cells!(x, a))
+    check_projection_planes(T, build, RANK+1:RANKS:prod(DC_CELLS), (a, x) -> fill_cells!(x, a))
+    # A large gradient forces FFT rescaling. Even if the normalized
+    # mean loses precision or rounds to zero, its physical value survives.
+    empty = ParticleSet{3,T}[]
+    st = build(empty)
+    tiny, large = nextfloat(zero(T)), floatmax(T) / 4
+    for small in (3tiny, 6000tiny)
+        fill_cells!(cell -> (large, small, -large)[cell[3]+1], st.fields.E[3])
+        init!(st, empty)
+        @test all(==(small / 3), parent(st.fields.E[3]))
+    end
 end
 
 @testset "Raw and projected pencil Maxwell residuals in $T" for T in (Float32, Float64)

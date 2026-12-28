@@ -158,6 +158,18 @@ a collective reduction. The owner of the zero mode accounts for transform
 scaling and restores any mean lost beyond the retained spectrum's
 rounding bound. [Opposing streams](../benchmark/measurements/implicit_dc_2026_12_28/README.md) exercise this
 case even when the solver would otherwise accept a zero residual.
+
+On the odd grid, a component along an axis that depends only on that
+coordinate contributes a gradient and a uniform term. The solver uses
+one additional maximum reduction of 6(nx + ny + nz) extrema per residual
+to detect [nearly planar inputs](../benchmark/measurements/implicit_dc_2026_12_28/planes/README.md).
+If the largest plane spread is at most √ε times the peak, it subtracts
+a plane value in transform scratch wherever the subtraction is exact
+by the factor-of-two criterion. The original sum determines the uniform
+term. A mean that would become subnormal under transform scaling can
+be returned in physical space after the inverse. The stored raw current
+and trial fields remain available for the original checks.
+
 Projected endpoint E and B and the opening fields form the means used for
 the Boris force and both curls. Every Arnoldi inner product, norm, block
 scale and accept or retry decision uses all ranks. The right preconditioner
