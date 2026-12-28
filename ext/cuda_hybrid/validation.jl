@@ -370,7 +370,7 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
         length(a) == length(st.species) for
         a in (st.scalars, st.factors, st.counts, st.binding, st.motion)
     ) || throw(ArgumentError("CUDA hybrid population workspace/binding layout changed"))
-    _ch_fixed_step(st.dt, st.NB)
+    st.cyclic ? _cc_default_step(st.dt, st.NB) : _ch_fixed_step(st.dt, st.NB)
     (st.thermal !== nothing) == _cht_live(st.model.closure) ||
         throw(ArgumentError("CUDA hybrid live pressure storage differs from its closure"))
     (st.cgl !== nothing) == _chg_active(st.model.closure) ||

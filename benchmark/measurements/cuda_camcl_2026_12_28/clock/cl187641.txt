@@ -1,0 +1,33 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\cl187-src\\src\\HybridPlasmaPIC.jl"
+Base.pkgversion(CUDA) = v"6.4.1"
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\cl187-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, cartesian = true, negzero = :rejected, e = ArgumentError("invalid initial Cartesian CAM-CL copies"))
+(T = Float32, cartesian = true, impossible_persistence = :rejected, e = ArgumentError("Cartesian CAM-CL subcycle clock does not replay"))
+(T = Float32, cartesian = true, minimum_default = :accepted)
+(T = Float64, cartesian = true, negzero = :rejected, e = ArgumentError("invalid initial Cartesian CAM-CL copies"))
+(T = Float64, cartesian = true, impossible_persistence = :rejected, e = ArgumentError("Cartesian CAM-CL subcycle clock does not replay"))
+(T = Float64, cartesian = true, minimum_default = :accepted)
+(T = Float64, cartesian = false, negzero = :rejected, e = ArgumentError("resident CUDA CAM-CL initial copies do not have the synchronized seed phase"))
+(T = Float64, cartesian = false, impossible_persistence = :rejected, e = ArgumentError("resident CUDA CAM-CL opening clock is invalid"))
+(T = Float64, cartesian = false, minimum_default = :accepted)
+(T = Float64, mode = (opening_time = 0.0, bootstrap = :initial, sub_dt = 1.0, subcycles = 2, drift = 0.125, amplitude = 1.0, live = false))
+(T = Float32, mode = (opening_time = 0.0f0, bootstrap = :initial, sub_dt = 1.0f0, subcycles = 2, drift = 0.125f0, amplitude = 1.0f0, live = false))
+(T = Float32, n = (5, 4), shape = NGP(), k = 0, peak = 4.842877388000488e-8, receipt = nothing)
+(T = Float32, n = (5, 4), shape = NGP(), k = 1, peak = 1.1362135410308838e-7, receipt = (opening_time = 0.0f0, bootstrap = :initial, sub_dt = 0.00390625f0, subcycles = 4, drift = 1.1920929f-7, amplitude = 0.5297682f0, live = true))
+(T = Float32, n = (5, 4), shape = NGP(), k = 2, peak = 4.76837158203125e-7, receipt = (opening_time = 0.015625f0, bootstrap = :persistent, sub_dt = 0.00390625f0, subcycles = 2, drift = 1.7881393f-7, amplitude = 0.5297929f0, live = true))
+(T = Float32, n = (5, 4), shape = NGP(), k = 3, peak = 4.76837158203125e-7, receipt = (opening_time = 0.0234375f0, bootstrap = :substep_change, sub_dt = 0.0078125f0, subcycles = 2, drift = 5.9604645f-8, amplitude = 0.52984405f0, live = true))
+(T = Float32, n = (5, 4), shape = NGP(), k = 4, peak = 4.76837158203125e-7, receipt = (opening_time = 0.0390625f0, bootstrap = :magnetic_edit, sub_dt = 0.0078125f0, subcycles = 2, drift = 5.9604645f-8, amplitude = 0.5300091f0, live = true))
+(T = Float32, n = (5, 4), time = 0.0128915, cpu_bytes = 488437, gpu_bytes = 188, t = (downloaded = 2468, calls = 142, uploaded = 0, internal = 1200))
+(T = Float64, n = (4, 3, 3), shape = CIC(), k = 0, peak = 1.3877787807814457e-16, receipt = nothing)
+(T = Float64, n = (4, 3, 3), shape = CIC(), k = 1, peak = 4.440892098500626e-16, receipt = (opening_time = 0.0, bootstrap = :initial, sub_dt = 0.00390625, subcycles = 4, drift = 6.450682321634815e-9, amplitude = 0.5272245869314508, live = true))
+(T = Float64, n = (4, 3, 3), shape = CIC(), k = 2, peak = 6.661338147750939e-16, receipt = (opening_time = 0.015625, bootstrap = :persistent, sub_dt = 0.00390625, subcycles = 2, drift = 9.66514783484751e-9, amplitude = 0.5273036237240086, live = true))
+(T = Float64, n = (4, 3, 3), shape = CIC(), k = 3, peak = 4.440892098500626e-16, receipt = (opening_time = 0.0234375, bootstrap = :substep_change, sub_dt = 0.0078125, subcycles = 2, drift = 2.480287582262708e-8, amplitude = 0.5274584319348566, live = true))
+(T = Float64, n = (4, 3, 3), shape = CIC(), k = 4, peak = 6.661338147750939e-16, receipt = (opening_time = 0.0390625, bootstrap = :magnetic_edit, sub_dt = 0.0078125, subcycles = 2, drift = 3.8281590661326526e-8, amplitude = 0.5276052889676969, live = true))
+(T = Float64, n = (4, 3, 3), time = 0.0198189, cpu_bytes = 496437, gpu_bytes = 392, t = (downloaded = 2672, calls = 144, uploaded = 0, internal = 4320))
+Test Summary:                            | Pass  Total     Time
+Cyclic clocks, copies and coupled motion | 1672   1672  3m57.5s
+exit = 0

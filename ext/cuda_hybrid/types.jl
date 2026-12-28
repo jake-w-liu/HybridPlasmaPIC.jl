@@ -223,6 +223,7 @@ mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     const shape::Union{_CH.CIC,_CH.TSC}
     dt::Float64
     NB::Int
+    const cyclic::Bool
     configuration::C
     species::Vector{_CHParticle}
     scalars::Vector{Tuple{Float64,Float64}}

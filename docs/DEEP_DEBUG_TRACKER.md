@@ -1340,6 +1340,12 @@ A persistent receipt could also claim a preceding substep incompatible
 with its opening clock. Both CUDA solvers now require the positive-zero
 origin and check the represented interval before admitting a pair.
 
+**P14 lower endpoint for a cyclic default interval.** The original
+line solver checked an RK4 sixth step during construction and a cyclic
+half step during updates. It now applies the same cyclic check to both.
+[The two CUDA suites for these changes](../benchmark/measurements/cuda_camcl_2026_12_28/clock/README.md)
+passed 1,672 checks apiece with the RK4 control unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

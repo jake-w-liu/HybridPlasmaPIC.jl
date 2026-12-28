@@ -90,5 +90,13 @@ CUDA.allowscalar(false)
         bad = (; s..., receipt = (; s.receipt..., bootstrap = :persistent))
         @test_throws ArgumentError HybridPlasmaPIC._restore_checkpoint_state!(st, bad)
         @test isequal(s, cuda_camcl_host_snapshot(st))
+
+        # A legal explicit interval must also work as the constructor default.
+        make(dt) = cuda_camcl_stepper((4,), (T(4),), model, ps; dt, NB = 2, cartesian)
+        @test_throws ArgumentError make(prevfloat(h))
+        @test_throws ArgumentError cuda_hybrid_stepper((4,), (T(4),), model, ps; dt = h, NB = 2)
+        runner = init_camcl!(make(h))
+        @test step_camcl!(runner) === runner
+        @test HybridPlasmaPIC._checkpoint_state(runner).receipt.sub_dt === h / 2
     end
 end

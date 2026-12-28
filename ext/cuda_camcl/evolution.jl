@@ -85,6 +85,13 @@ function _cc_interval(h, nb)
     return sub
 end
 
+# The cyclic mover needs a half kick. It never uses the RK4 sixth.
+function _cc_default_step(dt, NB)
+    nb, h = _cc_count(NB), _ch_duration(dt)
+    _cc_interval(h, nb)
+    return h, nb
+end
+
 """
     cuda_camcl_stepper(n, L, model, species; dt, NB=2, shape=CIC(), B=nothing)
 
@@ -138,9 +145,8 @@ function _CH.cuda_camcl_stepper(
     )
     length(n) == length(L) == 1 && only(L) isa Float64 && shape isa Union{_CH.CIC,_CH.TSC} ||
         throw(ArgumentError("resident CUDA CAM-CL requires Float64 D1 and CIC or TSC"))
-    nb, h = _cc_count(NB), _ch_duration(dt)
-    _cc_interval(h, nb)
-    core = _CH.cuda_hybrid_stepper(n, L, model, species; dt = h, NB = nb, shape, B)
+    rows = species isa _CH.ParticleSet ? [species] : species
+    core = _ch_stepper(n, L, model, rows, true; dt, NB, shape, B)
     return _ch_scope(core) do
         count = core.g.n[1]
         st = _ResidentCUDACAMCL(

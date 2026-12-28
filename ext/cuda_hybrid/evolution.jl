@@ -21,6 +21,17 @@ function _CH.cuda_hybrid_stepper(
     L::Tuple,
     model::_CHModel,
     species::AbstractVector;
+    kwargs...,
+)
+    return _ch_stepper(n, L, model, species, false; kwargs...)
+end
+
+function _ch_stepper(
+    n::Tuple,
+    L::Tuple,
+    model::_CHModel,
+    species,
+    cyclic::Bool;
     dt::Real,
     NB::Integer = 1,
     shape = _CH.CIC(),
@@ -72,7 +83,7 @@ function _CH.cuda_hybrid_stepper(
         thermal ||
         throw(ArgumentError("CUDA hybrid pressure seeds require live field-aligned electrons"))
     shape isa Union{_CH.CIC,_CH.TSC} || throw(ArgumentError("CUDA hybrid requires CIC or TSC"))
-    h, nb = _ch_fixed_step(dt, NB)
+    h, nb = cyclic ? _cc_default_step(dt, NB) : _ch_fixed_step(dt, NB)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
     metadata = _CH.SpectralOperators._fourier_metadata((Int(n[1]),), L)
@@ -136,6 +147,7 @@ function _CH.cuda_hybrid_stepper(
                 shape,
                 h,
                 nb,
+                cyclic,
                 _ch_configuration(g, model, h, nb, scalars, shape, spectral),
                 owners,
                 scalars,

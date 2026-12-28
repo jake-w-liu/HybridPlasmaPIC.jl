@@ -74,3 +74,8 @@ rounded quotient because the earlier count can differ from the new
 one. At later steps the saved history no longer fixes the duration
 of the preceding interval. Its duration is at least twice the substep
 and the earlier accepted steps must fit before it.
+
+The original line constructor checks the cyclic half-kick limit
+for its default interval, matching explicit steps. The [clock and
+coupled motion checks](../benchmark/measurements/cuda_camcl_2026_12_28/clock/README.md)
+cover both precisions and the ordinary RK4 control.
