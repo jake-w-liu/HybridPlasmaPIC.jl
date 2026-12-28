@@ -1,0 +1,19 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\qual24\\src\\HybridPlasmaPIC.jl"
+label = "Float32-1-NGP"
+label = "Float32-1-CIC"
+label = "Float32-2-NGP"
+label = "Float32-2-CIC"
+label = "Float32-3-NGP"
+label = "Float32-3-CIC"
+label = "Float64-1-NGP"
+label = "Float64-1-CIC"
+label = "Float64-2-NGP"
+label = "Float64-2-CIC"
+label = "Float64-3-NGP"
+label = "Float64-3-CIC"
+Test Summary:                                 | Pass  Total     Time
+Cartesian CAM-CL in a separate process, write |  276    276  2m22.0s
+exit = 0

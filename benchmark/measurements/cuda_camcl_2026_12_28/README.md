@@ -107,3 +107,28 @@ transfers were at most 24 bytes. The median device bytes allocated per
 step were unchanged at 1,064, 1,344, 3,024 and 8,400 in table order.
 Other jobs ran concurrently. The timings include a slower 16³ Float32
 run and do not establish a general speedup.
+
+### Restart across CUDA versions
+
+[The independent process check](cross.jl) ran at `9a30e0d0`. From
+the package root run the driver as `cross.jl write DIR` in one CUDA
+environment and `cross.jl read DIR` in a second process with the other
+CUDA version. Repeat in reverse with a new directory. Use the Julia
+options at the top of this file.
+
+The [6.4.1 writer](cr186write641.txt) and [6.6.0 reader](cr186read641.txt)
+passed 276 and 684 checks. The [6.6.0 writer](cr186write6.txt) and
+[6.4.1 reader](cr186read6.txt) passed the same counts. Each direction
+covers 72 restores into empty populations, with raw checkpoints and
+archives at initialization, after a step, and with a pending magnetic
+edit. The D1–3 NGP runs carry a transverse helical field and the CIC
+runs have uniform parallel flow. Both precisions change the subdivision
+count from the constructor default, and Float32 uses compensated positions.
+
+An initial comparison of whole snapshots failed all 144 before and
+after comparisons in the first direction. The only differences in the
+printed records were the CUDA and cuFFT package version strings. Each
+host snapshot reports the runtime that took it. The driver checks the
+writer's tags against the writer modules and expects the reader's tags
+on new snapshots. The full snapshots match exactly with those expected
+values, including the next accepted step and all other metadata.

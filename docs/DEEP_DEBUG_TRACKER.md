@@ -1326,6 +1326,14 @@ per execution mode matched the bounded-probe revision. Independent
 solver checks covered 648 serial cases and 384 two-rank cases.
 Large weights can still amplify midpoint rounding, especially in Float32.
 
+**P14 Cartesian CAM-CL process boundaries.** [Both CUDA version orders](../benchmark/measurements/cuda_camcl_2026_12_28/README.md#restart-across-cuda-versions)
+passed 72 restores each at `9a30e0d0`. The initial whole-snapshot
+comparison identified the two version strings that a new runtime
+updates. The final comparison checks those tags against each process
+and requires exact agreement on all remaining state and metadata.
+[CI at `18f291de`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52278171523)
+also passed all 11 jobs, including JET.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
