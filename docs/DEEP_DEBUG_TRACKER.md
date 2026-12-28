@@ -1364,6 +1364,14 @@ changing only the gather increased self force and opening noise and
 lost the CIC work identity. The production method, campaign thresholds
 and package status remain unchanged.
 
+**Physical CUDA regression at `9a30e0d0`.** On Julia 1.13.5 outside
+MPI on the RTX PRO 4000, [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/9a30e0d0-6.4.1.txt)
+passed 88,114 checks in 39m29.0s and [CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/9a30e0d0-6.txt)
+passed 88,114 in 38m10.4s. These runs precede the CAM-CL clock
+changes and the second ordering of the two velocity sources.
+[All 11 main CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52279912496)
+also passed on `2178f73e`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
