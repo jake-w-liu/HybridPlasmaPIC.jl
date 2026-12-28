@@ -1,0 +1,19 @@
+elapsed passed 28 of 28 largest ratio of medians 1.2685824268018417 largest paired ratio 1.180522485124335
+3 resolved steps elapsed ratios (1.0073081417997662, 1.0073081417997662) median times 0.07701 0.0775728
+3 resolved archive_save elapsed ratios (1.117761934436043, 1.180522485124335) median times 0.1222806 0.1366806
+alloc passed 28 of 28 largest ratio of medians 1.0347111093879395 largest paired ratio 1.030727250752218
+3 resolved steps alloc ratios (0.9998773983574749, 0.9998800403172867) median times 30276919.0 30273207.0
+3 resolved archive_save alloc ratios (1.034203262687361, 1.030267455962556) median times 17190553.0 17778526.0
+active passed 28 of 28 largest ratio of medians 1.1753709827863985 largest paired ratio 1.1860233889532883
+3 resolved steps active ratios (1.0136625353762077, 0.9954513267111654) median times 0.055333799999999995 0.056089799999999995
+3 resolved archive_save active ratios (1.1753709827863985, 1.1580172470218615) median times 0.09434400000000001 0.1108892
+pre 3 resolved steps elapsed [48.334, 50.889, 77.01, 120.732, 77.884] GC [0.0, 0.0, 20.664, 44.198, 22.55] excluding GC [48.334, 50.889, 56.346, 76.534, 55.334]
+pre 3 resolved archive_save elapsed [97.779, 87.962, 122.281, 124.398, 139.276] GC [0.0, 0.0, 27.937, 30.425, 33.255] excluding GC [97.779, 87.962, 94.344, 93.973, 106.021]
+patch 3 resolved steps elapsed [52.922, 49.223, 77.573, 102.154, 100.427] GC [0.0, 0.0, 21.483, 32.093, 30.942] excluding GC [52.922, 49.223, 56.09, 70.061, 69.485]
+patch 3 resolved archive_save elapsed [158.59, 110.889, 136.681, 146.854, 102.154] GC [45.36, 0.0, 30.643, 31.388, 0.0] excluding GC [113.23, 110.889, 106.038, 115.467, 102.154]
+gcBase peak 1146699776
+gcPatch peak 1228689408
+scheduledBase peak 1166413824
+scheduledPatch peak 1156849664
+scheduled all four raw and continuation files identical, all four archive files identical apart from timestamp
+gc all four raw and continuation files identical, all four archive files identical apart from timestamp

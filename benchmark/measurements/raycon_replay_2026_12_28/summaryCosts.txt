@@ -1,0 +1,16 @@
+seconds passed 26 of 28 largest ratio of medians 1.9735241626354676 largest paired ratio 1.60762302179037
+miss (('3', 'resolved', 'steps', 'seconds'), (1.9735241626354676, 1.1392700322103304))
+miss (('3', 'resolved', 'archive_save', 'seconds'), (1.5255954671541039, 1.60762302179037))
+bytes passed 28 of 28 largest ratio of medians 1.0005746045941268 largest paired ratio 1.0005881572484348
+3-midpoint.raw 58946 58946 byte identical True
+3-midpoint.arc 59502 59502 byte identical False
+3-midpoint.end 58787 58787 byte identical True
+3-resolved.raw 59462 59462 byte identical True
+3-resolved.arc 60018 60018 byte identical False
+3-resolved.end 58411 58411 byte identical True
+257-midpoint.raw 79036 79036 byte identical True
+257-midpoint.arc 79592 79592 byte identical False
+257-midpoint.end 78877 78877 byte identical True
+257-resolved.raw 79552 79552 byte identical True
+257-resolved.arc 80108 80108 byte identical False
+257-resolved.end 78501 78501 byte identical True

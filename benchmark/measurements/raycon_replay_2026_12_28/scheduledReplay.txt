@@ -1,0 +1,95 @@
+12/28/2026 10:25:59 AM: waiting for > 10GiB, 17273868 KiB currently free
+Started ../check_schedule.jl
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(knots = 3, rule = :midpoint, suffix = ".raw", step = 4)
+(knots = 3, rule = :midpoint, suffix = ".arc", step = 4)
+(knots = 3, rule = :resolved, suffix = ".raw", step = 4)
+(knots = 3, rule = :resolved, suffix = ".arc", step = 4)
+(knots = 257, rule = :midpoint, suffix = ".raw", step = 4)
+(knots = 257, rule = :midpoint, suffix = ".arc", step = 4)
+(knots = 257, rule = :resolved, suffix = ".raw", step = 4)
+(knots = 257, rule = :resolved, suffix = ".arc", step = 4)
+Test Summary:                      | Pass  Total  Time
+Scheduled electron and ion heating |   48     48  6.2s
+(peak_bytes = 0x0000000045579000,)
+(knots = 3, rule = :midpoint, suffix = ".raw", step = 4)
+(knots = 3, rule = :midpoint, suffix = ".arc", step = 4)
+(knots = 3, rule = :resolved, suffix = ".raw", step = 4)
+(knots = 3, rule = :resolved, suffix = ".arc", step = 4)
+(knots = 257, rule = :midpoint, suffix = ".raw", step = 4)
+(knots = 257, rule = :midpoint, suffix = ".arc", step = 4)
+(knots = 257, rule = :resolved, suffix = ".raw", step = 4)
+(knots = 257, rule = :resolved, suffix = ".arc", step = 4)
+Test Summary:                    | Pass  Total  Time
+Candidate reads historical files |   48     48  2.3s
+(key = (3, "midpoint", "archive_load", :bytes), a = 1.5393748e7, b = 1.5197695e7, ratio = 0.98726411527589, paired = 0.98726411527589, screen = true)
+(key = (3, "midpoint", "archive_load", :seconds), a = 0.022445, b = 0.0273456, ratio = 1.218338159946536, paired = 1.0222166657405864, screen = true)
+(key = (3, "midpoint", "archive_save", :bytes), a = 1.5199136e7, b = 1.5197232e7, ratio = 0.999874729721479, paired = 0.9998689007892847, screen = true)
+(key = (3, "midpoint", "archive_save", :seconds), a = 0.0917903, b = 0.1370098, ratio = 1.4926392004383904, paired = 1.1179089729524796, screen = true)
+(key = (3, "midpoint", "diagnostic", :bytes), a = 6.400084e6, b = 6.397588e6, ratio = 0.9996100051186828, paired = 0.9996100051186828, screen = true)
+(key = (3, "midpoint", "diagnostic", :seconds), a = 0.0078701, b = 0.0087947, ratio = 1.1174826241089695, paired = 1.0843832715722606, screen = true)
+(key = (3, "midpoint", "raw_load", :bytes), a = 1.5115864e7, b = 1.5116344e7, ratio = 1.0000317547180895, paired = 1.000032813243425, screen = true)
+(key = (3, "midpoint", "raw_load", :seconds), a = 0.0264503, b = 0.0247703, ratio = 0.9364846523479885, paired = 1.0542029772631891, screen = true)
+(key = (3, "midpoint", "raw_save", :bytes), a = 1.4954928e7, b = 1.4953104e7, ratio = 0.9998780335151062, paired = 0.9998780335151062, screen = true)
+(key = (3, "midpoint", "raw_save", :seconds), a = 0.0411378, b = 0.0355714, ratio = 0.8646889235690776, paired = 0.9421505282246498, screen = true)
+(key = (3, "midpoint", "setup_cost", :bytes), a = 6.798856e6, b = 6.797752e6, ratio = 0.9998376197407328, paired = 0.9998211463810971, screen = true)
+(key = (3, "midpoint", "setup_cost", :seconds), a = 0.0077231, b = 0.007366, ratio = 0.9537620903523196, paired = 0.9888919251263834, screen = true)
+(key = (3, "midpoint", "steps", :bytes), a = 2.6145015e7, b = 2.6141351e7, ratio = 0.9998598585619477, paired = 0.9998598577900805, screen = true)
+(key = (3, "midpoint", "steps", :seconds), a = 0.0490844, b = 0.0510898, ratio = 1.0408561579646487, paired = 1.0408561579646487, screen = true)
+(key = (3, "resolved", "archive_load", :bytes), a = 1.745554e7, b = 1.7259551e7, ratio = 0.9887721032978641, paired = 0.9887658311604122, screen = true)
+(key = (3, "resolved", "archive_load", :seconds), a = 0.027982, b = 0.0274675, ratio = 0.9816131799013651, paired = 0.974455457297169, screen = true)
+(key = (3, "resolved", "archive_save", :bytes), a = 1.7256304e7, b = 1.7188921e7, ratio = 0.996095166149136, paired = 0.9960896247189449, screen = true)
+(key = (3, "resolved", "archive_save", :seconds), a = 0.0997872, b = 0.1522349, ratio = 1.5255954671541039, paired = 1.60762302179037, screen = false)
+(key = (3, "resolved", "diagnostic", :bytes), a = 6.416051e6, b = 6.397244e6, ratio = 0.9970687577140518, paired = 0.9970712952804853, screen = true)
+(key = (3, "resolved", "diagnostic", :seconds), a = 0.0083713, b = 0.0079429, ratio = 0.9488251526047328, paired = 0.9891985081978747, screen = true)
+(key = (3, "resolved", "raw_load", :bytes), a = 1.7177272e7, b = 1.7177768e7, ratio = 1.0000288753650755, paired = 1.0000260809020267, screen = true)
+(key = (3, "resolved", "raw_load", :seconds), a = 0.0309667, b = 0.0245251, ratio = 0.7919830010947244, paired = 0.7919830010947244, screen = true)
+(key = (3, "resolved", "raw_save", :bytes), a = 1.7011184e7, b = 1.6943897e7, ratio = 0.9960445434015646, paired = 0.996042662286176, screen = true)
+(key = (3, "resolved", "raw_save", :seconds), a = 0.0429939, b = 0.0390591, ratio = 0.9084800401917481, paired = 0.9798804319843141, screen = true)
+(key = (3, "resolved", "setup_cost", :bytes), a = 7.084872e6, b = 7.088943e6, ratio = 1.0005746045941268, paired = 1.0005881572484348, screen = true)
+(key = (3, "resolved", "setup_cost", :seconds), a = 0.0084073, b = 0.0079638, ratio = 0.9472482247570564, paired = 0.9476645296349602, screen = true)
+(key = (3, "resolved", "steps", :bytes), a = 3.0276887e7, b = 3.0273239e7, ratio = 0.9998795120515527, paired = 0.9998795120515527, screen = true)
+(key = (3, "resolved", "steps", :seconds), a = 0.0549671, b = 0.1084789, ratio = 1.9735241626354676, paired = 1.1392700322103304, screen = false)
+(key = (257, "midpoint", "archive_load", :bytes), a = 4.0023684e7, b = 4.0024836e7, ratio = 1.0000287829576109, paired = 1.0000295824369072, screen = true)
+(key = (257, "midpoint", "archive_load", :seconds), a = 0.0841117, b = 0.0945203, ratio = 1.1237473502497275, paired = 1.0127260138459173, screen = true)
+(key = (257, "midpoint", "archive_save", :bytes), a = 3.1339998e7, b = 3.1338366e7, ratio = 0.999947925969874, paired = 0.9999458839615569, screen = true)
+(key = (257, "midpoint", "archive_save", :seconds), a = 0.1219463, b = 0.1606644, ratio = 1.3175012279995377, paired = 1.3175012279995377, screen = true)
+(key = (257, "midpoint", "diagnostic", :bytes), a = 6.646151e6, b = 6.643719e6, ratio = 0.9996340739173696, paired = 0.9996461092556422, screen = true)
+(key = (257, "midpoint", "diagnostic", :seconds), a = 0.0083797, b = 0.0084129, ratio = 1.0039619556786041, paired = 1.0441656506862784, screen = true)
+(key = (257, "midpoint", "raw_load", :bytes), a = 3.9922349e7, b = 3.9923661e7, ratio = 1.0000328637976688, paired = 1.000034867813539, screen = true)
+(key = (257, "midpoint", "raw_load", :seconds), a = 0.0989128, b = 0.1015817, ratio = 1.0269823521323833, paired = 0.972815880496387, screen = true)
+(key = (257, "midpoint", "raw_save", :bytes), a = 3.1098222e7, b = 3.1096846e7, ratio = 0.9999557530973957, paired = 0.9999531807235006, screen = true)
+(key = (257, "midpoint", "raw_save", :seconds), a = 0.1095806, b = 0.0872561, ratio = 0.7962732454467306, paired = 0.7248003096695308, screen = true)
+(key = (257, "midpoint", "setup_cost", :bytes), a = 1.1908973e7, b = 1.1646838e7, ratio = 0.9779884461909519, paired = 0.9784469995362843, screen = true)
+(key = (257, "midpoint", "setup_cost", :seconds), a = 0.0127378, b = 0.0133222, ratio = 1.045879194209361, paired = 0.8766584496537864, screen = true)
+(key = (257, "midpoint", "steps", :bytes), a = 2.6157207e7, b = 2.6153543e7, ratio = 0.9998599238825461, paired = 0.9998593125406698, screen = true)
+(key = (257, "midpoint", "steps", :seconds), a = 0.0844142, b = 0.0906726, ratio = 1.0741391851134052, paired = 1.0741391851134052, screen = true)
+(key = (257, "resolved", "archive_load", :bytes), a = 4.2085556e7, b = 4.2086628e7, ratio = 1.0000254719220056, paired = 1.0000247115943093, screen = true)
+(key = (257, "resolved", "archive_load", :seconds), a = 0.0929246, b = 0.0957056, ratio = 1.0299274895990944, paired = 0.9612793598250625, screen = true)
+(key = (257, "resolved", "archive_save", :bytes), a = 3.3396542e7, b = 3.3395214e7, ratio = 0.9999602354040128, paired = 0.9999602354040128, screen = true)
+(key = (257, "resolved", "archive_save", :seconds), a = 0.15683, b = 0.1548391, ratio = 0.9873053624944208, paired = 0.9856266635655672, screen = true)
+(key = (257, "resolved", "diagnostic", :bytes), a = 6.645727e6, b = 6.643295e6, ratio = 0.9996340505711414, paired = 0.9996316412354163, screen = true)
+(key = (257, "resolved", "diagnostic", :seconds), a = 0.0093752, b = 0.0093399, ratio = 0.9962347469920642, paired = 1.0414417323390817, screen = true)
+(key = (257, "resolved", "raw_load", :bytes), a = 4.1983645e7, b = 4.1985197e7, ratio = 1.000036966775991, paired = 1.0000320124658066, screen = true)
+(key = (257, "resolved", "raw_load", :seconds), a = 0.1005467, b = 0.0979215, ratio = 0.9738907393280932, paired = 0.9884511376305737, screen = true)
+(key = (257, "resolved", "raw_save", :bytes), a = 3.315467e7, b = 3.315323e7, ratio = 0.9999565672045597, paired = 0.9999527067626857, screen = true)
+(key = (257, "resolved", "raw_save", :seconds), a = 0.0703456, b = 0.0809197, ratio = 1.1503164377018607, paired = 1.0945893656492276, screen = true)
+(key = (257, "resolved", "setup_cost", :bytes), a = 1.2458196e7, b = 1.193407e7, ratio = 0.9579292218552349, paired = 0.9579305061503287, screen = true)
+(key = (257, "resolved", "setup_cost", :seconds), a = 0.0130686, b = 0.0145312, ratio = 1.1119171143045161, paired = 1.1119171143045161, screen = true)
+(key = (257, "resolved", "steps", :bytes), a = 3.0289079e7, b = 3.0285431e7, ratio = 0.9998795605505205, paired = 0.9998779760787554, screen = true)
+(key = (257, "resolved", "steps", :seconds), a = 0.1134874, b = 0.0949238, ratio = 0.8364258939758952, paired = 0.8364258939758952, screen = true)
+Replay process peak 1163366400
+Formatting needed on src/models/toroidal_annulus_ion_rf.jl
+Formatting needed on test/diagnostics/ray_tracing.jl
+Formatting needed on test/raycon/raycon.jl
+Formatter checked, RSS 1163366400
+Focused trajectory (-2500.0, -2500.0) midpoint end_of_span switches 1
+Focused trajectory (3000.0, 500.0) midpoint end_of_span switches 1
+Focused trajectory (3000.0, 3000.0) midpoint end_of_span switches 1
+Focused trajectory (-3000.0, -500.0) midpoint end_of_span switches 1
+Focused trajectory (500.0, 3200.0) midpoint end_of_span switches 2
+Historical power difference 0.0
+Actual historical focused receipts recovered 0
+Test Summary:              | Total  Time
+Focused historical receipt |     0  4.8s
+Exit 0 at 12/28/2026 10:26:53

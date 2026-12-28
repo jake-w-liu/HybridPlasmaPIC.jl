@@ -721,6 +721,13 @@ An earlier file with inconsistent stored E can fail bitwise replay.
 The 6.6.0 device selection passed 59,762 assertions before the
 separate half-period guard in `49dcf672`.
 
+**Coupled RF comparison through `aacbb617`.** The [paired histories](../benchmark/measurements/raycon_replay_2026_12_28/README.md)
+passed both 1.5× screens across all 12 live feedback writers, with
+fresh raw and archive continuation. The two scheduled timing flags
+remain visible alongside the clean repeat. The separate 847 checks
+covered independent rays, spatial and marker refinement and coupling
+time. This run predates the next review of saved dose and ray power.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
