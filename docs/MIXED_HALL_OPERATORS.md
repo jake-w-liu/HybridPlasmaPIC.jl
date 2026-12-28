@@ -50,6 +50,48 @@ quadrature, the magnetic power, `J·E`, the outward Poynting flux at each x face
 and their signed residual. The residual is reported, not assumed zero. The
 ledger is not a full coupled energy or stability theorem.
 
+## Barotropic pressure force
+
+The default serial workspace uses `pressure_force=:pressure_gradient` and
+forms `−Dp/n` with the represented reciprocal density. For a pressure that
+depends only on density, the continuum identity is
+
+```text
+h′(n) = p′(n)/n,    −∇p/n = −∇h.
+```
+
+The discrete derivatives need not satisfy the chain rule. In particular,
+`curl(Dp/n)` can drive the magnetic field even with no bulk flow or current.
+A divergence projection leaves any component of this source that already
+satisfies its constraints.
+
+Use `MixedHallWorkspace(op; pressure_force=:enthalpy_gradient)` to form
+`−Dh` directly. All three axes use the same scalar on every node, including
+the SBP endpoints. The tensor product derivatives commute in exact arithmetic.
+The code takes the curl of the full stored electric field as usual, so the
+pressure contribution cancels to differentiation roundoff. The pressure
+force still enters particle kicks, current work and Poynting flux. The
+reported `pe` and `gradp` continue to store pressure and `Dp`.
+
+For `IsothermalElectrons`, `h = Te log(n/r)`. For `PolytropicElectrons`,
+
+```text
+h = γ/(γ−1) · p(n)/n · [1 − (r/n)^(γ−1)].
+```
+
+At γ = 1 the raw operator uses the logarithmic limit with temperature
+`pe0/n0`. The reference `r` is the least density for γ ≥ 1 and the greatest
+otherwise. It sets the additive constant so the power is bounded by one.
+The code uses `log1p` and `expm1` for small differences, and rescales the
+polytropic power before rounding if the pressure is subnormal. A nonfinite
+potential or a nonconstant potential that underflows as a whole rejects
+the call. Uniform density and cold electrons both give zero potential.
+
+This option is serial. It rejects explicit evolving pressure, which can
+produce a physical curl when its gradient is misaligned with density.
+[Open Hall](OPEN_HALL_HYBRID.md#barotropic-pressure-force) applies the same
+choice throughout a step and at restart.
+
 ## Perpendicular projection
 
 `project_mixed_field!(out, B, op, work)` and

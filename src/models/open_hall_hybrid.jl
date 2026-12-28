@@ -1304,6 +1304,7 @@ function _open_hall_configuration(
     thermal = nothing,
     ion_boundary = nothing,
     faces = nothing,
+    pressure_force = :pressure_gradient,
 )
     config = (
         family = :open_hall_hybrid,
@@ -1335,6 +1336,9 @@ function _open_hall_configuration(
         event_equality = :exit_at_endpoint,
         report_policy = :fixed_log_interval_signed_work_v1,
     )
+    if _mixed_pressure_force(pressure_force) === :enthalpy_gradient
+        config = merge(config, (pressure_force = :barotropic_enthalpy_gradient_v1,))
+    end
     if ion_boundary !== nothing
         config = merge(
             config,
@@ -1450,6 +1454,7 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
         st.thermal,
         st.ion_boundary,
         _open_hall_faces(st),
+        st.work.hall.pressure_force,
     )
     isequal(current, st._configuration) ||
         throw(ArgumentError("open Hall immutable configuration/cache binding changed"))
@@ -2426,10 +2431,15 @@ function _open_hall_commit!(
     return st
 end
 
-function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia, faces) where {D,T}
+function _open_hall_workspace(
+    op::MixedShockOperators{D,T},
+    inertia,
+    faces,
+    pressure_force,
+) where {D,T}
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
-    hall = MixedHallWorkspace(op; faces)
+    hall = MixedHallWorkspace(op; faces, pressure_force)
     # The electrons may carry a current into a wall that a normal field crosses.
     free_current = faces === nothing ? (false, false) : map(==(:wall), faces.kinds)
     projection = MixedHallProjectionWorkspace(op; free_current)
@@ -2473,6 +2483,7 @@ end
 """
     OpenHallHybrid(op, physics, species, sources; rng, max_levels, max_births,
         max_particles, max_draws, targets, sat_speeds, shape=CIC(), B=nothing, pe=nothing,
+        pressure_force=:pressure_gradient,
         ion_boundary=(:absorbing, :absorbing), max_ion_wall_contacts=4096,
         ion_sheath_potential=nothing, electron_inflow_pressure=nothing, electron_conductivity=nothing,
         electron_thermal_bath=nothing, electron_temperature_relaxation=nothing, ...)
@@ -2493,7 +2504,10 @@ pulls the field to them. A face where plasma enters at the speed V needs a stren
 V/2, or waves grow there. The default strength is the mean inward drift of the sources.
 Magnetic and electron thermal conditions have independent settings.
 Isothermal electrons are the default closure. The pressure of `PolytropicElectrons`
-with γ > 1 also follows from the density. Both closures allow a constant positive
+with γ > 1 also follows from the density. For either law,
+`pressure_force=:enthalpy_gradient` differentiates the specific enthalpy
+in Ohm's law, including at a wall. The default `:pressure_gradient` divides
+the pressure gradient by density. Both closures allow a constant positive
 `HybridModel.η` for Ohmic induction on the interior, retaining the ideal electric
 trace at each x face. The resistive heat leaves through an external reservoir.
 On singleton transverse axes with isothermal electrons and identically zero `Bx`,
@@ -2575,6 +2589,7 @@ function OpenHallHybrid(
     B = nothing,
     normal_field::Real = false,
     pe = nothing,
+    pressure_force = :pressure_gradient,
     electron_inflow_pressure = nothing,
     electron_conductivity = nothing,
     electron_thermal_bath = nothing,
@@ -2586,6 +2601,9 @@ function OpenHallHybrid(
 ) where {D,T}
     _mixed_storage(op)
     _open_hall_physics(physics, T)
+    _mixed_pressure_force(pressure_force) === :enthalpy_gradient &&
+        physics.closure isa EvolvingElectrons &&
+        throw(ArgumentError("the enthalpy gradient requires density-only electron pressure"))
     shape isa Union{CIC,TSC,PCS} ||
         throw(ArgumentError("open Hall particle shape must be CIC, TSC or PCS"))
     thermal = if physics.closure isa EvolvingElectrons{T}
@@ -2726,6 +2744,7 @@ function OpenHallHybrid(
             thermal,
             walls,
             faces,
+            pressure_force,
         ),
     )
     ns = length(owners)
@@ -2763,7 +2782,7 @@ function OpenHallHybrid(
             Ref(0),
             Ref(zero(T)),
             nothing,
-            _open_hall_workspace(op, inertia, faces),
+            _open_hall_workspace(op, inertia, faces, pressure_force),
             thermal,
             walls,
             nothing,

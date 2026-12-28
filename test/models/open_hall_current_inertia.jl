@@ -391,3 +391,18 @@ end
         "differ from the axial geometry" => () -> (pop!(inertia.rhs); step!(st, species, STEP)),
     )
 end
+
+@testset "The isothermal enthalpy gradient changes the axial kick" begin
+    direct, _ = ready(; CASES.both...)
+    st, _ = ready(; CASES.both..., pressure_force = :enthalpy_gradient)
+    n = vec(st.fields.n)
+    expected = TE .* ((DX * n) ./ n - DX * log.(n))
+    @test maximum(abs, expected) > 1e-3
+    @test near(vec(st.fields.E[1] - direct.fields.E[1]), expected)
+    @test st.fields.E[2:3] == direct.fields.E[2:3]
+    step!(st, STEP)
+    step!(direct, STEP)
+    # The difference is longitudinal, so the axial field step has zero response.
+    @test st.fields.B == direct.fields.B
+    @test st.fields.n != direct.fields.n
+end

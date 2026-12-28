@@ -1,0 +1,6 @@
+(cell = 0.5, protons = 64, helium = 16, density_rms = 0.081932468368975, pressure = 0.016630166270029792, pressure_range = (0.016220808369250207, 0.017238619727724256), projected = 0.016630166270029792, fraction = 0.09519441544925164, control_max = 3.5255967525485745e-17, state_bytes = 51632073)
+(cell = 0.5, protons = 20, helium = 5, density_rms = 0.14710495369347656, pressure = 0.05616770234720945, pressure_range = (0.05442391540474394, 0.057920831659938686), projected = 0.05616770234720945, fraction = 0.17664360949996535, control_max = 6.699573260495046e-17, state_bytes = 21563289)
+(cell = 0.25, protons = 64, helium = 16, density_rms = 0.08264221262408658, pressure = 0.06940107054696965, pressure_range = (0.0684578331348357, 0.06978322965588347), projected = 0.06940107054696965, fraction = 0.19322033092386767, control_max = 1.6371461842796527e-16, state_bytes = 206298193)
+(cell = 0.25, protons = 20, helium = 5, density_rms = 0.14693093194636517, pressure = 0.2283140998316222, pressure_range = (0.2262057361978901, 0.2294836505378297), projected = 0.2283140998316222, fraction = 0.3402455620850734, control_max = 3.028759524313765e-16, state_bytes = 86023233)
+Test Summary:                         | Pass  Total   Time
+Two meshes and two marker populations |  130    130  20.7s

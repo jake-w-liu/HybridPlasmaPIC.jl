@@ -1,0 +1,45 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+[testset] depth=2 seconds=1.3 compile=1.3 name=The projection removes a known correction
+[testset] depth=1 seconds=5.3 compile=5.1 name=fields/mixed_hall_projection.jl
+[testset] depth=1 seconds=1.9 compile=1.8 name=fields/mixed_shock_enthalpy.jl
+[testset] depth=1 seconds=3.7 compile=3.6 name=fields/mixed_shock_operators.jl
+[testset] depth=1 seconds=4.9 compile=4.8 name=electrons/ohms_law.jl
+[testset] depth=2 seconds=11.2 compile=11.2 name=The pressure and all receipts follow their equations: baths
+[testset] depth=2 seconds=1.7 compile=1.6 name=The pressure and all receipts follow their equations: fluxes
+[testset] depth=2 seconds=8.1 compile=4.6 name=Restarts continue exactly, and damaged files are refused: baths
+[testset] depth=2 seconds=1.3 compile=0.5 name=Restarts continue exactly, and damaged files are refused: fluxes
+[testset] depth=2 seconds=1.3 compile=1.1 name=A lossless sheath has the electron flux of a reflecting face
+[testset] depth=2 seconds=1.1 compile=0.6 name=A level is refused by its heat flow, its error or an impossible stage
+[testset] depth=1 seconds=26.9 compile=21.4 name=models/open_hall_centered_pressure.jl
+[testset] depth=1 seconds=0.9 compile=0.8 name=models/open_hall_checkpoint_schema.jl
+[testset] depth=2 seconds=3.1 compile=3.0 name=The field, the push and the energy follow Ohm's law: both
+[testset] depth=2 seconds=4.1 compile=1.5 name=Restarts continue exactly, and damaged files are refused
+[testset] depth=1 seconds=9.7 compile=6.5 name=models/open_hall_current_inertia.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=The barotropic field kicks ions without inducing a magnetic wave
+[testset] depth=2 seconds=2.3 compile=1.1 name=Restart binds the electric force through deposition and stage replay
+[testset] depth=1 seconds=3.4 compile=2.2 name=models/open_hall_enthalpy.jl
+[testset] depth=2 seconds=2.4 compile=2.4 name=A step follows the equations of the field, the ions and the sources
+[testset] depth=2 seconds=6.1 compile=6.0 name=A step in three dimensions and single precision repeats the planar one
+[testset] depth=2 seconds=1.3 compile=0.1 name=The first report accounts for every accumulated exchange
+[testset] depth=2 seconds=1.3 compile=0.5 name=The resistive opening state fixes charge, energy and boundary enthalpy
+[testset] depth=2 seconds=7.7 compile=0.8 name=Both restart formats continue exactly, and damaged files are refused
+[testset] depth=1 seconds=25.1 compile=14.2 name=models/open_hall_hybrid.jl
+[testset] depth=2 seconds=1.4 compile=0.6 name=Resistive limit and exact continuation on the projected grid
+[testset] depth=1 seconds=3.9 compile=2.5 name=models/open_hall_mixed_ohmic.jl
+[testset] depth=0 seconds=85.9 compile=63.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3368   3368  1m25.9s
+  Activating project at `<checkout>\formatter`
+JuliaFormatter 1.0.62
+src/electrons/ohms_law.jl clean
+src/fields/mixed_shock_operators.jl clean
+src/models/open_hall_hybrid.jl clean
+src/io/open_hall_checkpoint.jl clean
+src/diagnostics/open_hall_energy.jl clean
+test/models/open_hall_checkpoint_schema.jl clean
+test/models/open_hall_current_inertia.jl formatted
+test/fields/mixed_shock_enthalpy.jl clean
+test/models/open_hall_enthalpy.jl clean
+benchmark/open_hall_enthalpy.jl clean

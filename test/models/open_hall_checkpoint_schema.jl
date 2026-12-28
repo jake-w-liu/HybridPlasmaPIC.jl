@@ -19,8 +19,9 @@ function number(
     walls = nothing,
     friction = nothing,
     faces = nothing,
+    pressure_force = :pressure_gradient,
 )
-    work = (; inertia = (; friction), hall = (; faces))
+    work = (; inertia = (; friction), hall = (; faces, pressure_force))
     return H._open_hall_checkpoint_schema(Model((thermal, shape, (; de2, η), walls, work)))
 end
 
@@ -102,6 +103,7 @@ end
     @test number(nothing; walls = wall((:specular, :absorbing))) == 1 + 128
     @test number(nothing; walls = wall((1 / 2, :absorbing))) == 1 + 128 + 4096
     @test number(nothing; faces = 1) == 1 + 131072
+    @test number(nothing; pressure_force = :enthalpy_gradient) == 1 + 524288
     sheath = wall((:absorbing, :absorbing); sheath_potential = (1.0, 0.0))
     @test number(nothing; walls = sheath) == 1 + 128 + 16384
     # The shape gives its name to the deposit and to the interpolation.

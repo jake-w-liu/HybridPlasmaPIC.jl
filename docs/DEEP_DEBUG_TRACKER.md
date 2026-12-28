@@ -363,6 +363,16 @@ and passed validation at step three. The [rate and optical controls](../benchmar
 exercise the physical single-GPU reader and the host part of MPI slab
 remapping. Apple and multi-device runs are outstanding.
 
+**Open Hall pressure, P26/P32.** Independent replay of two archived
+campaigns reproduced all 36 decisions in cases 42 and 46. The central
+11 of 41 points alone contribute 5.88% to the mesh error. Two separate
+calculations found a nonzero curl of the discrete barotropic pressure
+force. The [reproduction and paired trials](../benchmark/measurements/oblique_pressure_2026_12_28/README.md)
+include 16 binary deposit checks, 3,368 model and operator checks and
+three further seeds. The new serial enthalpy gradient removes the
+opening source to roundoff on these inputs. It costs more per field
+evaluation. Both published profile gates and mesh convergence remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -33,7 +33,7 @@ fields and full open-boundary energy closure remain outside this model.
 model = OpenHallHybrid(op, physics, species, sources;
     rng, max_levels, max_births, max_particles, max_draws,
     targets, sat_speeds, shape = CIC(), ion_boundary = (:absorbing, :absorbing),
-    ion_sheath_potential = nothing)
+    ion_sheath_potential = nothing, pressure_force = :pressure_gradient)
 ```
 
 - `op`: a `MixedShockOperators(n, L)` of the grid precision `T`.
@@ -80,6 +80,50 @@ construct a new model. Advance with `step!(model, species, dt)` or
 `step!(model, dt)`. A nonnegative finite `dt` must survive conversion to `T`.
 `dt = 0` leaves all physical, source, RNG and report state unchanged. External
 mutation of a ready model is unsupported.
+
+## Barotropic pressure force
+
+For isothermal or polytropic electrons, `pressure_force=:enthalpy_gradient`
+uses the [specific enthalpy gradient](MIXED_HALL_OPERATORS.md#barotropic-pressure-force)
+in Ohm's law. The default `:pressure_gradient` divides the pressure gradient
+by density. Evolving pressure requires that default.
+
+The serial model uses the chosen force in the initial fields, every trial
+and accepted field stage, the Boris kick and the deposited endpoint. The
+same choice applies to a specular wall in a normal magnetic field. The
+magnetic target current, SAT penalty, projection gates and separate Ohmic
+and current inertia terms are unchanged. Boundary enthalpy in the energy
+ledger still uses the physical enthalpy density, independent of the
+additive constant chosen for the force. This discretization alone gives
+no conservation or shock convergence guarantee.
+
+Run `julia --threads=1 --project=. benchmark/open_hall_enthalpy.jl` for
+a manufactured force and a short paired inlet test. On Julia 1.13.5 in
+Float64, the manufactured cubic enthalpy gave maximum x-force errors
+`dx²/8` in the interior and `(3dx−dx²)/8` at the faces to rounding on
+16, 32 and 64 cells. The projected magnetic rate stayed below 2.2 × 10⁻¹⁴
+RMS with the enthalpy gradient.
+
+The paired test loads an 8 × 4 box with 1% He++ and a 65° field. At
+initialization, setting the bulk velocity to zero at fixed deposited
+density isolates the pressure source in the projected magnetic rate.
+The live steps use the original velocity. The last column measures the
+difference between the two magnetic fields after ten steps of 0.01.
+Each value averages the vector RMS over all nodes for seeds 17, 43 and 101.
+
+| Cell width | Proton and He++ markers per cell | Source with −Dp/n | Source with −Dh | Magnetic difference |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.5 | 64 + 16 | 0.01850 | 2.99 × 10⁻¹⁷ | 0.001995 |
+| 0.5 | 20 + 5 | 0.05366 | 5.42 × 10⁻¹⁷ | 0.004256 |
+| 0.25 | 64 + 16 | 0.07894 | 1.81 × 10⁻¹⁶ | 0.005468 |
+| 0.25 | 20 + 5 | 0.22948 | 2.98 × 10⁻¹⁶ | 0.012726 |
+
+The [paired measurements and independent checks](../benchmark/measurements/oblique_pressure_2026_12_28/README.md)
+show that the early field responds to this choice, but the test ends before the
+profile comparison and cannot explain its discrepancies.
+[Case 42](../validation/42_preisser2020_oblique_shock/README.md) and
+[case 46](../validation/46_oblique_shock_mesh/README.md) retain the default
+policy, original comparisons and unresolved discrepancies.
 
 ## Completed external interval
 
@@ -166,8 +210,9 @@ Two rules replace it:
   reflects whistlers, so they must be damped before they reach it, or the run must end before
   they return.
 - **Wall:** electrons do not cross field lines there, so `−u_e × B = 0` and only the pressure
-  leaves an electric field, `E = −∇pe/n`. The sheath takes up its part along the wall. Such a
-  wall conducts, so a current may cross it, and the projection leaves `Jx` free there.
+  leaves an electric field, `E = −∇pe/n` or the selected `−∇h`. The sheath takes up its
+  part along the wall. Such a wall conducts, so a current may cross it, and the
+  projection leaves `Jx` free there.
 
 At every specular wall, with or without a normal field, the electrons carry enthalpy through the
 face only with the current, at the local pressure. No ion crosses the wall, so the mean ion velocity
@@ -522,6 +567,10 @@ PCS adds 2048 to the corresponding CIC schema, preserving all wall and
 thermal policy offsets. Axial current inertia adds 8192 and Ohmic induction
 adds 32768. Ohmic induction with several ion species adds a further 65536.
 Mixed Ohmic induction adds 262144 to the corresponding Ohmic layout.
+The enthalpy gradient adds 524288 and records
+`pressure_force = :barotropic_enthalpy_gradient_v1` in the configuration
+and diagnostics. Both restart formats require the same force policy.
+The default retains the original schema and configuration.
 `test/models/open_hall_checkpoint_schema.jl` and
 `test/models/open_hall_mixed_ohmic.jl` check these numbers.
 

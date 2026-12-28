@@ -307,6 +307,9 @@ function open_hall_diagnostics(
             log_bits = st.controls.log_bits,
             scope = :qualified_perpendicular_numerical_reservoir,
         )
+        if st.work.hall.pressure_force === :enthalpy_gradient
+            result = merge(result, (pressure_force = st._configuration.pressure_force,))
+        end
         inertia = _open_hall_inertia(st)
         if inertia !== nothing && !iszero(inertia.coefficient)
             witness = _open_hall_inertia_witness(st)

@@ -330,7 +330,13 @@ struct _MixedFaces{T}
     targets::NTuple{2,NTuple{2,T}}
 end
 
-"Private derived fields for mixed_hall_rhs!; not physical state or checkpoint data."
+"""
+    MixedHallWorkspace(op; pressure_force=:pressure_gradient)
+
+Private work for serial `mixed_hall_rhs!`. Choose `:pressure_gradient` for
+`−Dp/n` or `:enthalpy_gradient` for `−Dh(n)` with isothermal or polytropic
+electrons. Both return `gradp = Dp` for these closures.
+"""
 struct MixedHallWorkspace{D,T}
     n::NTuple{D,Int}
     pe::Array{T,D}
@@ -343,10 +349,23 @@ struct MixedHallWorkspace{D,T}
     floor_count::Base.RefValue{Int}
     exact_sums::NTuple{5,_ExactProductSum}
     faces::Union{Nothing,_MixedFaces{T}}
+    pressure_force::Symbol
 end
 
-function MixedHallWorkspace(op::MixedShockOperators{D,T}; faces = nothing) where {D,T}
+function _mixed_pressure_force(policy)
+    policy === :pressure_gradient ||
+        policy === :enthalpy_gradient ||
+        throw(ArgumentError("pressure_force must be :pressure_gradient or :enthalpy_gradient"))
+    return policy
+end
+
+function MixedHallWorkspace(
+    op::MixedShockOperators{D,T};
+    faces = nothing,
+    pressure_force = :pressure_gradient,
+) where {D,T}
     _mixed_storage(op)
+    _mixed_pressure_force(pressure_force)
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
     return MixedHallWorkspace(
@@ -361,6 +380,7 @@ function MixedHallWorkspace(op::MixedShockOperators{D,T}; faces = nothing) where
         Ref(0),
         ntuple(_ -> _ExactProductSum(), Val(5)),
         faces,
+        pressure_force,
     )
 end
 
@@ -384,13 +404,14 @@ function _mixed_target_current!(J, B, op, faces::_MixedFaces{T}) where {T}
     return nothing
 end
 
-_mixed_wall_electric!(E, gradp, ninv, op, ::Nothing) = nothing
-function _mixed_wall_electric!(E, gradp, ninv, op, faces::_MixedFaces{T}) where {T}
+_mixed_wall_electric!(E, gradient, ninv, scale, op, ::Nothing) = nothing
+function _mixed_wall_electric!(E, gradient, ninv, scale, op, faces::_MixedFaces{T}) where {T}
     for side = 1:2
         faces.kinds[side] === :wall || continue
         for I in CartesianIndices(Base.tail(op.n)), c = 1:3
             K = _mixed_face_node(op, side, I)
-            E[c][K] = c <= length(gradp) ? -(gradp[c][K] * ninv[K]) : zero(T)
+            factor = scale === nothing ? ninv[K] : scale
+            E[c][K] = c <= length(gradient) ? -(gradient[c][K] * factor) : zero(T)
         end
     end
     return nothing
@@ -442,6 +463,75 @@ function _mixed_density_law(closure, ::Type{T}) where {T}
     return true
 end
 
+# log(high/low) with high ≥ low > 0. Keep the relative difference near one
+# and avoid an infinite ratio when the two densities have very different scales.
+@inline function _mixed_log_ratio(high, low)
+    a, b = Float64(high), Float64(low)
+    delta = (a - b) / b
+    return isfinite(delta) ? log1p(delta) : log(a) - log(b)
+end
+
+function _mixed_enthalpy!(h, n, pe, law::IsothermalElectrons)
+    reference = minimum(n)
+    for i in eachindex(n)
+        h[i] = law.Te * _mixed_log_ratio(n[i], reference)
+    end
+    return h
+end
+
+# h(n) - h(r) = γ/(γ-1) * p(n)/n * (1 - (r/n)^(γ-1)). Choose the
+# least density for γ ≥ 1 and the greatest otherwise. This keeps the power
+# at most one and avoids a large constant offset in the differentiated field.
+# The raw operator also admits γ ≤ 1. At γ = 1 use the logarithmic limit.
+function _mixed_enthalpy!(h, n, pe, law::PolytropicElectrons{T}) where {T}
+    iszero(law.pe0) && return fill!(h, zero(T))
+    gamma = Float64(law.γ)
+    a = gamma - 1
+    reference = a < 0 ? maximum(n) : minimum(n)
+    scale = iszero(a) ? 1.0 : gamma / a
+    for i in eachindex(n)
+        density = n[i]
+        if density == reference
+            h[i] = zero(T)
+            continue
+        end
+        distance =
+            a < 0 ? _mixed_log_ratio(reference, density) : _mixed_log_ratio(density, reference)
+        delta = iszero(a) ? distance : -expm1(-abs(a) * distance)
+        factor = scale * delta
+        temperature = Float64(pe[i]) / density
+        if pe[i] >= floatmin(T) &&
+           abs(factor) >= floatmin(Float64) &&
+           floatmin(Float64) <= temperature < Inf
+            h[i] = temperature * factor
+        else
+            # A subnormal or rounded-away pressure can still give a resolved
+            # potential. Keep the unrounded power and scale before rounding.
+            Q = _exact_rational
+            coefficient = Q(law.pe0) * Q(abs(scale)) * Q(delta) / Q(density)
+            value = _polytropic_complete_power(T, Q(density) / Q(law.n0), Q(law.γ), coefficient)
+            h[i] = a < 0 ? -value : value
+        end
+    end
+    return h
+end
+
+# Reuse scratch that is idle while constructing Ohm's law. Public pe and
+# gradp still carry the pressure and its gradient for diagnostics and restart.
+function _mixed_enthalpy_gradient!(op::MixedShockOperators{D,T}, n, pe, law) where {D,T}
+    h = _mixed_enthalpy!(op.weighted, n, pe, law)
+    _mixed_finite(h, "mixed Hall enthalpy")
+    cold = iszero(law isa IsothermalElectrons ? law.Te : law.pe0)
+    cold ||
+        any(x -> abs(x) >= floatmin(T), h) ||
+        allequal(n) ||
+        throw(ArgumentError("mixed Hall enthalpy underflows as a whole"))
+    for d = 1:D
+        _mixed_derivative!(op.stage[d], h, op, d)
+    end
+    return ntuple(d -> op.stage[d], Val(D))
+end
+
 function _mixed_hall_electric!(
     B,
     n,
@@ -464,6 +554,10 @@ function _mixed_hall_electric!(
                 "planar mixed Hall pressure requires explicit pressure and singleton transverse axes",
             ),
         )
+    enthalpy = _mixed_pressure_force(work.pressure_force) === :enthalpy_gradient
+    enthalpy &&
+        pressure !== nothing &&
+        throw(ArgumentError("the enthalpy gradient requires density-only electron pressure"))
     if pressure === nothing
         _mixed_density_law(physics.closure, T) || throw(
             ArgumentError(
@@ -529,9 +623,21 @@ function _mixed_hall_electric!(
     for a in work.lapJ
         fill!(a, zero(T))
     end
-    risk =
-        _ohm_field_rows!(work.E, ui, B, work.J, work.lapJ, work.gradp, work.ninv, zero(T), zero(T))
-    _mixed_wall_electric!(work.E, work.gradp, work.ninv, op, work.faces)
+    gradient = enthalpy ? _mixed_enthalpy_gradient!(op, n, work.pe, physics.closure) : work.gradp
+    scale = enthalpy ? one(T) : nothing
+    risk = _ohm_field_rows!(
+        work.E,
+        ui,
+        B,
+        work.J,
+        work.lapJ,
+        gradient,
+        work.ninv,
+        zero(T),
+        zero(T),
+        scale,
+    )
+    _mixed_wall_electric!(work.E, gradient, work.ninv, scale, op, work.faces)
     foreach(a -> _mixed_finite(a, "mixed Hall electric field"), work.E)
     # Report whether the field is too small to differentiate.
     return risk && !_ohm_field_resolved(work.E)
@@ -545,7 +651,9 @@ Raw full Hall induction with strict density and η=ηH=de2=0. Explicit positive
 `planar_pressure=true` to admit nonnegative pressure on singleton transverse
 axes, where the pressure electric field is longitudinal and its curl vanishes.
 By default the pressure follows from the density by `IsothermalElectrons` or
-`PolytropicElectrons` of the grid precision. The method reuses
+`PolytropicElectrons` of the grid precision. For these laws the workspace
+can select `pressure_force=:enthalpy_gradient` to form `−Dh(n)` directly,
+where `h′(n) = p′(n)/n`. The default is `−Dp/n`. The method reuses
 canonical pressure, reciprocal, completed Ohm rows and Faraday sign. Ohm
 products outside the normal range are recomputed exactly and rounded once. A
 field that underflows as a whole rejects before publication.

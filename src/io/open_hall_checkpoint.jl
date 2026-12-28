@@ -45,6 +45,7 @@ function _open_hall_checkpoint_schema(st)
     st.ion_boundary === nothing || (shape_schema += 128)
     _open_hall_faces(st) === nothing || (shape_schema += 131072)
     _open_hall_projected_ohmic(_open_hall_inertia(st)) && (shape_schema += 262144)
+    st.work.hall.pressure_force === :enthalpy_gradient && (shape_schema += 524288)
     st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
     st.ion_boundary isa _OpenHallSheathIonBoundary && (shape_schema += 16384)
     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
@@ -215,7 +216,9 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     policy =
         s.configuration isa NamedTuple ? get(s.configuration, :friction_policy, nothing) : nothing
     legacy =
-        _open_hall_friction(st) !== nothing && (
+        st.work.hall.pressure_force === :pressure_gradient &&
+        _open_hall_friction(st) !== nothing &&
+        (
             policy === _OPEN_HALL_LEGACY_FRICTION_POLICY ||
             policy === _OPEN_HALL_ROUNDED_FRICTION_POLICY
         )
@@ -520,6 +523,7 @@ Axial current inertia adds 8192 to its isothermal layout and binds the
 electric trace policy and latest accepted field-step witness.
 Ohmic induction adds 32768 and binds the interior heat and reservoir total.
 Mixed Ohmic induction adds another 262144 and replays the projected field ledger.
+The optional enthalpy gradient adds 524288 and binds its pressure force policy.
 The friction of several ion species adds 65536 and binds its opening field and
 its work on the ions.
 An active ion sheath adds 16384 to the corresponding specular-face layout

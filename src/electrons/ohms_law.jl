@@ -173,6 +173,8 @@ function _ohm_Efield!(
 end
 
 # Pointwise Ohm owner shared by serial and actual-pencil orchestration.
+# The default gradient is Dp and uses 1/n. A specific enthalpy gradient already
+# has electric field units, so it needs scale one even in a completed row.
 function _ohm_field_rows!(
     E::NTuple{3,<:Array{T,D}},
     ui::NTuple{3,<:Array{T,D}},
@@ -183,6 +185,7 @@ function _ohm_field_rows!(
     ninv::Array{T,D},
     η::T,
     ηH::T,
+    pressure_scale::Union{Nothing,T} = nothing,
 ) where {D,T}
     Bx, By, Bz = B
     ux, uy, uz = ui
@@ -202,6 +205,7 @@ function _ohm_field_rows!(
         jy = Jy[I]
         jz = Jz[I]
         inv = ninv[I]
+        scale = pressure_scale === nothing ? inv : pressure_scale
         # Complete each signed represented-factor expression on a range event.
         # Spatial pressure is absent, rather than a zero subtraction, off-axis.
         e1, risk1 = _ohm_scalar_field_value(
@@ -218,6 +222,7 @@ function _ohm_field_rows!(
             LJx[I],
             gp[1][I],
             Val(true),
+            scale,
         )
         e2, risk2 = _ohm_scalar_field_value(
             vz,
@@ -233,6 +238,7 @@ function _ohm_field_rows!(
             LJy[I],
             D >= 2 ? gp[2][I] : nothing,
             Val(true),
+            scale,
         )
         e3, risk3 = _ohm_scalar_field_value(
             vx,
@@ -248,6 +254,7 @@ function _ohm_field_rows!(
             LJz[I],
             D >= 3 ? gp[3][I] : nothing,
             Val(true),
+            scale,
         )
         Ex[I] = e1
         Ey[I] = e2
@@ -292,6 +299,7 @@ end
     lap,
     pressure,
     ops::_ScalarOps = _DefaultScalarOps(),
+    pressure_scale = ninv,
 )
     m1, m2 = _scalar_mul(ops, v1, b2), _scalar_mul(ops, v2, b1)
     h1, h2 = _scalar_mul(ops, j1, b2), _scalar_mul(ops, j2, b1)
@@ -303,7 +311,7 @@ end
         _scalar_add(ops, _scalar_add(ops, -_scalar_sub(ops, m1, m2), hall), ohmic),
         hyper,
     )
-    pressure_term = pressure === nothing ? zero(value) : _scalar_mul(ops, pressure, ninv)
+    pressure_term = pressure === nothing ? zero(value) : _scalar_mul(ops, pressure, pressure_scale)
     pressure === nothing || (value = _scalar_sub(ops, value, pressure_term))
     cold =
         !isfinite(value) ||
@@ -314,7 +322,10 @@ end
         _ohm_product_needs_completion(cross, ninv, hall) ||
         _ohm_product_needs_completion(η, current, ohmic) ||
         _ohm_product_needs_completion(ηH, lap, hyper) ||
-        (pressure !== nothing && _ohm_product_needs_completion(pressure, ninv, pressure_term))
+        (
+            pressure !== nothing &&
+            _ohm_product_needs_completion(pressure, pressure_scale, pressure_term)
+        )
     return (value = value, needs_completion = cold)
 end
 
@@ -332,8 +343,24 @@ end
     lap,
     pressure,
     ::Val{report} = Val(false),
+    pressure_scale = ninv,
 ) where {report}
-    native = _ohm_scalar_native(v1, v2, b1, b2, j1, j2, ninv, η, current, ηH, lap, pressure)
+    native = _ohm_scalar_native(
+        v1,
+        v2,
+        b1,
+        b2,
+        j1,
+        j2,
+        ninv,
+        η,
+        current,
+        ηH,
+        lap,
+        pressure,
+        _DefaultScalarOps(),
+        pressure_scale,
+    )
     value, cold = native.value, native.needs_completion
     if !cold
         return report ? (value, false) : value
@@ -358,6 +385,7 @@ end
         ηH,
         lap,
         pressure,
+        pressure_scale,
     )
     return report ? (completed, risk) : completed
 end
@@ -376,22 +404,51 @@ end
     ηH,
     lap,
     pressure,
+    pressure_scale,
 )
     operands = (v1, v2, b1, b2, j1, j2, ninv, η, current, ηH, lap)
     # Raw nonfinite inputs keep native propagation; model owners retain their
     # existing validation and transaction policy.
     all(isfinite, operands) && (pressure === nothing || isfinite(pressure)) || return native
-    exact = _ohm_scalar_field_exact(v1, v2, b1, b2, j1, j2, ninv, η, current, ηH, lap, pressure)
+    exact = _ohm_scalar_field_exact(
+        v1,
+        v2,
+        b1,
+        b2,
+        j1,
+        j2,
+        ninv,
+        η,
+        current,
+        ηH,
+        lap,
+        pressure,
+        pressure_scale,
+    )
     return _from_exact(typeof(native), exact)
 end
 
 # One unrounded constitutive expression serves scalar publication and the
 # original-product Faraday path. J/gradp and rounded ninv remain represented inputs.
-function _ohm_scalar_field_exact(v1, v2, b1, b2, j1, j2, ninv, η, current, ηH, lap, pressure)
+function _ohm_scalar_field_exact(
+    v1,
+    v2,
+    b1,
+    b2,
+    j1,
+    j2,
+    ninv,
+    η,
+    current,
+    ηH,
+    lap,
+    pressure,
+    pressure_scale = ninv,
+)
     qv1, qv2, qb1, qb2, qj1, qj2, qi, qη, qj, qηH, qlap =
         map(_exact_rational, (v1, v2, b1, b2, j1, j2, ninv, η, current, ηH, lap))
     exact = -(qv1 * qb2 - qv2 * qb1) + (qj1 * qb2 - qj2 * qb1) * qi + qη * qj - qηH * qlap
-    pressure === nothing || (exact -= _exact_rational(pressure) * qi)
+    pressure === nothing || (exact -= _exact_rational(pressure) * _exact_rational(pressure_scale))
     return exact
 end
 
