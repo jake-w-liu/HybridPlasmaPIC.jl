@@ -293,5 +293,9 @@ magnetic rise for 1% and 10% helium. The enthalpy runs have lower
 bounds of 10.36% and 5.60%. All four exceed the 5% criterion.
 The calculation leaves the proton-density discrepancy open.
 A separate frozen-field test illustrates how a packet can return
-from the inflow during the comparison interval. Establishing its
-effect in an evolving shock requires further measurements.
+from the inflow during the comparison interval. In a [live length
+comparison](../../benchmark/measurements/oblique_history_2026_12_28/README.md#longitudinal-box-control)
+with matched inflow and seed 1, doubling the length changed the
+magnetic profile by 1.62% and the proton profile by 1.73%. Both
+runs miss the published peaks and these two profile limits.
+The length comparison alone cannot isolate a reflected wave.

@@ -1022,6 +1022,13 @@ device. The stepper now checks both against the accepted source phase.
 passed 40 assertions per CUDA version. The duplicate-GPU rejection
 passed 20 per rank. Collective growth still needs separate GPUs.
 
+**P26 oblique shock at two lengths.** The [paired seed 1 experiment](../benchmark/measurements/oblique_history_2026_12_28/README.md#longitudinal-box-control)
+copied the initial overlap, matched every recorded injection and
+recomputed both sets of 127 outputs independently. All six differences
+between the runs were within the original limits. Each run still
+missed the published magnetic peak, magnetic profile and proton
+profile. M046 remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
