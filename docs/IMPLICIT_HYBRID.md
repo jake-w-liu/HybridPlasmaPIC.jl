@@ -204,6 +204,13 @@ piecewise linear with nonnegative gains and strictly increasing nonnegative
 times. Its gain is zero outside the knot interval. Power, knots and capacity
 round to grid precision, and nonzero settings must survive conversion.
 
+The heat clock records an exact sum of step durations. The reader
+checks its binary spacing against the minimum supported interval of
+`2floatmin(T)`. It checks the sum of the first two durations by an
+exact split into representable parts. For longer histories it bounds
+the accumulated rounding error relative to the published time.
+The same checks apply to the opening of the latest step.
+
 Let `s` be the exact sum of the represented durations of accepted steps and
 `Pᵢ` the prescribed power density at cell `i`. The total power at unit gain
 is `Ptotal = V*sum(Pᵢ)`. With an unbounded source the delivered exposure

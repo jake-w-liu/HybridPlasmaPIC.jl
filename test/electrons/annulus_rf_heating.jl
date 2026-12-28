@@ -121,6 +121,21 @@ end
         # The sum of the first two steps can have more bits than a single step.
         @test H._tah_rf_elapsed_valid(elapsed + 1, h, T(2), 3, h)
         @test !H._tah_rf_elapsed_valid(elapsed + 1, nothing, T(2), 2, h)
+        # The first two intervals must round to the opening of the third.
+        opening, final = T(1.5), T(2)
+        dt = final - opening
+        offset = Q(eps(opening))
+        @test !H._tah_rf_elapsed_valid(2 + offset, opening, final, 3, dt)
+        @test H._tah_rf_elapsed_valid(2 + offset / 2, opening, final, 3, dt)
+        # A sum too fine to have a represented rounding error is impossible
+        # even if its nearest value is correct.
+        impossible = 2 + offset / 4 + Q(tiny)
+        for start in (opening, nothing)
+            @test !H._tah_rf_elapsed_valid(impossible, start, final, 3, dt)
+            # Subtracting a tiny tick gives a representable error, yet
+            # no two positive represented durations can sum to it.
+            @test !H._tah_rf_elapsed_valid(2 - Q(tiny), start, final, 3, dt)
+        end
     end
 end
 

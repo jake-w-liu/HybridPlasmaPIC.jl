@@ -547,6 +547,14 @@ passed 31,128 projection checks and 807 integration checks each.
 Four one-step RK4 orders of 3.645 are below 3.7, as predicted by the
 polynomial. The unchanged test passed for 2, 4 and 8 steps.
 
+**P38 and implicit heat clocks.** In both precisions an RF history
+could report an opening of 1.5 even when the exact sum of the first
+two durations rounded to the next larger value. An implicit heat
+history also accepted a nonbinary increment that changed the work.
+Both now check the grid of representable durations, exact short sums
+and the cumulative bound for longer histories. The independent
+10-file run including the clock controls passed 15,582 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -241,22 +241,6 @@ function _ionizing_es_cell_reservoir_candidate(reservoir, time, elapsed, opening
     return (; opening_time = time, opening_elapsed = earlier.elapsed, elapsed, opening, last, total)
 end
 
-# For two intervals, subtract the largest represented duration that leaves
-# at least one minimum step. If a split a ≥ b was possible, increasing a
-# to that value subtracts an integer number of b's spacings from b. The
-# positive remainder therefore still has an exact representation.
-function _ionizing_es_cell_two_intervals(elapsed, time::T, minimum_step) where {T}
-    Q = _exact_rational
-    limit = elapsed - minimum_step
-    a = _from_exact(T, limit)
-    if !isfinite(a) || Q(a) > limit
-        a = prevfloat(a)
-    end
-    rest = elapsed - Q(a)
-    b = _from_exact(T, rest)
-    return isfinite(b) && Q(b) == rest && a + b == time
-end
-
 # The spacing at the minimum interval 2floatmin(T) is twice the smallest
 # subnormal. Every interval and therefore every sum lies on that lattice.
 # For longer runs bound the public clock error by the final predecessor
@@ -271,7 +255,7 @@ function _ionizing_es_cell_elapsed_matches(elapsed, time::T, step) where {T}
         return false
     bound = step * (qtime - _exact_rational(prevfloat(time)))
     abs(elapsed - qtime) <= bound || return false
-    return step != 2 || _ionizing_es_cell_two_intervals(elapsed, time, minimum_step)
+    return step != 2 || _source_two_intervals(elapsed, time, minimum_step)
 end
 
 function _ionizing_es_validate_cell_reservoir(

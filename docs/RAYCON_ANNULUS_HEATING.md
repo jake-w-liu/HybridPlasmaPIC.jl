@@ -165,9 +165,13 @@ use the instantaneous `g(time)`.
 Extra diagnostics: `envelope` (the knots), `power_gain = g(time)`,
 `cumulative_exposure = I(time)` and `last_exposure = I(time) − I(rf_opening)`.
 `rf_opening` is the start of the last accepted interval (zero before the first
-step). Restore checks only that `rf_opening + h` rounds to the saved clock, so
-the `last_*` values trust the saved opening; cumulative values depend only on
-the published time. Unit gain over an exactly represented clock reproduces
+step). Restore checks that `rf_opening + h` rounds to the saved clock
+and that the exact preceding exposure lies on the timestep lattice.
+For one or two previous intervals it checks representability and the
+rounded sum. For a longer history it bounds the cumulative roundoff
+by half the final spacing per addition after the first. That bound
+cannot identify every past duration. Cumulative scheduled values
+depend only on the published time. Unit gain over an exactly represented clock reproduces
 the unscheduled source bitwise, and zero gain reproduces unheated evolution.
 
 A scheduled electron source binds its knots in the configuration and stores

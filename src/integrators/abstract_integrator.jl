@@ -37,6 +37,35 @@ _fixed_clock_bits(time::Float64) = reinterpret(UInt64, time)
 _step_time_denominator(::Type{T}) where {T} = denominator(_exact_rational(nextfloat(zero(T))))
 _step_time_on_grid(x, limit) = isfinite(x) && ispow2(denominator(x)) && denominator(x) <= limit
 
+# For two intervals, subtract the largest represented duration that leaves
+# at least one minimum step. If a split a ≥ b was possible, increasing a
+# to that value subtracts an integer number of b's spacings from b. The
+# positive remainder therefore still has an exact representation.
+function _source_two_intervals(elapsed, time::T, minimum_step) where {T}
+    Q = _exact_rational
+    limit = elapsed - minimum_step
+    a = _from_exact(T, limit)
+    if !isfinite(a) || Q(a) > limit
+        a = prevfloat(a)
+    end
+    rest = elapsed - Q(a)
+    b = _from_exact(T, rest)
+    return isfinite(b) && Q(b) == rest && a + b == time
+end
+
+# A source keeps the exact sum of the same positive durations that the public
+# clock adds in grid precision. The first addition is exact. For longer
+# histories half a spacing at the largest clock bounds each later error.
+function _source_elapsed_matches(elapsed, time::T, count, minimum_step::T) where {T}
+    Q = _exact_rational
+    isfinite(time) && time > 0 && 1 <= count <= _fixed_clock_bits(time) || return false
+    count == 1 && return time >= minimum_step && elapsed == Q(time)
+    _step_time_on_grid(elapsed, denominator(Q(eps(minimum_step)))) &&
+        elapsed >= count * Q(minimum_step) || return false
+    count == 2 && return _source_two_intervals(elapsed, time, Q(minimum_step))
+    return 2abs(elapsed - Q(time)) <= (count - 1) * Q(eps(time))
+end
+
 # Only for clocks starting at zero with one positive addition per step.
 function _step_clock_interval(time::T, step::Int, h) where {T<:Union{Float32,Float64}}
     h isa T || return false

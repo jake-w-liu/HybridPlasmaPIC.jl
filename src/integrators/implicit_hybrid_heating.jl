@@ -176,12 +176,8 @@ function _implicit_hybrid_stage_heat!(st::ImplicitHybridStepper{D,T}, h::T) wher
     return next
 end
 
-function _implicit_hybrid_elapsed_matches(exact, clock, count)
-    Q = _exact_rational
-    # Published times increase. Their final lower spacing bounds every
-    # completed addition's absolute rounding error within that history.
-    return abs(exact - Q(clock)) <= count * (Q(clock) - Q(prevfloat(clock)))
-end
+_implicit_hybrid_elapsed_matches(exact, clock::T, count) where {T} =
+    _source_elapsed_matches(exact, clock, count, 2floatmin(T))
 
 function _implicit_hybrid_validate_residual_energy(st, report)
     (report === nothing || report isa ImplicitHybridSolveReport) && return nothing

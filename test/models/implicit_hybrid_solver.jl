@@ -352,6 +352,19 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
     @test isempty(differences(saved_state(other, ions), saved_state(st, species)))
 end
 
+@testset "A constant heater cannot report work for an impossible duration" begin
+    run = setup(ADIABATIC; wave = 0, drift = REST, electron_heat_power_density = 1 / 8)
+    foreach(_ -> step!(run..., STEP), 1:2)
+    saved = H._checkpoint_state(run...)
+    # The last dose of a constant heater cannot detect either change.
+    # The opening of step two must be exactly its first duration.
+    for offset in (big(1) // (3 * 2^60), big(1) // 2^60)
+        shifted = edit(saved, :heat_phase; elapsed = saved.heat_phase.elapsed + offset)
+        @test_throws "heat clock differs" H._restore_checkpoint_state!(run..., shifted)
+    end
+    @test isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+end
+
 @testset "The previous Boris-chain target preserves the heat ledger and next dose" begin
     # No resistivity, so the v1 configuration identifies the ion force.
     fresh() = setup(ADIABATIC; HEATING..., subcycles = 2, preconditioner = :boris_chain)

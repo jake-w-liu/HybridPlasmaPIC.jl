@@ -334,27 +334,19 @@ _tah_rf_pressure_source(st, load::_TAHRFFeedbackLoad, thermal_factor) =
 # The RF exposure clock adds the represented timesteps exactly. Check it
 # against the opening clock when available, before the latest rounding.
 function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}
-    _step_time_on_grid(elapsed, _step_time_denominator(T)) || return false
-    Q = _exact_rational
-    duration = Q(h)
+    duration = _exact_rational(h)
     step == 1 && return elapsed == duration && time == h
     elapsed > duration || return false
-    if step == 2 && opening === nothing
-        # The first timestep is exactly representable, even when the
-        # second addition swallowed it and only the elapsed sum retains it.
-        opening = _from_exact(T, elapsed - duration)
-        isfinite(opening) && 0 < opening < time && isequal(opening + h, time) || return false
-    end
+    minimum_step = nextfloat(zero(T))
+    prior = elapsed - duration
     if opening === nothing
-        clock, exact, additions = time, elapsed, step
-    else
-        clock, exact, additions = opening, elapsed - duration, step - 1
+        step > 3 && return _source_elapsed_matches(elapsed, time, step, minimum_step)
+        # One or two earlier durations uniquely determine their public sum,
+        # even when the latest addition swallowed a tiny opening time.
+        opening = _from_exact(T, prior)
+        0 < opening < time && isequal(opening + h, time) || return false
     end
-    additions <= _fixed_clock_bits(clock) || return false
-    # The first addition is exact. The downward spacing at the end
-    # bounds each later rounding, including at powers of two.
-    rounding = (additions - 1) * (Q(clock) - Q(prevfloat(clock)))
-    return abs(Q(clock) - exact) <= rounding
+    return _source_elapsed_matches(prior, opening, step - 1, minimum_step)
 end
 
 function _tah_rf_phase(st, time, step, h, elapsed, opening)

@@ -1131,7 +1131,6 @@ function _tah_phase(
     energy - initial - controller - _tah_material_energy(material_history) -
     _tah_ion_rf_stored(ion_rf_phase) == defect + rk ||
         throw(ArgumentError("annular synchronous energy ledger is inconsistent"))
-    _tah_rf_phase(st, time, count, h, rf_elapsed, rf_opening)
     if st.rf_heating !== nothing && ion_rf_phase !== nothing
         # Both sources accumulate the same accepted intervals even when
         # their envelopes or launch reservoirs deliver different work.
@@ -1140,10 +1139,11 @@ function _tah_phase(
         else
             _tah_ion_rf_receiver(ion_rf_phase)
         end
-        rf_elapsed == receiver.elapsed &&
+        isequal(rf_elapsed, receiver.elapsed) &&
             (_tah_rf_schedule(st) === nothing || isequal(rf_opening, receiver.opening)) ||
             throw(ArgumentError("annular electron and ion RF clocks differ"))
     end
+    _tah_rf_phase(st, time, count, h, rf_elapsed, rf_opening)
     _tah_rf_feedback_validate(st, rf_feedback, time, count, h, rf_elapsed, rf_opening)
     _tah_report_valid(endpoint)
     isequal(endpoint.dt, h) ||
