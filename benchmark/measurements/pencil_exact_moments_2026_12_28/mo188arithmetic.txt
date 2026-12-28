@@ -1,0 +1,11 @@
+T = Float32
+n = 2048
+bytes = 3336
+Test Summary:                     | Pass  Total  Time
+Independent arithmetic in Float32 | 4610   4610  1.0s
+T = Float64
+n = 2048
+bytes = 4120
+Test Summary:                     | Pass  Total  Time
+Independent arithmetic in Float64 | 4610   4610  0.7s
+exit = 0

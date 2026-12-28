@@ -246,6 +246,24 @@ The solver makes no automatic
 timestep retry. Intermediate curls, FFTs, currents and gathers
 must stay finite.
 
+### Exact maximum continuity defect
+
+The solver compares `abs(ρ₁ − ρ₀ + h div J)` across the grid. Under
+nearest rounding with gradual underflow, an error-free addition first
+tests whether the density difference is representable exactly. For
+these cells one fused multiply-add gives a rounded absolute defect.
+Monotonicity excludes strictly smaller rounded candidates. Ties, lost
+tails and nonfinite differences still enter the exact rational
+comparison. The test changes no threshold.
+
+[Direct rational comparisons](../benchmark/measurements/pencil_exact_moments_2026_12_28/oracle_serial.jl)
+include a final tiny tail competing with the first of 2,048 cells,
+shuffled magnitudes, cancellation and subnormal values. The
+[arithmetic checks](../benchmark/measurements/pencil_exact_moments_2026_12_28/mo188arithmetic.txt) passed
+4,610 assertions per precision across continuity and product rounding.
+The [spectral solver suites](../benchmark/measurements/pencil_exact_moments_2026_12_28/mo188serial.txt)
+passed 1,108 assertions.
+
 ## Work and diagnostics
 
 Each step stores an `ImplicitEMSolveReport` with residuals, scales, iteration

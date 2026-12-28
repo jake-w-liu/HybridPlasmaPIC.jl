@@ -1,0 +1,26 @@
+[testset] depth=2 seconds=10.0 compile=9.7 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=7.3 compile=7.0 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=3.6 compile=3.6 name=Transverse work on (3,) in Float32
+[testset] depth=2 seconds=4.3 compile=4.3 name=Transverse work on (3, 5) in Float32
+[testset] depth=2 seconds=3.5 compile=3.6 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=4.4 compile=4.4 name=Transverse work on (3, 5) in Float64
+[testset] depth=2 seconds=2.8 compile=2.7 name=Tied final residuals in Float32
+[testset] depth=2 seconds=2.6 compile=2.6 name=Tied final residuals in Float64
+[testset] depth=2 seconds=2.8 compile=2.7 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=3.9 compile=3.8 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=8.8 compile=5.4 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=2.1 compile=2.0 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=9.9 compile=9.8 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=1.5 compile=1.5 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.4 compile=1.4 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.5 compile=0.6 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=2.2 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=79.9 compile=70.1 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.4 compile=1.8 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=9.6 compile=9.0 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=3.9 compile=3.3 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=17.7 compile=14.5 name=models/implicit_em_moments.jl
+[testset] depth=0 seconds=97.9 compile=84.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1108   1108  1m37.9s
+exit = 0

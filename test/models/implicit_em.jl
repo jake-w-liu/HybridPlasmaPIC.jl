@@ -5,6 +5,25 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/implicit_em.jl")
 
+@testset "Continuity keeps the largest exact row in $T" for T in (Float32, Float64)
+    e, tiny, hi = eps(T), nextfloat(zero(T)), floatmax(T)
+    Q = Rational{BigInt}
+    for (before, after, rate, h) in (
+        # A rounded tie, then a difference whose lost tail would hide the winner.
+        (T[0, 0], T[1, 1], T[0, e/4], one(T)),
+        (T[0, -e/4], T[e/8, 1], T[0, -1], one(T)),
+        # The second product rounds to one but leaves a larger fused defect.
+        (T[0, 1], T[e^2/2, 0], T[0, 1-e], 1 + e),
+        (T[0, 0], T[0, 0], T[tiny, 2tiny], tiny),
+        (T[0, -hi], T[hi, hi], T[hi, hi], one(T)),
+    )
+        w = (divergence = (after, zeros(T, 2), rate),)
+        fields = (rho_np1 = after,)
+        expected = maximum(abs, Q.(after) .- Q.(before) .+ Q(h) .* Q.(rate))
+        @test H._implicit_em_constraint_defects(w, fields, before, h, true) == (expected, 0, 0)
+    end
+end
+
 @testset "Longitudinal projections retain the uniform mode in $T" for T in (Float32, Float64)
     g = FourierGrid(DC_CELLS, T.(DC_CELLS))
     build(ps; kwargs...) = ImplicitEMPICStepper(g, CIC(), ps; kwargs...)

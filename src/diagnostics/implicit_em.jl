@@ -84,16 +84,27 @@ end
 function _implicit_em_constraint_defects(w, fields, rho0, h, continuity)
     Q = _exact_rational
     # Select the largest magnitude and the largest two-sum difference
-    # before converting to rationals. Continuity still uses the full exact
-    # difference and product at every node that can contribute.
+    # before converting to rationals.
     G = _exact_max_difference(w.divergence[1], fields.rho_np1)
     M = Q(maximum(abs, w.divergence[2]))
     C = zero(Rational{BigInt})
     if continuity
         interval = Q(h)
+        filtered, rounded = _boris_accuracy_mode(), zero(h)
         for I in eachindex(rho0)
             before, after, rate = rho0[I], fields.rho_np1[I], w.divergence[3][I]
             before == after && iszero(rate) && continue
+            # A lossless density difference lets one FMA round the whole
+            # residual. Rounding preserves order, so a smaller rounded row
+            # cannot win. Keep ties, overflows and inexact differences exact.
+            if filtered
+                delta, tail = _eft_two_sum(after, -before)
+                if isfinite(delta) && iszero(tail)
+                    value = abs(fma(h, rate, delta))
+                    value < rounded && continue
+                    rounded = value
+                end
+            end
             C = max(C, abs(Q(after) - Q(before) + interval * Q(rate)))
         end
     end
