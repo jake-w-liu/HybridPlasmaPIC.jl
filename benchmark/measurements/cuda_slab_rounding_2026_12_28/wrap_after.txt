@@ -1,0 +1,4 @@
+Preflight 21.6203193664551 GiB free and 11 Julia processes
+Julia 1.13.5, CUDA 6.6.0, GPU NVIDIA RTX PRO 4000 Blackwell, package <candidate>\src\HybridPlasmaPIC.jl
+Mismatches 0 / 16998 winding errors 0
+Exit 0

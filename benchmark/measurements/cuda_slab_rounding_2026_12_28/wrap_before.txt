@@ -1,0 +1,9 @@
+Preflight 18.0515441894531 GiB free and 15 Julia processes
+Julia 1.13.5, CUDA 6.6.0, GPU NVIDIA RTX PRO 4000 Blackwell, package <baseline>\src\HybridPlasmaPIC.jl
+x,h,v,L=(9.244463733058732e-33, 1.0, -5.551115123125784e-17, 1.0) got (0.0, 0, true) exact wrapped (0.9999999999999999, -1, true) cell16=1 vs 16
+x,h,v,L=(0.24999999999999997, 1.0, 0.875, 1.0) got (0.125, 1, true) exact wrapped (0.12499999999999997, 1, true) cell16=3 vs 2
+x,h,v,L=(5.551115123125783e-17, 1.0, -0.9999999999999999, 1.0) got (2.220446049250313e-16, -1, true) exact wrapped (1.6653345369377348e-16, -1, true) cell16=1 vs 1
+x,h,v,L=(7.102356794991446e125, 1.0, -7.461029451274407e140, 2.2331851612287924e141) got (1.4870822161013523e141, -1, true) exact wrapped (1.4870822161013525e141, -1, true) cell16=11 vs 11
+x,h,v,L=(1.6355199847544818e-163, 1.0, -2.5268295874579816e-147, 2.7144452285082495e-147) got (1.876156410502679e-148, -1, true) exact wrapped (1.8761564105026806e-148, -1, true) cell16=2 vs 2
+Mismatches 1752 / 16998 winding errors 145
+Exit 0

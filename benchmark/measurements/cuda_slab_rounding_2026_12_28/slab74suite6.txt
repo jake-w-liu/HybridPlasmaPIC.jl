@@ -1,0 +1,28 @@
+[testset] depth=2 seconds=14.3 compile=12.4 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=5.2 compile=2.6 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=1.9 compile=1.4 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=6.7 compile=5.5 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=1.6 compile=1.0 name=Checkpoint charge and electric field replay, CIC()
+[testset] depth=2 seconds=1.4 compile=1.3 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=3.4 compile=2.8 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=4.9 compile=3.7 name=Collision counts respect the bound species
+[testset] depth=2 seconds=5.7 compile=4.4 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=2.5 compile=2.0 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=2.3 compile=1.8 name=Stochastic cross collisions with unequal weights
+[testset] depth=2 seconds=3.8 compile=3.3 name=An earlier pair_supply batch exceeds the restart limit
+[testset] depth=2 seconds=3.7 compile=2.8 name=An earlier photoionization batch exceeds the restart limit
+[testset] depth=2 seconds=3.1 compile=2.5 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=1.0 compile=0.7 name=Photoionization recoil, inventory and latest endpoint
+[testset] depth=2 seconds=1.0 compile=0.6 name=Population growth across a 32-bit ID boundary
+[testset] depth=2 seconds=9.3 compile=7.9 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=10.8 compile=9.7 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=96.9 compile=70.3 name=device/cuda_electrostatic.jl
+[testset] depth=2 seconds=3.8 compile=2.2 name=Two-cell CUDA slab with CIC()
+[testset] depth=2 seconds=1.4 compile=0.5 name=Two-cell CUDA slab with TSC()
+[testset] depth=2 seconds=1.3 compile=0.7 name=Device prefix sum and periodic Gauss residual
+[testset] depth=2 seconds=1.1 compile=0.9 name=Signed winding and direct migrant records with CIC()
+[testset] depth=1 seconds=9.4 compile=5.3 name=device/cuda_slab_kernels.jl
+[testset] depth=0 seconds=106.8 compile=76.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1004   1004  1m46.8s
+exit = 0

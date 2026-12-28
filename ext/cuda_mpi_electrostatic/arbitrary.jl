@@ -84,6 +84,27 @@ end
     return remainder, quotient, resolved && 0 <= remainder < L
 end
 
+@inline function _dcp_negative_endpoint(x, remainder, L)
+    # Here 0 <= x < remainder < L. Subtract nearby values first when
+    # L - remainder is exact, even for a very small wrapped endpoint.
+    if remainder >= L / 2
+        return CUDA.add_rn(CUDA.sub_rn(L, remainder), x)
+    end
+    gap, lost = _CH._eft_fast_two_sum(remainder, -x)
+    value, tail = _CH._eft_fast_two_sum(L, -gap)
+    # The exact endpoint is value + tail - lost. Both L and value are
+    # larger than gap, so tail is a multiple of gap's ulp. The correction
+    # from lost (at most half that ulp) can change a nonzero tail's
+    # rounding only at the exact midpoint to the adjacent float.
+    iszero(tail) && return CUDA.sub_rn(value, lost)
+    if !iszero(lost) && signbit(lost) != signbit(tail)
+        twice = CUDA.add_rn(tail, tail)
+        adjacent = CUDA.add_rn(value, twice)
+        CUDA.sub_rn(adjacent, value) == twice && return adjacent
+    end
+    return value
+end
+
 @inline function _dcp_general_wrap(x, h, v, L)
     remainder, quotient, resolved = _dcp_drift_residue(h, v, L)
     resolved || return (0.0, Int64(0), false)
@@ -91,12 +112,16 @@ end
         if remainder <= x
             return CUDA.sub_rn(x, remainder), -quotient, true
         end
-        value = CUDA.sub_rn(L, CUDA.sub_rn(remainder, x))
+        value = _dcp_negative_endpoint(x, remainder, L)
         return value >= L ? (0.0, -quotient, true) : (value, -quotient - Int64(1), true)
     end
-    room = CUDA.sub_rn(L, x)
-    if remainder >= room
-        return CUDA.sub_rn(remainder, room), quotient + Int64(1), true
+    # A crossing requires the larger operand to be at least L/2, so
+    # subtracting it from L is exact. Subtracting x first can round a
+    # wrapped endpoint onto the neighboring cell.
+    room = CUDA.sub_rn(L, max(x, remainder))
+    small = min(x, remainder)
+    if small >= room
+        return CUDA.sub_rn(small, room), quotient + Int64(1), true
     end
     value = CUDA.add_rn(x, remainder)
     return value >= L ? (0.0, quotient + Int64(1), true) : (value, quotient, true)

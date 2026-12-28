@@ -1,0 +1,6 @@
+Julia 1.13.5, CUDA 6.4.1, GPU NVIDIA RTX PRO 4000 Blackwell, scalar indexing disabled
+Mismatches 0 / 16998 winding errors 0
+Test Summary:                                      | Pass  Total  Time
+One rounded full-product remainder before wrapping | 8193   8193  0.1s
+(cases = 8192, overflowed = 2033)
+exit = 0

@@ -147,6 +147,63 @@ end
     end
 end
 
+@testset "Arbitrary motion at a seam or slab cut with $shape" for shape in (CIC(), TSC())
+    # Unit period and timestep make the displacement exactly the input
+    # velocity. Round the wrapped coordinate only after exact division.
+    Q = Rational{BigInt}
+    cuts = [2, 6, 12, 16]
+    for (x, v) in (
+        (0.0, -0x1.0p-54),
+        (3 * 0x1.0p-108, -nextfloat(0x1.0p-54)),
+        (prevfloat(0.25), 0.875),
+        (0x1.0p-54, -prevfloat(1.0)),
+    )
+        origin = searchsortedfirst(cuts, 1 + floor(Int, 16x))
+        lower, upper = origin == 1 ? 1 : cuts[origin-1] + 1, cuts[origin]
+        position, vx = dev(zeros(1)), dev(zeros(1))
+        masks = ntuple(_ -> dev(zeros(Int32, 1)), 3)
+        owner = dev(Int32[-1])
+        winding = (dev(zeros(1)), dev(zeros(1)))
+        status = launch!(
+            K._dcp_general_drift!,
+            position,
+            vx,
+            masks,
+            owner,
+            winding,
+            dev([x]),
+            dev([v]),
+            dev([1.0]),
+            dev(zeros(upper - lower + 1)),
+            1.0,
+            0.5,
+            1.0,
+            1.0,
+            1 / 16,
+            16,
+            dev(cuts),
+            origin - 1,
+            lower,
+            upper,
+            shape,
+            (0.0, 0.0),
+            1,
+        )
+        @test all(iszero, status)
+        turns, residue = fldmod(Q(x) + Q(v), Q(1))
+        y = Float64(residue)
+        if y == 1.0
+            y, turns = 0.0, turns + 1
+        end
+        target = searchsortedfirst(cuts, 1 + floor(Int, 16y))
+        @test only(Array(position)) == y
+        @test only(Array(owner)) == target - 1
+        @test only(Array(masks[2])) == (origin != target)
+        @test only(Array(winding[1])) == turns
+        @test only(Array(winding[2])) == Float64(turns + Q(y) - Q(x))
+    end
+end
+
 @testset "Signed winding and direct migrant records with $shape" for shape in (CIC(), TSC())
     # Rank one owns cells 3:6. Cross both adjacent cuts, skip a rank, and
     # return to the starting owner after two whole periods.

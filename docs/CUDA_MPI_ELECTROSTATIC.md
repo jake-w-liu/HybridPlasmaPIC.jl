@@ -121,6 +121,9 @@ alone provide no plasma stability guarantee. Refetch the local
 
 ## Direct rank routing and periodic winding
 
+The [single-device winding tests](../benchmark/measurements/cuda_slab_rounding_2026_12_28/README.md)
+include both signs at the seam and at an interior partition cut.
+
 Set `migration=:arbitrary` on all ranks to permit a drift across any
 slab and repeated traversals of the periodic domain. The device divides
 the product of the normal Float64 timestep and absolute half-kicked
@@ -130,7 +133,9 @@ rounds the normal remainder once. The raw floating-point displacement
 can exceed the Float64 range. A nonzero subnormal remainder rejects the
 candidate. The absolute complete-domain quotient must be below `2^52`,
 and the final signed winding after endpoint wrapping may have magnitude
-up to `2^52`. Endpoints that round to the seam are represented at zero
+up to `2^52`. The device combines the signed, rounded remainder with
+the starting position and rounds the wrapped coordinate once. Endpoints
+that round to the seam are represented at zero
 with the corresponding winding correction. This arithmetic range is
 separate from the physical timestep needed to resolve the motion.
 
