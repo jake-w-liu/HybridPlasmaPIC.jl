@@ -1097,6 +1097,12 @@ still missed the published peak field, magnetic profile and proton
 profile. The maximum shift in magnetic profile error was 0.805
 percentage points. The three seeds do not resolve the discrepancy.
 
+**P18 distributed force gather.** [Direct residuals](../benchmark/measurements/pencil_independent_2026_12_28/forces/README.md)
+write into mobile force rows and reduce three independent maxima in
+one collective. The routed path keeps per-population return by ID.
+All 18 paired wave samples used fewer bytes. Reported physics values
+agreed and peak memory increased. Time and strong scaling remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

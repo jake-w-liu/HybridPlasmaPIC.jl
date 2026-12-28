@@ -466,6 +466,7 @@ function _pencil_gather_population!(
     ::Type{T},
     boundary,
     complete,
+    offset,
 ) where {T}
     for p in eachindex(ps.weight)
         stencil = _pencil_particle_stencil(shape, ps, g, p)
@@ -485,7 +486,7 @@ function _pencil_gather_population!(
                 ArgumentError("distributed PIC gather exceeds the finite stored-field boundary"),
             )
             for c = 1:3
-                output[f][c][p] = vector[c]
+                output[f][c][offset+p] = vector[c]
             end
         end
     end
@@ -501,6 +502,7 @@ function _pencil_gather_fields(
     shape,
     complete;
     anchored = nothing,
+    destination = nothing,
 ) where {F,D}
     # Use the same stencil request round trip for all field groups.
     components = Tuple(Iterators.flatten(groups))
@@ -576,9 +578,25 @@ function _pencil_gather_fields(
                 foreach((target, part) -> target[J] = part, blocks, parts)
             end
         end
-        gathers = ntuple(_ -> NTuple{3,Vector{T}}[], Val(F))
+        # On the opening owners, a Newton residual uses one contiguous
+        # force vector per component in mobile-species order. A routed
+        # gather still needs independent arrays for each population.
+        if destination === nothing
+            gathers = ntuple(_ -> NTuple{3,Vector{T}}[], Val(F))
+        else
+            n = sum(ps -> length(ps.weight), species; init = 0)
+            destination isa NTuple{F,NTuple{3,Vector{T}}} &&
+                all(group -> all(a -> length(a) == n, group), destination) ||
+                throw(ArgumentError("implicit force count differs"))
+            gathers = destination
+        end
+        offset = 0
         for ps in species
-            output = map(_ -> ntuple(_ -> Vector{T}(undef, length(ps.weight)), Val(3)), groups)
+            output = if destination === nothing
+                map(_ -> ntuple(_ -> Vector{T}(undef, length(ps.weight)), Val(3)), groups)
+            else
+                destination
+            end
             _pencil_gather_population!(
                 output,
                 blocks,
@@ -590,8 +608,13 @@ function _pencil_gather_fields(
                 T,
                 boundary,
                 complete,
+                offset,
             )
-            foreach(push!, gathers, output)
+            if destination === nothing
+                foreach(push!, gathers, output)
+            else
+                offset += length(ps.weight)
+            end
         end
         gathers
     end

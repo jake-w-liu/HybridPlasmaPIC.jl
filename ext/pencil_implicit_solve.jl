@@ -6,6 +6,13 @@ HPIC._implicit_pic_any(st::DistributedImplicitEMPIC, changed) =
     MPI.Allreduce(Int(changed), max, st.g.fft.comm) == 1
 HPIC._implicit_pic_max(st::DistributedImplicitEMPIC, value) =
     MPI.Allreduce(value, max, st.g.fft.comm)
+# These maxima are independent and always consumed together.
+function _implicit_pencil_maxima(st, values::NTuple{3,T}) where {T}
+    buffer = T[values...]
+    MPI.Allreduce!(buffer, MPI.MAX, st.g.fft.comm)
+    return (buffer[1], buffer[2], buffer[3])
+end
+
 function HPIC._gmres_norm(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEMPIC}, x)
     comm = A.state.g.fft.comm
     n = HPIC.BLAS.nrm2(x)
@@ -228,23 +235,24 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
     end
     SpectralOperators.curl!(curlE, midpoint.E, g)
     SpectralOperators.curl!(curlB, midpoint.B, g)
-    electric, magnetic = _pencil_gather((midpoint.E, midpoint.B), st, mid, context)
-    direct || _implicit_return_forces!(st, mid, electric, magnetic)
+    groups = (midpoint.E, midpoint.B)
+    if direct
+        _pencil_gather_fields(
+            groups,
+            mid,
+            g,
+            st._layout,
+            context,
+            st.shape,
+            Val(false);
+            destination = (w.Ep, w.Bp),
+        )
+    else
+        electric, magnetic = _pencil_gather(groups, st, mid, context)
+        _implicit_return_forces!(st, mid, electric, magnetic)
+    end
     metrics = _implicit_trial(st, "coupled defects") do
-        if direct
-            offset = 1
-            for s in eachindex(mid)
-                n = length(mid[s].weight)
-                for c = 1:3
-                    copyto!(w.Ep[c], offset, electric[s][c], 1, n)
-                    copyto!(w.Bp[c], offset, magnetic[s][c], 1, n)
-                end
-                offset += n
-            end
-            offset == length(w.Ep[1]) + 1 ||
-                throw(ArgumentError("implicit force count differs"))
-        end
         HPIC._implicit_em_defects!(Returns(nothing), out, st, z, final)
     end
-    return map(value -> HPIC._implicit_pic_max(st, value), metrics)
+    return _implicit_pencil_maxima(st, metrics)
 end

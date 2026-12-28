@@ -317,9 +317,8 @@ function HPIC.step!(st::DistributedImplicitEMPIC{T}, species, dt) where {T}
         time, count = HPIC._validated_step_clock(st.time[], st.step[], h, 1)
         # Use the density just checked against the cached endpoint.
         copyto!(w.old.rho_n, w.density)
-        w.velocity_scale = HPIC._implicit_pic_max(st, w.velocity_scale)
-        w.electric_scale = HPIC._implicit_pic_max(st, w.electric_scale)
-        w.magnetic_scale = HPIC._implicit_pic_max(st, w.magnetic_scale)
+        scales = (w.velocity_scale, w.electric_scale, w.magnetic_scale)
+        w.velocity_scale, w.electric_scale, w.magnetic_scale = _implicit_pencil_maxima(st, scales)
         HPIC._implicit_pic_solve!(st, T)
         copyto!(w.endpoint.rho_n, w.old.rho_n)
         report = _implicit_pencil_report(st, time, count)

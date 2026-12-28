@@ -318,6 +318,41 @@ end
     init!(serial, serial.owners)
     @test length(model.owners[1].weight) == (RANK == 0 ? 2 : 0)
     @test length(model.work.z) == 6length(parent(model.fields.rho_n)) + (RANK == 0 ? 9 : 0)
+    @testset "The direct midpoint gather preserves mobile rows on empty and busy ranks" begin
+        moving = model.owners[MOBILITY]
+        groups = (model.fields.E, model.fields.B)
+        context = EXT._PENCIL_IMPLICIT_CONTEXT
+        expected = EXT._pencil_gather(groups, model, moving, context)
+        dest = (model.work.Ep, model.work.Bp)
+        gather!() = EXT._pencil_gather_fields(
+            groups,
+            moving,
+            grid,
+            model._layout,
+            context,
+            model.shape,
+            Val(false);
+            destination = dest,
+        )
+        @test gather!() === dest
+        for f = 1:2, c = 1:3
+            @test dest[f][c] == vcat([part[c] for part in expected[f]]...)
+        end
+        # A bad length on one rank must fail collectively before that
+        # rank writes any of its otherwise valid components.
+        if RANK == 0
+            fill!(dest[1][1], NaN)
+            pop!(dest[2][3])
+        end
+        failure =
+            RANK == 0 ? "implicit force count differs" : "stencil gather failed on another rank"
+        @test_throws failure gather!()
+        if RANK == 0
+            @test all(isnan, dest[1][1])
+            push!(dest[2][3], 0)
+        end
+        @test gather!() === dest
+    end
     h = 3 / 8
     step!(model, model.owners, h)
     step!(serial, serial.owners, h)

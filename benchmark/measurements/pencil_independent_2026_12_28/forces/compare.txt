@@ -1,0 +1,21 @@
+2 ranks, identical printed errors, drift and orders
+setup s medians 0.00396115 0.0039695500000000005 paired B/A min, median, max 0.753795 1.046744 1.462084
+step s medians 0.09700233750000001 0.08486237499999999 paired B/A min, median, max 0.753861 0.901975 1.211082
+speed relative to own two-rank median 1.0000 1.0000
+step bytes medians 35487941.125 35237542.5 paired B/A min, median, max 0.992873 0.992938 0.992960
+diagnostics s medians 0.00493185 0.00482855 paired B/A min, median, max 0.596788 0.943479 1.100504
+peak bytes medians 1170294784.0 1172029440.0 paired B/A min, median, max 1.001424 1.007038 1.056481
+4 ranks, identical printed errors, drift and orders
+setup s medians 0.0038228999999999997 0.0036162499999999997 paired B/A min, median, max 0.781932 1.003842 1.052291
+step s medians 0.0625854875 0.06315185000000001 paired B/A min, median, max 0.764533 1.009141 1.711254
+speed relative to own two-rank median 1.5499 1.3438
+step bytes medians 26465534.125 26309762.25 paired B/A min, median, max 0.994059 0.994109 0.994171
+diagnostics s medians 0.00462165 0.00461085 paired B/A min, median, max 0.784411 1.013912 1.654553
+peak bytes medians 1064542208.0 1083740160.0 paired B/A min, median, max 1.014648 1.017889 1.021209
+8 ranks, identical printed errors, drift and orders
+setup s medians 0.039784349999999996 0.018969100000000003 paired B/A min, median, max 0.249002 1.851819 4.441377
+step s medians 0.18080239375 0.26140875 paired B/A min, median, max 0.701376 1.174765 2.305670
+speed relative to own two-rank median 0.5365 0.3246
+step bytes medians 21898503.6875 21793031.125 paired B/A min, median, max 0.995017 0.995173 0.995245
+diagnostics s medians 0.00957595 0.0070856 paired B/A min, median, max 0.519072 1.371400 3.641724
+peak bytes medians 1050255360.0 1078677504.0 paired B/A min, median, max 1.026626 1.027062 1.033771
