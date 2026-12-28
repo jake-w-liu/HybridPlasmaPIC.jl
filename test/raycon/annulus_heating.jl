@@ -239,6 +239,36 @@ end
     data = (rays = [ray], amplitude = [wave])
     @test electrons(MESH, data).annulus_power == electrons(MESH).annulus_power
     @test ions(MESH, data).node_power == ions(MESH).node_power
+    # Standalone geometric and amplitude integrations have no parent
+    # or conversion list. Each must describe the same initial-value problem.
+    displaced = deepcopy(data)
+    only(displaced.amplitude).y[1, 1] += 1
+    short = deepcopy(data)
+    only(short.amplitude).sigma[end] = 1.5
+    rising = deepcopy(data)
+    only(rising.amplitude).lnP[2] = 0.25
+    # A repeated parameter starts a new segment. The remaining power
+    # is below eps() of the launch but still appreciable after the split.
+    idx = [1, 2, 2, 3]
+    split = (;
+        wave...,
+        sigma = wave.sigma[idx],
+        y = wave.y[:, idx],
+        dep = wave.dep[:, idx],
+        phase = wave.phase[idx],
+        W = wave.W[:, idx],
+        lnE2 = wave.lnE2[idx],
+        lnP = [0.0, -39.0, -40.0, -41.0],
+    )
+    active = (rays = [ray], amplitude = [split])
+    stopped = (rays = [ray], amplitude = [(; split..., status = :absorbed)])
+    for prepare in (t -> electrons(MESH, t), t -> ions(MESH, t), joint)
+        @test prepare(active) !== nothing
+        @test_throws "amplitude launch" prepare(displaced)
+        @test_throws "amplitude span" prepare(short)
+        @test_throws "tube power increased" prepare(rising)
+        @test_throws "absorbed branch" prepare(stopped)
+    end
     for key in (:sigma, :y, :phase, :W, :lnE2, :lnP)
         damaged = deepcopy(data)
         geometry = key in (:sigma, :y)

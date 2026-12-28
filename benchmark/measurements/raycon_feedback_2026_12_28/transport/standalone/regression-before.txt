@@ -1,0 +1,203 @@
+(v"1.13.5", 1, 1, "<audit>\\srcroot\\src\\HybridPlasmaPIC.jl")
+(:end_of_span, (0.02, 0.02), :end_of_span, [0.01091880557393443, 0.0, 0.0], 1.0)
+Accepted: 0.29974209295624055
+Accepted: 0.0
+(:end_of_span, (0.02, 0.006), :end_of_span, [0.0015168646927602154, 0.0, 0.0], 1.0)
+Accepted: 0.41049183233321607
+Accepted: 0.0
+(v"1.13.5", 1, 1, "<audit>\\srcroot\\src\\HybridPlasmaPIC.jl")
+Test Summary:                             | Pass  Total  Time
+Each species takes its part of the launch |    7      7  0.6s
+Test Summary:                                        | Pass  Total  Time
+The nodes around a segment share its power, circular |    2      2  0.8s
+Test Summary:                                         | Pass  Total  Time
+The nodes around a segment share its power, elongated |    2      2  0.1s
+Test Summary:                                       | Pass  Total  Time
+The nodes around a segment share its power, shifted |    2      2  0.1s
+Test Summary:                                          | Pass  Total  Time
+The nodes around a segment share its power, triangular |    2      2  0.1s
+Test Summary:                                           | Pass  Total  Time
+Ray and mesh errors in the radial heat moments, Float32 |   30     30  1.5s
+Test Summary:                                           | Pass  Total  Time
+Ray and mesh errors in the radial heat moments, Float64 |   30     30  0.1s
+Test Summary:                                    | Pass  Total  Time
+Resolved chords integrate both sides of the hole |   27     27  0.5s
+Test Summary:                  | Pass  Total  Time
+Resolved absorption in Float32 |   11     11  0.5s
+Test Summary:                  | Pass  Total  Time
+Resolved absorption in Float64 |   11     11  0.1s
+
+Check both sampling grids of a supplied trace: Test Failed at string:151
+  Expression: prepare(displaced)
+    Expected: amplitude launch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:151 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:152
+  Expression: prepare(short)
+    Expected: amplitude span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:152 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:153
+  Expression: prepare(rising)
+    Expected: tube power increased
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:153 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:154
+  Expression: prepare(stopped)
+    Expected: absorbed branch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:154 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:151
+  Expression: prepare(displaced)
+    Expected: amplitude launch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:151 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:152
+  Expression: prepare(short)
+    Expected: amplitude span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:152 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:153
+  Expression: prepare(rising)
+    Expected: tube power increased
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:153 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:154
+  Expression: prepare(stopped)
+    Expected: absorbed branch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:154 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:151
+  Expression: prepare(displaced)
+    Expected: amplitude launch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:151 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:152
+  Expression: prepare(short)
+    Expected: amplitude span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:152 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:153
+  Expression: prepare(rising)
+    Expected: tube power increased
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:153 [inlined]
+
+Check both sampling grids of a supplied trace: Test Failed at string:154
+  Expression: prepare(stopped)
+    Expected: absorbed branch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ string:114
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ string:154 [inlined]
+Test Summary:                                 | Pass  Fail  Total  Time
+Check both sampling grids of a supplied trace |   23    12     35  1.1s
+RNG of the outermost testset: Random.Xoshiro(0xe04dc430f5a6d2f9, 0xf022f0868d36b51b, 0x19b4b57fbd8443ab, 0x8d046165f6cb5a2f, 0x0c5ccb0d106fbbea)
+ERROR: LoadError: Some tests did not pass: 23 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at string:113
+in expression starting at <audit>\test-standalone.jl:11
+in expression starting at <audit>\pair.jl:28

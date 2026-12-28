@@ -275,6 +275,17 @@ function _tah_ray_absorption_paths(normalized_trace, species_count)
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
             _tah_ray_powered_parent(ray, i, amplitude)
             _tah_ray_absorption_history(ray, transport, species_count)
+            if !hasproperty(normalized_trace, :conversions) && hasproperty(transport, :lnP)
+                # Standalone histories have no event list. A repeated σ
+                # separates two segments with independent power scales.
+                start = 1
+                for k = 2:length(transport.sigma)
+                    transport.sigma[k] == transport.sigma[k-1] || continue
+                    _tah_ray_segment_power(transport, start, k - 1)
+                    start = k
+                end
+                _tah_ray_segment_power(transport, start, length(transport.sigma))
+            end
             continue
         end
         hasproperty(ray, :parent) &&
@@ -331,7 +342,7 @@ function _tah_ray_absorption_history(ray, transport, species_count)
         throw(ArgumentError("invalid Raycon trajectory or deposition history"))
     # The two adaptive grids coincide at launch, including a transmitted
     # ray's birth. A reordered amplitude array can otherwise pass unnoticed.
-    if hasproperty(ray, :parent) && hasproperty(ray, :sigma)
+    if hasproperty(ray, :sigma)
         first(sigma) == first(ray.sigma) && view(y, :, 1) == view(ray.y, :, 1) ||
             throw(ArgumentError("Raycon amplitude launch differs from its geometric ray"))
         # The second pass targets the geometric endpoint. It may stop
@@ -339,8 +350,15 @@ function _tah_ray_absorption_history(ray, transport, species_count)
         # result must be within the integrator's final step floor.
         target = last(ray.sigma)
         gap = target - last(sigma)
-        floor = 16eps(target)
-        gap >= -floor && (transport.status !== :end_of_span || gap <= floor) ||
+        floor = 16eps(max(abs(first(ray.sigma)), abs(target)))
+        # Separate single-ray solves can find the plasma edge on either
+        # side of one another. A trace_rays pass targets the geometric end.
+        independent_edge =
+            !hasproperty(ray, :parent) &&
+            ray.status === :left_domain &&
+            transport.status === :left_domain
+        independent_edge ||
+            (gap >= -floor && (transport.status !== :end_of_span || gap <= floor)) ||
             throw(ArgumentError("Raycon amplitude span differs from its geometric ray"))
     end
     # Prescribed profiles can supply just the deposition history. When

@@ -1,0 +1,17 @@
+(v"1.13.5", 1, 1, "<audit>\\srcroot\\src\\HybridPlasmaPIC.jl")
+(T = Float64, k = 1, seconds = 0.5952805, bytes = 34239259, peak = 0x00000000677b4000)
+(T = Float64, pressure_error = 1.4769912737300217e-8, ion_energy = 6.103515625e-5, ion_ideal = 6.103515625e-5, momentum = (-8.964180611942811e-20, -9.08816085932392e-20, -7.684517963420851e-20))
+(T = Float64, k = 2, seconds = 0.0120866, bytes = 6535103, peak = 0x00000000677b4000)
+(T = Float64, k = 3, seconds = 0.0117776, bytes = 6485135, peak = 0x00000000677b4000)
+(T = Float64, k = 4, seconds = 0.0106548, bytes = 6343407, peak = 0x00000000677b4000)
+(T = Float64, k = 5, seconds = 0.0121777, bytes = 4524353, peak = 0x00000000677b4000)
+(T = Float64, k = 6, seconds = 0.0662363, bytes = 5283876, peak = 0x00000000677b4000)
+(T = Float32, k = 1, seconds = 0.5108954, bytes = 30442929, peak = 0x00000000677b4000)
+(T = Float32, pressure_error = 0.0001547259303233961, ion_energy = 6.103515583711571e-5, ion_ideal = 6.103515625e-5, momentum = (6.079629173450288e-11, 6.131921034271183e-11, -6.209170852258192e-12))
+(T = Float32, k = 2, seconds = 0.0126355, bytes = 5052375, peak = 0x00000000677b4000)
+(T = Float32, k = 3, seconds = 0.0091875, bytes = 4833311, peak = 0x00000000677b4000)
+(T = Float32, k = 4, seconds = 0.0075593, bytes = 4704647, peak = 0x00000000677b4000)
+(T = Float32, k = 5, seconds = 0.0073905, bytes = 2974792, peak = 0x00000000677b4000)
+(T = Float32, k = 6, seconds = 0.0610327, bytes = 3906180, peak = 0x00000000677b4000)
+Test Summary:                                          | Pass  Total   Time
+Two prescribed budgets and their synchronous endpoints |  256    256  49.6s

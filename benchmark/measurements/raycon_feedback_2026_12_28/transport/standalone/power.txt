@@ -1,0 +1,32 @@
+(VERSION = v"1.13.5", root = "<audit>\\srcroot\\src\\HybridPlasmaPIC.jl", threads = 1, BLAS_threads = 1)
+trajectory [(:end_of_span, 14, -0.00151801629670724, [0.0015168646927602631, 0.0, 0.0])]
+accepted e original mapped 0.020524591616839397
+accepted ion original mapped 0.0
+accepted e no events original mapped 0.020524591616839397
+accepted ion no events original mapped 0.0
+accepted e no parents original mapped 0.020524591616839397
+accepted ion no parents original mapped 0.0
+rejected e rising by ArgumentError("Raycon tube power increased between conversions")
+rejected ion rising by ArgumentError("Raycon tube power increased between conversions")
+accepted e no events rising mapped 0.020524591616839397
+accepted ion no events rising mapped 0.0
+accepted e no parents rising mapped 0.020524591616839397
+accepted ion no parents rising mapped 0.0
+rejected e falseabs by ArgumentError("Raycon absorbed branch retained power above the stop limit")
+rejected ion falseabs by ArgumentError("Raycon absorbed branch retained power above the stop limit")
+accepted e no events falseabs mapped 0.020524591616839397
+accepted ion no events falseabs mapped 0.0
+accepted e no parents falseabs mapped 0.020524591616839397
+accepted ion no parents falseabs mapped 0.0
+rejected e differentstart by ArgumentError("Raycon amplitude launch differs from its geometric ray")
+rejected ion differentstart by ArgumentError("Raycon amplitude launch differs from its geometric ray")
+rejected e no events differentstart by ArgumentError("Raycon amplitude launch differs from its geometric ray")
+rejected ion no events differentstart by ArgumentError("Raycon amplitude launch differs from its geometric ray")
+accepted e no parents differentstart mapped 0.020524591616839397
+accepted ion no parents differentstart mapped 0.0
+rejected e short by ArgumentError("Raycon amplitude span differs from its geometric ray")
+rejected ion short by ArgumentError("Raycon amplitude span differs from its geometric ray")
+rejected e no events short by ArgumentError("Raycon amplitude span differs from its geometric ray")
+rejected ion no events short by ArgumentError("Raycon amplitude span differs from its geometric ray")
+accepted e no parents short mapped 0.020524591616839397
+accepted ion no parents short mapped 0.0

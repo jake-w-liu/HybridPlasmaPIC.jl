@@ -1807,6 +1807,17 @@ ranges and directed BigFloat rounding are covered separately.
 At the largest tested exponent limit the internal 90-bit root sum
 went from 7,424,984 to 63,680 allocated bytes.
 
+**A187, P38 supplied Raycon histories.** [Independent solves](../benchmark/measurements/raycon_feedback_2026_12_28/transport/standalone/README.md)
+that both balanced power to one gave different deposited fractions
+when a short amplitude solve was paired with a longer geometric ray.
+Both receivers now refuse that pairing. Tests for missing parent
+and conversion fields went from 12 missed refusals to 279 passes.
+Prescribed unequal-step budgets and restart passed 256 writer and
+304 reader checks. The fresh physics calculation passed 1,620.
+The [larger live cases](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/radical/README.md) met the 20%
+allocation target in both formats for both receivers at both sizes.
+The eight-cell ion archive missed its time target. M063 remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

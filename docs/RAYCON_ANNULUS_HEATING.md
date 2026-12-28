@@ -46,7 +46,11 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   those final steps. With recorded tube powers, each segment between
   conversions must have nonincreasing power. An `:absorbed` stop must
   follow an advance and retain at most `eps()` of the segment's initial
-  power. A supplied geometric trajectory must still have completed.
+  power. These launch, span and power checks also apply to paired
+  standalone histories without parent indices or a conversion list.
+  A repeated σ starts a new segment in those histories. Independent
+  integrations can reach the plasma edge on different sampling grids.
+  A supplied geometric trajectory must still have completed.
   The check rejects a decreasing
   absorption history in any species or a nonpositive major radius on an
   absorbing segment. When provided, the wave representation needs one

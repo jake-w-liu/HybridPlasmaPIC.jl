@@ -56,3 +56,12 @@ Use the same script paths and directory in both processes.
 3. [check.jl](check.jl) runs seven serial files, omitting the MPI
    import in the support module. The commands above exercise CPU
    Raycon and annulus coupling only.
+
+## Second writer and reader
+
+The [independent writer](r349write.txt) used `c12fad74`.
+[The integrated reader](r349post.txt) used the source through
+`89b80689` with the A183 checkpoint checks. The reader passed
+57 checks on the old files, 131 on the repeated pulse and
+the full cold scan. The same tree passed [216 launch checks](r349variants.txt)
+and [18,416 clock and mapping checks](r349edge.txt).
