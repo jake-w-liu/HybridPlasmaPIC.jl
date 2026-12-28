@@ -34,6 +34,42 @@ function population(x, v; q = -1, m = 1, weight = W)
     )
 end
 snapshot(st) = cuda_yee_em_host_snapshot(st)
+
+@testset "A Nyquist charge cannot erase a prescribed Ex" begin
+    function seed(amp, mean)
+        p = population(
+            collect(0.0:2.0:6.0),
+            ntuple(_ -> zeros(4), 3);
+            q = 1,
+            m = 0x1p64,
+            weight = fill(2amp, 4),
+        )
+        cuda_yee_em_stepper(
+            (8,),
+            (8.0,),
+            p;
+            dt = 1 / 32,
+            background_charge = -amp,
+            mean_electric_x = mean,
+        )
+    end
+    for bias in (-1.0, 1.0)
+        st = seed(0x1p60, bias)
+        @test_throws "initial mean Ex" init!(st)
+        @test !st.initialized
+        valid = snapshot(init!(seed(0x1p20, bias)))
+        @test sum(BigFloat, valid.fields.E[1]) == 8bias
+        before = snapshot(init!(seed(0x1p60, 0.0)))
+        forged = (; before..., configuration = (; before.configuration..., mean_electric_x = bias))
+        mktempdir() do dir
+            path = joinpath(dir, "raw")
+            serialize(path, forged)
+            @test_throws "initial mean Ex" load_checkpoint!(st, path)
+            @test !st.initialized
+        end
+    end
+end
+
 diagnose(st) = cuda_yee_em_host_diagnostics(st)
 function periodic(shape, relativistic; velocity = V, options...)
     return init!(

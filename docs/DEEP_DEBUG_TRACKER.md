@@ -744,6 +744,15 @@ and species fractions and restore the launch scale on output. The
 the lost dose, the release check in `010dbf0c`, 1,490 focused tests,
 30 historical restart checks and 188 mixed-receiver checks.
 
+**Explicit CUDA Yee bias.** Two ion profiles with different
+prescribed means could store the same alternating field. Both
+checkpoint readers admitted changed biases at steps zero and one.
+The explicit seed now shares the signed device sum from `42126acd`
+and rejects an unresolved nonzero mean before publication.
+[Physical CUDA 6.6.0](../benchmark/measurements/yee_prescribed_mean_2026_12_28/README.md)
+failed 36 of 66 checks before correction and passed all 66 and
+4,051 adjacent checks after it.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

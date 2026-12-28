@@ -682,14 +682,7 @@ end
 function _ciy_bootstrap!(st, f)
     _cye_bootstrap!(st, f)
     (; n, mean_electric_x, atol, rtol) = st.configuration
-    digits = _CHStatus(undef, _CYP_BINS)
-    total = try
-        fill!(digits, Int64(0))
-        _ch_launch!(st, "implicit Yee initial mean", _ciy_sum_digits!, n, digits, (f.E[1],), 0, 1)
-        _ciy_digit_sum(Array(digits))
-    finally
-        CUDA.unsafe_free!(digits)
-    end
+    total = _cye_initial_electric_sum(st, f, n)
     Q = _CH._exact_rational
     target = Q(mean_electric_x)
     limit = Q(atol) + Q(rtol) * max(1, abs(target))

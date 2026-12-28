@@ -1,0 +1,774 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(amp = 1.048576e6, bias = -1.0, shape = CIC(), n = 8, mean = -1.0, peak = 524289.0)
+(amp = 1.152921504606847e18, bias = -1.0, shape = CIC(), n = 8, mean = 0.0, peak = 5.764607523034235e17)
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+  Expression: result === nothing
+   Evaluated: 0.0 === nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+  Expression: !(st.initialized)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+(amp = 1.048576e6, bias = 1.0, shape = CIC(), n = 8, mean = 1.0, peak = 524289.0)
+(amp = 1.152921504606847e18, bias = 1.0, shape = CIC(), n = 8, mean = 0.0, peak = 5.764607523034235e17)
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+  Expression: result === nothing
+   Evaluated: 0.0 === nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+  Expression: !(st.initialized)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+(amp = 1.048576e6, bias = -1.0, shape = TSC(), n = 8, mean = -1.0, peak = 262145.0)
+(amp = 1.152921504606847e18, bias = -1.0, shape = TSC(), n = 8, mean = 0.0, peak = 2.8823037615171174e17)
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+  Expression: result === nothing
+   Evaluated: 0.0 === nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+  Expression: !(st.initialized)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+(amp = 1.048576e6, bias = 1.0, shape = TSC(), n = 8, mean = 1.0, peak = 262145.0)
+(amp = 1.152921504606847e18, bias = 1.0, shape = TSC(), n = 8, mean = 0.0, peak = 2.8823037615171174e17)
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+  Expression: result === nothing
+   Evaluated: 0.0 === nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+  Expression: !(st.initialized)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, TSC, Nothing}, var"#build#measure##0"{Float64, TSC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::TSC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+(amp = 1.048576e6, bias = -1.0, shape = PCS(), n = 8, mean = -1.0, peak = 174763.6666666667)
+(amp = 1.152921504606847e18, bias = -1.0, shape = PCS(), n = 8, mean = 0.0, peak = 1.921535841011412e17)
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+  Expression: result === nothing
+   Evaluated: 0.0 === nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+  Expression: !(st.initialized)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+(amp = 1.048576e6, bias = 1.0, shape = PCS(), n = 8, mean = 1.0, peak = 174763.6666666667)
+(amp = 1.152921504606847e18, bias = 1.0, shape = PCS(), n = 8, mean = 0.0, peak = 1.921535841011412e17)
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+  Expression: result === nothing
+   Evaluated: 0.0 === nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+  Expression: !(st.initialized)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:38
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:51
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:55
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, boris_certificate::Symbol}, PCS, Nothing}, var"#build#measure##0"{Float64, PCS, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::PCS, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:40
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:63 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:61
+Test Summary:                            | Pass  Fail  Total   Time
+Resolve the prescribed longitudinal mean |   30    36     66  24.4s
+RNG of the outermost testset: Random.Xoshiro(0x2fbe1717d47474a0, 0x2ae8d76abf54a169, 0xe46d93bbf28f7e50, 0x3764e2941e081d46, 0xaa5eb210a1789d55)
+ERROR: LoadError: Some tests did not pass: 30 passed, 36 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:60
+exit = 1

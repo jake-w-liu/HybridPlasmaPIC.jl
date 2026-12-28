@@ -506,7 +506,7 @@ function _cye_replay_history!(
     if saved.step <= 1
         replay = st.candidate
         copyto!(replay.rho, previous.rho)
-        _cye_bootstrap!(st, replay)
+        _cye_explicit_seed!(st, replay)
         _ch_launch!(
             st,
             "Yee EM initial Gauss replay",

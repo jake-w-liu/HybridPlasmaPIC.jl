@@ -137,8 +137,15 @@ cuFFT inverse multiplier `dx/(1-exp(-im*θ))` on every nonzero mode. The
 even-grid Nyquist is included with real multiplier `dx/2`. Only the
 charge DC mode is projected. The raw stored charge preserves the fixed
 background and the full charge deposit, and diagnostics expose its
-mean. `mean_electric_x` supplies the initial uniform field. Subsequent
-steps evolve `Ex` through Ampère's law, including its mean.
+mean. `mean_electric_x` supplies the initial uniform field. When
+the prescribed mean is nonzero, the solver sums the stored longitudinal
+field in signed integer bins on the device. Initialization and replay
+of the initial field require relative error at most `sqrt(eps(Float64))`
+in that mean. This catches loss of a small imposed field against a
+large alternating charge, which a local Gauss check cannot see.
+The reduction transfers 90 Int64 values on that boundary. A previous
+record carrying an unresolved seed can fail replay. Subsequent steps
+evolve `Ex` through Ampère's law, including its mean.
 
 Starting with synchronized fields, the first Boris half kick uses
 the loaded magnetic and electric interpolation. Candidates drift

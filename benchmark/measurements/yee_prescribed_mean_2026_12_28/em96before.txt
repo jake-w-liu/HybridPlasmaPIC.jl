@@ -1,0 +1,141 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(amp = 1.048576e6, bias = -1.0, shape = CIC(), n = 8, mean = -1.0, peak = 524289.0)
+(amp = 1.152921504606847e18, bias = -1.0, shape = CIC(), n = 8, mean = 0.0, peak = 5.764607523034235e17)
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:36
+  Expression: result === nothing
+   Evaluated: 0.0 === nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:36
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:62 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:60
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+  Expression: !(st.initialized)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:37
+   [3] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:62 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:60
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:50
+  Expression: load_checkpoint!(build(bias), raw)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:50
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:39
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:62 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:60
+
+Resolve the prescribed longitudinal mean: Test Failed at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:54
+  Expression: load_archive!(build(bias), arc)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:54
+   [3] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+     @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:39
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:62 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:60
+
+Resolve the prescribed longitudinal mean: Error During Test at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:59
+  Got exception outside of a @test
+  ArgumentError: CUDA Yee EM Boris half kick needs unavailable native completion
+  Stacktrace:
+     [1] _cye_kick!(st::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, motion::HybridPlasmaPICCUDAExt._CUDAYeeEMMotion, input::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, x::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, fields::HybridPlasmaPICCUDAExt._CUDAYeeEMFields, population::Int64, h::Float64)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:631
+     [2] _cye_substep!(st::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, species::Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, input::Base.Generator{Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, HybridPlasmaPICCUDAExt.var"#938#939"}, motion::Vector{HybridPlasmaPICCUDAExt._CUDAYeeEMMotion}, old::HybridPlasmaPICCUDAExt._CUDAYeeEMFields, next::HybridPlasmaPICCUDAExt._CUDAYeeEMFields, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, h::Float64, stage::Int64)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:682
+     [3] (::HybridPlasmaPICCUDAExt.var"#936#937"{HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, Float64})()
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:869
+     [4] #_ch_scope##2
+       @ <checkout>\ext\cuda_hybrid\validation.jl:272 [inlined]
+     [5] stream!(f::HybridPlasmaPICCUDAExt.var"#_ch_scope##2#_ch_scope##3"{HybridPlasmaPICCUDAExt.var"#936#937"{HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, Float64}}, stream::CUDACore.CuStream)
+       @ CUDACore <home>\.julia\packages\CUDACore\9UHJS\lib\cudadrv\state.jl:581
+     [6] #_ch_scope##0
+       @ <checkout>\ext\cuda_hybrid\validation.jl:271 [inlined]
+     [7] context!
+       @ <home>\.julia\packages\CUDACore\9UHJS\lib\cudadrv\state.jl:198 [inlined]
+     [8] _ch_scope(f::HybridPlasmaPICCUDAExt.var"#936#937"{HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, Float64}, ctx::CUDACore.CuContext, stream::CUDACore.CuStream)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\validation.jl:270
+     [9] _ces_scope
+       @ <checkout>\ext\cuda_electrostatic\evolution.jl:67 [inlined]
+    [10] step!(st::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, species::Vector{ParticleSet{1, Float64, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float64)
+       @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_yee_em\evolution.jl:862
+   ┌[11] step!
+   │   @ <checkout>\ext\cuda_yee_em\evolution.jl:858 [inlined]
+   ╰──── repeated 2 times
+    [13] (::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}})(d::String)
+       @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:41
+    [14] mktempdir(fn::var"#measure##1#measure##2"{Float64, HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, dt::Float64, c::Float64, background_charge::Float64, mean_electric_x::Float64, factors::Tuple{Tuple{Float64, Float64, Float64}}, magnetic_factor::Float64, electric_factor::Float64, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol}, CIC, Nothing}, var"#build#measure##0"{Float64, CIC, Int64}}, parent::String; prefix::String)
+       @ Base.Filesystem .\file.jl:987
+    [15] mktempdir(fn::Function, parent::String)
+       @ Base.Filesystem .\file.jl:983
+    [16] mktempdir
+       @ .\file.jl:983 [inlined]
+    [17] measure(amp::Float64, bias::Float64, shape::CIC, n::Int64, valid::Bool)
+       @ Main <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:39
+    [18] macro expansion
+       @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:62 [inlined]
+    [19] macro expansion
+       @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [20] top-level scope
+       @ <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:60
+    [21] include(mod::Module, _path::String)
+       @ Base .\Base.jl:309
+    [22] exec_options(opts::Base.JLOptions)
+       @ Base .\client.jl:344
+    [23] _start()
+       @ Base .\client.jl:577
+Test Summary:                            | Pass  Fail  Error  Total   Time
+Resolve the prescribed longitudinal mean |    3     4      1      8  16.3s
+RNG of the outermost testset: Random.Xoshiro(0x75f8f05a48c0fbbe, 0x25f08172d440d432, 0xf501df5b7750dd28, 0xd5355d122fd681fb, 0x85495cfb68f557f9)
+ERROR: LoadError: Some tests did not pass: 3 passed, 4 failed, 1 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\yee_prescribed_mean_2026_12_28\mean.jl:59
+exit = 1

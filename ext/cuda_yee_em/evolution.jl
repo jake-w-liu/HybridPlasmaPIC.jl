@@ -560,6 +560,32 @@ function _cye_bootstrap!(st, f)
     return nothing
 end
 
+# The longitudinal mean is a separate degree of freedom from Gauss.
+# Sum the represented rows in signed bins on the device. A grid has
+# fewer than 2^31 cells, so each 24-bit bin fits in an Int64.
+function _cye_initial_electric_sum(st, f, n)
+    digits = _CHStatus(undef, _CYP_BINS)
+    return try
+        fill!(digits, Int64(0))
+        _ch_launch!(st, "Yee initial mean", _ciy_sum_digits!, n, digits, (f.E[1],), 0, 1)
+        _ciy_digit_sum(Array(digits))
+    finally
+        CUDA.unsafe_free!(digits)
+    end
+end
+
+function _cye_explicit_seed!(st, f)
+    _cye_bootstrap!(st, f)
+    bias = st.configuration.mean_electric_x
+    iszero(bias) && return nothing
+    n = only(st.g.n)
+    total = _cye_initial_electric_sum(st, f, n)
+    target = n * _CH._exact_rational(bias)
+    abs(total - target) <= _CH._exact_rational(sqrt(eps(Float64))) * abs(target) ||
+        throw(ArgumentError("CUDA Yee EM initial mean Ex is unresolved"))
+    return nothing
+end
+
 function _cye_kick!(st, motion, input, x, fields, population, h)
     factor = st.factors[population]
     if _ch_zero(factor.q)
@@ -826,7 +852,7 @@ function _CH.init!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species)
             end
             foreach(copyto!, fields.B, st.fields.B)
             _cye_deposit_charge!(st, fields.rho, (ps.x[1] for ps in species), species)
-            _cye_bootstrap!(st, fields)
+            _cye_explicit_seed!(st, fields)
             _cye_field_values(st, fields)
             foreach(copyto!, _cye_arrays(previous), _cye_arrays(fields))
             last_impulse = st.candidate_impulse
