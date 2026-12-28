@@ -131,3 +131,14 @@ quadrature](cold/compound.py) recovered the [primary probabilities](cold/compoun
 within 2.23e−16. The [charged injection experiment](cold/science.txt)
 also passed its 18 mixed-threshold and 170 paired injection checks.
 The range studies concern the serial CPU model only.
+
+[Case 49 on `b7234019`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52240751997/job/161556881102)
+also passed all 64 checks. The [recorded values](cold/host49.tsv)
+restore to CSV with SHA-256
+`38d63ed5615c0959d01b067845e3b03c2ea81455c5e8c8533788c6543edf4736`
+on replacing tabs with commas and using LF. The two hosted CSVs
+from artifacts 18024162372 and 18028962826 match exactly.
+Against [the workstation](rc110case.tsv), 16 rows differ in their
+numbers. The maximum absolute differences were 6.67 × 10⁻¹⁶ in
+measurements, 3.34 × 10⁻¹⁶ in expectations and 2.06 × 10⁻¹³ in
+reported error. The tolerances and decisions agree throughout.
