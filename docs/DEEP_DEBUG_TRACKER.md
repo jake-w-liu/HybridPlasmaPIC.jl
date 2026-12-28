@@ -1614,6 +1614,17 @@ control was added. With that control and the accompanying checkpoint
 changes, the local run including restart and I/O passed 2,090 checks
 on Julia 1.13.5.
 
+**P18, A166, spectral response and field endpoints.** The independent
+checks exposed a species-splitting dependence, loss of a one-spacing
+uniform electric increment and a missed curl on a strong guide field.
+The first combined candidate also failed to reproduce 16 valid one-step
+schema 1 files across two precisions. The [versioned solver](../benchmark/measurements/cuda_implicit_em_2026_12_28/response/README.md)
+retains exact historical replay and continuation, with the stronger
+endpoint checks. Each physical CUDA version passed 2,396 focused and
+1,026 supplementary checks, including 60 valid historical restores
+and 12 transactional refusals. Each version read 36 wave files per
+schema from the other runtime and reproduced the next step.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

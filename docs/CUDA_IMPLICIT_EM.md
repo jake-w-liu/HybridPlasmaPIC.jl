@@ -63,6 +63,9 @@ mean current remain. The solver takes the density difference before
 the forward transform. It sums the nine electric, magnetic and raw
 current components in signed integer bins for the mean mode.
 This avoids losing a small mean between large opposite terms.
+The solver advances those means in physical units and adds them
+back after the inverse transform. This avoids a multiply and divide
+by the grid size that could erase a one-spacing difference.
 Faraday and Ampère use the arithmetic means of
 the two magnetic and electric fields. Eliminating the magnetic field
 on each transverse mode gives the denominator
@@ -76,11 +79,11 @@ enforcing this identity.
 A Boris kick at the gathered midpoint fields predicts the next
 velocity. For motion parallel to a coordinate-aligned magnetic
 field, the solver rounds the full electric impulse once along that
-axis. For a single species with a uniform neutralizing background,
-a uniform electric oscillation has frequency squared ω² = −ρbg q/m.
-The solver scales the proposed velocity change by
-`1 / (1 + clamp((hω/2)², 0, 1))` in this case. All other collections
-use the full proposal.
+axis. For a uniform electric oscillation the frequency satisfies
+ω² = Σ nₛ qₛ² / mₛ over mobile species. The solver sums each population's
+weights in signed bins at initialization and restore to obtain its
+mean number density nₛ. It scales the proposed velocity change by
+`1 / (1 + min((hω/2)², 1))`, using the represented half-kicks.
 
 The stepper keeps the trial that supplied the accepted current.
 It checks both the difference from the full prediction and the
@@ -90,8 +93,11 @@ from the two stored endpoints and the individual axis weights.
 A [sub-spacing field change](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#a-half-spacing-in-the-lorentz-equation)
 can otherwise disappear from the rounded midpoint and give a large
 impulse error. This additional acceptance check preserves the
-existing velocity receipt for the predictor. The stepper transforms the stored,
-rounded fields and current again to check the Maxwell equations.
+existing velocity receipt for the predictor. A fresh transform of the
+stored field endpoints and current checks the Maxwell equations. The
+curl calculation subtracts the first node's midpoint before rounding
+each input. Differencing compensated sums retains small changes on a
+strong uniform field without changing its derivative.
 Directed rounding bounds residual arithmetic on the represented
 data. Transform error and uncertainty in the input data lie outside
 these bounds. The absolute maxima of the velocity and the two
@@ -144,13 +150,20 @@ copies the particle and field state.
 
 Use `save_checkpoint(path, st)` or `archive_run(path, st; rng_seed=17)`.
 Restore with `load_checkpoint!(st, path)` or `load_archive!(st, path)`.
-Schema 1 stores the fixed settings, integer clock, live state and
-the preceding opening needed to replay the last interval. Save and
+Schema 2 stores the fixed settings, integer clock, live state, response
+factor and preceding opening needed to replay the last interval.
+Restore recomputes the response from the marker inventory. Save and
 restore rebuild the opening on independent device storage and require
 an exact replay, including the solve report and both currents. A
 destination may begin with different particle counts. A failed
 restore preserves its earlier state. Files from other solvers are
 incompatible. A different device or transform implementation may
 produce different last bits and fail replay.
+
+[Schema 1](../benchmark/measurements/cuda_implicit_em_2026_12_28/response/README.md)
+keeps the original proposal, mean transform, midpoint curl report
+and numerical continuation on restore. The endpoint force and curl
+checks also apply. Files that violate either bound fail before
+publication. Reinitializing starts a new run with the current method.
 
 See the [coupled checks and wave study](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#coupled-spectral-midpoint-pic-on-one-nvidia-device).

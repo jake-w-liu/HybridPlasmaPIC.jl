@@ -2,7 +2,10 @@ using Serialization: serialize, deserialize
 using HybridPlasmaPIC
 include(joinpath(pkgdir(HybridPlasmaPIC), "benchmark", "cuda_spectral_implicit_wave.jl"))
 
-const action, directory = ARGS
+const action, directory = ARGS[1:2]
+const schema = length(ARGS) == 2 ? 1 : parse(Int, only(ARGS[3:end]))
+@assert schema in (1, 2)
+@show schema
 @assert action in ("write", "read")
 action == "write" && mkdir(directory)
 @show VERSION Base.pkgversion(CUDA) CUDA.name(CUDA.device()) pathof(HybridPlasmaPIC)
@@ -28,7 +31,7 @@ function check(n, T)
         if action == "write"
             before = snapshot(st)
             @test before.step === phase
-            @test before.schema === 1
+            @test before.schema === schema
             @test before.runtime.cuda == string(writer[1])
             @test before.runtime.cufft == string(writer[2])
             @test any(!iszero, before.fields.E[2])
@@ -39,6 +42,7 @@ function check(n, T)
             serialize(key * ".reference", (writer, before, after))
         else
             saved, before, after = deserialize(key * ".reference")
+            @test before.schema === after.schema === schema
             @test saved[1] != writer[1]
             old, new = expected_state(before, saved), expected_state(after, saved)
             for (ext, restore!) in ((".raw", load_checkpoint!), (".archive", load_archive!))

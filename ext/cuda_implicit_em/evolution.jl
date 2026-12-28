@@ -31,6 +31,8 @@ mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
     const device::CUDA.CuDevice
     const stream::CUDA.CuStream
     const busy::Threads.Atomic{Bool}
+    legacy::Bool
+    relaxation::Float64
     initialized::Bool
     time::T
     step::Int
@@ -276,6 +278,8 @@ function _CH.cuda_implicit_empic(
                 stream,
                 Threads.Atomic{Bool}(false),
                 false,
+                1.0,
+                false,
                 zero(T),
                 0,
                 nothing,
@@ -398,8 +402,7 @@ function _cpem_opening!(s, rows, initial)
         (mid.E..., mid.B...),
     )
     h = report === nothing ? 0.0 : Float64(s.dt)
-    _cpem_check!(s, s.fourier, opening, f, h, Float64(s.configuration.c)^2)
-    residuals = _cpem_constraints(s)
+    residuals = _cpem_certificate!(s, opening, f, h, Float64(s.configuration.c)^2)
     if report !== nothing
         (; ampere, faraday, gauss, magnetic_divergence, continuity) = report
         isequal(residuals, (ampere, faraday, gauss, magnetic_divergence, continuity)) ||
@@ -413,6 +416,7 @@ function _cpem_boundary(s, rows)
     _cex_clock(s, s.time, s.step)
     (s.latest === nothing) == iszero(s.step) ||
         throw(ArgumentError("CUDA implicit EM receipt differs from clock"))
+    0.5 <= s.relaxation <= 1.0 || throw(ArgumentError("CUDA implicit EM response out of range"))
     _cpem_storage(s, rows)
     return _cpem_opening!(s, rows, iszero(s.step))
 end
@@ -420,7 +424,7 @@ end
 function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
     _ces_acquire(s)
     try
-        motion, bindings = _ces_scope(s) do
+        motion, bindings, relaxation = _ces_scope(s) do
             _cpem_storage(s, rows; rebind = true)
             m = [_cpem_motion(Val(length(s.g.n)), T, ps) for ps in rows]
             _cpem_particles(s, rows, m, false)
@@ -434,10 +438,11 @@ function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
             _cpem_solve!(s, s.fourier, seed, f, 0.0, c2)
             _cpem_check!(s, s.fourier, seed, f, 0.0, c2)
             _cpem_constraints(s)
-            (m, Tuple[_cx_binding(ps) for ps in rows])
+            (m, Tuple[_cx_binding(ps) for ps in rows], _cpem_relaxation(s, rows))
         end
         s.fields, s.candidate = s.candidate, s.fields
-        s.motion, s.bindings = motion, bindings
+        s.motion, s.bindings, s.relaxation = motion, bindings, relaxation
+        s.legacy = false
         s.step = 0
         s.time = zero(T)
         s.latest = nothing
@@ -507,15 +512,43 @@ function _cpem_sources!(s, midpoints, positions)
     return nothing
 end
 
-# If a uniform background neutralizes a single population, the mean
-# mode has plasma frequency squared -ρbg*q/m. Its midpoint equation
-# has diagonal 1 + (h*ωp/2)^2. Use its inverse as a relaxation factor,
-# bounded below by 1/2 for nonuniform modes. A fixed population need
-# not have uniform density and supplies no such estimate.
-function _cpem_relaxation(cfg)
+# Only a restored schema 1 run uses the original proposal map.
+function _cpem_legacy_relaxation(cfg)
     length(cfg.scalars) == 1 || return 1.0
     diagonal = -Float64(cfg.background_charge) * (Float64(cfg.dt) / 2 * only(cfg.half_kick))
     return inv(1 + clamp(diagonal, 0.0, 1.0))
+end
+
+# For a uniform field the midpoint current has response (h/2) Σ n q²/m.
+# Opposite charges add here, even when their equilibrium charge cancels.
+# Sum the validated weights once per inventory, reusing the work bins.
+function _cpem_weights!(status, digits, weight, slot, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds _cyp_bin_add!(digits, 5, slot, Float64(weight[p]))
+    end
+    return nothing
+end
+
+function _cpem_relaxation(s, rows)
+    c, bins = s.configuration, s.work_digits
+    Q = _CH._exact_rational
+    response = zero(Rational{BigInt})
+    for batch in Iterators.partition(eachindex(rows), 5)
+        fill!(bins, 0)
+        for (slot, i) in enumerate(batch)
+            w = rows[i].weight
+            c.mobile[i] && !iszero(rows[i].q) || continue
+            _ch_enqueue!(s, "implicit EM weights", _cpem_weights!, length(w), bins, w, slot)
+        end
+        digits = Array(bins)
+        for (slot, i) in enumerate(batch)
+            response += _ciy_digit_sum(digits, slot, 5) * Q(rows[i].q) * Q(c.half_kick[i])
+        end
+    end
+    volume = prod(s.g.n) * Q(s.g.volume)
+    diagonal = Q(c.dt) * response / (2 * volume)
+    return _CH._from_exact(Float64, inv(1 + min(diagonal, one(diagonal))))
 end
 
 function _cpem_prediction!(s, first, midpoints)
@@ -534,7 +567,7 @@ function _cpem_prediction!(s, first, midpoints)
             mid.E,
             mid.B,
             c.half_kick[i],
-            _cpem_relaxation(c),
+            s.relaxation,
             g.dx,
             g.n,
             s.shape,
@@ -621,6 +654,20 @@ function _cpem_work!(s, first, midpoints, h, c2)
     return ntuple(i -> _ciy_digit_sum(raw, i, 5), Val(5))
 end
 
+# A schema 1 receipt records curls of the rounded midpoint fields. Preserve
+# that exact replay comparison and independently require the endpoint
+# residuals to pass. The second pass can only raise the status maxima.
+function _cpem_certificate!(s, opening, f, h, c2; trial = false)
+    legacy = s.legacy && !iszero(h)
+    _cpem_check!(s, s.fourier, opening, f, h, c2, legacy)
+    report = _cpem_constraints(s; trial)
+    if legacy && report !== nothing
+        _cpem_check!(s, s.fourier, opening, f, h, c2)
+        _cpem_constraints(s)
+    end
+    return report
+end
+
 function _cpem_propose!(s)
     cfg = s.configuration
     midpoints = map(w -> _cx_chart(s, w.xmid, w, :middle), s.motion)
@@ -634,14 +681,13 @@ function _cpem_propose!(s)
         first = isodd(i)
         _cpem_paths!(s, first, i == 1)
         _cpem_sources!(s, midpoints, positions)
-        _cpem_solve!(s, s.fourier, s.fields, s.candidate, h, c2)
+        _cpem_solve!(s, s.fourier, s.fields, s.candidate, h, c2, s.legacy)
         velocity = _cpem_prediction!(s, first, midpoints)
         velocity <= cfg.nonlinear_atol || continue
         # Publish the velocity that generated the accepted sources. The
         # prediction serves only as the independent velocity residual.
         _cpem_endpoint_forces!(s, first, midpoints)
-        _cpem_check!(s, s.fourier, s.fields, s.candidate, h, c2)
-        residuals = _cpem_constraints(s; trial = true)
+        residuals = _cpem_certificate!(s, s.fields, s.candidate, h, c2; trial = true)
         residuals === nothing && continue
         ampere, faraday, gauss, magnetic_divergence, continuity = residuals
         work = _cpem_work!(s, first, midpoints, h, c2)

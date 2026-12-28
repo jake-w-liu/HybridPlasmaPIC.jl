@@ -32,11 +32,21 @@ end
 # small change can disappear behind an unrelated static charge, even
 # with complex binary64 transforms. Only the solve uses an 11-field
 # batch. Its last two entries are the increment and the endpoint.
-@inline function _cpem_input(fields::NTuple{N}, d, i) where {N}
+@inline function _cpem_input(fields::NTuple{N}, d, i, legacy) where {N}
     @inbounds x = Float64(fields[d][i])
     if N == 11 && d == 10
         @inbounds y = Float64(fields[11][i])
         return CUDA.sub_rn(y, x)
+    elseif N == 15 && d <= 6 && !legacy
+        # Curl annihilates constants. Subtract the first node's midpoint
+        # before rounding the row for the transform. Half a spacing can
+        # otherwise disappear at every node of a strong guide field.
+        @inbounds begin
+            a, r = _cx_two_sum(x, Float64(fields[d+6][i]))
+            b, t = _cx_two_sum(Float64(fields[d][1]), Float64(fields[d+6][1]))
+        end
+        z, e = _cx_two_sum(a, -b)
+        return CUDA.add_rn(z, CUDA.add_rn(e, CUDA.sub_rn(r, t))) / 2
     end
     return x
 end
@@ -44,7 +54,7 @@ end
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
-function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, count) where {N}
+function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, count) where {N}
     i = _ch_index()
     if i <= count
         field = first(fields)
@@ -52,7 +62,7 @@ function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, count) where 
         origin = ntuple(a -> i - (idx[a] - 1) * stride(field, a), Val(ndims(field)))
         changes = Int64(0)
         @inbounds for d = 1:15
-            x = d <= N ? _cpem_input(fields, d, i) : 0.0
+            x = d <= N ? _cpem_input(fields, d, i, legacy) : 0.0
             if N == 11 && d == 10
                 rho = Float64(fields[10][i])
                 _ch_supported(rho) && abs(rho) <= 0x1p400 || _ch_flag!(status, 8, i, d)
@@ -68,7 +78,7 @@ function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, count) where 
             end
             if d <= N
                 for a in eachindex(origin)
-                    if x != _cpem_input(fields, d, origin[a])
+                    if x != _cpem_input(fields, d, origin[a], legacy)
                         changes |= Int64(1) << (3 * (d - 1) + a - 1)
                     end
                 end
@@ -84,7 +94,7 @@ end
 # axis has zero amplitude. Odd-length FFTs can leak a constant into
 # other modes. Reimpose only these exact symmetries, even for Float32
 # inputs. Keep every mode on an axis with any observed variation.
-function _cpem_constants!(status, input, varied, dc, fields::NTuple{N}, count) where {N}
+function _cpem_constants!(status, input, varied, dc, fields::NTuple{N}, legacy, count) where {N}
     i = _ch_index()
     if i <= count
         idx = CartesianIndices(size(first(fields)))[i]
@@ -95,11 +105,18 @@ function _cpem_constants!(status, input, varied, dc, fields::NTuple{N}, count) w
         @inbounds changes = varied[1]
         @inbounds for d = 1:N
             axes = (changes >> (3 * (d - 1))) & Int64(7)
-            if !iszero(modes & ~axes)
+            if !legacy && dc !== nothing && d <= 9 && i == 1
+                # The solve keeps DC in physical units. Multiplying by the
+                # transform length can make two adjacent constants equal.
+                mean =
+                    iszero(axes) ? _cpem_input(fields, d, 1, legacy) :
+                    _cyp_bin_value(dc, 9, d) / count
+                input[1+(d-1)*count] = complex(mean)
+            elseif !iszero(modes & ~axes)
                 input[i+(d-1)*count] = complex(0.0)
             elseif iszero(axes)
-                input[i+(d-1)*count] = complex(_cpem_input(fields, d, 1) * count)
-            elseif dc !== nothing && d <= 9 && i == 1
+                input[i+(d-1)*count] = complex(_cpem_input(fields, d, 1, legacy) * count)
+            elseif legacy && dc !== nothing && d <= 9 && i == 1
                 input[1+(d-1)*count] = complex(_cyp_bin_value(dc, 9, d))
             end
         end
@@ -139,10 +156,12 @@ end
 # J_parallel = i k Δρ/(h |k|²). The longitudinal electric field at
 # the endpoint follows from the new charge. The zero mode instead
 # evolves with the raw mean current, preserving uniform plasma waves.
-@inline function _cpem_mode(k, E, B, J, change, r1, h, c2)
+@inline function _cpem_mode(k, E, B, J, change, r1, h, c2, legacy)
     k2 = _cpem_dot(k, k)
     if iszero(k2)
-        return (ntuple(d -> E[d] - h * J[d], Val(3)), B, J)
+        legacy && return (ntuple(d -> E[d] - h * J[d], Val(3)), B, J)
+        e = ntuple(d -> complex(CUDA.fma_rn(-h, real(J[d]), real(E[d]))), Val(3))
+        return e, B, J
     end
     invk = inv(k2)
     el = _cpem_dot(k, E) * invk
@@ -164,7 +183,7 @@ end
     return e, b, j
 end
 
-function _cpem_solve_modes!(status, output, input, wave, h, c2, count)
+function _cpem_solve_modes!(status, output, input, wave, h, c2, legacy, count)
     i = _ch_index()
     if i <= count
         k = _cpem_wave(wave, i)
@@ -173,11 +192,18 @@ function _cpem_solve_modes!(status, output, input, wave, h, c2, count)
         J = _cpem_vector(input, i, count, 6)
         @inbounds begin
             change, r1 = input[i+9count], input[i+10count]
-            e, b, j = _cpem_mode(k, E, B, J, change, r1, h, c2)
-            for d = 1:3
-                output[i+(d-1)*count] = e[d]
-                output[i+(d+2)*count] = b[d]
-                output[i+(d+5)*count] = j[d]
+            e, b, j = _cpem_mode(k, E, B, J, change, r1, h, c2, legacy)
+            # Save the solved means in the consumed input slots and
+            # transform only the fluctuations back to physical space.
+            values = (e..., b..., j...)
+            for d = 1:9
+                slot = i + (d - 1) * count
+                if !legacy && i == 1
+                    input[slot] = values[d]
+                    output[slot] = complex(0.0)
+                else
+                    output[slot] = values[d]
+                end
             end
         end
     end
@@ -193,14 +219,16 @@ end
     return v
 end
 
-function _cpem_unpack!(status, fields, mid, opening, output, count)
+function _cpem_unpack!(status, fields, mid, opening, output, means, count)
     i = _ch_index()
     if i <= count
         T = eltype(fields[1])
         @inbounds for d = 1:9
             a = output[i+(d-1)*count]
             isfinite(a) || _ch_flag!(status, 8, i, d)
-            v = _cpem_store(status, real(a) / count, T, i, d)
+            x = real(a) / count
+            means === nothing || (x += real(means[1+(d-1)*count]))
+            v = _cpem_store(status, x, T, i, d)
             fields[d][i] = v
             if d <= 6
                 m = (Float64(opening[d][i]) + Float64(v)) / 2
@@ -212,8 +240,8 @@ function _cpem_unpack!(status, fields, mid, opening, output, count)
 end
 
 # Evaluate Maxwell and continuity independently of the elimination.
-# In particular the input is a fresh transform of the stored, rounded
-# fields and the actual midpoint seen by the particles.
+# Form the curls from a fresh transform of the stored endpoints.
+# The particles also check the rounded midpoint used by the predictor.
 function _cpem_derivatives!(status, output, input, wave, count)
     i = _ch_index()
     if i <= count
@@ -285,19 +313,40 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
     return nothing
 end
 
-function _cpem_fft!(s, w, fields, count, dc = nothing)
+function _cpem_fft!(s, w, fields, count, dc, legacy)
     fill!(w.varied, 0)
     dc === nothing || fill!(dc, 0)
-    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, dc, fields)
+    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, dc, fields, legacy)
     LinearAlgebra.mul!(w.input, w.forward, w.input)
-    _ch_enqueue!(s, "Maxwell constants", _cpem_constants!, count, w.input, w.varied, dc, fields)
+    _ch_enqueue!(
+        s,
+        "Maxwell constants",
+        _cpem_constants!,
+        count,
+        w.input,
+        w.varied,
+        dc,
+        fields,
+        legacy,
+    )
     return nothing
 end
-function _cpem_solve!(s, w, opening, f, h, c2)
+function _cpem_solve!(s, w, opening, f, h, c2, legacy = false)
     count = length(f.rho)
     initial = (opening.E..., opening.B...)
-    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count, w.dc)
-    _ch_enqueue!(s, "Maxwell solve", _cpem_solve_modes!, count, w.output, w.input, s.g.k, h, c2)
+    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count, w.dc, legacy)
+    _ch_enqueue!(
+        s,
+        "Maxwell solve",
+        _cpem_solve_modes!,
+        count,
+        w.output,
+        w.input,
+        s.g.k,
+        h,
+        c2,
+        legacy,
+    )
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(
         s,
@@ -308,13 +357,14 @@ function _cpem_solve!(s, w, opening, f, h, c2)
         (w.mid.E..., w.mid.B...),
         initial,
         w.output,
+        legacy ? nothing : w.input,
     )
     return nothing
 end
-function _cpem_check!(s, w, opening, f, h, c2)
+function _cpem_check!(s, w, opening, f, h, c2, legacy = false)
     count = length(f.rho)
-    mid = iszero(h) ? f : w.mid
-    _cpem_fft!(s, w, (mid.E..., mid.B..., f.E..., f.B..., f.J...), count)
+    a = iszero(h) ? f : (legacy ? w.mid : opening)
+    _cpem_fft!(s, w, (a.E..., a.B..., f.E..., f.B..., f.J...), count, nothing, legacy)
     _ch_enqueue!(s, "Maxwell constraints", _cpem_derivatives!, count, w.output, w.input, s.g.k)
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(

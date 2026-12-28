@@ -4,26 +4,25 @@ end
 function _cpem_host_state(s, st::_CPEM{T}) where {T}
     cfg = st.configuration
     D = length(cfg.n)
-    _ch_keys(
-        s,
-        (
-            :integrator,
-            :schema,
-            :phase,
-            :configuration,
-            :initialized,
-            :time,
-            :step,
-            :species,
-            :fields,
-            :offsets,
-            :opening,
-            :latest,
-            :runtime,
-        ),
+    legacy = s isa NamedTuple && haskey(s, :schema) && s.schema === 1
+    keys = (
+        :integrator,
+        :schema,
+        :phase,
+        :configuration,
+        :initialized,
+        :time,
+        :step,
+        :species,
+        :fields,
+        :offsets,
+        :opening,
+        :latest,
+        :runtime,
     )
+    _ch_keys(s, legacy ? keys : (keys..., :relaxation))
     s.integrator === :cuda_implicit_empic &&
-        s.schema === 1 &&
+        (legacy || (s.schema === 2 && s.relaxation isa Float64 && 0.5 <= s.relaxation <= 1.0)) &&
         s.phase === :synchronized_integer &&
         typeof(s.configuration) === typeof(cfg) &&
         isequal(s.configuration, cfg) &&
@@ -89,7 +88,7 @@ function _cpem_snapshot(st, rows)
     end
     state = (;
         integrator = :cuda_implicit_empic,
-        schema = 1,
+        schema = st.legacy ? 1 : 2,
         phase = :synchronized_integer,
         st.configuration,
         st.initialized,
@@ -102,6 +101,7 @@ function _cpem_snapshot(st, rows)
         st.latest,
         runtime = _ch_runtime(st),
     )
+    st.legacy || (state = (; state..., st.relaxation))
     _cpem_host_state(state, st)
     return state
 end
@@ -152,6 +152,12 @@ function _cpem_replay(st::_CPEM{T,P}, s) where {T,P}
         # The previous currents are not arguments of the midpoint map.
         # Validate its initial charge, particle chart and field constraints.
         _cpem_opening!(fresh, rows, s.step <= 1)
+        fresh.legacy = s.schema === 1
+        fresh.relaxation =
+            fresh.legacy ? _cpem_legacy_relaxation(cfg) : _cpem_relaxation(fresh, rows)
+        fresh.legacy ||
+            isequal(s.relaxation, fresh.relaxation) ||
+            throw(ArgumentError("CUDA implicit EM response differs from the marker inventory"))
         fresh.initialized = true
         if s.step > 0
             fresh.time = _CH._fixed_step_replayed_time(cfg.dt, s.step - 1)
@@ -228,6 +234,7 @@ function _cpem_restore!(st, rows, read_state)
         end
         st.fields, st.opening, st.candidate = temp.fields, temp.opening, temp.candidate
         st.motion, st.bindings = temp.motion, temp.bindings
+        st.legacy, st.relaxation = temp.legacy, temp.relaxation
         st.time, st.step, st.latest = temp.time, temp.step, temp.latest
         st.initialized = true
         return st

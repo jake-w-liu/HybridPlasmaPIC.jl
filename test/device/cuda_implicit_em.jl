@@ -96,6 +96,47 @@ function uniform_response(T)
     @test maximum(abs, only(a.species).v[2] .- cos(phase) / 8) < 100eps(T)
 end
 
+# The mean oscillator has the same frequency when one mobile population
+# is split, when the neutralizer is fixed, and when both signs can move.
+function coupled_response(T)
+    n = (5,)
+    for (q, m, w, u, mobile, bg) in (
+        (-1, 1, (1 / 4, 3 / 4), (1 / 8, 1 / 8), true, 1),
+        (1, 1, (1, 1), (1 / 8, -3), false, 0),
+        (2, 2, (1 / 2, 1 / 4), (9 / 8, 7 / 8), true, 0),
+        (1, 2, (1 / 2, 1), (1 / 8, -1 / 16), true, -1 / 2),
+    )
+        a, b = lattice(n, T), lattice(n, T; fixed = true)
+        b.q, b.m = T(q), T(m)
+        for i = 1:2
+            fill!((a, b)[i].weight, T(w[i]))
+            fill!((a, b)[i].v[2], T(u[i]))
+        end
+        st = init!(
+            cuda_implicit_empic(
+                n,
+                T.(n),
+                [resident(a), resident(b)];
+                dt = 1 / 8,
+                mobile = (true, mobile),
+                background_charge = bg,
+            ),
+        )
+        for step = 1:20
+            step!(st)
+            @test st.latest.iterations == 2
+        end
+        s = snapshot(st)
+        phase = 40atan(1 / 16)
+        @test maximum(abs, s.fields.E[2] .- sin(phase) / 8) < 100eps(T)
+        for i = 1:2
+            qm = i == 1 ? -1 : (mobile ? q / m : 0)
+            v = u[i] + qm * (1 - cos(phase)) / 8
+            @test maximum(abs, s.species[i].v[2] .- v) < 100eps(T)
+        end
+    end
+end
+
 function restart(n, T)
     mktempdir() do dir
         raw = joinpath(dir, "raw")
@@ -104,6 +145,7 @@ function restart(n, T)
         initial = snapshot(st)
         for j = 0:2
             a = snapshot(st)
+            @test a.schema === 2
             @test isequal(a.species[2], initial.species[2])
             save_checkpoint(raw, st)
             archive_run(arc, st; rng_seed = 17)
@@ -120,7 +162,10 @@ function restart(n, T)
             j == 0 && continue
             for bad in (
                 (; a..., time = nextfloat(a.time)),
-                (; a..., schema = 2),
+                (; a..., schema = 1),
+                (; a..., schema = 3),
+                (; a..., relaxation = prevfloat(a.relaxation)),
+                (; a..., relaxation = Float32(a.relaxation)),
                 (; a..., latest = (; a.latest..., iterations = a.latest.iterations + 1)),
                 (; a..., latest = (; a.latest..., work = reverse(a.latest.work))),
             )
@@ -424,6 +469,32 @@ function endpoint_force(T)
     end
 end
 
+# In three cells k = √3 gives the derivative f[i+1] - f[i-1]. The
+# perturbation advances a large transverse field by one spacing at
+# two nodes. Both midpoint values round to the uniform opening value.
+function midpoint_curls(T)
+    n, L = (3,), (T(2π / sqrt(3)),)
+    a, b = T(0.5 / eps(T)), T(1 / eps(T) + 4)
+    high, low = fill(b, n), T[a+1, a, a]
+    @test (b + nextfloat(b)) / 2 == (b + prevfloat(b)) / 2 == b
+    for electric in (true, false), limit in (64eps(T), T(1 / 32))
+        E = ntuple(d -> resident(d == 2 ? (electric ? low : high) : zeros(T, n)), 3)
+        B = ntuple(d -> resident(d == 3 ? (electric ? high : low) : zeros(T, n)), 3)
+        h, c = electric ? (1, 1 / 8) : (1 / 64, 8)
+        p = resident(lattice(n, T; empty = true))
+        st = init!(cuda_implicit_empic(n, L, p; dt = h, c, E, B, nonlinear_atol = limit))
+        if limit == 64eps(T)
+            before = snapshot(st)
+            @test_throws "Maxwell residual" step!(st)
+            @test isequal(snapshot(st), before)
+        else
+            s = snapshot(step!(st))
+            residual = electric ? s.latest.ampere : s.latest.faraday
+            @test abs(residual - 1 / 64) < eps(T)
+        end
+    end
+end
+
 # Every nonzero longitudinal mode disappears when the two charges
 # coincide. The projection must preserve the small signed DC remainder.
 function mean_mode(T)
@@ -466,7 +537,25 @@ function mean_mode(T)
     end
 end
 
+# Multiplying these adjacent constants by the odd FFT length gives the
+# same rounded number. DC Ampère must still resolve their difference.
+function adjacent_means()
+    n = (3,)
+    a = 0.05 * 0x1p36
+    @test 3a == 3nextfloat(a)
+    p = lattice(n, Float64)
+    p.q, p.m = 1.0, 0x1p79
+    fill!(p.v[2], a)
+    E = ntuple(d -> resident(fill(d == 2 ? nextfloat(a) : 0.0, n)), 3)
+    st = init!(cuda_implicit_empic(n, Float64.(n), resident(p); dt = 1, background_charge = -1, E))
+    s = snapshot(step!(st))
+    @test s.fields.J[2] == s.fields.Jraw[2] == fill(a, n)
+    @test s.fields.E[2] == fill(eps(a), n)
+    @test iszero(s.latest.ampere)
+end
+
 @testset "Coupled CUDA spectral midpoint PIC" begin
+    adjacent_means()
     for T in (Float32, Float64)
         @testset "Oscillator $T $n $shape" for n in ((5,), (5, 3), (5, 3, 3)),
             shape in (CIC(), TSC(), PCS())
@@ -478,10 +567,12 @@ end
         end
         @testset "Mean current response $T" begin
             uniform_response(T)
+            coupled_response(T)
         end
         @testset "Represented endpoint defects $T" begin
             endpoint_residuals(T)
             endpoint_force(T)
+            midpoint_curls(T)
         end
         @testset "Signed constant mode $T" begin
             mean_mode(T)

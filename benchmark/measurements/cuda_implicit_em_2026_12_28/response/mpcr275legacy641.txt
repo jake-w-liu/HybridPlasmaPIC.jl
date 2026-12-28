@@ -1,0 +1,8 @@
+schema = 1
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\mp272-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                     | Pass  Total     Time
+Spectral implicit EM restart read |  252    252  1m14.0s
+exit = 0
