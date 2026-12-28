@@ -145,7 +145,8 @@ function restart(n, T)
         initial = snapshot(st)
         for j = 0:2
             a = snapshot(st)
-            @test a.schema === 2
+            @test a.schema === 4
+            @test a.spectral_mean === :single_round
             @test isequal(a.species[2], initial.species[2])
             save_checkpoint(raw, st)
             archive_run(arc, st; rng_seed = 17)
@@ -163,6 +164,8 @@ function restart(n, T)
             for bad in (
                 (; a..., time = nextfloat(a.time)),
                 (; a..., schema = 1),
+                (; a..., schema = 2),
+                (; a..., spectral_mean = :rounded_sum),
                 (; a..., schema = 3),
                 (; a..., relaxation = prevfloat(a.relaxation)),
                 (; a..., relaxation = Float32(a.relaxation)),
@@ -537,6 +540,171 @@ function mean_mode(T)
     end
 end
 
+# A transverse stream independent of y requires no current correction.
+# Its small sample can change sign in an FFT round trip. At this
+# wavelength the curl term is below half a spacing of every sample.
+function transverse_streams(n::NTuple{D}, T) where {D}
+    dx = ntuple(d -> d == 1 ? T(0x1p75) : one(T), D)
+    p = ParticleSet{D,T}(prod(n); q = 1, m = 0x1p79)
+    p.weight .= prod(dx)
+    for (i, I) in enumerate(CartesianIndices(n)), d = 1:D
+        p.x[d][i] = (I[d] - 1) * dx[d]
+    end
+    a = T === Float32 ? T(0x1p49) : T(0x1p30)
+    for sign in (-1, 1), variable_dt in (false, true)
+        v = sign .* (D == 1 ? T[a, -a, 0.01] : T[a, 1, -a])
+        for (i, I) in enumerate(CartesianIndices(n))
+            p.v[2][i] = v[I[1]]
+        end
+        st = init!(
+            cuda_implicit_empic(
+                n,
+                n .* dx,
+                resident(p);
+                dt = 1,
+                variable_dt,
+                background_charge = -1,
+            ),
+        )
+        if D == 1 && !variable_dt && sign == 1
+            opening = snapshot(st)
+            mktempdir() do dir
+                path = joinpath(dir, "old")
+                for schema in (1, 2)
+                    state = Base.structdiff(opening, (; spectral_mean = nothing))
+                    if schema == 1
+                        state = Base.structdiff(state, (; relaxation = nothing))
+                    end
+                    old = (; state..., schema)
+                    serialize(path, old)
+                    load_checkpoint!(st, path)
+                    @test_throws "Maxwell residual" step!(st)
+                    @test isequal(snapshot(st), old)
+                end
+            end
+            init!(st)
+        end
+        h = variable_dt ? T(2) : one(T)
+        s = snapshot(step!(st; dt = h))
+        raw = s.fields.Jraw[2]
+        @test all(raw[I] == v[I[1]] for I in CartesianIndices(n))
+        @test s.fields.J[2] == raw
+        @test s.fields.E[2] == -h .* raw
+        @test s.latest.ampere <= 64eps(T)
+        @test s.latest.work[3] == s.latest.work[4]
+    end
+end
+
+# On this mesh J = (0, Jy(x), Jz(y)) has zero divergence. The second
+# stream varies along y but cannot enter the longitudinal projection.
+# Every y velocity gives complete turns at the midpoint and endpoint.
+# Transforming Jy back from its spectrum can reverse its weak sample.
+function crossed_streams(T)
+    n = (3, 3)
+    dx = (T(0x1p75), T === Float32 ? T(0x1p-10) : T(0x1p-28))
+    a = 3 * (T === Float32 ? T(0x1p47) : T(0x1p29))
+    p = ParticleSet{2,T}(prod(n); q = 1, m = 0x1p79)
+    p.weight .= prod(dx)
+    for (i, I) in enumerate(CartesianIndices(n))
+        p.x[1][i], p.x[2][i] = (Tuple(I) .- 1) .* dx
+        p.v[2][i] = (a, -a, 6dx[2])[I[1]]
+        p.v[3][i] = (I[2] - 1) * dx[2] / 32
+    end
+    # A second control varies the density along y but leaves it
+    # unchanged over the step. Its electric field is below half
+    # a spacing even at the weak sample.
+    positive, negative = deepcopy(p), deepcopy(p)
+    negative.q = -one(T)
+    for (i, I) in enumerate(CartesianIndices(n))
+        positive.weight[i] *= eps(T) * (I[2] == 2)
+        negative.weight[i] *= eps(T) * (I[2] == 3)
+    end
+    for variable_dt in (false, true), fixed in (false, true)
+        rows = fixed ? resident.([p, positive, negative]) : [resident(p)]
+        st = cuda_implicit_empic(
+            n,
+            n .* dx,
+            rows;
+            dt = 1,
+            variable_dt,
+            mobile = fixed ? (true, false, false) : (true,),
+            c = 0x1p-40,
+            background_charge = -1,
+        )
+        h = variable_dt ? T(2) : one(T)
+        s = snapshot(step!(init!(st); dt = h))
+        @test s.species[1].x == p.x
+        @test s.fields.rho == s.opening.fields.rho
+        @test maximum(abs, s.fields.rho) == (fixed ? eps(T) : zero(T))
+        @test all(d -> vec(s.fields.Jraw[d]) == p.v[d], 1:3)
+        @test s.fields.J == s.fields.Jraw
+        @test s.fields.E[2] == -h .* s.fields.Jraw[2]
+        @test s.latest.work[3] == s.latest.work[4]
+    end
+end
+
+# Each beam travels exactly one cell. The opening density is h times
+# (-2, 1, 1) along y and the final density is (2, -1, -1) along x.
+# D_y J_y = (-2, 1, 1) and mean(J_y) = 2 determine all three samples.
+function crossed_charges()
+    n = (3, 3)
+    h = 0x1p-65
+    rows = [ParticleSet{2,Float64}(9; q, m = 8192) for q in (1, -1, 1, -1)]
+    for (i, I) in enumerate(CartesianIndices(n))
+        for p in rows
+            p.x[1][i], p.x[2][i] = Tuple(I) .- 1
+        end
+        rows[1].weight[i] = rows[2].weight[i] = I[1]
+        rows[3].weight[i] = h * I[2]
+        rows[4].weight[i] = h * mod1(I[2] - 1, 3)
+        rows[1].v[1][i] = rows[3].v[2][i] = inv(h)
+    end
+    for variable_dt in (false, true)
+        st = cuda_implicit_empic(
+            n,
+            Float64.(n),
+            resident.(rows);
+            dt = variable_dt ? 2h : h,
+            variable_dt,
+            mobile = (true, false, true, false),
+        )
+        s = snapshot(step!(init!(st); dt = h))
+        @test s.opening.fields.rho[1, :] == h .* [-2, 1, 1]
+        @test s.fields.rho[:, 1] == [2, -1, -1]
+        @test s.fields.Jraw[2][1, :] == [2, 1.5, 2.5]
+        c = 3sqrt(3) / (2π)
+        @test maximum(abs, s.fields.J[2][1, :] - [2, 2 - c, 2 + c]) <= 64eps(Float64)
+    end
+end
+
+# Each marker fills exactly one cell. Reordering the axes leaves the
+# charge neutral even when the product of the first two spacings alone
+# overflows, vanishes, or rounds to the smallest subnormal.
+function anisotropic_volume()
+    n = (3, 3, 3)
+    lo, hi = Float32(0x1p-75), Float32(0x1p75)
+    for spacing in ((hi, hi, lo), (lo, lo, hi), (1.5f0 * lo, lo, hi))
+        volume = Float32(prod(Float64.(spacing)))
+        for dx in (spacing, reverse(spacing))
+            p = ParticleSet{3,Float32}(prod(n); q = 1, m = 1)
+            p.weight .= volume
+            for (i, I) in enumerate(CartesianIndices(n)), d = 1:3
+                p.x[d][i] = (I[d] - 1) * dx[d]
+            end
+            st = cuda_implicit_empic(n, n .* dx, resident(p); dt = 1, background_charge = -1)
+            @test st.g.volume === volume
+            s = snapshot(step!(init!(st)))
+            @test all(iszero, s.fields.rho)
+            @test s.relaxation == 0.8
+            @test all(iszero, s.latest.work)
+        end
+    end
+    for width in (lo, hi)
+        p = ParticleSet{3,Float32}(0; q = 1, m = 1)
+        @test_throws ArgumentError cuda_implicit_empic(n, n .* width, resident(p); dt = 1)
+    end
+end
+
 # Multiplying these adjacent constants by the odd FFT length gives the
 # same rounded number. DC Ampère must still resolve their difference.
 function adjacent_means()
@@ -554,8 +722,214 @@ function adjacent_means()
     @test iszero(s.latest.ampere)
 end
 
+# The signed DC sum lies between binary64 numbers but its mean is
+# exactly representable. Rounding before division loses one spacing.
+function varying_means()
+    n = (3,)
+    a = 0.05 * 0x1p36
+    spacing = eps(a)
+    dx = spacing / 2
+    L = (3dx,)
+    field(v) = (resident(v), resident(zeros(n)), resident(zeros(n)))
+    for k in (7, 19), direction in (-1, 1)
+        x = direction * (a + k * spacing)
+        mean = x + direction * spacing
+        v = [x, x, x + 3direction * spacing]
+        @test sum(Rational{BigInt}, v) == 3Rational{BigInt}(mean)
+        @test sum(v) / 3 != mean
+        p = ParticleSet{1,Float64}(0; q = 1, m = 1)
+        st = cuda_implicit_empic(n, (3.0,), resident(p); dt = 1, E = field(v))
+        @test snapshot(init!(st)).fields.E[1] == fill(mean, n)
+
+        # Every velocity wraps exactly at both endpoints and the midpoint.
+        p = ParticleSet{1,Float64}(3; q = 1, m = 0x1p79)
+        p.x[1] .= dx .* (0:2)
+        p.weight .= dx
+        p.v[1] .= v
+        @test all(u -> iszero(rem(u, 2only(L))), v)
+        for variable_dt in (false, true)
+            create() = cuda_implicit_empic(
+                n,
+                L,
+                resident(p);
+                dt = 1,
+                variable_dt,
+                background_charge = -1,
+                E = field(fill(mean, n)),
+            )
+            st = init!(create())
+            opening = snapshot(st)
+            s = snapshot(step!(st))
+            @test s.fields.Jraw[1] == v
+            @test s.fields.J[1] == fill(mean, n)
+            @test all(iszero, s.fields.E[1])
+            @test iszero(s.latest.ampere)
+            if !variable_dt
+                # Old files keep their exact proposal and DC rule.
+                # A resolved error in that rule must reject the step.
+                mktempdir() do dir
+                    path = joinpath(dir, "old")
+                    for schema in (1, 2)
+                        state = Base.structdiff(opening, (; spectral_mean = nothing))
+                        if schema == 1
+                            state = Base.structdiff(state, (; relaxation = nothing))
+                        end
+                        old = (; state..., schema)
+                        serialize(path, old)
+                        restored = load_checkpoint!(create(), path)
+                        @test isequal(snapshot(restored), old)
+                        @test_throws ArgumentError step!(restored)
+                        @test isequal(snapshot(restored), old)
+                    end
+                end
+            end
+        end
+    end
+end
+
+# No curl enters a zero-duration check. Taking the difference between
+# two admitted fields for that unused curl can exceed the FFT bound.
+function projection_range()
+    n = (3,)
+    p = ParticleSet{1,Float64}(0; q = 1, m = 1)
+    for sign in (-1, 1)
+        a = sign * 0.75 * 0x1p400
+        E = (resident(zeros(n)), resident([a, -a, 0.0]), resident(zeros(n)))
+        st = init!(cuda_implicit_empic(n, (3.0,), resident(p); dt = 1, E))
+        s = snapshot(st)
+        @test maximum(abs, s.fields.E[2] .- [a, -a, 0.0]) <= eps(abs(a))
+        @test isequal(snapshot(step!(st; dt = 0)), s)
+    end
+end
+
+# The largest duration permitted by this charge-to-mass ratio is one.
+# The two rational inputs bracket the halfway value above one. Converting
+# numerator and denominator separately reverses both rounding decisions.
+function rational_intervals(T)
+    a = 1 << (precision(T) + 1)
+    inside = (a + 3) // (a + 1)
+    outside = (a + 9) // (a + 6)
+    @test inside < (big(a) + 2) // big(a) < outside
+    for variable_dt in (false, true)
+        make(dt) = cuda_implicit_empic(
+            (3,),
+            (T(3),),
+            resident(ParticleSet{1,T}(0; q = 0x1p81, m = 1));
+            dt,
+            variable_dt,
+        )
+        @test_throws ArgumentError make(outside)
+        st = init!(make(inside))
+        @test st.dt === one(T)
+        opening = snapshot(st)
+        for h in (outside, 1 // 0, 1 // (big(1) << 2048))
+            @test_throws ArgumentError step!(st; dt = h)
+            @test isequal(snapshot(st), opening)
+        end
+        step!(st; dt = inside)
+        @test st.time === one(T)
+        @test st.step == 1
+    end
+end
+
+# Midpoint rotations commute for this uniform mode. An unequal schedule
+# therefore has an independent exact solution for each accepted state.
+function unequal_intervals(n, T, shape)
+    make(; empty = false, variable_dt = true) =
+        homogeneous(n, T, shape; fixed = true, empty, variable_dt)
+    st = init!(make())
+    fixed = init!(make(; variable_dt = false))
+    opening = snapshot(st)
+    @test opening.schema === 3
+    @test opening.interval === (start = zero(T), prior = 0, dt = zero(T))
+    @test st.configuration.duration_bounds === (T(0x1p-79), T(0x1p80))
+    @test_throws ArgumentError step!(fixed; dt = 1 / 16)
+    for dt in (prevfloat(T(0x1p-79)), nextfloat(T(0x1p80)), -1, Inf, NaN)
+        @test_throws ArgumentError step!(st; dt)
+        @test isequal(snapshot(st), opening)
+    end
+    phase = 0.0
+    clock = zero(T)
+    for (j, dt) in enumerate(T.((1 / 8, 3 / 32, 1 / 10, 1 / 16, 1 / 7, 1 / 4)))
+        old = clock
+        clock += dt
+        phase += 2atan(Float64(dt) / 2)
+        @test step!(st; dt) === st
+        data = snapshot(st)
+        if j == 1
+            baseline = snapshot(step!(fixed))
+            for k in (:species, :offsets, :opening, :fields, :latest)
+                @test isequal(data[k], baseline[k])
+            end
+        end
+        @test data.time === clock && data.step === j
+        @test data.interval === (start = old, prior = j - 1, dt = dt)
+        @test data.latest.iterations == 2
+        @test maximum(abs, data.fields.E[2] .- sin(phase) / 8) < 100eps(T)
+        @test maximum(abs, data.species[1].v[2] .- cos(phase) / 8) < 100eps(T)
+        @test isequal(data.species[2], opening.species[2])
+        d = cuda_implicit_em_host_diagnostics(st)
+        @test d.interval === data.interval
+        @test sum(d.defects) == data.latest.work[1] + data.latest.work[5]
+        @test maximum(abs, d.defects) <= prod(n) * 8eps(T)
+    end
+    a = snapshot(st)
+    for dt in (T(0x1p-79), T(8))
+        @test_throws ArgumentError step!(st; dt)
+        @test isequal(snapshot(st), a)
+    end
+    @test step!(st; dt = 0) === st
+    @test isequal(snapshot(st), a)
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "state"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 17)
+        fixed_state = snapshot(fixed)
+        @test_throws ArgumentError load_checkpoint!(fixed, raw)
+        @test isequal(snapshot(fixed), fixed_state)
+        continued = snapshot(step!(st; dt = T(1 / 5)))
+        for (restore, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            live = make(; empty = true)
+            @test restore(live, path) === live
+            @test isequal(snapshot(live), a)
+            @test isequal(snapshot(step!(live; dt = T(1 / 5))), continued)
+            init!(live)
+            @test snapshot(live).interval === opening.interval
+        end
+        i = a.interval
+        h = T(1 / 8)
+        for changed in (
+            (; a..., schema = 2),
+            (; a..., interval = (; i..., prior = i.prior + 1)),
+            (; a..., time = nextfloat(a.time)),
+            (; a..., interval = (; i..., dt = h), time = i.start + h),
+            (; a..., interval = (; i..., start = zero(T)), time = i.dt),
+            (; a..., interval = (; i..., start = T(0x1p-80)), time = i.dt),
+        )
+            serialize(raw, changed)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), continued)
+        end
+    end
+end
+
+@testset "Prescribed spectral intervals" begin
+    for T in (Float32, Float64)
+        rational_intervals(T)
+    end
+    for T in (Float32, Float64), (n, shape) in (((5,), CIC()), ((5, 3), TSC()), ((5, 3, 3), PCS()))
+        @testset "$T $n $shape" begin
+            unequal_intervals(n, T, shape)
+        end
+    end
+end
+
 @testset "Coupled CUDA spectral midpoint PIC" begin
+    anisotropic_volume()
+    crossed_charges()
     adjacent_means()
+    varying_means()
+    projection_range()
     for T in (Float32, Float64)
         @testset "Oscillator $T $n $shape" for n in ((5,), (5, 3), (5, 3, 3)),
             shape in (CIC(), TSC(), PCS())
@@ -576,6 +950,10 @@ end
         end
         @testset "Signed constant mode $T" begin
             mean_mode(T)
+            crossed_streams(T)
+            for n in ((3,), (3, 3), (3, 3, 3))
+                transverse_streams(n, T)
+            end
         end
         @testset "Atomic rejection $T" begin
             rejection(T)

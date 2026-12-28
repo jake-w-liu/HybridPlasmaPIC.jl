@@ -1,0 +1,15 @@
+schema = 3
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\mp330-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                      | Pass  Total     Time
+Spectral implicit EM restart write |  108    108  1m31.8s
+schema = 4
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\mp330-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                      | Pass  Total   Time
+Spectral implicit EM restart write |  108    108  17.7s
+exit = 0

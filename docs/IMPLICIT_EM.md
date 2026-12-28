@@ -9,6 +9,8 @@ See [distributed implicit EM](DISTRIBUTED_IMPLICIT_EM.md) for the 3D
 physical-pencil implementation of these equations. The
 [CUDA spectral solver](CUDA_IMPLICIT_EM.md) uses a velocity iteration
 with Fourier elimination on odd grids in one to three dimensions.
+It accepts fixed or [prescribed intervals](CUDA_IMPLICIT_EM.md#prescribing-the-interval)
+in both Float32 and Float64.
 The [CUDA D1 solver](CUDA_IMPLICIT_YEE_EM.md) uses a staggered Yee grid.
 Each solver has its own checkpoint format.
 

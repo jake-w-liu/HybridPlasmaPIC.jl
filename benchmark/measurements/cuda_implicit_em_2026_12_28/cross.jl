@@ -4,7 +4,7 @@ include(joinpath(pkgdir(HybridPlasmaPIC), "benchmark", "cuda_spectral_implicit_w
 
 const action, directory = ARGS[1:2]
 const schema = length(ARGS) == 2 ? 1 : parse(Int, only(ARGS[3:end]))
-@assert schema in (1, 2)
+@assert schema in (1, 2, 3, 4)
 @show schema
 @assert action in ("write", "read")
 action == "write" && mkdir(directory)
@@ -25,8 +25,10 @@ function check(n, T)
     h = 1 / 8
     path = joinpath(directory, string(T, "-", length(n), "-"))
     writer = map(Base.pkgversion, (CUDA, CUDA.cuFFT))
-    action == "write" && (st = init!(wave(n, T, h)))
+    variable_dt = schema == 3
+    action == "write" && (st = init!(wave(n, T, h; variable_dt)))
     for phase = 0:2
+        dt = variable_dt ? T((1 / 10, 3 / 16, 1 / 7)[phase+1]) : T(h)
         key = path * string(phase)
         if action == "write"
             before = snapshot(st)
@@ -37,7 +39,7 @@ function check(n, T)
             @test any(!iszero, before.fields.E[2])
             save_checkpoint(key * ".raw", st)
             archive_run(key * ".archive", st; rng_seed = 871)
-            after = snapshot(step!(st))
+            after = snapshot(step!(st; dt))
             @test after.latest.iterations >= 2
             serialize(key * ".reference", (writer, before, after))
         else
@@ -46,11 +48,11 @@ function check(n, T)
             @test saved[1] != writer[1]
             old, new = expected_state(before, saved), expected_state(after, saved)
             for (ext, restore!) in ((".raw", load_checkpoint!), (".archive", load_archive!))
-                target = wave(n, T, h; empty = true)
+                target = wave(n, T, h; empty = true, variable_dt)
                 @test restore!(target, key * ext) === target
                 @test isequal(snapshot(target), old)
                 @test isequal(snapshot(step!(target; dt = 0)), old)
-                @test isequal(snapshot(step!(target)), new)
+                @test isequal(snapshot(step!(target; dt)), new)
             end
         end
     end

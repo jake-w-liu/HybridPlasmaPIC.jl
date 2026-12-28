@@ -71,6 +71,87 @@ function wave(n, T)
     X._cpem_solve!(s, w, a, b, h, c2)
     @test_throws ArgumentError defects(s, w, a, b, h, c2)
 end
+# Each component of Jraw and either charge endpoint can independently
+# require a nonzero y correction, even beside a larger uniform current.
+@testset "Nearly transverse current in $T" for T in (Float32, Float64)
+    n = (5, 3, 3)
+    s, w, a, b = setup(n, T)
+    h = 1 / 4
+    δ = sqrt(eps(T))
+    phase(d) = [2π * (I[d] - 1) / n[d] for I in CartesianIndices(n)]
+    y = phase(2)
+    for source = 1:5
+        for v in (a.E..., a.B..., b.Jraw..., a.rho, b.rho)
+            fill!(v, zero(T))
+        end
+        fill!(b.Jraw[2], one(T))
+        expected = ones(n)
+        if source == 2
+            copyto!(b.Jraw[2], T.(1 .+ δ .* cos.(y)))
+        elseif source <= 3
+            # k = e_source + e_y, so k_y k_source / |k|² = 1/2.
+            current = δ .* cos.(phase(source) .+ y)
+            copyto!(b.Jraw[source], T.(current))
+            expected .-= current ./ 2
+        elseif source == 4
+            copyto!(a.rho, T.(δ .* sin.(y)))
+            copyto!(a.E[2], T.(-δ .* cos.(y)))
+            expected .-= (δ / h) .* cos.(y)
+        else
+            copyto!(b.rho, T.(δ .* sin.(y)))
+            expected .+= (δ / h) .* cos.(y)
+        end
+        fill!(s.status, 0)
+        X._cpem_solve!(s, w, a, b, h, 1.0)
+        @test maximum(defects(s, w, a, b, h, 1.0)) <= 64eps(T)
+        @test maximum(abs, Array(b.J[2]) - expected) <= 64eps(T)
+        @test maximum(abs, Array(b.Jraw[2]) - expected) > 64eps(T)
+    end
+end
+
+# The static longitudinal electric field is -cos(y). The transverse
+# current in the same component depends only on x. Only its nonzero
+# frequencies receive the implicit wave response.
+@testset "Transverse current beside stationary charge in $T" for T in (Float32, Float64)
+    n = (3, 3)
+    s, w, a, b = setup(n, T)
+    for v in (a.E..., a.B..., b.Jraw...)
+        fill!(v, zero(T))
+    end
+    h, c2 = 1 / 4, 4.0
+    x = [cospi(2i / 3) for i = 0:2, j = 0:2]
+    y = [2π * j / 3 for i = 0:2, j = 0:2]
+    ey = 1 / 4 .- cos.(y)
+    copyto!(a.E[2], T.(ey))
+    copyto!(a.rho, T.(sin.(y)))
+    copyto!(b.rho, a.rho)
+    copyto!(b.Jraw[2], T.(1 / 2 .+ x))
+    fill!(s.status, 0)
+    X._cpem_solve!(s, w, a, b, h, c2)
+    expected = ey .- h .* (1 / 2 .+ x ./ (1 + h^2 * c2 / 4))
+    @test maximum(defects(s, w, a, b, h, c2)) <= 64eps(T)
+    @test Array(b.J[2]) == Array(b.Jraw[2])
+    @test maximum(abs, Array(b.E[2]) - expected) <= 64eps(T)
+end
+
+# Both nonzero modes have |k| = 1. In a stiff solve the curl update
+# rounds to the raw current, but the residual transverse field is
+# representable and known without subtracting those two terms.
+@testset "Stiff transverse response in $T" for T in (Float32, Float64)
+    s, w, a, b = setup((3,), T)
+    for v in (a.E..., a.B..., b.Jraw..., a.rho, b.rho)
+        fill!(v, zero(T))
+    end
+    current = T[1, -1, 0]
+    copyto!(b.Jraw[2], current)
+    h, c2 = 1.0, 0x1p64
+    fill!(s.status, 0)
+    X._cpem_solve!(s, w, a, b, h, c2)
+    @test maximum(defects(s, w, a, b, h, c2)) <= 64eps(T)
+    @test Array(b.J[2]) == current
+    @test maximum(abs, (1 + c2 / 4) .* Array(b.E[2]) + current) <= 64eps(T)
+end
+
 # Isolate the arithmetic following the inverse transform. Every balance
 # except div B contains a small opening term that rounds away in a sum.
 function endpoint_bounds(T, sign)
@@ -120,6 +201,31 @@ end
     T in (Float32, Float64)
 
     wave(n, T)
+end
+
+# The opening charge is h sin(y) and the endpoint is 2 cos(x).
+# Every rounded density difference equals the endpoint. The missing
+# term requires Jy = -cos(y) after dividing by the step duration.
+@testset "Orthogonal charge increments on $n in $T" for n in ((3, 3), (3, 3, 3)),
+    T in (Float32, Float64)
+
+    s, w, a, b = setup(n, T)
+    h = 0x1p-65
+    for v in (a.E..., a.B..., b.Jraw...)
+        fill!(v, zero(T))
+    end
+    phase(d) = [2π * (I[d] - 1) / 3 for I in CartesianIndices(n)]
+    initial = T.(h .* sin.(phase(2)))
+    final = T.(2 .* cos.(phase(1)))
+    jy = -cos.(phase(2))
+    @test Float64.(final) - Float64.(initial) == final
+    copyto!(a.rho, initial)
+    copyto!(b.rho, final)
+    copyto!(a.E[2], T.(h .* jy))
+    fill!(s.status, 0)
+    X._cpem_solve!(s, w, a, b, h, 1.0)
+    @test maximum(defects(s, w, a, b, h, 1.0)) <= 64eps(T)
+    @test maximum(abs, Array(b.J[2]) - jy) <= 64eps(T)
 end
 
 # Opposite stationary unit charges make two independent FFTs insensitive

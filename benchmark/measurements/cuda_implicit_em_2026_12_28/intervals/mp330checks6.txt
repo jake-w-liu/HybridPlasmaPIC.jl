@@ -1,0 +1,145 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\mp330-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                        | Pass  Total   Time
+Nearly transverse current in Float32 |   15     15  12.7s
+Test Summary:                        | Pass  Total  Time
+Nearly transverse current in Float64 |   15     15  4.5s
+Test Summary:                                          | Pass  Total  Time
+Transverse current beside stationary charge in Float32 |    3      3  9.2s
+Test Summary:                                          | Pass  Total  Time
+Transverse current beside stationary charge in Float64 |    3      3  6.5s
+Test Summary:                        | Pass  Total  Time
+Stiff transverse response in Float32 |    3      3  4.8s
+Test Summary:                        | Pass  Total  Time
+Stiff transverse response in Float64 |    3      3  3.8s
+Test Summary:                             | Pass  Total  Time
+Directed endpoint bounds Float32, sign -1 |    1      1  0.2s
+Test Summary:                            | Pass  Total  Time
+Directed endpoint bounds Float32, sign 1 |    1      1  0.0s
+Test Summary:                             | Pass  Total  Time
+Directed endpoint bounds Float64, sign -1 |    1      1  0.1s
+Test Summary:                            | Pass  Total  Time
+Directed endpoint bounds Float64, sign 1 |    1      1  0.0s
+Test Summary:                                           | Pass  Total  Time
+Three-component implicit Maxwell block on (9,), Float32 |   21     21  1.6s
+Test Summary:                                           | Pass  Total  Time
+Three-component implicit Maxwell block on (9,), Float64 |   21     21  1.0s
+Test Summary:                                             | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7), Float32 |   21     21  1.6s
+Test Summary:                                             | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7), Float64 |   21     21  1.7s
+Test Summary:                                                | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7, 5), Float32 |   21     21  1.9s
+Test Summary:                                                | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7, 5), Float64 |   21     21  1.3s
+Test Summary:                                     | Pass  Total  Time
+Orthogonal charge increments on (3, 3) in Float32 |    3      3  0.9s
+Test Summary:                                     | Pass  Total  Time
+Orthogonal charge increments on (3, 3) in Float64 |    3      3  0.2s
+Test Summary:                                        | Pass  Total  Time
+Orthogonal charge increments on (3, 3, 3) in Float32 |    3      3  0.5s
+Test Summary:                                        | Pass  Total  Time
+Orthogonal charge increments on (3, 3, 3) in Float64 |    3      3  0.3s
+Test Summary:                                                    | Pass  Total  Time
+Resolve a changing charge beside a larger static pair in Float32 |    3      3  0.3s
+Test Summary:                                                    | Pass  Total  Time
+Resolve a changing charge beside a larger static pair in Float64 |    3      3  0.1s
+Test Summary:                 | Pass  Total     Time
+Prescribed spectral intervals |  684    684  1m48.3s
+Test Summary:                      | Pass  Total     Time
+Coupled CUDA spectral midpoint PIC | 2350   2350  2m21.3s
+(n = (9,), T = Float32, h = 0.5, steps = 2, iterations = 8, continuum = (0.09517067909120289, 0.09517057419968616, 0.09517089069902324), cayley = (8.123130143251497e-8, 1.4922051263272857e-7, 4.275545986819059e-7), drift = 5.465984442842853e-9, transfer = -1.9216351054621782e-10)
+(n = (9,), T = Float32, h = 0.25, steps = 4, iterations = 12, continuum = (0.02567650397070346, 0.025676403622940682, 0.02567669271649932), cayley = (8.968768146787806e-8, 1.5638674078992908e-7, 3.6180418227507856e-7), drift = 1.3675257592993262e-9, transfer = -4.8077074794048347e-11)
+(n = (9,), T = Float32, h = 0.125, steps = 8, iterations = 24, continuum = (0.0065506220990010945, 0.006550633585095947, 0.00655063132400201), cayley = (1.4808109687867835e-7, 1.3351509038312375e-7, 1.7221613813242186e-7), drift = 1.7528236084807247e-8, transfer = -6.1622704889685e-10)
+(n = (9,), T = Float32, component = :electric, orders = (1.8900683823288207, 1.970744955139619))
+(n = (9,), T = Float32, component = :magnetic, orders = (1.890072430561607, 1.970736787181644))
+(n = (9,), T = Float32, component = :velocity, orders = (1.8900609850047358, 1.9707535285360291))
+(n = (9, 9), T = Float32, h = 0.5, steps = 2, iterations = 8, continuum = (0.09517067909120289, 0.09517057419968616, 0.09517089069902324), cayley = (8.123130143251497e-8, 1.4922051263272857e-7, 4.275545986819059e-7), drift = 5.465983998753643e-9, transfer = -8.647357974579803e-10)
+(n = (9, 9), T = Float32, h = 0.25, steps = 4, iterations = 12, continuum = (0.02567650397070346, 0.025676403622940682, 0.02567669271649932), cayley = (8.968768146787806e-8, 1.5638674078992908e-7, 3.6180418227507856e-7), drift = 1.3675253152101163e-9, transfer = -2.1634683657321757e-10)
+(n = (9, 9), T = Float32, h = 0.125, steps = 8, iterations = 24, continuum = (0.0065506220990010945, 0.006550633585095947, 0.00655063132400201), cayley = (1.4808109687867835e-7, 1.3351509038312375e-7, 1.7221613813242186e-7), drift = 1.752823575174034e-8, transfer = -2.773021720035825e-9)
+(n = (9, 9), T = Float32, component = :electric, orders = (1.8900683823288207, 1.970744955139619))
+(n = (9, 9), T = Float32, component = :magnetic, orders = (1.890072430561607, 1.970736787181644))
+(n = (9, 9), T = Float32, component = :velocity, orders = (1.8900609850047358, 1.9707535285360291))
+(n = (9, 9, 9), T = Float32, h = 0.5, steps = 2, iterations = 8, continuum = (0.09517067909120289, 0.09517057419968616, 0.09517089069902324), cayley = (8.123130143251497e-8, 1.4922051263272857e-7, 4.275545986819059e-7), drift = 5.465980223995359e-9, transfer = -3.891311088560911e-9)
+(n = (9, 9, 9), T = Float32, h = 0.25, steps = 4, iterations = 12, continuum = (0.02567650397070346, 0.025676403622940682, 0.02567669271649932), cayley = (8.968768146787806e-8, 1.5638674078992908e-7, 3.6180418227507856e-7), drift = 1.3675242049870917e-9, transfer = -9.73560764579479e-10)
+(n = (9, 9, 9), T = Float32, h = 0.125, steps = 8, iterations = 24, continuum = (0.0065506220990010945, 0.006550633585095947, 0.00655063132400201), cayley = (1.4808109687867835e-7, 1.3351509038312375e-7, 1.7221613813242186e-7), drift = 1.7528233642316593e-8, transfer = -1.2478597740161211e-8)
+(n = (9, 9, 9), T = Float32, component = :electric, orders = (1.8900683823288207, 1.970744955139619))
+(n = (9, 9, 9), T = Float32, component = :magnetic, orders = (1.890072430561607, 1.970736787181644))
+(n = (9, 9, 9), T = Float32, component = :velocity, orders = (1.8900609850047358, 1.9707535285360291))
+(n = (9,), T = Float64, h = 0.5, steps = 2, iterations = 14, continuum = (0.09517062947577438, 0.09517062947574893, 0.0951706294758171), cayley = (2.2254364449677427e-14, 1.5287216611794306e-14, 8.977843830474049e-14), drift = 4.440892098500626e-16, transfer = -1.1167282376600694e-17)
+(n = (9,), T = Float64, h = 0.25, steps = 4, iterations = 20, continuum = (0.025676443479471178, 0.025676443479454733, 0.02567644347949695), cayley = (1.5366966619510933e-14, 1.008251590611972e-14, 5.6078485251943096e-14), drift = 0.0, transfer = -2.6402016965916526e-18)
+(n = (9,), T = Float64, h = 0.125, steps = 8, iterations = 32, continuum = (0.006550642915897159, 0.006550642915886134, 0.00655064291591264), cayley = (9.605995809674355e-15, 5.6255085247236325e-15, 3.3728579444978263e-14), drift = 1.3322676295501878e-15, transfer = -4.547804597103064e-17)
+(n = (9,), T = Float64, component = :electric, orders = (1.8900710290537384, 1.970736971631299))
+(n = (9,), T = Float64, component = :magnetic, orders = (1.8900710290542764, 1.9707369716328031))
+(n = (9,), T = Float64, component = :velocity, orders = (1.890071029052938, 1.9707369716293377))
+(n = (9, 9), T = Float64, h = 0.5, steps = 2, iterations = 14, continuum = (0.09517062947577724, 0.09517062947574906, 0.09517062947581817), cayley = (2.547157468020676e-14, 1.5440381581282842e-14, 9.089928577801347e-14), drift = 2.220446049250313e-16, transfer = -6.408143059157678e-17)
+(n = (9, 9), T = Float64, h = 0.25, steps = 4, iterations = 20, continuum = (0.025676443479473596, 0.025676443479454854, 0.025676443479498674), cayley = (1.7594145321367067e-14, 1.0163571556610104e-14, 5.767492648663836e-14), drift = 0.0, transfer = -4.219833439926194e-17)
+(n = (9, 9), T = Float64, h = 0.125, steps = 8, iterations = 32, continuum = (0.006550642915898793, 0.006550642915887587, 0.00655064291591435), cayley = (1.063270421160412e-14, 5.1964307841667465e-15, 3.573788448741865e-14), drift = 3.552713678800501e-15, transfer = -5.668428127529318e-16)
+(n = (9, 9), T = Float64, component = :electric, orders = (1.8900710290536455, 1.970736971631075))
+(n = (9, 9), T = Float64, component = :magnetic, orders = (1.8900710290542715, 1.97073697163249))
+(n = (9, 9), T = Float64, component = :velocity, orders = (1.890071029052857, 1.9707369716290577))
+(n = (9, 9, 9), T = Float64, h = 0.5, steps = 2, iterations = 14, continuum = (0.09517062947577841, 0.09517062947574939, 0.09517062947581897), cayley = (2.5592988695467385e-14, 1.5955897675622392e-14, 9.163985613268432e-14), drift = 4.551914400963142e-15, transfer = -2.854721260813274e-16)
+(n = (9, 9, 9), T = Float64, h = 0.25, steps = 4, iterations = 20, continuum = (0.025676443479474783, 0.025676443479455132, 0.025676443479499076), cayley = (1.9314131666846867e-14, 1.0264729093027479e-14, 5.82741239028993e-14), drift = 1.5543122344752192e-15, transfer = -1.2660220297783728e-16)
+(n = (9, 9, 9), T = Float64, h = 0.125, steps = 8, iterations = 32, continuum = (0.006550642915899053, 0.006550642915887165, 0.006550642915914763), cayley = (1.132483819711665e-14, 5.1899502696770015e-15, 3.647086438650435e-14), drift = 3.4416913763379853e-15, transfer = -2.7553887541767004e-15)
+(n = (9, 9, 9), T = Float64, component = :electric, orders = (1.8900710290535967, 1.9707369716310843))
+(n = (9, 9, 9), T = Float64, component = :magnetic, orders = (1.890071029054261, 1.9707369716325984))
+(n = (9, 9, 9), T = Float64, component = :velocity, orders = (1.8900710290528466, 1.9707369716289895))
+Test Summary:            | Pass  Total   Time
+Circular wave dispersion |  180    180  11.5s
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\mp330-src\\src\\HybridPlasmaPIC.jl"
+(n = (9, 9, 9), T = Float32, trace = (iterations = 2, bytes = 4040, kernels = 94, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0030184, 80207.0, 0.0, 2.0), data = [(0.0041962, 81455, 0, 2), (0.004399, 79839, 0, 2), (0.0030184, 79791, 0, 2), (0.0026761, 80895, 0, 2), (0.0028302, 80591, 0, 2), (0.0037134, 80223, 0, 2), (0.002775, 80191, 0, 2), (0.0025077, 80639, 0, 2), (0.0035067, 79839, 0, 2), (0.0026878, 80207, 0, 2), (0.0054686, 80879, 0, 2), (0.0027122, 80207, 0, 2), (0.0027403, 79823, 0, 2), (0.0037623, 80207, 0, 2), (0.0053724, 80223, 0, 2)])
+(n = (17, 17, 17), T = Float32, trace = (iterations = 2, bytes = 4040, kernels = 94, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0175015, 81039.0, 0.0, 2.0), data = [(0.0206377, 81391, 0, 2), (0.0221281, 81279, 0, 2), (0.0139406, 80607, 0, 2), (0.0147365, 81039, 0, 2), (0.0175015, 81007, 0, 2), (0.0204256, 80639, 0, 2), (0.0154108, 81279, 0, 2), (0.0228602, 80991, 0, 2), (0.0164569, 81407, 0, 2), (0.0180293, 81407, 0, 2), (0.0178907, 81711, 0, 2), (0.0152836, 81407, 0, 2), (0.0153073, 81039, 0, 2), (0.017729, 80591, 0, 2), (0.0061987, 81023, 0, 2)])
+(n = (33, 33, 33), T = Float32, trace = (iterations = 2, bytes = 4040, kernels = 94, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0156334, 81023.0, 0.0, 2.0), data = [(0.0154308, 80991, 0, 2), (0.0162787, 80991, 0, 2), (0.0154531, 81007, 0, 2), (0.0151851, 81039, 0, 2), (0.0159873, 81279, 0, 2), (0.0156994, 81007, 0, 2), (0.015548, 81023, 0, 2), (0.0152329, 80991, 0, 2), (0.0156334, 81039, 0, 2), (0.0757332, 81295, 0, 2), (0.0687743, 81023, 0, 2), (0.0424685, 81007, 0, 2), (0.0160594, 81023, 0, 2), (0.010779, 81279, 0, 2), (0.0118052, 81039, 0, 2)])
+(n = (9, 9, 9), T = Float64, trace = (iterations = 2, bytes = 4040, kernels = 94, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0183469, 78127.0, 0.0, 2.0), data = [(0.032361, 78111, 0, 2), (0.0183469, 78015, 0, 2), (0.0712709, 78127, 0, 2), (0.0021979, 77759, 0, 2), (0.0275497, 77711, 0, 2), (0.0387984, 78159, 0, 2), (0.0230254, 78127, 0, 2), (0.0062984, 79591, 0, 2), (0.0125227, 78895, 0, 2), (0.0289613, 78127, 0, 2), (0.0055003, 78399, 0, 2), (0.0332783, 78143, 0, 2), (0.0026055, 77327, 0, 2), (0.0027836, 78143, 0, 2), (0.0063767, 77775, 0, 2)])
+(n = (17, 17, 17), T = Float64, trace = (iterations = 2, bytes = 4040, kernels = 94, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0514409, 79231.0, 0.0, 2.0), data = [(0.0288008, 79887, 0, 2), (0.0599523, 79199, 0, 2), (0.0709591, 79503, 0, 2), (0.0514409, 79215, 0, 2), (0.0253225, 78815, 0, 2), (0.0240451, 79231, 0, 2), (0.0442406, 78447, 0, 2), (0.0431201, 81015, 0, 2), (0.0498913, 79951, 0, 2), (0.067615, 79599, 0, 2), (0.0912454, 79199, 0, 2), (0.0495447, 79615, 0, 2), (0.066146, 79903, 0, 2), (0.0566739, 79231, 0, 2), (0.0710292, 79231, 0, 2)])
+(n = (33, 33, 33), T = Float64, trace = (iterations = 2, bytes = 4040, kernels = 94, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0122464, 79247.0, 0.0, 2.0), data = [(0.012248, 79199, 0, 2), (0.0112381, 79199, 0, 2), (0.0119029, 79215, 0, 2), (0.0115093, 79247, 0, 2), (0.0120806, 79487, 0, 2), (0.01185, 79215, 0, 2), (0.0122994, 79247, 0, 2), (0.0122464, 81087, 0, 2), (0.0115326, 79967, 0, 2), (0.0114581, 79503, 0, 2), (0.0128893, 79231, 0, 2), (0.0149293, 79231, 0, 2), (0.0165948, 79247, 0, 2), (0.0143754, 79247, 0, 2), (0.0151834, 79519, 0, 2)])
+Test Summary:                           | Pass  Total   Time
+Synchronized uniform plasma oscillation |   90     90  20.6s
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\mp330-src\\src\\HybridPlasmaPIC.jl"
+(n = (9,), T = Float32, cycles = 2, h = 0.125f0, iterations = 14, continuum = (0.04357629628722567, 0.043576238109151955, 0.0435763480564556), cayley = (1.1461074382207054e-7, 1.2245269309632339e-7, 1.4433548862831842e-7), drift = 1.0592760668615142e-8, transfer = -3.7240174133811687e-10)
+(n = (9,), T = Float32, cycles = 4, h = 0.0625f0, iterations = 20, continuum = (0.011372209579519314, 0.011371994300487867, 0.01137245839568197), cayley = (1.7853354859048398e-7, 2.825331840673608e-7, 7.457402309960754e-7), drift = 2.276414057256204e-8, transfer = -8.003018121801508e-10)
+(n = (9,), T = Float32, cycles = 8, h = 0.03125f0, iterations = 40, continuum = (0.0028749228437175514, 0.0028750034319505588, 0.002875011393506319), cayley = (1.0774191208759787e-7, 2.1410739146457178e-7, 1.9032068226463722e-7), drift = 2.96431135193842e-8, transfer = 1.0421407112608472e-9)
+(n = (9,), T = Float32, component = :electric, orders = (1.9380309896691967, 1.9839174488458524))
+(n = (9,), T = Float32, component = :magnetic, orders = (1.9380563744163501, 1.9838496977208397))
+(n = (9,), T = Float32, component = :velocity, orders = (1.9380011387745868, 1.9839045782712115))
+(n = (9, 9), T = Float32, cycles = 2, h = 0.125f0, iterations = 14, continuum = (0.04357629628722567, 0.043576238109151955, 0.0435763480564556), cayley = (1.1461074382207054e-7, 1.2245269309632339e-7, 1.4433548862831842e-7), drift = 1.0592760224525932e-8, transfer = -1.6758078360215259e-9)
+(n = (9, 9), T = Float32, cycles = 4, h = 0.0625f0, iterations = 20, continuum = (0.011372209579519314, 0.011371994300487867, 0.01137245839568197), cayley = (1.7853354859048398e-7, 2.825331840673608e-7, 7.457402309960754e-7), drift = 2.2764140683584344e-8, transfer = -3.601358154810679e-9)
+(n = (9, 9), T = Float32, cycles = 8, h = 0.03125f0, iterations = 40, continuum = (0.0028749228437175514, 0.0028750034319505588, 0.002875011393506319), cayley = (1.0774191208759787e-7, 2.1410739146457178e-7, 1.9032068226463722e-7), drift = 2.964311396347341e-8, transfer = 4.689633200673813e-9)
+(n = (9, 9), T = Float32, component = :electric, orders = (1.9380309896691967, 1.9839174488458524))
+(n = (9, 9), T = Float32, component = :magnetic, orders = (1.9380563744163501, 1.9838496977208397))
+(n = (9, 9), T = Float32, component = :velocity, orders = (1.9380011387745868, 1.9839045782712115))
+(n = (9, 9, 9), T = Float32, cycles = 2, h = 0.125f0, iterations = 14, continuum = (0.04357629628722567, 0.043576238109151955, 0.0435763480564556), cayley = (1.1461074382207054e-7, 1.2245269309632339e-7, 1.4433548862831842e-7), drift = 1.059276100168205e-8, transfer = -7.541135262096867e-9)
+(n = (9, 9, 9), T = Float32, cycles = 4, h = 0.0625f0, iterations = 20, continuum = (0.011372209579519314, 0.011371994300487867, 0.01137245839568197), cayley = (1.7853354859048398e-7, 2.825331840673608e-7, 7.457402309960754e-7), drift = 2.2764137019848363e-8, transfer = -1.6206111696648053e-8)
+(n = (9, 9, 9), T = Float32, cycles = 8, h = 0.03125f0, iterations = 40, continuum = (0.0028749228437175514, 0.0028750034319505588, 0.002875011393506319), cayley = (1.0774191208759787e-7, 2.1410739146457178e-7, 1.9032068226463722e-7), drift = 2.9643114629607226e-8, transfer = 2.1103349403032156e-8)
+(n = (9, 9, 9), T = Float32, component = :electric, orders = (1.9380309896691967, 1.9839174488458524))
+(n = (9, 9, 9), T = Float32, component = :magnetic, orders = (1.9380563744163501, 1.9838496977208397))
+(n = (9, 9, 9), T = Float32, component = :velocity, orders = (1.9380011387745868, 1.9839045782712115))
+(n = (9,), T = Float64, cycles = 2, h = 0.125, iterations = 20, continuum = (0.043576278950092716, 0.043576278950076264, 0.0435762789501224), cayley = (1.4441543660762724e-14, 9.568464777353584e-15, 5.777223518437639e-14), drift = 4.440892098500626e-16, transfer = -8.674464412831288e-18)
+(n = (9,), T = Float64, cycles = 4, h = 0.0625, iterations = 32, continuum = (0.011372032796663056, 0.01137203279629627, 0.011372032796985477), cayley = (3.432079359712054e-13, 2.4877291611497403e-13, 1.0827366702565653e-12), drift = 2.220446049250313e-16, transfer = -3.875175733687079e-18)
+(n = (9,), T = Float64, cycles = 8, h = 0.03125, iterations = 56, continuum = (0.002874881410819351, 0.0028748814108161846, 0.002874881410821917), cayley = (3.0847422370805075e-15, 1.7455585997557799e-15, 6.762831099247173e-15), drift = 1.3322676295501878e-15, transfer = -5.1645663436903624e-17)
+(n = (9,), T = Float64, component = :electric, orders = (1.9380528427872932, 1.9839158137663246))
+(n = (9,), T = Float64, component = :magnetic, orders = (1.9380528428332804, 1.9839158137213817))
+(n = (9,), T = Float64, component = :velocity, orders = (1.9380528427473724, 1.9839158138059403))
+(n = (9, 9), T = Float64, cycles = 2, h = 0.125, iterations = 20, continuum = (0.04357627895009442, 0.04357627895007659, 0.04357627895012313), cayley = (1.5781406347863996e-14, 9.320100771246914e-15, 5.866722631132366e-14), drift = 5.551115123125783e-16, transfer = -1.2571334777881262e-16)
+(n = (9, 9), T = Float64, cycles = 4, h = 0.0625, iterations = 32, continuum = (0.011372032796665337, 0.011372032796297254, 0.011372032796986292), cayley = (3.4510241145194186e-13, 2.4910835145380435e-13, 1.0844567295933312e-12), drift = 5.551115123125783e-16, transfer = -6.967502441700132e-17)
+(n = (9, 9), T = Float64, cycles = 8, h = 0.03125, iterations = 56, continuum = (0.0028748814108207447, 0.002874881410817697, 0.0028748814108223537), cayley = (4.380811193127356e-15, 3.438472021807182e-15, 7.272009105224452e-15), drift = 2.9976021664879227e-15, transfer = -5.035201913331969e-16)
+(n = (9, 9), T = Float64, component = :electric, orders = (1.9380528427870602, 1.9839158137659145))
+(n = (9, 9), T = Float64, component = :magnetic, orders = (1.9380528428331663, 1.9839158137207478))
+(n = (9, 9), T = Float64, component = :velocity, orders = (1.9380528427472932, 1.9839158138058246))
+(n = (9, 9, 9), T = Float64, cycles = 2, h = 0.125, iterations = 20, continuum = (0.04357627895009586, 0.04357627895007708, 0.043576278950124975), cayley = (1.7396259547768357e-14, 9.781288814884905e-15, 6.03649602852369e-14), drift = 2.886579864025407e-15, transfer = -8.145134995246352e-16)
+(n = (9, 9, 9), T = Float64, cycles = 4, h = 0.0625, iterations = 32, continuum = (0.011372032796666109, 0.011372032796297178, 0.011372032796987449), cayley = (3.4661070813874604e-13, 2.49575528517383e-13, 1.0850291763330658e-12), drift = 2.220446049250313e-16, transfer = -4.1023213827797834e-16)
+(n = (9, 9, 9), T = Float64, cycles = 8, h = 0.03125, iterations = 56, continuum = (0.0028748814108212114, 0.002874881410818065, 0.002874881410823239), cayley = (4.935316032456761e-15, 3.0414159029732144e-15, 8.74814318009794e-15), drift = 8.548717289613705e-15, transfer = -2.522282818785369e-15)
+(n = (9, 9, 9), T = Float64, component = :electric, orders = (1.93805284278701, 1.9839158137657784))
+(n = (9, 9, 9), T = Float64, component = :magnetic, orders = (1.938052842833192, 1.9839158137205535))
+(n = (9, 9, 9), T = Float64, component = :velocity, orders = (1.9380528427472075, 1.983915813805527))
+Test Summary:                   | Pass  Total   Time
+Unequal circular wave intervals |  216    216  19.5s
+exit = 0

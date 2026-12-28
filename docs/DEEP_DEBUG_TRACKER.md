@@ -1763,6 +1763,19 @@ histories and 3,984 stationary markers that would move under a
 once-rounded kick remain visible. The serial group passed 4,186
 assertions and fresh continuation passed 208.
 
+**P18, A171, A175 and A179.** The spectral CUDA stepper now accepts
+prescribed durations and binds each closing clock to its actual
+opening. New fixed and variable records divide exact mean sums
+before rounding. Separate charge-change tails, direction masks and
+local transverse impulses preserve weak fields and currents. A
+representable cell no longer depends on a normal first area. On
+[each CUDA release](../benchmark/measurements/cuda_implicit_em_2026_12_28/intervals/README.md)
+3,710 coupled and wave assertions, 761 independent and storage
+checks and cross-version readers for all four schemas passed.
+Time orders were 1.938–1.984 on unequal steps. Transfers stayed at
+4,040 bytes in the two-trial study. Host allocation and several
+elapsed costs rose. This covers a single device outside MPI.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

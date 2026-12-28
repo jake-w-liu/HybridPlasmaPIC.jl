@@ -30,8 +30,9 @@ end
 
 # Subtract the two stored densities at the node. In Fourier space a
 # small change can disappear behind an unrelated static charge, even
-# with complex binary64 transforms. Only the solve uses an 11-field
-# batch. Its last two entries are the increment and the endpoint.
+# with complex binary64 transforms. The solve passes eleven fields.
+# Lanes ten and eleven hold the rounded increment and the endpoint.
+# Lane thirteen carries the subtraction remainder in the same FFT.
 @inline function _cpem_input(fields::NTuple{N}, d, i, legacy) where {N}
     @inbounds x = Float64(fields[d][i])
     if N == 11 && d == 10
@@ -51,6 +52,11 @@ end
     return x
 end
 
+@inline function _cpem_change_tail(fields, i)
+    @inbounds a, b = Float64(fields[10][i]), Float64(fields[11][i])
+    return last(_cx_two_sum(b, -a))
+end
+
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
@@ -62,6 +68,15 @@ function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, count
         origin = ntuple(a -> i - (idx[a] - 1) * stride(field, a), Val(ndims(field)))
         changes = Int64(0)
         @inbounds for d = 1:15
+            if N == 11 && d == 13
+                # A small orthogonal charge can disappear even in a
+                # nodal subtraction. Its rate after division by h need
+                # not be small. The endpoint checks bound both inputs.
+                tail = _cpem_change_tail(fields, i)
+                isfinite(tail) || _ch_flag!(status, 8, i, d)
+                input[i+12count] = complex(isfinite(tail) ? tail : 0.0)
+                continue
+            end
             x = d <= N ? _cpem_input(fields, d, i, legacy) : 0.0
             if N == 11 && d == 10
                 rho = Float64(fields[10][i])
@@ -81,6 +96,18 @@ function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, count
                     if x != _cpem_input(fields, d, origin[a], legacy)
                         changes |= Int64(1) << (3 * (d - 1) + a - 1)
                     end
+                    # The rounded increment alone cannot prove that the
+                    # charge change is independent of this axis. Keep the
+                    # opening density and the subtraction tail separately.
+                    if N == 11 && d == 10
+                        j = origin[a]
+                        if fields[10][i] != fields[10][j]
+                            changes |= Int64(1) << (33 + a - 1)
+                        end
+                        if _cpem_change_tail(fields, i) != _cpem_change_tail(fields, j)
+                            changes |= Int64(1) << (36 + a - 1)
+                        end
+                    end
                 end
             end
             input[i+(d-1)*count] = complex(x)
@@ -90,11 +117,73 @@ function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, count
     return nothing
 end
 
+# Divide the signed integer sum before rounding to binary64. Even a
+# representable mean can disappear if count times that mean is rounded
+# first. Only the DC lane reads these bins after the forward transform.
+@inline function _cpem_mean!(bins, slot, count)
+    carry = Int64(0)
+    @inbounds for k = 0:(_CYP_BINS-1)
+        carry = (carry + bins[slot+9k]) >> _CYP_DIGIT
+    end
+    sign = carry < 0 ? Int64(-1) : Int64(1)
+    carry = Int64(0)
+    first, last = _CYP_BINS, -1
+    @inbounds for k = 0:(_CYP_BINS-1)
+        raw = carry + sign * bins[slot+9k]
+        carry = raw >> _CYP_DIGIT
+        digit = raw & Int64(_CYP_MASK)
+        bins[slot+9k] = digit
+        if !iszero(digit)
+            first = min(first, k)
+            last = k
+        end
+    end
+    last < 0 && return 0.0
+    # Keep the original restriction on a nonzero subnormal sum.
+    @inbounds (last < 2 || (last == 2 && bins[slot+18] < 16)) && return NaN
+
+    # The remainder is smaller than the signed 32-bit grid count.
+    # A 24-bit digit therefore fits beside it in an Int64. Retain 53
+    # significant quotient bits. All lower digits contribute to ties.
+    q = r = Int64(0)
+    signbits = sign < 0 ? UInt64(1) << 63 : UInt64(0)
+    @inbounds for k = last:-1:0
+        digit, r = divrem((r << _CYP_DIGIT) + bins[slot+9k], count)
+        if q < (Int64(1) << 29)
+            q = (q << _CYP_DIGIT) | digit
+        else
+            cut = 64 - leading_zeros(q) - 29
+            q = (q << (_CYP_DIGIT - cut)) | (digit >> cut)
+            half = Int64(1) << (cut - 1)
+            sticky = k > first || !iszero(r) || !iszero(digit & (half - 1))
+            q += !iszero(digit & half) && (sticky || isodd(q))
+            # The leading quotient bit supplies the exponent bias. An
+            # upward carry advances it automatically. Inputs are bounded
+            # by 2^400, so the mean cannot exceed binary64 range.
+            bits = (UInt64(k * _CYP_DIGIT + cut) << 52) + UInt64(q)
+            return reinterpret(Float64, signbits | bits)
+        end
+    end
+    # The quotient ran to the least binary64 quantum before filling the
+    # significand. Round the remaining fraction of that quantum directly.
+    q += 2r > count || (2r == count && isodd(q))
+    return reinterpret(Float64, signbits | UInt64(q))
+end
+
 # If no line varies along an axis, every nonzero frequency along that
 # axis has zero amplitude. Odd-length FFTs can leak a constant into
 # other modes. Reimpose only these exact symmetries, even for Float32
 # inputs. Keep every mode on an axis with any observed variation.
-function _cpem_constants!(status, input, varied, dc, fields::NTuple{N}, legacy, count) where {N}
+function _cpem_constants!(
+    status,
+    input,
+    varied,
+    dc,
+    fields::NTuple{N},
+    legacy,
+    old,
+    count,
+) where {N}
     i = _ch_index()
     if i <= count
         idx = CartesianIndices(size(first(fields)))[i]
@@ -103,21 +192,39 @@ function _cpem_constants!(status, input, varied, dc, fields::NTuple{N}, legacy, 
             idx[a] != 1 && (modes |= Int64(1) << (a - 1))
         end
         @inbounds changes = varied[1]
+        # The subtraction remainder has its own axis mask. Its DC
+        # value is immaterial because continuity leaves the mean free.
+        if N == 11 && !iszero(modes & ~(changes >> 36))
+            @inbounds input[i+12count] = complex(0.0)
+        end
         @inbounds for d = 1:N
             axes = (changes >> (3 * (d - 1))) & Int64(7)
-            if !legacy && dc !== nothing && d <= 9 && i == 1
-                # The solve keeps DC in physical units. Multiplying by the
-                # transform length can make two adjacent constants equal.
-                mean =
-                    iszero(axes) ? _cpem_input(fields, d, 1, legacy) :
-                    _cyp_bin_value(dc, 9, d) / count
-                input[1+(d-1)*count] = complex(mean)
+            if dc !== nothing && d <= 9 && i == 1
+                flat = iszero(axes)
+                x = flat ? _cpem_input(fields, d, 1, legacy) : 0.0
+                if old === nothing
+                    value = flat ? x : _cpem_mean!(dc, d, count)
+                else
+                    # Preserve the original transforms for files from both
+                    # fixed schemes. Reject a historical current if rounding
+                    # the sum first loses a resolved integrated mean.
+                    total = flat ? x * count : _cyp_bin_value(dc, 9, d)
+                    value = legacy ? total : (flat ? x : total / count)
+                    if d > 6
+                        expected = flat ? x : _cpem_mean!(dc, d, count)
+                        actual = legacy ? total / count : value
+                        error = _ciy_scale(old.h, _cpem_delta(actual, expected))
+                        # Only a provisional fixed point tests Ampère.
+                        # Valid historical reports remain bitwise unchanged.
+                        bound = _ciy_abs_bound(error)
+                        bound <= old.atol || _cpem_max!(status, 5, bound, i)
+                    end
+                end
+                input[1+(d-1)*count] = complex(value)
             elseif !iszero(modes & ~axes)
                 input[i+(d-1)*count] = complex(0.0)
             elseif iszero(axes)
                 input[i+(d-1)*count] = complex(_cpem_input(fields, d, 1, legacy) * count)
-            elseif legacy && dc !== nothing && d <= 9 && i == 1
-                input[1+(d-1)*count] = complex(_cyp_bin_value(dc, 9, d))
             end
         end
     end
@@ -152,16 +259,53 @@ end
     return aligned ? zero(a[d]) : a[d] - k[d] * parallel
 end
 
+# Each octal digit holds the variation flags for one component.
+# The longitudinal contribution k_d k_m A_m can be nonzero only
+# if A_m varies along both d and m. Align the three diagonal flags
+# with the first bit of each digit before testing the intersection.
+@inline function _cpem_transverse(bits, d)
+    along = (bits >> (d - 1)) & Int64(0o111)
+    diagonal = (bits & 1) | ((bits >> 1) & Int64(0o10)) | ((bits >> 2) & Int64(0o100))
+    return iszero(along & diagonal)
+end
+@inline function _cpem_raw_axis(bits, d)
+    change = (bits >> (27 + d - 1)) & Int64(0o1001)
+    return iszero(change) && _cpem_transverse(bits >> 18, d)
+end
+@inline function _cpem_local_electric(bits, d)
+    density = (bits >> (30 + d - 1)) & Int64(0o11)
+    return iszero(density) && _cpem_transverse(bits, d)
+end
+
+# A stiff mode can nearly cancel the entire local impulse. Keep its
+# original transform unless both (1-a)/(1+a) and 1/(1+a) are at
+# least one half for every active wave vector. On these odd grids
+# the last positive frequency has the largest magnitude on its axis.
+@inline function _cpem_local_update(bits, wave, h, c2)
+    k2 = 0.0
+    @inbounds for d in eachindex(wave)
+        # A transverse wave still enters the stiffness bound.
+        if !iszero((bits >> (d - 1)) & Int64(0o111111111111))
+            k = wave[d]
+            k2 += Float64(k[length(k)÷2+1])^2
+        end
+    end
+    return 3 * h * h * c2 * k2 <= 4
+end
+
 # With C = i k×, C² is |k|² times the transverse projection.
 # J_parallel = i k Δρ/(h |k|²). The longitudinal electric field at
 # the endpoint follows from the new charge. The zero mode instead
 # evolves with the raw mean current, preserving uniform plasma waves.
-@inline function _cpem_mode(k, E, B, J, change, r1, h, c2, legacy)
+@inline function _cpem_mode(k, E, B, J, change, r1, h, c2, legacy, direct)
     k2 = _cpem_dot(k, k)
     if iszero(k2)
         legacy && return (ntuple(d -> E[d] - h * J[d], Val(3)), B, J)
         e = ntuple(d -> complex(CUDA.fma_rn(-h, real(J[d]), real(E[d]))), Val(3))
-        return e, B, J
+        # A transverse current is copied from the grid. Its spare DC
+        # slot retains the electric mean before the local impulse.
+        j = ntuple(d -> _cpem_raw_axis(direct, d) ? E[d] : J[d], Val(3))
+        return e, B, j
     end
     invk = inv(k2)
     el = _cpem_dot(k, E) * invk
@@ -179,11 +323,25 @@ end
     b = ntuple(Val(3)) do d
         keep * _cpem_perp(B, k, bl, d) - (h * gain) * (ce[d] - (h / 2) * cj[d])
     end
-    j = ntuple(d -> _cpem_perp(J, k, jl, d) + k[d] * jc, Val(3))
+    j = ntuple(Val(3)) do d
+        # No inverse transform of J is needed on a transverse axis.
+        # Reuse that lane for the response before subtracting h J.
+        # The original E transform remains available for stiff modes.
+        if _cpem_raw_axis(direct, d)
+            if _cpem_local_electric(direct, d)
+                return gain * (h * c2 * cb[d] + a * (h * J[d] - 2 * E[d]))
+            end
+            # A stationary charge can still require an E projection.
+            return keep * _cpem_perp(E, k, el, d) +
+                   gain * (h * c2 * cb[d] + a * h * J[d]) +
+                   k[d] * ec
+        end
+        _cpem_perp(J, k, jl, d) + k[d] * jc
+    end
     return e, b, j
 end
 
-function _cpem_solve_modes!(status, output, input, wave, h, c2, legacy, count)
+function _cpem_solve_modes!(status, output, input, wave, h, c2, legacy, varied, count)
     i = _ch_index()
     if i <= count
         k = _cpem_wave(wave, i)
@@ -192,7 +350,10 @@ function _cpem_solve_modes!(status, output, input, wave, h, c2, legacy, count)
         J = _cpem_vector(input, i, count, 6)
         @inbounds begin
             change, r1 = input[i+9count], input[i+10count]
-            e, b, j = _cpem_mode(k, E, B, J, change, r1, h, c2, legacy)
+            direct = varied === nothing ? Int64(-1) : varied[1]
+            # Historical fixed schemas replay the rounded increment.
+            varied === nothing || (change += input[i+12count])
+            e, b, j = _cpem_mode(k, E, B, J, change, r1, h, c2, legacy, direct)
             # Save the solved means in the consumed input slots and
             # transform only the fluctuations back to physical space.
             values = (e..., b..., j...)
@@ -219,15 +380,41 @@ end
     return v
 end
 
-function _cpem_unpack!(status, fields, mid, opening, output, means, count)
+function _cpem_unpack!(status, fields, mid, opening, output, means, raw, varied, solve, count)
     i = _ch_index()
     if i <= count
         T = eltype(fields[1])
+        (; wave, h, c2, old) = solve
+        @inbounds changes = varied[1]
+        local_update = old === nothing && _cpem_local_update(changes, wave, h, c2)
         @inbounds for d = 1:9
             a = output[i+(d-1)*count]
             isfinite(a) || _ch_flag!(status, 8, i, d)
             x = real(a) / count
             means === nothing || (x += real(means[1+(d-1)*count]))
+            if local_update && d <= 3 && _cpem_raw_axis(changes, d)
+                # Keep the local stream out of an FFT round trip.
+                response = real(output[i+(d+5)*count]) / count
+                if _cpem_local_electric(changes, d)
+                    local_field = CUDA.fma_rn(-h, Float64(raw[d][i]), Float64(opening[d][i]))
+                    x = local_field + response
+                elseif !iszero(h)
+                    projected = response + real(means[1+(d+5)*count])
+                    x = CUDA.fma_rn(-h, Float64(raw[d][i]), projected)
+                end
+            end
+            if d > 6 && _cpem_raw_axis(changes, d - 6)
+                exact = Float64(raw[d-6][i])
+                if old === nothing
+                    x = exact
+                else
+                    # Keep historical values and reports, subject to the
+                    # same integrated-current gate as the old DC rule.
+                    error = _ciy_scale(h, _cpem_delta(T(x), exact))
+                    bound = _ciy_abs_bound(error)
+                    bound <= old.atol || _cpem_max!(status, 5, bound, i)
+                end
+            end
             v = _cpem_store(status, x, T, i, d)
             fields[d][i] = v
             if d <= 6
@@ -313,7 +500,7 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
     return nothing
 end
 
-function _cpem_fft!(s, w, fields, count, dc, legacy)
+function _cpem_fft!(s, w, fields, count, dc, legacy, old = nothing)
     fill!(w.varied, 0)
     dc === nothing || fill!(dc, 0)
     _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, dc, fields, legacy)
@@ -328,13 +515,15 @@ function _cpem_fft!(s, w, fields, count, dc, legacy)
         dc,
         fields,
         legacy,
+        old,
     )
     return nothing
 end
-function _cpem_solve!(s, w, opening, f, h, c2, legacy = false)
+function _cpem_solve!(s, w, opening, f, h, c2, legacy = false, rounded_sum = false)
     count = length(f.rho)
     initial = (opening.E..., opening.B...)
-    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count, w.dc, legacy)
+    old = legacy || rounded_sum ? (; h, atol = Float64(s.configuration.nonlinear_atol)) : nothing
+    _cpem_fft!(s, w, (initial..., f.Jraw..., opening.rho, f.rho), count, w.dc, legacy, old)
     _ch_enqueue!(
         s,
         "Maxwell solve",
@@ -346,6 +535,7 @@ function _cpem_solve!(s, w, opening, f, h, c2, legacy = false)
         h,
         c2,
         legacy,
+        old === nothing ? w.varied : nothing,
     )
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(
@@ -358,13 +548,18 @@ function _cpem_solve!(s, w, opening, f, h, c2, legacy = false)
         initial,
         w.output,
         legacy ? nothing : w.input,
+        f.Jraw,
+        w.varied,
+        (; wave = s.g.k, h, c2, old),
     )
     return nothing
 end
 function _cpem_check!(s, w, opening, f, h, c2, legacy = false)
     count = length(f.rho)
     a = iszero(h) ? f : (legacy ? w.mid : opening)
-    _cpem_fft!(s, w, (a.E..., a.B..., f.E..., f.B..., f.J...), count, nothing, legacy)
+    # A zero-duration check uses only endpoint divergences. Avoid
+    # forming a potentially out-of-range difference for unused curls.
+    _cpem_fft!(s, w, (a.E..., a.B..., f.E..., f.B..., f.J...), count, nothing, legacy || iszero(h))
     _ch_enqueue!(s, "Maxwell constraints", _cpem_derivatives!, count, w.output, w.input, s.g.k)
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(

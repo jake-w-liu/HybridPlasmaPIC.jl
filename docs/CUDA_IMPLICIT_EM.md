@@ -45,10 +45,36 @@ the fields onto the charge and divergence constraints, preserving the
 mean modes. A nonzero mean charge beyond the absolute Gauss tolerance
 fails this check. CIC, TSC and PCS are available.
 
+## Prescribing the interval
+
+The default stepper accepts its configured duration or zero. To
+prescribe a different duration on each call, construct the stepper
+with `variable_dt=true`. The original `dt` remains the default.
+
+```julia
+rows = ParticleSet{2,Float32}(map(dev, p.x), map(dev, p.v),
+    dev(p.weight), dev(p.id), dev(p.tag), p.q, p.m)
+variable = cuda_implicit_empic(n, Float32.(n), rows;
+    dt = 1/8, variable_dt = true, c = 2, background_charge = 1)
+init!(variable)
+step!(variable; dt = 1//10)
+step!(variable; dt = 3//16)
+history = cuda_implicit_em_host_diagnostics(variable).interval
+```
+
+Use a separate particle set for concurrent solvers. The interval
+records `start`, `prior` and `dt`. They are the opening time, opening
+step number and represented duration. Each positive interval must
+advance the clock and respect both the duration and half-kick bounds.
+The solver recalculates the response using the new half kicks and
+unchanged inventory. Zero checks the live state and leaves its last
+interval intact. The caller selects the sequence. The solver does
+not estimate a local time error.
+
 ## Equations and stopping tests
 
 The accepted state holds synchronized positions, velocities and
-fields. At fixed positive step h the velocity trial gives a mean
+fields. For each positive interval h the velocity trial gives a mean
 velocity and thus both the midpoint and the final positions. Each
 position starts from the opening coordinate. Both precisions carry
 a Float64 remainder through the periodic seam. In Float64 the
@@ -60,8 +86,13 @@ to the grid precision.
 For each nonzero wave vector k the longitudinal current is
 `i k (ρ₁ − ρ₀) / (h |k|²)`. The transverse raw current and the raw
 mean current remain. The solver takes the density difference before
-the forward transform. It sums the nine electric, magnetic and raw
-current components in signed integer bins for the mean mode.
+the forward transform and carries the subtraction remainder through
+a separate transform. The two parts have independent masks for
+directions of constant charge change. This preserves an orthogonal
+signal when the larger difference rounds to a constant along its
+axis. The nine electric, magnetic and raw current components use
+signed integer bins for the mean mode. New runs divide the bin sum
+by the node count before rounding.
 This avoids losing a small mean between large opposite terms.
 The solver advances those means in physical units and adds them
 back after the inverse transform. This avoids a multiply and divide
@@ -150,8 +181,13 @@ copies the particle and field state.
 
 Use `save_checkpoint(path, st)` or `archive_run(path, st; rng_seed=17)`.
 Restore with `load_checkpoint!(st, path)` or `load_archive!(st, path)`.
-Schema 2 stores the fixed settings, integer clock, live state, response
-factor and preceding opening needed to replay the last interval.
+[Schema 3](../benchmark/measurements/cuda_implicit_em_2026_12_28/intervals/README.md)
+stores variable intervals. It binds the opening time, prior count and
+last duration to the closing clock. Earlier intervals are bounded
+by the earliest and latest possible opening clocks. Their full history
+is unavailable. Schema 4 stores the fixed policy with
+`spectral_mean = :single_round`. Both include the settings, live state,
+inventory response and preceding opening for the last replay.
 Restore recomputes the response from the marker inventory. Save and
 restore rebuild the opening on independent device storage and require
 an exact replay, including the solve report and both currents. A
@@ -160,6 +196,9 @@ restore preserves its earlier state. Files from other solvers are
 incompatible. A different device or transform implementation may
 produce different last bits and fail replay.
 
+Schema 2 retains the earlier fixed-step mean calculation, which
+rounded the sum before dividing. Both earlier formats must still
+meet the current integrated mean-current bound.
 [Schema 1](../benchmark/measurements/cuda_implicit_em_2026_12_28/response/README.md)
 keeps the original proposal, mean transform, midpoint curl report
 and numerical continuation on restore. The endpoint force and curl

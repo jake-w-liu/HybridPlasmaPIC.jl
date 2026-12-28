@@ -22,7 +22,7 @@ resident(p::ParticleSet{D,T}) where {D,T} = ParticleSet{D,T}(
 )
 snapshot(st) = cuda_implicit_em_host_snapshot(st)
 
-function wave(n::NTuple{D}, T, h; empty = false) where {D}
+function wave(n::NTuple{D}, T, h; empty = false, variable_dt = false) where {D}
     dx = ntuple(d -> d == 1 ? one(T) : T(1 / 2), D)
     L = n .* dx
     species = [ParticleSet{D,T}(empty ? 0 : prod(n); q, m = 1) for q in (-1, 1)]
@@ -49,6 +49,7 @@ function wave(n::NTuple{D}, T, h; empty = false) where {D}
         L,
         map(resident, species);
         dt = T(h),
+        variable_dt,
         c = LIGHT,
         mobile = (true, false),
         E = map(resident, E),
