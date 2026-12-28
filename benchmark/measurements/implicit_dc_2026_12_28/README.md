@@ -82,18 +82,20 @@ Run each driver on two ranks from the root of the package under test.
 Two independent MPI groups ran benchmark/pencil_implicit_wave.jl
 in alternating order ABBAABBABAAB after warmup. A used the history
 writer code described above and B used the correction. Run
-`python compare.py 2 4` to reproduce [the differences](cost.txt).
+`python compare.py` to reproduce [the differences](cost.txt).
 
 | Ranks | A step ms | B step ms | Median paired time ratio | Median paired allocated byte ratio |
 | ---: | ---: | ---: | ---: | ---: |
 | 2 | 53.73 | 55.99 | 1.049 | 1.010 |
 | 4 | 104.06 | 98.09 | 1.003 | 1.023 |
+| 8 | [42.54](dc140A8.txt) | [51.56](dc140B8.txt) | 1.313 | 1.045 |
 
-Ten of twelve printed physical lines on two ranks and four on four
-ranks differed. The largest changes in continuum and Cayley errors
-were 1.28 × 10⁻¹² and 9.58 × 10⁻¹³. All original wave checks passed
+Of twelve printed physical lines, ten differed on two ranks, four on
+four ranks and all twelve on eight ranks. The largest changes in
+continuum and Cayley errors were 3.56 × 10⁻¹² and 5.81 × 10⁻¹². All original wave checks passed
 with orders between 1.890 and 1.971. The additional mean reduction
 has a measurable allocation cost. Timing varied substantially under
-concurrent workstation load. The paired eight-rank timing still needs
-space for two simultaneous groups. These tests cover the global mean.
-A separate review found errors in nonuniform transverse projections.
+concurrent workstation load. The eight-rank groups had paired time
+ratios from 0.996 to 1.535. The [one-group runs](separate/README.md)
+measure later revisions with the additional transverse projection and
+weak-kick corrections.
