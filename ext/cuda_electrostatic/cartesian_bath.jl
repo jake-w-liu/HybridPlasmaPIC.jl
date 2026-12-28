@@ -4,6 +4,14 @@
 _cex_bath_active(settings, s) =
     settings !== nothing && !_ces_bath_identity(settings.coefficients[s])
 
+function _cex_source_epochs(bath, coulomb)
+    if bath !== nothing && coulomb !== nothing
+        bath.epoch === coulomb.transfer.epoch ||
+            throw(ArgumentError("Cartesian electrostatic source epochs differ"))
+    end
+    return nothing
+end
+
 function _cex_bath_motion(T, count, settings, s)
     settings === nothing && return nothing
     n = _cex_bath_active(settings, s) ? count : 0
@@ -96,7 +104,7 @@ function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false)
             k,
             w.bath.spare,
             replay ? w.bath.before : w.v,
-            replay ? ps.v : nothing,
+            replay ? (w.coulomb === nothing ? ps.v : w.coulomb.before) : nothing,
             w.bath.transfer,
             ps.weight,
             ps.m,

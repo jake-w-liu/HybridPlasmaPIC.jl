@@ -6,6 +6,7 @@ function _cex_schema(c)
     _cexr(c) && return 5
     _ces_pair_supply(c) === nothing || return 8
     _ces_photo_config(c) === nothing || return 9
+    haskey(c, :source_order) && return 10 + Int(_cex_signed(c))
     _ces_coulomb(c) === nothing || return 6 + Int(_cex_signed(c))
     return 1 + Int(_ces_bath(c) !== nothing) + 2Int(_cex_signed(c))
 end

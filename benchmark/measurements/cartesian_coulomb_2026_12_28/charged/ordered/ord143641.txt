@@ -1,0 +1,15 @@
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D1 Float32 |  134    134  38.1s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D1 Float64 |  134    134  27.1s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D2 Float32 |  134    134  23.8s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D2 Float64 |  134    134  21.6s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D3 Float32 |  134    134  23.7s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D3 Float64 |  134    134  22.2s
+Test Summary:                         | Pass  Total  Time
+Source order and late Coulomb failure |   14     14  5.3s
+exit = 0

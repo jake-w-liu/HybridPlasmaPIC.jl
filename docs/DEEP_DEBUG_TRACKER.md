@@ -1159,6 +1159,8 @@ also resumed with positive heating after rejection of the false pole.
 
 **P14 cyclic cross-species histories.** Both species now have to supply their additional visits from the same self-pair and triplet budget. The old path accepted seven visits in a six-visit history. [Independent controls](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/reuse_angles.md) include 3,891,972 valid count comparisons, 356 CPU assertions and 1,825 checks on each physical CUDA version. The angle and moving-wave rows agreed. Metal remains unverified.
 
+**P14 resident bath followed by Coulomb collisions.** Cartesian CUDA schemas 10 and 11 retain both openings, replay the two velocity maps and publish after both succeed. [Physical results](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/README.md) per release include 818 public and 10,145 science and resource checks, with 36 numerical rows matching. The largest moment residual was 4.035 standard errors. Both releases used zero uploads and six additional small downloads. A further two-cell cyclic visit inconsistency remains under review.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

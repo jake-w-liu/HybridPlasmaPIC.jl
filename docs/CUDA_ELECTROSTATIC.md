@@ -6,9 +6,10 @@ can move in one, two or three periodic dimensions, with three velocity
 components, Float32 or Float64 storage, and matched NGP, CIC, TSC or
 PCS scatter and gather. The solver accepts a uniform fixed background
 charge and ordered positive, negative and neutral mobile species.
-For classical particles choose one of four optional sources on any shape.
-The choices are a homogeneous velocity bath, cell-local Coulomb scattering,
-finite pair supply and cold neutral photoionization. Collisionless proper
+For classical particles choose a homogeneous velocity bath, cell-local
+Coulomb scattering, finite pair supply or cold neutral photoionization.
+The [ordered bath and Coulomb map](#bath-followed-by-coulomb-scattering)
+also accepts both velocity sources together. Collisionless proper
 velocity is available with signed charge bins. The D1 Float64 CIC and TSC
 solver retains its own proper-velocity path.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
@@ -143,7 +144,8 @@ visits per node, plus one, must be at most 2³⁸.
 
 With signed bins the classical Cartesian family uses schema 3 without
 a source, 4 with a bath, 7 with Coulomb scattering, 8 with finite
-pair supply and 9 with photoionization. Schemas 8 and 9 always use
+pair supply, 9 with photoionization and 11 with both velocity sources.
+Schemas 8 and 9 always use
 signed bins, including when the keyword is omitted.
 Restore requires the same policy. Charge and electric fields replay
 bit for bit. [Tests and cost](../benchmark/measurements/cuda_signed_charge_2026_12_27/README.md)
@@ -290,6 +292,49 @@ The production update is first order when the source is present. A
 separate experiment with half-drag corrections at the ends of the
 measurement interval tests a symmetric composition for zero temperature.
 
+## Bath followed by Coulomb scattering
+
+Pass both source configurations with `source_order=:bath_then_coulomb`.
+The choice is explicit because the two maps generally do not commute.
+The default still rejects two sources. This combination selects the
+Cartesian solver even on a D1 Float64 CIC or TSC grid. It has three
+electric arrays in `fields.E`. It uses Cartesian checkpoint schema 10
+for ordinary deposition and schema 11 with signed bins.
+
+```julia
+st = cuda_electrostatic_stepper(n, L, species;
+    dt = 1 / 64, shape = CIC(), charge_sum = :signed_bins,
+    velocity_bath = (frequency = 4, temperature = 3 / 8, seed = 871),
+    coulomb = (gcoeff = 0.5, u_floor = 1 / 8, seed = 872),
+    source_order = :bath_then_coulomb)
+init!(st)
+step!(st)
+report = cuda_electrostatic_host_diagnostics(st)
+```
+
+1. Velocity Verlet completes both field kicks. The new positions fix
+   the charge, field and collision cells.
+2. The bath acts on its active species. Its transfer is measured
+   against the rounded intermediate velocity. Inactive species keep
+   their field result.
+3. The Coulomb self stage and any cross channel use those intermediate
+   velocities. The Philox families are distinct. The initialization
+   epochs and accepted step clocks must agree.
+
+`report.bath_source` and `report.coulomb_source` separate the two
+transfers. The exact work and momentum in the latter span only the
+Coulomb maps. On an overlapping population, `bath_opening` retains the
+field endpoint and `coulomb_source.before` retains the bath endpoint.
+Buffer roles change only after all stages succeed. A raw or archive
+read must reproduce each intermediate and final velocity and both
+latest receipts on the GPU before publishing the restored state.
+The two openings do not contain the full history of earlier draws.
+
+[The two-rate study](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/README.md)
+checks the moment equations, reversed source order, field coupling,
+time refinement, transfer volume, late failure and restart. Its
+specific physical law uses the speed floor throughout the sample.
+
 ## Cartesian Coulomb scattering
 
 Select exactly one of the [prescribed](#resident-cell-local-coulomb-scattering)
@@ -298,8 +343,8 @@ The Cartesian solver accepts both precisions, one to three periodic
 axes, three velocity components and all four shapes. A nonzero self
 rate activates its population. Optionally add one cross channel with
 disjoint matches or cyclic reuse. The physical law uses cyclic reuse.
-The velocity bath, growth and proper-velocity policies cannot be
-combined with these random kicks.
+A bath may precede scattering under the explicit source order above.
+Growth and proper-velocity policies exclude these random kicks.
 
 ```julia
 # Use a population of resident ParticleSet{2,Float32} rows.
@@ -335,7 +380,7 @@ rounding. The host diagnostic independently differences exact
 represented momenta and energies across the entire collision stage.
 A failed conversion or transfer leaves the accepted state unchanged.
 
-The Cartesian integrator writes schema 6 with ordinary deposition and
+With scattering alone the Cartesian integrator writes schema 6 with ordinary deposition and
 7 with signed bins. A separate vector triplet preserves the last
 pre-scatter velocities of each active population. Inactive populations
 store `nothing`. A save or restore regenerates the permutations,
@@ -514,7 +559,7 @@ jump. The phase history advances only after both replacement populations
 and device work are ready. Each birth batch can replace all particle leaves
 and length-dependent scratch. Refetch live leaves after a step. Batches
 use device-to-device copies for old rows and generate new rows on-device.
-The OU velocity bath and Coulomb scattering are separate source choices.
+Pair supply excludes the OU bath and Coulomb scattering.
 
 ## Finite neutral photoionization
 

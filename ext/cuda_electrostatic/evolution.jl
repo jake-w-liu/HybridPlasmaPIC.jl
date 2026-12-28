@@ -178,14 +178,17 @@ end
 
 """
     cuda_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(),
-        velocity_bath=nothing, coulomb=nothing, pair_supply=nothing, photoionization=nothing,
+        velocity_bath=nothing, coulomb=nothing, source_order=nothing,
+        pair_supply=nothing, photoionization=nothing,
         relativistic_c=nothing, charge_sum=nothing)
 
 Create a periodic resident single-device D1–D3/3V electrostatic solver
 with Float32 or Float64 storage and matched NGP, CIC, TSC or PCS charge
-deposition and electric force gathering. Each Cartesian grid admits
-one source after the classical kick. Choose a velocity bath, cell-local
-Coulomb scattering, pair supply or photoionization. Collisionless proper
+deposition and electric force gathering. After the classical kick choose
+a velocity bath, cell-local Coulomb scattering, pair supply or photoionization.
+To apply a velocity bath followed by Coulomb scattering in the same step,
+supply both and set `source_order=:bath_then_coulomb`. This selects the
+Cartesian solver even for D1 Float64 CIC and TSC. Collisionless proper
 velocity requires signed bins outside the specialized D1 Float64 CIC
 or TSC solver.
 Every positive step advances synchronized positions, velocities and fields
@@ -230,6 +233,7 @@ function _CH.cuda_electrostatic_stepper(
     shape = _CH.CIC(),
     velocity_bath = nothing,
     coulomb = nothing,
+    source_order = nothing,
     pair_supply = nothing,
     photoionization = nothing,
     relativistic_c::Union{Nothing,Real} = nothing,
@@ -239,11 +243,25 @@ function _CH.cuda_electrostatic_stepper(
     charge_sum === nothing ||
         charge_sum === :signed_bins ||
         throw(ArgumentError("CUDA electrostatic charge_sum requires :signed_bins"))
-    if charge_sum !== nothing ||
+    if source_order !== nothing
+        source_order === :bath_then_coulomb &&
+            velocity_bath !== nothing &&
+            coulomb !== nothing &&
+            pair_supply === nothing &&
+            photoionization === nothing &&
+            relativistic_c === nothing || throw(
+            ArgumentError(
+                "source_order requires :bath_then_coulomb and exactly those two classical sources",
+            ),
+        )
+    end
+    if source_order !== nothing ||
+       charge_sum !== nothing ||
        length(n) != 1 ||
        shape isa Union{_CH.NGP,_CH.PCS} ||
        (!isempty(L) && first(L) isa Float32)
-        count(!isnothing, (velocity_bath, coulomb, pair_supply, photoionization)) <= 1 ||
+        source_order !== nothing ||
+            count(!isnothing, (velocity_bath, coulomb, pair_supply, photoionization)) <= 1 ||
             throw(ArgumentError("Cartesian electrostatic PIC allows only one endpoint source"))
         relativistic_c === nothing ||
             (
@@ -251,8 +269,6 @@ function _CH.cuda_electrostatic_stepper(
                 all(isnothing, (velocity_bath, coulomb, pair_supply, photoionization))
             ) ||
             throw(ArgumentError("Cartesian relativistic motion requires signed bins and no source"))
-        (isnothing(coulomb) || (isnothing(velocity_bath) && isnothing(relativistic_c))) ||
-            throw(ArgumentError("CUDA Coulomb scattering requires classical motion and no bath"))
         return _cex_stepper(
             n,
             L,
@@ -262,6 +278,7 @@ function _CH.cuda_electrostatic_stepper(
             shape,
             velocity_bath,
             coulomb,
+            source_order,
             pair_supply,
             photoionization,
             charge_sum,

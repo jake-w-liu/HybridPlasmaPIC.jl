@@ -1,0 +1,38 @@
+Sequential bath and Coulomb D1 Float32: Error During Test at <checkout>\test\device\cuda_cartesian_bath_coulomb.jl:180
+  Got exception outside of a @test
+  ArgumentError: CUDA electrostatic cross Coulomb needs two nonzero charges
+  Stacktrace:
+    [1] _ces_coulomb_cross_configuration(settings::@NamedTuple{species::Tuple{Int64, Int64}, gcoeff::Float64, pairing::Symbol}, dt::Float64, species::Vector{ParticleSet{1, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cross_coulomb.jl:32
+    [2] _ces_coulomb_configuration(settings::@NamedTuple{gcoeff::Tuple{Float64, Float64}, u_floor::Float64, seed::Int64, cross::@NamedTuple{species::Tuple{Int64, Int64}, gcoeff::Float64, pairing::Symbol}}, dt::Float64, species::Vector{ParticleSet{1, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}, dx::Tuple{Float32})
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\coulomb.jl:150
+    [3] _cex_stepper(n::Tuple{Int64}, L::Tuple{Float32}, species::Vector{ParticleSet{1, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}}; dt::Float64, background_charge::Int64, shape::NGP, velocity_bath::Nothing, coulomb::@NamedTuple{gcoeff::Tuple{Float64, Float64}, u_floor::Float64, seed::Int64, cross::@NamedTuple{species::Tuple{Int64, Int64}, gcoeff::Float64, pairing::Symbol}}, source_order::Nothing, pair_supply::Nothing, photoionization::Nothing, charge_sum::Nothing, relativistic_c::Nothing)
+      @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_electrostatic\cartesian.jl:148
+    [4] _cex_stepper
+      @ <checkout>\ext\cuda_electrostatic\cartesian.jl:73 [inlined]
+    [5] #cuda_electrostatic_stepper#595
+      @ <checkout>\ext\cuda_electrostatic\evolution.jl:272 [inlined]
+    [6] solver(rows::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}}; shape::NGP, signed::Bool, kwargs::@Kwargs{coulomb::@NamedTuple{gcoeff::Tuple{Float64, Float64}, u_floor::Float64, seed::Int64, cross::@NamedTuple{species::Tuple{Int64, Int64}, gcoeff::Float64, pairing::Symbol}}})
+      @ Main <checkout>\test\device\cuda_cartesian_bath_coulomb.jl:49
+    [7] split_control(D::Int64, T::Type, bath::@NamedTuple{frequency::Tuple{Int64, Int64}, temperature::Float64, seed::Int64}, collision::@NamedTuple{gcoeff::Tuple{Float64, Float64}, u_floor::Float64, seed::Int64, cross::@NamedTuple{species::Tuple{Int64, Int64}, gcoeff::Float64, pairing::Symbol}}; weighted::Bool)
+      @ Main <checkout>\test\device\cuda_cartesian_bath_coulomb.jl:71
+    [8] split_control(D::Int64, T::Type, bath::@NamedTuple{frequency::Tuple{Int64, Int64}, temperature::Float64, seed::Int64}, collision::@NamedTuple{gcoeff::Tuple{Float64, Float64}, u_floor::Float64, seed::Int64, cross::@NamedTuple{species::Tuple{Int64, Int64}, gcoeff::Float64, pairing::Symbol}})
+      @ Main <checkout>\test\device\cuda_cartesian_bath_coulomb.jl:62
+    [9] macro expansion
+      @ <checkout>\test\device\cuda_cartesian_bath_coulomb.jl:182 [inlined]
+   [10] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [11] top-level scope
+      @ <checkout>\test\device\cuda_cartesian_bath_coulomb.jl:2072
+   [12] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [13] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [14] _start()
+      @ Base .\client.jl:577
+Test Summary:                          | Pass  Error  Total   Time
+Sequential bath and Coulomb D1 Float32 |   27      1     28  20.8s
+RNG of the outermost testset: Random.Xoshiro(0xfaa1d228da6a1b99, 0xcb4e0ae431d58d7f, 0x8e73ddce70ace89a, 0x396417d60d42a9eb, 0xb68beeb8001df485)
+ERROR: LoadError: Some tests did not pass: 27 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at <checkout>\test\device\cuda_cartesian_bath_coulomb.jl:180
+exit = 1

@@ -79,6 +79,7 @@ function _cex_stepper(
     shape,
     velocity_bath,
     coulomb,
+    source_order,
     pair_supply,
     photoionization,
     charge_sum,
@@ -155,6 +156,7 @@ function _cex_stepper(
         )
         cfg = merge(cfg, (; coulomb = collision))
     end
+    source_order === nothing || (cfg = merge(cfg, (; source_order)))
     cfg = _cex_growth_config(cfg, rows, shape, pair_supply, photoionization)
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA electrostatic requires CUDA and cuFFT"))
@@ -216,6 +218,7 @@ function _cex_storage(st, species; rebind = false)
         throw(ArgumentError("CUDA electrostatic population layout changed"))
     settings = _ces_bath(st.configuration)
     _ces_bath_phase(st, st.bath, st.step)
+    _cex_source_epochs(st.bath, st.coulomb)
     rebind || _ces_validate_coulomb(
         _ces_coulomb(st.configuration),
         st.coulomb,
@@ -595,7 +598,7 @@ function _CH.step!(
                 m = merge(w, (; x = ps.x, offsets = _cx_recycle_offsets(w.offsets)))
                 recycled[i] =
                     w.coulomb === nothing ? _cex_bath_recycle(m, ps.v, active) :
-                    _cex_coulomb_recycle(m, ps.v)
+                    _cex_coulomb_recycle(m, ps.v, active)
             end
             _cex_prepare(
                 st,

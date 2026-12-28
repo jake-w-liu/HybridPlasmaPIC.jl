@@ -40,6 +40,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     _cexr(c) && _cexr_host!(arrays, s, c, T, Val(D))
     settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
     _ces_coulomb(c) === nothing || _cex_coulomb_host!(arrays, s, T)
+    haskey(c, :source_order) && _cex_source_epochs(s.bath_source, s.coulomb_source.phase)
     if photo !== nothing
         _ces_photo_host_source(s, st, photo)
         push!(arrays, s.photo_source.lifetimes)
@@ -200,7 +201,9 @@ function _CH.cuda_electrostatic_host_diagnostics(
         electric_mean = map(a -> _CH._exact_float_sum(a) / length(a), E),
         projected_gauss_error = error,
     )
-    haskey(s, :coulomb_source) && return _ces_coulomb_report(s, report, kinetic)
+    if haskey(s, :coulomb_source)
+        return _ces_coulomb_report(s, _ces_source_report(s, report), kinetic)
+    end
     if proper !== nothing
         return merge(
             report,

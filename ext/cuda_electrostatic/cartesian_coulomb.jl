@@ -20,7 +20,10 @@ function _cex_coulomb_keys!(status, keys, x::NTuple{D}, dx, n, count) where {D}
     return nothing
 end
 
-_ces_coulomb_opening(w::NamedTuple, ps) = w.v
+# Active baths write the rounded endpoint into spare. Inactive species
+# have zero-length bath buffers and use the closing field kick directly.
+_ces_coulomb_opening(w::NamedTuple, ps) =
+    w.bath === nothing || isempty(w.bath.spare[1]) ? w.v : w.bath.spare
 _ces_coulomb_positions(w::NamedTuple, ps, replay) = replay ? ps.x : w.x
 
 function _cex_coulomb_motion(T, k, cfg, i)
@@ -54,10 +57,13 @@ end
 # Swap roles only when every species, the combined ledger and the
 # candidate fields have succeeded. A failed proposal or writer can
 # reuse after, keys, offsets, receipt and transfer without losing before.
-function _cex_coulomb_recycle(m, accepted)
+function _cex_coulomb_recycle(m, accepted, bath_active)
     w = m.coulomb
-    next = merge(w, (; before = m.v, after = w.before))
-    return merge(m, (; v = accepted, coulomb = next))
+    # Keep both openings by rotating buffer roles. The two old witnesses
+    # become scratch only when the whole proposal is published.
+    before = bath_active ? m.bath.spare : m.v
+    next = merge(w, (; before, after = w.before))
+    return merge(_cex_bath_recycle(m, accepted, bath_active), (; coulomb = next))
 end
 
 function _cex_coulomb_host!(arrays, s, ::Type{T}) where {T}
