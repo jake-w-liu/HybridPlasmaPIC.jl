@@ -260,36 +260,54 @@ function _cex_check_growth(st, rows, motion, phase, prefix, stock, time, step)
     return nothing
 end
 
-function _cex_grow!(st::_CartesianES{T}, rows, motion, phase) where {T}
+# Write the old particles directly into the prefix of the larger trial.
+# Until the closing kick succeeds, only the original counts participate
+# in field assembly. The tail is initialized by the source, never by a
+# particle push. All accepted buffers remain untouched on failure.
+function _cex_growing_step!(st::_CartesianES{T,P}, phase, time, step) where {T,P}
     D = length(st.g.n)
     added = phase.last_born
     cfg = st.configuration
-    _cex_bin_layout(rows, cfg, st.shape, added)
-    for s = 1:2
-        ps, w = rows[s], motion[s]
+    _cex_bin_layout(st.species, cfg, st.shape, added)
+    rows = Vector{P}(undef, 2)
+    motion = similar(st.motion)
+    work = ntuple(2) do s
+        ps = st.species[s]
         n = length(ps.weight)
-        grow = function (leaf)
-            out = similar(leaf, n + added)
+        allocate(leaf) = similar(leaf, n + added)
+        extend = function (leaf)
+            out = allocate(leaf)
             n > 0 && copyto!(out, 1, leaf, 1, n)
             return out
         end
+        x, v = map(allocate, ps.x), map(allocate, ps.v)
         rows[s] = _CH.ParticleSet{D,T}(
-            map(grow, ps.x),
-            map(grow, ps.v),
-            grow(ps.weight),
-            grow(ps.id),
-            grow(ps.tag),
+            x,
+            v,
+            extend(ps.weight),
+            extend(ps.id),
+            extend(ps.tag),
             ps.q,
             ps.m,
         )
-        next = _cex_motion(Val(D), T, n + added, cfg, s)
-        if T === Float32 && n > 0
-            for d = 1:D
-                copyto!(next.offsets.accepted[d], 1, w.offsets.accepted[d], 1, n)
-            end
+        motion[s] = _cex_motion(Val(D), T, n + added, cfg, s)
+        offsets = if T === Float32
+            (; accepted = st.motion[s].offsets.accepted, proposed = motion[s].offsets.accepted)
         end
-        motion[s] = next
+        (; x, v, offsets)
     end
+    _cex_field_step!(st, work)
     _cex_births(st, rows, motion, phase, st.photo_stock, Val(true))
-    return nothing
+    return _cex_prepare(
+        st,
+        rows,
+        motion,
+        time,
+        step,
+        nothing,
+        nothing,
+        phase,
+        st.pair_prefix,
+        st.photo_stock,
+    )
 end

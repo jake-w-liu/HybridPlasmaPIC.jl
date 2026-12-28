@@ -190,7 +190,10 @@ Recoil speeds round down to keep within the photon energy budget.
 Only the old population receives the two kicks. Paired source rows
 with identical represented coordinates cancel exactly during scatter.
 Pairs that have separated and all original rows use signed deposition.
-A growing step publishes the fields, phase and enlarged arrays together.
+A growing step writes the proposed orbit directly into the enlarged
+prefix, then publishes the fields, phase and arrays together. The
+[copy comparison](../benchmark/measurements/cartesian_growth_2026_12_28/README.md#direct-writes-during-growth)
+measured 69–71% less explicit device copy traffic during growth.
 Reacquire all particle arrays after a birth. Starting another reservoir
 requires a fresh solver.
 

@@ -1,0 +1,117 @@
+(VERSION = v"1.13.5", cuda = v"6.4.1", gpuname = "NVIDIA RTX PRO 4000 Blackwell", dev = CUDACore.CuDevice(0), pkgpath = "<scratch>\\gp114-src\\src\\HybridPlasmaPIC.jl")
+(VERSION = v"1.13.5", cuda = v"6.4.1", gpuname = "NVIDIA RTX PRO 4000 Blackwell", dev = CUDACore.CuDevice(0), pkgpath = "<scratch>\\gp114-src\\src\\HybridPlasmaPIC.jl")
+(law = :pair_supply, mode = :decrease, caught = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), validation = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), ids = UInt64[0x0000000000000001, 0x0000000000000002], unique = true, step = 0)
+(law = :pair_supply, mode = :increase, caught = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), validation = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), ids = UInt64[0x0000000000000001, 0x0000000000000002], unique = true, step = 0)
+(law = :photoionization, mode = :decrease, caught = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), validation = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), ids = UInt64[0x0000000000000001, 0x0000000000000002], unique = true, step = 0)
+(law = :photoionization, mode = :increase, caught = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), validation = ArgumentError("Cartesian source ID origin differs from the loaded prefix"), ids = UInt64[0x0000000000000001, 0x0000000000000002], unique = true, step = 0)
+Test Summary:                                              | Pass  Total   Time
+Finite supply, native clocks and displacement (6,) Float32 |  102    102  14.5s
+Test Summary:                                                | Pass  Total  Time
+Finite supply, native clocks and displacement (4, 5) Float32 |  116    116  2.6s
+Test Summary:                                                   | Pass  Total   Time
+Finite supply, native clocks and displacement (4, 3, 2) Float64 |   97     97  11.7s
+Test Summary:                                              | Pass  Total   Time
+Finite supply, native clocks and displacement (5,) Float64 |   83     83  10.2s
+Test Summary:                                   | Pass  Total  Time
+Cold neutral schedule and recoil (4, 5) Float32 |  139    139  1.6s
+Test Summary:                                      | Pass  Total  Time
+Cold neutral schedule and recoil (4, 3, 2) Float64 |  122    122  3.4s
+Test Summary:                                 | Pass  Total  Time
+Cold neutral schedule and recoil (6,) Float32 |  105    105  2.7s
+Test Summary:                                          | Pass  Total  Time
+An earlier pair_supply batch exceeds the restart limit |    7      7  0.4s
+Test Summary:                                              | Pass  Total  Time
+An earlier photoionization batch exceeds the restart limit |    7      7  0.3s
+Test Summary:                              | Pass  Total  Time
+Cartesian source limits and atomic restart |   54     54  1.6s
+(VERSION = v"1.13.5", cuda = v"6.4.1", gpuname = "NVIDIA RTX PRO 4000 Blackwell", dev = CUDACore.CuDevice(0), pkgpath = "<scratch>\\gp114-src\\src\\HybridPlasmaPIC.jl")
+Test Summary:                            | Pass  Total  Time
+Fresh process cross-runtime continuation |    8      8  0.2s
+Test Summary:                                                                    | Pass  Total  Time
+Independent Philox, namespace, lifetime, recoil and exact transfer pair, Float32 |   78     78  8.6s
+Test Summary:                                                                    | Pass  Total  Time
+Independent Philox, namespace, lifetime, recoil and exact transfer pair, Float64 |   78     78  0.5s
+Test Summary:                                                                     | Pass  Total  Time
+Independent Philox, namespace, lifetime, recoil and exact transfer photo, Float32 |  102    102  2.1s
+Test Summary:                                                                     | Pass  Total  Time
+Independent Philox, namespace, lifetime, recoil and exact transfer photo, Float64 |  102    102  0.1s
+(n = (4, 3, 2), T = Float32, shape = PCS(), kind = :pair, maxrho = 1.3594804136596306e-9)
+(n = (4, 3, 2), T = Float32, shape = PCS(), kind = :photo, maxrho = 1.0299262068191872e-9)
+(n = (4, 5), T = Float32, shape = CIC(), kind = :pair, maxrho = 1.4466502995524877e-9)
+(n = (4, 5), T = Float32, shape = CIC(), kind = :photo, maxrho = 1.7100879601272823e-9)
+(n = (5,), T = Float64, shape = TSC(), kind = :pair, maxrho = 3.469446951953614e-18)
+(n = (5,), T = Float64, shape = TSC(), kind = :photo, maxrho = 3.469446951953614e-18)
+(n = (5, 3), T = Float64, shape = NGP(), kind = :pair, maxrho = 0.0)
+(n = (5, 3), T = Float64, shape = NGP(), kind = :photo, maxrho = 0.0)
+Test Summary:                                                 | Pass  Total   Time
+Original charged rows, signed deposition and unequal prefixes |  208    208  16.7s
+(label = :pair_supply, capacity = 1024, op = :setup, time = 0.0010153, cpu_bytes = 71488, gpu_bytes = 9988, peak = 0x0000000084303000, step = 0, born = 0)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.0013071, cpu_bytes = 45592, gpu_bytes = 22536, peak = 0x0000000084306000, step = 1, born = 128)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.0016346, cpu_bytes = 72232, gpu_bytes = 45064, peak = 0x0000000084306000, step = 2, born = 256)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.0015342, cpu_bytes = 72256, gpu_bytes = 67592, peak = 0x0000000084306000, step = 3, born = 384)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.0014102, cpu_bytes = 72480, gpu_bytes = 90120, peak = 0x0000000084306000, step = 4, born = 512)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.0014753, cpu_bytes = 72704, gpu_bytes = 112648, peak = 0x0000000084306000, step = 5, born = 640)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.0014411, cpu_bytes = 72736, gpu_bytes = 135176, peak = 0x0000000084306000, step = 6, born = 768)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.0014944, cpu_bytes = 72736, gpu_bytes = 157704, peak = 0x0000000084306000, step = 7, born = 896)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.001469, cpu_bytes = 72576, gpu_bytes = 180232, peak = 0x0000000084306000, step = 8, born = 1024)
+(label = :pair_supply, capacity = 1024, op = :step, time = 0.001068, cpu_bytes = 53632, gpu_bytes = 8, peak = 0x0000000084306000, step = 9, born = 1024)
+(label = :pair_supply, capacity = 1024, op = :diagnostic, time = 0.0017426, cpu_bytes = 187363, gpu_bytes = 0, peak = 0x0000000084307000, step = 9, born = 1024)
+(label = :pair_supply, capacity = 1024, op = :save, time = 0.0151402, cpu_bytes = 232650, gpu_bytes = 8, peak = 0x0000000084308000, step = 9, born = 1024)
+(label = :pair_supply, capacity = 1024, op = :load, time = 0.0041975, cpu_bytes = 183395, gpu_bytes = 180232, peak = 0x0000000084309000, step = 9, born = 1024)
+(label = :photoionization, capacity = 1024, op = :setup, time = 0.0015347, cpu_bytes = 104032, gpu_bytes = 26388, peak = 0x000000008430a000, step = 0, born = 0)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0024429, cpu_bytes = 47936, gpu_bytes = 40488, peak = 0x000000008430a000, step = 1, born = 230)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0016801, cpu_bytes = 74496, gpu_bytes = 68472, peak = 0x000000008430a000, step = 2, born = 389)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0015876, cpu_bytes = 74416, gpu_bytes = 95400, peak = 0x000000008430a000, step = 3, born = 542)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0017527, cpu_bytes = 74832, gpu_bytes = 115112, peak = 0x0000000084349000, step = 4, born = 654)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0015515, cpu_bytes = 74720, gpu_bytes = 129192, peak = 0x0000000084349000, step = 5, born = 734)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0015268, cpu_bytes = 74880, gpu_bytes = 139576, peak = 0x0000000084349000, step = 6, born = 793)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0016394, cpu_bytes = 74720, gpu_bytes = 147320, peak = 0x0000000084349000, step = 7, born = 837)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0014181, cpu_bytes = 74864, gpu_bytes = 154008, peak = 0x0000000084349000, step = 8, born = 875)
+(label = :photoionization, capacity = 1024, op = :step, time = 0.0017631, cpu_bytes = 74880, gpu_bytes = 160872, peak = 0x0000000084349000, step = 9, born = 914)
+(label = :photoionization, capacity = 1024, op = :diagnostic, time = 0.0021692, cpu_bytes = 207514, gpu_bytes = 0, peak = 0x000000008434c000, step = 9, born = 914)
+(label = :photoionization, capacity = 1024, op = :save, time = 0.0156768, cpu_bytes = 247400, gpu_bytes = 8, peak = 0x000000008434e000, step = 9, born = 914)
+(label = :photoionization, capacity = 1024, op = :load, time = 0.0038257, cpu_bytes = 224202, gpu_bytes = 193656, peak = 0x000000008434e000, step = 9, born = 914)
+(label = :photoionization, capacity = 65536, op = :setup, time = 0.0014435, cpu_bytes = 151856, gpu_bytes = 1058580, peak = 0x000000008444d000, step = 0, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0008852, cpu_bytes = 29104, gpu_bytes = 8, peak = 0x000000008444d000, step = 1, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0008981, cpu_bytes = 29104, gpu_bytes = 8, peak = 0x000000008444d000, step = 2, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0010004, cpu_bytes = 29120, gpu_bytes = 8, peak = 0x000000008444d000, step = 3, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0008915, cpu_bytes = 29104, gpu_bytes = 8, peak = 0x000000008444d000, step = 4, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.001093, cpu_bytes = 29120, gpu_bytes = 8, peak = 0x000000008444d000, step = 5, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0010423, cpu_bytes = 29120, gpu_bytes = 8, peak = 0x000000008444d000, step = 6, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0010952, cpu_bytes = 29120, gpu_bytes = 8, peak = 0x000000008444d000, step = 7, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0009736, cpu_bytes = 29120, gpu_bytes = 8, peak = 0x000000008444d000, step = 8, born = 0)
+(label = :photoionization, capacity = 65536, op = :step, time = 0.0010541, cpu_bytes = 29120, gpu_bytes = 8, peak = 0x000000008444d000, step = 9, born = 0)
+(label = :photoionization, capacity = 65536, op = :diagnostic, time = 0.0019805, cpu_bytes = 1136141, gpu_bytes = 0, peak = 0x000000008454e000, step = 9, born = 0)
+(label = :photoionization, capacity = 65536, op = :save, time = 0.0167797, cpu_bytes = 1183946, gpu_bytes = 8, peak = 0x0000000084658000, step = 9, born = 0)
+(label = :photoionization, capacity = 65536, op = :load, time = 0.0040506, cpu_bytes = 1199157, gpu_bytes = 2097176, peak = 0x0000000084759000, step = 9, born = 0)
+Test Summary:                           | Pass  Total  Time
+Warm synchronized resource measurements |    3      3  0.6s
+(h = 0.1f0, id = 0x0000000000000002, depth = 0.222770441442663, λ = 2.2277043812312476, rounded = 0.22277044144266298, expected = 0)
+(h = 0.1f0, id = 0x0000000000000002, depth = 0.222770441442663, λ = 2.227704381231248, rounded = 0.222770441442663, expected = 1)
+(h = 0.1f0, id = 0x0000000000000002, depth = 0.222770441442663, λ = 2.2277043812312485, rounded = 0.22277044144266306, expected = 1)
+(h = 0.1f0, id = 0x0000000000000001, depth = 0.3920454499932877, λ = 3.920454441513553, rounded = 0.39204544999328766, expected = 1)
+(h = 0.1f0, id = 0x0000000000000001, depth = 0.3920454499932877, λ = 3.9204544415135536, rounded = 0.3920454499932877, expected = 1)
+(h = 0.1f0, id = 0x0000000000000001, depth = 0.3920454499932877, λ = 3.920454441513554, rounded = 0.3920454499932878, expected = 2)
+Test Summary:           | Pass  Total  Time
+Clock crossings Float32 |  549    549  0.6s
+(h = 0.1, id = 0x0000000000000002, depth = 0.222770441442663, λ = 2.2277044144266296, rounded = 0.22277044144266298, expected = 0)
+(h = 0.1, id = 0x0000000000000002, depth = 0.222770441442663, λ = 2.22770441442663, rounded = 0.222770441442663, expected = 1)
+(h = 0.1, id = 0x0000000000000002, depth = 0.222770441442663, λ = 2.2277044144266305, rounded = 0.22277044144266306, expected = 1)
+(h = 0.1, id = 0x0000000000000001, depth = 0.3920454499932877, λ = 3.9204544999328768, rounded = 0.3920454499932877, expected = 1)
+(h = 0.1, id = 0x0000000000000001, depth = 0.3920454499932877, λ = 3.920454499932877, rounded = 0.3920454499932877, expected = 2)
+(h = 0.1, id = 0x0000000000000001, depth = 0.3920454499932877, λ = 3.9204544999328776, rounded = 0.3920454499932878, expected = 2)
+Test Summary:           | Pass  Total  Time
+Clock crossings Float64 |  549    549  3.6s
+(L = (1.880791f-37, 5.0f0), firstbad = 13)
+Test Summary:                                             | Pass  Total  Time
+Late failure after device-side allocation and field solve |    8      8  0.2s
+(VERSION = v"1.13.5", cuda = v"6.4.1", gpuname = "NVIDIA RTX PRO 4000 Blackwell", dev = CUDACore.CuDevice(0), pkgpath = "<scratch>\\gp114-src\\src\\HybridPlasmaPIC.jl")
+Test Summary:                                                 | Pass  Total  Time
+Archive and raw replay before any births with a new ID origin |   46     46  1.0s
+Test Summary:                         | Pass  Total  Time
+Exact extremes in the cold recoil law |   60     60  0.3s
+Test Summary:                         | Pass  Total  Time
+Other Cartesian choices still publish |   15     15  8.8s
+Test Summary:                         | Pass  Total  Time
+History uses every accepted increment |  300    300  1.4s
+exit = 0

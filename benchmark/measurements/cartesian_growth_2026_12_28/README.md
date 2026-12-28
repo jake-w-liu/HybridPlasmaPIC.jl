@@ -106,3 +106,43 @@ to [suite.jl](independent/suite.jl) on 6.4.1. Use one Julia thread,
 The original 6.4.1 reader used files from before the ID guard. The
 scripts now find the package tests through the active Julia project
 and store temporary files in the argument directory.
+
+## Direct writes during growth
+
+The storage change over `fb5d576f` puts the two kicks and drift
+directly into the prefix of the larger candidate. Both kicks still
+use the old count and scatter uses the old weights. Newborn rows
+are filled only after the field calculation succeeds. The accepted
+displacements remain readable until publication.
+
+CUPTI recorded 16 bytes copied per old marker in D2 Float32, down
+from 52. In D3 Float64 the counts fell from 68 to 20. The remaining
+copies move the weight, ID and tag. The saved traffic is 69.2% and
+70.6% respectively on every profiled growth interval. The active
+device allocation still grows with the number of markers. The
+optimization does not eliminate allocation of new buffers.
+
+At k = 2,048, the D2 and D3 counts in bytes at step seven fell to
+393,216 and 491,520 for pair supply and 355,136 and 443,920 for
+photoionization. Host traffic was unchanged. Across the 16 same-release
+cases the median host allocations fell by 592–1,792 bytes. The median
+step times fell in 12 and rose in four. In particular the largest
+pair case on 6.4.1 went from 2.633 to 3.334 ms. The runs share a busy
+machine and do not establish a general speed improvement.
+
+The [copy comparison](copies.py) checks all three traces for each
+case against the earlier writers above. Read their output directories
+with the new program, once with the writer's version and once with
+the other version. Each of the four runs passed 156 checks.
+The two versions share one physical device.
+
+| Earlier writer | Reader 6.4.1 | Reader 6.6.0 |
+| --- | --- | --- |
+| 6.4.1 | [same](gp114a641.txt) | [changed](gp114r6.txt) |
+| 6.6.0 | [changed](gp114r641.txt) | [same](gp114a6.txt) |
+
+The final [independent script](independent/full.jl) ran on both
+[6.6.0](gp114ind6.txt) and [6.4.1](gp114ind641.txt) in that order,
+with 2,930 and 2,938 passes. The eight extra assertions are the
+reader's raw and archive continuation checks. The late failure
+after allocation and solve preserved the original data.

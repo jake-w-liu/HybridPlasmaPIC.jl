@@ -512,12 +512,12 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
     end
 end
 
-function _cex_kick!(st, f, opening)
+function _cex_kick!(st, motion, f, opening)
     label =
         opening ? "electrostatic kick and drift" : "electrostatic scatter, Poisson and final kick"
     opening && fill!(st.status, Int64(0))
     for (s, ps) in enumerate(st.species)
-        w = st.motion[s]
+        w = motion[s]
         x, v = opening ? (ps.x, ps.v) : (w.x, w.v)
         np = length(ps.weight)
         _ch_enqueue!(
@@ -538,6 +538,14 @@ function _cex_kick!(st, f, opening)
             _ch_enqueue!(st, label, _cex_drift!, np, w.x, ps.x, w.v, w.offsets, st.g.L, st.dt)
     end
     _ch_status!(st.status, st.stream, label)
+    return nothing
+end
+
+function _cex_field_step!(st, motion)
+    _cex_kick!(st, motion, st.fields, true)
+    _cex_scatter!(st, st.candidate, st.species, map(w -> w.x, motion); source = st.pair_supply)
+    _cex_poisson_solve!(st, st.candidate; finish = false)
+    _cex_kick!(st, motion, st.candidate, false)
     return nothing
 end
 
@@ -568,16 +576,10 @@ function _CH.step!(
             phase =
                 st.photo_stock === nothing ? _ces_pair_proposal(st, time) :
                 _ces_photo_proposal(st, time)
-            _cex_kick!(st, st.fields, true)
-            _cex_scatter!(
-                st,
-                st.candidate,
-                st.species,
-                map(w -> w.x, st.motion);
-                source = st.pair_supply,
-            )
-            _cex_poisson_solve!(st, st.candidate; finish = false)
-            _cex_kick!(st, st.candidate, false)
+            if phase !== nothing && phase.last_born > 0
+                return _cex_growing_step!(st, phase, time, step)
+            end
+            _cex_field_step!(st, st.motion)
             bath = if settings !== nothing
                 total = _cex_bath_transfer!(st, st.species, st.motion, st.bath.epoch, counter)
                 _ces_bath_update(st, total, counter)
@@ -594,9 +596,6 @@ function _CH.step!(
                 recycled[i] =
                     w.coulomb === nothing ? _cex_bath_recycle(m, ps.v, active) :
                     _cex_coulomb_recycle(m, ps.v)
-            end
-            if phase !== nothing && phase.last_born > 0
-                _cex_grow!(st, rows, recycled, phase)
             end
             _cex_prepare(
                 st,
