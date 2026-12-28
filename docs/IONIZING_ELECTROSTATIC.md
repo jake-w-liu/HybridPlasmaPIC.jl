@@ -994,6 +994,15 @@ intact.
 
 ## Measured step and restart costs
 
+[Recombination measurements](../benchmark/measurements/recombination_moments_2026_12_28/README.md) cover six
+workloads. For batches of at least 16 events the code accumulates
+weighted velocity components and their three dot products exactly,
+then combines masses and divides by the neutral mass once per batch.
+This preserved every saved value, diagnostic and next state on these
+inputs. With ballistic products the whole step allocated 5.35 MB,
+down from 15.09 MB. Saving the same historical state allocated
+63.68 MB, down from 185.60 MB.
+
 [Three builds](../benchmark/measurements/ionization_history_2026_12_27/README.md#ionization-history-exact-replay-and-migration)
 agreed on all 64 case 49 results, the 18 saved states and their
 continuations. After serial growth, restart and recombination, each

@@ -1,0 +1,19 @@
+equal_pairs             23.9 ms     11.44 MB      0 created    540 removed
+(name = :equal_pairs, setup = (ms = 12.3012, bytes = 13961640), steps = [(ms = 23.9357, bytes = 11824414), (ms = 24.2254, bytes = 11683614), (ms = 22.714399999999998, bytes = 11601783), (ms = 24.448999999999998, bytes = 11573591), (ms = 21.3083, bytes = 11438134)], diagnostics = (ms = 4.8677, bytes = 3203206))
+(name = :equal_pairs, save = (ms = 64.4563, bytes = 51442955), load = (ms = 53.1967, bytes = 61447095), file_bytes = 6709113, peak_bytes = 0x000000004fd96000)
+unequal_pairs           25.4 ms     14.97 MB      0 created    285 removed
+(name = :unequal_pairs, setup = (ms = 8.7355, bytes = 12385654), steps = [(ms = 23.6086, bytes = 15583920), (ms = 24.9451, bytes = 15817688), (ms = 25.3771, bytes = 15270361), (ms = 26.0709, bytes = 16375032), (ms = 35.147999999999996, bytes = 14968337)], diagnostics = (ms = 2.4533, bytes = 55192))
+(name = :unequal_pairs, save = (ms = 306.697, bytes = 144399813), load = (ms = 132.7835, bytes = 162212758), file_bytes = 9220983, peak_bytes = 0x000000004fd96000)
+atoms                   23.9 ms     15.09 MB      0 created    285 removed
+(name = :atoms, setup = (ms = 9.9132, bytes = 12385718), steps = [(ms = 23.9442, bytes = 15795660), (ms = 25.1787, bytes = 16127316), (ms = 26.1129, bytes = 15388078), (ms = 23.554, bytes = 16880900), (ms = 23.1021, bytes = 15085830)], diagnostics = (ms = 47.8997, bytes = 50480184))
+(name = :atoms, save = (ms = 207.2603, bytes = 179629404), load = (ms = 380.6295, bytes = 191278041), file_bytes = 9538534, peak_bytes = 0x00000000517ff000)
+mixed_atoms             54.3 ms     19.19 MB     17 created    548 removed
+(name = :mixed_atoms, setup = (ms = 8.1488, bytes = 11862296), steps = [(ms = 40.3664, bytes = 19185227), (ms = 43.198800000000006, bytes = 24237099), (ms = 54.5107, bytes = 29002225), (ms = 54.3272, bytes = 34099695), (ms = 203.19650000000001, bytes = 39272911)], diagnostics = (ms = 56.009, bytes = 57028152))
+(name = :mixed_atoms, save = (ms = 361.4965, bytes = 179494701), load = (ms = 195.9284, bytes = 188736655), file_bytes = 9238726, peak_bytes = 0x000000005587a000)
+atoms_in_cells          52.7 ms     22.47 MB     32 created    547 removed
+(name = :atoms_in_cells, setup = (ms = 7.8814, bytes = 11862248), steps = [(ms = 34.0231, bytes = 22466865), (ms = 41.962399999999995, bytes = 30218731), (ms = 52.694900000000004, bytes = 37258488), (ms = 63.6065, bytes = 44706615), (ms = 75.02789999999999, bytes = 52452910)], diagnostics = (ms = 73.4191, bytes = 56852376))
+(name = :atoms_in_cells, save = (ms = 477.6704, bytes = 180209046), load = (ms = 395.5503, bytes = 188425128), file_bytes = 9242550, peak_bytes = 0x000000005cd70000)
+atoms_on_paths          80.6 ms     27.64 MB     18 created    541 removed
+(name = :atoms_on_paths, setup = (ms = 6.3071, bytes = 11862264), steps = [(ms = 43.8017, bytes = 27644261), (ms = 63.2509, bytes = 40852357), (ms = 80.637, bytes = 54401202), (ms = 93.4692, bytes = 67255551), (ms = 333.5887, bytes = 81313327)], diagnostics = (ms = 60.4008, bytes = 56858368))
+(name = :atoms_on_paths, save = (ms = 770.1884, bytes = 374683672), load = (ms = 849.5381, bytes = 382820787), file_bytes = 9248439, peak_bytes = 0x0000000063a57000)
+exit = 0

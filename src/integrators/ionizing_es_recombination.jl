@@ -147,11 +147,49 @@ function _ionizing_es_recombination_rng(rec, ionization, trial, elastic)
     return nothing
 end
 
+# For a batch of represented parents, accumulate three weighted scalar
+# moments M_ab = Σ w (v_a ⋅ v_b), with a,b in {electron, ion}. Expanding
+# |m_e v_e + m_i v_i|² moves every mass and the rational division outside
+# the event loop. Even when momenta cancel, only the final exact rationals
+# combine the moments. Replay and the live step use the same calculation.
+function _ionizing_es_binary_removal(st, events, rec, ::Type{T}) where {T<:_IEEEFloat}
+    ee, ei, ii = _ExactTripleSum(), _ExactTripleSum(), _ExactTripleSum()
+    electrons = ntuple(_ -> _ExactProductSum(), 3)
+    ions = ntuple(_ -> _ExactProductSum(), 3)
+    neutral = _ExactProductSum()
+    for event in events
+        w = rec isa _IonizingESPartialRecombination ? event.debit : rec.weight
+        _add_product!(neutral, w, one(T))
+        for c = 1:3
+            e, i = event.electron_velocity[c], event.ion_velocity[c]
+            _add_product!(electrons[c], w, e)
+            _add_product!(ions[c], w, i)
+            _add_product!(ee, w, e, e)
+            _add_product!(ei, w, e, i)
+            _add_product!(ii, w, i, i)
+        end
+    end
+    Q = _exact_rational
+    me, mi = Q(st.factors[1][2]), Q(st.factors[2][2])
+    e2, cross, i2 = Q(ee), Q(ei), Q(ii)
+    return (
+        neutral = Q(neutral),
+        energy = (me * e2 + mi * i2) / 2,
+        neutral_energy = (me^2 * e2 + 2 * me * mi * cross + mi^2 * i2) / (2 * (me + mi)),
+        momentum = _ionizing_es_product_momentum(map(Q, electrons), map(Q, ions), me, mi),
+    )
+end
+
 function _ionizing_es_removal_moments(
     st,
     events,
-    rec::Union{_IonizingESRecombination,_IonizingESPartialRecombination},
-)
+    rec::Union{_IonizingESRecombination{T},_IonizingESPartialRecombination{T}},
+) where {T}
+    # Small batches can use the per-event rational calculation directly.
+    # Malformed records still take the checked path.
+    if T <: _IEEEFloat && length(events) >= 16 && eltype(events) === eltype(rec.events)
+        return _ionizing_es_binary_removal(st, events, rec, T)
+    end
     Q = _exact_rational
     me, mi = Q(st.factors[1][2]), Q(st.factors[2][2])
     energy = neutral_energy = neutral = zero(_IonizingESQ)
@@ -586,7 +624,7 @@ function _ionizing_es_partial_history(
     order = (UInt64[], UInt64[])
     live = Dict{UInt64,@NamedTuple{electron_slot::Int, weight::T}}()
     primaries = Dict{T,Int}()
-    seed_charge = zero(_IonizingESQ)
+    seed_charge = T <: _IEEEFloat ? _ExactProductSum() : zero(_IonizingESQ)
     for (s, population) in enumerate(seeds), (id, weight) in population
         isfinite(weight) && weight > 0 ||
             throw(ArgumentError("partial recombination seed weights must be finite and positive"))
@@ -594,9 +632,13 @@ function _ionizing_es_partial_history(
         if s == 1 && !isempty(births)
             primaries[weight] = get(primaries, weight, 0) + 1
         end
-        seed_charge += s == 1 ? -Q(weight) : Q(weight)
+        if T <: _IEEEFloat
+            _add_product!(seed_charge, weight, s == 1 ? -one(T) : one(T))
+        else
+            seed_charge += s == 1 ? -Q(weight) : Q(weight)
+        end
     end
-    iszero(seed_charge) ||
+    iszero(T <: _IEEEFloat ? Q(seed_charge) : seed_charge) ||
         throw(ArgumentError("partial recombination seed charge is not exactly neutral"))
 
     birth_step = last_count = 0

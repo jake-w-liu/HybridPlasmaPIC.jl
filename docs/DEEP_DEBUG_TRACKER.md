@@ -440,6 +440,13 @@ The longest repeats implicated recombination history and GC timing.
 Core [CI at `5fbbaf52`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200268009)
 passed all eleven jobs and their required steps.
 
+**P36 recombination arithmetic.** Exact sums over signed seed weights
+and parent moments eliminate most of the per-event rational work.
+[Six complete runs](../benchmark/measurements/recombination_moments_2026_12_28/README.md) retained identical saved values,
+diagnostics and next steps. Step allocations fell in every case.
+Four initial setup or diagnostic times exceeded the 1.5× screen.
+All 31-sample repeat medians were within 1.133× of the parent.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
