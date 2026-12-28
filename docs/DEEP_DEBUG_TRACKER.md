@@ -447,6 +447,13 @@ diagnostics and next steps. Step allocations fell in every case.
 Four initial setup or diagnostic times exceeded the 1.5× screen.
 All 31-sample repeat medians were within 1.133× of the parent.
 
+**P18 coupled force and conducting clocks.** The product difference
+can expose error left by individually acceptable magnetic gathers.
+Retain their bounds through the Lorentz products and keep the scalar
+check. Variable PEC admission also checks the fine interval before
+halving. [Both physical suites for the affected solvers](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#product-cancellation-and-conducting-intervals)
+passed 3,894 checks each.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

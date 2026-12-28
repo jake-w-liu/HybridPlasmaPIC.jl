@@ -4,6 +4,16 @@
 const _CYP_ORIGIN = (time = 0.0, step = 0, dt = 0.0)
 _cyp_variable(cfg) = haskey(cfg, :variable_dt)
 
+# Check the fine interval before halving. prevfloat(2floatmin()) / 2
+# rounds up to floatmin() even though the variable clock excludes that step.
+function _cyp_fine_duration(h, subcycles, variable)
+    fine, s = _yee_fine_duration(h, subcycles, _CH, _CYP_CONTEXT)
+    if variable && fine < 2floatmin(Float64)
+        throw(ArgumentError("$_CYP_CONTEXT variable fine interval has a subnormal half duration"))
+    end
+    return fine, s
+end
+
 # A power-of-two change commutes with rounding for normal coefficients
 # away from the subnormal boundary. Confirm both strict CFL inequalities
 # by monotonicity. A rounded tie or a range endpoint takes the exact path.
@@ -39,7 +49,7 @@ function _cyp_active(cfg, h)
 end
 
 function _cyp_rebuild(cfg, h)
-    fine, s = _yee_fine_duration(h, get(cfg, :subcycles, 1), _CH, _CYP_CONTEXT)
+    fine, s = _cyp_fine_duration(h, get(cfg, :subcycles, 1), _cyp_variable(cfg))
     alpha, beta = _cyv_factors(fine, cfg.c, cfg.cfl, only(cfg.dx))
     active = (; cfg..., dt = h, magnetic_factor = alpha, electric_factor = beta)
     s > 1 && (active = (; active..., fine_dt = fine))

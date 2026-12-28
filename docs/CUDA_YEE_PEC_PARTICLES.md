@@ -215,7 +215,10 @@ latest = cuda_yee_em_host_diagnostics(st).interval
 Omitting the duration uses the constructor value. Zero leaves the clock
 and last receipt unchanged. Each positive duration must advance the
 Float64 clock, divide exactly into the chosen number of fine intervals
-and meet the existing range, CFL and travel bounds. Both movers store
+and meet the existing range, CFL and travel bounds. The variable fine
+interval must be at least `2floatmin(Float64)` before halving. The
+[next smaller value](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#product-cancellation-and-conducting-intervals)
+rounds up on division and can give an unreadable clock. Both movers store
 velocity, position and fields at the same endpoint. The new duration
 requires fresh Maxwell coefficients and, for relativistic Boris, fresh
 kick coefficients. When the new duration differs by a power of two the

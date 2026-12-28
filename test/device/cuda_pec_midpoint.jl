@@ -351,6 +351,46 @@ end
     end
 end
 
+@testset "Variable PEC half duration before rounding" begin
+    low = 2floatmin(Float64)
+    @test prevfloat(low) / 2 == floatmin(Float64)
+    for s in (1, 2), implicit in (nothing, CONTROL)
+        function build(dt)
+            p = population(1.0, 1.0, Float64[], (0, 0, 0), 0.0)
+            return cuda_yee_pec_em_stepper(
+                (4,),
+                (4.0,),
+                p;
+                dt,
+                implicit,
+                subcycles = s,
+                variable_dt = true,
+            )
+        end
+        invalid, valid = s * prevfloat(low), s * low
+        @test_throws ArgumentError build(invalid)
+        st = build(s / 8)
+        before = snapshot(st)
+        @test_throws ArgumentError step!(st; dt = invalid)
+        @test isequal(snapshot(st), before)
+        for i = 1:3
+            @test snapshot(step!(st; dt = valid)).time == i * valid
+        end
+        mktempdir() do dir
+            path = joinpath(dir, "pec")
+            save_checkpoint(path, st)
+            dest = build(s / 8)
+            load_checkpoint!(dest, path)
+            @test isequal(snapshot(dest), snapshot(st))
+            first = snapshot(step!(build(s / 8); dt = valid))
+            interval = (; first.interval..., dt = invalid)
+            serialize(path, (; first..., interval, time = invalid))
+            @test_throws ArgumentError load_checkpoint!(dest, path)
+            @test isequal(snapshot(dest), snapshot(st))
+        end
+    end
+end
+
 @testset "Clock bounds include exactly representable fine intervals" begin
     ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
     for s in (1, 2, 3, 5, 8, 65, 210), limit in (0.2, 1.0, nextfloat(1.0), 2.0^1018)

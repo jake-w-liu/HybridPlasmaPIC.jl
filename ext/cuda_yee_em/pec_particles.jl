@@ -583,7 +583,7 @@ function _CH.cuda_yee_pec_em_stepper(
     B = nothing,
 )
     h = _ch_positive("PEC PIC dt", _ch_duration(dt))
-    fine, stages = _yee_fine_duration(h, subcycles, _CH, _CYP_CONTEXT)
+    fine, stages = _cyp_fine_duration(h, subcycles, variable_dt)
     cfg = _cyv_configuration(n, L, fine, c, (:pec,))
     n = only(cfg.n)
     dx = only(cfg.dx)
