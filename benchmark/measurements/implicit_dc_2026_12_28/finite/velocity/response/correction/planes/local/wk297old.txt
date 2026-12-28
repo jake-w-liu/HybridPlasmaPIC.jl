@@ -1,0 +1,244 @@
+Sys.CPU_NAME = "arrowlake-s"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\wk290-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+sensor (Float32, false) errors (0.09697275608778, 0.0)
+per call old vs new (0, 1904) bytes, (6.965, 13.206999999999999) μs
+sensor (Float32, true) errors (0.06278527043580107, 1.4927619584881313e-7)
+per call old vs new (0, 1904) bytes, (6.929, 12.860000000000001) μs
+sensor (Float64, false) errors (0.17931276261295415, 0.0)
+per call old vs new (0, 2080) bytes, (7.311000000000001, 12.732) μs
+sensor (Float64, true) errors (0.11974126882220698, 4.440892098500626e-16)
+per call old vs new (0, 2080) bytes, (7.943, 13.222) μs
+Test Summary:                                               | Pass  Total  Time
+The curl of a transverse impulse on axial planes in Float32 |    5      5  0.3s
+Test Summary:                                               | Pass  Total  Time
+The curl of a transverse impulse on axial planes in Float64 |    5      5  0.1s
+PASS ((7, 7, 3), 3, 2, 0, true) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.972463f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.1289047f-9, 2.002083f0, 0.08992158f0, 6.1105548f-6, 4.991584f-6, 3.2694392f-11)
+PASS ((7, 7, 3), 3, 2, 0, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.972463f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.1289047f-9, 2.002083f0, 0.08992158f0, 6.1105548f-6, 4.991584f-6, 3.2694392f-11)
+PASS ((7, 7, 3), 3, 2, 1, true) (7, 20, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 2, 2, true) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7903854f-9, 2.008855f0, 0.14292623f0, 5.8381097f-6, 4.962393f-6, 5.670279f-11)
+PASS ((7, 7, 3), 3, 2, 2, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7903854f-9, 2.008855f0, 0.14292623f0, 5.8381097f-6, 4.962393f-6, 5.670279f-11)
+PASS ((7, 7, 3), 3, 1, 0, true) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (6.8114686f-10, 3.008314f0, 0.040689856f0, 2.7635406f-6, 4.2036954f-6, 3.5478273f-11)
+PASS ((7, 7, 3), 3, 1, 0, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (6.8114686f-10, 3.008314f0, 0.040689856f0, 2.7635406f-6, 4.2036954f-6, 3.5478273f-11)
+PASS ((7, 7, 3), 3, 1, 1, true) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+PASS ((7, 7, 3), 3, 1, 2, true) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (6.4481165f-10, 3.0105484f0, 0.03497488f0, 2.744079f-6, 1.2990587f-6, 3.0460003f-11)
+PASS ((7, 7, 3), 3, 1, 2, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (6.4481165f-10, 3.0105484f0, 0.03497488f0, 2.744079f-6, 1.2990587f-6, 3.0460003f-11)
+cells (7, 7, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 12)
+cells (3, 7, 7) cumulative Dict(:missed => 0, :refused => 0, :pass => 24)
+cells (7, 3, 7) cumulative Dict(:missed => 0, :refused => 0, :pass => 36)
+PASS ((7, 11, 3), 3, 2, 0, true) (8, 18, 6) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.6323637f-9, 2.0248153f0, 0.12046061f0, 3.4674833f-6, 4.9597397f-6, 1.6149847f-10)
+PASS ((7, 11, 3), 3, 1, 0, true) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862428f0, -3.9571726f0) ρ (-0.03515196f0, 0.03515196f0) residuals (9.938357f-10, 2.019211f0, 0.06103246f0, 2.4521557f-6, 4.00333f-6, 5.4724187f-11)
+cells (7, 11, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 48)
+cells (13, 7, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 60)
+cells (11, 11, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 72)
+cells (13, 13, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 84)
+cells (17, 17, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 96)
+cells (19, 19, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 108)
+cells (23, 23, 3) cumulative Dict(:missed => 0, :refused => 0, :pass => 120)
+PLAN (0x00000040, (1, 2, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 132)
+PLAN (0x00000040, (2, 1, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 144)
+PLAN (0x00000040, (3, 2, 1)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 156)
+PLAN (0x00000040, (3, 1, 2)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 168)
+PLAN (0x00000042, (1, 2, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 180)
+PLAN (0x00000042, (2, 1, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 192)
+PLAN (0x00000042, (3, 2, 1)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 204)
+PLAN (0x00000042, (3, 1, 2)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 216)
+PLAN (0x00000000, (1, 2, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 228)
+PLAN (0x00000000, (2, 1, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 240)
+PLAN (0x00000000, (3, 2, 1)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 252)
+PLAN (0x00000000, (3, 1, 2)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128")
+      (dft-direct-7-x7 "n1fv_7_avx2_128")))
+  (dft-direct-3-x49 "n1fv_3_avx2_128"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 264)
+PLAN (0x00000020, (1, 2, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/0
+  (dft-direct-7-x21 "n1fv_7_avx2_128")
+  (dft-rank>=2/1
+    (dft-vrank>=1-x3/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128"))
+    (dft-direct-3-x49 "n1fv_3_avx2_128")))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 276)
+PLAN (0x00000020, (2, 1, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/0
+  (dft-direct-7-x21 "n1fv_7_avx2_128")
+  (dft-rank>=2/1
+    (dft-vrank>=1-x3/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128"))
+    (dft-direct-3-x49 "n1fv_3_avx2_128")))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 288)
+PLAN (0x00000020, (3, 2, 1)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/0
+  (dft-direct-7-x21 "n1fv_7_avx2_128")
+  (dft-rank>=2/1
+    (dft-vrank>=1-x3/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128"))
+    (dft-direct-3-x49 "n1fv_3_avx2_128")))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 300)
+PLAN (0x00000020, (3, 1, 2)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/0
+  (dft-direct-7-x21 "n1fv_7_avx2_128")
+  (dft-rank>=2/1
+    (dft-vrank>=1-x3/1
+      (dft-direct-7-x7 "n1fv_7_avx2_128"))
+    (dft-direct-3-x49 "n1fv_3_avx2_128")))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (1.7943859f-9, 2.0085166f0, 0.14339215f0, 5.8381097f-6, 4.991584f-6, 3.4481043f-11)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.2681184f-10, 3.0080473f0, 0.042401522f0, 2.7635406f-6, 4.2036954f-6, 1.9525992f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 312)
+PLAN (0x00020040, (1, 2, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 324)
+PLAN (0x00020040, (2, 1, 3)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 336)
+PLAN (0x00020040, (3, 2, 1)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 348)
+PLAN (0x00020040, (3, 1, 2)) FFTW in-place forward plan for 7×7×3 array of ComplexF32
+(dft-rank>=2/1
+  (dft-vrank>=1-x3/1
+    (dft-rank>=2/1
+      (dft-direct-7-x7 "n1_7")
+      (dft-direct-7-x7 "n1_7")))
+  (dft-direct-3-x49 "n1_3"))
+PASS ((7, 7, 3), 3, 2, 1, false) (7, 19, 5) velocity (-12.0f0, -12.0f0) E (-7.9724627f0, -7.914329f0) ρ (-0.070295334f0, 0.070295334f0) residuals (2.6216402f-9, 2.0356674f0, 0.20410533f0, 2.241834f-5, 2.189291f-6, 2.0165723f-10)
+PASS ((7, 7, 3), 3, 1, 1, false) (7, 16, 5) velocity (-6.0f0, -6.0f0) E (-3.9862425f0, -3.9571724f0) ρ (-0.03515196f0, 0.03515196f0) residuals (8.6097907f-10, 3.0061092f0, 0.030081898f0, 2.1602325f-6, 7.517025f-6, 3.865818f-11)
+cumulative Dict(:missed => 0, :refused => 0, :pass => 360)
+Test Summary:                        | Pass  Total     Time
+Axis permutations, plans and forcing |    1      1  1m18.2s
+exit = 0

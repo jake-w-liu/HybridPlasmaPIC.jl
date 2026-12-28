@@ -1,0 +1,33 @@
+[testset] depth=2 seconds=11.8 compile=11.5 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=9.4 compile=9.1 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=5.1 compile=5.1 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=1.7 compile=1.7 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=5.1 compile=4.1 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=5.5 compile=5.5 name=Transverse work on (3, 5) in Float32
+[testset] depth=2 seconds=4.7 compile=4.7 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=5.3 compile=5.3 name=Transverse work on (3, 5) in Float64
+[testset] depth=2 seconds=4.2 compile=4.1 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.6 compile=3.5 name=Tied final residuals in Float64
+[testset] depth=2 seconds=1.4 compile=0.8 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.4 compile=0.8 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=5.0 compile=4.8 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=13.6 compile=4.4 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.6 compile=0.2 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=2.2 compile=2.1 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=8.4 compile=7.9 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.1 compile=2.1 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.6 compile=1.6 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=3.8 compile=0.5 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=3.9 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=110.1 compile=86.7 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.7 compile=1.6 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=10.4 compile=8.8 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=6.1 compile=3.6 name=The closing field must account for the reported gain in relativistic
+[testset] depth=2 seconds=2.1 compile=0.1 name=An opening momentum must fit the available energy, spectral
+[testset] depth=2 seconds=2.0 compile=0.2 name=An opening momentum must fit the available energy, nonrelativistic
+[testset] depth=2 seconds=1.5 compile=0.1 name=An opening momentum must fit the available energy, relativistic
+[testset] depth=1 seconds=24.7 compile=14.5 name=models/implicit_em_moments.jl
+[testset] depth=0 seconds=135.4 compile=101.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1357   1357  2m15.4s
+exit = 0

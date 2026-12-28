@@ -1661,6 +1661,14 @@ Budgets one and two still allow the wrong sign. The serial group passed
 1,759 and 3,315. Three previously successful shifted streams fail the
 linear gate after the axial curl change. They also fail without A169.
 
+**P18, A173, local axial subtraction.** A separate 7 × 11 × 3
+reproducer reached the earlier missed impulse and zero charge
+symptom. The [local check](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/planes/local/README.md)
+preserved all 360 shifted and FFT plan controls while reducing
+allocations per curl from 1,904 and 2,080 bytes to zero. The wider
+stream sweep still has 19 linear refusals. The earlier curl repair
+at `71893a2c` passed [all 11 jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52315726585).
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

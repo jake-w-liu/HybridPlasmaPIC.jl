@@ -144,9 +144,12 @@ evaluation:
 
 For the serial Fourier curls, a large nearly axial component can leak
 into a transverse derivative on a prime-sized grid. Subtracting a field
-of the form `e_d f(x_d)` leaves the curl invariant. The solver reuses the
-projection's plane bounds to make that subtraction exact on qualifying
-planes in scratch storage. Gathers still use the full field. The
+of the form `e_d f(x_d)` leaves the curl invariant. The solver compares each plane
+with its first sample and subtracts that sample in scratch storage
+only if the differences are exact. Each plane qualifies independently.
+[The per-plane check](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/planes/local/README.md)
+requires no heap allocations in the measured curls. Gathers still
+use the full field. The
 [FFT plan sweep](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/planes/README.md)
 checks the signed response and the original constraint bounds.
 

@@ -1022,20 +1022,31 @@ function _implicit_em_trial_deposit!(deposit!, arrays, reason)
     end
 end
 
-# Curl annihilates the part of component d that depends only on x_d.
-# Remove this gradient in physical space. An FFT along a prime-sized
-# transverse axis can leak a large axial response into Faraday's law.
-# Use the same exact plane subtractions as in the projection, leaving
-# fields and gathers untouched. The divergence scratch is free here.
-function _implicit_em_curl!(out, field, g, scratch)
-    length(g.n) == 1 && return curl!(out, field, g)
-    owned = axes(first(field))
-    planes = _implicit_em_planes(field, g.n, owned)
-    projection = _implicit_em_projection((0, 0, 0), planes, g.n, owned)
-    source = ntuple(Val(3)) do d
-        _empic_projection_input!(scratch[d], field[d], d, projection)
+# A term in component d that depends only on x_d has zero curl. On a
+# prime transverse axis FFT roundoff can turn it into a spurious derivative.
+# Subtract a plane value only when every sample is close enough for an
+# exact difference. Keep the midpoint intact for gathers and signed work.
+function _implicit_em_curl_input!(scratch, field::Array{T,D}, ::Val{d}) where {D,T,d}
+    d > D && return field
+    input = field
+    for j in axes(field, d)
+        plane = selectdim(field, d, j)
+        level = first(plane)
+        iszero(level) && continue
+        bound = sqrt(eps(T)) * abs(level)
+        all(x -> abs(x - level) <= bound, plane) || continue
+        input === field && (input = copyto!(scratch, field))
+        selectdim(input, d, j) .-= level
     end
-    return curl!(out, source, g)
+    return input
+end
+
+function _implicit_em_curl!(out, fields, g::FourierGrid{D}, scratch) where {D}
+    D == 1 && return curl!(out, fields, g)
+    reduced = ntuple(Val(3)) do d
+        _implicit_em_curl_input!(scratch[d], fields[d], Val(d))
+    end
+    return curl!(out, reduced, g)
 end
 
 function _implicit_em_residual!(

@@ -67,6 +67,31 @@ end
     end
 end
 
+@testset "The curl of a transverse impulse on axial planes in $T" for T in (Float32, Float64)
+    n = (7, 11, 3)
+    g = FourierGrid(n, T.(n))
+    vector() = ntuple(_ -> zeros(T, n), 3)
+    fields, scratch, out = vector(), vector(), vector()
+    scale = T(2)^(precision(T) - 4)
+    for I in CartesianIndices(n)
+        fields[3][I] = scale * T((1.125, -1.25, 0)[I[3]])
+    end
+    H._implicit_em_curl!(out, fields, g, scratch)
+    @test all(a -> all(iszero, a), out)
+    # Add a unit impulse at x = 1. Its derivative uses both signs of
+    # every nonzero mode on the odd grid, with curl_y = -dE_z/dx.
+    fields[3][2, :, :] .+= one(T)
+    original = copy(fields[3])
+    H._implicit_em_curl!(out, fields, g, scratch)
+    @test fields[3] == original
+    N = n[1]
+    signal(x) = (4pi / N^2) * sum(k -> k * sinpi(2k * (x - 2) / N), 1:(N÷2))
+    expected = [signal(I[1]) for I in CartesianIndices(n)]
+    @test maximum(abs, out[1]) <= 32eps(T)
+    @test maximum(abs, out[2] .- expected) <= 32eps(T)
+    @test all(iszero, out[3])
+end
+
 @testset "Weak kicks in shifted three-plane streams" begin
     T = Float32
     for (n, factor, middle, shift, forcing) in (
@@ -76,6 +101,7 @@ end
         ((7, 7, 3), 2, 2, 1, false),
         ((7, 7, 3), 2, 2, 1, true),
         ((7, 7, 3), 2, 1, 1, true),
+        ((7, 11, 3), 2, 2, 0, true),
     )
         cells = CartesianIndices(n)
         ps = [ParticleSet{3,T}(length(cells); q, m = factor * 4096^2) for q in (1, -1)]
