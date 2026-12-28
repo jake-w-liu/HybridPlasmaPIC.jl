@@ -129,7 +129,7 @@ function _ec_checkpoint_context(st, g, s, populations, coefficients, endpoint_co
 end
 # This helper is called only while the destination owner is held. It validates
 # the ORIGINAL graph before any constructor/copy can hide repeated roles.
-function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothing) where {D,T}
+function _ec_checkpoint_layout(s, st, g::FourierGrid{D,T}; destination = nothing) where {D,T}
     schedule = _ec_checkpoint_schedule(st)
     _ec_mode(T)
     g === st.g || throw(ArgumentError("coupled checkpoint must use its destination grid"))
@@ -209,7 +209,6 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     populations = _ec_snapshot_check(context, (species = s.species, fields = s.fields))
     context.collection.schedule.phase = phase
     context.collection.initialized[] = s.initialized
-    clock = (s.time, s.step, s.last_dt, s.last_sub_dt)
     _ec_identical(phase.next_h, _ec_future_hint(phase, control)) || throw(
         ArgumentError(
             "coupled saved next interval differs from its historical recommendation and future bounds",
@@ -236,12 +235,6 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
             ArgumentError("uninitialized coupled seeds must retain an empty zero-time history"),
         )
     end
-    meter = _ec_meter(phase.admission_control)
-    _ec_validate_phase(context, phase, populations, s.fields, s.initialized, clock, meter)
-    if phase.report !== nothing
-        all(row -> haskey(row.stage0, :stencil), phase.report.intervals) ||
-            throw(ArgumentError("coupled checkpoint must include the complete particle receipts"))
-    end
     return (
         context = context,
         populations = populations,
@@ -249,6 +242,34 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
         control = control,
         phase = phase,
     )
+end
+function _ec_prepare_checkpoint(s, st, g; destination = nothing)
+    admitted = _ec_checkpoint_layout(s, st, g; destination)
+    (; context, phase, populations) = admitted
+    clock = (s.time, s.step, s.last_dt, s.last_sub_dt)
+    meter = _ec_meter(phase.admission_control)
+    _ec_validate_phase(context, phase, populations, s.fields, s.initialized, clock, meter)
+    if phase.report !== nothing
+        all(row -> haskey(row.stage0, :stencil), phase.report.intervals) ||
+            throw(ArgumentError("coupled checkpoint must include the complete particle receipts"))
+    end
+    return admitted
+end
+
+# A reader checks the original graph before copying, then replays exactly
+# the private copy it will publish. A writer already replayed the live
+# initialized source under the collection lock. Check the new graph in
+# both cases and compare every copied value, including signed zeros.
+function _ec_checkpoint_copy(original, st, g; destination = nothing)
+    destination === nothing || _ec_checkpoint_layout(original, st, g; destination)
+    saved = deepcopy(original)
+    admitted = if destination === nothing && saved.initialized
+        _ec_checkpoint_layout(saved, st, g)
+    else
+        _ec_prepare_checkpoint(saved, st, g)
+    end
+    _ec_identical(saved, original) || throw(ArgumentError("coupled checkpoint copy differs"))
+    return saved, admitted
 end
 function _validate_empic_coupled_checkpoint(s, st, g; destination = nothing)
     schedule = _ec_checkpoint_schedule(st)
@@ -262,6 +283,7 @@ function _validate_empic_coupled_checkpoint(s, st, g; destination = nothing)
 end
 function _empic_coupled_checkpoint_state_locked(st, species)
     schedule = _ec_checkpoint_schedule(st)
+    species = _ec_members(st, species)
     work = st.collection
     T = eltype(st.rho_n)
     D = length(st.g.n)
@@ -311,8 +333,9 @@ function _empic_coupled_checkpoint_state_locked(st, species)
             spectral_signature = schedule.signature,
         ),
     )
-    saved = deepcopy(original)
-    _ec_prepare_checkpoint(saved, st, st.g)
+    _ec_species_records_equal(original.species, species) ||
+        throw(ArgumentError("coupled checkpoint particles differ from their source"))
+    saved, _ = _ec_checkpoint_copy(original, st, st.g)
     return saved
 end
 function _empic_coupled_checkpoint_state(st, species; endpoint_owner = false)
@@ -326,6 +349,21 @@ function _empic_coupled_checkpoint_state(st, species; endpoint_owner = false)
         _ec_release(schedule)
     end
 end
+
+# Only a live collection can supply its checked snapshot directly. A saved
+# NamedTuple, even one returned moments ago, still needs independent replay.
+struct _CoupledCheckpointSource{S}
+    species::S
+end
+function _collection_checkpoint_source(st::Union{EMPIC,EMPIC1D}, species)
+    _empic_collection(st).schedule isa _EMPICCoupledSchedule &&
+        return _CoupledCheckpointSource(species)
+    return _checkpoint_state(st, species)
+end
+function _checked_checkpoint_state(st::Union{EMPIC,EMPIC1D}, source::_CoupledCheckpointSource)
+    return _empic_coupled_checkpoint_state(st, source.species)
+end
+
 function _ec_checkpoint_copy_stage!(destination, prepared)
     # Types, shapes and ordinary independent stores were admitted before commit.
     foreach(copyto!, _empic_transaction_fields(destination), _empic_transaction_fields(prepared))
@@ -338,18 +376,18 @@ end
 function _restore_empic_coupled_checkpoint_locked!(st, species, s, g::FourierGrid{D,T}) where {D,T}
     work = st.collection
     schedule = _ec_checkpoint_schedule(st)
+    original = species
+    species = _ec_members(st, species)
     # This inspects original aliases/live links before deepcopy. Stale numerical
     # destination values are deliberately not passed through _ec_ready.
     _empic_collection_validate_storage(st, species)
     _ec_independent(_ec_role_arrays((work.mobile, species)))
-    _ec_prepare_checkpoint(s, st, g; destination = species)
-    length(species) == length(s.species) && all(ps -> ps isa eltype(work.owners), species) ||
+    saved, admitted = _ec_checkpoint_copy(s, st, g; destination = (original, species))
+    length(species) == length(saved.species) && all(ps -> ps isa eltype(work.owners), species) ||
         throw(ArgumentError("coupled checkpoint destination population layout differs"))
-    for (ps, record) in zip(species, s.species)
+    for (ps, record) in zip(species, saved.species)
         _validate_checkpoint_destination(ps, length(record.weight))
     end
-    saved = deepcopy(s)
-    admitted = _ec_prepare_checkpoint(saved, st, g)
     context, phase, proposal, control =
         admitted.context, admitted.phase, admitted.proposal, admitted.control
     candidate = _ec_zero_phase(T, length(species), control)

@@ -1,0 +1,97 @@
+[testset] depth=2 seconds=14.7 compile=14.7 name=Rounding onto the quarter-period travel limit, Float32
+[testset] depth=2 seconds=9.7 compile=9.7 name=Rounding onto the quarter-period travel limit, Float64
+[testset] depth=2 seconds=6.3 compile=6.2 name=One interval of the coupled pair (EMPIC1D, Float64, ((4,), (2.0,)), CIC(), false, (atol = (x = (0.5, 0.25, 1, 1), v = (0.25, 0.5, 1, 1), E = 0.5, B = 0.5, clock = 1.0e-13), rtol = (x = (0.125, 0.25, 0, 0), v = (0, 0.5, 0, 0), E = 0.25, B = 0.125, clock = 0)))
+[testset] depth=2 seconds=1.0 compile=1.0 name=One interval of the coupled pair (EMPIC1D, Float64, ((4,), (2.0,)), CIC(), true, (extended_spectral_range = true,))
+[testset] depth=2 seconds=11.7 compile=11.6 name=One interval of the coupled pair (EMPIC, Float64, ((4, 3), (2.0, 0.75)), TSC(), false, (atol = (x = (0.5, 0.25, 1, 1), v = (0.25, 0.5, 1, 1), E = 0.5, B = 0.5, clock = 1.0e-13), rtol = (x = (0.125, 0.25, 0, 0), v = (0, 0.5, 0, 0), E = 0.25, B = 0.125, clock = 0)))
+[testset] depth=2 seconds=5.4 compile=5.4 name=One interval of the coupled pair (EMPIC1D, Float32, ((5,), (2.5,)), PCS(), false, (domain = :pcs_continuous_v1, extended_spectral_range = :integer_fft_v1))
+[testset] depth=2 seconds=8.4 compile=8.4 name=Estimator and exact transverse impulse at a support cut
+[testset] depth=2 seconds=8.1 compile=7.7 name=A step without enough work or intervals changes nothing
+[testset] depth=2 seconds=4.1 compile=3.6 name=A trial cannot resize a field or overwrite a deferred receipt
+[testset] depth=2 seconds=1.0 compile=0.9 name=The true error of an interval
+[testset] depth=2 seconds=1.7 compile=1.7 name=Refused input
+[testset] depth=1 seconds=78.3 compile=75.8 name=models/coupled_empic.jl
+[testset] depth=2 seconds=15.9 compile=15.3 name=One replay per coupled checkpoint operation
+[testset] depth=2 seconds=1.2 compile=1.2 name=Documented format numbers
+[testset] depth=2 seconds=1.5 compile=1.5 name=A fixed plan transforms a translated impulse, Float32
+[testset] depth=2 seconds=1.3 compile=1.3 name=A fixed plan transforms a translated impulse, Float64
+[testset] depth=2 seconds=4.2 compile=4.2 name=A vacuum mode follows the transfer polynomial with fixed transforms
+[testset] depth=2 seconds=6.0 compile=3.5 name=Fixed and native coupled histories cannot exchange plans
+[testset] depth=2 seconds=5.2 compile=3.4 name=Stable projection has separate histories for each transform and pair
+[testset] depth=2 seconds=11.5 compile=11.5 name=A discarded field cannot accelerate a tracer, Float32
+[testset] depth=2 seconds=9.6 compile=9.6 name=A discarded field cannot accelerate a tracer, Float64
+[testset] depth=2 seconds=1.4 compile=0.5 name=The iterated Maxwell pair replays its intermediate field rows
+[testset] depth=2 seconds=12.8 compile=9.7 name=A restart repeats the run
+[testset] depth=2 seconds=1.8 compile=1.3 name=Keep the selected populations through publication
+[testset] depth=2 seconds=1.3 compile=0.4 name=An accepted report starts with the initialized sources
+[testset] depth=2 seconds=2.5 compile=2.0 name=Prior work includes the preceding trial and its verification
+[testset] depth=2 seconds=9.1 compile=4.0 name=Damaged files
+[testset] depth=1 seconds=89.3 compile=72.5 name=models/coupled_empic_restart.jl
+[testset] depth=2 seconds=2.6 compile=2.6 name=The extra Maxwell correction bounds a resolved vacuum wave
+[testset] depth=1 seconds=3.3 compile=3.2 name=models/coupled_empic_rows.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=A transfer of charge changes only the field in Gauss's law
+[testset] depth=2 seconds=1.8 compile=1.8 name=The first change of a node is found to the last bit
+[testset] depth=2 seconds=1.1 compile=1.1 name=A particle takes its charge to the next node
+[testset] depth=2 seconds=1.1 compile=1.1 name=Ambiguous events, inconsistent charges and invalid input are rejected
+[testset] depth=1 seconds=5.7 compile=5.5 name=models/empic_ngp_localization.jl
+[testset] depth=2 seconds=6.9 compile=6.8 name=Particles follow Heun's method between the changes of their nodes
+[testset] depth=2 seconds=2.1 compile=2.1 name=An early crossing can preserve the next trial horizon
+[testset] depth=2 seconds=6.3 compile=5.3 name=Each species follows its own deadlines
+[testset] depth=2 seconds=1.6 compile=1.6 name=One attempt and an empty step do not change the input
+[testset] depth=2 seconds=1.7 compile=1.7 name=The sum over a step refuses rows that do not belong together
+[testset] depth=1 seconds=19.8 compile=18.4 name=models/empic_ngp_persistent.jl
+[testset] depth=2 seconds=2.6 compile=2.1 name=An operation locks the model, and a locked model refuses all of them
+[testset] depth=3 seconds=7.9 compile=3.3 name=schema 1
+[testset] depth=3 seconds=3.5 compile=1.6 name=schema 3
+[testset] depth=3 seconds=1.8 compile=0.8 name=schema 4
+[testset] depth=3 seconds=1.4 compile=0.9 name=schema 5
+[testset] depth=3 seconds=2.0 compile=1.2 name=schema 6
+[testset] depth=3 seconds=2.0 compile=1.2 name=schema 7
+[testset] depth=3 seconds=1.5 compile=1.0 name=schema 8
+[testset] depth=2 seconds=22.1 compile=10.9 name=Each checkpoint schema continues its run and refuses damaged files
+[testset] depth=2 seconds=4.5 compile=4.5 name=Altered models and invalid input are rejected
+[testset] depth=1 seconds=31.3 compile=18.4 name=models/empic_ngp_restart.jl
+[testset] depth=2 seconds=5.2 compile=5.2 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=2 seconds=1.4 compile=1.4 name=Infeasible requests and altered plans are rejected
+[testset] depth=1 seconds=6.8 compile=6.6 name=models/empic_schedule_planning.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=Uniform beams follow their exact motion (EMPIC1D, :scalar)
+[testset] depth=2 seconds=1.4 compile=1.4 name=Uniform beams follow their exact motion (EMPIC1D, :calendar)
+[testset] depth=2 seconds=2.2 compile=2.1 name=Uniform beams follow their exact motion (EMPIC, :scalar)
+[testset] depth=2 seconds=1.0 compile=1.0 name=Uniform beams follow their exact motion (EMPIC, :common)
+[testset] depth=2 seconds=1.9 compile=1.8 name=Uniform beams follow their exact motion (EMPIC, :calendar)
+[testset] depth=3 seconds=4.3 compile=4.3 name=EMPIC1D, Float32, NGP()
+[testset] depth=3 seconds=1.6 compile=1.6 name=EMPIC1D, Float32, TSC()
+[testset] depth=3 seconds=2.5 compile=2.5 name=EMPIC1D, Float32, PCS()
+[testset] depth=3 seconds=1.4 compile=1.4 name=EMPIC1D, Float64, NGP()
+[testset] depth=3 seconds=1.4 compile=1.4 name=EMPIC1D, Float64, TSC()
+[testset] depth=3 seconds=2.0 compile=2.0 name=EMPIC1D, Float64, PCS()
+[testset] depth=3 seconds=5.0 compile=5.0 name=EMPIC, Float32, NGP()
+[testset] depth=3 seconds=1.8 compile=1.8 name=EMPIC, Float32, TSC()
+[testset] depth=3 seconds=3.2 compile=3.2 name=EMPIC, Float32, PCS()
+[testset] depth=3 seconds=2.0 compile=2.0 name=EMPIC, Float64, NGP()
+[testset] depth=3 seconds=1.8 compile=1.8 name=EMPIC, Float64, TSC()
+[testset] depth=3 seconds=2.4 compile=2.4 name=EMPIC, Float64, PCS()
+[testset] depth=2 seconds=29.6 compile=29.4 name=Scattered species move like the electrons and ions of the scalar model
+[testset] depth=2 seconds=1.2 compile=1.1 name=Pending species keep their deadlines across field thirds
+[testset] depth=2 seconds=1.0 compile=0.9 name=A previous field partition must accommodate every retained kick
+[testset] depth=2 seconds=2.9 compile=1.1 name=Persistent restart cannot introduce a charge jump
+[testset] depth=3 seconds=5.7 compile=0.9 name=EMPIC common
+[testset] depth=3 seconds=1.4 compile=0.1 name=EMPIC1D strides
+[testset] depth=3 seconds=4.3 compile=1.3 name=EMPIC calendar
+[testset] depth=2 seconds=17.9 compile=8.1 name=Restart, rejected steps and invalid input
+[testset] depth=2 seconds=2.2 compile=2.2 name=Invalid options and altered collections are rejected
+[testset] depth=2 seconds=10.1 compile=10.1 name=Identical moving distributions cancel before current rounding
+[testset] depth=1 seconds=76.6 compile=63.8 name=models/empic_species.jl
+[testset] depth=2 seconds=8.4 compile=4.5 name=Only a complete record of the same model is restored
+[testset] depth=2 seconds=1.4 compile=1.2 name=Algebraic coefficients before the first particle write
+[testset] depth=2 seconds=3.0 compile=2.2 name=A record of several populations restores only as many
+[testset] depth=2 seconds=2.4 compile=2.1 name=A restart replaces the configuration and fills the arrays of the caller
+[testset] depth=2 seconds=1.8 compile=1.7 name=The configuration must not refer to what the run changes
+[testset] depth=2 seconds=2.4 compile=1.0 name=Scalar PIC checkpoints reject overlapping destinations and nonfinite data
+[testset] depth=1 seconds=19.5 compile=12.6 name=io/checkpoint.jl
+[testset] depth=2 seconds=2.1 compile=1.2 name=Hybrid restore separates particles from field and recoil storage
+[testset] depth=1 seconds=2.2 compile=1.2 name=io/checkpoint_hybrid_storage.jl
+[testset] depth=1 seconds=1.0 compile=0.7 name=io/restart.jl
+[testset] depth=0 seconds=334.2 compile=279.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3527   3527  5m34.2s
+exit = 0

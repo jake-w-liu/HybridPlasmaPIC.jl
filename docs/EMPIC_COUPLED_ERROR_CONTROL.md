@@ -326,6 +326,15 @@ charge, current and projection arithmetic. Changing the source projection
 requires a new run. Native FFT plans and wisdom are not saved. Replay
 must agree on the destination.
 
+A [checkpoint cost study](../benchmark/measurements/coupled_empic_history_2026_12_28/README.md)
+counts one actual replay per save or restore. The live writer captures
+the population references under the model lock before replaying.
+The reader checks the original storage graph, validates the detached
+copy and reserves space before publishing. The first trial must begin
+with initialized charge and current. Later cost totals must account
+for the accepted trials and their verifications. Only the latest macro
+has individual trial records.
+
 Fixed-plan files include the policy and a digest of the root tables in
 the spectral signature. The destination regenerates the tables when its
 model is constructed and verifies them before replay. A changed root,

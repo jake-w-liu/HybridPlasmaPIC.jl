@@ -1,0 +1,61 @@
+[testset] depth=2 seconds=17.2 compile=17.2 name=Rounding onto the quarter-period travel limit, Float32
+[testset] depth=2 seconds=10.0 compile=9.9 name=Rounding onto the quarter-period travel limit, Float64
+[testset] depth=2 seconds=8.5 compile=8.4 name=One interval of the coupled pair (EMPIC1D, Float64, ((4,), (2.0,)), CIC(), false, (atol = (x = (0.5, 0.25, 1, 1), v = (0.25, 0.5, 1, 1), E = 0.5, B = 0.5, clock = 1.0e-13), rtol = (x = (0.125, 0.25, 0, 0), v = (0, 0.5, 0, 0), E = 0.25, B = 0.125, clock = 0)))
+[testset] depth=2 seconds=1.3 compile=1.2 name=One interval of the coupled pair (EMPIC1D, Float64, ((4,), (2.0,)), CIC(), true, (extended_spectral_range = true,))
+[testset] depth=2 seconds=14.7 compile=14.6 name=One interval of the coupled pair (EMPIC, Float64, ((4, 3), (2.0, 0.75)), TSC(), false, (atol = (x = (0.5, 0.25, 1, 1), v = (0.25, 0.5, 1, 1), E = 0.5, B = 0.5, clock = 1.0e-13), rtol = (x = (0.125, 0.25, 0, 0), v = (0, 0.5, 0, 0), E = 0.25, B = 0.125, clock = 0)))
+[testset] depth=2 seconds=1.0 compile=1.0 name=One interval of the coupled pair (EMPIC, Float64, ((4, 3), (2.0, 0.75)), TSC(), true, (extended_spectral_range = :integer_fft_v1,))
+[testset] depth=2 seconds=6.6 compile=6.5 name=One interval of the coupled pair (EMPIC1D, Float32, ((5,), (2.5,)), PCS(), false, (domain = :pcs_continuous_v1, extended_spectral_range = :integer_fft_v1))
+[testset] depth=2 seconds=10.4 compile=10.3 name=Estimator and exact transverse impulse at a support cut
+[testset] depth=2 seconds=9.7 compile=9.3 name=A step without enough work or intervals changes nothing
+[testset] depth=2 seconds=4.3 compile=3.9 name=A trial cannot resize a field or overwrite a deferred receipt
+[testset] depth=2 seconds=1.2 compile=1.0 name=The true error of an interval
+[testset] depth=2 seconds=1.0 compile=0.4 name=All intervals share one admission replay and one budget
+[testset] depth=2 seconds=2.0 compile=1.9 name=Refused input
+[testset] depth=1 seconds=92.6 compile=90.0 name=models/coupled_empic.jl
+[testset] depth=2 seconds=16.6 compile=16.1 name=One replay per coupled checkpoint operation
+[testset] depth=2 seconds=1.4 compile=1.3 name=A fixed plan transforms a translated impulse, Float32
+[testset] depth=2 seconds=4.0 compile=4.0 name=A vacuum mode follows the transfer polynomial with fixed transforms
+[testset] depth=2 seconds=4.6 compile=3.2 name=Fixed and native coupled histories cannot exchange plans
+[testset] depth=2 seconds=4.0 compile=3.4 name=Stable projection has separate histories for each transform and pair
+[testset] depth=2 seconds=11.1 compile=11.0 name=A discarded field cannot accelerate a tracer, Float32
+[testset] depth=2 seconds=8.9 compile=8.9 name=A discarded field cannot accelerate a tracer, Float64
+[testset] depth=2 seconds=1.3 compile=0.6 name=The iterated Maxwell pair replays its intermediate field rows
+[testset] depth=2 seconds=12.8 compile=10.6 name=A restart repeats the run
+[testset] depth=2 seconds=9.5 compile=4.0 name=Damaged files
+[testset] depth=1 seconds=80.1 compile=68.2 name=models/coupled_empic_restart.jl
+[testset] depth=2 seconds=2.5 compile=2.5 name=The extra Maxwell correction bounds a resolved vacuum wave
+[testset] depth=1 seconds=3.4 compile=3.3 name=models/coupled_empic_rows.jl
+[testset] depth=2 seconds=1.7 compile=1.6 name=A transfer of charge changes only the field in Gauss's law
+[testset] depth=2 seconds=2.2 compile=2.1 name=The first change of a node is found to the last bit
+[testset] depth=2 seconds=1.4 compile=1.4 name=A particle takes its charge to the next node
+[testset] depth=2 seconds=1.2 compile=1.1 name=Ambiguous events, inconsistent charges and invalid input are rejected
+[testset] depth=1 seconds=6.5 compile=6.3 name=models/empic_ngp_localization.jl
+[testset] depth=2 seconds=6.8 compile=6.7 name=Particles follow Heun's method between the changes of their nodes
+[testset] depth=2 seconds=1.9 compile=1.9 name=An early crossing can preserve the next trial horizon
+[testset] depth=2 seconds=5.2 compile=5.0 name=Each species follows its own deadlines
+[testset] depth=2 seconds=1.5 compile=1.5 name=One attempt and an empty step do not change the input
+[testset] depth=2 seconds=1.7 compile=1.6 name=The sum over a step refuses rows that do not belong together
+[testset] depth=1 seconds=18.2 compile=17.5 name=models/empic_ngp_persistent.jl
+[testset] depth=2 seconds=1.9 compile=1.7 name=An operation locks the model, and a locked model refuses all of them
+[testset] depth=3 seconds=4.5 compile=2.9 name=schema 1
+[testset] depth=3 seconds=1.9 compile=1.3 name=schema 3
+[testset] depth=3 seconds=1.2 compile=0.9 name=schema 6
+[testset] depth=3 seconds=1.6 compile=1.1 name=schema 7
+[testset] depth=3 seconds=1.5 compile=1.1 name=schema 8
+[testset] depth=2 seconds=13.6 compile=9.3 name=Each checkpoint schema continues its run and refuses damaged files
+[testset] depth=2 seconds=4.7 compile=4.6 name=Altered models and invalid input are rejected
+[testset] depth=1 seconds=21.2 compile=16.1 name=models/empic_ngp_restart.jl
+[testset] depth=2 seconds=7.6 compile=5.3 name=Only a complete record of the same model is restored
+[testset] depth=2 seconds=1.4 compile=1.2 name=Algebraic coefficients before the first particle write
+[testset] depth=2 seconds=2.5 compile=2.1 name=A record of several populations restores only as many
+[testset] depth=2 seconds=1.9 compile=1.7 name=A restart replaces the configuration and fills the arrays of the caller
+[testset] depth=2 seconds=1.7 compile=1.7 name=The configuration must not refer to what the run changes
+[testset] depth=2 seconds=2.2 compile=1.2 name=Scalar PIC checkpoints reject overlapping destinations and nonfinite data
+[testset] depth=1 seconds=17.5 compile=13.1 name=io/checkpoint.jl
+[testset] depth=2 seconds=1.4 compile=1.1 name=Hybrid restore separates particles from field and recoil storage
+[testset] depth=1 seconds=1.5 compile=1.1 name=io/checkpoint_hybrid_storage.jl
+[testset] depth=1 seconds=0.8 compile=0.6 name=io/restart.jl
+[testset] depth=0 seconds=242.3 compile=216.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2115   2115  4m02.3s
+exit = 0

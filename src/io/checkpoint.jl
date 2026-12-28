@@ -1886,7 +1886,7 @@ function save_checkpoint(
     st::Union{_HybridCheckpointStepper,ElectrostaticPIC,EMPIC,EMPIC1D},
     species::AbstractVector{<:ParticleSet},
 )
-    return _save_checkpoint(path, st, _checkpoint_state(st, species))
+    return _save_checkpoint(path, st, _collection_checkpoint_source(st, species))
 end
 
 function save_checkpoint(
@@ -1905,9 +1905,15 @@ function _validate_checkpoint_state(
     throw(ArgumentError("checkpoint validation requires a resident Metal implementation"))
 end
 
-function _save_checkpoint(path::AbstractString, @nospecialize(st), @nospecialize(state))
+_collection_checkpoint_source(st, species) = _checkpoint_state(st, species)
+
+function _checked_checkpoint_state(@nospecialize(st), @nospecialize(state))
     _validate_checkpoint_state(state, st)
-    _atomic_serialize(path, state)
+    return state
+end
+
+function _save_checkpoint(path::AbstractString, @nospecialize(st), @nospecialize(state))
+    _atomic_serialize(path, _checked_checkpoint_state(st, state))
     return path
 end
 

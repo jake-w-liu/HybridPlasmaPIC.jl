@@ -29,7 +29,7 @@ function archive_run(
     species::AbstractVector{<:ParticleSet};
     kwargs...,
 )
-    return _archive_run(path, st, _checkpoint_state(st, species); kwargs...)
+    return _archive_run(path, st, _collection_checkpoint_source(st, species); kwargs...)
 end
 
 function archive_run(
@@ -104,8 +104,7 @@ function _archive_run(
         diagnostic_desc = diagnostic_desc,
         rank_layout = rank_layout,
     )
-    _validate_checkpoint_state(state, st)
-    return save_run(path, state, meta)
+    return save_run(path, _checked_checkpoint_state(st, state), meta)
 end
 
 """

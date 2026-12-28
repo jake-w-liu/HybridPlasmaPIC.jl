@@ -16,6 +16,9 @@ shifted(list) = view([first(list); list], Base.IdentityUnitRange(2:length(list)+
     list = Watched(st.species, st, Bool[])
     step!(st, list, 1 / 2)
     @test !isempty(list.locked) && all(list.locked)
+    empty!(list.locked)
+    @test electromagnetic_diagnostics(st, list) == electromagnetic_diagnostics(st)
+    @test length(list.locked) == length(st.species) && all(list.locked)
     in_directory() do directory
         raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
         for operate in (
@@ -157,6 +160,57 @@ const SCHEMAS = (
     @test restore(rest, H._checkpoint_state(rest, rest.species)) === rest
 end
 
+@testset "Replay cannot hide missing work from earlier smooth flights" begin
+    st = init!(calendar())
+    step!(st, 1 / 8)
+    step!(st, 1 / 8)
+    saved = H._checkpoint_state(st, st.species)
+    prior = saved.state.previous.costs
+    # A common offset cancels from the replayed increment but conflicts
+    # with the cumulative particle and coupling work.
+    shift = now(raise, :work, :work_used) ∘ put(raise, :state, :previous, :work, :work_used)
+    check_rejected(() -> restore(st, shift(saved)), "measured energy or defect differs", st)
+    for name in (:force_evals, :deposits, :fft_calls, :report_cells)
+        remove(x) = x - getproperty(prior, name)
+        change = now(remove, :costs, name) ∘ put(remove, :state, :previous, :costs, name)
+        check_rejected(() -> restore(st, change(saved)), "prior work counters differ", st)
+    end
+end
+
+@testset "A new macro cannot adopt a damaged boundary" begin
+    # Both beams are neutral together, even with the wrong owner at a tie.
+    st = init!(calendar())
+    for row in st.state.current.owners
+        row[1] = 1
+    end
+    @test_throws "initialized seed phase differs" step!(st, 1 / 8)
+    @test iszero(st.inner.step[]) && !st.busy[]
+    # A one-ulp loss in elapsed time can fit the clock bounds, but the
+    # final flight still records exactly one unit of elapsed time.
+    st = step!(init!(stepper(streams())), 1)
+    damaged = put(Q(prevfloat(1.0)), :current, :clock, :elapsed)(st.state)
+    st.state = damaged
+    @test_throws "carried history differs" step!(st, 1 / 8)
+    @test st.state === damaged && !st.busy[]
+    for seed in (true, false)
+        st = init!(calendar())
+        seed || step!(st, 1 / 8)
+        original = st.state
+        for change in (
+            put(x -> x / 2, :current, :clock, :next_h),
+            put(raise, :current, :work, :field_defect),
+            put(raise, :current, :costs, :report_cells),
+            put(raise, :current, :localization, :root_candidates),
+        )
+            damaged = change(original)
+            st.state = damaged
+            message = seed ? "initialized seed phase differs" : "carried history differs"
+            @test_throws message step!(st, 1 / 8)
+            @test st.state === damaged && !st.busy[]
+        end
+    end
+end
+
 @testset "A crossing can leave elapsed time below the requested duration" begin
     # The gap after the first crossing falls strictly between two Float64s.
     beams = [particles([0.2], [3 / 4]; q) for q in (1, -1)]
@@ -249,6 +303,7 @@ end
         "published state changed" =>
             after(st -> st.inner.Ey[1] = 1; act! = st -> H._checkpoint_state(st, st.species)),
         "published state changed" => after(st -> reverse!(st.inner.collection.owners)),
+        "published state changed" => after(st -> pop!(st.state.current.species)),
         "seed fields must be finite" => after(st -> st.inner.Ey[1] = NaN; act! = init!),
         "duration must remain represented" => act(st -> step!(st, tiny)),
         "before conversion" => act(st -> step!(st, prevfloat(BigFloat(2floatmin())))),

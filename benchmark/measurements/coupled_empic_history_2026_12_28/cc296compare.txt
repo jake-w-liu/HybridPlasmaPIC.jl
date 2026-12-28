@@ -1,0 +1,6 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\cc296-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary:                       | Pass  Total   Time
+Saved state and subsequent interval |   41     41  28.6s
+exit = 0

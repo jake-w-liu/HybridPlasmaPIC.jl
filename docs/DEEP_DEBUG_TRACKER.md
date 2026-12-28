@@ -1677,6 +1677,15 @@ the three regressions from changing the midpoint curl. All other
 and still needs the full coupled reduction. The 88 incomplete
 histories fail the line search at their second interval.
 
+**P30, A167 and A172.** The coupled writer and restore now check the
+original storage layout and replay one detached macro per operation.
+Replays reject an impossible opening charge, current, trial or FFT count.
+Persistent NGP checks geometric ownership and the prior clock before
+replacement. [Earlier files, live histories and resource measurements](../benchmark/measurements/coupled_empic_history_2026_12_28/README.md)
+cover 3,527 focused assertions and 200 previous-file checks. Median
+allocations fell by 45.6–46.6% on saves and 18.1–19.1% on restores.
+Raw restore elapsed medians rose by 2.3–23.9% in the final comparison.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

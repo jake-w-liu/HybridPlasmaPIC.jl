@@ -1,0 +1,28 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\cc278-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(tag = :line, percell = 2, kind = :raw, restore_ms = 14711.7976, restore_bytes = 3081848359, rss = 0x00000000398b2000)
+(tag = :line, percell = 2, kind = :archive, restore_ms = 1130.1832, restore_bytes = 311908521, rss = 0x000000003aae8000)
+(tag = :line, percell = 8, kind = :raw, restore_ms = 6570.1355, restore_bytes = 1033905332, rss = 0x000000003d833000)
+(tag = :line, percell = 8, kind = :archive, restore_ms = 7108.8513, restore_bytes = 1038480427, rss = 0x000000003fb56000)
+(tag = :plane, percell = 2, kind = :raw, restore_ms = 12191.0283, restore_bytes = 2630123323, rss = 0x000000003fb56000)
+(tag = :plane, percell = 2, kind = :archive, restore_ms = 1846.2814999999998, restore_bytes = 436358399, rss = 0x000000003fb56000)
+(tag = :plane, percell = 8, kind = :raw, restore_ms = 12169.333200000001, restore_bytes = 1617901507, rss = 0x0000000043010000)
+(tag = :plane, percell = 8, kind = :archive, restore_ms = 13922.0141, restore_bytes = 1621888593, rss = 0x0000000048957000)
+(tag = :plane_tsc, percell = 2, kind = :raw, restore_ms = 5647.2995, restore_bytes = 738725819, rss = 0x0000000049afb000)
+(tag = :plane_tsc, percell = 2, kind = :archive, restore_ms = 2444.375, restore_bytes = 437790681, rss = 0x0000000049afb000)
+(tag = :plane_tsc, percell = 8, kind = :raw, restore_ms = 13714.487000000001, restore_bytes = 1625049891, rss = 0x0000000049afb000)
+(tag = :plane_tsc, percell = 8, kind = :archive, restore_ms = 16432.671899999998, restore_bytes = 1632058767, rss = 0x000000004a816000)
+(tag = :plane_pcs, percell = 2, kind = :raw, restore_ms = 5576.4474, restore_bytes = 745041481, rss = 0x000000004a9a5000)
+(tag = :plane_pcs, percell = 2, kind = :archive, restore_ms = 1951.6572999999999, restore_bytes = 460692798, rss = 0x000000004a9a5000)
+(tag = :plane_pcs, percell = 8, kind = :raw, restore_ms = 12787.2374, restore_bytes = 1649729470, rss = 0x000000004a9a5000)
+(tag = :plane_pcs, percell = 8, kind = :archive, restore_ms = 13853.2448, restore_bytes = 1656985747, rss = 0x000000004a9a5000)
+(tag = :box, percell = 2, kind = :raw, restore_ms = 16976.671299999998, restore_bytes = 2829511403, rss = 0x000000004fc5b000)
+(tag = :box, percell = 2, kind = :archive, restore_ms = 3300.2867, restore_bytes = 607037586, rss = 0x000000004fc5b000)
+(tag = :box, percell = 8, kind = :raw, restore_ms = 23355.7448, restore_bytes = 2304801068, rss = 0x000000004fc5b000)
+(tag = :box, percell = 8, kind = :archive, restore_ms = 29237.5212, restore_bytes = 2301988249, rss = 0x0000000051998000)
+Test Summary:         | Pass  Total     Time
+Coupled calendar read |  200    200  5m37.0s
+exit = 0

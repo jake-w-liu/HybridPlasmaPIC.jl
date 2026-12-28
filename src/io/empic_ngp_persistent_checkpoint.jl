@@ -99,24 +99,14 @@ function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary, s
     kinetic, field = _ec_energy(stage, particles)
     w = boundary.work
     w.total_defect == w.field_defect + w.particle_defect + w.coupling_defect &&
+        w.coupling_defect == w.particle_work - w.work_used &&
         w.total_defect == kinetic + field - boundary.initial_energy ||
         throw(ArgumentError("persistent NGP checkpoint measured energy or defect differs"))
-    if iszero(clock.step)
-        initial_owners = _empic1d_ngp_inventory(particles, nothing, g, inner.n0).nodes
-        isequal(initial_owners, boundary.owners) &&
-            all(iszero, (clock.time, clock.source_time, clock.elapsed)) &&
-            isequal(clock.next_h, settings.control.h_max) &&
-            all(iszero, fields.Jx) &&
-            all(iszero, fields.Jy) &&
-            boundary.work == _planar_ngp_zero_work() &&
-            boundary.costs == _ec_zero_costs() &&
-            boundary.localization == _planar_ngp_zero_localization() ||
-            throw(ArgumentError("persistent NGP initialized seed phase differs"))
-    else
+    if !iszero(clock.step)
         clock.source_time > 0 && clock.elapsed > 0 ||
             throw(ArgumentError("persistent NGP advanced phase requires advancing exact clocks"))
-        _planar_ngp_clock_history(boundary, settings.control)
     end
+    _planar_ngp_history(st, boundary)
     return particles
 end
 

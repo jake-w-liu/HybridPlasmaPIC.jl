@@ -60,6 +60,7 @@ function _empic_coupled_diagnostics(es, species)
     schedule = es.collection.schedule
     _ec_acquire(schedule)
     try
+        species = _ec_members(es, species)
         meter = _ec_meter(schedule.phase.admission_control)
         charges = _ec_ready(es, species, meter)
         result = _empic_collection_moment_diagnostics(es, species, charges, es.collection)

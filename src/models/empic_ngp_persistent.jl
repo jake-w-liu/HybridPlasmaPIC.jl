@@ -248,9 +248,39 @@ function _planar_ngp_binding(st::PlanarNGPEMPICStepper{T}, species; values = tru
     return nothing
 end
 
-function _planar_ngp_clock_history(boundary, control)
+# Coincident opposite charges can hide a wrong ownership choice at an
+# exact cut. Initialization always chooses the upper node, including at
+# the periodic seam. This check does not deposit the charges again.
+function _planar_ngp_initial_owners(g, boundary)
+    n, period, spacing = only(g.n), only(g.L), _exact_rational(only(g.dx))
+    boundary.owners isa Vector{Vector{Int}} &&
+        length(boundary.owners) == length(boundary.species) || return false
+    for (owners, ps) in zip(boundary.owners, boundary.species)
+        length(owners) == length(ps.x[1]) || return false
+        for (owner, x) in zip(owners, ps.x[1])
+            _, upper = _empic1d_ngp_node_sides(x, spacing, period, n)
+            owner == upper || return false
+        end
+    end
+    return true
+end
+
+function _planar_ngp_history(st, boundary)
+    settings = st.configuration
+    control = settings.control
     clock = boundary.clock
-    iszero(clock.step) && return nothing
+    if iszero(clock.step)
+        all(iszero, (clock.time, clock.source_time, clock.elapsed)) &&
+            isequal(clock.next_h, control.h_max) &&
+            all(iszero, boundary.fields.Jx) &&
+            all(iszero, boundary.fields.Jy) &&
+            _ec_identical(boundary.work, _planar_ngp_zero_work()) &&
+            _ec_identical(boundary.costs, _ec_zero_costs()) &&
+            _ec_identical(boundary.localization, _planar_ngp_zero_localization()) &&
+            _planar_ngp_initial_owners(st.inner.g, boundary) ||
+            throw(ArgumentError("persistent NGP initialized seed phase differs"))
+        return nothing
+    end
     # The persistent stepper always seeds its own calendar at zero. Detached
     # macro calls can instead supply an arbitrary rational origin.
     if haskey(boundary, :calendar)
@@ -273,6 +303,61 @@ function _planar_ngp_clock_history(boundary, control)
             clock.elapsed,
             boundary.costs.trials,
         ) || throw(ArgumentError("persistent NGP clocks differ from represented interval history"))
+    # Every completed macro has a smooth flight with two force and current
+    # evaluations and a charge inventory. Four constraint checks (opening,
+    # both endpoints and publication) each use 7 + 6 native transforms.
+    steps, costs = clock.step, boundary.costs
+    mobile = _ec_count_particles(st.species, settings.mobile)
+    count = _ec_count_particles(st.species)
+    costs.force_evals ÷ steps >= 2mobile &&
+        costs.force_evals <= widemul(costs.trials, 2mobile) &&
+        costs.deposits >= widemul(count, costs.trials) + widemul(4mobile, steps) &&
+        costs.fft_calls >= 13 * (widen(costs.trials) + 3 * widen(steps)) &&
+        costs.report_cells >= costs.trials &&
+        all(_EC_COST_KEYS) do name
+            cap = getproperty(control, Symbol("max_", name))
+            getproperty(costs, name) <= widemul(steps, cap)
+        end &&
+        boundary.localization.evaluations <= widemul(steps, settings.max_evaluations) &&
+        boundary.localization.root_candidates <= widemul(steps, settings.max_crossings) ||
+        throw(ArgumentError("persistent NGP prior work counters differ"))
+    return nothing
+end
+
+function _planar_ngp_add_work(previous, increment)
+    return NamedTuple{_PLANAR_NGP_WORK_KEYS}(
+        map(_PLANAR_NGP_WORK_KEYS) do name
+            getproperty(previous, name) + getproperty(increment, name)
+        end,
+    )
+end
+
+# The current boundary becomes the next replay origin. Check the carried
+# totals and recommendation against the report before discarding it. This
+# requires no additional force, deposition or Fourier work.
+function _planar_ngp_carried(state, control)
+    current, earlier, report = state.current, state.previous, state.report
+    iszero(current.clock.step) && return nothing
+    earlier isa NamedTuple ||
+        throw(ArgumentError("persistent NGP continuity needs the preceding macro boundary"))
+    report isa NamedTuple && !isempty(report.accepted) ||
+        throw(ArgumentError("persistent NGP replay lacks the last macro report"))
+    # A zero-time jump cannot reach the end of a positive request.
+    last_row = last(report.accepted)
+    last_row.smooth === nothing &&
+        throw(ArgumentError("persistent NGP macro lacks a final smooth flight"))
+    smooth = (dt = last_row.duration, norm = last_row.smooth.norm)
+    hint = _empic1d_ngp_recommend(smooth, last_row.jump, last_row.horizon, control)
+    charged = _ec_cost_add(report.costs, report.publication_costs)
+    _ec_identical(current.clock.source_time, last_row.source_after) &&
+        _ec_identical(current.clock.elapsed, last_row.elapsed_after) &&
+        isequal(current.clock.next_h, hint) &&
+        _ec_identical(current.work, _planar_ngp_add_work(earlier.work, report.work)) &&
+        _ec_identical(current.costs, _ec_cost_add(earlier.costs, charged)) &&
+        _ec_identical(
+            current.localization,
+            map(Base.checked_add, earlier.localization, report.localization),
+        ) || throw(ArgumentError("persistent NGP carried history differs from its macro report"))
     return nothing
 end
 
@@ -309,7 +394,7 @@ function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
     inner = st.inner
     work = _empic_collection(inner)
     work.initialized[] &&
-        length(work.owners) == length(st.species) &&
+        length(work.owners) == length(st.species) == length(current.species) &&
         all(p -> p[1] === p[2], zip(work.owners, st.species)) &&
         isequal(_planar_ngp_clock(inner), published_clock) &&
         isequal(inner.Bz, inner.Bzc) &&
@@ -318,7 +403,8 @@ function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
             pair -> isequal(_checkpoint_particle_state(pair[1]), pair[2]),
             zip(st.species, current.species),
         ) || throw(ArgumentError("persistent NGP published state changed outside its phase owner"))
-    _planar_ngp_clock_history(current, settings.control)
+    _planar_ngp_history(st, current)
+    _planar_ngp_carried(state, settings.control)
     return charges, current
 end
 
@@ -483,11 +569,7 @@ function _planar_ngp_candidate(st, origin, replay)
         rho_n = copy(phase.charge),
         rho_np1 = copy(phase.charge),
     )
-    totals = NamedTuple{_PLANAR_NGP_WORK_KEYS}(
-        map(_PLANAR_NGP_WORK_KEYS) do name
-            getproperty(origin.work, name) + getproperty(replay.work, name)
-        end,
-    )
+    totals = _planar_ngp_add_work(origin.work, replay.work)
     control = st.configuration.control
     meter = _ec_meter(control)
     for name in _EC_COST_KEYS
@@ -803,15 +885,19 @@ function electromagnetic_diagnostics(
     try
         charges, current = _planar_ngp_ready(st, species)
         inner = st.inner
-        moments =
-            _empic_collection_moment_diagnostics(inner, species, charges, _empic_collection(inner))
+        moments = _empic_collection_moment_diagnostics(
+            inner,
+            st.species,
+            charges,
+            _empic_collection(inner),
+        )
         state = st.state::NamedTuple
         _, policy = _planar_ngp_schema(st.configuration, state)
         result = merge(
             moments,
             (
                 phase_policy = policy,
-                velocity_time_offsets = zeros(T, length(species)),
+                velocity_time_offsets = zeros(T, length(st.species)),
                 magnetic_time_offset = zero(T),
                 clock = current.clock,
                 owners = deepcopy(current.owners),

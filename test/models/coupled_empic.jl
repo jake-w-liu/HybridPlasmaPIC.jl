@@ -117,8 +117,9 @@ function euler_heun(g, shape, light, p, E, B, h)
     at(state...) = stage(g, shape, light, p, state...)
     s0, turn = at(p.x, p.v, E, B), curl(g, B)
     function finish(x, v, flux, turnE, turnB)
-        J = along_k(g, flux, (s0.density .- at(x, v, E, B).density) ./ h)
-        return (; x, v, E = E .+ h .* (speed^2 .* turnB .- J), B = B .- h .* turnE, J)
+        rho = at(x, v, E, B).density
+        J = along_k(g, flux, (s0.density .- rho) ./ h)
+        return (; x, v, E = E .+ h .* (speed^2 .* turnB .- J), B = B .- h .* turnE, J, rho)
     end
     low = finish(p.x .+ h .* p.v[:, axes(p.x, 2)], p.v .+ h .* s0.force, s0.flux, curl(g, E), turn)
     s1 = at(low.x, low.v, low.E, low.B)
@@ -209,6 +210,14 @@ const PAIRS = (
     @test H._ec_report_cells(call) == call.costs.report_cells
     @test length(interval.stage0.stencil) == length(species)
     @test length(interval.stage1.forces[1].increments) == nparticles(first(species))
+    # The two projections start with the same charge. Each must consume the
+    # charge of its own endpoint, including modes invisible to the divergence.
+    a, b = interval.low.fields, interval.high.fields
+    @test a.rho_n == b.rho_n == es.rho_n
+    @test vec(a.rho_n) ≈ density atol = 256eps(T)
+    @test vec(a.rho_np1) ≈ wanted.low.rho atol = 256eps(T)
+    @test vec(b.rho_np1) ≈ wanted.high.rho atol = 256eps(T)
+    @test a.rho_np1 != b.rho_np1 && b.rho_np1 == es.rho_np1
     @test all(<=(256), errors(interval.low, wanted.low, L, T))
     @test all(<=(256), errors((; species, fields = es), wanted.high, L, T))
     found = NamedTuple{(:x, :v, :E, :B)}(interval.norms)

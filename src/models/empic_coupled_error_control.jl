@@ -193,12 +193,53 @@ function _ec_costs_check(costs)
     return nothing
 end
 # The seed solve and its admission each deposit the entire population once.
-# FFT counts depend on the seed fields, which a checkpoint no longer holds.
 _ec_seed_work(costs, deposits) =
     iszero(costs.trials) &&
     iszero(costs.force_evals) &&
     iszero(costs.report_cells) &&
     costs.deposits == deposits
+
+function _ec_seed_transforms(es, control, seed, admission)
+    # In range recovery the original seed fields affect the transform count.
+    # Otherwise the two projections use 7 + 6 and initialization adds either
+    # a planar Poisson solve or a vector Gauss projection.
+    _ec_extended_range(control) && return admission <= seed
+    return admission == 13 && seed == admission + (es isa EMPIC1D ? 2 : 7)
+end
+
+function _ec_prior_work(es, species, r)
+    steps, prior, admission = widen(r.step_before), r.cost_before, r.admission_costs
+    # The most recent execution is counted in full by the next admission.
+    # Before that execution, each older step ran, verified and replayed at
+    # least one accepted trial. The recent step also verified its own trial.
+    remaining = 3 * (steps - 1) + 1
+    admission.trials > 0 && prior.trials - admission.trials >= remaining ||
+        throw(ArgumentError("coupled prior trial counters differ"))
+    count = _ec_count_particles(species)
+    mobile = _ec_count_particles(species, es.collection.mobile)
+    # One accepted trial deposits three charges and two currents. A refusal
+    # can stop after the opening charge, before the first force evaluation.
+    deposits = 3count + (es isa EMPIC1D ? 4 : 6) * mobile
+    # Each step also checks the old and new endpoints. Subtracting the
+    # admission removes one of those checks. The seed had two charge
+    # deposits and a constraint check. Each accepted trial checks both
+    # branches. Only the native transforms have a fixed count per check.
+    if !_ec_extended_range(r.control)
+        admission.fft_calls >= 3 * 13 &&
+            prior.fft_calls - admission.fft_calls >= 2 * 13 * (steps + remaining) ||
+            throw(ArgumentError("coupled prior work counters differ"))
+    end
+    2mobile <= admission.force_evals <= widemul(admission.trials, 2mobile) &&
+        widemul(admission.trials, count) + deposits <=
+        admission.deposits <=
+        count + widemul(admission.trials, deposits) &&
+        prior.fft_calls >= admission.fft_calls &&
+        prior.force_evals - admission.force_evals >= (2 * remaining + 1) * mobile &&
+        prior.deposits - admission.deposits >= (2 * steps + 1) * count + remaining * deposits &&
+        prior.report_cells - admission.trials >= 6 * steps * length(species) + steps - 1 ||
+        throw(ArgumentError("coupled prior work counters differ"))
+    return nothing
+end
 _ec_cost_add(a, b) = NamedTuple{_EC_COST_KEYS}(
     Tuple(Base.checked_add(getproperty(a, k), getproperty(b, k)) for k in _EC_COST_KEYS),
 )
@@ -461,6 +502,18 @@ function _ec_acquire(schedule)
     return nothing
 end
 _ec_release(schedule) = (Threads.atomic_xchg!(schedule.busy, false); nothing)
+# A caller can supply a view of the owner list or a lazy population vector.
+# Resolve membership under the lock, before any publication, and retain the
+# particle identities throughout validation, replay and copying.
+function _ec_members(es, species)
+    _espic_validate_collection_type(species, es.g)
+    length(species) == length(es.collection.mobile) ||
+        throw(ArgumentError("electromagnetic population count must match mobility flags"))
+    species isa Vector && !Base.mightalias(species, es.collection.owners) && return species
+    members = Vector{eltype(species)}(undef, length(species))
+    copyto!(members, species)
+    return members
+end
 function _ec_copy_fields(fields)
     return NamedTuple{keys(fields)}(map(v -> v isa Tuple ? map(copy, v) : copy(v), values(fields)))
 end
@@ -1637,6 +1690,15 @@ _ec_phase_currents(fields::NamedTuple{(:E, :B, :J, :rho_n, :rho_np1, :Jraw)}) =
     (fields.J..., fields.Jraw...)
 _ec_phase_currents(fields::NamedTuple{(:Ex, :Ey, :Bz, :Jx, :Jy, :rho_n, :rho_np1)}) =
     (fields.Jx, fields.Jy)
+function _ec_seed_fields(fields)
+    _ec_identical(fields.rho_n, fields.rho_np1) &&
+        all(array -> all(_particle_stored_zero, array), _ec_phase_currents(fields)) || throw(
+        ArgumentError(
+            "initialized coupled step-zero source/current inventory differs from full-time initialization",
+        ),
+    )
+    return nothing
+end
 function _ec_validate_phase(
     es::Union{EMPIC,EMPIC1D},
     phase::_EMPICCoupledPhase,
@@ -1659,15 +1721,7 @@ function _ec_validate_phase(
         end
     end
     if initialized
-        if iszero(clock[2])
-            currents = _ec_phase_currents(fields)
-            _ec_identical(fields.rho_n, fields.rho_np1) &&
-                all(array -> all(_particle_stored_zero, array), currents) || throw(
-                ArgumentError(
-                    "initialized coupled step-zero source/current inventory differs from full-time initialization",
-                ),
-            )
-        end
+        iszero(clock[2]) && _ec_seed_fields(fields)
         probe = _ec_new_stage(es)
         _ec_restore_fields!(probe, fields)
         K, U = _ec_energy(probe, species)
@@ -1697,9 +1751,11 @@ function _ec_validate_phase(
     end
     verification = _ec_cost_sub(_ec_costs(meter), before)
     if initialized && phase.report === nothing && !recording_verification
-        limit = phase.admission_control.max_fft_calls
+        control = phase.admission_control
         _ec_seed_work(phase.costs, Base.checked_mul(2, verification.deposits)) &&
-            verification.fft_calls <= phase.costs.fft_calls <= limit ||
+            phase.costs.deposits <= control.max_deposits &&
+            phase.costs.fft_calls <= control.max_fft_calls &&
+            _ec_seed_transforms(es, control, phase.costs.fft_calls, verification.fft_calls) ||
             throw(ArgumentError("coupled step-zero work counters differ"))
     elseif phase.report !== nothing && !recording_verification
         phase.report.verification_costs == _ec_cost_sub(verification, extra_replay) ||
@@ -1806,6 +1862,7 @@ function _empic_coupled_init!(
     try
         schedule.endpoint_coulomb == endpoint_owner ||
             throw(ArgumentError("initialize endpoint Coulomb through its collisional owner"))
+        species = _ec_members(es, species)
         T = eltype(es.rho_n)
         all(ps -> ps isa eltype(work.owners), species) ||
             throw(ArgumentError("coupled population storage type differs"))
@@ -2117,6 +2174,7 @@ function _empic_coupled_step!(
         end
         schedule.endpoint_coulomb == (endpoint !== nothing) ||
             throw(ArgumentError("advance endpoint Coulomb through its collisional owner"))
+        species = _ec_members(es, species)
         T = eltype(es.rho_n)
         D = length(es.g.n)
         duration = _require_resolved_dt(
@@ -2540,7 +2598,17 @@ function _ec_report_check(
         p.minimum isa Vector{T} &&
         p.adaptive isa BitVector ||
         throw(ArgumentError("coupled historical calendar proposal differs"))
-    _empic_event_proposal(es.collection.mobile, p.cap, p.adaptive, p.minimum, p.limits, p.budget, T)
+    proposal = _empic_event_proposal(
+        es.collection.mobile,
+        p.cap,
+        p.adaptive,
+        p.minimum,
+        p.limits,
+        p.budget,
+        T,
+    )
+    _ec_identical(proposal, p) ||
+        throw(ArgumentError("coupled historical calendar proposal differs"))
     r.n_sub isa Int &&
         1 <= r.n_sub <= p.budget &&
         r.requested isa T &&
@@ -2598,13 +2666,10 @@ function _ec_report_check(
         count = _ec_count_particles(species)
         _ec_seed_work(r.cost_before, Base.checked_mul(2, count)) &&
             _ec_seed_work(r.admission_costs, count) &&
-            r.admission_costs.fft_calls <= r.cost_before.fft_calls ||
+            _ec_seed_transforms(es, r.control, r.cost_before.fft_calls, r.admission_costs.fft_calls) ||
             throw(ArgumentError("coupled first-step work counters differ"))
     else
-        # Every earlier positive call produced at least one accepted trial.
-        0 < r.admission_costs.trials <= r.cost_before.trials &&
-            r.step_before <= r.cost_before.trials ||
-            throw(ArgumentError("coupled prior trial counters differ"))
+        _ec_prior_work(es, species, r)
         _ec_clock_totals(
             r.public_before,
             r.step_before,
@@ -2688,6 +2753,11 @@ function _ec_report_check(
         interval isa NamedTuple && keys(interval) == _EC_INTERVAL_KEYS ||
             throw(ArgumentError("coupled interval fields differ"))
         before = _ec_snapshot_check(es, interval.origin)
+        # A trial overwrites rho_n and the incoming currents. Replaying the
+        # first trial alone therefore cannot verify those seed fields.
+        previous_high === nothing &&
+            iszero(r.step_before) &&
+            _ec_seed_fields(interval.origin.fields)
         _ec_snapshot_check(es, interval.low)
         _ec_snapshot_check(es, interval.high)
         previous_high === nothing ||
@@ -2956,7 +3026,7 @@ function _ec_report_check(
     )
     summary = _ec_sum_work(r.intervals, r.kind, radiation)
     for name in keys(summary)
-        isequal(getproperty(r, name), getproperty(summary, name)) ||
+        _ec_identical(getproperty(r, name), getproperty(summary, name)) ||
             throw(ArgumentError("coupled accepted work aggregate differs"))
     end
     prior_loss = zero(_EMPICCoupledQ)

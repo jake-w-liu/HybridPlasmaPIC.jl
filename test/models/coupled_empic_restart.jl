@@ -38,6 +38,82 @@ function plane()
     return init_empic!(es, species), species
 end
 
+# Count actual dispatches to the native plans independently of the work meter.
+struct CountedPlan{P}
+    plan::P
+    calls::Base.RefValue{Int}
+end
+function Base.:*(p::CountedPlan, a::AbstractArray)
+    p.calls[] += 1
+    return p.plan * a
+end
+
+@testset "One replay per coupled checkpoint operation" begin
+    calls = Ref(0)
+    g = FourierGrid((4,), (2.0,))
+    f, b = CountedPlan(g.plan, calls), CountedPlan(g.iplan, calls)
+    grid = FourierGrid{1,Float64,typeof(f),typeof(b)}(
+        g.n,
+        g.L,
+        g.dx,
+        g.midx,
+        g.kfull,
+        g.ik,
+        g.kvec,
+        f,
+        b,
+        ntuple(_ -> zeros(ComplexF64, g.n), 4)...,
+    )
+    ps = plasma(g.L; fast = -9 / 2)
+    settings = control(; h_max = 1 / 8, max_trials = 5, max_fft_calls = 214)
+    es = EMPIC1D(
+        grid,
+        ps;
+        c = 2,
+        mobile = MOBILE,
+        species_dt = [1 / 4, 3 / 16, 0, 1 / 4],
+        event_budget = 128,
+        error_control = settings,
+    )
+    es.Ey .= [1, -2, 3, 1] ./ 16
+    es.Bz .= [3, 2, -1, 1] ./ 8
+    init_empic!(es, ps)
+    calls[] = 0
+    step_empic!(es, ps, 5 / 32)
+    @test calls[] == es.collection.schedule.phase.report.costs.fft_calls
+    calls[] = 0
+    d = electromagnetic_diagnostics(es, ps)
+    replay = d.observation_costs.fft_calls
+    @test calls[] == replay && 2replay > settings.max_fft_calls
+    @test length(d.last_error_control_report.rejections) == 1
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        for operation in (
+            () -> save_checkpoint(raw, es, ps),
+            () -> archive_run(archive, es, ps; rng_seed = 1),
+            () -> load_checkpoint!(es, ps, raw),
+            () -> load_archive!(es, ps, archive),
+        )
+            calls[] = 0
+            operation()
+            @test calls[] == replay
+        end
+        # A snapshot can change after the lock is released. Writers receiving
+        # a record must still inspect it, even if it came from this model.
+        changed = H._checkpoint_state(es, ps)
+        rejected = changed.coupled_phase.report.rejections
+        row = only(rejected)
+        rejected[1] = merge(row, (defect = row.defect + 1,))
+        files = read(raw), read(archive)
+        @test_throws "rejected trial differs" H._save_checkpoint(raw, es, changed)
+        @test_throws "rejected trial differs" H._archive_run(archive, es, changed; rng_seed = 1)
+        @test (read(raw), read(archive)) == files
+        @test_throws "rejected trial differs" H._restore_checkpoint_state!(es, ps, changed)
+        @test !es.collection.schedule.busy[]
+        @test H._ec_identical(H._checkpoint_state(es, ps), load_archive(archive).state)
+    end
+end
+
 @testset "Coupled controller checks both interval precisions" begin
     h = 2floatmin()
     short = prevfloat(BigFloat(h))
@@ -266,6 +342,122 @@ end
     push!(runs[2][2][1].tag, 0)
     check_restart(() -> popfirst!(runs), (run...) -> step_empic!(run..., 1 / 4))
     check_restart(plane, (run...) -> step_empic!(run..., 1 / 8))
+end
+
+# A delayed read can fail even when every particle leaf is an ordinary Vector.
+struct DelayedList{P} <: AbstractVector{P}
+    data::Vector{P}
+end
+Base.size(list::DelayedList) = size(list.data)
+Base.getindex(list::DelayedList, i::Int) = list.data[i]
+Base.copyto!(::Vector, ::DelayedList) = error("population read failed")
+Base.copyto!(::Vector, ::Int, ::DelayedList, ::Int, ::Int) = error("population read failed")
+
+mutable struct ChangingList{P} <: AbstractVector{P}
+    first::Vector{P}
+    later::Vector{P}
+    reads::Int
+end
+Base.size(list::ChangingList) = size(list.first)
+function Base.getindex(list::ChangingList, i::Int)
+    list.reads += 1
+    return (list.reads == 1 ? list.first : list.later)[i]
+end
+
+@testset "Keep the selected populations through publication" begin
+    st, ps = marker()
+    step_empic!(st, ps, 1 / 16)
+    destination = marker()
+    other, particles = destination
+    delayed = DelayedList(particles)
+    changed = deepcopy(ps)
+    changed[1].tag[1] += 1
+    in_directory() do dir
+        path = joinpath(dir, "raw")
+        list = ChangingList(ps, changed, 0)
+        save_checkpoint(path, st, list)
+        @test list.reads == 1
+        list.reads = 0
+        @test electromagnetic_diagnostics(st, list) == electromagnetic_diagnostics(st, ps)
+        @test list.reads == 1
+        message = "population read failed"
+        check_rejected(() -> load_checkpoint!(other, delayed, path), message, destination...)
+        load_checkpoint!(other, other.collection.owners, path)
+        @test H._ec_identical(H._checkpoint_state(destination...), H._checkpoint_state(st, ps))
+        check_rejected(() -> init_empic!(other, delayed), message, destination...)
+        init_empic!(other, other.collection.owners)
+        @test step_empic!(destination..., 0) === other
+    end
+end
+
+@testset "An accepted report starts with the initialized sources" begin
+    for run in (line(), plane())
+        st, ps = run
+        step_empic!(st, ps, 1 / 16)
+        row = first(st.collection.schedule.phase.report.intervals)
+        fields = row.origin.fields
+        in_directory() do dir
+            path = joinpath(dir, "raw")
+            save_checkpoint(path, st, ps)
+            old = read(path)
+            for source in (fields.rho_n, H._ec_phase_currents(fields)...)
+                before = source[1]
+                source[1] += 1
+                @test_throws "step-zero source/current inventory" save_checkpoint(path, st, ps)
+                @test read(path) == old
+                source[1] = before
+            end
+        end
+        check_damage(
+            run,
+            "step-zero source/current inventory" =>
+                put(a -> a .+ 1, :coupled_phase, :report, :intervals, 1, :origin, :fields, :rho_n),
+        )
+    end
+end
+
+@testset "Prior work includes the preceding trial and its verification" begin
+    run = marker()
+    phase(change, path...) = put(change, :coupled_phase, path...)
+    report(change, path...) = phase(change, :report, path...)
+    check_damage(
+        run,
+        "step-zero work counters differ" => phase(1, :admission_control, :max_deposits),
+        "step-zero work counters differ" => phase(lower, :costs, :fft_calls),
+    )
+    step_empic!(run..., 1 / 16)
+    check_damage(
+        run,
+        "historical calendar proposal differs" => report(x -> UInt64(x), :event_proposal, :budget),
+        "work aggregate differs" => report(x -> Float64(x), :work_used),
+        "first-step work counters differ" =>
+            report(lower, :admission_costs, :fft_calls) ∘ report(lower, :costs, :fft_calls) ∘
+            report(lower, :cost_after, :fft_calls) ∘ phase(lower, :costs, :fft_calls),
+    )
+    step_empic!(run..., 1 / 16)
+    previous = first(run).collection.schedule.phase.report.cost_before
+    for name in keys(previous)
+        trials = name === :trials
+        remove(x) = x - getproperty(previous, name) + Int(trials)
+        change =
+            phase(remove, :costs, name) ∘ report(remove, :cost_after, name) ∘
+            report(remove, :cost_before, name)
+        message = trials ? "prior trial counters differ" : "prior work counters differ"
+        check_damage(run, message => change)
+    end
+    # With two earlier steps, the first trial was run, verified and read
+    # by the second step. The second trial was run and verified. Even
+    # nonzero totals that hide one of these operations are inadmissible.
+    step_empic!(run..., 1 / 16)
+    before = first(run).collection.schedule.phase.report.cost_before
+    for (name, value) in ((:trials, 4), (:force_evals, 8), (:deposits, 32), (:fft_calls, 59))
+        reduce_cost(x) = x - getproperty(before, name) + value
+        change =
+            phase(reduce_cost, :costs, name) ∘ report(reduce_cost, :cost_after, name) ∘
+            report(reduce_cost, :cost_before, name)
+        message = name === :trials ? "prior trial counters differ" : "prior work counters differ"
+        check_damage(run, message => change)
+    end
 end
 
 @testset "Historical clocks include the earlier represented intervals" begin
