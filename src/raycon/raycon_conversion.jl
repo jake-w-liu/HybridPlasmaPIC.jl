@@ -555,16 +555,21 @@ function analyze_conversion(
 )
     (length(z0) == 4 && length(zdot) == 4 && length(zddot) == 4) ||
         throw(ArgumentError("z0, zdot, zddot must be 4-vectors (r, z, kr, kz)"))
-    all(isfinite, z0) && all(isfinite, zdot) && all(isfinite, zddot) ||
-        throw(ArgumentError("conversion inputs must be finite"))
-    y0 = (Float64(z0[1]), Float64(z0[2]), Float64(z0[3]), Float64(z0[4]))
+    # Use the solver precision before taking products. Otherwise integer
+    # velocities can overflow and BigFloat inputs change the vector type.
+    y0, v, a = map((z0, zdot, zddot)) do data
+        ntuple(i -> Float64(data[i]), Val(4))
+    end
+    all(isfinite, y0) && all(isfinite, v) && all(isfinite, a) ||
+        throw(ArgumentError("conversion inputs must be finite in Float64"))
 
     # osculating directions, FIXED during the saddle iteration (upstream)
-    A = zdot[1] * zddot[3] + zdot[2] * zddot[4] - zdot[3] * zddot[1] - zdot[4] * zddot[2]
-    A != 0 || throw(ArgumentError("degenerate osculating plane (velocity ∥ acceleration)"))
+    A = v[1] * a[3] + v[2] * a[4] - v[3] * a[1] - v[4] * a[2]
+    isfinite(A) && A != 0 ||
+        throw(ArgumentError("degenerate osculating plane (zero or nonfinite area)"))
     sqmA = 1 / sqrt(abs(A))
-    eqv = sqmA .* Float64.(zdot[1:4])
-    epv = sqmA .* Float64.(zddot[1:4])
+    eqv = [sqmA * x for x in v]
+    epv = [sqmA * x for x in a]
 
     # the saddle search can wander outside the plasma (s ≥ 1 profile domain);
     # treat that like a non-converged saddle (upstream aborts the conversion)

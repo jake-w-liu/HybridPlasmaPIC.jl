@@ -69,7 +69,15 @@ function RayconProblem(
     if cnst !== nothing && cnstv.mp != units.mi
         isfinite(cnstv.mp) && cnstv.mp > 0 ||
             throw(ArgumentError("the Raycon reference mass must be finite and positive"))
-        masses = masses .* (units.mi / cnstv.mp)
+        # The receiver compares masses exactly after rounding the SI
+        # species back to the mesh precision. Rounding this ratio before
+        # multiplying can move even a mass of 3 to an adjacent Float64.
+        ratio = _exact_rational(units.mi) / _exact_rational(cnstv.mp)
+        masses = map(masses) do value
+            isfinite(value) && value > 0 || throw(ArgumentError("amass must be positive"))
+            mass = value isa AbstractIrrational ? Float64(value) : value
+            _from_exact(Float64, _exact_rational(mass) * ratio)
+        end
     end
     eq = SolovevEquilibrium(;
         b0 = b0 * units.B0,

@@ -1151,6 +1151,8 @@ also resumed with positive heating after rejection of the false pole.
 
 **P36 oblique cancellation and relative depth.** The elastic sampler lost 106 of 1,024 small residual vectors, changed four downstream birth decisions and misclassified 105 of 1,350 near-threshold draws. A high-precision fallback and a separate relative-depth policy corrected the samples while preserving replay of both earlier laws. [Tests and history evidence](../benchmark/measurements/subnormal_reaction_2026_12_28/relative/README.md) include 116 checkpoint checks, 3,959 package checks and the unchanged 64-row Case 49 record.
 
+**P38 normalized masses and Maslov histories.** Two proton references now recover an exact mass-3 receiver. Conversion inputs are checked at solver precision before products. Heating rejects invalid representation changes while permitting a position-space reset on conversion. [Independent checks](../benchmark/measurements/ray_branch_2026_12_28/poles/representation/README.md) passed 1,473 package assertions, 559 controls, 12 restoration checks and all 29 Case 33 comparisons.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

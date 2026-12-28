@@ -1,0 +1,9 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\rs145-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+old.amass = [0.0005446694485572539, 1.500019661326677, 3.000039322653354]
+new.amass = [0.000544669448557254, 1.5000196613266772, 3.0000393226533544]
+Test Summary:             | Pass  Total   Time
+Historical SI restoration |   12     12  44.5s
+exit = 0

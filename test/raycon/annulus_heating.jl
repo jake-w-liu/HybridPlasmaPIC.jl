@@ -268,6 +268,27 @@ end
         @test_throws "representation flags" prepare(trace((; history..., inkspace = [false])))
         @test_throws "representation flags" prepare(trace((; history..., inkspace = fill(NaN, 3))))
         @test_throws "Maslov switch count" prepare(trace((; history..., nmaslov = -1)))
+        for (flags, count) in (([false, true, true], 0), ([false, false, false], 1))
+            bad = (; history..., inkspace = flags, nmaslov = count)
+            @test_throws "Maslov switch count" prepare(trace(bad))
+        end
+        empty_child = (; unpowered..., nmaslov = 1)
+        impossible = (rays = [ray, child], amplitude = [root, empty_child])
+        @test_throws "Maslov switch count" prepare(impossible)
+        # A conversion resets the representation without another step.
+        indices = [1, 2, 2, 3]
+        split = (;
+            history...,
+            sigma = history.sigma[indices],
+            y = history.y[:, indices],
+            dep = history.dep[:, indices],
+            inkspace = [false, true, false, false],
+            nmaslov = 1,
+        )
+        @test prepare(trace(split)) !== nothing
+        wrong_reset = (; split..., inkspace = [false, true, true, true])
+        @test_throws "representation flags" prepare(trace(wrong_reset))
+        @test_throws "Maslov switch count" prepare(trace((; split..., nmaslov = 2)))
     end
     damaged = trace((; history..., dep = backwards))
     @test_throws "every species" electrons(MESH, damaged)

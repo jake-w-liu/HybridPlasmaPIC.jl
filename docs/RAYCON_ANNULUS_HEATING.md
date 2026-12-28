@@ -35,7 +35,10 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   trajectory must still have completed. The check rejects a decreasing
   absorption history in any species or a nonpositive major radius on an
   absorbing segment. When provided, the wave representation needs one
-  Boolean flag per sample and a valid count of Maslov switches.
+  Boolean flag per sample, starting in position space. The switch count
+  must agree with the changes in representation on positive-length steps.
+  Restarting in position space at a repeated conversion time counts as
+  zero switches. An unpowered child also has zero switches.
 - By default, each positive increment of cumulative absorption between accepted
   samples is placed at the segment midpoint `(R, Z)`. The annulus inverse uses the
   meridional components `Yz = (Z − Z0 − vertical_shift*r)/kappa` and
@@ -473,7 +476,9 @@ Select a positive-charge Raycon species and a single one-based hybrid ion
 population with matching charge and mass. The comparison uses
 `prob.acharge[ion_species]*prob.cnst.e/units.e` and
 `prob.amass[ion_species]*prob.cnst.mp/units.mi`, rounded once to the mesh
-precision. Supply a complete normalized trace with amplitude histories, or
+precision. A rounded SI mass number cannot always recover the original
+normalized mass exactly. Use the mass from this comparison for the
+receiving population. Supply a complete normalized trace with amplitude histories, or
 omit `rays` and pass the launch keywords to run Raycon once at construction.
 This source uses fixed deposition and can coexist with either electron source.
 Each configured channel has its own launch budget.

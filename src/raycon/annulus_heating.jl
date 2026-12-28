@@ -153,6 +153,10 @@ function _tah_ray_absorption_paths(normalized_trace)
             history isa AbstractArray && isempty(history) ||
                 throw(ArgumentError("a Raycon ray with an absorbed parent must have no history"))
         end
+        if hasproperty(transport, :nmaslov)
+            transport.nmaslov isa Integer && iszero(transport.nmaslov) ||
+                throw(ArgumentError("invalid Raycon Maslov switch count on an unpowered ray"))
+        end
         # A synthetic status-only entry can mark a zero-power branch
         # without supplying geometry. A geometric trace still has to
         # finish, even if its amplitude history is empty.
@@ -204,14 +208,32 @@ function _tah_ray_absorption_history(ray, transport, species_count)
             all(x -> isfinite(x) || (logarithm && x == -Inf), values) ||
             throw(ArgumentError("invalid Raycon amplitude samples"))
     end
+    flags = nothing
     if hasproperty(transport, :inkspace)
-        transport.inkspace isa AbstractVector{Bool} &&
-            length(transport.inkspace) == length(sigma) ||
+        flags = transport.inkspace
+        flags isa AbstractVector{Bool} && axes(flags) == axes(sigma) && !first(flags) ||
             throw(ArgumentError("invalid Raycon amplitude representation flags"))
     end
-    if hasproperty(transport, :nmaslov)
-        transport.nmaslov isa Integer && 0 <= transport.nmaslov <= length(sigma) - 1 ||
-            throw(ArgumentError("invalid Raycon Maslov switch count"))
+    if flags !== nothing || hasproperty(transport, :nmaslov)
+        # Each accepted step can switch once. A converted continuation
+        # restarts in position space at the same sigma. That reset does
+        # not count toward the sum of the individual segments' switches.
+        steps = switches = 0
+        for j = 2:length(sigma)
+            if sigma[j] == sigma[j-1]
+                flags !== nothing &&
+                    flags[j] &&
+                    throw(ArgumentError("invalid Raycon amplitude representation flags"))
+                continue
+            end
+            steps += 1
+            flags === nothing || (switches += flags[j] != flags[j-1])
+        end
+        if hasproperty(transport, :nmaslov)
+            n = transport.nmaslov
+            n isa Integer && 0 <= n <= steps && (flags === nothing || switches == n) ||
+                throw(ArgumentError("invalid Raycon Maslov switch count"))
+        end
     end
     return sigma, y, dep
 end

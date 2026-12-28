@@ -526,6 +526,17 @@ end
         end
         return first(result.conversions).conversion
     end
+    # The conversion analysis takes real vectors, including those from
+    # an independent high-precision calculation of the incident orbit.
+    for problem in (CMOD, FULL)
+        start = launch_ray(problem; LAUNCH...)
+        event = integrate_ray(problem, start, 0, 2e-2)
+        point = event.y[:, end]
+        original = analyze_conversion(problem, point, event.zdot, event.zddot)
+        wide = analyze_conversion(problem, big.(point), big.(event.zdot), big.(event.zddot))
+        @test is_valid(wide) && wide.transmitted == original.transmitted
+        @test (wide.eta2, wide.tau, wide.beta) == (original.eta2, original.tau, original.beta)
+    end
     # The electrostatic wave is far away, so it changes the numbers by a few percent.
     parts = map(c -> (c.tau, c.eta2, abs(c.beta)), splits)
     agree(parts...; rtol = 0.1)
@@ -920,6 +931,33 @@ end
     @test stix_elements(cold, 0.75, 0.0).omc ≈ stix_elements(CMOD, 0.75, 0.0).omc
     @test HybridPlasmaPIC._tah_raycon_ion_species(Float64, deuteron, cold, 2) == (1.0, 1.0)
 
+    # Rounding the reference mass ratio first puts the helium receiver
+    # one Float64 below 3 for these two reference masses.
+    for mi in (1.67262192369e-27, 1.67262192595e-27)
+        u = PlasmaUnits(units.n0, units.B0, mi, c.e, units.mu0, c.c)
+        length_unit = inertial_length(u)
+        helium = RayconProblem(
+            u;
+            r0 = eq.r0 / length_unit,
+            eq.iaspr,
+            eq.elong,
+            eq.q0,
+            CMOD.amass,
+            CMOD.acharge,
+            n0 = CMOD.n0 ./ u.n0,
+            CMOD.na,
+            CMOD.nb,
+            t0 = CMOD.t0 ./ thermal,
+            CMOD.ta,
+            CMOD.tb,
+            omega = CMOD.omega / gyrofrequency(u),
+            kphi = CMOD.kphi * length_unit,
+            cnst = c,
+        )
+        @test helium.amass[3] == Float64(3big(mi) / big(c.mp))
+        @test HybridPlasmaPIC._tah_raycon_ion_species(Float64, u, helium, 3) == (2.0, 3.0)
+    end
+
     # A place in units of di and a wave number in units of 1/di.
     scale = [1 / di, 1 / di, di, di]
     launch = (; LAUNCH..., kr = LAUNCH.kr * di)
@@ -1045,6 +1083,7 @@ end
         "no radial wavenumber" => () -> launch_ray(CMOD; LAUNCH..., m = 100),
         "must be 4-vectors" => convert_at(y, y, y[1:3]),
         "conversion inputs must be finite" => convert_at(y, y, y .* NaN),
+        "conversion inputs must be finite" => convert_at(y, y, y .* big(10.0)^400),
         "degenerate osculating plane" => convert_at(y, y, y),
         "analysis requires :cld2x2" => convert_at(y, [1, 0, 0, 0], [0, 0, 1, 0]; problem = fast),
         "state must be (r, z, kr, kz)" => ray(; y = y[1:3]),

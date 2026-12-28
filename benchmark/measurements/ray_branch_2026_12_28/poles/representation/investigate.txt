@@ -1,0 +1,30 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+T = Float64
+is_valid(r) = true
+r.eta2 = 0.0949151788736066
+T = Float32
+is_valid(r) = true
+r.eta2 = 0.09491517885617823
+T = BigFloat
+typeof(e) = MethodError
+MethodError: no method matching _osculating(::@NamedTuple{rho::Float64, theta::Float64, geo::@NamedTuple{b::Float64, dbds::Float64, dbdt::Float64, bp::Float64, sflx::Float64, dsdr::Float64, dsdz::Float64, dtdr::Float64, dtdz::Float64, ener::Float64, enef::Float64, enez::Float64, eber::Float64, ebef::Float64, ebez::Float64, eper::Float64, epef::Float64, epez::Float64, dbds2::Float64, dbdst::Float64, dbdt2::Float64, dsdr2::Float64, dsdrz::Float64, dsdz2::Float64, dsdr3::Float64, dsdr2z::Float64, dsdrz2::Float64, dsdz3::Float64, dtdr2::Float64, dtdrz::Float64, dtdz2::Float64, denerdr::Float64, denefdr::Float64, denezdr::Float64, denerdz::Float64, denefdz::Float64, denezdz::Float64, deberdr::Float64, debefdr::Float64, debezdr::Float64, deberdz::Float64, debefdz::Float64, debezdz::Float64, deperdr::Float64, depefdr::Float64, depezdr::Float64, deperdz::Float64, depefdz::Float64, depezdz::Float64, denerdr2::Float64, denerdrz::Float64, denerdz2::Float64, denefdr2::Float64, denefdrz::Float64, denefdz2::Float64, denezdr2::Float64, denezdrz::Float64, denezdz2::Float64, deberdr2::Float64, deberdrz::Float64, deberdz2::Float64, debefdr2::Float64, debefdrz::Float64, debefdz2::Float64, debezdr2::Float64, debezdrz::Float64, debezdz2::Float64, deperdr2::Float64, deperdrz::Float64, deperdz2::Float64, depefdr2::Float64, depefdrz::Float64, depefdz2::Float64, depezdr2::Float64, depezdrz::Float64, depezdz2::Float64, dbdr::Float64, dbdz::Float64}, st::@NamedTuple{omp2::Vector{Float64}, omc::Vector{Float64}, omc2::Vector{Float64}, caoc2::Float64, S::Float64, D::Float64, P::Float64, dSds::Float64, dSdt::Float64, dSdom::Float64, dDds::Float64, dDdt::Float64, dDdom::Float64, dPds::Float64, dPdt::Float64, dPdom::Float64, T::Vector{Float64}, n::Vector{Float64}, dSds2::Float64, dSdst::Float64, dSdt2::Float64, dDds2::Float64, dDdst::Float64, dDdt2::Float64, dPds2::Float64, dPdst::Float64, dPdt2::Float64}, DD::Matrix{ComplexF64}, U::Float64, V::Float64, dUdr::Float64, dUdz::Float64, dUdkr::Float64, dUdkz::Float64, dUdom::Float64, gD11::Vector{ComplexF64}, gD12::Vector{ComplexF64}, gD22::Vector{ComplexF64}, G::NTuple{4, Matrix{ComplexF64}}, T2::Matrix{Float64}}, ::Vector{BigFloat}, ::Vector{BigFloat})
+The function `_osculating` exists, but no method is defined for this combination of argument types.
+
+Closest candidates are:
+  _osculating(::Any, !Matched::Vector{Float64}, !Matched::Vector{Float64})
+   @ HybridPlasmaPIC <scratch>\src\src\raycon\raycon_conversion.jl:467
+
+s = 0.97
+theta = 4.5
+typeof(e) = ArgumentError
+mi = 1.67262192369e-27
+prob.amass = [0.0005446694485572539, 2.000026215102236, 3.000039322653354]
+H._tah_raycon_ion_species(Float64, units, prob, 3) = (2.0, 2.9999999999999996)
+ArgumentError: annular ion RF receiver charge and mass differ from the ray species
+mi = 1.67262192595e-27
+prob.amass = [0.000544669449293196, 2.0000262178046153, 3.000039326706923]
+H._tah_raycon_ion_species(Float64, units, prob, 3) = (2.0, 2.9999999999999996)
+ArgumentError: annular ion RF receiver charge and mass differ from the ray species

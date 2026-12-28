@@ -164,6 +164,11 @@ pass `cnst = RayconConstants()` for upstream-constant parity (about `1e-5`
 relative shift). Normalized species masses are multiples of `units.mi`
 even with explicit constants. For example, a unit-mass ion with
 `units.mi = 2cnst.mp` has mass number 2 in the SI engine.
+When the mass references differ, Raycon rounds
+`amass[k] * units.mi / cnst.mp` once to Float64. Older normalized
+constructors rounded the ratio first. If this changes a saved
+feedback configuration, use the recorded SI mass numbers with
+the SI constructor to restore its original problem.
 For an event returned by `integrate_ray(units, ...)`, `zdot` and `zddot`
 are the first and second derivatives of that normalized state with respect
 to the same ray parameter σ. Earlier versions left these vectors in SI

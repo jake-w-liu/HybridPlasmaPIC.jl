@@ -49,6 +49,7 @@ module Raycon
 
 using LinearAlgebra
 using ..HybridPlasmaPIC: PlasmaUnits, alfven_speed, gyrofrequency, inertial_length
+using ..HybridPlasmaPIC: _exact_rational, _from_exact
 
 export RayconConstants,
     SolovevEquilibrium,
