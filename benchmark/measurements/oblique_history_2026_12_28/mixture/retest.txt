@@ -1,0 +1,35 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+Test Summary:                       | Pass  Total  Time
+The mean profiles of a moving front |   12     12  1.6s
+Test Summary:                                      | Pass  Total  Time
+The comparison window includes both boundary nodes |    5      5  0.0s
+Test Summary:                                                    | Pass  Total  Time
+One late density profile has its own front and no inferred speed |    8      8  0.1s
+Test Summary:                     | Pass  Total  Time
+Only the published files are read |   12     12  1.4s
+Test Summary:                                                          | Pass  Total  Time
+A rippled magnetic front aligns the two density profiles of each strip |   10     10  0.6s
+Test Summary:                                        | Pass  Total  Time
+A fixed density front and periodic transverse strips |    5      5  0.4s
+Test Summary:                                            | Pass  Total  Time
+The late magnetic window follows the density observation |    5      5  0.5s
+electron pressure force = pressure_gradient
+Test Summary:                                    | Pass  Total  Time
+Runs match the requested mesh, times and species |    3      3  7.0s
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+Test Summary:                          | Pass  Total  Time
+Each refinement keeps the base mixture |    5      5  0.4s
+Test Summary:                                           | Pass  Total  Time
+The pressure comparison changes only the electron force |    5      5  2.6s
+Test Summary:                      | Pass  Total     Time
+A coarse run completes every check |   26     26  2m34.6s
+electron pressure force = pressure_gradient
+electron pressure force = enthalpy_gradient
+(pct = 1, speed = 1.5882386761855396, behind = 2.76215928804194, peak = 3.7237263266038223)
+(pct = 10, speed = 1.5540499384710809, behind = 2.7922834929267677, peak = 3.5467747938268057)
+Test Summary:                                     | Pass  Total  Time
+After correction, same input rejected before read |    6      6  1.1s
+peak = 1067196416

@@ -1,0 +1,30 @@
+Test Summary:                       | Pass  Total  Time
+The mean profiles of a moving front |   12     12  1.5s
+Test Summary:                                      | Pass  Total  Time
+The comparison window includes both boundary nodes |    5      5  0.0s
+Test Summary:                                                    | Pass  Total  Time
+One late density profile has its own front and no inferred speed |    8      8  0.1s
+Test Summary:                     | Pass  Total  Time
+Only the published files are read |   12     12  1.5s
+Test Summary:                                                          | Pass  Total  Time
+A rippled magnetic front aligns the two density profiles of each strip |   10     10  0.6s
+Test Summary:                                        | Pass  Total  Time
+A fixed density front and periodic transverse strips |    5      5  0.6s
+Test Summary:                                            | Pass  Total  Time
+The late magnetic window follows the density observation |    5      5  0.4s
+electron pressure force = pressure_gradient
+Test Summary:                                    | Pass  Total  Time
+Runs match the requested mesh, times and species |    3      3  5.9s
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+electron pressure force = pressure_gradient
+Test Summary:                          | Pass  Total  Time
+Each refinement keeps the base mixture |    7      7  0.4s
+Test Summary:                                           | Pass  Total  Time
+The pressure comparison changes only the electron force |    5      5  1.7s
+Test Summary:                      | Pass  Total     Time
+A coarse run completes every check |   26     26  2m39.2s
+exit = 0

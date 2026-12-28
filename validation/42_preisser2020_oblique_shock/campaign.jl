@@ -85,8 +85,15 @@ function _oblique_campaign(
     end
     println(progress, "electron pressure force = ", pressure_force)
     for (name, percent) in pairs(published)
+        haskey(runs, name) || throw(ArgumentError("missing published run $name"))
         runs[name].fraction == percent / 100 ||
             throw(ArgumentError("$name must use the published He++ fraction of $percent%"))
+    end
+    refinements = filter(!in((:base, :ten_percent)), keys(runs))
+    for name in refinements
+        haskey(runs, :base) || throw(ArgumentError("$name needs a base run for self-convergence"))
+        runs[name].fraction == runs.base.fraction ||
+            throw(ArgumentError("$name and base must use the same He++ fraction"))
     end
     # A missing or changed file ends the case before the long runs.
     references = map(reference, published)
@@ -107,7 +114,7 @@ function _oblique_campaign(
     for name in keys(references)
         append!(published_rows, _oblique_rows("published_$name", means[name], references[name]))
     end
-    for name in filter(!in((:base, :ten_percent)), keys(runs))
+    for name in refinements
         append!(refinement_rows, _oblique_rows(String(name), means[name], means.base))
     end
     mkpath(artifact_dir)

@@ -145,6 +145,41 @@ end
     end
 end
 
+@testset "Each refinement keeps the base mixture" begin
+    mktempdir() do dir
+        reference = _ -> error("unexpected reference read")
+        base = _OBLIQUE_RUNS.ten_percent
+        mesh = _OBLIQUE_RUNS.mesh
+        @test_throws "same He++ fraction" case_46_oblique_shock_mesh(
+            dir;
+            runs = (; base, mesh),
+            reference,
+        )
+        @test_throws "needs a base run" case_46_oblique_shock_mesh(dir; runs = (; mesh), reference)
+        nominal = _OBLIQUE_RUNS[(:base, :steps, :width, :ten_percent)]
+        @test_throws "missing published run base" case_42_preisser2020_oblique_shock(
+            dir;
+            runs = nominal[(:steps, :width, :ten_percent)],
+            reference,
+        )
+        @test_throws "missing published run mesh" case_46_oblique_shock_mesh(
+            dir;
+            runs = (; base = nominal.base),
+            reference,
+        )
+        for name in (:steps, :width)
+            altered = (; nominal[name]..., fraction = 0.10)
+            runs = merge(nominal, NamedTuple{(name,)}((altered,)))
+            @test_throws "same He++ fraction" case_42_preisser2020_oblique_shock(
+                dir;
+                runs,
+                reference,
+            )
+        end
+        @test isempty(readdir(dir))
+    end
+end
+
 @testset "The pressure comparison changes only the electron force" begin
     setting = (; _OBLIQUE_BASE..., cell = 1.0, width = 2.0, protons = 16, helium = 4, steps = 26)
     default, seeds = _oblique_shock_model(setting, 1)

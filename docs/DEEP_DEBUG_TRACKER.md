@@ -1029,6 +1029,13 @@ between the runs were within the original limits. Each run still
 missed the published magnetic peak, magnetic profile and proton
 profile. M046 remains open.
 
+**P26 composition in Cases 42 and 46.** A [reduced run](../benchmark/measurements/oblique_history_2026_12_28/mixture/README.md)
+gave three passing self-comparisons between different helium fractions.
+The driver now checks the base, published labels and all refinement
+fractions before reading data. All 98 Preisser checks passed. Standard
+campaign compositions already matched, so this defect cannot account
+for their profile errors.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,33 @@
+Environment (v"1.13.5", 1, 1, "<scratch>\\src\\HybridPlasmaPIC.jl")
+electron pressure force = pressure_gradient
+(mutant = :steps, e = ErrorException("reference reached before rejecting fraction"))
+electron pressure force = pressure_gradient
+(mutant = :width, e = ErrorException("reference reached before rejecting fraction"))
+electron pressure force = pressure_gradient
+base at the time 20.0 after 8 s
+base at the time 22.5 after 9 s
+base at the time 25.0 after 10 s
+base at the time 27.5 after 11 s
+base at the time 30.0 after 12 s
+base at the time 32.5 after 13 s
+base at the time 35.0 after 14 s
+base at the time 37.5 after 15 s
+base at the time 40.0 after 16 s
+base (speed = 1.7129639257837188, scatter = 0.497281540807013, behind = 2.6827571829957675, peak = 3.287790709558002, seconds = 15.8484666, ions = 8480, level = 0, stages = 11)
+mesh at the time 20.0 after 6 s
+mesh at the time 22.5 after 7 s
+mesh at the time 25.0 after 8 s
+mesh at the time 27.5 after 9 s
+mesh at the time 30.0 after 9 s
+mesh at the time 32.5 after 10 s
+mesh at the time 35.0 after 11 s
+mesh at the time 37.5 after 12 s
+mesh at the time 40.0 after 14 s
+mesh (speed = 1.6854930523565468, scatter = 0.15018709166792144, behind = 2.68367918346668, peak = 3.4191619229939403, seconds = 13.6196178, ions = 8480, level = 0, stages = 11)
+(mutant = :base, metric = "mesh_speed", error = 0.016037041419073375, tolerance = 0.05, status = "pass")
+(mutant = :base, metric = "mesh_behind", error = 0.0003436764522546751, tolerance = 0.05, status = "pass")
+(mutant = :base, metric = "mesh_peak", error = 0.039957292005852595, tolerance = 0.05, status = "pass")
+(mutant = :base, metric = "mesh_B_profile", error = 0.14744682933940406, tolerance = 0.05, status = "fail")
+(mutant = :base, metric = "mesh_protons_profile", error = 0.3620766676565863, tolerance = 0.1, status = "fail")
+(mutant = :base, metric = "mesh_helium_profile", error = 0.47961243839030065, tolerance = 0.1, status = "fail")
+peak = 1016807424
