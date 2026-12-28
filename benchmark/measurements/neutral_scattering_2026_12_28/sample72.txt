@@ -1,0 +1,24 @@
+Julia 1.13.5 threads 1 BLAS 1
+elastic Float32 μn=0.0 measured=Float32[1.8647086f-19, 3.6957945f-20, 5.360393f-19] exact=Float32[1.8647087f-19, 3.695796f-20, 5.360393f-19] Δ=4.280633968568956e-8 equal RNG true
+integrated Float32 measured=Float32[1.8647086f-19, 3.6957945f-20, 5.360393f-19] Δ=4.280633968568956e-8
+narrow Float32 nσ_iz 1.0 ArgumentError("nonzero nσ_iz must survive conversion to particle precision")
+narrow Float32 nσ_iz -1.0 ArgumentError("nonzero nσ_iz must survive conversion to particle precision")
+narrow Float32 E_iz 1.0 ArgumentError("nonzero E_iz must survive conversion to particle precision")
+narrow Float32 E_iz -1.0 ArgumentError("nonzero E_iz must survive conversion to particle precision")
+narrow Float32 T_n 1.0 ArgumentError("nonzero T_n must survive conversion to particle precision")
+narrow Float32 T_n -1.0 ArgumentError("nonzero T_n must survive conversion to particle precision")
+narrow Float32 u_n 1.0 ArgumentError("nonzero u_n[1] must survive conversion to particle precision")
+narrow Float32 u_n -1.0 ArgumentError("nonzero u_n[1] must survive conversion to particle precision")
+threshold Float32 ArgumentError("nonzero E_iz must survive conversion to particle precision")
+elastic Float64 μn=0.0 measured=[1.369971800461324e-58, 2.715241626796893e-59, 3.938194998394294e-58] exact=[1.3699718004613244e-58, 2.7152416267968926e-59, 3.938194998394294e-58] Δ=1.0368133735970038e-16 equal RNG true
+integrated Float64 measured=[1.369971800461324e-58, 2.715241626796893e-59, 3.938194998394294e-58] Δ=1.0368133735970038e-16
+narrow Float64 nσ_iz 1.0 ArgumentError("nonzero nσ_iz must survive conversion to particle precision")
+narrow Float64 nσ_iz -1.0 ArgumentError("nonzero nσ_iz must survive conversion to particle precision")
+narrow Float64 E_iz 1.0 ArgumentError("nonzero E_iz must survive conversion to particle precision")
+narrow Float64 E_iz -1.0 ArgumentError("nonzero E_iz must survive conversion to particle precision")
+narrow Float64 T_n 1.0 ArgumentError("nonzero T_n must survive conversion to particle precision")
+narrow Float64 T_n -1.0 ArgumentError("nonzero T_n must survive conversion to particle precision")
+narrow Float64 u_n 1.0 ArgumentError("nonzero u_n[1] must survive conversion to particle precision")
+narrow Float64 u_n -1.0 ArgumentError("nonzero u_n[1] must survive conversion to particle precision")
+threshold Float64 ArgumentError("nonzero E_iz must survive conversion to particle precision")
+exit = 0

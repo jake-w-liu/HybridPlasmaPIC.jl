@@ -570,7 +570,10 @@ Scattering occurs at rate `nσ*|v - U|` and is isotropic in the finite-mass
 center-of-mass frame. It runs on the post-drift electrons before ionization,
 which then sees the scattered velocities. Elastic scattering changes
 velocities only, continues after the ionization stock is exhausted, and rolls
-back if the later ionization or field refresh fails.
+back if the later ionization or field refresh fails. If a mass fraction
+is too small to retain its precision, the scattering step multiplies
+by the velocity before restoring the binary exponent. A tiny fraction
+can then deliver a representable velocity change.
 
 ### Recoiling elastic reservoir
 
@@ -718,6 +721,9 @@ depletion error leaves the previous state and RNG unchanged. Drive all steps
 through this wrapper; a direct inner step bypasses the source.
 
 This rollback guarantee applies to `step!` on `IonizingElectrostaticPIC`.
+The standalone `ionize_mcc!` and `collide_neutral_mcc!` require nonzero
+rates, binding energies, temperatures and drift components to remain
+nonzero after conversion to particle precision.
 The standalone `ionize_mcc!` samples the caller's RNG before it knows the
 required ID range. Exhaustion leaves the particles and ID counters unchanged
 but may consume draws. For retry with the same draws, pass a copy of an

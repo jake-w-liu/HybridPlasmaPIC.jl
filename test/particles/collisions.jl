@@ -117,6 +117,19 @@ end
     @test H._neutral_sample(-M, M / 2, T(3)) == M / 2
 end
 
+@testset "Small mass fractions can transfer a resolved velocity, $T" for T in (Float32, Float64)
+    high, low = T == Float32 ? (100, -60) : (900, -190)
+    m = ldexp(one(T), high)
+    for exponent in (low, high + Base.exponent(floatmin(T)) - 5)
+        m_n = ldexp(one(T), exponent)
+        gas = (; nσ = one(T), T_n = zero(T), m_n, u_n = (m, zero(T), zero(T)))
+        ps = particles(T, [0, 0, 0]; m)
+        start, rng = deepcopy(ps), Draws(; seed = 5)
+        collide_neutral_mcc!(ps, 1; gas..., rng)
+        @test worst(ps, wide(() -> scattered(start, one(T), gas, rng))) <= 64
+    end
+end
+
 # The first particle has no weight, but it takes part.
 function electrons(::Type{T}, v; weight = 0:length(v)-1, q = -2, m = 0.5) where {T}
     ps = particles(T, v; weight, q, m)
@@ -312,6 +325,29 @@ end
     @test ionize(; rng, nσ_iz = 0)(fast(), usual) == 0
     @test ionize(; rng)(ions(Float64; q = -2), usual) == 0
     @test isempty(rng.record)
+end
+
+@testset "A nonzero MCC input must survive conversion, $T" for T in (Float32, Float64)
+    tiny = BigFloat(nextfloat(zero(T))) / 4
+    # This primary has roughly half the binding energy. Losing the threshold
+    # would make the large hazard create a pair with probability one.
+    speed = T(sqrt(tiny))
+    e = electrons(T, [[speed, zero(T), zero(T)]]; m = 1)
+    @test big(speed)^2 < 2tiny
+    i, rng = ions(T), Draws()
+    for value in (tiny, -tiny)
+        drift = (value, zero(value), zero(value))
+        for change in ((nσ_iz = value,), (T_n = value,), (E_iz = value,), (u_n = drift,))
+            law = (; nσ_iz = T(1024) / speed, E_iz = 0, rng, change...)
+            @test_throws "must survive conversion" ionize_mcc!(e, i, 1; law...)
+        end
+        for change in ((nσ = value,), (T_n = value,), (u_n = drift,))
+            law = (; nσ = 1, T_n = 0, rng, change...)
+            @test_throws "must survive conversion" collide_neutral_mcc!(e, 1; law...)
+        end
+    end
+    @test isempty(rng.record) && (nparticles(e), nparticles(i)) == (1, 0)
+    @test ionize_mcc!(e, i, 1; nσ_iz = -0.0, E_iz = -0.0, rng) == 0
 end
 
 @testset "Collisions with given work arrays allocate nothing, $T" for T in (Float32, Float64)

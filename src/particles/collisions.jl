@@ -868,6 +868,28 @@ end
     return isfinite(v) || !isfinite(draw) ? v : fma(speed, draw, drift)
 end
 
+# Do not silently turn a reaction threshold, rate, temperature or drift into zero.
+# Test the original value as well as the stored one, even on a zero-step request.
+@inline function _neutral_input(
+    name,
+    value::Real,
+    ::Type{T},
+    check = _require_finite_nonnegative_real,
+) where {T}
+    stored = check(name, value, T)
+    if !(value isa T) && _particle_stored_zero(stored) && !_particle_stored_zero(value)
+        throw(ArgumentError("nonzero $name must survive conversion to particle precision"))
+    end
+    return stored
+end
+
+# A subnormal mass fraction can lose all its digits even though its product
+# with a velocity is normal. In this range 1 + smaller/larger rounds to one.
+@inline function _neutral_mass_product(fraction::T, v::T, mass::T, other::T) where {T}
+    fraction >= floatmin(T) && return fraction * v
+    return _finite_muldiv(mass, v, other)
+end
+
 """
     collide_neutral_mcc!(ps::ParticleSet{D,T}, dt; nσ, T_n, m_n=1.0,
                          u_n=(0.0,0.0,0.0), rng=Random.default_rng(),
@@ -889,7 +911,8 @@ the charged population relaxes toward the neutral distribution: its temperature 
 
 `nσ ≥ 0`, `T_n ≥ 0`, `dt ≥ 0`, `m_n > 0`. The elastic and ionizing operators
 retain a representable thermal speed even if the variance overflows or
-underflows. The update is transactional: invalid sampled or
+underflows. Nonzero rate, temperature and drift inputs must remain nonzero
+at particle precision. The update is transactional: invalid sampled or
 computed states throw without changing `ps`. By default this uses three temporary
 velocity vectors; repeated callers can pass a non-aliasing 3-tuple of particle-length
 vectors as `work` to reuse that storage. Returns `ps`.
@@ -904,14 +927,14 @@ function collide_neutral_mcc!(
     rng = Random.default_rng(),
     work = nothing,
 ) where {D,T}
-    nσT = _require_finite_nonnegative_real("nσ (density×cross-section)", nσ, T)
+    nσT = _neutral_input("nσ (density×cross-section)", nσ, T)
     dtT = _represented_nonnegative_dt(T, dt; name = "collide_neutral_mcc!")
-    TnT = _require_finite_nonnegative_real("T_n", T_n, T)
+    TnT = _neutral_input("T_n", T_n, T)
     mnT = _require_finite_positive_real("m_n", m_n, T)
     mp = _require_finite_positive_real("particle mass ps.m", ps.m, T)
-    unx = _require_finite_real("u_n[1]", u_n[1], T)
-    uny = _require_finite_real("u_n[2]", u_n[2], T)
-    unz = _require_finite_real("u_n[3]", u_n[3], T)
+    unx = _neutral_input("u_n[1]", u_n[1], T, _require_finite_real)
+    uny = _neutral_input("u_n[2]", u_n[2], T, _require_finite_real)
+    unz = _neutral_input("u_n[3]", u_n[3], T, _require_finite_real)
     N = _check_particle_storage_axes(ps)
     _require_finite_particle_velocities(ps, "collide_neutral_mcc!")
     (N == 0 || iszero(nσT) || iszero(dtT)) && return ps
@@ -967,15 +990,23 @@ function _neutral_mcc_apply!(
         gmag > 0 || continue
         Pcoll = _collision_probability(rate, gmag, dt) # 1 − exp(−nσ|g|dt)
         rand(rng, T) < Pcoll || continue
-        Vx = μp * vx[p] + μn * vnx                  # centre-of-mass velocity
-        Vy = μp * vy[p] + μn * vny
-        Vz = μp * vz[p] + μn * vnz
+        # Centre of mass and radius of the scattering sphere.
+        Vx =
+            _neutral_mass_product(μp, vx[p], mp, neutral_mass) +
+            _neutral_mass_product(μn, vnx, neutral_mass, mp)
+        Vy =
+            _neutral_mass_product(μp, vy[p], mp, neutral_mass) +
+            _neutral_mass_product(μn, vny, neutral_mass, mp)
+        Vz =
+            _neutral_mass_product(μp, vz[p], mp, neutral_mass) +
+            _neutral_mass_product(μn, vnz, neutral_mass, mp)
+        radius = _neutral_mass_product(μn, gmag, neutral_mass, mp)
         cosχ = 2 * rand(rng, T) - one(T)            # isotropic elastic scatter in CM
         sinχ = sqrt(max(zero(T), one(T) - cosχ * cosχ))
         φ = twoπ * rand(rng, T)
-        outx = Vx + μn * gmag * sinχ * cos(φ)
-        outy = Vy + μn * gmag * sinχ * sin(φ)
-        outz = Vz + μn * gmag * cosχ
+        outx = Vx + radius * sinχ * cos(φ)
+        outy = Vy + radius * sinχ * sin(φ)
+        outz = Vz + radius * cosχ
         (isfinite(outx) && isfinite(outy) && isfinite(outz)) ||
             throw(ArgumentError("collide_neutral_mcc!: scattered velocity must be finite"))
         nvx[p] = outx
@@ -1140,7 +1171,9 @@ weighted electron energy loss is `E_iz Σ_{p∈ionized} w_p`.
 
 `nσ_iz ≥ 0`, `E_iz ≥ 0`, `T_n ≥ 0`, `dt ≥ 0`, `m_n > 0`. The electron species must
 have finite negative charge and the ion species the exactly opposite positive charge, as required
-by the neutral pair-creation model. Elastic-secondary reservoir model (a
+by the neutral pair-creation model. Each nonzero rate, binding energy,
+temperature and drift component must remain nonzero at particle precision.
+Elastic-secondary reservoir model (a
 differential-cross-section secondary spectrum is the upgrade). Returns the ionization count.
 
 **Particle ids.** Persistent per-species counters `e_nextid` and `i_nextid`
@@ -1605,10 +1638,10 @@ function _ionize_mcc_batch!(
     frame = nothing,
     impact_work = nothing,
 ) where {D,T}
-    nσT = _require_finite_nonnegative_real("nσ_iz", nσ_iz, T)
+    nσT = _neutral_input("nσ_iz", nσ_iz, T)
     dtT = _represented_nonnegative_dt(T, dt; name = "ionize_mcc!")
-    Eiz = _require_finite_nonnegative_real("E_iz", E_iz, T)
-    TnT = _require_finite_nonnegative_real("T_n", T_n, T)
+    Eiz = _neutral_input("E_iz", E_iz, T)
+    TnT = _neutral_input("T_n", T_n, T)
     mnT = _require_finite_positive_real("m_n", m_n, T)
     me = _require_finite_positive_real("electron mass", electrons.m, T)
     mi = _require_finite_positive_real("ion mass", ions.m, T)
@@ -1621,9 +1654,9 @@ function _ionize_mcc_batch!(
     )
     _particle_sets_mightalias(electrons, ions) &&
         throw(ArgumentError("ionize_mcc!: electron and ion particle storage must not alias"))
-    unx = _require_finite_real("u_n[1]", u_n[1], T)
-    uny = _require_finite_real("u_n[2]", u_n[2], T)
-    unz = _require_finite_real("u_n[3]", u_n[3], T)
+    unx = _neutral_input("u_n[1]", u_n[1], T, _require_finite_real)
+    uny = _neutral_input("u_n[2]", u_n[2], T, _require_finite_real)
+    unz = _neutral_input("u_n[3]", u_n[3], T, _require_finite_real)
     Ne = _check_particle_storage_axes(electrons)
     _check_particle_storage_axes(ions)
     _require_finite_particle_velocities(electrons, "ionize_mcc!")
