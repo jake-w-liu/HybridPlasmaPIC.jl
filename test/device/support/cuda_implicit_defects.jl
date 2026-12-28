@@ -134,6 +134,42 @@ end
     end
 end
 
+@testset "Coupled Lorentz products retain the gather error" begin
+    for limit in (0, 8), offset in (0, 2)
+        p = ParticleSet{1,Float64}(1; q = 1, m = 1)
+        p.x[1][1] = 2.5
+        p.v[2][1], p.v[3][1], p.weight[1] = 0.25, 0.25, 0.0
+        by, bz = fill(0.75 * 0x1p20, 8), zeros(8)
+        amplitude = 0x1p25
+        bz[2:4] .= (amplitude, nextfloat(0x1p20, offset), -amplitude)
+        st = init!(
+            cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                resident(p);
+                dt = 1.0,
+                c = 0x1p-50,
+                B = map(device, (zeros(8), by, bz)),
+                max_crossings = limit,
+                max_iterations = 1,
+            ),
+        )
+        # Both weighted sums are individually representable. The ordered
+        # Bz sum loses the small offset before subtracting the By product.
+        exact = (BigFloat(bz[2]) + 6bz[3] + bz[4]) / 8
+        @test Float64(exact) == exact
+        @test (bz[2] + 6bz[3] + bz[4]) / 8 == by[3]
+        if iszero(offset)
+            @test step!(st) === st
+        else
+            @test abs(exact - by[3]) / 4 > 1.01e-11
+            before = snapshot(st)
+            @test_throws "iteration budget" step!(st)
+            @test isequal(snapshot(st), before)
+        end
+    end
+end
+
 @testset "A signed drift survives cancellation across empty and moving populations" begin
     for direction in (-1, 1), turns in (0, 1, 2)
         speed = direction * (turns == 0 ? 0.25 : 8.0turns)

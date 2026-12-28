@@ -230,5 +230,6 @@ end
     end
     e = map(x -> _ciy_gather_total(x, electric, tolerance), (ex, ey, ez))
     b = map(x -> _ciy_gather_total(x, magnetic, tolerance), (by, bz))
-    return map(first, e), (bx, map(first, b)...), valid && all(last, e) && all(last, b)
+    ok = valid && all(last, e) && all(last, b)
+    return map(first, e), (bx, map(first, b)...), ok, (ex, ey, ez), (_ciy_exact(bx), by, bz)
 end

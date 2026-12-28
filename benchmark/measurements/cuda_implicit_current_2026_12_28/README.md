@@ -76,3 +76,25 @@ The timings do not establish a general speedup.
 | 6.4.1 | 4,096 | 6.17 | 5.40 | 272,152 | 246,760 |
 | [6.6.0](pc78fast6.txt) | 256 | 4.72 | 4.02 | 86,104 | 79,128 |
 | 6.6.0 | 4,096 | 4.85 | 4.79 | 97,448 | 90,248 |
+
+## Product cancellation and conducting intervals
+
+A fresh audit set a test particle at x = 2.5 with transverse velocity
+(1/4, 1/4). Two large magnetic samples of opposite sign concealed a
+small change in the weighted Bz. Although both field checks passed,
+subtracting the magnetic products gave a defect of 8.73 × 10⁻¹¹
+against a 1.01 × 10⁻¹¹ limit. The new acceptance check retains the
+intervals of the gathered fields through both products. The original
+scalar check remains. The experiment now rejects the first iterate
+and preserves the endpoint. Its exact equilibrium control still passes.
+
+At a conducting wall a variable fine interval one float below twice the
+smallest normal rounded up when halved. The step could pass but its
+clock could no longer be restored after two or three steps. The
+constructor and the variable update now compare before halving. Both
+the one- and two-subcycle cases accept the minimum, reject the shorter
+interval and preserve state on a failed restore.
+
+The [CUDA.jl 6.4.1](bounds82641.txt) and [6.6.0](bounds826.txt) runs on
+the first revision with both corrections each passed 3,894 checks.
+These focused runs preceded the separate normalized Gauss check.

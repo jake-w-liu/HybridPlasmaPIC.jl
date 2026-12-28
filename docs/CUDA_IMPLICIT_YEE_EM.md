@@ -171,7 +171,10 @@ sum before evaluating the Lorentz force. It accounts for amplification
 by the kick coefficient and, for magnetic fields, the orbit speed.
 An unresolved sum is corrected if its bounds permit, otherwise the
 trial fails. These checks apply to the represented midpoint fields
-and orbit weights.
+and orbit weights. Even if two separate fields pass their relative
+checks, cancellation in the magnetic products can expose the remaining
+error. The solver also [propagates the field bounds through the force](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#product-cancellation-and-conducting-intervals)
+and requires the original and bounded residuals to pass.
 
 By default iterate velocities by bounded Picard substitution starting at v0.
 Accept the current trial only if its actual Lorentz, Ampère and Faraday

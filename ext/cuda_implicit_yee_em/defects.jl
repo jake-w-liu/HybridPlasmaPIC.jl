@@ -30,6 +30,17 @@ end
     return _ciy_compensated_add(_ciy_scale(0.5, _ciy_exact(a)), _ciy_scale(0.5, _ciy_exact(b)))
 end
 
+# Preserve the scalar check on the actual gathered values. The second
+# pass carries each independent gather enclosure through both products
+# before subtracting, even when both fields pass a relative error test.
+@inline _ciy_rotation(field::Float64, u, a, b, rel) = _ciy_scale(field, u)
+@inline function _ciy_rotation(field, u, a, b, rel)
+    rel !== nothing && return _ciy_scale(u[1], field)
+    a == b && return _ciy_scale(a, field)
+    half = _ciy_scale(0.5, field)
+    return _ciy_compensated_add(_ciy_scale(a, half), _ciy_scale(b, half))
+end
+
 # The proper-velocity mover uses the represented discrete gradient.
 # In the classical case retain the low part of the arithmetic mean.
 @inline function _ciy_lorentz_bound(v0, v1, p, v, e, b, kick, rel)
@@ -39,8 +50,10 @@ end
     result = 0.0
     @inbounds for d = 1:3
         j, k = _cye_next(d, 3), _cye_previous(d, 3)
-        rotation = _ciy_difference(_ciy_scale(b[k], u[j]), _ciy_scale(b[j], u[k]))
-        force = _ciy_compensated_add(_ciy_exact(e[d]), rotation)
+        left = _ciy_rotation(b[k], u[j], v0[j][p], v1[j][p], rel)
+        right = _ciy_rotation(b[j], u[k], v0[k][p], v1[k][p], rel)
+        electric = e[d] isa Float64 ? _ciy_exact(e[d]) : e[d]
+        force = _ciy_compensated_add(electric, _ciy_difference(left, right))
         change = _ciy_difference(_ciy_exact(v1[d][p]), _ciy_exact(v0[d][p]))
         defect = _ciy_difference(change, _ciy_scale(kick, force))
         result = max(result, CUDA.div_rp(_ciy_abs_bound(defect), max(1.0, abs(v0[d][p]))))

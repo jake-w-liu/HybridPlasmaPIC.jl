@@ -378,19 +378,20 @@ end
         ok &= valid
     end
     value, resolved = _ciy_gather_total(total, scale, tolerance)
-    return value, ok && resolved
+    return value, ok && resolved, total
 end
 
 @inline function _ciy_gather(E, B, a, n, electric, magnetic, tolerance)
     nodes = ntuple(k -> _cie_cell(a.cell + k - 3, n), Val(6))
     faces = ntuple(k -> nodes[k], Val(5))
-    ex, xok = _ciy_weighted_gather(E[1], faces, a.faces, electric, tolerance)
-    ey, yok = _ciy_weighted_gather(E[2], nodes, a.nodes, electric, tolerance)
-    ez, zok = _ciy_weighted_gather(E[3], nodes, a.nodes, electric, tolerance)
-    by, byok = _ciy_weighted_gather(B[2], faces, a.faces, magnetic, tolerance)
-    bz, bzok = _ciy_weighted_gather(B[3], faces, a.faces, magnetic, tolerance)
+    ex, xok, x = _ciy_weighted_gather(E[1], faces, a.faces, electric, tolerance)
+    ey, yok, y = _ciy_weighted_gather(E[2], nodes, a.nodes, electric, tolerance)
+    ez, zok, z = _ciy_weighted_gather(E[3], nodes, a.nodes, electric, tolerance)
+    by, byok, u = _ciy_weighted_gather(B[2], faces, a.faces, magnetic, tolerance)
+    bz, bzok, w = _ciy_weighted_gather(B[3], faces, a.faces, magnetic, tolerance)
     @inbounds bx = B[1][nodes[3]]
-    return (ex, ey, ez), (bx, by, bz), xok && yok && zok && byok && bzok
+    valid = xok && yok && zok && byok && bzok
+    return (ex, ey, ez), (bx, by, bz), valid, (x, y, z), (_ciy_exact(bx), u, w)
 end
 
 @inline function _ciy_add_product(a, b, c)
@@ -465,7 +466,8 @@ function _ciy_force!(
             speed = max(abs(v[1]), abs(v[2]), abs(v[3]))
             electric_scale = max(1.0, abs(kick))
             magnetic_scale = clamp(CUDA.mul_rp(abs(kick), speed), 1.0, floatmax(Float64))
-            e, b, gathered = _ciy_gather(E, B, a, n, electric_scale, magnetic_scale, tolerance)
+            e, b, gathered, eb, bb =
+                _ciy_gather(E, B, a, n, electric_scale, magnetic_scale, tolerance)
             defects = (0.0, 0.0, 0.0)
             charge, loaded = _cye_product(q, weights[p])
             mass, weighted = _cye_product(m, weights[p])
@@ -514,6 +516,9 @@ function _ciy_force!(
             # other rows need independent cancellation-aware acceptance.
             if norm <= tolerance
                 bound = _ciy_lorentz_bound(v0, v1, p, v, e, b, kick, rel)
+                if bound <= tolerance
+                    bound = _ciy_lorentz_bound(v0, v1, p, v, eb, bb, kick, rel)
+                end
                 bound <= tolerance || _ciy_maximum!(status, 5, bound)
             end
             _ciy_maximum!(status, 4, norm)
