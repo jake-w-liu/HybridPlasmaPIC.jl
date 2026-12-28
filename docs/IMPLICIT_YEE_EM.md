@@ -340,7 +340,8 @@ order. All counts equal to one use the single-orbit policy. With a count
 `N_s`, population `s` has `N_s` consecutive velocity unknowns in the same
 nonlinear solve. Each leg uses `τ_s = Q(dt)/N_s` and the mean of its two
 velocity endpoints. All legs gather from the common conditioned macro
-midpoint fields. `dt/N_s` must resolve both half intervals. The additional
+midpoint fields. Both the supplied and converted durations must satisfy
+`dt ≥ 2 N_s floatmin(T)` so each particle half interval is resolved. The additional
 unknowns and coupling evaluations scale with the scheduled particle count.
 
 The model carries an exact wrapped position on each axis between legs and

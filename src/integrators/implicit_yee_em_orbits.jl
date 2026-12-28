@@ -21,12 +21,21 @@ function _pyee_orbit_slots(species, counts::Tuple, total)
     return slots
 end
 
-function _pyee_check_orbit_duration(st, h::T) where {T}
+function _pyee_check_orbit_duration(st, h::T, dt = h) where {T}
     schedule = st.orbit_schedule
     schedule === nothing && return nothing
-    Q = _exact_rational
-    Q(h) >= 2 * Q(floatmin(T)) * maximum(schedule) ||
+    # Counts are powers of two. The minimum admissible macro duration is
+    # exactly representable. A shorter input can round up to that boundary.
+    limit = T(maximum(schedule)) * (2 * floatmin(T))
+    h >= limit ||
         throw(ArgumentError("compatible Yee dt/subcycles must resolve each particle half interval"))
+    h == limit &&
+        dt < limit &&
+        throw(
+            ArgumentError(
+                "compatible Yee dt/subcycles must resolve each particle half interval before conversion",
+            ),
+        )
     return nothing
 end
 

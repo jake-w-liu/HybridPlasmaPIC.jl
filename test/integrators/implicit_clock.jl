@@ -1,5 +1,31 @@
 using HybridPlasmaPIC, Serialization, Test
 
+@testset "The supplied interval resolves the shortest Yee half leg" for T in (Float32, Float64),
+    boundary in (:periodic, :pec)
+
+    g = YeeGrid((4,), (T(4),); boundaries = (boundary,))
+    particles = [ParticleSet{1,T}(1; q = 0, m = 1) for _ = 1:2]
+    for ps in particles
+        ps.x[1][1] = ps.v[1][1] = ps.weight[1] = one(T)
+    end
+    st = ImplicitYeeEMPICStepper(
+        g,
+        particles;
+        shape = YeeTriangularCloud(T(1 / 2)),
+        subcycles = (2, 4),
+        particle_boundary = boundary === :periodic ? :periodic : :reject,
+    )
+    init!(st, particles)
+    limit = 8floatmin(T)
+    short = prevfloat(BigFloat(limit))
+    @test short < limit == T(short)
+    @test_throws "each particle half interval before conversion" step!(st, particles, short)
+    @test iszero(st.time[]) && iszero(st.step[]) && st.last_report === nothing
+    @test step!(st, particles, BigFloat(limit)) === st
+    @test st.time[] == limit && st.step[] == 1
+    @test step!(st, particles, 0) === st
+end
+
 # With zero fields and no particles, changing the duration leaves every
 # residual and work term unchanged. The clock is the only discriminator.
 function change_interval(saved, time, dt)

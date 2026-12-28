@@ -1964,7 +1964,7 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
         iszero(h) &&
             !iszero(dt) &&
             throw(ArgumentError("compatible Yee nonzero dt must survive conversion"))
-        iszero(h) || _pyee_check_orbit_duration(st, h)
+        iszero(h) || _pyee_check_orbit_duration(st, h, dt)
         _pyee_stage!(st, species, h)
         _pyee_ready!(st)
         iszero(h) && return st
