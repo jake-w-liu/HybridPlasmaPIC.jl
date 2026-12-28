@@ -1,0 +1,16 @@
+[testset] depth=2 seconds=28.2 compile=22.2 name=The initial periodic mean binds the first opening, schema 1
+[testset] depth=2 seconds=2.9 compile=2.6 name=The initial periodic mean binds the first opening, schema 2
+[testset] depth=2 seconds=5.1 compile=3.2 name=The initial periodic mean binds the first opening, schema 3
+[testset] depth=2 seconds=2.4 compile=2.2 name=The initial periodic mean binds the first opening, schema 4
+[testset] depth=2 seconds=4.9 compile=2.7 name=The initial periodic mean binds the first opening, schema 5
+[testset] depth=2 seconds=2.2 compile=1.9 name=The initial periodic mean binds the first opening, schema 6
+[testset] depth=2 seconds=4.4 compile=2.5 name=The initial periodic mean binds the first opening, schema 7
+[testset] depth=2 seconds=2.4 compile=2.1 name=The initial periodic mean binds the first opening, schema 8
+[testset] depth=2 seconds=1.7 compile=0.9 name=The first periodic interval must admit its field coefficients
+[testset] depth=2 seconds=3.6 compile=2.7 name=Earlier periodic intervals admit all coefficients
+[testset] depth=2 seconds=15.7 compile=13.1 name=Earlier PEC intervals admit fine coefficients
+[testset] depth=1 seconds=92.6 compile=57.8 name=device/cuda_implicit_origin.jl
+[testset] depth=0 seconds=93.0 compile=58.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  455    455  1m33.0s
+exit = 0

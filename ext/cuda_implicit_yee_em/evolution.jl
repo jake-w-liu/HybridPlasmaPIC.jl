@@ -192,7 +192,27 @@ function _ciy_factors(cfg, h, reference = nothing)
     return (; factors..., courant = _ciy_courant(cfg.n, cfg.dx, h, cfg.c))
 end
 
-function _ciy_clock(cfg, time, step, interval)
+# A variable history near the constructor interval needs only two
+# endpoints to establish the same coefficient bounds as the search.
+# Leave a factor of four on both sides of every linear coefficient.
+# The response is quadratic, and the largest Fourier symbol is at most
+# one. An extreme coefficient always takes the general path.
+@inline function _ciy_interior_history(cfg, start, prior, courant)
+    safe(x) = 4floatmin(Float64) < abs(x) < floatmax(Float64) / 4
+    safe(cfg.dt) &&
+        safe(cfg.magnetic) &&
+        safe(cfg.electric) &&
+        safe(courant) &&
+        courant < sqrt(floatmax(Float64)) / 8 &&
+        all(x -> iszero(x) || safe(x), cfg.kicks) || return false
+    if haskey(cfg, :response_frequency)
+        iszero(cfg.response_frequency) || safe(cfg.response) || return false
+    end
+    finish(h) = _CH._fixed_step_replayed_time(h, prior, 0.0; saturate = true)
+    return finish(cfg.dt / 2) <= start <= finish(2 * cfg.dt)
+end
+
+function _ciy_clock(cfg, time, step, interval, courant = nothing)
     step isa Int && step >= 0 && time isa Float64 && interval isa _CIYInterval || return false
     if !_ciy_variable(cfg)
         return isequal(time, _CH._fixed_step_replayed_time(cfg.dt, step))
@@ -213,6 +233,9 @@ function _ciy_clock(cfg, time, step, interval)
     # is exactly additive through 2^53 steps. Later additions must advance.
     count = min(prior, Int(1) << precision(Float64))
     start >= nextfloat(count * floatmin(Float64), prior - count) || return false
+    if courant !== nothing && prior > 1 && _ciy_interior_history(cfg, start, prior, courant)
+        return true
+    end
     # At step two the first duration is known. Later, a bound on the
     # smallest or largest earlier duration must admit the same factors.
     bound =
@@ -688,7 +711,7 @@ function _ciy_ready(st, species)
     st.initialized &&
         st.step >= 0 &&
         (st.step == 0) == (st.last === nothing) &&
-        _ciy_clock(st.configuration, st.time, st.step, st.interval) ||
+        _ciy_clock(st.configuration, st.time, st.step, st.interval, st.reference_courant) ||
         throw(ArgumentError("CUDA implicit Yee requires an initialized integer-time boundary"))
     _ces_particle_values(st, species)
     openings = _ciy_public(st.species)

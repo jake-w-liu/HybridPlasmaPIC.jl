@@ -205,3 +205,34 @@ end
         @test isequal(cuda_yee_em_host_snapshot(st), saved)
     end
 end
+
+@testset "Interior variable histories agree with coefficient replay" begin
+    K = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    for frequency in (nothing, 0.0, 0.125)
+        ps = resident(ParticleSet{1,Float64}(0; q = -1, m = 2))
+        st = init!(
+            cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                ps;
+                dt = 0.125,
+                variable_dt = true,
+                response_frequency = frequency,
+            ),
+        )
+        cfg, courant = st.configuration, st.reference_courant
+        for h in (cfg.dt / 2, 0.1, cfg.dt, 0.2, 2 * cfg.dt, 4 * cfg.dt)
+            for prior in (2, 5, 97, 1025)
+                start = foldl(+, fill(h, prior); init = 0.0)
+                interval = (; time = start, step = prior, dt = cfg.dt)
+                @test K._ciy_interior_history(cfg, start, prior, courant) == (h <= 2 * cfg.dt)
+                @test K._ciy_clock(cfg, start + cfg.dt, prior + 1, interval)
+                @test K._ciy_clock(cfg, start + cfg.dt, prior + 1, interval, courant)
+            end
+        end
+        for k = 1:5
+            step!(st; dt = isodd(k) ? cfg.dt / 2 : cfg.dt)
+        end
+        @test snapshot(st).time == 7 / 16
+    end
+end

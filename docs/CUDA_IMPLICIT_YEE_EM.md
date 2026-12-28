@@ -287,6 +287,9 @@ uses that duration to check that all first-step coefficients were
 representable. At later steps it bounds the opening time by repeated
 rounded additions of earlier admissible intervals, including the
 field coefficients, particle kicks and optional local response.
+The live check can [bound the opening directly](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#variable-duration-check)
+when half and twice the reference duration both leave the coefficients
+safely inside their representable ranges.
 Restore accepts different destination counts under the same configuration
 and publishes only after the closing bits and receipt match. This requires
 reproducible device arithmetic, cuFFT and reductions. The witness covers

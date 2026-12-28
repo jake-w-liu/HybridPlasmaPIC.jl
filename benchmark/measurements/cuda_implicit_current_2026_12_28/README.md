@@ -51,3 +51,28 @@ A separate 256-node run with eleven timed steps on CUDA 6.6.0 measured
 4.63 to 4.65 ms for fixed steps and 4.47 to 10.06 ms for variable
 steps. The latter exceeded the 1.5× screen. The larger time did not
 recur here. All eight comparisons showed higher host allocations.
+
+## Variable duration check
+
+On a live variable clock, checking all earlier coefficients by binary
+search is unnecessary when a safe interval brackets the opening time.
+With sufficient range on every coefficient, repeating half and twice
+the reference duration bounds the represented schedule. The test
+uses the monotonicity of rounded addition. The general search remains
+in use outside that bracket and in detached checkpoint reads.
+
+The [6.4.1](fast78t641.txt) and [6.6.0](fast78t6.txt) suites each
+passed 455 clock and restart checks. These trials include the additional
+check of both gathered magnetic products. They predate the normalized
+Gauss admission correction. Each candidate reproduced the original four
+ordinary waves, including the next steps. For alternating steps, median
+host allocations fell by 4,328 to 4,880 bytes relative to the first
+revision. The largest fixed-step time increase was 5.06 to 6.19 ms.
+The timings do not establish a general speedup.
+
+| CUDA.jl | Nodes | Fixed ms | Variable ms | Fixed bytes | Variable bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [6.4.1](pc78fast641.txt) | 256 | 6.19 | 5.07 | 219,104 | 194,080 |
+| 6.4.1 | 4,096 | 6.17 | 5.40 | 272,152 | 246,760 |
+| [6.6.0](pc78fast6.txt) | 256 | 4.72 | 4.02 | 86,104 | 79,128 |
+| 6.6.0 | 4,096 | 4.85 | 4.79 | 97,448 | 90,248 |
