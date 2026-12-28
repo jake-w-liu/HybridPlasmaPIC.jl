@@ -290,5 +290,46 @@ end
     end
 end
 
+@testset "Large null modes and a unit charged sheet $T $n" for T in (Float32, Float64),
+    n in ((7,), (7, 4), (7, 4, 2))
+
+    # The second and third axes span several joint parity classes.
+    # The wide classes carry a DC or checkerboard of 1/eps. Others
+    # carry only the unit sheet, whose electric field is independent
+    # of both transverse coordinates.
+    for sheet in (0, 1), policy in (nothing, :signed_bins)
+        row = ParticleSet{length(n),T}(prod(n); q = 1, m = 1)
+        expected = zeros(Float64, n)
+        for (p, I) in enumerate(CartesianIndices(n))
+            for d in eachindex(n)
+                row.x[d][p] = I[d] - 1
+            end
+            level = length(n) >= 2 && iseven(I[2]) ? zero(T) : inv(eps(T))
+            length(n) == 3 && iseven(I[3]) && (level /= 2)
+            row.weight[p] = level + (I[1] == 2 ? sheet : 0)
+            expected[I] = sheet * sum(k -> sinpi(2k * (I[1] - 2) / 7) / (π * k), 1:3)
+        end
+        st = cuda_electrostatic_stepper(
+            n,
+            T.(n),
+            resident(row);
+            dt = DT,
+            shape = NGP(),
+            charge_sum = policy,
+        )
+        for state in (init!, step!)
+            s = snapshot(state(st))
+            @test vec(s.fields.rho) == row.weight
+            @test maximum(abs, s.fields.E[1] .- expected) <= 32eps(T)
+            @test all(d -> maximum(abs, s.fields.E[d]) <= 32eps(T), 2:3)
+            @test cuda_electrostatic_host_diagnostics(st).projected_gauss_error <= 64eps(T)
+            iszero(sheet) && @test all(a -> all(iszero, a), s.fields.E)
+            if state === step!
+                @test maximum(abs, only(s.species).v[1] .- DT .* vec(expected)) <= 32eps(T) * DT
+            end
+        end
+    end
+end
+
 include("support/cuda_electrostatic_signed.jl")
 include("support/cuda_electrostatic_proper.jl")

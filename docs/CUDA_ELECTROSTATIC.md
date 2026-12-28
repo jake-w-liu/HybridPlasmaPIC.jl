@@ -94,6 +94,20 @@ in `projected_parity_means`. Subtract the corresponding class mean
 at each node to compare the charge with the spectral divergence.
 The usual DC mean is in `projected_mean_charge`.
 
+The Cartesian and specialized D1 solvers guard against roundoff from
+large projected modes in the forward transform. The device compares
+each charge with the first value in its parity class. When the largest
+difference is at most `sqrt(eps(T))` times the largest charge magnitude,
+the solver subtracts the class reference where its magnitude exceeds
+twice that difference. This subtraction is exact, and the removed
+array belongs to the nullspace. Other classes are already small. The
+first electric component holds the temporary source. The stored charge,
+the multipliers and the diagnostic means keep their original definitions.
+
+Save and restore apply the same projection before comparing fields.
+An older checkpoint whose field contains roundoff from a large projected
+mode can fail the existing bitwise replay check.
+
 Save and restore both repeat the deposition with bounds for Float64
 atomic order, including repeated stencil visits on thin axes. Then
 the solver checks every saved electric component bit for bit against

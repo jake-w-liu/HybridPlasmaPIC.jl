@@ -599,9 +599,40 @@ function _ces_solve!(st, field, positions, species)
     return _ces_poisson!(st, field.Ex, field.rho)
 end
 
+# A large null mode can leak through forward FFT roundoff before the
+# multiplier zeros it. Measure the within-class variation in the same
+# reduction as the input magnitude. Center only when the variation is
+# below half precision relative to the raw source. The ordinary solve
+# and its replay keep the original input bits.
+function _ces_fft_source!(st, scratch, charge)
+    T = eltype(charge)
+    rows = Base.Broadcast.broadcasted(_ces_extent, charge, CartesianIndices(charge), Ref(charge))
+    peak, spread = mapreduce(
+        identity,
+        _ces_extent_merge,
+        Base.Broadcast.instantiate(rows);
+        init = (zero(T), zero(T)),
+    )
+    if !isfinite(peak)
+        _ch_status!(st.status, st.stream, "electrostatic scatter")
+        throw(ArgumentError("CUDA electrostatic charge must be finite"))
+    end
+    n = length(charge)
+    if !iszero(peak) && spread <= sqrt(eps(T)) * peak
+        # For |ref| > 2 spread the subtraction is exact by Sterbenz.
+        # Every other class is already bounded by 3 spread. The first
+        # electric component is available until the inverse transform.
+        _ch_enqueue!(st, "electrostatic projection", _ces_center!, n, scratch, charge, 2spread)
+        charge = scratch
+        peak = 4spread
+    end
+    safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, st.g.gain)
+    return charge, _CH.SpectralOperators._fft_input_scale(peak, safe)
+end
+
 function _ces_poisson!(st, electric, charge)
-    scale = _ch_fft_scale(st, (charge,))
-    _ch_forward!(st, charge, scale)
+    source, scale = _ces_fft_source!(st, electric, charge)
+    _ch_forward!(st, source, scale)
     _ch_launch!(
         st,
         "electrostatic Poisson multiplier",

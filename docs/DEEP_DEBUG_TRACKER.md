@@ -710,6 +710,17 @@ and retain the width residual. On physical CUDA.jl 6.6.0 all
 1,888 coupling assertions passed including Float32 and Float64,
 D1–3, small spline tails and exact odd-grid images.
 
+**Electrostatic null modes on CUDA.** With uniform Float32 charge
+1/eps on 71 nodes, FFT roundoff created a maximum field of
+15.327673 and accelerated a resting weightless tracer to 0.022510136.
+Remove large parity-class constants before the transform when the
+within-class differences are small. Reuse the first electric array.
+All 39 constant cases in D1–3 gave exact zero field and velocity
+on CUDA.jl 6.4.1, and 48 historical cross-runtime checks passed.
+An earlier file with inconsistent stored E can fail bitwise replay.
+The 6.6.0 device selection passed 59,762 assertions before the
+separate half-period guard in `49dcf672`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

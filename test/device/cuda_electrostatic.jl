@@ -104,6 +104,25 @@ end
     proper && shape isa TSC && replay(st, build)
 end
 
+@testset "No force from a uniform background, proper motion $proper" for proper in (false, true)
+    build() = model(
+        population([1.0], (0, 0, 0); weight = [0.0]);
+        n = 7,
+        L = 7.0,
+        background_charge = inv(eps(Float64)),
+        relativistic_c = proper ? 1.0 : nothing,
+    )
+    st = build()
+    for _ = 1:3
+        saved = snapshot(step!(st))
+        @test all(==(inv(eps(Float64))), saved.fields.rho)
+        @test all(iszero, saved.fields.Ex)
+        @test only(saved.species).x[1] == [1.0]
+        @test only(saved.species).v[1] == [0.0]
+    end
+    replay(st, build)
+end
+
 @testset "Proper speed above c, physical speed below c" begin
     st = model(population([0.25], (0.95, 0.125, 0.0); q = 0); relativistic_c = 1.0)
     before = snapshot(st)

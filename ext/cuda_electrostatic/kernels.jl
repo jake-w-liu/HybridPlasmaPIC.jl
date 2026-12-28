@@ -155,6 +155,29 @@ function _ces_finish_kick!(status, vx, x, Ex, kick, L, dx, n, shape, count)
     return nothing
 end
 
+# The joint DC and Nyquist modes are exactly the fields constant on
+# each parity class. Every cell in a class uses the same representative.
+@inline function _ces_parity_reference(charge, I::CartesianIndex{D}) where {D}
+    n = size(charge)
+    first = ntuple(d -> iseven(n[d]) ? 1 + ((I[d] - 1) & 1) : 1, Val(D))
+    return @inbounds charge[first...]
+end
+
+@inline _ces_extent(v, I, charge) = (abs(v), abs(v - _ces_parity_reference(charge, I)))
+@inline _ces_extent_merge(a, b) = (max(a[1], b[1]), max(a[2], b[2]))
+
+function _ces_center!(status, out, charge, threshold, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            ref = _ces_parity_reference(charge, CartesianIndices(charge)[i])
+            v = charge[i]
+            out[i] = abs(ref) > threshold ? CUDA.sub_rn(v, ref) : v
+        end
+    end
+    return nothing
+end
+
 # The projected modes are zero by policy. Every nonprojected product must
 # resolve without underflow, like the resident FFT scaling and inverse store.
 function _ces_poisson_mode!(status, out, charge, multiplier, count)

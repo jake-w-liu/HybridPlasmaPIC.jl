@@ -344,12 +344,9 @@ end
 function _cex_poisson_solve!(st::_CartesianES{T}, f; finish = true) where {T}
     fft = st.fourier
     count = length(f.rho)
-    safe = _CH.SpectralOperators._fft_safe_magnitude(T, count, st.g.gain)
-    magnitude = maximum(abs, f.rho)
-    isfinite(magnitude) || _ch_status!(st.status, st.stream, "electrostatic scatter")
-    scale = _CH.SpectralOperators._fft_input_scale(magnitude, safe)
+    source, scale = _ces_fft_source!(st, f.E[1], f.rho)
     label = "electrostatic scatter and Poisson"
-    _ch_enqueue!(st, label, _ch_fft_copy!, count, fft.input, f.rho, scale)
+    _ch_enqueue!(st, label, _ch_fft_copy!, count, fft.input, source, scale)
     LinearAlgebra.mul!(fft.input, fft.forward, fft.input)
     for d = 1:3
         if d > length(st.g.n)
