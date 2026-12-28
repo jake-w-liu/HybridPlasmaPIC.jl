@@ -808,6 +808,16 @@ and 4,051 neighboring checks](../benchmark/measurements/yee_prescribed_mean_2026
 Every rank in the [2, 4 and 8-rank repeats](../benchmark/measurements/dense_reaction_2026_12_28/README.md#integrated-cpu-results)
 passed 147 checks on serial-source transport and ownership.
 
+**Antenna and RF receipts.** A silent interval admitted a spurious
+1/4 credit that changed the next Bz from 0.05758 to 0.03592.
+`1ab4298d` checks each work entry against the energy increment
+allowed by the cell volume and magnetic precision. The [serial
+run](../benchmark/measurements/antenna_energy_2026_12_28/README.md) passed 4,653 checks and each
+of 2, 4 and 8 ranks passed 12. The combined [ray and receiver
+replay](../benchmark/measurements/raycon_power_2026_12_28/README.md#integration-and-historical-continuation)
+passed 4,013 package checks, 847 coupled checks and 52 historical
+comparisons. JET found no package reports and 86 external reports.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

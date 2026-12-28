@@ -1,0 +1,2 @@
+Float 32 independent conditions 15360 passed
+Float 64 independent conditions 15360 passed

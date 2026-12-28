@@ -1,0 +1,16 @@
+12.5536994934082 GiB available
+pathof(H) = "<scratch>\\base\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+(antenna_work(first(ordinary))).last_envelope_integral = 0//1
+Float64(credit) = 0.3333333333333333
+Float64((antenna_work(first(restored))).reservoir_energy) = 0.48058929221195035
+((first(ordinary)).inner.fields.B[3])[1] = 0.05757750891998
+((first(restored)).inner.fields.B[3])[1] = 0.030387616880344356
+Float64(credit) = 0.25
+Float64((antenna_work(first(restored))).reservoir_energy) = 0.397255958878617
+((first(ordinary)).inner.fields.B[3])[1] = 0.05757750891998
+((first(restored)).inner.fields.B[3])[1] = 0.035918876025629085
+Float64(credit) = 0.0
+Float64((antenna_work(first(restored))).reservoir_energy) = 0.147255958878617
+((first(ordinary)).inner.fields.B[3])[1] = 0.05757750891998
+((first(restored)).inner.fields.B[3])[1] = 0.05757750891998

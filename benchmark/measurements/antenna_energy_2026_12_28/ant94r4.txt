@@ -1,0 +1,21 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_hybrid_antenna
+Test Summary:             | Pass  Total   Time
+mpi/pencil_hybrid_antenna |   12     12  17.9s
+peak=1084551168
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_hybrid_antenna
+Test Summary:             | Pass  Total   Time
+mpi/pencil_hybrid_antenna |   12     12  17.9s
+peak=1097764864
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_hybrid_antenna
+Test Summary:             | Pass  Total   Time
+mpi/pencil_hybrid_antenna |   12     12  18.0s
+peak=1070034944
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_hybrid_antenna
+Test Summary:             | Pass  Total   Time
+mpi/pencil_hybrid_antenna |   12     12  17.9s
+peak=1078632448
+exit = 0

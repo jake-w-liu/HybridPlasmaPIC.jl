@@ -41,3 +41,23 @@ and ampl.jl separately there. In the new checkout run all.jl with
 the same switches. This reads ../old. For the intermediate run
 use the focused selectors at the top of all.jl on `010dbf0c`.
 The scratch paths in the logs are abbreviated.
+
+## Integration and historical continuation
+
+An export of `d6979877` with both fixes from `010dbf0c` and `d0a4ffca`
+passed the [4,013 package assertions](rr94tests.txt) selected with
+`-O1 --check-bounds=yes test/runtests.jl raycon/ models/toroidal_annulus electrons/annulus_rf_heating diagnostics/ray_tracing`.
+[JET](rr94jet.txt) found no package reports and 86 external reports.
+The [847 coupled checks](rr94coupled.txt) from `benchmark/raycon_coupled.jl`
+measured orders 1.8432 for mesh, 2.0001 for composite midpoint loading, 0.9298
+for dose and 0.9975 for velocity.
+
+Use the [twelve earlier histories](../raycon_replay_2026_12_28/README.md)
+with `benchmark/raycon_history.jl`. The [electron reader](rr94eread.txt)
+used `read eb3 ea1 eb1 eb2 ea2 ea3`. The [ion reader](rr94iread.txt)
+used `ion-read ib3 ia1 ib1 ib2 ia2 ia3`. Each compared four raw
+boundaries across six runs. For each leading history the raw file and
+archive at step 96 both reproduced step 128 through the package's
+history comparison and closed the accounting balance exactly. Both
+readers passed all 26 assertions. This test does not exercise launches
+with the lost attenuation above.
