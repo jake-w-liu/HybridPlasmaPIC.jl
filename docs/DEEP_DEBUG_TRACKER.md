@@ -1625,6 +1625,14 @@ endpoint checks. Each physical CUDA version passed 2,396 focused and
 and 12 transactional refusals. Each version read 36 wave files per
 schema from the other runtime and reproduced the next step.
 
+**P18, serial midpoint curls.** An axial gradient produced a spurious
+magnetic update on prime transverse axes. Across the [75 FFTW cases](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/planes/README.md),
+six linear and six line search refusals disappeared after exact removal
+of the axial part before the transform. The original 63 successes
+needed 2,488 residual calls in place of 2,900. Independent gradient
+and perturbation checks cover all axes in both precisions. The Linux
+failure at `85839656` had a different symptom in the same stream test.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

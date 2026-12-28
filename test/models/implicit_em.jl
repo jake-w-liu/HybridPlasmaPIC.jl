@@ -35,6 +35,38 @@ end
     @test H._implicit_em_dc((row, -row)) == (expected, -expected)
 end
 
+@testset "Curl of an axial field with a resolved transverse perturbation" begin
+    for T in (Float32, Float64)
+        n = (7, 7, 3)
+        g = FourierGrid(n, T.(n))
+        vector() = ntuple(_ -> zeros(T, n), 3)
+        field, result, scratch = vector(), vector(), vector()
+        for d = 1:3
+            foreach(a -> fill!(a, zero(T)), field)
+            # Every component depending only on its own coordinate
+            # has exactly zero curl, even on a prime transverse axis.
+            for I in CartesianIndices(n)
+                field[d][I] = (isodd(I[d]) ? T(1) : T(-1)) / (4eps(T))
+            end
+            gradient = copy(field[d])
+            H._implicit_em_curl!(result, field, g, scratch)
+            @test all(a -> all(iszero, a), result)
+            @test field[d] == gradient
+            # Add a represented unit impulse along a transverse axis.
+            # Its curl must survive the much larger axial component.
+            index = mod1(d + 1, 3)
+            selectdim(field[d], index, 1) .+= one(T)
+            reference, perturbation = vector(), vector()
+            perturbation[d] .= field[d] .- gradient
+            curl!(reference, perturbation, g)
+            H._implicit_em_curl!(result, field, g, scratch)
+            @test maximum(a -> maximum(abs, a), reference) > T(1 / 2)
+            @test all(j -> maximum(abs, reference[j] .- result[j]) < 32eps(T), 1:3)
+            @test field[d] == gradient .+ perturbation[d]
+        end
+    end
+end
+
 @testset "Weak kicks in shifted three-plane streams" begin
     T = Float32
     for (n, factor, middle, shift, forcing) in (

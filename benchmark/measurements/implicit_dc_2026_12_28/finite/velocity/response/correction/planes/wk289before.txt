@@ -1,0 +1,114 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\wk265-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 2
+FFTW.get_num_threads() = 1
+(flags = nothing, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = nothing, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = nothing, axes = (1, 2, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(reason = :backtrack_limit, residuals = (9.1840645f-14, 6.098988f-7, 2.2833947f-5))
+(flags = 0x00000042, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (:backtrack_limit, false))
+(flags = 0x00000042, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (10, 29, 59, 8.054409f-14, 9.2873637f-7, 1.373124f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(reason = :linear_residual, residuals = (6.4469426f-14, 2.827967f-7, 1.5904843f-5))
+(flags = 0x00000042, axes = (1, 2, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (:linear_residual, false))
+(reason = :backtrack_limit, residuals = (9.1840645f-14, 6.098988f-7, 2.2833947f-5))
+(flags = 0x00000042, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (:backtrack_limit, false))
+(flags = 0x00000042, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (10, 29, 59, 8.054409f-14, 9.2873637f-7, 1.373124f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(reason = :linear_residual, residuals = (6.4469426f-14, 2.827967f-7, 1.5904843f-5))
+(flags = 0x00000042, axes = (3, 2, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (:linear_residual, false))
+(reason = :backtrack_limit, residuals = (9.1840645f-14, 6.098988f-7, 2.2833947f-5))
+(flags = 0x00000042, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (:backtrack_limit, false))
+(flags = 0x00000042, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (10, 29, 59, 8.054409f-14, 9.2873637f-7, 1.373124f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(reason = :linear_residual, residuals = (6.4469426f-14, 2.827967f-7, 1.5904843f-5))
+(flags = 0x00000042, axes = (2, 3, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (:linear_residual, false))
+(reason = :backtrack_limit, residuals = (9.1840645f-14, 6.098988f-7, 2.2833947f-5))
+(flags = 0x00000042, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (:backtrack_limit, false))
+(flags = 0x00000042, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (10, 29, 59, 8.054409f-14, 9.2873637f-7, 1.373124f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(reason = :linear_residual, residuals = (6.4469426f-14, 2.827967f-7, 1.5904843f-5))
+(flags = 0x00000042, axes = (3, 1, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (:linear_residual, false))
+(reason = :backtrack_limit, residuals = (9.1840645f-14, 6.098988f-7, 2.2833947f-5))
+(flags = 0x00000042, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (:backtrack_limit, false))
+(flags = 0x00000042, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (10, 29, 59, 8.054409f-14, 9.2873637f-7, 1.373124f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(reason = :linear_residual, residuals = (6.4469426f-14, 2.827967f-7, 1.5904843f-5))
+(flags = 0x00000042, axes = (2, 1, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (:linear_residual, false))
+(reason = :backtrack_limit, residuals = (9.1840645f-14, 6.098988f-7, 2.2833947f-5))
+(flags = 0x00000042, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (:backtrack_limit, false))
+(flags = 0x00000042, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (10, 29, 59, 8.054409f-14, 9.2873637f-7, 1.373124f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(reason = :linear_residual, residuals = (6.4469426f-14, 2.827967f-7, 1.5904843f-5))
+(flags = 0x00000042, axes = (1, 3, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (:linear_residual, false))
+(flags = 0x00000040, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (1, 2, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000040, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (3, 2, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000040, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (2, 3, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000040, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (3, 1, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000040, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (2, 1, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000040, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000040, axes = (1, 3, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000000, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (1, 2, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000000, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (3, 2, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000000, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (2, 3, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000000, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (3, 1, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000000, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (2, 1, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000000, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000000, axes = (1, 3, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000020, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (1, 2, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (1, 2, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000020, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (3, 2, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (3, 2, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000020, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (2, 3, 1), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (2, 3, 1), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000020, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (3, 1, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (3, 1, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000020, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (2, 1, 3), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (2, 1, 3), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+(flags = 0x00000020, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = false, result = (7, 21, 42, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (1, 3, 2), factor = 2, middle = 2, shift = 1, forcing = true, result = (7, 22, 43, 4.230799f-14, 2.3773372f-7, 1.3406506f-5, (-1.4305115f-6, -1.4305115f-6), (-0.070295334f0, 0.070295334f0), true))
+(flags = 0x00000020, axes = (1, 3, 2), factor = 2, middle = 1, shift = 1, forcing = true, result = (8, 25, 49, 2.0542555f-14, 5.532555f-7, 7.1901572f-6, (-7.1525574f-7, -7.1525574f-7), (-0.03515196f0, 0.03515196f0), true))
+passed = 63
+count = 75
+
+Signed acceleration across Fourier plans: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\planes\plans.jl:100
+  Expression: passed == count == 75
+   Evaluated: 63 == 75 == 75
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\planes\plans.jl:100
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\planes\plans.jl:103
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\planes\plans.jl:103 [inlined]
+Test Summary:                            | Pass  Fail  Total   Time
+Signed acceleration across Fourier plans |  315     1    316  58.3s
+RNG of the outermost testset: Random.Xoshiro(0xbe3ce94beb93983a, 0x4166e0393d7f7507, 0x9ac47de416973e6a, 0x910fa6dd661af782, 0x7fb58f79dfc2f3ef)
+ERROR: LoadError: Some tests did not pass: 315 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\planes\plans.jl:102
+exit = 1

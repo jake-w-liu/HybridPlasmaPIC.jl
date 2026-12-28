@@ -1000,6 +1000,22 @@ function _implicit_em_trial_deposit!(deposit!, arrays, reason)
     end
 end
 
+# Curl annihilates the part of component d that depends only on x_d.
+# Remove this gradient in physical space. An FFT along a prime-sized
+# transverse axis can leak a large axial response into Faraday's law.
+# Use the same exact plane subtractions as in the projection, leaving
+# fields and gathers untouched. The divergence scratch is free here.
+function _implicit_em_curl!(out, field, g, scratch)
+    length(g.n) == 1 && return curl!(out, field, g)
+    owned = axes(first(field))
+    planes = _implicit_em_planes(field, g.n, owned)
+    projection = _implicit_em_projection((0, 0, 0), planes, g.n, owned)
+    source = ntuple(Val(3)) do d
+        _empic_projection_input!(scratch[d], field[d], d, projection)
+    end
+    return curl!(out, source, g)
+end
+
 function _implicit_em_residual!(
     out::Vector{T},
     st::ImplicitEMPICStepper{D,T},
@@ -1032,8 +1048,8 @@ function _implicit_em_residual!(
     _implicit_em_project!(w.endpoint.B, nothing, g)
     D == 1 && T === Float32 && _implicit_em_longitudinal!(w, g, z)
     _implicit_em_midpoint!(w)
-    curl!(w.curlE, w.midpoint.E, g)
-    curl!(w.curlB, w.midpoint.B, g)
+    _implicit_em_curl!(w.curlE, w.midpoint.E, g, w.divergence)
+    _implicit_em_curl!(w.curlB, w.midpoint.B, g, w.divergence)
     return _implicit_em_defects!(out, st, z, final) do mid, Ep, Bp
         gather_vector!(Ep, w.midpoint.E, mid, g, st.shape)
         gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)

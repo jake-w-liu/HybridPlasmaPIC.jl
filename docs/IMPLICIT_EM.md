@@ -142,6 +142,14 @@ evaluation:
    gathered at the particle midpoints for a Boris-form velocity update and
    used in the curls.
 
+For the serial Fourier curls, a large nearly axial component can leak
+into a transverse derivative on a prime-sized grid. Subtracting a field
+of the form `e_d f(x_d)` leaves the curl invariant. The solver reuses the
+projection's plane bounds to make that subtraction exact on qualifying
+planes in scratch storage. Gathers still use the full field. The
+[FFT plan sweep](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/planes/README.md)
+checks the signed response and the original constraint bounds.
+
 Newton and GMRES use signed Maxwell rows for the raw trial fields. The
 midpoint curls and the current already use the projected endpoint. For
 the final check evaluate these same rows twice, once at the raw unknown

@@ -1,0 +1,29 @@
+[testset] depth=2 seconds=12.6 compile=12.4 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=11.4 compile=11.1 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=Curl of an axial field with a resolved transverse perturbation
+[testset] depth=2 seconds=6.1 compile=6.1 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=4.5 compile=4.3 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=2.0 compile=2.0 name=Longitudinal means are independent of BigFloat precision
+[testset] depth=2 seconds=6.0 compile=6.0 name=Transverse work on (3, 5) in Float32
+[testset] depth=2 seconds=4.5 compile=4.5 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=5.2 compile=5.2 name=Transverse work on (3, 5) in Float64
+[testset] depth=2 seconds=4.0 compile=3.9 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.8 compile=3.7 name=Tied final residuals in Float64
+[testset] depth=2 seconds=1.0 compile=0.9 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=5.1 compile=5.0 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=9.0 compile=4.4 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=2.0 compile=2.0 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=7.8 compile=7.7 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=1.9 compile=1.9 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.5 compile=1.5 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.4 compile=0.4 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.9 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=102.4 compile=90.5 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.0 compile=1.5 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=8.9 compile=8.2 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=3.7 compile=3.1 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=16.5 compile=13.2 name=models/implicit_em_moments.jl
+[testset] depth=0 seconds=119.5 compile=104.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1290   1290  1m59.5s
+exit = 0
