@@ -414,3 +414,13 @@ before division by the scale ratio. The [uniform two-species test](../benchmark/
 matched an exact fractional midpoint solution at 2, 4 and 8 ranks.
 A separate charged-plane and traveling-wave experiment passed all
 446 checks per rank at two ranks. These tests ran on a single node.
+
+### Fixed mesh on a single workstation
+
+[Separate charged-wave runs](../benchmark/measurements/implicit_dc_2026_12_28/separate/README.md)
+on a 9³ mesh measured 54.71, 40.10 and 40.11 ms per step with two, four
+and eight CPU ranks after the weak Boris increment repair. Peak per-rank
+allocation per step decreased from 26.01 to 18.86 MB between two and
+eight ranks. Temporal orders for the electric field, magnetic field and
+particle velocity remained between 1.890 and 1.971. Scaling on larger
+meshes and across nodes is still open.
