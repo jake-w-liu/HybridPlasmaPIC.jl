@@ -72,6 +72,14 @@ stores the low part of each new coordinate as a Float64 displacement.
 Only the next drift adds it back. Checkpoints carry this displacement
 and check its rounding interval, including the periodic seam.
 
+For displacements at least one period in magnitude, reduce the rounded
+product and its fused residual before adding the position. This keeps
+the opening coordinate even when the displacement spans 2⁵⁴ periods.
+The [device trials](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/README.md)
+include both signs and precisions, complete and fractional periods,
+and replay of 48 earlier files. A saved proper-velocity endpoint that
+lost its original position can fail trajectory replay.
+
 In schemas 1 and 2 each species scatters unsigned weights to a Float64 device grid.
 The solver divides by cell volume and converts to field precision
 before adding each signed charge contribution in population order.
@@ -155,7 +163,9 @@ using integer square roots and outward rounding. The reported
 the grid energy. [Relativistic sheet tests](../benchmark/measurements/cuda_cartesian_proper_2026_12_27/README.md)
 measured time orders of 1.967–2.011. TSC mesh refinement passed
 at 16–64 cells. Fourteen coarser order checks remain outside the
-original limits. Half-step velocity conversion and drift share a
+original limits. In a [separate loading study](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/README.md#the-original-fourteen-misses),
+two strata per axis gave orders of 1.7346–2.0274 over 8–32 cells per
+axis. Half-step velocity conversion and drift share a
 kernel to avoid rereading the three temporary velocity components.
 
 ## Cartesian velocity bath

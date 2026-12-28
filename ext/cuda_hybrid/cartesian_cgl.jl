@@ -278,8 +278,14 @@ end
 
 @inline function _cx_compensated_drift(x, tail, v, h, L)
     increment = CUDA.mul_rn(Float64(v), Float64(h))
-    position = CUDA.add_rn(Float64(x), CUDA.add_rn(tail, increment))
     width = Float64(L)
+    # A product of two Float32 values is exact in Float64. Keep the
+    # accumulated displacement as its low part across complete turns.
+    position = if abs(increment) >= width
+        _ch_long_drift(Float64(x), increment, tail, width)
+    else
+        CUDA.add_rn(Float64(x), CUDA.add_rn(tail, increment))
+    end
     if position < 0 && Float32(CUDA.add_rn(width, position)) == L
         return 0.0f0, position
     end

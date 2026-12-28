@@ -111,10 +111,9 @@ end
     @inbounds for d in eachindex(x)
         if offsets === nothing
             move = CUDA.mul_rn(velocity[d], h)
-            point = CUDA.add_rn(x[d][p], move)
-            if !_ch_supported(move) ||
-               _CH._deposition_product_lost(velocity[d], h, move) ||
-               !_cht_add_ok(x[d][p], move, point)
+            point = _ch_drift_position(x[d][p], velocity[d], h, L[d], move)
+            valid = abs(move) >= L[d] ? _ch_supported(point) : _cht_add_ok(x[d][p], move, point)
+            if !_ch_supported(move) || _CH._deposition_product_lost(velocity[d], h, move) || !valid
                 _ch_flag!(status, 4, p, 3 + d)
                 return nothing
             end

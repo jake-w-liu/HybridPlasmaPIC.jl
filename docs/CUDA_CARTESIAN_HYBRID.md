@@ -125,6 +125,14 @@ cost 16 bytes per marker per active axis. Only the accepted vectors
 are saved. This change addresses a [measured loss of temporal order](../benchmark/measurements/cuda_cartesian_cgl_2026_12_27/README.md)
 in transverse waves.
 
+When a midpoint or endpoint displacement spans a period, the drift
+reduces it before adding the opening coordinate. For native arithmetic
+the device also reduces the fused product residual. This avoids collapsing
+a uniform stream onto a single coordinate when a long displacement would
+erase the opening position. The [periodic drift checks](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/README.md)
+include a field-aligned CGL stream. This arithmetic cannot resolve forces
+along an undersampled orbit.
+
 For ordinary magnitudes, one reduction over the two principal pressures
 bounds the anisotropic stress entries. Reusing the Fourier transforms
 of symmetric entries reduces six forward transforms to five in D2 and

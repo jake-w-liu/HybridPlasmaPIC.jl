@@ -122,7 +122,7 @@ function _ces_kick_drift!(status, xnew, vxnew, x, vx, Ex, kick, h, L, dx, n, sha
                 return nothing
             end
             displacement = CUDA.mul_rn(h, half)
-            endpoint = CUDA.add_rn(x[p], displacement)
+            endpoint = _ch_drift_position(x[p], half, h, L, displacement)
             if !_ch_supported(displacement) ||
                !_ch_supported(endpoint) ||
                _CH._deposition_product_lost(h, half, displacement)

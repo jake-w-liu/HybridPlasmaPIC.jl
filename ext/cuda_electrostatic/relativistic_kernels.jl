@@ -189,10 +189,9 @@ function _cesr_drift!(
         mid, resolved = _ces_velocity(first, E, x0, kick, L, dx, n, shape)
         velocity, valid = _cesr_velocity((mid, y, z), c)
         displacement, step_ok = _cesr_product((h, velocity[1]), 1.0)
-        shift = abs(displacement) >= L ? rem(displacement, L) : displacement
-        endpoint = CUDA.add_rn(x0, shift)
-        if isinf(endpoint) && shift > 0.0
-            endpoint = CUDA.sub_rn(x0, CUDA.sub_rn(L, shift))
+        endpoint = _ch_drift_position(x0, velocity[1], h, L, displacement)
+        if isinf(endpoint) && displacement > 0.0
+            endpoint = CUDA.sub_rn(x0, CUDA.sub_rn(L, displacement))
         end
         work, work_ok = _cesr_particle_work(first, mid, y, z, w, mass, c)
         if !(resolved && valid && step_ok && _ch_supported(endpoint) && work_ok)

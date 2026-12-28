@@ -1,0 +1,168 @@
+FreeGiB 19.408390045166
+julia --startup-file=no --history-file=no --threads=1 --gcthreads=1 --project=cuda641 test/runtests.jl device/cuda_electrostatic device/cuda_periodic_drift.jl device/cuda_cartesian_cgl.jl device/cuda_hybrid device/cuda_models.jl
+[testset] depth=2 seconds=31.1 compile=24.0 name=Midstage CGL singularity leaves the accepted state intact
+[testset] depth=2 seconds=20.4 compile=14.7 name=Principal stress range and device ownership Float32
+[testset] depth=2 seconds=13.8 compile=9.4 name=Principal stress range and device ownership Float64
+[testset] depth=2 seconds=18.8 compile=13.3 name=Sub-ulp CGL drift and the periodic seam -1
+[testset] depth=1 seconds=107.5 compile=62.9 name=device/cuda_cartesian_cgl.jl
+[testset] depth=2 seconds=9.8 compile=8.2 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=7.4 compile=4.2 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=2.5 compile=1.7 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=6.8 compile=5.3 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=2.2 compile=1.3 name=Checkpoint charge and electric field replay, CIC()
+[testset] depth=2 seconds=1.4 compile=1.3 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=4.2 compile=3.4 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=6.4 compile=4.5 name=Collision counts respect the bound species
+[testset] depth=2 seconds=7.0 compile=5.6 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=3.4 compile=2.6 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=2.6 compile=2.0 name=Stochastic cross collisions with unequal weights
+[testset] depth=2 seconds=8.0 compile=6.9 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=6.9 compile=5.1 name=Photoionization recoil, inventory and latest endpoint
+[testset] depth=2 seconds=1.4 compile=0.8 name=Population growth across a 32-bit ID boundary
+[testset] depth=2 seconds=9.3 compile=8.0 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=11.4 compile=10.2 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=93.1 compile=73.1 name=device/cuda_electrostatic.jl
+[testset] depth=2 seconds=5.9 compile=4.6 name=Cartesian CUDA electrostatic (7,) Float32 NGP()
+[testset] depth=2 seconds=2.5 compile=2.0 name=Cartesian CUDA electrostatic (7,) Float32 CIC()
+[testset] depth=2 seconds=2.3 compile=1.9 name=Cartesian CUDA electrostatic (7,) Float32 TSC()
+[testset] depth=2 seconds=2.2 compile=1.7 name=Cartesian CUDA electrostatic (7,) Float32 PCS()
+[testset] depth=2 seconds=4.9 compile=3.8 name=Cartesian CUDA electrostatic (7,) Float64 NGP()
+[testset] depth=2 seconds=2.1 compile=1.6 name=Cartesian CUDA electrostatic (7,) Float64 PCS()
+[testset] depth=2 seconds=6.4 compile=5.1 name=Cartesian CUDA electrostatic (6, 5) Float32 NGP()
+[testset] depth=2 seconds=2.3 compile=1.9 name=Cartesian CUDA electrostatic (6, 5) Float32 CIC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cartesian CUDA electrostatic (6, 5) Float32 TSC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cartesian CUDA electrostatic (6, 5) Float32 PCS()
+[testset] depth=2 seconds=5.6 compile=4.5 name=Cartesian CUDA electrostatic (6, 5) Float64 NGP()
+[testset] depth=2 seconds=2.4 compile=1.9 name=Cartesian CUDA electrostatic (6, 5) Float64 CIC()
+[testset] depth=2 seconds=2.5 compile=2.1 name=Cartesian CUDA electrostatic (6, 5) Float64 TSC()
+[testset] depth=2 seconds=2.5 compile=2.0 name=Cartesian CUDA electrostatic (6, 5) Float64 PCS()
+[testset] depth=2 seconds=11.5 compile=9.4 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 NGP()
+[testset] depth=2 seconds=2.8 compile=2.2 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=2.9 compile=2.3 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=3.0 compile=2.3 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 PCS()
+[testset] depth=2 seconds=10.4 compile=8.0 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 NGP()
+[testset] depth=2 seconds=2.8 compile=2.2 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 CIC()
+[testset] depth=2 seconds=2.7 compile=2.2 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 TSC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 PCS()
+[testset] depth=2 seconds=6.6 compile=5.6 name=Cartesian electrostatic restart and rollback
+[testset] depth=2 seconds=2.2 compile=2.2 name=Cartesian electrostatic admission and projected modes
+[testset] depth=2 seconds=3.0 compile=2.3 name=Signed device charge, (7,) Float32 TSC()
+[testset] depth=2 seconds=3.1 compile=2.3 name=Signed device charge, (6,) Float64 CIC()
+[testset] depth=2 seconds=2.2 compile=1.7 name=Signed device charge, (6, 5) Float32 NGP()
+[testset] depth=2 seconds=2.5 compile=1.9 name=Signed device charge, (6, 5) Float64 TSC()
+[testset] depth=2 seconds=2.4 compile=1.8 name=Signed device charge, (4, 3, 2) Float32 PCS()
+[testset] depth=2 seconds=2.3 compile=1.7 name=Signed device charge, (4, 3, 2) Float64 CIC()
+[testset] depth=2 seconds=6.5 compile=5.1 name=A neutral cell stays neutral through both kicks, Float32
+[testset] depth=2 seconds=7.1 compile=5.4 name=A neutral cell stays neutral through both kicks, Float64
+[testset] depth=2 seconds=1.4 compile=1.0 name=One rounding of a signed Float32 charge
+[testset] depth=2 seconds=5.3 compile=3.7 name=Proper velocity with signed charge (5,) NGP() Float32
+[testset] depth=2 seconds=1.8 compile=1.5 name=Proper velocity with signed charge (5,) CIC() Float32
+[testset] depth=2 seconds=1.3 compile=1.3 name=Proper velocity with signed charge (5,) TSC() Float32
+[testset] depth=2 seconds=1.8 compile=1.5 name=Proper velocity with signed charge (5,) PCS() Float32
+[testset] depth=2 seconds=3.6 compile=3.1 name=Proper velocity with signed charge (5, 4) NGP() Float32
+[testset] depth=2 seconds=2.1 compile=1.8 name=Proper velocity with signed charge (5, 4) CIC() Float32
+[testset] depth=2 seconds=2.0 compile=1.7 name=Proper velocity with signed charge (5, 4) TSC() Float32
+[testset] depth=2 seconds=2.0 compile=1.7 name=Proper velocity with signed charge (5, 4) PCS() Float32
+[testset] depth=2 seconds=4.5 compile=3.8 name=Proper velocity with signed charge (5, 3, 2) NGP() Float32
+[testset] depth=2 seconds=2.2 compile=1.9 name=Proper velocity with signed charge (5, 3, 2) CIC() Float32
+[testset] depth=2 seconds=2.2 compile=1.9 name=Proper velocity with signed charge (5, 3, 2) TSC() Float32
+[testset] depth=2 seconds=1.7 compile=1.6 name=Proper velocity with signed charge (5, 3, 2) PCS() Float32
+[testset] depth=2 seconds=4.9 compile=2.8 name=Proper velocity with signed charge (5,) NGP() Float64
+[testset] depth=2 seconds=1.2 compile=1.2 name=Proper velocity with signed charge (5,) CIC() Float64
+[testset] depth=2 seconds=2.1 compile=1.6 name=Proper velocity with signed charge (5,) TSC() Float64
+[testset] depth=2 seconds=1.8 compile=1.5 name=Proper velocity with signed charge (5,) PCS() Float64
+[testset] depth=2 seconds=2.6 compile=2.2 name=Proper velocity with signed charge (5, 4) NGP() Float64
+[testset] depth=2 seconds=1.8 compile=1.5 name=Proper velocity with signed charge (5, 4) CIC() Float64
+[testset] depth=2 seconds=1.3 compile=1.3 name=Proper velocity with signed charge (5, 4) TSC() Float64
+[testset] depth=2 seconds=1.6 compile=1.3 name=Proper velocity with signed charge (5, 4) PCS() Float64
+[testset] depth=2 seconds=2.9 compile=2.2 name=Proper velocity with signed charge (5, 3, 2) NGP() Float64
+[testset] depth=2 seconds=1.3 compile=1.3 name=Proper velocity with signed charge (5, 3, 2) CIC() Float64
+[testset] depth=2 seconds=1.7 compile=1.4 name=Proper velocity with signed charge (5, 3, 2) TSC() Float64
+[testset] depth=2 seconds=1.8 compile=1.4 name=Proper velocity with signed charge (5, 3, 2) PCS() Float64
+[testset] depth=2 seconds=3.0 compile=1.7 name=Proper velocity replay, restart and rollback (7,) Float32
+[testset] depth=2 seconds=2.8 compile=1.5 name=Proper velocity replay, restart and rollback (5, 4) Float32
+[testset] depth=2 seconds=2.9 compile=1.8 name=Proper velocity replay, restart and rollback (5, 3, 2) Float32
+[testset] depth=2 seconds=2.4 compile=1.3 name=Proper velocity replay, restart and rollback (7,) Float64
+[testset] depth=2 seconds=2.3 compile=1.4 name=Proper velocity replay, restart and rollback (5, 4) Float64
+[testset] depth=2 seconds=2.4 compile=1.4 name=Proper velocity replay, restart and rollback (5, 3, 2) Float64
+[testset] depth=2 seconds=1.5 compile=1.5 name=Cartesian relativistic admission Float32
+[testset] depth=2 seconds=1.5 compile=1.4 name=Cartesian relativistic admission Float64
+[testset] depth=1 seconds=201.0 compile=157.8 name=device/cuda_electrostatic_cartesian.jl
+[testset] depth=2 seconds=5.2 compile=4.4 name=Cartesian bath and electric endpoint, 1, Float32
+[testset] depth=2 seconds=5.4 compile=4.5 name=Cartesian bath and electric endpoint, 2, Float64
+[testset] depth=2 seconds=5.3 compile=4.3 name=Cartesian bath and electric endpoint, 3, Float32
+[testset] depth=2 seconds=5.1 compile=3.8 name=Cartesian bath and electric endpoint, 3, Float64
+[testset] depth=2 seconds=3.0 compile=2.9 name=Bath moments, identity and late rejection
+[testset] depth=1 seconds=24.6 compile=20.4 name=device/cuda_electrostatic_cartesian_bath.jl
+[testset] depth=3 seconds=1.4 compile=1.1 name=product, 1 markers
+[testset] depth=2 seconds=3.5 compile=1.5 name=CUDA charge replay arithmetic, Float32, NGP()
+[testset] depth=3 seconds=1.4 compile=1.1 name=product, 1 markers
+[testset] depth=3 seconds=1.3 compile=1.0 name=sum, 1 markers
+[testset] depth=2 seconds=4.3 compile=2.1 name=CUDA charge replay arithmetic, Float64, NGP()
+[testset] depth=3 seconds=1.3 compile=1.1 name=sum, 1 markers
+[testset] depth=2 seconds=3.1 compile=1.3 name=CUDA charge replay arithmetic, Float64, CIC()
+[testset] depth=1 seconds=11.1 compile=5.1 name=device/cuda_electrostatic_replay.jl
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.563 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+[testset] depth=2 seconds=21.5 compile=20.0 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=11.6 compile=9.5 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=7.4 compile=6.7 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=2.7 compile=2.1 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=12.1 compile=10.2 name=Steps of the serial model, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=6.6 compile=6.1 name=Steps of the serial model, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+[testset] depth=2 seconds=5.3 compile=4.7 name=Hybrid charge follows endpoint positions and weights, CIC()
+[testset] depth=2 seconds=2.1 compile=1.9 name=Fixed-interval files, CIC()
+[testset] depth=2 seconds=1.0 compile=0.7 name=Fixed-interval files, TSC()
+[testset] depth=2 seconds=4.1 compile=3.5 name=A damaged force cannot be carried to the next kick
+[testset] depth=2 seconds=1.4 compile=1.2 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=1.2 compile=0.9 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=1.4 compile=1.4 name=The friction share must stay positive
+[testset] depth=2 seconds=5.6 compile=4.9 name=Conducting pressure at the Nyquist frequency
+[testset] depth=1 seconds=87.4 compile=75.6 name=device/cuda_hybrid.jl
+[testset] depth=1 seconds=0.4 compile=0.4 name=device/cuda_hybrid_rk4.jl
+[testset] depth=2 seconds=8.1 compile=6.3 name=Implicit electrostatic midpoint evolution and seam crossing
+[testset] depth=2 seconds=1.2 compile=1.2 name=Implicit electrostatic face quadrature across TSC chart boundaries
+[testset] depth=2 seconds=4.5 compile=4.3 name=CGL tensor divergence in a helical magnetic field
+[testset] depth=2 seconds=20.1 compile=16.7 name=Axial Hall absorption and cold emission at the closing time
+[testset] depth=2 seconds=2.5 compile=2.1 name=Periodic vacuum wave in both transverse polarizations
+[testset] depth=2 seconds=9.4 compile=6.2 name=Slab gyrokinetics, cancelling rings and anisotropic susceptibility
+[testset] depth=2 seconds=10.7 compile=9.2 name=Solid torus, contained flight and grounded reaction
+[testset] depth=2 seconds=63.1 compile=27.4 name=Adaptive vacuum kicks on two levels and transfer
+[testset] depth=2 seconds=3.6 compile=3.4 name=Guide-field Hall induction against the SBP adjoint
+[testset] depth=1 seconds=124.2 compile=77.3 name=device/cuda_models.jl
+[testset] depth=2 seconds=6.9 compile=6.1 name=Electrostatic whole and fractional turns
+[testset] depth=2 seconds=7.0 compile=5.7 name=Boris midpoint and endpoint over complete turns
+[testset] depth=1 seconds=15.1 compile=12.9 name=device/cuda_periodic_drift.jl
+[testset] depth=0 seconds=664.9 compile=485.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total      Time
+HybridPlasmaPIC | 9732   9732  11m04.9s
+exit = 0

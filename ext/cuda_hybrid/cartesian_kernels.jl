@@ -184,8 +184,7 @@ function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, offset
                     continue
                 end
                 for (out, interval) in ((xmid, h / 2), (xnew, h))
-                    position =
-                        _CH._particle_coordinate_native(x[d][p], value[d], interval, _CUDARNOps())
+                    position = _ch_drift_position(x[d][p], value[d], interval, L[d])
                     if !isfinite(position)
                         _ch_flag!(status, 4, p, 3 + d)
                         return nothing

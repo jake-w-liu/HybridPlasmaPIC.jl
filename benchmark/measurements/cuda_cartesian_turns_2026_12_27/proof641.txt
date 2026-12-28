@@ -1,0 +1,73 @@
+FreeGiB 13.8536605834961
+julia --startup-file=no --history-file=no --threads=1 --gcthreads=1 --project=cuda641 ../tests/proof.jl
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, proper = false, start = Float32[0.375, 0.375], actual = Float32[0.0, 0.0])
+
+whole turns: Test Failed at <scratch>\tests\proof.jl:18
+  Expression: z.x == p.x
+   Evaluated: (Float32[0.0, 0.0],) == (Float32[0.375, 0.375],)
+  Stacktrace:
+   [1] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] prove(T::Type{Float32}, proper::Bool)
+     @ Main <scratch>\tests\proof.jl:18
+   [3] macro expansion
+     @ <scratch>\tests\proof.jl:22 [inlined]
+   [4] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <scratch>\tests\proof.jl:21
+(T = Float32, proper = true, start = Float32[0.375, 0.375], actual = Float32[0.0, 0.0])
+
+whole turns: Test Failed at <scratch>\tests\proof.jl:18
+  Expression: z.x == p.x
+   Evaluated: (Float32[0.0, 0.0],) == (Float32[0.375, 0.375],)
+  Stacktrace:
+   [1] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] prove(T::Type{Float32}, proper::Bool)
+     @ Main <scratch>\tests\proof.jl:18
+   [3] macro expansion
+     @ <scratch>\tests\proof.jl:22 [inlined]
+   [4] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <scratch>\tests\proof.jl:21
+(T = Float64, proper = false, start = [0.375, 0.375], actual = [0.0, 0.0])
+
+whole turns: Test Failed at <scratch>\tests\proof.jl:18
+  Expression: z.x == p.x
+   Evaluated: ([0.0, 0.0],) == ([0.375, 0.375],)
+  Stacktrace:
+   [1] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] prove(T::Type{Float64}, proper::Bool)
+     @ Main <scratch>\tests\proof.jl:18
+   [3] macro expansion
+     @ <scratch>\tests\proof.jl:22 [inlined]
+   [4] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <scratch>\tests\proof.jl:21
+(T = Float64, proper = true, start = [0.375, 0.375], actual = [0.0, 0.0])
+
+whole turns: Test Failed at <scratch>\tests\proof.jl:18
+  Expression: z.x == p.x
+   Evaluated: ([0.0, 0.0],) == ([0.375, 0.375],)
+  Stacktrace:
+   [1] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] prove(T::Type{Float64}, proper::Bool)
+     @ Main <scratch>\tests\proof.jl:18
+   [3] macro expansion
+     @ <scratch>\tests\proof.jl:22 [inlined]
+   [4] macro expansion
+     @ <user>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <scratch>\tests\proof.jl:21
+Test Summary: | Pass  Fail  Total   Time
+whole turns   |    6     4     10  24.5s
+RNG of the outermost testset: Random.Xoshiro(0xdc2a3b7923aec23d, 0x7271d7d190b44241, 0xebf1f87910615308, 0xff29cd8560ece1c1, 0xc95e3bf0ce2c546f)
+ERROR: LoadError: Some tests did not pass: 6 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\tests\proof.jl:20
+exit = 1

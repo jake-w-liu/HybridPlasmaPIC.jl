@@ -162,6 +162,34 @@ function _ch_euler!(status, out, v, E, B, hq, mode, count)
     return nothing
 end
 
+# Reduce a resolved long flight before adding the particle position. Even
+# an integral number of periods can absorb every bit of the opening x.
+# Centering each remainder by an exact subtraction bounds each partial
+# sum by L. Keep its rounding error across a possible seam cancellation.
+@inline function _ch_center_shift(a, L)
+    return abs(a) > L / 2 ? CUDA.sub_rn(a, copysign(L, a)) : a
+end
+
+@inline function _ch_long_drift(x, move, low, L)
+    first = _ch_center_shift(rem(move, L), L)
+    second = _ch_center_shift(abs(low) >= L ? rem(low, L) : low, L)
+    a, e = _CH._eft_two_sum(_ch_center_shift(x, L), first)
+    b, f = _CH._eft_two_sum(_ch_center_shift(a, L), second)
+    return CUDA.add_rn(b, CUDA.add_rn(e, f))
+end
+
+# Return a periodic representative. The caller still applies the common
+# half-open wrap. Short steps retain the original two rounded operations.
+@inline function _ch_drift_position(x, v, h, L, move = CUDA.mul_rn(v, h))
+    if isfinite(move) && abs(move) >= L
+        point = _ch_long_drift(x, move, CUDA.fma_rn(v, h, -move), L)
+        # The signed distance below L can be subnormal even for a normal
+        # wrapped endpoint. Restore its chart before the range check.
+        return point < 0 ? CUDA.add_rn(point, L) : point
+    end
+    return CUDA.add_rn(x, move)
+end
+
 # The Boris rotation spans the leapfrog kick interval `kick`; the drift spans
 # the step interval h, with the frozen-moment midpoint at h/2.
 function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, count)
@@ -188,8 +216,8 @@ function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, 
                 _ch_supported(value[c]) || _ch_flag!(status, 4, p, c)
                 vnew[c][p] = value[c]
             end
-            endpoint = _CH._particle_coordinate_native(x[p], value[1], h, _CUDARNOps())
-            midpoint = _CH._particle_coordinate_native(x[p], value[1], h / 2, _CUDARNOps())
+            endpoint = _ch_drift_position(x[p], value[1], h, L)
+            midpoint = _ch_drift_position(x[p], value[1], h / 2, L)
             if !(isfinite(endpoint) && isfinite(midpoint))
                 _ch_flag!(status, 4, p, 4)
                 return nothing
