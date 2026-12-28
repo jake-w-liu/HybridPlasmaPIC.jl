@@ -5,7 +5,7 @@
 # The traced Hamiltonian is U(z), the eigenvalue of the local dispersion tensor
 # DD(z) closest to zero; the ray obeys dz/dσ = J·∇U with J = [0 I; −I 0] over
 # (r, z | kr, kz) and σ the ray parameter (the physical time direction is
-# sign(∂U/∂ω), `dUdomega`). Spatial derivatives of U include the
+# -sign(∂U/∂ω), `dUdomega`). Spatial derivatives of U include the
 # field-curvature corrections from the (e_n, e_b, e_p) basis rotation.
 
 @inline function _poloidal_coords(eq::SolovevEquilibrium, r::Float64, z::Float64)
@@ -36,7 +36,13 @@ function _stix_local(prob::RayconProblem, geo)
         omc[k] = geo.b * q / m                     # signed cyclotron frequency
     end
     omc2 = omc .^ 2
-    caoc2 = 1 / sum(omp2 ./ omc2)                  # (c_A / c)²
+    # A zero-charge row carries neither plasma nor cyclotron frequency.
+    # It contributes no electromagnetic response to the charged fluid.
+    inertia = similar(omp2)
+    for k = 1:ns
+        inertia[k] = iszero(prob.acharge[k]) ? 0.0 : omp2[k] / omc2[k]
+    end
+    caoc2 = 1 / sum(inertia)                       # (c_A / c)²
     dLNomcds = geo.dbds / geo.b
     dLNomcdt = geo.dbdt / geo.b
 
@@ -830,8 +836,9 @@ end
 """
     dUdomega(prob, y) -> Float64
 
-`∂U/∂ω` (`dispertok(...,'Sgn')` via the eigenvalue form): its sign relates the
-ray parameter σ to physical time, `dt/dσ = ∂U/∂ω`.
+`∂U/∂ω` (`dispertok(...,'Sgn')` via the eigenvalue form). Since
+`v_g = −(∂U/∂k)/(∂U/∂ω)` and `dx/dσ = ∂U/∂k`, physical time satisfies
+`dt/dσ = −∂U/∂ω`.
 """
 function dUdomega(prob::RayconProblem, y)
     r, zc, kr, kz = _validated_state4(y)
@@ -897,6 +904,33 @@ function msw_dispersion(prob::RayconProblem, y)
     return 0.5 * (1 / st.caoc2 - N2)
 end
 
+# Earlier feedback traces used the nearest eigenvalue without a residual check.
+const _legacy_launch_replay = Base.ScopedValues.ScopedValue(false)
+
+# The nearest eigenvalue can jump from +λ to −λ where two branches
+# exchange order in magnitude. Only accept a zero to the precision of
+# the root search and the tensor. A change δ in the refractive index
+# changes the vacuum tensor by at most (2|N| + δ)δ in operator norm.
+function _launch_on_surface(prob, core, krho)
+    index = hypot(core.Nn, core.Nb, core.Np)
+    delta = (prob.cnst.c / prob.omega) * (2e-12 + 4eps(abs(krho)))
+    scale = max(index^2, maximum(abs, core.DD))
+    bound = (2index + delta) * delta + 64eps() * scale
+    return isfinite(bound) && abs(core.U) <= bound
+end
+
+# Rotate the transverse basis along k⊥. The resulting determinant is
+# continuous at branch exchanges. Cancel the vacuum terms of degree six
+# analytically for the three-component tensor.
+function _launch_determinant(core)
+    (; S, D, P) = core.st
+    transverse = core.Nn^2 + core.Nb^2
+    parallel = core.Np^2
+    diagonal = transverse + parallel - S
+    size(core.DD, 1) == 2 && return diagonal * (parallel - S) - D^2
+    return -diagonal * (S * transverse + P * (parallel - S)) - D^2 * (transverse - P)
+end
+
 """
     adjust_to_dispersion(prob, y; m=0.0) -> Vector{Float64}
 
@@ -914,7 +948,16 @@ function adjust_to_dispersion(prob::RayconProblem, y; m::Real = 0.0)
     krho0 = -sqrt(arg)
     st = sin(theta)
     ct = cos(theta)
-    f = krho -> dispersion_U(prob, (r, zc, krho * ct - mrho * st, -(krho * st + mrho * ct)))
-    krho = _fzero_near(f, krho0)
-    return [r, zc, krho * ct - mrho * st, -(krho * st + mrho * ct)]
+    point(k) = (r, zc, k * ct - mrho * st, -(k * st + mrho * ct))
+    tensor(k) = _disp_core(prob, point(k)...)
+    krho = _fzero_near(k -> dispersion_U(prob, point(k)), krho0)
+    if !_legacy_launch_replay[] && !_launch_on_surface(prob, tensor(krho), krho)
+        # Look for the inner branch between the trial wave and kρ = 0.
+        # Expanding this bracket in both directions can select an
+        # unrelated large, outward wave on the far side of a stop band.
+        krho = _brent(k -> _launch_determinant(tensor(k)), min(krho, krho0), 0.0)
+        _launch_on_surface(prob, tensor(krho), krho) ||
+            throw(ArgumentError("Raycon launch does not satisfy the dispersion relation"))
+    end
+    return collect(point(krho))
 end

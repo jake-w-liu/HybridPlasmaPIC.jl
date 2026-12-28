@@ -357,16 +357,22 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     end
     result = attempt()
     result == expected && return first(result)
+    # Before launch residual checks, a nearest-eigenvalue jump could
+    # pass the scalar root search. Only replay an entire saved result.
+    previous_launch = Raycon._legacy_launch_replay => true
+    launch = Base.ScopedValues.with(attempt, previous_launch)
+    launch == expected && return first(launch)
     # The previous solver integrated absolute log power and deposition
     # even for a nonunit launch or a converted branch. Its error norm
     # and therefore its accepted trajectory can differ from today's.
-    absolute = Base.ScopedValues.with(attempt, Raycon._legacy_power_replay => true)
+    absolute = Base.ScopedValues.with(attempt, previous_launch, Raycon._legacy_power_replay => true)
     absolute == expected && return first(absolute)
-    historical = Base.ScopedValues.with(attempt, Raycon._legacy_maslov_replay => true)
+    historical =
+        Base.ScopedValues.with(attempt, previous_launch, Raycon._legacy_maslov_replay => true)
     historical == expected && return first(historical)
     # Resolved maps were introduced after the historical Stix scheme.
     deposition === :resolved && throw(ArgumentError(mismatch))
-    previous = Base.ScopedValues.with(retrace, Raycon._legacy_stix_replay => true)
+    previous = Base.ScopedValues.with(retrace, previous_launch, Raycon._legacy_stix_replay => true)
     previous == expected || throw(ArgumentError(mismatch))
     return first(previous)
 end

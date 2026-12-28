@@ -938,6 +938,15 @@ trajectory with underflow protection intact. Both CUDA.jl versions
 through the next step for both sizes. The default order also passed
 the newer cross-version checks.
 
+**P38 Raycon launch and deposition.** The eigenvalue closest to
+zero switched branches without a root. A C-Mod example assigned
+69.58% to electrons with an apparently closed power balance. After
+checking the residual and solving for an inward determinant root
+when needed, the dose is 0.775%. [The 1,584-launch comparison](../benchmark/measurements/ray_launch_2026_12_28/README.md)
+also distinguishes corrected and unbracketed waves. The reader
+requires one complete historical map and energy partition. The
+companion checks cover passive neutral rows and reflected radii.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

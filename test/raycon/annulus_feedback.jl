@@ -83,6 +83,24 @@ const PLAIN = setup(DEUTERIUM)
 const KELVIN = ions(PLAIN).ray.temperature
 const HEAT = PLAIN.base.T
 
+@testset "The earlier launch search is confined to complete historical maps" begin
+    prob = H.Raycon.cmod_parameters()
+    sampled = H.Raycon.plasma_profiles(prob, 0.4)
+    samples = [(sampled.n[1], sampled.T[1])]
+    for deposition in (:midpoint, :resolved)
+        heat = electrons((; PLAIN..., prob); theta = 2.0, sigma_span = 1e-5, deposition)
+        run() = H._tah_rf_trace_feedback(PLAIN.mesh, heat, samples)
+        old = Base.ScopedValues.with(run, H.Raycon._legacy_launch_replay => true)
+        current = run()
+        @test first(old) != first(current) && last(old) != last(current)
+        replay(saved) = H._tah_rf_replay_map(run, saved, "launch mismatch", deposition)
+        @test replay(old) == first(old)
+        @test replay(current) == first(current)
+        @test_throws "launch mismatch" replay((first(old), last(current)))
+        @test !H.Raycon._legacy_launch_replay[]
+    end
+end
+
 @testset "Feedback across a deuterium resonance" begin
     # First accepted opening samples of benchmark/raycon_feedback.jl.
     samples = [(8.857154873092955e19, 2.4818443749673045)]

@@ -169,8 +169,8 @@ end
     map_flux(eq, s, theta) -> (; rho, r, z)
 
 Map flux coordinates `(s, θ)` to `(ρ, R, Z)` by solving `solovev_flux(ρ,θ) = s`
-on `ρ ∈ (0, 1.5·ρa]` (port of `mapFlux.m`, with the root polished to 1e-12
-instead of the upstream 1e-4).
+with positive major radius `R` (port of `mapFlux.m`, with the root polished
+to 1e-12).
 """
 function map_flux(eq::SolovevEquilibrium, s::Real, theta::Real)
     (isfinite(s) && 0 < s) || throw(ArgumentError("s must be finite and positive"))
@@ -189,13 +189,23 @@ function map_flux(eq::SolovevEquilibrium, s::Real, theta::Real)
     end
     rho = _brent(f, 1e-12, hi)
     r, z = _sol_coords(eq, rho, th)
+    if r <= 0
+        # The flux polynomial is even in R. For a tall equilibrium
+        # the initial bracket can include a reflected surface across
+        # R = 0. Retry only that case to preserve earlier valid samples.
+        axis = -eq.r0 / cos(th)
+        f(axis) > 0 || throw(ArgumentError("no positive major radius on the requested surface"))
+        rho = _brent(f, 0.0, axis)
+        r, z = _sol_coords(eq, rho, th)
+        r > 0 || throw(ArgumentError("unresolved positive major radius on the requested surface"))
+    end
     return (; rho, r, z)
 end
 
 """
     flux_surface_mesh(eq; ns=40, nt=45) -> (; s, theta, r, z)
 
-Flux-surface mesh `(R, Z)[ns, nt+1]` over `s ∈ [1e-4, 1]`, `θ ∈ [0, 2π]`
+Flux-surface mesh `(R, Z)[ns, nt+1]` over `s ∈ [1e-4, 0.9991]`, `θ ∈ [0, 2π]`
 (port of `calcFlux.m`), for deposition binning and plotting.
 """
 function flux_surface_mesh(eq::SolovevEquilibrium; ns::Integer = 40, nt::Integer = 45)

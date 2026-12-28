@@ -74,6 +74,12 @@ end
     mesh = flux_surface_mesh(eq; ns = 3, nt = 4)
     @test size(mesh.r) == size(mesh.z) == (3, 5)
     @test mesh.r[2, 3] == map_flux(eq, mesh.s[2], mesh.theta[3]).r
+    # On the inboard midplane R² = R₀² (1 − 2s·iaspr). A search
+    # beyond the cylindrical axis can instead find a reflected root.
+    tall = SolovevEquilibrium(; b0 = 5, r0 = 1, q0 = 1, iaspr = 0.45, elong = 3.5)
+    @test map_flux(tall, 0.8, pi).r ≈ sqrt(1 - 2 * 0.8 * tall.iaspr) atol = 1e-11
+    @test all(>(0), flux_surface_mesh(tall; ns = 8, nt = 16).r)
+    @test_throws "no positive major radius" map_flux(tall, 1.2, pi)
     # The search passes a region where the function has no value, and bisects a jump.
     @test R._fzero_near(x -> x < 0 ? NaN : x - 1, 0.5) ≈ 1 atol = 1e-10
     @test R._brent(x -> x < 1 / 3 ? -1.0 : 2.0, 0.0, 1.0) ≈ 1 / 3 atol = 1e-10
@@ -276,6 +282,30 @@ end
         errors = abs.(ray.y[:, end] .- places[:, i]) ./ [1e-5, 1e-5, 1e-3, 1e-3]
         @test all(<=(1), errors)
         @test maximum(y -> abs(dispersion_U(CMOD, y)), eachcol(ray.y)) < 1e-4
+    end
+end
+
+@testset "A change of the closest eigenvalue cannot launch a ray" begin
+    # At θ = 2 the original sign search stopped between eigenvalues
+    # near −426 and +426. A propagating branch also exists here.
+    for problem in (CMOD, FULL)
+        launch = (; LAUNCH..., theta = 2.0)
+        y = launch_ray(problem; launch...)
+        @test abs(dispersion_U(problem, y)) < 1e-8
+        core = R._disp_core(problem, y...)
+        @test norm(core.DD * core.pol) < 1e-8
+        if problem === CMOD
+            @test abs(stix_eigenvalue(problem, big.((y..., problem.omega, problem.kphi)))) < 1e-8
+        end
+        ray = trace_rays(problem; launch..., sigma_span = 1e-5, amplitude = true)
+        wave = only(ray.amplitude)
+        @test wave.status === :end_of_span && wave.y[:, 1] == y
+        @test 0 < sum(wave.dep[:, end]) < 1
+        @test maximum(p -> abs(dispersion_U(problem, p)), eachcol(wave.y)) < 1e-4
+        # Across this stop band the nearest-eigenvalue sign also changes,
+        # but the requested inward branch does not bracket a wave.
+        stop = (; LAUNCH..., s = 0.7, theta = 3.0)
+        @test_throws ArgumentError launch_ray(problem; stop...)
     end
 end
 
@@ -511,6 +541,15 @@ end
     @test rates[13] < 0 == free[13]
     cold = changed(; t0 = zeros(3))
     @test all(iszero, R._amp_rhs(cold, state, false, true)[10:13])
+    # A passive zero-charge row has no inertia in the charged fluid
+    # and neither damps nor receives any of the wave's power.
+    row(k) = k === :acharge ? 0.0 : getproperty(CMOD, k)[2]
+    passive = changed(; (k => [getproperty(CMOD, k); row(k)] for k in SPECIES)...)
+    @test stix_elements(passive, START[1], START[2]).caoc2 ==
+          stix_elements(CMOD, START[1], START[2]).caoc2
+    @test msw_dispersion(passive, START) == msw_dispersion(CMOD, START)
+    extra = R._amp_rhs(passive, [state[1:end-1]; 0; state[end]], false, true)
+    @test extra[1:12] == rates[1:12] && extra[13] == 0 && extra[14] == rates[13]
 
     plane, focused = zeros(2, 2), [-2500.0 0.0; 0.0 -2500.0]
     wave(front; options...) = integrate_ray_amplitude(CMOD, START, front, 0, 8e-3; options...)

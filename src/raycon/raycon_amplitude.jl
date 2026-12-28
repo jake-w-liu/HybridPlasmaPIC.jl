@@ -89,7 +89,7 @@ function _damping_rates(prob::RayconProblem, core, kn::Float64, kb::Float64, kp:
     TTMP2 = abs2(iomBp)
     for s = 1:ns
         Ts = st.T[s]
-        Ts > 0 || continue
+        Ts > 0 && !iszero(prob.acharge[s]) || continue
         vth2 = 2000 * Ts * cnst.e / (prob.amass[s] * cnst.mp)
         vth = sqrt(vth2)
         omc = st.omc[s]
@@ -145,10 +145,9 @@ function _amp_rhs(prob::RayconProblem, u::Vector{Float64}, inkspace::Bool, dampi
         kb = u[3] * g.eber + prob.kphi * g.ebef + u[4] * g.ebez
         kp = u[3] * g.eper + prob.kphi * g.epef + u[4] * g.epez
         Q = _damping_rates(prob, core, kn, kb, kp)
-        # decay along the traced (group-velocity) direction: dx/dσ = ∂U/∂k =
-        # −v_g·∂U/∂ω, so σ-forward follows the energy flow for either sign of
-        # ∂U/∂ω and the temporal rate dlnE²/dt = −2γ (γ_s = ω·Q_s) maps to
-        # −2γ·|∂U/∂ω| per unit σ
+        # dx/dσ = ∂U/∂k = −v_g·∂U/∂ω. Attenuation along the traced path
+        # uses absolute elapsed time for either orientation. The temporal
+        # rate −2γ (γ_s = ω·Q_s) maps to −2γ·|∂U/∂ω| per unit σ.
         absdt = abs(dU[1])
         du[end] = -2 * prob.omega * sum(Q) * absdt
         du[8] += du[end]

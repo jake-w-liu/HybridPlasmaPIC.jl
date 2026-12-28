@@ -77,7 +77,7 @@ temperatures `t0` [keV] with profile `T = t0·(1−ta·s²)^nb` (upstream quirk:
 the temperature exponent uses `nb`, not `tb`; `tb` is retained as dead
 configuration for parity) — the antenna frequency `freq` [Hz], the constant
 toroidal wavenumber `kphi` [1/m] (`kant(2)`), and the dispersion `model`
-(`:cld2x2`, `:cld3x3`, or `:msw1x1`).
+(`:cld2x2` or `:cld3x3` for tracing, `:msw1x1` for the fast-wave estimate).
 """
 struct RayconProblem
     cnst::RayconConstants

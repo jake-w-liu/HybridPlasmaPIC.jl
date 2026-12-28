@@ -25,7 +25,7 @@
 # the normalized methods rescale exactly at the boundary). The traced state is
 # z = (R, Z, kR, kZ) in the poloidal plane with the toroidal wavenumber k_φ
 # held constant (upstream convention), evolved in the ray parameter σ (scale-
-# invariant; the physical time direction is sign(∂U/∂ω)).
+# invariant; the physical time direction is -sign(∂U/∂ω)).
 #
 # Deliberate deviations from upstream (all behavior-preserving unless noted):
 #   - no globals, no GUI/plots: explicit structs + programmatic driver;

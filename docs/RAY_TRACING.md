@@ -104,9 +104,14 @@ modifications). References: Tracy, Kaufman & Jaun, Phys. Lett. A 290 (2001)
 Plasmas 14 (2007) 082102.
 
 The model is a Solovev equilibrium (`SolovevEquilibrium`) with cold-plasma
-dispersion `:cld2x2`, `:cld3x3` or `:msw1x1` (`RayconProblem`). The state is
-`z = (R, Z, kR, kZ)` with `kφ` held constant, evolved in the ray parameter `σ`;
-the physical time direction is `sign(∂U/∂ω)`.
+dispersion `:cld2x2` or `:cld3x3`. The `:msw1x1` option permits evaluation
+of the fast-wave estimate through `msw_dispersion`. Ray tracing requires
+one of the two eigenvalue models. A zero-charge row in the standalone
+problem contributes no electromagnetic response or absorption.
+
+The state is `z = (R, Z, kR, kZ)` with `kφ` held constant. On a regular
+dispersion branch, `dx/dσ = ∂U/∂k` and `v_g = −(∂U/∂k)/(∂U/∂ω)`, so
+`dt/dσ = −∂U/∂ω`. Attenuation uses the magnitude of that time increment.
 
 ```julia
 units = Raycon.cmod_units()                # C-Mod reference scales
@@ -122,6 +127,14 @@ conversion records a `RayconConversion` with `eta2`, `tau = exp(−π·eta2)` an
 `beta`. At a conversion the transmitted ray is queued as a new ray and the
 incident ray continues as the converted one. Conversion analysis runs for
 `:cld2x2` and `:cld3x3`.
+
+The launch point must have positive major radius. The launch search
+keeps the specified poloidal mode and adjusts the radial wave number.
+The eigenvalue closest to zero can jump between two nonzero values
+of opposite sign. When the resulting wave fails the dispersion check,
+the search brackets a root of the continuous determinant between
+the more negative trial wave number and zero. If that interval fails
+to bracket a root or the new residual is too large, the launch fails.
 
 Units: the methods that take `PlasmaUnits` first (`RayconProblem`,
 `cmod_parameters`, `launch_ray`, `integrate_ray`, `integrate_ray_amplitude`,
@@ -155,8 +168,7 @@ Differences from the MATLAB original:
 - the amplitude layer, disabled upstream, is completed: Riccati focusing
   tensor, `lnE²` and eikonal phase, Maslov switching at caustics, cyclotron
   (fundamental and second harmonic) and Landau/TTMP damping with per-species
-  deposition, and conversion amplitude bookkeeping. Damping uses the
-  `∂U/∂ω` time direction, and the `kφ` phase term is kept in both
+  deposition, and conversion amplitude bookkeeping. The `kφ` phase term is kept in both
   representations. The inverse transform uses the opposite signature of
   the stored inverse tensor, so switching to wave number space and back
   without crossing a focus preserves the phase.

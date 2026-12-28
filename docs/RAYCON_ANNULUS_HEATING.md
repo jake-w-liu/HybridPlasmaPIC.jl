@@ -283,7 +283,12 @@ absorption and unabsorbed residual. A raw or archive checkpoint retains
 the opening samples, latest map and exact ledger. Restore uses the same
 bound geometry, profile settings, units, calibration and launch context to
 replay that trace before publication. The annular checkpoint uses schema
-86017 and binds the source policy in its configuration. Earlier records
+86017 and binds the source policy in its configuration. Earlier launches
+could converge to a jump between eigenvalues. Restore can recognize
+such a trace by replaying the previous launch search and requiring the
+entire saved map and power partition to match. Every new trace uses
+the [dispersion check](RAY_TRACING.md#raycon-tokamak-mode-conversion).
+Earlier records
 of this schema can have different adaptive steps near cyclotron resonance.
 When the current replay disagrees, leaves its admitted domain or exceeds
 the calibrated launch, the reader retries with the former inverse Maslov
