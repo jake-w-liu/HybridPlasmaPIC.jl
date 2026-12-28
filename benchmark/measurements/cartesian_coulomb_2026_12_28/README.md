@@ -105,3 +105,76 @@ and `device/cuda_electrostatic.jl` passed 2,583 checks each on
 [CUDA.jl 6.4.1](cross106test641.txt) and [6.6.0](cross106test6.txt)
 with Julia 1.13.5, one thread, `-O1 --check-bounds=yes`.
 Physical Metal remains open.
+
+## Transfers and fresh processes
+
+Use [measure.jl](measure.jl) from each repository root with a private
+project, Julia 1.13.5, one Julia and BLAS thread and scalar indexing
+disabled. The script takes `write DIR` or `read DIR`. It calls CUPTI on
+three steps after five untimed steps. The next 16 steps give the
+medians below. CUDA.jl 6.4.1 and 6.6.0 ran on the same RTX PRO 4000
+under WDDM. Other workstation jobs ran concurrently, so these wall
+times describe the observations and cannot rank the versions.
+
+| Writer | Problem | Rows | Step ms | Host allocation B | Download B / calls | Device copy B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 6.4.1 | D1 Float64 CIC | 1,024 | 7.12 | 51,240 | 400 / 17 | 24,576 |
+| 6.4.1 | D1 Float64 CIC | 65,536 | 2.08 | 99,760 | 400 / 17 | 1,572,864 |
+| 6.4.1 | D2 Float32 CIC | 1,024 | 3.53 | 153,320 | 712 / 30 | 12,288 |
+| 6.4.1 | D2 Float32 CIC | 131,072 | 9.67 | 354,688 | 712 / 30 | 1,572,864 |
+| 6.4.1 | D3 Float64 PCS | 512 | 1.72 | 59,216 | 304 / 13 | 12,288 |
+| 6.4.1 | D3 Float64 PCS | 65,536 | 6.12 | 111,328 | 304 / 13 | 1,572,864 |
+| 6.6.0 | D1 Float64 CIC | 1,024 | 1.05 | 19,696 | 408 / 17 | 32,768 |
+| 6.6.0 | D1 Float64 CIC | 65,536 | 1.42 | 23,504 | 408 / 17 | 2,097,152 |
+| 6.6.0 | D2 Float32 CIC | 1,024 | 2.58 | 41,280 | 716 / 30 | 12,288 |
+| 6.6.0 | D2 Float32 CIC | 131,072 | 5.19 | 57,984 | 716 / 30 | 3,670,016 |
+| 6.6.0 | D3 Float64 PCS | 512 | 1.33 | 24,432 | 312 / 13 | 12,288 |
+| 6.6.0 | D3 Float64 PCS | 65,536 | 5.64 | 29,120 | 312 / 13 | 2,097,152 |
+
+The D2 case evolves opposite charges with physical self and cross
+rates. The D1 and D3 cases isolate self scattering. The device copies
+grow with particle count but host transfers stayed fixed. No step
+uploaded data. Setup, diagnosis, raw and archive measurements are in
+the [6.4.1 writer](cx104w641.txt) and [6.6.0 writer](cx104w6.txt)
+logs. These used the solver in `c3713548`. Each passed 96 checks.
+A [6.6.0 process](cx104r6.txt) read the 6.4.1 files, and a
+[6.4.1 process](cx104r641.txt) read the 6.6.0 files. Each passed 108
+checks including exact state at step 24 and continuation to step 25.
+Runtime provenance was excluded from the comparisons.
+
+## Earlier D1 rotation
+
+A [separate writer](cx104parent6.txt) at `d37f5607` used
+`write cx104parent legacy`. The new, untagged reader
+[failed](cx104compat6.txt) at 1,024 rows even on the same CUDA.jl
+6.6.0 installation. Both the trajectory and the last kick disagreed.
+The underflow check at `c326462c` had changed the arithmetic selected
+by the compiler. Replaying the last stage on the exact saved input
+with the check in place changed 15 of 3,072 velocity components and
+844 of 196,608 for the larger problem. The largest difference was
+1.11 × 10⁻¹⁶. Removing the check in the probe or explicitly fusing
+the longitudinal term recovered every old component. Fusing the
+other product left 5,064 differences on the larger problem.
+
+[The probe](contraction.jl) builds temporary kernel variants from
+the two source trees in a separate process. To reproduce the
+[comparison](cprobe.txt), keep the old writer directory and name the
+6.4.1 output from the preceding section `cx104data641`. Supply both
+checkout roots, then the parent of the two outputs. The probe uses
+internal interfaces at the two recorded revisions.
+
+For these old files use `read cx104parent legacy_fma` with the
+corrected reader. The constructor selects the contraction before
+the first step or replay. The underflow rejection stays active. An
+old untagged configuration must agree in every other field and the
+full stage must replay exactly. Newly written files bind the explicit
+order. [6.4.1](rot109old641.txt) and [6.6.0](rot109old6.txt) passed
+44 checks each, including both files and step 25. With default
+arithmetic the two other writer sets again passed 108 checks each
+on [6.4.1](rot109same641.txt) and [6.6.0](rot109same6.txt).
+
+The three bounds-checked regression files from the count study passed
+2,602 checks on [6.4.1](rot109test641.txt) and [6.6.0](rot109test6.txt)
+with this change. The additional checks include a one-ulp alteration
+of a velocity, a changed receipt, a wrong seed, an unrecognized order
+and a kick lost to underflow.

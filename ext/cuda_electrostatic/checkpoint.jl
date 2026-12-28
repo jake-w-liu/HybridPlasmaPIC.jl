@@ -160,8 +160,16 @@ function _ces_host_state(s, st)
         s.schema === _ces_schema(st) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported CUDA electrostatic checkpoint family, schema or phase"))
-    typeof(s.configuration) === typeof(st.configuration) &&
-        isequal(s.configuration, st.configuration) ||
+    expected = st.configuration
+    if cfg !== nothing &&
+       haskey(cfg, :self_rotation) &&
+       typeof(s.configuration) !== typeof(expected)
+        # A historical D1 record has no rotation field. Keep every other
+        # type and value bound, and require exact device replay below.
+        original = Base.structdiff(cfg, NamedTuple{(:self_rotation,)})
+        expected = merge(expected, (; coulomb = original))
+    end
+    typeof(s.configuration) === typeof(expected) && isequal(s.configuration, expected) ||
         throw(ArgumentError("CUDA electrostatic checkpoint fixed configuration differs"))
     n = only(st.g.n)
     dx, expected = _ces_metadata(st.g.n, st.g.L)

@@ -1,0 +1,43 @@
+[testset] depth=2 seconds=49.4 compile=40.1 name=Cartesian cell scattering and restart
+[testset] depth=2 seconds=60.4 compile=44.6 name=Closing cells in all dimensions and precisions
+[testset] depth=2 seconds=2.1 compile=1.9 name=Closing cells, staged refusal and configuration
+[testset] depth=2 seconds=3.1 compile=2.5 name=Closing cells, staged refusal and configuration
+[testset] depth=2 seconds=3.4 compile=2.6 name=Self counts constrain earlier cross contacts
+[testset] depth=2 seconds=2.3 compile=2.0 name=Self counts constrain earlier cross contacts
+[testset] depth=2 seconds=2.9 compile=2.2 name=Two cells with two markers on each side require even reuse counts
+[testset] depth=1 seconds=144.3 compile=97.6 name=device/cuda_cartesian_coulomb.jl
+[testset] depth=2 seconds=7.8 compile=5.8 name=Weighted self beams at variance 0.0625
+[testset] depth=2 seconds=2.8 compile=1.7 name=Weighted matched beams at variance 0.0625
+[testset] depth=2 seconds=2.6 compile=2.1 name=Local physical self beams at variance 0.0625
+[testset] depth=2 seconds=2.3 compile=1.8 name=Local physical reuse beams at variance 0.0625
+[testset] depth=2 seconds=2.6 compile=2.4 name=Every light row has one partner with the actual reuse count
+[testset] depth=2 seconds=2.8 compile=2.7 name=Late self rejection preserves the physical state and next draws
+[testset] depth=2 seconds=1.8 compile=1.7 name=Late matched rejection preserves the physical state and next draws
+[testset] depth=2 seconds=1.6 compile=1.5 name=Late reuse rejection preserves the physical state and next draws
+[testset] depth=2 seconds=2.1 compile=1.9 name=Coulomb writers replay physical before replacing files
+[testset] depth=2 seconds=1.1 compile=0.9 name=No Coulomb transfer without the required previous events
+[testset] depth=2 seconds=2.1 compile=1.6 name=A bath has no transfer without active weight
+[testset] depth=2 seconds=1.5 compile=1.4 name=An unchanged large component contributes no kinetic work
+[testset] depth=2 seconds=1.9 compile=1.9 name=Exact endpoint work and impulse across active and inactive species
+[testset] depth=1 seconds=35.9 compile=29.0 name=device/cuda_collision_statistics.jl
+[testset] depth=2 seconds=3.2 compile=3.2 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=4.8 compile=2.4 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=1.3 compile=1.3 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=4.4 compile=3.2 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=1.3 compile=1.2 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=1.6 compile=1.6 name=Self Coulomb rejects a nonzero kick lost to underflow
+[testset] depth=2 seconds=3.2 compile=2.6 name=D1 longitudinal FMA restart binds the chosen rotation
+[testset] depth=2 seconds=2.1 compile=2.0 name=Collision counts respect the bound species
+[testset] depth=2 seconds=1.8 compile=1.8 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=2.4 compile=1.9 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=3.0 compile=2.5 name=An earlier pair_supply batch exceeds the restart limit
+[testset] depth=2 seconds=3.4 compile=2.4 name=An earlier photoionization batch exceeds the restart limit
+[testset] depth=2 seconds=2.5 compile=1.9 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=1.2 compile=0.6 name=Population growth across a 32-bit ID boundary
+[testset] depth=2 seconds=5.6 compile=4.5 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=4.6 compile=3.8 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=53.0 compile=41.4 name=device/cuda_electrostatic.jl
+[testset] depth=0 seconds=233.7 compile=168.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2602   2602  3m53.7s
+exit = 0

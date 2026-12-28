@@ -930,6 +930,14 @@ unsplit intervals. [The confirmation runs](../benchmark/measurements/radiation_h
 also reproduce growing exact momentum denominators when cooling
 keeps freeing a fraction of the receiver capacity.
 
+**P14 earlier D1 CUDA rotation.** After the kick underflow guard,
+a `d37f5607` archive failed velocity replay even on the same GPU and
+CUDA version. An explicit longitudinal FMA order recovers the old
+trajectory with underflow protection intact. Both CUDA.jl versions
+[replayed the raw and archive files](../benchmark/measurements/cartesian_coulomb_2026_12_28/README.md#earlier-d1-rotation)
+through the next step for both sizes. The default order also passed
+the newer cross-version checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

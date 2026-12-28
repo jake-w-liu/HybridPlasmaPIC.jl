@@ -1,0 +1,11 @@
+Failure excerpt. The two full state dumps and the stack traces are omitted.
+(VERSION = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", threads = 1)
+(label = "legacy-Float64-64-16", n = (64,), T = Float64, k = 16, shape = CIC(), mode = :legacy)
+Device trajectory and stopping boundaries: Test Failed at <scratch>\cxcost.jl:112
+  Expression: isequal(first, deserialize(path * ".state"))
+Device trajectory and stopping boundaries: Test Failed at <scratch>\cxcost.jl:113
+  Expression: isequal(snapshot(tick()), deserialize(path * ".next"))
+Device trajectory and stopping boundaries: Error During Test at <scratch>\cxcost.jl:136
+  ArgumentError: CUDA hybrid Coulomb velocity replay rejected category 6 at index 680, component 3
+Device trajectory and stopping boundaries |   12     2      1     15  27.3s
+exit = 1

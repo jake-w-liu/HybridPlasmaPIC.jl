@@ -207,6 +207,9 @@ entry sets a self channel. At most one charged species pair can have
 positive off-diagonal entries. That pair uses occupancy-corrected reuse.
 Use `weight_policy=:stochastic`
 inside `coulomb` to admit positive nonuniform weights for both stages.
+When continuing an earlier specialized D1 run with fused longitudinal
+self rotation, set `self_rotation=:longitudinal_fma` inside `coulomb`.
+The reader checks the saved velocities and receipts exactly in this mode.
 `pair_supply=(rate=..., capacity=..., weight=...)` adds a finite homogeneous
 source of colocated opposite-charge pairs at the synchronized endpoint.
 `photoionization` instead creates pairs by ionizing a finite stationary neutral reservoir
@@ -293,7 +296,7 @@ function _CH.cuda_electrostatic_stepper(
     dimensions = (Int(only(n)),)
     dx, multiplier = _ces_metadata(dimensions, L)
     _ch_positive("electrostatic dx", only(dx))
-    collision = _ces_coulomb_configuration(coulomb, h, owners, only(dx))
+    collision = _ces_d1_coulomb_configuration(coulomb, h, owners, only(dx))
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA electrostatic requires a functional CUDA device and cuFFT"))
     ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])

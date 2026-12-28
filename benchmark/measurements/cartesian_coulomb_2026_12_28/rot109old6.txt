@@ -1,0 +1,18 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", threads = 1)
+(label = "legacy-Float64-64-16", n = (64,), T = Float64, k = 16, shape = CIC(), mode = :legacy)
+(label = :init, ms = 1.9331, bytes = 117601, gc_ms = 0.0, live = 546032, peak = 0x0000000064796000)
+(traces = [(downloaded = 408, calls = 17, uploaded = 0, internal = 32768), (downloaded = 408, calls = 17, uploaded = 0, internal = 32768), (downloaded = 408, calls = 17, uploaded = 0, internal = 32768)],)
+(ms = [81.55120000000001, 1.6502000000000001, 1.4542, 1.6020999999999999, 1.5853, 1.5254999999999999, 1.3626999999999998, 1.3171000000000002, 1.2846000000000002, 1.3349, 1.3468, 1.3569, 1.3927, 1.359, 1.2791000000000001, 1.3883999999999999], host = [8122476, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600, 19600], median_ms = 1.3755499999999998, median_host = 19600.0, live = 297776, peak = 0x0000000065f29000)
+(label = :diagnose, ms = 1.5177999999999998, bytes = 226862, gc_ms = 0.0, live = 297776, peak = 0x0000000065ff8000)
+(label = :restore, ms = 3.9034, bytes = 236835, gc_ms = 0.0, live = 517992, peak = 0x00000000680b2000)
+(label = :readarchive, ms = 4.3955, bytes = 324074, gc_ms = 0.0, live = 878872, peak = 0x00000000680b2000)
+(label = "legacy-Float64-4096-16", n = (4096,), T = Float64, k = 16, shape = CIC(), mode = :legacy)
+(label = :init, ms = 9.9514, bytes = 3700724, gc_ms = 0.0, live = 35818184, peak = 0x00000000680b2000)
+(traces = [(downloaded = 408, calls = 17, uploaded = 0, internal = 2097152), (downloaded = 408, calls = 17, uploaded = 0, internal = 2097152), (downloaded = 408, calls = 17, uploaded = 0, internal = 2097152)],)
+(ms = [2.5668, 1.7963, 1.6987, 1.6361999999999999, 1.6538, 1.6512, 2.3989, 2.0777, 1.8027, 1.6369, 1.6258, 1.4204, 1.5465, 1.6658, 1.6521000000000001, 1.6624999999999999], host = [27856, 23008, 23008, 23008, 23008, 23008, 23008, 23008, 23008, 23008, 23008, 23008, 23008, 23696, 23008, 23008], median_ms = 1.65815, median_host = 23008.0, live = 19007408, peak = 0x0000000068d77000)
+(label = :diagnose, ms = 13.5626, bytes = 11807752, gc_ms = 0.0, live = 19007408, peak = 0x0000000068d77000)
+(label = :restore, ms = 10.9478, bytes = 11047325, gc_ms = 0.0, live = 42076872, peak = 0x00000000695ac000)
+(label = :readarchive, ms = 24.3343, bytes = 16166756, gc_ms = 0.0, live = 65146336, peak = 0x000000006c449000)
+Test Summary:                             | Pass  Total   Time
+Device trajectory and stopping boundaries |   44     44  26.6s
+exit = 0

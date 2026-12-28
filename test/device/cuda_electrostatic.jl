@@ -234,6 +234,63 @@ const LAW = (gcoeff = 1.28, u_floor = 1 / 64, seed = 19)
     @test all(a -> all(iszero, a), only(snapshot(still).species).v)
 end
 
+@testset "D1 longitudinal FMA restart binds the chosen rotation" begin
+    tagged = (; LAW..., weight_policy = :stochastic, self_rotation = :longitudinal_fma)
+    function build(law = tagged)
+        ps = population(
+            [0.2, 0.2, 0.2],
+            ([0.25, -0.5, 0.75], [0.125, 0.125, -0.25], [-0.25, 0.25, 0.125]);
+            q = 0,
+            weight = [0.75, 1.0, 1.25],
+        )
+        return model(ps; coulomb = law)
+    end
+    st = step!(build())
+    s = snapshot(st)
+    @test s.configuration.coulomb.self_rotation === :longitudinal_fma
+    original = build((; LAW..., weight_policy = :stochastic))
+    old = (; s..., configuration = original.configuration)
+    mktempdir() do dir
+        path = joinpath(dir, "old")
+        serialize(path, old)
+        target = build()
+        load_checkpoint!(target, path)
+        @test isequal(snapshot(target), s)
+        save_checkpoint(path, target)
+        @test_throws "configuration" load_checkpoint!(original, path)
+        @test isequal(snapshot(step!(target)), snapshot(step!(st)))
+        saved = snapshot(target)
+        for corrupt in (:seed, :rotation, :velocity, :receipt)
+            bad = deepcopy(old)
+            if corrupt in (:seed, :rotation)
+                law =
+                    corrupt === :seed ? (; bad.configuration.coulomb..., seed = UInt64(77)) :
+                    (; tagged..., self_rotation = :unknown)
+                bad = (; bad..., configuration = (; bad.configuration..., coulomb = law))
+            elseif corrupt === :velocity
+                v = only(bad.species).v[2]
+                v[1] = nextfloat(v[1])
+            else
+                src = bad.coulomb_source
+                t = src.phase.transfer
+                work = nextfloat(t.last_work)
+                transfer = (; t..., last_work = work, total_work = work)
+                phase = (; src.phase..., transfer)
+                bad = (; bad..., coulomb_source = (; src..., phase))
+            end
+            serialize(path, bad)
+            @test_throws ArgumentError load_checkpoint!(target, path)
+            @test isequal(snapshot(target), saved)
+        end
+    end
+    replay(st, build)
+    @test_throws ArgumentError build((; tagged..., self_rotation = true))
+    tiny = population([0.25, 0.25], (0, 0, [2.0^-900, 0.0]); q = 0)
+    law = (; tagged..., gcoeff = 2.0^-512, u_floor = 1.0)
+    weak = model(tiny; coulomb = law)
+    @test_throws "Coulomb pair scatter" step!(weak)
+end
+
 @testset "Collision counts respect the bound species" begin
     cross = (species = (1, 2), gcoeff = 1.28)
     species = [population([x], (0, 0, 0); q) for (q, x) in ((1, 0.25), (-1, 2.25))]

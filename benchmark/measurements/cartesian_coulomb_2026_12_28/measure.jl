@@ -1,5 +1,6 @@
 # On a physical NVIDIA device, run as "write PATH" or "read PATH".
-# Append "legacy" to run the D1 Float64 cases only on the earlier revision.
+# Append "legacy" for D1 Float64 only. Use "legacy_fma" on the
+# new reader for a d37f5607 D1 writer with fused longitudinal rotation.
 using HybridPlasmaPIC, Statistics, Serialization, Test
 import CUDA
 CUDA.functional() && CUDA.cuFFT.functional() || error("NVIDIA and cuFFT required")
@@ -28,6 +29,9 @@ function problem(n::NTuple{D}, T, k, shape, mode; empty = false) where {D}
     coulomb =
         charged ? (; common..., coulomb_log = 2.0, epsilon0 = 1, weight_to_number = 1) :
         (; common..., gcoeff = 1 / 4)
+    if last(ARGS) == "legacy_fma"
+        coulomb = merge(coulomb, (; self_rotation = :longitudinal_fma))
+    end
     return init!(
         cuda_electrostatic_stepper(
             n,
@@ -44,6 +48,15 @@ end
 function snapshot(st)
     s = cuda_electrostatic_host_snapshot(st)
     return merge(s, (; runtime = nothing))
+end
+
+function reference(file)
+    s = deserialize(file)
+    last(ARGS) == "legacy_fma" || return s
+    # Only the new reader records this explicit arithmetic choice.
+    @test !haskey(s.configuration.coulomb, :self_rotation)
+    coulomb = merge(s.configuration.coulomb, (; self_rotation = :longitudinal_fma))
+    return merge(s, (; configuration = merge(s.configuration, (; coulomb))))
 end
 
 function stage(label, f)
@@ -109,8 +122,8 @@ function measure(n, T, k, shape, mode, writer, folder)
         serialize(path * ".state", first)
         serialize(path * ".next", snapshot(tick()))
     else
-        @test isequal(first, deserialize(path * ".state"))
-        @test isequal(snapshot(tick()), deserialize(path * ".next"))
+        @test isequal(first, reference(path * ".state"))
+        @test isequal(snapshot(tick()), reference(path * ".next"))
     end
     for (load!, file, name) in
         ((load_checkpoint!, path, :restore), (load_archive!, path * ".arc", :readarchive))
@@ -118,7 +131,7 @@ function measure(n, T, k, shape, mode, writer, folder)
         reader = build(; empty = true)
         stage(name, () -> load!(reader, file))
         @test isequal(snapshot(reader), first)
-        @test isequal(snapshot(step!(reader)), deserialize(path * ".next"))
+        @test isequal(snapshot(step!(reader)), reference(path * ".next"))
     end
     flush(stdout)
 end
@@ -131,6 +144,8 @@ println((;
 ))
 @assert first(ARGS) in ("write", "read")
 writer = first(ARGS) == "write"
+@assert length(ARGS) == 2 ||
+        (length(ARGS) == 3 && (ARGS[3] == "legacy" || (!writer && ARGS[3] == "legacy_fma")))
 folder = ARGS[2]
 writer && mkpath(folder)
 @testset "Device trajectory and stopping boundaries" begin

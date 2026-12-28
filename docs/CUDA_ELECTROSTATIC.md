@@ -792,6 +792,18 @@ the pre-collision velocities and latest event and transfer history. Before
 writing or restoring a collision checkpoint, the solver rebuilds the latest
 permutations and replays the configured stages on the device. It checks the
 accepted velocities and the signed receipts of each stage.
+
+For specialized D1 files made with the earlier contraction of the
+self rotation, add `self_rotation=:longitudinal_fma` inside `coulomb`.
+That order rounds the polar product, then fuses the longitudinal
+term and the azimuthal term in turn. This setting recovered the
+[earlier trajectory and the exact continuation](../benchmark/measurements/cartesian_coulomb_2026_12_28/README.md#earlier-d1-rotation)
+at `d37f5607` on both tested CUDA versions. The choice applies to
+every subsequent self event. Newly written files record it. Untagged
+files still require the original source settings and an exact replay
+under the selected arithmetic. The reader never tries alternate
+orders on a failed velocity check.
+
 Saved state includes actual integer positions and velocities, signed species
 configuration, all provenance leaves, raw charge, electric field, represented
 Poisson multiplier and fixed step history. The archive seed records run

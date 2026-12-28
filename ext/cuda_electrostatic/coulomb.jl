@@ -75,6 +75,20 @@ end
 
 include("physical_coulomb.jl")
 
+# D1 files predating the nonzero kick guard can have a different
+# contraction of the longitudinal component. Select the arithmetic before
+# replay. A failed replay must never search for a more favorable order.
+function _ces_d1_coulomb_configuration(settings, dt, species, dx)
+    if settings isa NamedTuple && haskey(settings, :self_rotation)
+        settings.self_rotation === :longitudinal_fma ||
+            throw(ArgumentError("CUDA electrostatic self_rotation must be :longitudinal_fma"))
+        base = Base.structdiff(settings, NamedTuple{(:self_rotation,)})
+        cfg = _ces_coulomb_configuration(base, dt, species, dx)
+        return merge(cfg, (; self_rotation = :longitudinal_fma))
+    end
+    return _ces_coulomb_configuration(settings, dt, species, dx)
+end
+
 function _ces_coulomb_configuration(settings, dt, species, dx)
     settings === nothing && return nothing
     physical = settings isa NamedTuple && haskey(settings, :coulomb_log)
@@ -359,6 +373,7 @@ end
     cell,
     step,
     event,
+    order = Val(false),
 )
     z = (0.0, 0.0, 0.0)
     g = map(CUDA.sub_rn, a, b)
@@ -383,7 +398,12 @@ end
     sine, cosine = sincospi(azimuth)
     polar, azim = transverse * cosine, transverse * sine
     change = ntuple(Val(3)) do d
-        (longitudinal * direction[d] + polar * perpendicular[d]) + azim * tangent[d]
+        if order isa Val{true}
+            angular = CUDA.mul_rn(polar, perpendicular[d])
+            fma(azim, tangent[d], fma(longitudinal, direction[d], angular))
+        else
+            (longitudinal * direction[d] + polar * perpendicular[d]) + azim * tangent[d]
+        end
     end
     return speed, change, true
 end
@@ -412,14 +432,26 @@ end
     cell,
     step,
     event,
+    order,
 )
     @inbounds begin
         T = eltype(weights)
         a = ntuple(d -> Float64(out[d][i]), Val(3))
         b = ntuple(d -> Float64(out[d][j]), Val(3))
         rate = _ces_self_amount(amount, total, Float64(weights[i]), Float64(weights[j]))
-        speed, change, valid =
-            _ces_coulomb_rotation(a, b, rate, floor_speed, half, key, channel, cell, step, event)
+        speed, change, valid = _ces_coulomb_rotation(
+            a,
+            b,
+            rate,
+            floor_speed,
+            half,
+            key,
+            channel,
+            cell,
+            step,
+            event,
+            order,
+        )
         valid || return false
         _ch_zero(speed) && return true
         keep_a, keep_b, valid = _CH._counter_weight_accepts(
@@ -462,6 +494,7 @@ function _ces_coulomb_scatter!(
     key,
     channel,
     step,
+    order,
     rows,
 )
     p = _ch_index()
@@ -492,6 +525,7 @@ function _ces_coulomb_scatter!(
                         device_cell,
                         step,
                         event,
+                        order,
                     )
                     valid || break
                 end
@@ -517,6 +551,7 @@ function _ces_coulomb_scatter!(
                     device_cell,
                     step,
                     event,
+                    order,
                 )
             end
         end
@@ -629,6 +664,7 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
                 scatter,
                 channel,
                 counter_step,
+                Val(haskey(cfg, :self_rotation)),
             )
             events, odd = Array(w.receipt)
             pairs += events
