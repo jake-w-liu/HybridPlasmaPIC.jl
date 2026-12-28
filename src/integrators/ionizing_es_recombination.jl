@@ -632,13 +632,13 @@ function _ionizing_es_partial_history(
         if s == 1 && !isempty(births)
             primaries[weight] = get(primaries, weight, 0) + 1
         end
-        if T <: _IEEEFloat
+        if seed_charge isa _ExactProductSum
             _add_product!(seed_charge, weight, s == 1 ? -one(T) : one(T))
         else
             seed_charge += s == 1 ? -Q(weight) : Q(weight)
         end
     end
-    iszero(T <: _IEEEFloat ? Q(seed_charge) : seed_charge) ||
+    iszero(seed_charge isa _ExactProductSum ? Q(seed_charge) : seed_charge) ||
         throw(ArgumentError("partial recombination seed charge is not exactly neutral"))
 
     birth_step = last_count = 0

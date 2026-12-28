@@ -68,3 +68,13 @@ Both scripts require the benchmark sources in the same relative locations
 for each revision. The runs used `--startup-file=no --threads=1 -O2
 --heap-size-hint=2700M`. File names beginning with `m81before` and
 `m81after` identify the parent and candidate logs.
+
+## Compiler analysis
+
+[Tests 5/8 at `1aab6da7`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52204853432/job/161436788542)
+reported a possible call to `_add_product!` with a rational
+accumulator. Branching on the accumulator itself narrows the type
+at that call. The summation and exact fallback are unchanged. The
+[local JET run](jet83run.txt) on Julia 1.13.5 with JET 0.13.7 had zero
+package reports and 84 external reports against the original cap of
+86. All [558 recombination tests](jet83recomb.txt) passed.

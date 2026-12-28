@@ -499,6 +499,12 @@ sides of the local Gauss and continuity equations. [Both physical
 suites](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#force-from-endpoint-means)
 passed 4,067 focused checks per CUDA version.
 
+**P36 compiler regression.** After the exact sum optimization, JET
+reported a possible call to the binary accumulator with a rational
+argument. Checking the accumulator type at the branch removed the
+report. [Local JET](../benchmark/measurements/recombination_moments_2026_12_28/README.md#compiler-analysis)
+found no package reports and 84 external reports. The cap stays at 86.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
