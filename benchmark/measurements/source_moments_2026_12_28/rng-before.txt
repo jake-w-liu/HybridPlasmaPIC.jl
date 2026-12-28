@@ -1,0 +1,7 @@
+2026-12-28T10:02:44.7538566+08:00 | free memory GiB=11.3653831481934 | 5ca0f4ed8aaf5e44dd0f2f9ae46a7c877b173dc7 | probe-source.jl
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x000000001a5fa000)
+(target = :phase, err = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1", err_live = "ArgumentError: MersenneTwister has an invalid live Float64 cache", delta = 432, total = 432, rng_unchanged = false, source_count = 2)
+(target = :gather, err = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1", err_live = "ArgumentError: MersenneTwister has an invalid live Float64 cache", delta = 432, total = 432, rng_unchanged = false, source_count = 2)
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x00000000349a8000)
+(outcome = "accepted", nfloor = 1.0e-6, midpoint = 0.9999757272829979, final = 2.9999760600279375, floor_count = 0)
+2026-12-28T10:03:26.2494816+08:00 | exit=0

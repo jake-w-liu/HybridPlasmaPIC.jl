@@ -118,7 +118,10 @@ NHDS and Hybrid-VPIC sources for cases 27, 39 and 28, and `external-shock` runs 
 case 28. `external-pic` installs the pinned WarpX packages for case 40,
 `published-shock` runs only case 25, `open-shock` cases 41 and 45, `resistive-shock` only
 case 41, `plane-shock` only case 45, `oblique-shock` cases 42 and 46, `gyrokinetic` only case 43, `annulus` only
-case 44, `relaxation` only case 47, `collision-order` only case 48, `reactions` only case 49 and
+case 44 and `relaxation` only case 47. For [case 48](../validation/48_collision_split_order/README.md#running),
+`collision-order` runs the five original parts and `hybrid-boris` runs the separate direct
+Boris comparison. Both use the same hybrid accuracy limits.
+`reactions` runs only case 49 and
 `error-control` the seven original profiles of case 50. For that case,
 `error-control-icn` runs six continuous-shape profiles with a second
 Maxwell correction. `error-control-event` runs the NGP horizon policy

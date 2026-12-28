@@ -1,0 +1,51 @@
+[testset] depth=2 seconds=2.0 compile=2.0 name=Philox refines the heavy marker's zero draw
+[testset] depth=2 seconds=3.2 compile=3.1 name=Every pair of a cell turns by the physical law, Float32
+[testset] depth=2 seconds=2.2 compile=2.2 name=Every pair of a cell turns by the physical law, Float64
+[testset] depth=2 seconds=1.6 compile=1.6 name=Long collisions reach one Maxwellian temperature
+[testset] depth=2 seconds=6.4 compile=6.4 name=Refused collisions change nothing
+[testset] depth=1 seconds=18.6 compile=18.2 name=particles/coulomb_local.jl
+[testset] depth=2 seconds=23.5 compile=23.4 name=Heat follows collisions in every step, nearest
+[testset] depth=2 seconds=16.6 compile=16.6 name=Heat follows collisions in every step, short
+[testset] depth=2 seconds=11.5 compile=11.5 name=Heat follows collisions in every step, linear
+[testset] depth=2 seconds=5.5 compile=5.5 name=Heat follows collisions in every step, friction_nearest
+[testset] depth=2 seconds=4.2 compile=4.1 name=Heat follows collisions in every step, friction_linear
+[testset] depth=2 seconds=4.0 compile=3.9 name=Heat follows collisions in every step, coulomb_nearest
+[testset] depth=2 seconds=3.9 compile=3.8 name=Heat follows collisions in every step, coulomb_linear
+[testset] depth=2 seconds=8.1 compile=8.1 name=Rounding may lower the entropy near equilibrium, NGP()
+[testset] depth=2 seconds=3.3 compile=3.3 name=Rounding may lower the entropy near equilibrium, CIC()
+[testset] depth=2 seconds=7.4 compile=7.1 name=No heat flows in a cold plasma or without logarithms, nearest
+[testset] depth=2 seconds=4.1 compile=3.6 name=No heat flows in a cold plasma or without logarithms, linear
+[testset] depth=2 seconds=6.8 compile=5.1 name=Restart
+[testset] depth=2 seconds=4.3 compile=4.3 name=Refused requests
+[testset] depth=1 seconds=104.5 compile=101.1 name=electrons/thermal_exchange.jl
+[testset] depth=2 seconds=2.9 compile=2.9 name=Persistent collision kicks round the signed interval only at output
+[testset] depth=2 seconds=8.0 compile=8.0 name=Every step follows the documented stages, carried
+[testset] depth=2 seconds=10.4 compile=10.3 name=Every step follows the documented stages, subcycled
+[testset] depth=2 seconds=4.2 compile=4.2 name=Every step follows the documented stages, integer
+[testset] depth=2 seconds=6.0 compile=5.9 name=Every step follows the documented stages, events
+[testset] depth=2 seconds=25.4 compile=24.7 name=Every step follows the documented stages, coupled
+[testset] depth=2 seconds=10.8 compile=10.6 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=8.1 compile=6.7 name=Without collisions the electromagnetic model remains, two_sided
+[testset] depth=2 seconds=3.0 compile=2.7 name=Retry after the opening half collision, two_sided
+[testset] depth=2 seconds=18.9 compile=10.9 name=Restart
+[testset] depth=2 seconds=31.3 compile=30.4 name=Full-time Coulomb replays the recorded weight policy
+[testset] depth=2 seconds=2.9 compile=2.9 name=Refused models
+[testset] depth=2 seconds=1.3 compile=0.2 name=Refused steps
+[testset] depth=2 seconds=2.4 compile=2.3 name=The variable clock obeys the cap on every earlier fast step
+[testset] depth=1 seconds=141.0 compile=126.6 name=integrators/collisional_empic.jl
+[testset] depth=2 seconds=3.2 compile=3.2 name=Every step follows the documented stages, fixed
+[testset] depth=2 seconds=2.1 compile=2.1 name=Every step follows the documented stages, tensor
+[testset] depth=2 seconds=10.5 compile=10.4 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=2.6 compile=2.1 name=Boris opening and subsequent kicks, coulomb_boris_coulomb
+[testset] depth=2 seconds=2.5 compile=2.3 name=Restore the initial half kick over a later joined interval
+[testset] depth=2 seconds=1.2 compile=1.2 name=Boris openings without partners, coulomb_boris_coulomb
+[testset] depth=2 seconds=1.8 compile=1.4 name=Both collision halves keep their own staging buffers
+[testset] depth=2 seconds=4.7 compile=4.5 name=Separate rollback for each species' friction, (resistivity = 0.001,)
+[testset] depth=2 seconds=3.9 compile=3.8 name=A grid-sized marker array cannot back up the force or friction
+[testset] depth=2 seconds=5.4 compile=2.2 name=Restart
+[testset] depth=2 seconds=1.3 compile=1.2 name=Refused models
+[testset] depth=1 seconds=44.6 compile=37.0 name=integrators/collisional_hybrid.jl
+[testset] depth=0 seconds=309.1 compile=283.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2109   2109  5m09.1s
+exit = 0

@@ -505,6 +505,14 @@ argument. Checking the accumulator type at the branch removed the
 report. [Local JET](../benchmark/measurements/recombination_moments_2026_12_28/README.md#compiler-analysis)
 found no package reports and 84 external reports. The cap stays at 86.
 
+**P37 collision storage and retry.** A collision stage could overwrite
+the axial magnetic field, spectral metadata or a phase backup. A late
+density failure could change all 432 remaining cached MersenneTwister
+draws through an overlapping backup. The binding checks now refuse
+these layouts. [Six historical continuations](../benchmark/measurements/source_moments_2026_12_28/README.md)
+repeated the accepted trajectory after retry. The [expanded run](../benchmark/measurements/source_moments_2026_12_28/storage84run.txt)
+passed 2,109 checks. Median allocations were unchanged in three cases.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

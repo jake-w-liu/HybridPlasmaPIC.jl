@@ -500,10 +500,6 @@ function _collisional_rollback_friction_disjoint(a, f::_SpeciesFriction)
 end
 
 function _validate_collisional_rollback_group(st, buffers, live)
-    inner, w = st.inner, st.inner.pressure_work
-    gathers = (inner.Ep..., inner.Bp..., inner.vpred..., inner.xmid..., inner.work)
-    fields = (inner.fn, inner.fui..., inner.Escr..., inner.Btmp...)
-    stages = (inner.k1..., inner.k2..., inner.k3..., inner.k4...)
     for (i, a) in enumerate(buffers)
         for j = 1:(i-1)
             _particle_arrays_mightalias(a, buffers[j]) &&
@@ -517,6 +513,23 @@ function _validate_collisional_rollback_group(st, buffers, live)
             _collisional_rollback_disjoint(a, cell.velocity)
         end
         _collisional_rollback_disjoint(a, live)
+    end
+    return _validate_collisional_stage_storage(st, buffers)
+end
+
+# The opening scatter writes its velocity buffers while the saved carries,
+# gathers and fields still describe the opening state. The field stages then
+# write their own scratch before the closing scatter uses the same buffers.
+function _validate_collisional_stage_storage(st, buffers; check_rng = true)
+    inner, w = st.inner, st.inner.pressure_work
+    gathers = (inner.Ep..., inner.Bp..., inner.vpred..., inner.xmid..., inner.work)
+    fields = (inner.fn, inner.fui..., inner.Escr..., inner.Btmp...)
+    stages = (inner.k1..., inner.k2..., inner.k3..., inner.k4...)
+    for a in buffers
+        _collisional_rollback_disjoint(a, (st.grid.kfull..., st.grid.kvec...))
+        if check_rng && st.rng isa Random.MersenneTwister
+            _collisional_rollback_disjoint(a, (st.rng.vals, st.transaction.rng.vals))
+        end
         _collisional_rollback_disjoint(a, gathers)
         _collisional_rollback_disjoint(a, fields)
         _collisional_rollback_disjoint(a, stages)
@@ -532,6 +545,30 @@ function _validate_collisional_rollback_group(st, buffers, live)
                 forces = (w.Eforce..., w.saved_Eforce..., st.transaction.Eforce...)
                 _collisional_rollback_disjoint(a, forces)
             end
+        end
+    end
+    return nothing
+end
+
+function _validate_collisional_live_storage(st)
+    live = _collisional_field_arrays(values(_hybrid_field_state(st.inner.fields)))
+    _validate_collisional_stage_storage(st, live)
+    # A write into the backup cache during either half corrupts the live
+    # stream when a later field failure restores that backup.
+    if st.rng isa Random.MersenneTwister
+        caches = (st.rng.vals, st.transaction.rng.vals)
+        _validate_collisional_stage_storage(st, caches; check_rng = false)
+    end
+    for ps in st.species
+        _validate_collisional_stage_storage(st, (ps.x..., ps.v..., ps.weight))
+    end
+    for cell in st.workspace.populations
+        _validate_collisional_stage_storage(st, cell.velocity)
+        for a in cell.velocity
+            _collisional_rollback_disjoint(a, live)
+        end
+        for a in _coulomb_index_arrays(cell)
+            _collisional_rollback_disjoint(a, st.grid.midx)
         end
     end
     return nothing
@@ -677,6 +714,7 @@ function _validate_collisional_binding(st::CollisionalHybridStepper, species)
     # The bound vector holds the same validated objects with a concrete eltype.
     _validate_collisional_populations(st.species, st.grid)
     _validate_collisional_fields(st)
+    _validate_collisional_live_storage(st)
     _validate_collisional_scalar_rollback(st, st.model.closure)
     _validate_electron_ion_binding(st)
     return nothing

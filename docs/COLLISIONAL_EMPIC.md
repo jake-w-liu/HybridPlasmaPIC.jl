@@ -298,6 +298,18 @@ Step times and allocations are medians of three samples.
 | Full time | Closing | 2.279 | 71.51 | 39.98 |
 | Full time | Both | 2.465 | 95.56 | 32.64 |
 
+### Weak order with fresh collision partners
+
+In an [independent homogeneous plasma study](../benchmark/measurements/source_moments_2026_12_28/README.md#which-moments-converge-at-second-order)
+the source changes the current entering the field solve. Conditioning
+on each random matching gives second-order convergence of the mean
+field and first-order convergence of the velocity anisotropy at
+finite population greater than one. At 8,192 markers per species
+the measured anisotropy orders were 1.057 ± 0.072 and 1.117 ± 0.050
+for equal and alternating intervals. All 160 measured means agreed
+with the discrete reference within 2.602 standard errors. Four of
+the six original coarse fits missed their order or uncertainty limits.
+
 ### Cost of changing the velocity clock
 
 At an event the time offset can have either sign. Revision `9131e93e`

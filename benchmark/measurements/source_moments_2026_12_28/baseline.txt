@@ -1,0 +1,14 @@
+2026-12-28T09:47:22.9818208+08:00 | free memory GiB=12.3455390930176 | 5ca0f4ed8aaf5e44dd0f2f9ae46a7c877b173dc7 | baseline.jl
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x000000001a3d6000)
+(target = :public, err = nothing, changed = [:x, :v, :rng, :B, :time], Bx = [0.056181557352562694, 0.06705433369508092, 0.06539532472234363, 0.06310757406983322], nphase = 8, ngather = 8)
+(target = :kfull, err = nothing, changed = [:kfull, :x, :v, :rng, :B, :time], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :kvec, err = nothing, changed = [:kvec, :x, :v, :rng, :B, :time], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :midx, err = nothing, changed = [:midx, :x, :v, :rng, :B, :time], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :rk4, err = nothing, changed = [:x, :v, :rng, :B, :time], Bx = [-0.0, -0.0, -0.0, -0.0], nphase = 8, ngather = 8)
+(target = :inner, err = nothing, changed = [:x, :v, :rng, :B, :time], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :phase, err = "BoundsError: attempt to access 4-element Vector{Float64} at index [5]", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 4, ngather = 8)
+(target = :gather, err = "BoundsError: attempt to access 4-element Vector{Float64} at index [5:8]", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 4)
+(n = 4, median_us = 53.324999999999996, allocation = 44460, times = [54.362500000000004, 67.0375, 57.47083333333333, 52.44166666666666, 51.28333333333333, 50.949999999999996, 67.72083333333335, 55.4, 51.38750000000001, 53.324999999999996, 50.47083333333333], alloc = [44564, 44474, 44479, 44489, 44826, 44452, 44453, 44452, 44452, 44460, 44452], peak_rss = 875892736)
+(n = 256, median_us = 440.1375, allocation = 44795, times = [444.05833333333334, 440.1375, 437.8541666666667, 438.8666666666666, 438.2166666666667, 436.50416666666666, 437.8541666666667, 457.6333333333334, 458.67499999999995, 456.84999999999997, 455.75], alloc = [44919, 44807, 44811, 44795, 45141, 44773, 44768, 44806, 44790, 44780, 44745], peak_rss = 875892736)
+(n = 4096, median_us = 6458.820833333334, allocation = 44902, times = [6444.333333333333, 6609.733333333334, 6623.304166666666, 6432.095833333333, 7042.175, 6458.820833333334, 6594.104166666667, 6420.625, 6332.179166666668, 6512.8, 6372.762500000001], alloc = [45016, 44910, 44908, 44908, 45270, 44902, 44897, 44901, 44889, 44899, 44888], peak_rss = 875892736)
+2026-12-28T09:48:02.0744037+08:00 | exit=0

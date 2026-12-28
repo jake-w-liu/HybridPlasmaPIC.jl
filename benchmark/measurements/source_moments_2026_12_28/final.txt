@@ -1,0 +1,169 @@
+2026-12-28T10:04:08.3171616+08:00 | free memory GiB=12.9970436096191 | 5ca0f4ed8aaf5e44dd0f2f9ae46a7c877b173dc7 | final.jl read
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x000000001a656000)
+(target = :phase, err = "ArgumentError: collisional rollback requires independent storage", err_live = nothing, delta = 0, total = 432, rng_unchanged = true, source_count = 2)
+(target = :gather, err = "ArgumentError: collisional rollback requires independent storage", err_live = nothing, delta = 0, total = 432, rng_unchanged = true, source_count = 2)
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x0000000035548000)
+(kind = :CollisionalEMPICStepper, split = :coulomb_field_coulomb, target = :workspace, err = "ArgumentError: checkpoint configuration must not reference evolving simulation storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalEMPICStepper, split = :coulomb_field_coulomb, target = :index, err = "ArgumentError: checkpoint configuration must not reference evolving simulation storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalEMPICStepper, split = :coulomb_field_coulomb, target = :particle, err = "ArgumentError: electromagnetic particles must not alias solver storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalEMPICStepper, split = :coulomb_field_coulomb, target = :particle_kfull, err = "ArgumentError: electromagnetic particles must not alias solver storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalEMPICStepper, split = :field_then_coulomb, target = :workspace, err = "ArgumentError: checkpoint configuration must not reference evolving simulation storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalEMPICStepper, split = :field_then_coulomb, target = :index, err = "ArgumentError: checkpoint configuration must not reference evolving simulation storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalEMPICStepper, split = :field_then_coulomb, target = :particle, err = "ArgumentError: electromagnetic particles must not alias solver storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalEMPICStepper, split = :field_then_coulomb, target = :particle_kfull, err = "ArgumentError: electromagnetic particles must not alias solver storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalHybridStepper, split = :coulomb_boris_coulomb, target = :particle, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalHybridStepper, split = :coulomb_boris_coulomb, target = :particle_kfull, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalHybridStepper, split = :coulomb_boris_coulomb, target = :particle_stage, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(kind = :CollisionalHybridStepper, split = :coulomb_boris_coulomb, target = :particle_gather, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], kvec = ([0.0, 1.5707963267948966, 0.0, -1.5707963267948966],), k = ([0.0, 1.5707963267948966, 3.141592653589793, -1.5707963267948966],), midx = ([0, 1, 2, -1],))
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x0000000039ea2000)
+(target = :public, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :kfull, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :kvec, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :midx, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :rk4, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :inner, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 4)
+(target = :phase, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(target = :gather, err = "ArgumentError: collisional rollback requires independent storage", changed = Symbol[], Bx = [1.0, 1.0, 1.0, 1.0], nphase = 8, ngather = 8)
+(n = 4, median_us = 58.1625, allocation = 44460, times = [59.112500000000004, 57.47083333333333, 56.487500000000004, 50.25416666666667, 59.88750000000001, 57.275, 63.81666666666666, 57.979166666666664, 59.479166666666664, 58.1625, 60.366666666666674], alloc = [44565, 44474, 44479, 44489, 44825, 44452, 44453, 44452, 44452, 44460, 44452], peak_rss = 971644928)
+(n = 256, median_us = 450.1125, allocation = 44795, times = [480.78749999999997, 463.2, 469.95000000000005, 468.92083333333335, 448.80833333333334, 446.91249999999997, 448.5958333333333, 447.59999999999997, 450.6291666666666, 450.1125, 446.8708333333334], alloc = [44920, 44807, 44811, 44795, 45140, 44773, 44768, 44806, 44790, 44780, 44745], peak_rss = 971644928)
+(n = 4096, median_us = 6529.229166666667, allocation = 44902, times = [6748.2625, 6509.754166666666, 6801.133333333332, 6433.650000000001, 6577.45, 6436.745833333333, 6719.216666666666, 6544.125, 6529.229166666667, 6370.095833333333, 6412.354166666667], alloc = [45015, 44910, 44908, 44908, 45268, 44902, 44897, 44901, 44889, 44899, 44888], peak_rss = 971644928)
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x0000000039ea2000)
+(split = :coulomb_boris_coulomb, source_count = 2, error = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1")
+(mode = "read", policy = :coulomb_boris_coulomb, label = "raw", opening = "986016603775880a7a03e8eab79fc819f28df287b51eb45fd441bbf10a073385", closing = "dc2f8d05d0e677eed3361e3ab53809e2777519aa61f0ddba713ee12fe35418f8")
+(split = :coulomb_boris_coulomb, source_count = 2, error = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1")
+(mode = "read", policy = :coulomb_boris_coulomb, label = "archive", opening = "986016603775880a7a03e8eab79fc819f28df287b51eb45fd441bbf10a073385", closing = "dc2f8d05d0e677eed3361e3ab53809e2777519aa61f0ddba713ee12fe35418f8")
+(split = :coulomb_joined_boris_coulomb, source_count = 2, error = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1")
+(mode = "read", policy = :coulomb_joined_boris_coulomb, label = "raw", opening = "a38c3b2c19ba52bf2ee309f7c113fe33976c17a49a9b1edf69547e3d62a54455", closing = "3b36386cfea47b4599c32cb9109f18f9fcd94e6ef9b6a052112c4b174e862fd5")
+(split = :coulomb_joined_boris_coulomb, source_count = 2, error = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1")
+(mode = "read", policy = :coulomb_joined_boris_coulomb, label = "archive", opening = "a38c3b2c19ba52bf2ee309f7c113fe33976c17a49a9b1edf69547e3d62a54455", closing = "3b36386cfea47b4599c32cb9109f18f9fcd94e6ef9b6a052112c4b174e862fd5")
+(split = :coulomb_field_coulomb, source_count = 2, error = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1")
+(mode = "read", policy = :coulomb_field_coulomb, label = "raw", opening = "8c24dabe73224283dd92879451b400373b72393d769b57ac32d1f0bba2fc20aa", closing = "09d117a3b37ad098a7722be41d9eabbcbe12746612d22d3f632006a677c56adf")
+(split = :coulomb_field_coulomb, source_count = 2, error = "ArgumentError: scalar electron transport midpoint density must be finite and at least nfloor = 0.1")
+(mode = "read", policy = :coulomb_field_coulomb, label = "archive", opening = "8c24dabe73224283dd92879451b400373b72393d769b57ac32d1f0bba2fc20aa", closing = "09d117a3b37ad098a7722be41d9eabbcbe12746612d22d3f632006a677c56adf")
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x000000003ad64000)
+[testset] depth=2 seconds=1.5 compile=1.5 name=Philox refines the heavy marker's zero draw
+[testset] depth=2 seconds=2.7 compile=2.6 name=Every pair of a cell turns by the physical law, Float32
+[testset] depth=2 seconds=1.9 compile=1.8 name=Every pair of a cell turns by the physical law, Float64
+[testset] depth=2 seconds=1.1 compile=1.0 name=Long collisions reach one Maxwellian temperature
+[testset] depth=2 seconds=5.9 compile=5.9 name=Refused collisions change nothing
+[testset] depth=1 seconds=15.9 compile=15.5 name=particles/coulomb_local.jl
+[testset] depth=2 seconds=17.8 compile=17.7 name=Heat follows collisions in every step, nearest
+[testset] depth=2 seconds=15.3 compile=15.3 name=Heat follows collisions in every step, short
+[testset] depth=2 seconds=5.0 compile=5.0 name=Heat follows collisions in every step, linear
+[testset] depth=2 seconds=5.1 compile=5.0 name=Heat follows collisions in every step, friction_nearest
+[testset] depth=2 seconds=2.1 compile=2.0 name=Heat follows collisions in every step, friction_linear
+[testset] depth=2 seconds=3.6 compile=3.5 name=Heat follows collisions in every step, coulomb_nearest
+[testset] depth=2 seconds=3.0 compile=2.9 name=Heat follows collisions in every step, coulomb_linear
+[testset] depth=2 seconds=6.9 compile=6.9 name=Rounding may lower the entropy near equilibrium, NGP()
+[testset] depth=2 seconds=2.5 compile=2.4 name=Rounding may lower the entropy near equilibrium, CIC()
+[testset] depth=2 seconds=4.5 compile=4.3 name=No heat flows in a cold plasma or without logarithms, nearest
+[testset] depth=2 seconds=2.1 compile=1.8 name=No heat flows in a cold plasma or without logarithms, linear
+[testset] depth=2 seconds=6.3 compile=4.5 name=Restart
+[testset] depth=2 seconds=3.8 compile=3.8 name=Refused requests
+[testset] depth=1 seconds=79.2 compile=76.0 name=electrons/thermal_exchange.jl
+[testset] depth=2 seconds=2.6 compile=2.6 name=Every step follows the documented stages, fixed
+[testset] depth=2 seconds=2.0 compile=2.0 name=Every step follows the documented stages, tensor
+[testset] depth=2 seconds=11.1 compile=11.1 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=2.4 compile=1.9 name=Boris opening and subsequent kicks, coulomb_boris_coulomb
+[testset] depth=2 seconds=2.5 compile=2.4 name=Restore the initial half kick over a later joined interval
+[testset] depth=2 seconds=1.0 compile=1.0 name=Boris openings without partners, coulomb_boris_coulomb
+
+Both collision halves keep their own staging buffers: Error During Test at <study>\repo\test\integrators\collisional_hybrid.jl:315
+  Got exception outside of a @test
+  MethodError: no method matching step!(::CollisionalHybridStepper{1, Float64, HybridStepper{1, Float64, NGP, HybridModel{IsothermalElectrons{Float64}}, Nothing}, MersenneTwister, Float64, HybridModel{IsothermalElectrons{Float64}}, NGP, FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, Nothing, Nothing, Nothing, HybridPlasmaPIC._CollisionalHybridIntervals{Float64}, Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, ::ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}, ::Float64; NB::Int64)
+  The function `step!` exists, but no method is defined for this combination of argument types.
+  Closest candidates are:
+    step!(::CollisionalHybridStepper{D, T, S, R, L, M, SH, G} where {S, R, L, M, SH, G<:(FourierGrid{D, T})}, !Matched::AbstractVector, ::Real; NB) where {D, T}
+     @ HybridPlasmaPIC <study>\repo\src\integrators\collisional_hybrid.jl:1220
+    step!(!Matched::YeeAbsorbingLongitudinalPIC{T}, ::Any, ::Real) where T got unsupported keyword argument "NB"
+     @ HybridPlasmaPIC <study>\repo\src\models\yee_absorbing_longitudinal_pic.jl:728
+    step!(!Matched::AntennaHybridStepper{D, T, S} where S<:(HybridStepper{D, T}), ::Union{AbstractVector{<:ParticleSet{D, T, X, V, W} where {X<:AbstractVector{T}, V<:AbstractVector{T}, W<:AbstractVector{T}}}, ParticleSet{D, T, X, V, W} where {X<:AbstractVector{T}, V<:AbstractVector{T}, W<:AbstractVector{T}}}, ::Real; NB) where {D, T}
+     @ HybridPlasmaPIC <study>\repo\src\integrators\antenna_hybrid.jl:589
+    ...
+  Stacktrace:
+    [1] top-level scope
+      @ <study>\repo\test\integrators\collisional_hybrid.jl:52
+    [2] top-level scope
+      @ <study>\repo\test\integrators\collisional_hybrid.jl:316
+    [3] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [4] macro expansion
+      @ <study>\repo\test\integrators\collisional_hybrid.jl:380 [inlined]
+    [5] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+    [6] run_file(file::String)
+      @ Main <study>\repo\test\runtests.jl:70
+    [7] macro expansion
+      @ <study>\repo\test\runtests.jl:89 [inlined]
+    [8] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [9] run_files(files::Vector{String})
+      @ Main <study>\repo\test\runtests.jl:89
+   [10] top-level scope
+      @ <study>\repo\test\runtests.jl:121
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] macro expansion
+      @ <study>\repo\test\runtests.jl:132 [inlined]
+   [13] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+   [14] top-level scope
+      @ <study>\suite.jl:4
+   [15] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+   [16] top-level scope
+      @ <study>\post.jl:11
+   [17] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+   [18] top-level scope
+      @ <study>\final.jl:4
+   [19] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [20] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [21] _start()
+      @ Base .\client.jl:577
+[testset] depth=2 seconds=3.5 compile=2.9 name=Both collision halves keep their own staging buffers
+[testset] depth=2 seconds=3.9 compile=3.7 name=Separate rollback for each species' friction, (resistivity = 0.001,)
+[testset] depth=2 seconds=3.5 compile=3.5 name=A grid-sized marker array cannot back up the force or friction
+[testset] depth=2 seconds=5.1 compile=2.4 name=Restart
+[testset] depth=2 seconds=1.5 compile=1.5 name=Refused models
+[testset] depth=1 seconds=43.8 compile=37.1 name=integrators/collisional_hybrid.jl
+[testset] depth=0 seconds=139.4 compile=129.0 name=HybridPlasmaPIC
+Test Summary:                                                            | Pass  Error  Total     Time
+HybridPlasmaPIC                                                          | 1592      1   1593  2m19.4s
+  particles/coulomb_local.jl                                             |  193           193    15.9s
+  electrons/thermal_exchange.jl                                          |  911           911  1m19.2s
+  integrators/collisional_hybrid.jl                                      |  488      1    489    43.8s
+    Every step follows the documented stages, fixed                      |    8             8     2.6s
+    Every step follows the documented stages, tensor                     |    8             8     2.0s
+    Every step follows the documented stages, two_sided                  |   17            17    11.1s
+    Fixed source and field clocks replay the accepted additions          |   10            10     0.4s
+    The clocks of unequal intervals                                      |    7             7     0.1s
+    Boris opening and subsequent kicks, coulomb_boris_coulomb            |   31            31     2.4s
+    Boris opening and subsequent kicks, coulomb_joined_boris_coulomb     |   31            31     0.4s
+    Restore the initial half kick over a later joined interval           |    9             9     2.5s
+    Boris openings without partners, coulomb_boris_coulomb               |    8             8     1.0s
+    Boris openings without partners, coulomb_joined_boris_coulomb        |    8             8     0.0s
+    Without collisions the plain hybrid model remains                    |   26            26     0.1s
+    The collision stream has an independent backup, fixed                |    3             3     0.1s
+    The collision stream has an independent backup, tensor               |    3             3     0.5s
+    The collision stream has an independent backup, two_sided            |    5             5     0.1s
+    Rollback keeps each particle and field component separate, fixed     |   14            14     0.2s
+    Rollback keeps each particle and field component separate, tensor    |   14            14     0.2s
+    Rollback keeps each particle and field component separate, two_sided |   14            14     0.2s
+    Both collision halves keep their own staging buffers                 |   38      1     39     3.5s
+    Separate rollback for each species' friction, (η = 0.02, ηH = 0.001) |   23            23     0.2s
+    Separate rollback for each species' friction, (resistivity = 0.001,) |   23            23     3.9s
+    A grid-sized marker array cannot back up the force or friction       |    6             6     3.5s
+    A step that fails late changes nothing, not even the random numbers  |   12            12     0.7s
+    Restart                                                              |   96            96     5.1s
+    A model is bound to its closure                                      |   16            16     0.5s
+    Refused models                                                       |   23            23     1.5s
+    Refused steps                                                        |   35            35     0.6s
+ERROR: LoadError: Some tests did not pass: 1592 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at <study>\repo\test\runtests.jl:120
+in expression starting at <study>\suite.jl:4
+in expression starting at <study>\post.jl:11
+in expression starting at <study>\final.jl:4
+2026-12-28T10:07:28.1474003+08:00 | exit=1

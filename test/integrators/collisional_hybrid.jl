@@ -312,6 +312,75 @@ end
     @test isempty(differences(saved_state(st, species), saved_state(started(name)...)))
 end
 
+@testset "Both collision halves keep their own staging buffers" begin
+    function prepare(n = 6, rng = Xoshiro(5))
+        # One marker per cell lets grid and particle vectors have the same length.
+        group = map([(1, 1), (2, 4)]) do (q, m)
+            ps = ParticleSet{1,Float64}(n; q, m)
+            ps.x[1] .= ((1:n) .- 0.5) .* (3 / n)
+            fill!(ps.v[2], q == 1 ? 0.05 : -0.05)
+            fill!(ps.weight, 3 / n)
+            ps
+        end
+        state, group = start(:fixed; species = group, rng, DIRECT...)
+        advance!(state, group, CAP)
+        return state, group
+    end
+    st, ions = prepare()
+    record = deepcopy(H._checkpoint_state(st, ions))
+    before = saved_state(st, ions)
+    inner, cells = st.inner, st.workspace.populations
+    cell = first(cells)
+    function refused()
+        @test_throws ArgumentError advance!(st, ions, CAP / 2)
+        @test_throws ArgumentError init!(st, ions)
+        @test_throws ArgumentError H._restore_checkpoint_state!(st, ions, record)
+    end
+    # Bx is constant in one dimension. Writing a scattered velocity into
+    # its storage changes that field even when the curl has no x component.
+    for a in (inner.fields.B[1], st.phase_work[1], inner.Ep[1], st.grid.kfull[1])
+        v = (a, cell.velocity[2], cell.velocity[3])
+        cells[1] = typeof(cell)(v, cell.cell, cell.index, cell.offset, cell.cursor)
+        refused()
+        cells[1] = cell
+        @test isempty(differences(saved_state(st, ions), before))
+    end
+    cells[1] = typeof(cell)(cell.velocity, cell.cell, cell.index, cell.offset, st.grid.midx[1])
+    refused()
+    cells[1] = cell
+    k1 = inner.k1
+    inner.k1 = inner.fields.B
+    refused()
+    inner.k1 = first(ions).v
+    refused()
+    inner.k1 = k1
+    v = first(ions).v
+    first(ions).v = (st.grid.kvec[1], v[2], v[3])
+    refused()
+    first(ions).v = v
+    @test isempty(differences(saved_state(st, ions), before))
+    expected, other = prepare()
+    advance!(expected, other, CAP / 2)
+    advance!(st, ions, CAP / 2)
+    @test isempty(differences(saved_state(st, ions), saved_state(expected, other)))
+
+    # Each stream has exactly as many Float64 cache entries as there are ions.
+    mt() = prepare(length(MersenneTwister(7).vals) ÷ 2, MersenneTwister(7))
+    model, markers = mt()
+    saved = saved_state(model, markers)
+    for stream in (model.rng, model.transaction.rng), a in (model.phase_work[1], model.inner.Ep[1])
+        cache = stream.vals
+        stream.vals = copyto!(a, cache)
+        @test_throws ArgumentError advance!(model, markers, CAP / 2)
+        stream.vals = cache
+        @test isempty(differences(saved_state(model, markers), saved))
+    end
+    reference, particles = mt()
+    advance!(reference, particles, CAP / 2)
+    advance!(model, markers, CAP / 2)
+    @test isempty(differences(saved_state(model, markers), saved_state(reference, particles)))
+end
+
 @testset "Separate rollback for each species' friction, $physics" for physics in (
     LOSSES,
     (; resistivity = 0.001),

@@ -79,6 +79,14 @@ density must stay finite and at least `nfloor` at every deposit. See
 
 ## Timestep, RNG and failures
 
+Collision scratch, live fields and particle arrays, the Fourier
+metadata, endpoint gathers, phase backups and RNG caches must be
+independent wherever a write could damage another role. The
+[storage and retry tests](../benchmark/measurements/source_moments_2026_12_28/README.md#keeping-the-accepted-state-through-a-failed-step)
+include an axial field that must remain constant and a late density
+failure after the opening half scatter. Both raw and archived states
+repeated the next four steps under all three synchronized policies.
+
 Zero `dt` leaves the state, RNG and priming intact. By default every other
 `dt` must equal the configured step. Both clocks must match the result
 of repeatedly adding this step in storage precision. The live check

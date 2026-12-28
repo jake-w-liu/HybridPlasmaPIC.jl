@@ -1,0 +1,35 @@
+2026-12-28T10:09:21.7112321+08:00 | free memory GiB=13.4278030395508 | 5ca0f4ed8aaf5e44dd0f2f9ae46a7c877b173dc7 | tests.jl
+(VERSION = v"1.13.5", package = "<study>\repo\src\HybridPlasmaPIC.jl", threads = 1, blas = 1, fftw = 1, rss = 0x000000001a268000)
+[testset] depth=2 seconds=1.3 compile=1.3 name=Every pair of a cell turns by the physical law, Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=Every pair of a cell turns by the physical law, Float64
+[testset] depth=2 seconds=2.4 compile=2.3 name=Refused collisions change nothing
+[testset] depth=1 seconds=7.9 compile=7.4 name=particles/coulomb_local.jl
+[testset] depth=2 seconds=10.5 compile=10.4 name=Heat follows collisions in every step, nearest
+[testset] depth=2 seconds=7.2 compile=7.2 name=Heat follows collisions in every step, short
+[testset] depth=2 seconds=4.8 compile=4.7 name=Heat follows collisions in every step, linear
+[testset] depth=2 seconds=2.0 compile=1.9 name=Heat follows collisions in every step, friction_nearest
+[testset] depth=2 seconds=1.6 compile=1.6 name=Heat follows collisions in every step, friction_linear
+[testset] depth=2 seconds=1.4 compile=1.3 name=Heat follows collisions in every step, coulomb_nearest
+[testset] depth=2 seconds=1.2 compile=1.2 name=Heat follows collisions in every step, coulomb_linear
+[testset] depth=2 seconds=3.2 compile=3.1 name=Rounding may lower the entropy near equilibrium, NGP()
+[testset] depth=2 seconds=1.0 compile=1.0 name=Rounding may lower the entropy near equilibrium, CIC()
+[testset] depth=2 seconds=4.5 compile=4.2 name=No heat flows in a cold plasma or without logarithms, nearest
+[testset] depth=2 seconds=2.3 compile=2.0 name=No heat flows in a cold plasma or without logarithms, linear
+[testset] depth=2 seconds=4.2 compile=2.3 name=Restart
+[testset] depth=2 seconds=1.8 compile=1.7 name=Refused requests
+[testset] depth=1 seconds=46.6 compile=43.2 name=electrons/thermal_exchange.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Every step follows the documented stages, fixed
+[testset] depth=2 seconds=4.8 compile=4.7 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=1.2 compile=0.8 name=Boris opening and subsequent kicks, coulomb_boris_coulomb
+[testset] depth=2 seconds=1.3 compile=1.1 name=Restore the initial half kick over a later joined interval
+[testset] depth=2 seconds=1.0 compile=0.7 name=Both collision halves keep their own staging buffers
+[testset] depth=2 seconds=1.7 compile=1.5 name=Separate rollback for each species' friction, (resistivity = 0.001,)
+[testset] depth=2 seconds=1.3 compile=1.3 name=A grid-sized marker array cannot back up the force or friction
+[testset] depth=2 seconds=4.0 compile=1.1 name=Restart
+[testset] depth=1 seconds=22.4 compile=15.5 name=integrators/collisional_hybrid.jl
+[testset] depth=0 seconds=77.1 compile=66.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1593   1593  1m17.1s
+(path = "src/integrators/collisional_hybrid.jl", formatted = true)
+(path = "test/integrators/collisional_hybrid.jl", formatted = true)
+2026-12-28T10:11:02.0043467+08:00 | exit=0
