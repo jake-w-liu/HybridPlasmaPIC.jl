@@ -125,6 +125,27 @@ function _des_cross_events_fit(bounds, pairs, events, triplets, intervals)
     return true
 end
 
+# Each visit counts one row of a larger cell. With both self channels
+# active those rows are whole groups of two or three, or a singleton
+# facing another singleton. Other active species can only loosen the
+# bounds because they add their own pairs, triplets and singletons.
+function _des_reuse_groups_fit(bounds, rows, visits, events, triplets, intervals)
+    iszero(visits) && return true
+    (; a, b) = bounds
+    k = Int128(intervals)
+    ordinary = Int128(events) - 3 * Int128(triplets)
+    singles = k * rows - 2ordinary - 3 * Int128(triplets)
+    # A shared cell also uses at least two rows on the smaller side
+    # unless it spends a singleton. These rows do not count as visits.
+    shared = cld(visits, max(a, b))
+    2 * Int128(shared) <= k * (a + b) - visits + singles || return false
+    # Use the most triplets that fit. Without two singleton rows,
+    # the remaining visit count must have the parity of ordinary pairs.
+    used = min(triplets, div(visits, 3))
+    singles < 2 && isodd(visits - used) && (used -= 1)
+    return used >= 0 && visits - 3used <= 2ordinary + div(singles, 2)
+end
+
 # Four bits describe the possible parities of (events, triplets).
 _des_event_bit(events, triplets) = 1 << (isodd(events) + 2isodd(triplets))
 
@@ -184,6 +205,18 @@ function _des_coulomb_inventory(active, owner, phase, step, species, cells, cros
         _des_cross_events_fit(bounds, last, pair_events, triplets, !iszero(step)) &&
             _des_cross_events_fit(bounds, earlier, prior_events, prior_triplets, prior_steps) ||
             throw(ArgumentError("$owner cross Coulomb counts exceed the population bound"))
+        if reuse && self_a && self_b
+            rows = sum(Int128, counts)
+            _des_reuse_groups_fit(bounds, rows, last, pair_events, triplets, !iszero(step)) &&
+                _des_reuse_groups_fit(
+                    bounds,
+                    rows,
+                    earlier,
+                    prior_events,
+                    prior_triplets,
+                    prior_steps,
+                ) || throw(ArgumentError("$owner cross Coulomb counts contradict self groups"))
+        end
         full_last = step > 0 && last == a
         full_prior = prior_steps > 0 && earlier == Int128(prior_steps) * a
         if !reuse && self_a && self_b && a == b && (full_last || full_prior)

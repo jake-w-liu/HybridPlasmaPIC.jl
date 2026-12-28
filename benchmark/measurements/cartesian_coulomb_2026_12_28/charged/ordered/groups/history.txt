@@ -1,0 +1,5 @@
+history sizes (valid = 78953, multi = 291390, invalid = 20728, old = 10583, new = 8479, exceptions = 32)
+Test Summary:                           | Pass  Total  Time
+Cyclic counts through public validation |   22     22  0.2s
+t.bytes = 0
+t.time = 0.0064044

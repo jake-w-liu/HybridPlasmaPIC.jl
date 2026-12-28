@@ -1,0 +1,16 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+T = Float64
+cross = true
+sum(velocity[3]) / M = -0.012038683073412274
+sum(abs2, velocity[3]) / M = 0.3361883614895141
+Test Summary:                         | Pass  Total   Time
+Cold drag switches the angular regime |   19     19  18.5s
+T = Float32
+cross = false
+sum(velocity[3]) / M = -0.014408010435686514
+sum(abs2, velocity[3]) / M = 0.3417194592025826
+Test Summary:                         | Pass  Total   Time
+Cold drag switches the angular regime |   18     18  10.8s

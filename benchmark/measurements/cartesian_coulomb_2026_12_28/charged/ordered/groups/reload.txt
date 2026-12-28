@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                       | Pass  Total   Time
+Fresh-process continuation with changed populations |    6      6  19.5s
+Test Summary:                                       | Pass  Total   Time
+Fresh-process continuation with changed populations |    6      6  11.5s

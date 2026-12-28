@@ -469,3 +469,50 @@ end
         end
     end
 end
+
+@testset "Cyclic visits include whole self groups" for (left, right, impossible) in (
+    ([0, 0], [0], (1,)),
+    ([0, 0, 0], [0, 0, 1], (4,)),
+    ([0, 0, 0, 0], [0, 0, 0, 0], (5, 6)),
+)
+    # A pair against a singleton gives zero or two visits. A triplet
+    # and a pair with one singleton cannot supply four. With only
+    # ordinary pairs, visits must be even, and six visits would need
+    # two common cells with at least two additional rows in each.
+    rows = map(1:2) do i
+        cells = i == 1 ? left : right
+        ps = ParticleSet{1,Float64}(length(cells); q = 2i - 3, m = i)
+        ps.x[1] .= cells .+ 0.25
+        ps.v[3] .= (2i - 3) / 4 .* (1:length(cells))
+        ps.weight .= 0.25
+        resident(ps)
+    end
+    cross = (; species = (1, 2), gcoeff = 0.25, pairing = :reuse)
+    coulomb = (; gcoeff = 1, u_floor = 0.125, seed = 17, cross)
+    st = cuda_electrostatic_stepper((2,), (2.0,), rows; dt = 1 / 128, shape = NGP(), coulomb)
+    s = snapshot(step!(step!(init!(st))))
+    src = s.coulomb_source
+    phase = src.phase
+    @test phase.cross.total_pair_events == 2length(left)
+    mktempdir() do dir
+        raw, saved = joinpath(dir, "raw"), joinpath(dir, "saved")
+        archive_run(saved, st; rng_seed = coulomb.seed)
+        original = read(saved)
+        for prior in impossible
+            changed = (; phase.cross..., total_pair_events = phase.cross.pair_events + prior)
+            bad = (; phase..., cross = changed)
+            serialize(raw, (; s..., coulomb_source = (; src..., phase = bad)))
+            @test_throws "cross Coulomb counts" load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), s)
+            st.coulomb = bad
+            try
+                @test_throws "cross Coulomb counts" step!(st)
+                @test_throws "cross Coulomb counts" archive_run(saved, st; rng_seed = coulomb.seed)
+            finally
+                st.coulomb = phase
+            end
+            @test read(saved) == original && isequal(snapshot(st), s)
+        end
+        @test isequal(snapshot(load_archive!(st, saved)), s)
+    end
+end

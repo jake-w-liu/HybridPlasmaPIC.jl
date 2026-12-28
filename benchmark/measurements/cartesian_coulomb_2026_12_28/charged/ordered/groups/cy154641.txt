@@ -1,0 +1,45 @@
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D1 Float32 |  134    134  33.9s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D1 Float64 |  134    134  24.3s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D2 Float32 |  134    134  20.4s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D2 Float64 |  134    134  19.6s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D3 Float32 |  134    134  21.2s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D3 Float64 |  134    134  20.8s
+Test Summary:                         | Pass  Total  Time
+Source order and late Coulomb failure |   14     14  5.2s
+Test Summary:                         | Pass  Total   Time
+Cartesian cell scattering and restart |  126    126  18.7s
+Test Summary:                                  | Pass  Total   Time
+Closing cells in all dimensions and precisions |  282    282  31.0s
+Test Summary:                                   | Pass  Total  Time
+Closing cells, staged refusal and configuration |   25     25  1.2s
+Test Summary:                                   | Pass  Total  Time
+Closing cells, staged refusal and configuration |   25     25  2.9s
+Test Summary:                                | Pass  Total  Time
+Self counts constrain earlier cross contacts |    9      9  2.3s
+Test Summary:                                | Pass  Total  Time
+Self counts constrain earlier cross contacts |    9      9  2.4s
+Test Summary:                                                     | Pass  Total  Time
+Two cells with two markers on each side require even reuse counts |    6      6  1.8s
+Test Summary:                     | Pass  Total  Time
+Complete matching and self counts |   13     13  4.3s
+Test Summary:                     | Pass  Total  Time
+Complete matching and self counts |   13     13  4.2s
+Test Summary:                     | Pass  Total  Time
+Complete matching and self counts |   13     13  2.4s
+Test Summary:                       | Pass  Total  Time
+Cyclic visits share the self counts |   22     22  4.2s
+Test Summary:                       | Pass  Total  Time
+Cyclic visits share the self counts |   22     22  3.8s
+Test Summary:                           | Pass  Total  Time
+Cyclic visits include whole self groups |    7      7  0.8s
+Test Summary:                           | Pass  Total  Time
+Cyclic visits include whole self groups |    7      7  0.1s
+Test Summary:                           | Pass  Total  Time
+Cyclic visits include whole self groups |   12     12  0.7s
+exit = 0

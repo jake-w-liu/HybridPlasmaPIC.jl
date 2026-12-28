@@ -1159,7 +1159,7 @@ also resumed with positive heating after rejection of the false pole.
 
 **P14 cyclic cross-species histories.** Both species now have to supply their additional visits from the same self-pair and triplet budget. The old path accepted seven visits in a six-visit history. [Independent controls](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/reuse_angles.md) include 3,891,972 valid count comparisons, 356 CPU assertions and 1,825 checks on each physical CUDA version. The angle and moving-wave rows agreed. Metal remains unverified.
 
-**P14 resident bath followed by Coulomb collisions.** Cartesian CUDA schemas 10 and 11 retain both openings, replay the two velocity maps and publish after both succeed. [Physical results](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/README.md) per release include 818 public and 10,145 science and resource checks, with 36 numerical rows matching. The largest moment residual was 4.035 standard errors. Both releases used zero uploads and six additional small downloads. A further two-cell cyclic visit inconsistency remains under review.
+**P14 resident bath followed by Coulomb collisions.** Cartesian CUDA schemas 10 and 11 retain both openings, replay the two velocity maps and publish after both succeed. [Physical results](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/README.md) per release include 818 public and 10,145 science and resource checks, with 36 numerical rows matching. The largest moment residual was 4.035 standard errors. Both releases used zero uploads and six additional small downloads. The next review found a two-cell cyclic visit inconsistency.
 
 **Physical CUDA regression at `fb7d0429`.** On the RTX PRO 4000 outside MPI,
 the complete [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/fb7d0429-6.4.1.txt)
@@ -1188,6 +1188,12 @@ One budgeted Maxwell correction and a fresh full action recovered all 18
 formerly rejected Float64 cases across serial and two-rank runs. The
 36 primary solves passed the original gates. Weights 128 and 256 still
 have refusals in the wider sweep.
+
+**P14 whole self groups in cyclic visits.** [The new bounds](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/groups/README.md)
+exclude another 2,104 impossible counts and admitted all 370,343
+valid cases tested. On both physical CUDA versions 1,409 checks passed.
+A separate 4,096-cell angular control distinguished the source order.
+The isolated bounds still admitted 8,479 impossible counts.
 
 ### Current audit coverage
 
