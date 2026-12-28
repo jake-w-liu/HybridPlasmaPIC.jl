@@ -1642,6 +1642,14 @@ the last scalar receipt cover these cases. Each CUDA version passed
 24,874 focused checks. Both directions of cross-version restart passed
 with 192 raw or archive restorations in total.
 
+**Physical CUDA regression at `7788efed`.** On Julia 1.13.5 with
+driver 596.36, both suites ran outside MPI on the RTX PRO 4000
+Blackwell. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/7788efed-6.4.1.txt)
+passed 92,813 assertions in 46m39.2s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/7788efed-6.txt)
+passed 92,813 in 46m23.3s. These concurrent runs establish regression
+coverage at the named commit. Timing includes compilation.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
