@@ -952,6 +952,27 @@ end
     @test event.zddot ≈ physical.zddot .* scale rtol = 2eps()
     plain = integrate_ray(units, CMOD, start, span...; detect_conversion = false)
     @test isempty(plain.zdot) && isempty(plain.zddot)
+    # This front has norm close to 4000 m⁻² and inverse norm close to
+    # 1/8 m² over two tiny steps. The two thresholds scale oppositely.
+    focus = [4000.0 0.0; 0.0 8.0] .* di^2
+    function switches(; limits...)
+        wave = integrate_ray_amplitude(
+            units,
+            CMOD,
+            start,
+            focus,
+            0,
+            6e-10;
+            initial_step = 1e-10,
+            damping = false,
+            limits...,
+        )
+        @test wave.status === :end_of_span
+        return wave.inkspace
+    end
+    @test switches(; wmax_x = 1e4di^2, max_maslov = 0) == [false, false, false]
+    @test switches(; wmax_k = 0.01 / di^2) == [false, true, false]
+    @test switches(; wmax_x = 3000di^2, wmax_k = 0.25 / di^2) == [false, true, true]
     same_wave(
         integrate_ray_amplitude(units, CMOD, start, front .* di^2, span...; damping = false),
         integrate_ray_amplitude(CMOD, START, front, span...; damping = false),

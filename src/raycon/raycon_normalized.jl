@@ -242,7 +242,9 @@ end
 
 Normalized amplitude transport: `y0` in (d_i, 1/d_i), `W0` in 1/d_i²; the
 returned trace carries positions in d_i, wavenumbers in 1/d_i and the focusing
-tensor in 1/d_i² (d_i² for columns in the k-space representation). `lnE2`,
+tensor in 1/d_i² (d_i² for columns in the k-space representation).
+The optional Maslov thresholds `wmax_x` and `wmax_k` use the same units
+as the corresponding tensor. Omitting either retains its SI default. `lnE2`,
 `lnP`, `phase` and `dep` are dimensionless (relative to the launch).
 """
 function integrate_ray_amplitude(
@@ -256,6 +258,9 @@ function integrate_ray_amplitude(
 )
     length(y0) == 4 || throw(ArgumentError("state must be (r, z, kr, kz)"))
     di = Float64(inertial_length(units))
+    # Each threshold applies to a different representation of the wave front.
+    xlimit = haskey(kwargs, :wmax_x) ? (; wmax_x = kwargs[:wmax_x] / di^2) : (;)
+    klimit = haskey(kwargs, :wmax_k) ? (; wmax_k = kwargs[:wmax_k] * di^2) : (;)
     tr = integrate_ray_amplitude(
         prob,
         _state_to_SI(Float64.(y0), di),
@@ -263,6 +268,8 @@ function integrate_ray_amplitude(
         sigma0,
         sigma_end;
         kwargs...,
+        xlimit...,
+        klimit...,
     )
     yn = copy(tr.y)
     yn[1:2, :] ./= di

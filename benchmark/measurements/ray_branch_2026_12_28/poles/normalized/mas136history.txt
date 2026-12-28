@@ -1,0 +1,12 @@
+(v"1.13.5", 1, 1, "<scratch>\\delta131-src\\src\\HybridPlasmaPIC.jl")
+(model = :cld2x2, dep = :midpoint, writing = true, conversions = 1, map = (1.3458696561998091e-8, 1.496289863554787e-8, 0.2499999715784048))
+(model = :cld2x2, dep = :midpoint, opening = [(5.927039999999999e19, 1.7781119999999997)], dose = (1.3458696561998091e-8, 1.496289863554787e-8, 0.2499999715784048), raw = 48347, archive = 48903)
+(model = :cld2x2, dep = :resolved, writing = true, conversions = 1, map = (1.0699144130823383e-8, 1.7722451066722575e-8, 0.2499999715784048))
+(model = :cld2x2, dep = :resolved, opening = [(5.927039999999999e19, 1.7781119999999997)], dose = (1.0699144130823383e-8, 1.7722451066722575e-8, 0.2499999715784048), raw = 48713, archive = 49269)
+(model = :cld3x3, dep = :midpoint, writing = true, conversions = 1, map = (1.3459175335963301e-8, 1.496319026044579e-8, 0.2499999715776344))
+(model = :cld3x3, dep = :midpoint, opening = [(5.927039999999999e19, 1.7781119999999997)], dose = (1.3459175335963301e-8, 1.496319026044579e-8, 0.2499999715776344), raw = 48413, archive = 48969)
+(model = :cld3x3, dep = :resolved, writing = true, conversions = 1, map = (1.0699463696796312e-8, 1.772290189961278e-8, 0.2499999715776344))
+(model = :cld3x3, dep = :resolved, opening = [(5.927039999999999e19, 1.7781119999999997)], dose = (1.0699463696796312e-8, 1.772290189961278e-8, 0.2499999715776344), raw = 48775, archive = 49331)
+Test Summary:                       | Pass  Total   Time
+Cross-version annulus at false pole |   20     20  34.0s
+exit = 0

@@ -1,0 +1,15 @@
+(v"1.13.5", 1, 1, "<scratch>\\repo\\src\\HybridPlasmaPIC.jl", 0.022770927489788356)
+wx=10000.0 wk=0.01 cap=0 SI end_of_span, switches=0, final=6.0e-10, phase=1.6940249162726096e-7, lnE²=-6.127478335623791e-7; normalized caustic_failure, switches=0, final=1.0e-10, phase=2.8233747591853388e-8, lnE²=-1.0212466551713018e-7
+wx=3000.0 wk=0.01 cap=8 SI end_of_span, switches=2, final=6.0e-10, phase=1.694024867049393e-7, lnE²=-6.127478338058268e-7; normalized end_of_span, switches=1, final=6.0e-10, phase=20.925195698569286, lnE²=-6.697735961270184
+wx=3000.0 wk=0.01 cap=0 SI caustic_failure, switches=0, final=1.0e-10, phase=2.8233747591853388e-8, lnE²=-1.0212466551713018e-7; normalized caustic_failure, switches=0, final=1.0e-10, phase=2.8233747591853388e-8, lnE²=-1.0212466551713018e-7
+wx=3000.0 wk=0.25 cap=8 SI end_of_span, switches=1, final=6.0e-10, phase=20.925195698569286, lnE²=-6.697735961270184; normalized end_of_span, switches=1, final=6.0e-10, phase=20.925195698569286, lnE²=-6.697735961270184
+wx=3000.0 wk=0.001 cap=8 SI end_of_span, switches=2, final=6.0e-10, phase=1.694024867049393e-7, lnE²=-6.127478338058268e-7; normalized end_of_span, switches=1, final=6.0e-10, phase=20.925195698569286, lnE²=-6.697735961270184
+wx=10000.0 wk=0.25 cap=8 SI end_of_span, switches=0, final=6.0e-10, phase=1.6940249162726096e-7, lnE²=-6.127478335623791e-7; normalized end_of_span, switches=1, final=6.0e-10, phase=20.925195698569286, lnE²=-6.697735961270184
+model=cld2x2 tol=1.0e-6 time=0.0927963 bytes=70832301 conv=[(0.013969543538994808, 0.5508076312770738)] [(:end_of_span, 105, 0.9999999999999982, 0.0), (:end_of_span, 16, 0.0, 0.0)]
+model=cld2x2 tol=1.0e-7 time=0.1130085 bytes=90195516 conv=[(0.013946004634270426, 0.5508126012749311)] [(:end_of_span, 143, 0.9999999999999982, 0.0), (:end_of_span, 18, 0.0, 0.0)]
+model=cld2x2 tol=1.0e-8 time=0.1675614 bytes=120158079 conv=[(0.013881288489619486, 0.5508049854766055)] [(:end_of_span, 206, 0.9999999999999982, 0.0), (:end_of_span, 22, 0.0, 0.0)]
+model=cld2x2 tol=1.0e-9 time=0.2127378 bytes=166360176 conv=[(0.013898969769618293, 0.5508119071402761)] [(:end_of_span, 308, 0.9999999999999982, 0.0), (:end_of_span, 29, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-6 time=0.1383466 bytes=104387309 conv=[(0.013969822258681586, 0.5593744010966506)] [(:end_of_span, 105, 0.9999999999999982, 0.0), (:end_of_span, 16, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-7 time=0.189038 bytes=131676732 conv=[(0.013946340427686674, 0.559378735492296)] [(:end_of_span, 143, 0.9999999999999982, 0.0), (:end_of_span, 18, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-8 time=0.2594558 bytes=176980719 conv=[(0.013935675650109629, 0.5593826596162975)] [(:end_of_span, 207, 0.9999999999999982, 0.0), (:end_of_span, 22, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-9 time=0.3769007 bytes=240583296 conv=[(0.013899426495642261, 0.5593781775584974)] [(:end_of_span, 307, 0.9999999999999982, 0.0), (:end_of_span, 28, 0.0, 0.0)]

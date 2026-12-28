@@ -1,0 +1,4 @@
+(v"1.13.5", 1, 1, "<scratch>\\mas135-src\\src\\HybridPlasmaPIC.jl")
+Test Summary:                                                   | Pass  Total  Time
+Physical thresholds across reference scales and rejection paths |  120    120  7.5s
+exit = 0

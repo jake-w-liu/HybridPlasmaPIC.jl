@@ -1,0 +1,79 @@
+(v"1.13.5", 1, 1, "<scratch>\\mas135-src\\src\\HybridPlasmaPIC.jl", 0.022770927489788356)
+wx=10000.0 wk=0.01 cap=0 SI end_of_span, switches=0, final=6.0e-10, phase=1.6940249162726096e-7, lnE²=-6.127478335623791e-7; normalized end_of_span, switches=0, final=6.0e-10, phase=1.6940249162726096e-7, lnE²=-6.127478335623793e-7
+wx=3000.0 wk=0.01 cap=8 SI end_of_span, switches=2, final=6.0e-10, phase=1.694024867049393e-7, lnE²=-6.127478338058268e-7; normalized end_of_span, switches=2, final=6.0e-10, phase=1.694024867049393e-7, lnE²=-6.127478338058268e-7
+wx=3000.0 wk=0.01 cap=0 SI caustic_failure, switches=0, final=1.0e-10, phase=2.8233747591853388e-8, lnE²=-1.0212466551713018e-7; normalized caustic_failure, switches=0, final=1.0e-10, phase=2.8233747591853388e-8, lnE²=-1.0212466551713018e-7
+wx=3000.0 wk=0.25 cap=8 SI end_of_span, switches=1, final=6.0e-10, phase=20.925195698569286, lnE²=-6.697735961270184; normalized end_of_span, switches=1, final=6.0e-10, phase=20.925195698569286, lnE²=-6.697735961270184
+wx=3000.0 wk=0.001 cap=8 SI end_of_span, switches=2, final=6.0e-10, phase=1.694024867049393e-7, lnE²=-6.127478338058268e-7; normalized end_of_span, switches=2, final=6.0e-10, phase=1.694024867049393e-7, lnE²=-6.127478338058268e-7
+wx=10000.0 wk=0.25 cap=8 SI end_of_span, switches=0, final=6.0e-10, phase=1.6940249162726096e-7, lnE²=-6.127478335623791e-7; normalized end_of_span, switches=0, final=6.0e-10, phase=1.6940249162726096e-7, lnE²=-6.127478335623793e-7
+model=cld2x2 tol=1.0e-6 time=0.0906564 bytes=70832205 conv=[(0.013969543538994808, 0.5508076312770738)] [(:end_of_span, 105, 0.9999999999999982, 0.0), (:end_of_span, 16, 0.0, 0.0)]
+model=cld2x2 tol=1.0e-7 time=0.1089864 bytes=90195484 conv=[(0.013946004634270426, 0.5508126012749311)] [(:end_of_span, 143, 0.9999999999999982, 0.0), (:end_of_span, 18, 0.0, 0.0)]
+model=cld2x2 tol=1.0e-8 time=0.1472482 bytes=120158367 conv=[(0.013881288489619486, 0.5508049854766055)] [(:end_of_span, 206, 0.9999999999999982, 0.0), (:end_of_span, 22, 0.0, 0.0)]
+model=cld2x2 tol=1.0e-9 time=0.2099677 bytes=166360352 conv=[(0.013898969769618293, 0.5508119071402761)] [(:end_of_span, 308, 0.9999999999999982, 0.0), (:end_of_span, 29, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-6 time=0.1714749 bytes=104387341 conv=[(0.013969822258681586, 0.5593744010966506)] [(:end_of_span, 105, 0.9999999999999982, 0.0), (:end_of_span, 16, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-7 time=0.1859038 bytes=131676764 conv=[(0.013946340427686674, 0.559378735492296)] [(:end_of_span, 143, 0.9999999999999982, 0.0), (:end_of_span, 18, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-8 time=0.2576485 bytes=176980623 conv=[(0.013935675650109629, 0.5593826596162975)] [(:end_of_span, 207, 0.9999999999999982, 0.0), (:end_of_span, 22, 0.0, 0.0)]
+model=cld3x3 tol=1.0e-9 time=0.3407556 bytes=240583472 conv=[(0.013899426495642261, 0.5593781775584974)] [(:end_of_span, 307, 0.9999999999999982, 0.0), (:end_of_span, 28, 0.0, 0.0)]
+(v"1.13.5", 1, 1, "<scratch>\\mas135-src\\src\\HybridPlasmaPIC.jl")
+(model = :cld2x2, trip = (gap = 2.5170125721621393e-15, root = 171.06379324262574, roots = [171.06379324262574, 2.9071275924712715e15]), oldT = 0.8487853702741205)
+(model = :cld2x2, tol = 1.0e-6, factor = 1.8428502012433285, T = 0.5508076312770738, residual = -1.7805870986924217e-13, gap = 0.13737877054402342)
+(model = :cld2x2, tol = 1.0e-7, factor = 1.8560428850434436, T = 0.5508126012749311, residual = 2.473291720350043e-13, gap = 0.13711241588186718)
+(model = :cld2x2, tol = 1.0e-8, factor = 1.8931267903857647, T = 0.5508049854766055, residual = 6.906700622341433e-13, gap = 0.1362456144713315)
+(model = :cld2x2, tol = 1.0e-9, factor = 1.8828960808191788, T = 0.5508119071402761, residual = -7.89488401451502e-12, gap = 0.13650316159404635)
+(model = :cld3x3, trip = (gap = 1.3505946363411117e-15, root = 168.47324108222435, roots = [-5.417849130045364e15, 168.47324108222435, 1.281779297567329e6]), oldT = 0.8483456231625757)
+(model = :cld3x3, tol = 1.0e-6, factor = 1.877576820564146, T = 0.5593744010966506, residual = -4.8992060045992714e-12, gap = 0.1371486787452935)
+(model = :cld3x3, tol = 1.0e-7, factor = 1.892924313034426, T = 0.559378735492296, residual = 2.0936286872507105e-13, gap = 0.1368608208855167)
+(model = :cld3x3, tol = 1.0e-8, factor = 1.9000129189065333, T = 0.5593826596162975, residual = -2.4193605636423223e-13, gap = 0.1367210347866067)
+(model = :cld3x3, tol = 1.0e-9, factor = 1.9247204338019197, T = 0.5593781775584974, residual = 6.206881578027073e-13, gap = 0.13619895603398616)
+Test Summary:                      | Pass  Total  Time
+Independent transmission and poles |   30     30  2.7s
+(dep = :midpoint, tol = 1.0e-6, e = 0.6661845639567845, err = -3.876729737228857e-8, mapped = 0.6100047870200843, maperr = -0.007020421944415434, time = 0.0716637, bytes = 23872918)
+(dep = :midpoint, tol = 1.0e-7, e = 0.6661845973204058, err = -5.40367606216563e-9, mapped = 0.6166567770607017, maperr = -0.0003684319037980943, time = 0.0397708, bytes = 31251885)
+(dep = :midpoint, tol = 1.0e-8, e = 0.6661846019277685, err = -7.96313348594424e-10, mapped = 0.6172465673439232, maperr = 0.00022135837942349745, time = 0.0496021, bytes = 40086003)
+(dep = :midpoint, tol = 1.0e-9, e = 0.6661846026527691, err = -7.131273349614276e-11, mapped = 0.6183310888469965, maperr = 0.0013058798824967521, time = 0.0722121, bytes = 55934664)
+(dep = :resolved, tol = 1.0e-6, e = 0.6661845639567845, err = -3.876729737228857e-8, mapped = 0.6170267750597489, maperr = 1.566095249150301e-6, time = 0.0440731, bytes = 26110446)
+(dep = :resolved, tol = 1.0e-7, e = 0.6661845973204058, err = -5.40367606216563e-9, mapped = 0.6170245422076638, maperr = -6.667568359652876e-7, time = 0.0530528, bytes = 33972557)
+(dep = :resolved, tol = 1.0e-8, e = 0.6661846019277685, err = -7.96313348594424e-10, mapped = 0.6170253269528986, maperr = 1.1798839882892764e-7, time = 0.0653264, bytes = 43669995)
+(dep = :resolved, tol = 1.0e-9, e = 0.6661846026527691, err = -7.131273349614276e-11, mapped = 0.6170252272325359, maperr = 1.8268036194868387e-8, time = 0.0826903, bytes = 60922040)
+Test Summary:                         | Pass  Total  Time
+Wall refinement and negative controls |   24     24  3.5s
+maxrss=655654912
+running 33_raycon_paper_validation ... pass (0.97s)
+Summary written to <checkout>\case33\validation_summary.csv
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_R_m error=0.0 tolerance=0.02
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_kR_inv_m error=1.375736094809561 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / tracy_tau_formula_max_abs_error error=0.0 tolerance=1.0e-12
+[PASS] 33_raycon_paper_validation / tracy_beta_unitarity_max_abs_error error=2.220446049250313e-16 tolerance=1.0e-10
+[PASS] 33_raycon_paper_validation / tracy_transmitted_dispersion_max_abs error=2.0833113012486137e-11 tolerance=1.0e-8
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_R_m error=0.0260402426296511 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_kR_inv_m error=1.239983669752453 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_R_m error=0.0292591967358109 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_kR_inv_m error=2.7276120608783714 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_tau error=0.029940030318140215 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_eta2_over_B error=0.04418571740945609 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig4_midplane_tau_symmetry error=0.00288491315945974 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig4_second_tau error=0.027055117158680475 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_R_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_Z_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kR_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kZ_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_7_off_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_incoming_kZ_inv_m error=1.3112730252161402 tolerance=1.5
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_tau error=0.029672148065241905 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_second_tau error=0.03308845827749582 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_R_m error=7.077915203890228e-5 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_Z_m error=0.00021964717385480892 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_strong_coupling_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_first_eta2_over_B error=0.10158421160973496 tolerance=0.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_second_eta2_over_B error=1.5545679509729329 tolerance=1.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_min_eta2_over_B_first4 error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_max_tau_first4 error=0.0 tolerance=0.0
+[testset] depth=2 seconds=1.3 compile=1.2 name=A wave converts into another one
+[testset] depth=2 seconds=1.6 compile=0.4 name=The wave front bends as the neighbouring rays do
+[testset] depth=2 seconds=1.9 compile=1.7 name=Normalized units
+[testset] depth=2 seconds=2.2 compile=2.2 name=Refused inputs
+[testset] depth=1 seconds=15.5 compile=11.3 name=raycon/raycon.jl
+[testset] depth=0 seconds=15.9 compile=11.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  627    627  15.9s
+exit = 0

@@ -1141,6 +1141,12 @@ within 2.798 standard errors. Both physical runtimes passed 1,002
 checks, including raw and archive continuation. The cohorts stay
 together and the relative-speed floor remains active.
 
+**P38 normalized Maslov thresholds.** [The two switch limits](../benchmark/measurements/ray_branch_2026_12_28/poles/normalized/README.md)
+have reciprocal dimensions. Passing normalized values directly to SI
+stopped one ray early and lost a switch on another. The corrected
+units passed 120 robustness checks. Four prior raw and archive pairs
+also resumed with positive heating after rejection of the false pole.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,12 @@
+(v"1.13.5", 1, 1, "<scratch>\\mas135-src\\src\\HybridPlasmaPIC.jl")
+(model = :cld2x2, dep = :midpoint, writing = false, conversions = 0, map = (8.06695313901902e-9, 2.0354607498340065e-8, 0.24999997157843937))
+(model = :cld2x2, dep = :midpoint, old = (1.3458696561998091e-8, 1.496289863554787e-8, 0.2499999715784048), current = (8.06695313901902e-9, 2.0354607498340065e-8, 0.24999997157843937), continued = (8.066943495890447e-9, 2.0354602674890764e-8, 0.24999997157845383), raw_seconds = 2.7119339, raw_alloc = 370150094, archive_seconds = 0.2669747, archive_alloc = 147742788)
+(model = :cld2x2, dep = :resolved, writing = false, conversions = 0, map = (1.0452793623007395e-8, 1.7968767014351688e-8, 0.24999997157843937))
+(model = :cld2x2, dep = :resolved, old = (1.0699144130823383e-8, 1.7722451066722575e-8, 0.2499999715784048), current = (1.0452793623007395e-8, 1.7968767014351688e-8, 0.24999997157843937), continued = (1.0452782499079435e-8, 1.79687636717017e-8, 0.24999997157845383), raw_seconds = 0.1947798, raw_alloc = 149028519, archive_seconds = 0.2102067, archive_alloc = 148598272)
+(model = :cld3x3, dep = :midpoint, writing = false, conversions = 0, map = (8.0671366615685e-9, 2.035519437399861e-8, 0.24999997157766896))
+(model = :cld3x3, dep = :midpoint, old = (1.3459175335963301e-8, 1.496319026044579e-8, 0.2499999715776344), current = (8.0671366615685e-9, 2.035519437399861e-8, 0.24999997157766896), continued = (8.067127018200612e-9, 2.035518955037725e-8, 0.24999997157768344), raw_seconds = 0.2687255, raw_alloc = 189705729, archive_seconds = 0.2603631, archive_alloc = 189773640)
+(model = :cld3x3, dep = :resolved, writing = false, conversions = 0, map = (1.04531060407148e-8, 1.7969224994852312e-8, 0.24999997157766896))
+(model = :cld3x3, dep = :resolved, old = (1.0699463696796312e-8, 1.772290189961278e-8, 0.2499999715776344), current = (1.04531060407148e-8, 1.7969224994852312e-8, 0.24999997157766896), continued = (1.045309491724745e-8, 1.7969221651330327e-8, 0.24999997157768344), raw_seconds = 0.2526841, raw_alloc = 195573168, archive_seconds = 0.2453692, archive_alloc = 195639536)
+Test Summary:                       | Pass  Total   Time
+Cross-version annulus at false pole |   88     88  47.7s
+exit = 0

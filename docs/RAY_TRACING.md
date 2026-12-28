@@ -168,6 +168,10 @@ For an event returned by `integrate_ray(units, ...)`, `zdot` and `zddot`
 are the first and second derivatives of that normalized state with respect
 to the same ray parameter σ. Earlier versions left these vectors in SI
 units. The two vectors are empty when there is no conversion event.
+For `integrate_ray_amplitude(units, ...)`, set `wmax_x` in the same units
+as the initial focusing tensor (1/d_i²) and `wmax_k` in those of its
+inverse (d_i²). Omitted thresholds keep the SI defaults of 3000 m⁻²
+and 0.01 m².
 
 Differences from the MATLAB original:
 
