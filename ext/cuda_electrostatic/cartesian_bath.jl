@@ -34,6 +34,7 @@ function _cex_bath_kick!(
     key,
     channel,
     step,
+    existing,
     count,
 )
     p = _ch_index()
@@ -43,7 +44,9 @@ function _cex_bath_kick!(
             old = ntuple(d -> before[d][p], 3)
             values = old
             delta = (0.0, 0.0, 0.0, 0.0)
-            if !_ch_zero(weight[p])
+            # Only opening rows have spent an interval in the bath. The
+            # tail carries the untouched birth velocity on write and replay.
+            if p <= existing && !_ch_zero(weight[p])
                 stream = _CH._CounterCellStream(key, channel, p % UInt32, step)
                 cursor = _CH._counter_cursor()
                 for d = 1:3
@@ -87,7 +90,7 @@ function _cex_bath_kick!(
     return nothing
 end
 
-function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false)
+function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false, newborn = 0)
     settings = _ces_bath(st.configuration)
     collision_first = _cex_collision_first(st.configuration)
     key = _CH._counter_cell_key(settings.seed, _CES_BATH_FAMILY, epoch)
@@ -99,7 +102,9 @@ function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false)
         iszero(k) && continue
         channel = (UInt32(s) << 16) | UInt32(s)
         scattered = collision_first && w.coulomb !== nothing
-        opening = replay ? w.bath.before : scattered ? w.coulomb.after : w.v
+        # When the population grows, both kicks write directly into
+        # the prefix of the newly allocated particle vectors.
+        opening = replay ? w.bath.before : newborn > 0 ? ps.v : scattered ? w.coulomb.after : w.v
         closing =
             !replay ? nothing : collision_first || w.coulomb === nothing ? ps.v : w.coulomb.before
         _ch_launch!(
@@ -117,6 +122,7 @@ function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false)
             key,
             channel,
             step,
+            k - newborn,
         )
         total = map(+, total, _ces_bath_sum!(st, w.bath.transfer, receipt))
     end
@@ -129,8 +135,32 @@ function _cex_bath_recycle(m, accepted_velocity, active)
     return merge(m, (; v = accepted_velocity, bath))
 end
 
+function _cex_bath_phase(st, phase, step)
+    _ces_bath_phase(st, phase, step)
+    phase === nothing ||
+        _ces_growth_config(st.configuration) === nothing ||
+        iszero(phase.epoch) ||
+        throw(ArgumentError("a finite Cartesian source cannot reset the bath epoch"))
+    return nothing
+end
+
+# A pair born at the previous closing can enter the bath for the first
+# time now. A previous transfer requires a pair already present one
+# boundary earlier, or positive active weight in the original prefix.
+function _cex_earlier_birth(s)
+    s.step > 1 || return false
+    c = s.configuration
+    t = _CH._fixed_step_replayed_time(c.dt, s.step - 2)
+    haskey(s, :pair_source) && return _ces_pair_due(c.pair_supply, t) > 0
+    records = s.photo_source.lifetimes
+    Q = _CH._exact_rational
+    return !isempty(records) && Q(first(records)[1]) <= Q(c.photoionization.hazard) * Q(t)
+end
+
 function _cex_bath_host!(arrays, st, s, settings, ::Type{T}) where {T}
-    _ces_bath_phase(st, s.bath_source, s.step)
+    _cex_bath_phase(st, s.bath_source, s.step)
+    growth = _cex_saved_growth(s)
+    added = growth === nothing ? 0 : growth.last_born
     if iszero(s.step)
         s.bath_opening === nothing ||
             throw(ArgumentError("unexpected Cartesian electrostatic bath opening"))
@@ -139,7 +169,7 @@ function _cex_bath_host!(arrays, st, s, settings, ::Type{T}) where {T}
     opening = s.bath_opening
     opening isa Vector && length(opening) == length(s.species) ||
         throw(ArgumentError("invalid Cartesian electrostatic bath population count"))
-    has_weight = false
+    has_weight = has_initial_weight = false
     for (i, (u, ps)) in enumerate(zip(opening, s.species))
         u isa NTuple{3,Vector{T}} ||
             throw(ArgumentError("invalid Cartesian electrostatic bath velocity"))
@@ -148,12 +178,22 @@ function _cex_bath_host!(arrays, st, s, settings, ::Type{T}) where {T}
         foreach(a -> _ch_host_vector(a, T, k), u)
         _ch_host_supported(u)
         append!(arrays, u)
-        has_weight |= active && any(>(0), ps.weight)
+        if active
+            n = growth === nothing ? k : growth.initial_counts[i]
+            initial = any(>(0), view(ps.weight, 1:n))
+            has_initial_weight |= initial
+            # Source weights have already been checked against the positive policy.
+            has_weight |= initial || k - added > n
+        end
     end
     if !has_weight
         isequal(s.bath_source, _ces_zero_bath(s.bath_source.epoch)) || throw(
             ArgumentError("Cartesian electrostatic bath without active weight has a transfer"),
         )
+    elseif growth !== nothing && !has_initial_weight && !_cex_earlier_birth(s)
+        b = s.bath_source
+        isequal(b.previous_work, 0.0) && isequal(b.previous_momentum, (0.0, 0.0, 0.0)) ||
+            throw(ArgumentError("Cartesian bath history predates its first active weight"))
     end
     return nothing
 end

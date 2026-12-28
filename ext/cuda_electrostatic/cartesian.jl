@@ -218,7 +218,7 @@ function _cex_storage(st, species; rebind = false)
         length(species) == length(st.configuration.scalars) ||
         throw(ArgumentError("CUDA electrostatic population layout changed"))
     settings = _ces_bath(st.configuration)
-    _ces_bath_phase(st, st.bath, st.step)
+    _cex_bath_phase(st, st.bath, st.step)
     _cex_source_epochs(st.bath, st.coulomb)
     rebind || _ces_validate_coulomb(
         _ces_coulomb(st.configuration),

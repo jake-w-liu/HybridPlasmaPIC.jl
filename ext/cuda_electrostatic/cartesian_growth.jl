@@ -298,13 +298,29 @@ function _cex_growing_step!(st::_CartesianES{T,P}, phase, time, step) where {T,P
     end
     _cex_field_step!(st, work)
     _cex_births(st, rows, motion, phase, st.photo_stock, Val(true))
+    bath = if st.bath !== nothing
+        counter = _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
+        total = _cex_bath_transfer!(st, rows, motion, st.bath.epoch, counter; newborn = added)
+        receipt = _ces_bath_update(st, total, counter)
+        for (s, ps) in enumerate(rows)
+            _cex_bath_active(_ces_bath(cfg), s) || continue
+            w = motion[s]
+            # Retain the pre-bath prefix and the unmodified birth tail
+            # as the next replay witness. All buffers here are private.
+            velocities = ps.v
+            ps.v = w.bath.spare
+            buffers = merge(w.bath, (; before = velocities, spare = w.bath.before))
+            motion[s] = merge(w, (; bath = buffers))
+        end
+        receipt
+    end
     return _cex_prepare(
         st,
         rows,
         motion,
         time,
         step,
-        nothing,
+        bath,
         nothing,
         phase,
         st.pair_prefix,

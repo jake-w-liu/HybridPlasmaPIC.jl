@@ -400,6 +400,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
 end
 
 function _ces_source_report(s, report)
+    haskey(s, :bath_source) && (report = merge(report, (bath_source = s.bath_source,)))
     if haskey(s, :photo_source)
         source, policy = s.photo_source, s.configuration.photoionization
         phase = source.phase
@@ -444,7 +445,7 @@ function _ces_source_report(s, report)
             ),
         )
     end
-    return haskey(s, :bath_source) ? merge(report, (bath_source = s.bath_source,)) : report
+    return report
 end
 
 function _ces_restore_coulomb!(st, saved, restored, motion)

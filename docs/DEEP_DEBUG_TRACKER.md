@@ -1521,6 +1521,17 @@ paired resource checks passed 136 assertions per version with no new
 GPU allocation on any of the 15 fixed-size steps in each case. The
 Float32 times on 6.6.0 increased in the warm bath controls.
 
+**P14 Cartesian bath and finite pair sources.** A fresh independent
+review of the proposed composition reproduced a changed bath epoch
+that could advance and then fail on save. It also reproduced nonzero
+previous work and momentum before the first eligible interval. The
+live epoch check and two-boundary test now reject both histories.
+The [physical runs](../benchmark/measurements/cuda_bath_birth_2026_12_28/README.md#bath-history-at-the-first-eligible-boundary)
+passed 21,206 assertions per CUDA version across the composition,
+independent cohort and cost studies. The review covers the new order
+on a single NVIDIA device. Earlier active intervals cannot be replayed
+from the one stored opening.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

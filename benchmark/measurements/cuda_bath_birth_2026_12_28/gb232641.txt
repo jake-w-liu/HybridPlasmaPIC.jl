@@ -1,0 +1,12 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb232-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                | Pass  Total     Time
+Cartesian bath precedes finite pair creation | 1290   1290  1m44.0s
+Test Summary:  | Pass  Total   Time
+Birth controls |  842    842  16.9s
+Test Summary:       | Pass  Total     Time
+Scattering controls | 1399   1399  1m31.7s
+Sys.maxrss() = 0x00000000ad60a000
+exit = 0

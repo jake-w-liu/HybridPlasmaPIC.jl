@@ -5,8 +5,8 @@ _cex_phase(c) = _cexr(c) ? :synchronized_proper_integer : :synchronized_integer
 _cex_collision_first(c) = haskey(c, :source_order) && c.source_order === :coulomb_then_bath
 function _cex_schema(c)
     _cexr(c) && return 5
-    _ces_pair_supply(c) === nothing || return 8
-    _ces_photo_config(c) === nothing || return 9
+    _ces_pair_supply(c) === nothing || return (_ces_bath(c) === nothing ? 8 : 14)
+    _ces_photo_config(c) === nothing || return (_ces_bath(c) === nothing ? 9 : 15)
     _cex_collision_first(c) && return 12 + Int(_cex_signed(c))
     haskey(c, :source_order) && return 10 + Int(_cex_signed(c))
     _ces_coulomb(c) === nothing || return 6 + Int(_cex_signed(c))

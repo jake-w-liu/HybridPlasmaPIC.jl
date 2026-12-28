@@ -1,0 +1,32 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\sc237-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                       | Pass  Total  Time
+Device selection of parity projection and FFT scale |  520    520  9.2s
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\sc237-src\\src\\HybridPlasmaPIC.jl"
+(n = (9, 7, 5), T = Float32, batch = 64, cold = false, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0028642, 36800.0, 0.0), samples = [(0.0028972, 38000, 0), (0.001722, 36400, 0), (0.0031402, 38288, 0), (0.0027299, 36800, 0), (0.0046355, 36400, 0), (0.0036768, 36800, 0), (0.003206, 36800, 0), (0.0036296, 37200, 0), (0.0028642, 37200, 0), (0.0029288, 36800, 0), (0.0024385, 37200, 0), (0.0022251, 36800, 0), (0.0015561, 36400, 0), (0.0013252, 36400, 0), (0.0012486, 36400, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = false, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0013276, 37088.0, 0.0), samples = [(0.0017737, 37776, 0), (0.0012318, 37488, 0), (0.0011952, 37088, 0), (0.0011978, 36688, 0), (0.0012616, 37488, 0), (0.0012172, 37088, 0), (0.0013276, 37088, 0), (0.0012226, 36688, 0), (0.0011821, 37088, 0), (0.0013326, 36688, 0), (0.0015194, 36688, 0), (0.0014022, 36688, 0), (0.0015994, 37488, 0), (0.0014268, 37088, 0), (0.0015445, 37088, 0)])
+(n = (9, 7, 5), T = Float32, batch = 64, cold = true, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0010071, 36800.0, 0.0), samples = [(0.0016107, 37200, 0), (0.0011917, 37200, 0), (0.0009636, 36800, 0), (0.0010768, 36800, 0), (0.0009811, 36800, 0), (0.0010543, 36800, 0), (0.0010071, 36800, 0), (0.0009734, 36800, 0), (0.0010265, 36800, 0), (0.0009769, 36800, 0), (0.0009714, 36800, 0), (0.0009354, 36800, 0), (0.0009557, 36800, 0), (0.0010269, 36800, 0), (0.0010551, 37200, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = true, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0012213, 37088.0, 0.0), samples = [(0.0016402, 37488, 0), (0.0012693, 37488, 0), (0.0012224, 37088, 0), (0.0012512, 37088, 0), (0.001188, 36688, 0), (0.0012213, 37088, 0), (0.0012877, 36688, 0), (0.001109, 37488, 0), (0.0011033, 37088, 0), (0.0012345, 37088, 0), (0.0012557, 37088, 0), (0.0011, 36688, 0), (0.0010316, 37088, 0), (0.0010524, 36688, 0), (0.0011216, 37088, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = false, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0008897, 32800.0, 0.0), samples = [(0.0012325, 32400, 0), (0.0010813, 32400, 0), (0.0010207, 32400, 0), (0.0009386, 32400, 0), (0.0009097, 32400, 0), (0.0008639, 32800, 0), (0.000873, 32800, 0), (0.0007694, 32800, 0), (0.0008897, 32800, 0), (0.0008511, 32800, 0), (0.000826, 32800, 0), (0.0008955, 32800, 0), (0.0007921, 32800, 0), (0.0008214, 32800, 0), (0.0009047, 32400, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = false, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0010604, 32688.0, 0.0), samples = [(0.0010981, 32688, 0), (0.0011067, 32688, 0), (0.0011085, 33088, 0), (0.001084, 32688, 0), (0.0011488, 32688, 0), (0.0010344, 32688, 0), (0.0010888, 33088, 0), (0.001048, 33088, 0), (0.0009049, 33088, 0), (0.0009125, 33088, 0), (0.0010604, 32688, 0), (0.0010931, 32688, 0), (0.001057, 32688, 0), (0.001045, 33088, 0), (0.001049, 33088, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = true, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0008675, 32400.0, 0.0), samples = [(0.0013135, 32400, 0), (0.0010801, 32400, 0), (0.000993, 32400, 0), (0.0008203, 32400, 0), (0.0008304, 33088, 0), (0.000828, 32800, 0), (0.0008292, 32400, 0), (0.0007034, 32400, 0), (0.000922, 32400, 0), (0.0010578, 32400, 0), (0.0009555, 32400, 0), (0.0008435, 32400, 0), (0.0008675, 32400, 0), (0.0008791, 32400, 0), (0.0008196, 32400, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = true, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0009684, 33088.0, 0.0), samples = [(0.0013471, 33088, 0), (0.0009684, 32688, 0), (0.0009843, 33088, 0), (0.0009999, 32688, 0), (0.0009676, 32688, 0), (0.0009129, 33088, 0), (0.0009421, 33088, 0), (0.0009483, 33088, 0), (0.0009493, 33088, 0), (0.0008742, 33088, 0), (0.0010823, 33088, 0), (0.0009931, 32688, 0), (0.0009471, 32688, 0), (0.0009866, 32688, 0), (0.0010194, 33088, 0)])
+Test Summary:                     | Pass  Total   Time
+Transfers during and after growth |  136    136  32.1s
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\sc237-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                | Pass  Total     Time
+Cartesian bath precedes finite pair creation | 1290   1290  1m27.6s
+Test Summary:  | Pass  Total   Time
+Birth controls |  842    842  17.9s
+Test Summary:       | Pass  Total     Time
+Scattering controls | 1399   1399  1m38.3s
+Sys.maxrss() = 0x0000000096673000
+exit = 0

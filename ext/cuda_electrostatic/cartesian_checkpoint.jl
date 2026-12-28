@@ -1,5 +1,8 @@
 include("cartesian_proper_checkpoint.jl")
 
+_cex_saved_growth(s) =
+    haskey(s, :photo_source) ? s.photo_source.phase : get(s, :pair_source, nothing)
+
 function _cex_host_state(s, st::_CartesianES{T}) where {T}
     c = st.configuration
     D = length(c.n)
@@ -38,14 +41,16 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     arrays = _cx_host_particles(s.species, c, Val(D), T)
     _cex_signed(c) && _cex_bin_layout(s.species, c, st.shape)
     _cexr(c) && _cexr_host!(arrays, s, c, T, Val(D))
-    settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
-    _ces_coulomb(c) === nothing || _cex_coulomb_host!(arrays, s, T)
-    haskey(c, :source_order) && _cex_source_epochs(s.bath_source, s.coulomb_source.phase)
     if photo !== nothing
         _ces_photo_host_source(s, st, photo)
         push!(arrays, s.photo_source.lifetimes)
     elseif supply !== nothing
         _ces_pair_host_inventory(st, s, supply, s.pair_source)
+    end
+    settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
+    _ces_coulomb(c) === nothing || _cex_coulomb_host!(arrays, s, T)
+    if settings !== nothing && _ces_coulomb(c) !== nothing
+        _cex_source_epochs(s.bath_source, s.coulomb_source.phase)
     end
     if T === Float32
         _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.step != 0, Val(D))
@@ -81,16 +86,17 @@ function _cex_replay!(st, rows, motion, s)
     if haskey(s, :coulomb_source)
         _ces_replay_coulomb!(st, s, rows, motion, s.coulomb_source.phase)
     end
+    source = _cex_saved_growth(s)
     if haskey(s, :bath_source) && !iszero(s.step)
         b = s.bath_source
         step = _CH._counter_cell_word("CUDA electrostatic bath step", s.step, 1)
-        total = _cex_bath_transfer!(st, rows, motion, b.epoch, step; replay = true)
+        newborn = source === nothing ? 0 : source.last_born
+        total = _cex_bath_transfer!(st, rows, motion, b.epoch, step; replay = true, newborn)
         isequal(total, (b.last_work, b.last_momentum...)) ||
             throw(ArgumentError("Cartesian electrostatic bath transfer differs on replay"))
     end
     f = st.candidate
     copyto!(f.rho, s.fields.rho)
-    source = haskey(s, :photo_source) ? s.photo_source.phase : get(s, :pair_source, nothing)
     _cex_scatter!(st, f, rows, map(ps -> ps.x, rows); replay = true, source)
     _cex_poisson_solve!(st, f)
     isequal(map(Array, f.E), s.fields.E) ||
@@ -263,7 +269,7 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
         _cex_values(st, rows, motion, s.step != 0)
         photo = get(s, :photo_source, nothing)
         stock = photo === nothing ? nothing : _ces_restore_photo_stock(st, photo, s)
-        phase = photo === nothing ? get(s, :pair_source, nothing) : photo.phase
+        phase = _cex_saved_growth(s)
         prefix = if phase !== nothing
             before = _ces_pair_prefix(rows, phase.initial_counts)
             _cex_check_growth(st, rows, motion, phase, before, stock, s.time, s.step)

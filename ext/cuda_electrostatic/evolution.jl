@@ -190,7 +190,10 @@ a velocity bath, cell-local Coulomb scattering, pair supply or photoionization.
 To combine a bath with Coulomb scattering supply both and set
 `source_order=:bath_then_coulomb` or `:coulomb_then_bath`. The second
 stage acts on the rounded output of the first. Both orders select the
-Cartesian solver even for D1 Float64 CIC and TSC. Collisionless proper
+Cartesian solver even for D1 Float64 CIC and TSC. Set
+`source_order=:bath_then_birth` to relax existing markers before adding
+pairs from either pair supply or photoionization. Each new pair first
+participates in the bath on the following step. Collisionless proper
 velocity requires signed bins outside the specialized D1 Float64 CIC
 or TSC solver.
 Every positive step advances synchronized positions, velocities and fields
@@ -246,14 +249,18 @@ function _CH.cuda_electrostatic_stepper(
         charge_sum === :signed_bins ||
         throw(ArgumentError("CUDA electrostatic charge_sum requires :signed_bins"))
     if source_order !== nothing
-        (source_order === :bath_then_coulomb || source_order === :coulomb_then_bath) &&
-            velocity_bath !== nothing &&
+        scattering =
+            (source_order === :bath_then_coulomb || source_order === :coulomb_then_bath) &&
             coulomb !== nothing &&
             pair_supply === nothing &&
-            photoionization === nothing &&
-            relativistic_c === nothing || throw(
+            photoionization === nothing
+        birth =
+            source_order === :bath_then_birth &&
+            coulomb === nothing &&
+            xor(pair_supply !== nothing, photoionization !== nothing)
+        velocity_bath !== nothing && relativistic_c === nothing && (scattering || birth) || throw(
             ArgumentError(
-                "source_order requires :bath_then_coulomb or :coulomb_then_bath and exactly those two classical sources",
+                "source_order requires a classical bath with Coulomb scattering (:bath_then_coulomb or :coulomb_then_bath) or one finite pair source (:bath_then_birth)",
             ),
         )
     end

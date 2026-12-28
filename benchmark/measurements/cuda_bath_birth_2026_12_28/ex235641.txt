@@ -1,0 +1,25 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb232-src\\src\\HybridPlasmaPIC.jl"
+(n = (7,), T = Float32, peak = 9.342688447212226e-9, kinetic = 4.246117404521819e-10, work = 1.3877787807814457e-17)
+(n = (7,), T = Float32, kind = :pairs, visits = 1368, born = 41, peak = 0.0, ledger = 3.469446951953614e-18)
+(n = (7,), T = Float32, kind = :photo, visits = 1590, born = 41, peak = 0.0, ledger = 3.469446951953614e-18)
+(n = (7,), T = Float64, peak = 9.066611245605598e-18, kinetic = 2.9690356676281995e-19, work = 1.3877787807814457e-17)
+(n = (7,), T = Float64, kind = :pairs, visits = 1368, born = 41, peak = 2.220446049250313e-16, ledger = 1.3877787807814457e-17)
+(n = (7,), T = Float64, kind = :photo, visits = 1590, born = 41, peak = 4.440892098500626e-16, ledger = 6.938893903907228e-18)
+(n = (7, 5), T = Float32, peak = 9.342688447212226e-9, kinetic = 4.246117404521819e-10, work = 1.3877787807814457e-17)
+(n = (7, 5), T = Float32, kind = :pairs, visits = 1368, born = 41, peak = 0.0, ledger = 2.6020852139652106e-18)
+(n = (7, 5), T = Float32, kind = :photo, visits = 1590, born = 41, peak = 0.0, ledger = 1.734723475976807e-18)
+(n = (7, 5), T = Float64, peak = 9.066611245605598e-18, kinetic = 2.9690356676281995e-19, work = 1.3877787807814457e-17)
+(n = (7, 5), T = Float64, kind = :pairs, visits = 1368, born = 41, peak = 2.220446049250313e-16, ledger = 1.3877787807814457e-17)
+(n = (7, 5), T = Float64, kind = :photo, visits = 1590, born = 41, peak = 2.220446049250313e-16, ledger = 6.938893903907228e-18)
+(n = (7, 5, 3), T = Float32, peak = 9.342688447212226e-9, kinetic = 4.246117404521819e-10, work = 1.3877787807814457e-17)
+(n = (7, 5, 3), T = Float32, kind = :pairs, visits = 1368, born = 41, peak = 0.0, ledger = 1.734723475976807e-18)
+(n = (7, 5, 3), T = Float32, kind = :photo, visits = 1590, born = 41, peak = 0.0, ledger = 1.734723475976807e-18)
+(n = (7, 5, 3), T = Float64, peak = 9.066611245605598e-18, kinetic = 2.9690356676281995e-19, work = 1.3877787807814457e-17)
+(n = (7, 5, 3), T = Float64, kind = :pairs, visits = 1368, born = 41, peak = 2.220446049250313e-16, ledger = 6.938893903907228e-18)
+(n = (7, 5, 3), T = Float64, kind = :photo, visits = 1590, born = 41, peak = 2.220446049250313e-16, ledger = 5.204170427930421e-18)
+Test Summary:                  |  Pass  Total     Time
+Exposure of successive cohorts | 19716  19716  1m07.1s
+exit = 0

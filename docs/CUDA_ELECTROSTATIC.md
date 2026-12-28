@@ -10,7 +10,9 @@ For classical particles choose a homogeneous velocity bath, cell-local
 Coulomb scattering, finite pair supply or cold neutral photoionization.
 Both velocity sources can act together with the
 [bath first](#bath-followed-by-coulomb-scattering) or
-[scattering first](#coulomb-scattering-followed-by-a-bath). Collisionless proper
+[scattering first](#coulomb-scattering-followed-by-a-bath). A bath can
+also [precede finite pair creation](#bath-before-pair-creation).
+Collisionless proper
 velocity is available with signed charge bins. The D1 Float64 CIC and TSC
 solver retains its own proper-velocity path.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
@@ -152,9 +154,10 @@ visits per node, plus one, must be at most 2³⁸.
 With signed bins the classical Cartesian family uses schema 3 without
 a source, 4 with a bath, 7 with Coulomb scattering, 8 with finite
 pair supply, 9 with photoionization, 11 with a bath followed by scattering
-and 13 with scattering followed by a bath.
-Schemas 8 and 9 always use
-signed bins, including when the keyword is omitted.
+and 13 with scattering followed by a bath. A bath preceding pair
+supply uses 14, or 15 for a bath preceding photoionization.
+Schemas 8, 9, 14 and 15 always use signed bins, including when the
+keyword is omitted.
 Restore requires the same policy. Charge and electric fields replay
 bit for bit. [Tests and cost](../benchmark/measurements/cuda_signed_charge_2026_12_27/README.md)
 include a neutral cell that otherwise accelerated a tracer, direct
@@ -218,6 +221,43 @@ and continuation across CUDA versions. A [coupled cold wave](../benchmark/measur
 gave time orders 0.969–1.029 and mesh orders 1.883–1.894 on D2
 Float32 and D3 Float64 TSC. This comparison isolates the current
 response from cold births. Nonzero recoil needs separate validation.
+
+## Bath before pair creation
+
+Pass `source_order=:bath_then_birth` with `velocity_bath` and exactly
+one of `pair_supply` and `photoionization`. For example, with two
+resident populations of equal and opposite charge in negative then
+positive order, use
+
+```julia
+st = cuda_electrostatic_stepper((7,5), (7f0,5f0), populations;
+    dt=1f0/8, source_order=:bath_then_birth,
+    velocity_bath=(frequency=(2,3), temperature=0.25, seed=557),
+    pair_supply=(rate=40, capacity=12, weight=1/256,
+                 velocity=(0.25,-0.5,0.125), seed=121))
+init!(st)
+step!(st)
+d = cuda_electrostatic_host_diagnostics(st)
+```
+
+The populations present at the opening receive both field kicks
+and the bath. New pairs enter at closing with no exposure during
+their birth interval. The first bath draw for a new marker uses its
+appended row and the next step's counter. The transfers in
+`d.bath_source` exclude the new rows. The separate `d.pair_source`
+or `d.photoionization` records the source contribution. A failed
+update publishes neither the velocities nor the new pairs.
+
+For active species, `bath_opening` saves the existing post-kick
+velocities followed by the unmodified birth velocities. Both file
+formats verify the tail against its source and replay the bath on
+the prefix. The reservoir fixes the bath epoch at zero. A first
+eligible interval requires zero previous work and momentum. The
+[exposure study](../benchmark/measurements/cuda_bath_birth_2026_12_28/README.md) checks the decay of
+each cohort, independent random draws, work, momentum, restart and
+device transfers. Both source kinds work in one through three
+dimensions with Float32 or Float64. Combining a finite source with
+Coulomb scattering remains outside this order.
 
 ## Cartesian proper velocity
 
