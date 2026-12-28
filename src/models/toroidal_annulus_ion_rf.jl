@@ -646,6 +646,27 @@ function _tah_ion_rf_replay_power(
     )
 end
 
+# A release can only remove energy from a site. Each toroidal sector
+# receives the same dose at a given (r, theta), even when retracing changes
+# the map. Its largest remaining balance therefore bounds the common dose
+# from below. For a prescribed map we know the dose at each site exactly.
+function _tah_ion_rf_pending_bounds(pending, heat::_TAHIonRFHeating, exposure)
+    for I in CartesianIndices(heat.node_power)
+        waiting = maximum(view(pending, I, :))
+        iszero(waiting) ||
+            waiting <= exposure * heat.node_power[I] ||
+            throw(ArgumentError("annular ion RF pending heat exceeds the site's supply"))
+    end
+    return nothing
+end
+
+function _tah_ion_rf_pending_bounds(pending, mapped)
+    required = sum(maximum, eachslice(pending; dims = (1, 2)))
+    size(pending, 3) * required <= mapped ||
+        throw(ArgumentError("annular ion RF pending heat exceeds the toroidal sector supply"))
+    return nothing
+end
+
 function _tah_ion_rf_replay(st, history, time, h, species)
     heat = st.ion_rf_heating
     heat === nothing && return nothing
@@ -663,6 +684,12 @@ function _tah_ion_rf_replay(st, history, time, h, species)
     end
     phase = _tah_ion_rf_receiver(history)
     exposure = _tah_rf_interval_exposure(heat, time, h, phase.elapsed, phase.opening)
+    if heat isa _TAHIonRFHeating
+        prior = _tah_rf_delivered_exposure(heat, phase.opening, phase.elapsed - _exact_rational(h))
+        _tah_ion_rf_pending_bounds(phase.opening_pending, heat, prior)
+    else
+        _tah_ion_rf_pending_bounds(phase.opening_pending, history.opening[1])
+    end
     node_power = _tah_ion_rf_replay_power(st.mesh, heat, history)
     return _tah_ion_rf_replay_receiver(
         st.mesh,

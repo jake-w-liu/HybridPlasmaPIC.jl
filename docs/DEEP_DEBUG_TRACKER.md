@@ -555,6 +555,14 @@ Both now check the grid of representable durations, exact short sums
 and the cumulative bound for longer histories. The independent
 10-file run including the clock controls passed 15,582 checks.
 
+**P38 stored ion heat.** Shifting both pending balances to an
+unilluminated node cut the next kick from 3/32768 to 1/32768.
+Each prescribed balance is now bounded by the supply to its own
+site. A live map uses the common toroidal dose to bound each
+receiver separately. This necessary condition cannot identify a
+unique sequence of earlier maps. A changed balance is rejected
+before publication. The combined suite passed 7,663 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

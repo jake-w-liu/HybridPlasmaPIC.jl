@@ -192,6 +192,32 @@ end
     @test isempty(differences(saved_state(run...), saved_state(stepped(3)...)))
 end
 
+@testset "An opening balance must have reached its site" begin
+    run = stepped(2)
+    function move_heat(saved)
+        changed = deepcopy(saved)
+        phase = changed.ion_rf_phase
+        amount = phase.opening_pending[SITE...]
+        # Changing both grids keeps their totals and the latest kick intact.
+        # The new site was never illuminated by the prescribed ray.
+        for grid in (phase.opening_pending, phase.pending)
+            grid[SITE...] -= amount
+            grid[1, 2, 2] += amount
+        end
+        return changed
+    end
+    check_damage(run, "pending heat exceeds the site's supply" => move_heat)
+    step!(run..., STEP)
+    @test report(run).last_work.ideal == RATE * LIMIT
+
+    # A live trace can change its map, but every sector received the
+    # same supply at each site. Here a different sector retains each peak.
+    grid = zeros(Q, 3, 5, 3)
+    grid[1, 1, 1], grid[2, 2, 2] = 1, 2
+    @test H._tah_ion_rf_pending_bounds(grid, Q(9)) === nothing
+    @test_throws "toroidal sector supply" H._tah_ion_rf_pending_bounds(grid, Q(8))
+end
+
 @testset "A restart keeps the waiting energy" begin
     advance!(st, species) = step!(st, species, STEP)
     phase(new, path...) = put(new, :ion_rf_phase, path...)

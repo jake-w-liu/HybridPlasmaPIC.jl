@@ -180,6 +180,10 @@ function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, 
     exposure = _tah_rf_interval_exposure(heat, time, h, first_phase.elapsed, first_phase.opening)
     for (i, binding) in enumerate(heat.receivers)
         node_power = maps === nothing ? nothing : maps[i]
+        _tah_ion_rf_pending_bounds(
+            history.receivers[i].opening_pending,
+            first(history.opening.receivers[i]),
+        )
         _tah_ion_rf_replay_receiver(
             st.mesh,
             species[binding.population],

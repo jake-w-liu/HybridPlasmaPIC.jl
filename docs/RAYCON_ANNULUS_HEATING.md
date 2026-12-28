@@ -501,8 +501,13 @@ separately from the RK and wall terms.
 Raw and archive checkpoints bind the selected species and population, shaped
 geometry, calibration, power map, envelope and capacity. The source phase
 stores the opening and closing pending fields, work, the exposure clock and
-the latest pre-kick velocities when a site released energy. Restore replays
-the latest kick before publishing. The test file below checks one endpoint kick at warm, cold,
+the latest pre-kick velocities when a site released energy. Restore checks
+each site's opening balance against the cumulative prescribed dose and
+replays the latest kick before publishing. Live receivers lack the earlier
+maps. For each receiver, the largest balance across toroidal sectors
+at each radial and poloidal node gives a lower bound on the common dose.
+Their sum cannot exceed the cumulative mapped energy per sector.
+The test file below checks one endpoint kick at warm, cold,
 sparse, wall and unresolved sites against the formulas above. It also follows
 energy that waits at a sparse site until after the launch is spent, with raw and
 archive restart before and after the release. These checks
