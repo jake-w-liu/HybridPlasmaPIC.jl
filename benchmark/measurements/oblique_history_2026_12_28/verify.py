@@ -78,7 +78,7 @@ def proof(root, cache, observed):
                     raise ValueError((line,gap))
                 maxgap = max(gap,maxgap)
                 n += 1
-    if n != 45:
+    if n != 50:
         raise ValueError(n)
     print(f"{n} percentage checks, maximum gap {maxgap:.3g} percentage points")
 

@@ -139,8 +139,7 @@ thresholds. The published speed and mean behind the shock come
 from the original metrics. The field peak comes from the profile.
 The [output](compare.txt) reproduces all 60 recorded decisions.
 The original and enthalpy jobs have identical published samples.
-Both use the same seeds. Only the original force has a recorded
-mesh comparison here.
+Both use the same seeds. The later mesh job is analyzed below.
 
 | He++ | Quantity | Error with pressure | Error with enthalpy | RMS change between profiles | Limit |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -169,3 +168,36 @@ against the enthalpy base run. The associated field changes were
 source therefore leaves substantial profile errors. This experiment
 does not isolate the remaining differences in shock age, transverse
 extent, marker loading, dissipation or kinetic model.
+
+## Full enthalpy mesh comparison
+
+[Case 46 at `5fbbaf52`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200269267/job/161428428110)
+finished both runs, then failed the scientific checks. The archive
+18027973162 has ZIP SHA-256
+`553780cbdfcae365e2b23198075dcd80c87a41cbce639c953a8dc24d115ab930`.
+The [metrics](metrics46_enthalpy.tsv) and [profiles](profiles46_enthalpy.tsv)
+use tabs in place of commas. The [run summaries](scalars46_enthalpy.txt)
+include 17,666 s on the fine mesh and 3,281 s on the base mesh.
+
+| Fine mesh comparison | Pressure | Enthalpy | Limit |
+| --- | ---: | ---: | ---: |
+| Peak vs published | 13.35% | 11.78% | 5% |
+| Magnetic profile vs published | 17.07% | 13.38% | 5% |
+| Proton profile vs published | 10.42% | 9.48% | 10% |
+| Helium profile vs published | 8.49% | 5.97% | 10% |
+| Magnetic profile vs base | 7.39% | 5.97% | 5% |
+
+Only the fine-mesh proton decision changes. The two remaining published
+field errors and magnetic self-convergence still miss their thresholds.
+Holding the published normalization fixed, the RMS profile changes
+on switching force laws are 5.74%, 3.57% and 2.79% for the field,
+protons and helium respectively.
+
+Run `python -B mesh_enthalpy.py` here to extend the decimal calculation.
+The [full output](mesh_enthalpy.txt) verifies all 72 original decisions
+and then exits 1 on exact identity between the two enthalpy jobs. The
+123 common base profile values, fitted speed, scatter and peak agree.
+The base field behind the front is 2.8357119422160433 in Case 42
+and 2.8357119422160437 in Case 46. These are adjacent Float64 values.
+The saved profiles omit most nodes used to compute that separate mean.
+The original identity check remains in force.

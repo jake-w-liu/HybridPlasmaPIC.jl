@@ -23,7 +23,7 @@ const _OBLIQUE_RUNS = (
 # mean value, and their difference is relative to that rise. The density of He++ mostly
 # oscillates, and its difference is relative to its largest value.
 function _oblique_difference(name, values, reference)
-    mean(v) = sum(v) / length(v)
+    mean(v) = _oblique_scalar_mean(v)
     length(values) == length(reference) == length(_OBLIQUE_WINDOW) ||
         throw(DimensionMismatch("the $name profiles must span the comparison window"))
     behind, ahead = reference[_OBLIQUE_WINDOW.<=-10], reference[_OBLIQUE_WINDOW.>=3]

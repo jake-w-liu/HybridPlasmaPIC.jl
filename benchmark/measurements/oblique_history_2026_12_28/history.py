@@ -27,6 +27,7 @@ ARCHIVES = {
     "42": "d361ea3195f0a879f99e08baadd8b8037efd76352600af8c7652e624a7d880ff",
     "42_enthalpy": "6cc120229da173ed5331f04193a0022a825ed7e7adb4ee83f9627bccfada1b37",
     "46": "35567113b85e05253d0e297d7df4758aae0d6024cf42f3c16f01a1978d20dff9",
+    "46_enthalpy": "b5e88261a780dc609f1c7f56ba2d98820245c10575798c910251c7d0eeda5a68",
 }
 X = np.arange(1000) * 0.5 + 0.25
 D = np.arange(-30, 11) / 2
@@ -167,9 +168,9 @@ def analyze(cache, archives, pct, late):
     print("  job run width_di vs_early% all_times_bound% nine_time_bound% "
           "strip_bound% minimum_single_strip%")
     for job, data in archives.items():
-        if job == "46" and pct != 1:
+        if job.startswith("46") and pct != 1:
             continue
-        label = "mesh" if job == "46" else "base" if pct == 1 else "ten_percent"
+        label = "mesh" if job.startswith("46") else "base" if pct == 1 else "ten_percent"
         for field, sample in published.items():
             np.testing.assert_allclose(data["published_" + label, field], sample,
                                        atol=1e-14, rtol=1e-14)

@@ -1,0 +1,12 @@
+1% He, 92 rows, 284380 vertices
+42           base         >= 8.2731%
+42           steps        >= 8.4596%
+42           width        >= 7.3450%
+42_enthalpy  base         >= 8.1937%
+42_enthalpy  steps        >= 8.1231%
+42_enthalpy  width        >= 7.6933%
+46           mesh         >= 11.8613%
+46_enthalpy  mesh         >= 7.7229%
+10% He, 92 rows, 284360 vertices
+42           ten_percent  >= 5.6781%
+42_enthalpy  ten_percent  >= 5.4066%

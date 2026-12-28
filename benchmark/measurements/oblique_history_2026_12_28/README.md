@@ -3,8 +3,8 @@
 These calculations use a private git archive of
 ea983b5a2feebaecebef83ae8e6c0aab512d0a7f. All published comparisons
 and model settings remain unchanged. The reproduced outcome is six failed
-Case 42 checks in each electron force variant and four failed Case 46
-checks. None of these tests identifies a unique cause of the nonlinear
+Case 42 checks in each electron force variant. Case 46 missed four
+checks with pressure and three with enthalpy. None of these tests identifies a unique cause of the nonlinear
 discrepancy.
 
 ## 1. Source and units
@@ -93,6 +93,7 @@ strips separately from the weaker bound for arbitrary mixtures of strips.
 | 42 enthalpy, 1% | 12.23% | 10.36% | 11.73% | 8.01% | 9.34% |
 | 42 enthalpy, 10% | 6.95% | 5.60% | 6.55% | 2.49% | 5.33% |
 | 46, 1% | 17.07% | 15.24% | 16.69% | 13.20% | 14.52% |
+| 46 enthalpy, 1% | 13.38% | 11.44% | 12.98% | 9.67% | 11.35% |
 
 The 5% magnetic limit fails even for any nonnegative time mixture of
 the original full-width profiles. At 1% the same conclusion holds for
@@ -110,7 +111,7 @@ recorded variants exceed those maxima by more than 5%. The published
 windows differ from the early field profile by at most 4.183% and 3.348%
 of its rise. [Independent scalar sums](verify.py) use the source x
 direction, the first crossing and prefix sums for the strips. They
-reproduce all 45 percentages to within rounding to six decimal places.
+reproduce all 50 percentages to within rounding to six decimal places.
 
 ## 3. A reflected field packet can return during the comparison
 
@@ -222,8 +223,8 @@ The separate Python calculation verifies both choices of w.
 | Candidate | Dimension | Verification | Status | Fix and recheck |
 | --- | --- | --- | --- | --- |
 | Beam, composition or age misread | Units and conservation | Two-species inventories, matched rows, independent magnetic cuts | No mismatch found | Retain original labels and weights. Confirmed by 12 checked files. |
-| Numerical extraction caused the misses | Implementation | Recomputed all reference samples, speed, downstream field and peak. Archived Decimal check replayed 60 decisions. | Rejected | No change. SHA failure checks also rejected altered inputs. |
-| Reference time choice alone causes magnetic misses | Physics and reduction | Projection bound on every nonnegative average of all 92 aligned times | Rejected on these histories | Independent sum order reproduced 45 percentages. |
+| Numerical extraction caused the misses | Implementation | Recomputed all reference samples, speed, downstream field and peak. Archived Decimal check replayed 72 decisions. The two enthalpy bases differ by one ulp in the mean behind the front. | Rejected as an explanation of the profile misses | The cross-job scalar identity check remains failed. SHA failure checks also rejected altered inputs. |
+| Reference time choice alone causes magnetic misses | Physics and reduction | Projection bound on every nonnegative average of all 92 aligned times | Rejected on these histories | Independent sum order reproduced 50 percentages. |
 | Late transverse sampling | Physics | Aligned strips compared with each archived model | Single strips insufficient to explain field discrepancy. Finite-box effects unresolved. | Test actual evolved widths. |
 | Electron, alpha, dissipation and loading match | Model mapping | Paper and thesis, Figure 8 pressure, solver equations | Incomplete | Obtain actual conventions and vary one known difference per control. No parameter changes here. |
 | Waves cannot return in time | Boundary and numerical method | Same packet in two lengths. Dense and sparse operators and timestep checks. | Rejected for a frozen linear example | Need paired live runs for causality. |
@@ -294,3 +295,68 @@ mode at adjacent nodes. It cannot identify a reflected wave or
 separate its effect from the new upstream population.
 The [replication plan](replication.md) fixes two further pairs
 before estimating how the length response varies across seeds.
+
+## Length and registration of the published profiles
+
+A separate [calculation](registration.py) started at `b7234019` and extended to the Case 46 enthalpy data lets every published
+magnetic profile change its length scale and shift its origin independently
+before averaging. It uses the same 92 full-width rows from Preisser et al.
+(2020), [Figure 1](https://doi.org/10.5281/zenodo.3697360), CC BY 4.0.
+The simulation profiles, comparison coordinates, linear interpolation,
+magnetic rise and 5% limit stay fixed.
+
+The sample at displacement x from a published front can move to
+`a x + s`, where `7/8 <= a <= 8/7` and `|s| <= 0.5 d_i`. This allows a
+one-cell alignment error. The scale range covers both the factor and the
+reciprocal of the square roots of `1 - f`, `1 + f` and `1 + 3f` for both
+mixtures. These are the nominal proton number, electron number and ion
+mass densities in simulation units. The range tests sensitivity to
+distance conventions. Replacing the normalization in the dynamical
+equations would require separate simulations.
+
+Every [lower bound](registration.txt) still exceeds 5%, even for arbitrary
+nonnegative weights on the transformed profiles summing to one.
+
+| Simulation | 1% He++ | 10% He++ |
+| --- | ---: | ---: |
+| Case 42 | 8.2731% | 5.6781% |
+| Case 42, enthalpy gradient | 8.1937% | 5.4066% |
+| Case 46 | 11.8613% | |
+| Case 46, enthalpy gradient | 7.7229% | |
+
+For the simulation vector m and a transformed published vector v, write
+R(v) for the magnetic rise, the mean of the first eleven samples minus
+the mean of the final five. For any fixed nonzero vector u, Cauchy-Schwarz
+gives
+
+    RMS(m - v) / R(v) >= u·(m - v) / [sqrt(41 u·u) R(v)] .
+
+An integer direction u, chosen after inspecting the residuals, serves
+all ten simulation profiles. It supplies a bound on the original RMS
+with equal weights on all 41 distances. No change to the score uses u.
+
+In units of published cells the sample indices are `c - a k`, where c
+ranges within one cell of the half-rise crossing and k runs from -30
+to 10. The lines `c - a k = i` for integer i divide the rectangle of
+(c, a) into polygons. Linear interpolation makes each sample affine
+on each polygon. The code checks that R(v) is positive at every vertex.
+Since the numerator and rise are both affine there, the projected ratio
+at any interior point is a weighted average of its vertex ratios, with
+weights proportional to the vertex rises times the interpolation weights.
+The same argument extends to arbitrary averages of the transformed rows.
+
+The bound uses integer arithmetic on the binary64 input values, including
+the crossing and the interpolation fractions. The last operation rounds
+down to four decimal places in percent. An [independent check](verify_registration.py)
+reverses x, obtains possible slopes from pairs of sample spacings and
+interpolates with NumPy. It [reproduces all ten bounds](verify_registration.txt) to that precision.
+Run both commands from the repository root with the two pinned Figure 1
+files in CACHE.
+
+    python benchmark/measurements/oblique_history_2026_12_28/registration.py CACHE
+    python benchmark/measurements/oblique_history_2026_12_28/verify_registration.py CACHE
+
+This diagnostic excludes a class of explanations based on spatial and
+temporal registration alone. It leaves unresolved the plasma model,
+evolved box size, loading, dissipation, boundary response and density
+comparison.

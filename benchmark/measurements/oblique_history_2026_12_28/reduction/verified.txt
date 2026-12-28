@@ -1,0 +1,4 @@
+generic 162 exact matches, 81 earlier differences, largest in ulps 2.0
+native 162 exact matches, 76 earlier differences, largest in ulps 2.0
+haswell 162 exact matches, 76 earlier differences, largest in ulps 2.0
+Old generic vs native differences 80

@@ -36,6 +36,20 @@ synthetic(; changes...) = _oblique_means([snapshot(t; changes...) for t in _OBLI
     @test_throws "leaves the box" synthetic(; speed = 1.9)
 end
 
+@testset "One rounding for each scalar mean, independent of the reduction order" begin
+    # Small contributions survive on either side of a single compression.
+    samples = [2.0; fill(eps(1.0), 80)]
+    expected = (2.0 + 80eps(1.0)) / 81
+    for data in (samples, reverse(samples), circshift(samples, 25))
+        @test _oblique_scalar_mean(data) == expected
+    end
+    @test _oblique_scalar_mean(fill(floatmax(Float64), 41)) == floatmax(Float64)
+    @test _oblique_scalar_mean([2.0, nextfloat(2.0)]) == 2.0
+    @test_throws ArgumentError _oblique_scalar_mean(Float64[])
+    @test_throws ArgumentError _oblique_scalar_mean([0.0, Inf])
+    @test_throws ArgumentError _oblique_scalar_mean([0.0, NaN])
+end
+
 @testset "The comparison window includes both boundary nodes" begin
     # With the coordinate itself as the field, interpolation must recover each target.
     for front in (15.0, 75.0)

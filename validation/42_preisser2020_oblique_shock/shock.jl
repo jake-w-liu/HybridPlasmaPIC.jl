@@ -4,6 +4,7 @@
 # lies in the plane at 65 degrees to the normal. Lengths are ion inertial lengths, times inverse
 # gyrofrequencies, and the inflow has a field and a total number density of one.
 using HybridPlasmaPIC, Random
+include("reductions.jl")
 
 const _OBLIQUE_SHOCK = (
     angle = 65.0,
@@ -156,6 +157,8 @@ function _oblique_means(history)
         mean([_oblique_window(s.x, s[name], front) for (s, front) in zip(history, fronts)])
     end
     # Away from the wall and from the oscillations behind the front.
-    behind = mean([mean(s.B[5 .< s.x .< front - 8]) for (s, front) in zip(history, fronts)])
+    behind = _oblique_scalar_mean([
+        _oblique_scalar_mean(s.B[5 .< s.x .< front - 8]) for (s, front) in zip(history, fronts)
+    ])
     return (; speed, scatter, behind, peak = maximum(profiles.B), profiles)
 end

@@ -1036,6 +1036,15 @@ fractions before reading data. All 98 Preisser checks passed. Standard
 campaign compositions already matched, so this defect cannot account
 for their profile errors.
 
+**P26 scalar reduction and mesh run.** The [enthalpy job](../benchmark/measurements/oblique_pressure_2026_12_28/README.md#full-enthalpy-mesh-comparison)
+missed three scientific limits. All 72 archived decisions were
+reproduced, with one last-bit mismatch between two job summaries.
+Identical live inputs [changed 80 of 162 means](../benchmark/measurements/oblique_history_2026_12_28/reduction/README.md)
+between CPU targets. The corrected reduction matched 162 independent
+fraction means on all three targets. It preserved all 36 archived
+profile verdicts. Allowing [independent shifts and length scales](../benchmark/measurements/oblique_history_2026_12_28/README.md#length-and-registration-of-the-published-profiles)
+still leaves every magnetic error over 5%.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

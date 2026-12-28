@@ -54,4 +54,8 @@ in every member. It keeps the prescribed seeds, cells, integration times,
 reference data and tolerances. It adds `_enthalpy` to the case ID and
 writes under `enthalpy/artifacts` by default. The [opening source and
 short runs](../../benchmark/measurements/oblique_pressure_2026_12_28/README.md) motivate the comparison.
-Only the full histories can test the profiles and convergence.
+The [full enthalpy job](../../benchmark/measurements/oblique_pressure_2026_12_28/README.md#full-enthalpy-mesh-comparison)
+passed nine of twelve checks. The magnetic peak, magnetic profile
+and change in the magnetic profile with mesh still exceed 5%.
+Even allowing [independent shifts and length factors](../../benchmark/measurements/oblique_history_2026_12_28/README.md#length-and-registration-of-the-published-profiles)
+leaves a magnetic profile error of at least 7.7229% on this run.
