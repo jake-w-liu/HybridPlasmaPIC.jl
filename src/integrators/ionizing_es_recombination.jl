@@ -390,6 +390,13 @@ function _ionizing_es_removed_history(
     return nothing
 end
 
+function _ionizing_es_recombination_depth(g, rate, h)
+    Q = _exact_rational
+    return Q(h) * Q(rate) * length(g.cbuf) / prod(Q, g.L)
+end
+
+_ionizing_es_recombination_probability(::Type{T}, depth) where {T} = -expm1(-_from_exact(T, depth))
+
 function _ionizing_es_recombination_candidate!(
     st::IonizingElectrostaticPIC{D,T},
     rec::_IonizingESRecombination{T},
@@ -412,8 +419,7 @@ function _ionizing_es_recombination_candidate!(
         bin = get!(() -> Int[], occupied, cell)
         push!(bin, j)
     end
-    Q = _exact_rational
-    depth = Q(h) * Q(rec.rate) * Q(rec.weight) * length(g.cbuf) / prod(Q, g.L)
+    depth = _ionizing_es_recombination_depth(g, rec.rate, h) * _exact_rational(rec.weight)
     probabilities = Dict{Int,T}()
     electron_mask, ion_mask = falses(length(e.id)), falses(length(i.id))
     for p in eachindex(e.id)
@@ -422,7 +428,7 @@ function _ionizing_es_recombination_candidate!(
         (bin === nothing || isempty(bin)) && continue
         count = length(bin)
         probability = get!(probabilities, count) do
-            -expm1(-_from_exact(T, depth * count))
+            _ionizing_es_recombination_probability(T, depth * count)
         end
         !iszero(probability) && rand(rng, T) < probability || continue
         selected = count == 1 ? 1 : rand(rng, 1:count)
@@ -514,8 +520,7 @@ function _ionizing_es_recombination_candidate!(
         push!(get!(() -> Int[], occupied, cell), j)
         ion_weights[cell] = get(ion_weights, cell, _NO_HAZARD) + _enclose(i.weight[j])
     end
-    Q = _exact_rational
-    depth = Q(h) * Q(rec.rate) * length(g.cbuf) / prod(Q, g.L)
+    depth = _ionizing_es_recombination_depth(g, rec.rate, h)
     bounded_depth, pair_weights = _enclose(depth), _Enclosure[]
     electron_mask, ion_mask = falses(length(e.id)), falses(length(i.id))
     for p in eachindex(e.id)
@@ -546,7 +551,7 @@ function _ionizing_es_recombination_candidate!(
             choice.reacts || continue
         else
             total = _ionizing_es_pair_sum(weight, i, bin)
-            probability = -expm1(-_from_exact(T, depth * total))
+            probability = _ionizing_es_recombination_probability(T, depth * total)
             !iszero(probability) && _ionization_draw(choice, rng) < probability || continue
         end
         selected = _ionizing_es_partial_partner(rng, bin, i, weight, bounded_total, pair_weights)

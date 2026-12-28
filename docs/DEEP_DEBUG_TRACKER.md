@@ -1702,6 +1702,14 @@ Six fresh continuations and six mismatched policies behaved as required
 on the historical source. The new calculation ran again with the same
 160 rows.
 
+**P36, A178.** Both recombination readers admitted 32 impossible histories
+at probabilities that round to zero or one. They now bound partner
+inventory and distinguish the combined donor rate from the individual
+draws. All [32 refusals](../benchmark/measurements/reaction_growth_2026_12_28/probability/README.md)
+preserved the destination. The focused, lifecycle and paired runs passed
+6,360, 960 and 3,788 assertions, and Case 49 passed all 64 criteria.
+Two timing flags in the paired resource study remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

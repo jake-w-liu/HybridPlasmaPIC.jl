@@ -1,0 +1,178 @@
+none repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+table repeated the next step from the checkpoint and the archive
+streams repeated the next step from the checkpoint and the archive
+finite_mass repeated the next step from the checkpoint and the archive
+warm_gas repeated the next step from the checkpoint and the archive
+cells repeated the next step from the checkpoint and the archive
+moving_cells repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+elastic repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+equal_pairs repeated the next step from the checkpoint and the archive
+unequal_pairs repeated the next step from the checkpoint and the archive
+atoms repeated the next step from the checkpoint and the archive
+mixed_atoms repeated the next step from the checkpoint and the archive
+atoms_in_cells repeated the next step from the checkpoint and the archive
+atoms_on_paths repeated the next step from the checkpoint and the archive
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r302b-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+time (rate = 2, sub = 1, dt = 0.125, field = 0.8475349677028134, exact = 0.8477768605985301, error = 0.0002418928957166333, J = 0.5257207294926047, expected_J = 0.5253270450741077)
+time (rate = 2, sub = 1, dt = 0.0625, field = 0.8477165036762607, exact = 0.8477768605985301, error = 6.035692226935563e-5, J = 0.5595846188072274, expected_J = 0.559481355583729)
+time (rate = 2, sub = 1, dt = 0.03125, field = 0.8477617786156489, exact = 0.8477768605985301, error = 1.5081982881137712e-5, J = 0.576331392819498, expected_J = 0.57630500018273)
+time (rate = 2, sub = 1, dt = 0.015625, field = 0.8477730905554605, exact = 0.8477768605985301, error = 3.770043069617479e-6, J = 0.5846578585380027, expected_J = 0.5846511900853963)
+time (rate = 2, sub = 1, dt = 0.0078125, field = 0.8477759181160482, exact = 0.8477768605985301, error = 9.424824818360378e-7, J = 0.5888092735890129, expected_J = 0.5888075978034722)
+orders (rate = 2, sub = 1, exponent = 2.000824009213559, last3 = 2.0001082520680966)
+time (rate = 2, sub = 2, dt = 0.125, field = 0.8477165036762607, exact = 0.8477768605985301, error = 6.035692226935563e-5, J = 0.5595846188072274, expected_J = 0.559481355583729)
+time (rate = 2, sub = 2, dt = 0.0625, field = 0.8477617786156489, exact = 0.8477768605985301, error = 1.5081982881137712e-5, J = 0.576331392819498, expected_J = 0.57630500018273)
+time (rate = 2, sub = 2, dt = 0.03125, field = 0.8477730905554605, exact = 0.8477768605985301, error = 3.770043069617479e-6, J = 0.5846578585380027, expected_J = 0.5846511900853963)
+time (rate = 2, sub = 2, dt = 0.015625, field = 0.8477759181160482, exact = 0.8477768605985301, error = 9.424824818360378e-7, J = 0.5888092735890129, expected_J = 0.5888075978034722)
+time (rate = 2, sub = 2, dt = 0.0078125, field = 0.8477766249796775, exact = 0.8477768605985301, error = 2.3561885253986503e-7, J = 0.5908820151587992, expected_J = 0.5908815951355455)
+orders (rate = 2, sub = 2, exponent = 2.0002057410949003, last3 = 2.0000270610588653)
+time (rate = 3, sub = 1, dt = 0.25, field = 0.8468017578125, exact = 0.7348465029276658, error = 0.11195525488483415, J = 0.45654296875, expected_J = 0.636448572459611)
+time (rate = 3, sub = 1, dt = 0.0625, field = 0.7655416869131858, exact = 0.7348465029276658, error = 0.030695183985519958, J = 0.6889845975522636, expected_J = 0.7291261760024732)
+time (rate = 3, sub = 1, dt = 0.015625, field = 0.7426890762284407, exact = 0.7348465029276658, error = 0.007842573300774869, J = 0.741394895261813, expected_J = 0.751082982723762)
+time (rate = 3, sub = 1, dt = 0.00390625, field = 0.736817695002942, exact = 0.7348465029276658, error = 0.0019711920752761847, J = 0.7540925764938737, expected_J = 0.7564921877452966)
+orders (rate = 3, sub = 1, exponent = 0.9725871764034787, last3 = 0.9902180127668202)
+time (rate = 3, sub = 2, dt = 0.25, field = 0.8475349677028134, exact = 0.7348465029276658, error = 0.1126884647751476, J = 0.5257207294926047, expected_J = 0.6990743428764905)
+time (rate = 3, sub = 2, dt = 0.0625, field = 0.7656103301353231, exact = 0.7348465029276658, error = 0.030763827207657246, J = 0.7041733381896381, expected_J = 0.7438206096644084)
+time (rate = 3, sub = 2, dt = 0.015625, field = 0.7426937619926326, exact = 0.7348465029276658, error = 0.00784725906496675, J = 0.7450368938476438, expected_J = 0.754692715192748)
+time (rate = 3, sub = 2, dt = 0.00390625, field = 0.7368179941953633, exact = 0.7348465029276658, error = 0.001971491267697467, J = 0.7549929988834391, expected_J = 0.7573905718442777)
+orders (rate = 3, sub = 2, exponent = 0.9740850199072146, last3 = 0.9909689422656626)
+falsifier (sign = -1, bias = 1, err = 0.3177247886870751)
+falsifier (sign = 0, bias = 1, err = 0.15466454565146992)
+falsifier (sign = 1, bias = 0, err = 0.002317192928793732)
+mesh (n = 8, err = 0.03926281931168384, interpolation = 2.220446049250313e-16)
+mesh (n = 16, err = 0.009683181566012946, interpolation = 2.220446049250313e-16)
+mesh (n = 32, err = 0.002415434214544169, interpolation = 2.220446049250313e-16)
+mesh (n = 64, err = 0.0006212838684225882, interpolation = 1.2212453270876722e-15)
+mesh order (exponent = 1.9948500681377128, se = 0.010192684736803338)
+noise (count = 16, σ = 0.19541323284056472, expected = 0.17677669529663687, bias = 0.03793818548539996, z = 1.7168862862489196)
+noise (count = 64, σ = 0.08794976082788444, expected = 0.08838834764831843, bias = -0.006297921341816425, z = -0.570022769686768)
+noise (count = 256, σ = 0.05126218438924479, expected = 0.044194173824159216, bias = 0.001536091553033372, z = 0.2780622729403578)
+noise order (exponent = 0.48264032614860564, se = 0.037657585844184036)
+Test Summary:                  | Pass  Total  Time
+paired EMPIC independent study | 3788   3788  7.4s
+pathof(HybridPlasmaPIC) = "<audit>\\r302b-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+part 1 took 11.7 s
+part 2 took 54.8 s
+part 3 took 4.9 s
+part 4 took 9.4 s
+part 5 took 1.3 s
+part 6 took 22.7 s
+part 7 took 1.9 s
+part 8 took 9.6 s
+part 9 took 0.0 s
+length(results) = 64
+count((x->begin
+            #= <audit>\r302b-src\benchmark\measurements\reaction_growth_2026_12_28\full49.jl:8 =#
+            x.status == "pass"
+        end), results) = 64
+Sys.maxrss() = 0x000000004892c000
+[testset] depth=2 seconds=2.0 compile=1.9 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.5 compile=1.5 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=An electron pays for each new pair, Float32
+[testset] depth=2 seconds=3.5 compile=3.4 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.5 compile=2.4 name=Refused ionization changes nothing
+[testset] depth=1 seconds=18.1 compile=17.5 name=particles/collisions.jl
+[testset] depth=2 seconds=1.0 compile=0.9 name=Bounds decide as the exact rules do, Float32
+[testset] depth=1 seconds=2.7 compile=2.5 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=3.3 compile=3.3 name=Reordering a dense neutral cloud cannot supply ionization energy
+[testset] depth=2 seconds=2.7 compile=2.6 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.3 compile=1.3 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=5.5 compile=5.5 name=A subnormal density times area can give an ordinary optical depth
+[testset] depth=2 seconds=1.2 compile=1.2 name=An oblique elastic encounter can leave a slow primary
+[testset] depth=2 seconds=1.0 compile=1.0 name=A moving target can match just two components after elastic scattering
+[testset] depth=2 seconds=1.1 compile=1.0 name=Elastic depth uses the difference of both stored velocities
+[testset] depth=2 seconds=3.1 compile=2.1 name=A saved cold birth uses the rate precision of its original sampler
+[testset] depth=2 seconds=1.5 compile=1.2 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=6.0 compile=2.5 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.9 compile=0.9 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=12.1 compile=5.7 name=A run continues from a file
+[testset] depth=2 seconds=2.0 compile=1.9 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.4 compile=0.9 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=51.1 compile=37.0 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=1.0 compile=0.8 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=3.5 compile=3.5 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.1 compile=1.1 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=12.7 compile=9.0 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.3 compile=1.3 name=Invalid neutral cells are refused
+[testset] depth=1 seconds=23.0 compile=18.8 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.2 compile=1.2 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.1 compile=0.9 name=A gas gives no more than it has
+[testset] depth=2 seconds=5.6 compile=5.4 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=1.0 compile=0.7 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.9 compile=1.8 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=13.9 compile=9.5 name=A run with a gas continues from a file
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid gases are refused
+[testset] depth=2 seconds=1.0 compile=0.4 name=An empty transported cell restarts before and after another drift
+[testset] depth=1 seconds=32.5 compile=25.8 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.4 compile=0.7 name=A recombination record must admit both the removals and the survivors
+[testset] depth=2 seconds=1.7 compile=1.1 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=9.2 compile=6.0 name=A run with recombination continues from a file
+[testset] depth=2 seconds=1.0 compile=1.0 name=Invalid recombination is refused
+[testset] depth=2 seconds=2.2 compile=2.2 name=A recombination fixes the velocity before a single ionization
+[testset] depth=1 seconds=23.6 compile=15.8 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=1.3 compile=1.2 name=Recombination moments at Float32 with partial removal false
+[testset] depth=2 seconds=1.2 compile=1.0 name=Recombination moments at Float64 with partial removal false
+[testset] depth=1 seconds=3.5 compile=2.6 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=7.2 compile=6.1 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=10.7 compile=10.7 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=2.5 compile=0.5 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=4.6 compile=1.4 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=28.0 compile=21.0 name=models/paired_empic.jl
+[testset] depth=0 seconds=183.1 compile=141.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6360   6360  3m03.1s
+Sys.maxrss() = 0x000000004892c000
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r302b-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+probability = 0.43291097602033146
+d.last_ionization.events = 28405
+score = (birth = 0.266048591156864, energy = 0.21014564754564832, px = 0.16820687421995226, py = 0.2101298388833634, pz = 1.5599647083480568)
+map(test_birth, controls) = (omit = 102.92603764721113, force = 59.90055855911204, skip = 63.17729666844545, speed = 6.152596538824508)
+maximum(abs, st.inner.E[1]) = 8.427125f-5
+Sys.maxrss() = 0x000000004892c000
+  0.810704 seconds (8.68 M allocations: 263.371 MiB, 21.03% gc time, 33.06% compilation time)
+T = Float64
+probability = 0.43291099360599844
+d.last_ionization.events = 28405
+score = (birth = 0.26603950385411734, energy = 0.2101337650004811, px = 0.16821394526643482, py = 0.210133765000341, pz = 1.5599854464282348)
+map(test_birth, controls) = (omit = 102.92603231501496, force = 59.90055333781829, skip = 63.177291406401764, speed = 6.1525976139489895)
+maximum(abs, st.inner.E[1]) = 0.00012366290042754678
+Sys.maxrss() = 0x000000004892c000
+  0.879945 seconds (8.99 M allocations: 298.852 MiB, 21.49% gc time, 28.18% compilation time)
+Test Summary:                    | Pass  Total  Time
+Charged mixed threshold controls |   18     18  1.7s
+T = Float32
+namespace = :shared
+st.born = 12
+Sys.maxrss() = 0x000000004a160000
+  6.789158 seconds (12.70 M allocations: 680.516 MiB, 18.82% gc time, 97.28% compilation time)
+T = Float64
+namespace = :per_species
+st.born = 12
+Sys.maxrss() = 0x000000004a5d5000
+  5.173343 seconds (10.52 M allocations: 568.783 MiB, 2.73% gc time, 96.85% compilation time)
+Test Summary:                                       | Pass  Total   Time
+Paired nonzero supply at exact current cancellation |  170    170  12.0s
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r302b-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Test Summary:                                     | Pass  Total     Time
+A178 dimensional underflow and lifecycle controls |  960    960  3m16.2s
+Sys.maxrss() = 0x000000004d309000

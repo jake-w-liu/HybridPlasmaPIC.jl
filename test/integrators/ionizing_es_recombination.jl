@@ -85,6 +85,93 @@ end
 
 const ALWAYS = law(CERTAIN; neutral_transport = :ballistic)
 
+@testset "A recombination record must admit both the removals and the survivors" begin
+    nearby = (1 / 8, (0.0, 0.0, 0.0), 1)
+    distant = (7 / 8, (0.0, 0.0, 0.0), 1)
+    function batch(config, rate, n = 1)
+        species = rows([nearby; fill(distant, n - 1)], fill(nearby, n))
+        recombination = (; config(rate)..., rng = Xoshiro(0, 1, 0, 0))
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 0,
+            recombination,
+        )
+        step!(run..., 1 / 16)
+        return run
+    end
+    function reject(target, other, message)
+        configuration = H._checkpoint_state(target...).configuration
+        stale = (; H._checkpoint_state(other...)..., configuration)
+        check_rejected(() -> H._restore_checkpoint_state!(target..., stale), message, target...)
+    end
+    # The depth of one unit partner is rate / 4. The first draw is zero.
+    tiny = nextfloat(0.0)
+    for config in
+        (rate -> (; rate, weight = 1), law, rate -> law(rate; neutral_transport = :ballistic))
+        hit = batch(config, CERTAIN)
+        miss = batch(config, tiny)
+        @test (diagnostics(hit).last.events, diagnostics(miss).last.events) == (1, 0)
+        reject(miss, hit, "removal requires a positive probability")
+        reject(hit, miss, "survivors require a chance")
+        # Two individually escapable partners give a combined probability of one.
+        @test -expm1(-20.0) < -expm1(-40.0) == 1
+        reject(batch(config, 80.0, 2), batch(config, tiny, 2), "survivors require a chance")
+        # Three hazards that separately round to zero can still produce a removal.
+        for (rate, count) in ((3tiny, 1), (tiny, 3))
+            valid = batch(config, rate, count)
+            @test diagnostics(valid).last.events == 1
+            H._restore_checkpoint_state!(valid..., H._checkpoint_state(valid...))
+        end
+    end
+end
+
+@testset "A product birth needs a positive combined probability at its own step" begin
+    function reuse(policy, area, n)
+        atom = (1 / 8, (0.0, 0.0, 0.0), 1)
+        primary = (1 / 8, (0.0, 1.0, 0.0), 1)
+        distant = (7 / 8, (0.0, 0.0, 0.0), 1)
+        species = rows([fill(atom, n); primary], [fill(atom, n); distant])
+        options = policy === :ballistic_residence ? (residence_budget = 16,) : (;)
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = 0,
+            cross_section = area,
+            E_iz = 0,
+            recombination = ALWAYS,
+            reuse_products = policy,
+            rng = Xoshiro(0, 1, 0, 0),
+            options...,
+        )
+        step!(run..., 1 / 16)
+        @test diagnostics(run).last.events == n
+        step!(run..., 1 / 16)
+        return run
+    end
+    for policy in (true, :cell_local)
+        # Each unit donor contributes one quarter of the minimum positive depth.
+        area = (policy === true ? 4 : 1) * nextfloat(0.0)
+        hit, miss = reuse(policy, CERTAIN, 1), reuse(policy, area, 1)
+        @test (hit[1].last.events, miss[1].last.events) == (1, 0)
+        stale = put(area, :source, :cross_section)(H._checkpoint_state(hit...))
+        check_rejected(
+            () -> H._restore_checkpoint_state!(miss..., stale),
+            "birth requires a positive probability",
+            miss...,
+        )
+        valid = reuse(policy, area, 3)
+        @test valid[1].last.events == 1
+        H._restore_checkpoint_state!(valid..., H._checkpoint_state(valid...))
+    end
+    # The residence clock uses the exact positive hazard and a zero draw.
+    timed = reuse(:ballistic_residence, nextfloat(0.0), 1)
+    @test timed[1].last.events == 1
+    H._restore_checkpoint_state!(timed..., H._checkpoint_state(timed...))
+end
+
 @testset "One electron scatters before it recombines" begin
     run = started(
         UNIT,

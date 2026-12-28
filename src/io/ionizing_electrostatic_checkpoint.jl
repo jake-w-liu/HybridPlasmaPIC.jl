@@ -1663,6 +1663,81 @@ function _ionizing_es_removal_batches(phase, events, latest)
     return nothing
 end
 
+# A recorded removal needs a nonzero probability, even when the rate is
+# positive. Visit the events backwards. Only untouched ions and the ions
+# of this and later events could have been available. In the absence of
+# their opening cells, placing all of them together gives an upper bound.
+function _ionizing_es_possible_removals(rec, recent, depth, ions, n)
+    isempty(recent) && return nothing
+    T = typeof(rec.rate)
+    common = rec isa _IonizingESRecombination
+    weight = common ? rec.weight : minimum(row -> max(row.before...), recent)
+    # One available partner already suffices unless the depth rounds to zero.
+    !iszero(_from_exact(T, depth * _exact_rational(weight))) && return nothing
+    high = maximum(view(ions.weight, 1:n); init = zero(T))
+    common || (n -= count(row -> !iszero(row.after[2]), recent))
+    for row in Iterators.reverse(recent)
+        we, wi = common ? (rec.weight, rec.weight) : row.before
+        high = max(high, wi)
+        n += 1
+        upper = depth * n * _exact_rational(max(we, high))
+        _ionizing_es_recombination_probability(T, upper) > 0 ||
+            throw(ArgumentError("recombination removal requires a positive probability"))
+    end
+    return nothing
+end
+
+# An untouched ion remained available throughout the batch. The final
+# positions of untouched electrons and ions still give their reaction
+# cells. Exclude births and partial survivors, which could not pair again.
+function _ionizing_es_possible_survivors(
+    g::FourierGrid{D,T},
+    rec,
+    recent,
+    depth,
+    e,
+    i,
+    ne,
+    ni,
+) where {D,T}
+    (iszero(ne) || iszero(ni)) && return nothing
+    common = rec isa _IonizingESRecombination
+    high = common ? rec.weight : max(maximum(view(e.weight, 1:ne)), maximum(view(i.weight, 1:ni)))
+    upper = depth * ni * _exact_rational(high)
+    _ionizing_es_recombination_probability(T, upper) < 1 && return nothing
+    paired = Set{UInt64}()
+    if !common
+        for row in recent, s = 1:2
+            iszero(row.after[s]) || push!(paired, row.ids[s])
+        end
+    end
+    strides = _particle_cell_strides(g)
+    electrons = _checkpoint_species(e, Val(D), T)
+    ions = _checkpoint_species(i, Val(D), T)
+    # The largest untouched electron has the greatest summed hazard in
+    # its cell. Accumulate just its lower bound, even for unequal weights.
+    largest = Dict{Int,T}()
+    for p = 1:ne
+        e.id[p] in paired && continue
+        cell = _particle_linear_cell(electrons, g, p, strides)
+        largest[cell] = max(get(largest, cell, zero(T)), e.weight[p])
+    end
+    sums = Dict{Int,_ExactProductSum}()
+    for p = 1:ni
+        i.id[p] in paired && continue
+        cell = _particle_linear_cell(ions, g, p, strides)
+        we = get(largest, cell, zero(T))
+        iszero(we) && continue
+        _add_product!(get!(_ExactProductSum, sums, cell), max(we, i.weight[p]), one(T))
+    end
+    for weight in values(sums)
+        lower = depth * _exact_rational(weight)
+        _ionizing_es_recombination_probability(T, lower) < 1 ||
+            throw(ArgumentError("unpaired survivors require a chance to escape recombination"))
+    end
+    return nothing
+end
+
 function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     events, last, total = saved.events, saved.last, saved.total
     rec = st.recombination
@@ -1725,6 +1800,13 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
         energy_after >= 0 && energy_after - last.field_work >= 0 || throw(
             ArgumentError("recombination field work is inconsistent with the final field energy"),
         )
+    end
+    if phase.step > 0
+        g = st.inner.g
+        ne, ni = length(e.id) - phase.last.events, length(i.id) - phase.last.events
+        depth = _ionizing_es_recombination_depth(g, rec.rate, phase.inner.last_dt)
+        _ionizing_es_possible_removals(rec, recent, depth, i, ni)
+        _ionizing_es_possible_survivors(g, rec, recent, depth, e, i, ne, ni)
     end
     return nothing
 end

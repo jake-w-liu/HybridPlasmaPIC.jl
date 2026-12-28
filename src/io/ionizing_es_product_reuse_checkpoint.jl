@@ -59,6 +59,52 @@ function _ionizing_es_replay_residence_sample(
     return nothing
 end
 
+# The donor alone usually proves that the Bernoulli probability was
+# positive. Near underflow, sum the available hazards before rounding.
+# More than one donor can contribute even when each depth rounds to zero.
+function _ionizing_es_product_probability(
+    g::FourierGrid{D,T},
+    geometry,
+    record,
+    available,
+    frames,
+    row,
+    step,
+    elapsed,
+    h,
+    scale,
+    law,
+    threshold,
+) where {D,T}
+    v = map(_exact_rational, row.before)
+    total = zero(_IonizingESQ)
+    for j in eachindex(available)
+        record.events[j].step < step || break
+        iszero(available[j]) && continue
+        if geometry !== nothing
+            cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
+            donor = _ionizing_es_product_source_cell(
+                g,
+                record.transport.origins[j],
+                elapsed,
+                frames[j],
+                geometry.masses,
+                geometry.periods,
+                geometry.strides,
+            )
+            donor == cell || continue
+        end
+        squared = sum(abs2, map(-, v, frames[j]))
+        squared > threshold || continue
+        coefficient = _ionization_target_coefficient(law, scale * available[j], squared)
+        coefficient === nothing && continue
+        total += coefficient * _scaled_positive_rational_root(T, squared, RoundNearest)
+    end
+    _ionization_hazard_probability(T, h, total) > 0 ||
+        throw(ArgumentError("neutral product checkpoint birth requires a positive probability"))
+    return nothing
+end
+
 function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, record) where {D,T}
     stock = st.product_stock
     uses, events, births = record.product_uses, record.events, record.births
@@ -112,31 +158,31 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         frame, row = frames[j], uses[k]
         all(isfinite, row.before) && all(isfinite, row.after) ||
             throw(ArgumentError("neutral product checkpoint primary velocity is nonfinite"))
-        if geometry !== nothing
-            if birth.step != sampled_step
-                cursor, elapsed =
-                    _ionizing_es_replay_product_time(record.transport.intervals, cursor, birth.step)
-                sampled_step = birth.step
-                if residence_geometry !== nothing
-                    while last_donor < length(events) && events[last_donor+1].step < birth.step
-                        last_donor += 1
-                    end
-                    h = record.transport.intervals[cursor.index].dt
-                    residence_batch = _ionizing_es_residence_batch(
-                        st,
-                        available,
-                        events,
-                        record.transport.origins,
-                        last_donor,
-                        elapsed - Q(h),
-                        h,
-                        Int[],
-                        T[],
-                        residence_geometry,
-                        stock.residence_budget,
-                    )
+        if birth.step != sampled_step
+            cursor, elapsed =
+                _ionizing_es_replay_product_time(record.transport.intervals, cursor, birth.step)
+            sampled_step = birth.step
+            if residence_geometry !== nothing
+                while last_donor < length(events) && events[last_donor+1].step < birth.step
+                    last_donor += 1
                 end
+                h = record.transport.intervals[cursor.index].dt
+                residence_batch = _ionizing_es_residence_batch(
+                    st,
+                    available,
+                    events,
+                    record.transport.origins,
+                    last_donor,
+                    elapsed - Q(h),
+                    h,
+                    Int[],
+                    T[],
+                    residence_geometry,
+                    stock.residence_budget,
+                )
             end
+        end
+        if geometry !== nothing
             if residence_geometry === nothing
                 cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
                 donor_cell = _ionizing_es_product_source_cell(
@@ -173,11 +219,31 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
             end
         end
         speed_squared = sum(abs2, map(-, map(Q, row.before), frame))
+        coefficient = _ionization_target_coefficient(law, scale * available[j], speed_squared)
         speed_squared > threshold &&
-            _ionization_target_coefficient(law, scale * available[j], speed_squared) !== nothing &&
+            coefficient !== nothing &&
             scale > 0 &&
             isequal(row.after, _ionization_primary_after(frame, row.before, me, st.E_iz, zero(T))) ||
             throw(ArgumentError("neutral product checkpoint target or primary cooling differs"))
+        if residence_geometry === nothing
+            h = record.transport.intervals[cursor.index].dt
+            speed = _enclosed_root(_enclose(speed_squared)) * _ionization_rounding(T)
+            _surely_draws(T, _enclose(coefficient) * speed * _enclose(h)) ||
+                _ionizing_es_product_probability(
+                    g,
+                    geometry,
+                    record,
+                    available,
+                    frames,
+                    row,
+                    birth.step,
+                    elapsed,
+                    h,
+                    scale,
+                    law,
+                    threshold,
+                )
+        end
         available[j] -= weight
         _record_ionization_cooling!(work, row.before, row.after, me, birth.weight, frame)
         bulk = _ionizing_es_bulk(st, weight, frame)

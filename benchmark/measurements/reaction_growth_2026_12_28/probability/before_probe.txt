@@ -1,0 +1,40 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r302b-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float64
+(T = Float64, kind = :common, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :common, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :common, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :common, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :partial, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :partial, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :partial, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :partial, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :ballistic, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :ballistic, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :ballistic, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :ballistic, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :hom, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :hom, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :cell_local, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :cell_local, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+T = Float32
+(T = Float32, kind = :common, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :common, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :common, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :common, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :partial, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :partial, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :partial, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :partial, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :ballistic, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :ballistic, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :ballistic, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :ballistic, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :hom, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :hom, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :cell_local, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :cell_local, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ACCEPTED", unchanged = false)
+Sys.maxrss() = 0x000000003b7be000
