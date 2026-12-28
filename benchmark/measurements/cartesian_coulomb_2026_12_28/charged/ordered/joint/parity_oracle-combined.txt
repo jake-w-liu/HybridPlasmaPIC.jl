@@ -1,0 +1,5 @@
+(checked = 295230, occupied = 13670)
+Test Summary:            | Pass  Total  Time
+Matched occupancy parity |   34     34  0.3s
+Test Summary:                        | Pass  Total  Time
+Extra self populations and intervals |    2      2  0.2s

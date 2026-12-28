@@ -1,0 +1,5 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+(masks = 338, all_masks = 32767, full = 1000480, checked = 96990320)
+ 11.874636 seconds (260.91 k allocations: 13.426 MiB, 0.12% gc time, 0.34% compilation time)
+Test Summary:            | Pass  Total  Time
+Long saturated histories |   36     36  0.2s

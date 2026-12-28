@@ -29,7 +29,7 @@ end
 # for ordinary pairs and singletons. A triplet uses one cell and can
 # share it with ordinary pairs. If all cells carry triplets, there is
 # nowhere to put a leftover singleton.
-function _des_self_events_fit(phase, counts, cells, step)
+function _des_self_bounds(counts, cells)
     triplet_limit = odd_starts = doublets = pair_limit = Int128(0)
     required = reductions = bonuses = Int128(0)
     for n in counts
@@ -52,7 +52,11 @@ function _des_self_events_fit(phase, counts, cells, step)
             bonuses += iseven(excess) && t > 0
         end
     end
-    bounds = (; triplet_limit, odd_starts, doublets, pair_limit, required, reductions, bonuses)
+    return (; triplet_limit, odd_starts, doublets, pair_limit, required, reductions, bonuses)
+end
+
+function _des_self_events_fit(phase, counts, cells, step)
+    bounds = _des_self_bounds(counts, cells)
     _des_intervals_fit(bounds, phase.pair_events, phase.triplets, !iszero(step)) || return false
     return _des_intervals_fit(
         bounds,
@@ -125,25 +129,179 @@ function _des_cross_events_fit(bounds, pairs, events, triplets, intervals)
     return true
 end
 
-# Each visit counts one row of a larger cell. With both self channels
-# active those rows are whole groups of two or three, or a singleton
-# facing another singleton. Other active species can only loosen the
-# bounds because they add their own pairs, triplets and singletons.
-function _des_reuse_groups_fit(bounds, rows, visits, events, triplets, intervals)
+# Each cross count selects whole cells of the smaller species for
+# matching or the larger species for reuse. Each selected cell contains
+# ordinary pairs, a triplet or a singleton. Extra species can only
+# supply more groups.
+function _des_cross_groups_fit(bounds, rows, visits, events, triplets, intervals)
     iszero(visits) && return true
-    (; a, b) = bounds
+    (; a, b, reuse) = bounds
     k = Int128(intervals)
     ordinary = Int128(events) - 3 * Int128(triplets)
     singles = k * rows - 2ordinary - 3 * Int128(triplets)
-    # A shared cell also uses at least two rows on the smaller side
-    # unless it spends a singleton. These rows do not count as visits.
-    shared = cld(visits, max(a, b))
-    2 * Int128(shared) <= k * (a + b) - visits + singles || return false
-    # Use the most triplets that fit. Without two singleton rows,
-    # the remaining visit count must have the parity of ordinary pairs.
+    if reuse
+        # Each common cell also uses two rows on the smaller side
+        # unless it spends a singleton. A selected singleton must face
+        # another singleton.
+        shared = cld(visits, max(a, b))
+        2 * Int128(shared) <= k * (a + b) - visits + singles || return false
+        singles = div(singles, 2)
+    end
     used = min(triplets, div(visits, 3))
-    singles < 2 && isodd(visits - used) && (used -= 1)
-    return used >= 0 && visits - 3used <= 2ordinary + div(singles, 2)
+    iszero(singles) && isodd(visits - used) && (used -= 1)
+    return used >= 0 && visits - 3used <= 2ordinary + singles
+end
+
+# A bit at x records reachability of x matched or cyclic visits. Count
+# floor(r/2) units and one triplet for each odd r >= 3. A cell with
+# these counts contributes units + 2triplets self events. Appending one
+# cell shifts every attainable visit count by its contribution.
+# Eight rows per side allow at most 14 visits in one interval (UInt16)
+# and 56 visits in four intervals (UInt64).
+const _DES_SMALL_ROWS = 8
+const _DES_SMALL_STEPS = 4
+
+function _des_visit_table(reuse, both)
+    n = _DES_SMALL_ROWS
+    width = both ? 2 : 1
+    masks = zeros(UInt16, width * div(n, 2) + 1, width * div(n, 3) + 1, n + 1, n + 1, 2n + 1)
+    masks[1, 1, 1, 1, 1] = 1
+    for c = 1:2n, b = 0:n, a = 0:n, j = 0:b, i = 0:a
+        # With a single active self channel the active population is first.
+        m = both ? j : 0
+        units = div(i, 2) + div(m, 2)
+        trips = (i >= 3 && isodd(i)) + (m >= 3 && isodd(m))
+        visits = i > 0 && j > 0 ? (reuse ? max(i, j) : min(i, j)) : 0
+        left, right = a - i, both ? b - j : 0
+        for t = 0:(div(left, 3)+div(right, 3)), u = t:(div(left, 2)+div(right, 2))
+            prior = masks[u+1, t+1, a-i+1, b-j+1, c]
+            masks[u+units+1, t+trips+1, a+1, b+1, c+1] |= prior << visits
+        end
+    end
+    return masks
+end
+
+# A population occupies at most one cell per row. Extra empty cells
+# cannot change the result. These read-only tables cover every grid size.
+const _DES_VISITS =
+    [_des_visit_table(reuse, both) for reuse in (false, true), both in (false, true)]
+
+function _des_visit_mask(grid, k, units, trips, target = zero(UInt64))
+    (; masks, a, b, cells, rows, pair_limit, triplet_limit) = grid
+    k == 1 && return UInt64(masks[units+1, trips+1, a+1, b+1, cells+1])
+    # Split a short history in half. For each allocation of both self
+    # counts, add the two sets of visits by shifting a mask once per bit.
+    left = div(k, 2)
+    right = k - left
+    mask = zero(UInt64)
+    for i = max(0, units - right * pair_limit):min(units, left * pair_limit)
+        j = units - i
+        lo = max(0, trips - min(j, right * triplet_limit, right * rows - 2j))
+        hi = min(trips, i, left * triplet_limit, left * rows - 2i)
+        for t = lo:hi
+            x = _des_visit_mask(grid, left, i, t)
+            iszero(x) && continue
+            y = _des_visit_mask(grid, right, j, trips - t)
+            while !iszero(x)
+                mask |= y << trailing_zeros(x)
+                x &= x - one(x)
+            end
+            iszero(mask & target) || return mask
+        end
+    end
+    return mask
+end
+
+function _des_visit_grid(bounds)
+    (; a, b, cells, self_a, self_b, reuse) = bounds
+    self_a || ((a, b) = (b, a))
+    both = self_a && self_b
+    masks = _DES_VISITS[1+reuse, 1+both]
+    m = both ? b : 0
+    cells = min(cells, a + b)
+    rows = a + m
+    pair_limit = div(a, 2) + div(m, 2)
+    triplet_limit = div(a, 3) + div(m, 3)
+    return (; masks, a, b, cells, rows, pair_limit, triplet_limit, reuse, both)
+end
+
+# For an arbitrary number of intervals, subtract the least possible
+# visit count from each interval. This leaves a set containing 0 and d.
+# Among d strictly interior terms, two prefix sums coincide modulo d.
+# Replace that block by zeros and d's with unchanged length and sum.
+# Thus at most d - 1 terms need explicit sums. The remaining terms
+# simply supply multiples of d up to their total capacity.
+function _des_repeated_visits_fit(mask, visits, k)
+    iszero(mask) && return false
+    low = trailing_zeros(mask)
+    visits -= k * low
+    mask >>= low
+    d = 63 - leading_zeros(mask)
+    0 <= visits <= k * d || return false
+    iszero(d) && return true
+    r = min(d - 1, k)
+    # At most 13 terms remain. Split the sum into two halves with
+    # at most seven terms each, hence at most 98 visits per half.
+    left = right = one(UInt128)
+    for _ = 1:r
+        bits = mask
+        sums = zero(UInt128)
+        while !iszero(bits)
+            sums |= left << trailing_zeros(bits)
+            bits &= bits - one(bits)
+        end
+        left, right = right, sums
+    end
+    reverse = bitreverse(right)
+    for v = max(rem(visits, d), visits - (k - r) * d):d:min(visits, r * d)
+        iszero(left & (reverse >> (127 - v))) || return true
+    end
+    return false
+end
+
+# Bound each interval by its share of the observed self totals. Every
+# interval must use one of the resulting visit counts. The converse need
+# not hold if different self counts can occur in different intervals.
+function _des_long_visit_history_fit(grid, other, visits, units, trips, k)
+    first = Int(max(0, units - (k - 1) * grid.pair_limit - k * other.pair_limit))
+    start = Int(max(0, trips - (k - 1) * grid.triplet_limit - k * other.triplet_limit))
+    singles = iszero(other.pair_limit) ? k * grid.rows - 2units - trips : grid.rows
+    mask = zero(UInt64)
+    for u = first:min(units, grid.pair_limit)
+        lo = max(start, u - (units - trips), grid.rows - 2u - singles)
+        for t = lo:min(trips, u, grid.triplet_limit, grid.rows - 2u)
+            mask |= _des_visit_mask(grid, 1, u, t)
+        end
+    end
+    return _des_repeated_visits_fit(mask, visits, k)
+end
+
+function _des_visit_history_fit(grid, other, visits, events, trips, k)
+    iszero(k) && return true
+    k > _DES_SMALL_STEPS &&
+        return _des_long_visit_history_fit(grid, other, visits, events - 2trips, trips, k)
+    # The other active species have independent cell assignments. Test
+    # every split of the self totals within their ordinary and triplet bounds.
+    units = events - 2trips
+    first = Int(max(0, units - k * other.pair_limit))
+    start = Int(max(0, trips - k * other.triplet_limit))
+    # A visit above k*b needs one extra row of a in a common cell.
+    # At most a-1 such rows can occur per cell. A required cell with
+    # u units supplies 2u-1 extra rows, or 2u with a triplet.
+    # This also bounds splits when many other self rows are available.
+    x = grid.reuse ? max(0, visits - k * grid.b) : 0
+    y = grid.reuse && grid.both ? max(0, visits - k * grid.a) : 0
+    cells = cld(x, max(1, grid.a - 1)) + cld(y, max(1, grid.b - 1))
+    first = max(first, cld(x + y, 2))
+    for u = first:min(units, k * grid.pair_limit)
+        lo = max(start, x + y + cells - 2u)
+        for t = lo:min(trips, u, k * grid.triplet_limit, k * grid.rows - 2u)
+            _des_intervals_fit(other, events - u - 2t, trips - t, k) || continue
+            mask = _des_visit_mask(grid, k, u, t, one(UInt64) << visits)
+            isodd(mask >> visits) && return true
+        end
+    end
+    return false
 end
 
 # Four bits describe the possible parities of (events, triplets).
@@ -205,10 +363,12 @@ function _des_coulomb_inventory(active, owner, phase, step, species, cells, cros
         _des_cross_events_fit(bounds, last, pair_events, triplets, !iszero(step)) &&
             _des_cross_events_fit(bounds, earlier, prior_events, prior_triplets, prior_steps) ||
             throw(ArgumentError("$owner cross Coulomb counts exceed the population bound"))
-        if reuse && self_a && self_b
-            rows = sum(Int128, counts)
-            _des_reuse_groups_fit(bounds, rows, last, pair_events, triplets, !iszero(step)) &&
-                _des_reuse_groups_fit(
+        if self_a && self_b
+            # A single marker outside the cross channel never supplies
+            # a self event or a cross visit.
+            rows = sum(n -> n > 1 ? Int128(n) : Int128(0), counts) + isone(a) + isone(b)
+            _des_cross_groups_fit(bounds, rows, last, pair_events, triplets, !iszero(step)) &&
+                _des_cross_groups_fit(
                     bounds,
                     rows,
                     earlier,
@@ -216,6 +376,23 @@ function _des_coulomb_inventory(active, owner, phase, step, species, cells, cros
                     prior_triplets,
                     prior_steps,
                 ) || throw(ArgumentError("$owner cross Coulomb counts contradict self groups"))
+        end
+        if (self_a || self_b) && 0 < min(a, b) && max(a, b) <= _DES_SMALL_ROWS
+            others = (
+                length(ps.weight) for
+                (i, ps) in enumerate(species) if !(i in cross.species) && active(i)
+            )
+            other = _des_self_bounds(others, cells)
+            grid = _des_visit_grid(bounds)
+            _des_visit_history_fit(grid, other, last, pair_events, triplets, Int(step > 0)) &&
+                _des_visit_history_fit(
+                    grid,
+                    other,
+                    earlier,
+                    prior_events,
+                    prior_triplets,
+                    prior_steps,
+                ) || throw(ArgumentError("$owner cross Coulomb counts have no cell assignment"))
         end
         full_last = step > 0 && last == a
         full_prior = prior_steps > 0 && earlier == Int128(prior_steps) * a

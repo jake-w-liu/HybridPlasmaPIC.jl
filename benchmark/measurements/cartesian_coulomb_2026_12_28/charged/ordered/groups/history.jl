@@ -1,6 +1,9 @@
 module History
 using Test
 include(joinpath(pwd(), "ext", "device_es_cross_reuse.jl"))
+if !isdefined(@__MODULE__, :_des_reuse_groups_fit)
+    const _des_reuse_groups_fit = _des_cross_groups_fit
+end
 function histories(a,b,c)
     # independent enumeration using all assignments up to cell occupancy, no pairing formula
     stats = Set{NTuple{3,Int}}()

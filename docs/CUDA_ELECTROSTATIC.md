@@ -397,7 +397,12 @@ the remaining self channels could supply. With cyclic reuse and both
 self channels enabled, the two species must also be able to supply
 the reported repeated visits from the same budget of self events and
 triplets. The [count bounds and angular study](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/reuse_angles.md)
-exercise both precisions. The receipts cannot recover unique cell
+exercise both precisions. A [joint count table](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/joint/README.md)
+checks the two cross populations together up to eight rows per side
+and four earlier intervals. For longer histories a bounded sum test
+excludes impossible numbers of visits. Additional active populations
+are constrained by the remaining self counts. Larger populations use
+algebraic bounds. The receipts cannot recover unique cell
 membership in earlier intervals. [Charged cells and restart
 controls](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/README.md)
 cover D1–3 in both floating-point precisions on both CUDA versions.

@@ -1214,6 +1214,12 @@ Exact inversion of the scheduled exposure and a two-duration check
 passed 6,874 independent comparisons, 24 restart assertions and 160
 package checks.
 
+**P14 joint histories.** [Enumeration of cell occupancies](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/joint/README.md)
+excluded 137,572 impossible small histories that had passed the earlier
+bounds. The physical tests passed 1,565 assertions per CUDA version.
+The table adds 330,848 bytes per extension and no measured allocation
+per warmed call. Longer histories still use necessary bounds.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

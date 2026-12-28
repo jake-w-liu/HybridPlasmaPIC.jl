@@ -516,3 +516,55 @@ end
         @test isequal(snapshot(load_archive!(st, saved)), s)
     end
 end
+
+@testset "Joint cell counts across preceding intervals" for pairing in (:matched, :reuse)
+    # A triplet and an ordinary pair use every row of the two populations.
+    # They must occupy a single cell each. Thus each interval contributes
+    # either no visits or two matched visits or three cyclic visits.
+    rows = map(1:2) do i
+        n = 4 - i
+        ps = ParticleSet{1,Float64}(n; q = 2i - 3, m = i)
+        fill!(ps.x[1], 0.375)
+        ps.v[3] .= (2i - 3) / 8 .* (1:n)
+        fill!(ps.weight, 0.125)
+        resident(ps)
+    end
+    cross = (; species = (1, 2), gcoeff = 0.125, pairing)
+    coulomb = (; gcoeff = 0.25, u_floor = 0.125, seed = 61, cross)
+    st = cuda_electrostatic_stepper((2,), (2.0,), rows; dt = 1 / 128, shape = NGP(), coulomb)
+    step!(init!(st))
+    visits = pairing === :matched ? 2 : 3
+    # The last two intervals exercise the arbitrary-length history check.
+    for k = 1:6
+        s = snapshot(step!(st))
+        src = s.coulomb_source
+        phase = src.phase
+        @test (phase.total_pair_events, phase.total_triplets) == (4(k + 1), k + 1)
+        @test phase.cross.total_pair_events == visits * (k + 1)
+        mktempdir() do dir
+            raw, saved = joinpath(dir, "raw"), joinpath(dir, "saved")
+            archive_run(saved, st; rng_seed = coulomb.seed)
+            original = read(saved)
+            for prior in (true, false)
+                changed = (;
+                    phase.cross...,
+                    pair_events = visits - !prior,
+                    total_pair_events = phase.cross.total_pair_events - 1,
+                )
+                bad = (; phase..., cross = changed)
+                serialize(raw, (; s..., coulomb_source = (; src..., phase = bad)))
+                @test_throws "cross Coulomb counts" load_checkpoint!(st, raw)
+                @test isequal(snapshot(st), s)
+                st.coulomb = bad
+                try
+                    @test_throws "cross Coulomb counts" step!(st)
+                    @test_throws "cross Coulomb counts" archive_run(saved, st; rng_seed = 61)
+                finally
+                    st.coulomb = phase
+                end
+                @test read(saved) == original && isequal(snapshot(st), s)
+            end
+            @test isequal(snapshot(load_archive!(st, saved)), s)
+        end
+    end
+end
