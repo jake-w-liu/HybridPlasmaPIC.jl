@@ -389,22 +389,32 @@ function _pencil_empic_source_forward!(model, rho_n, rho_np1::Nothing, scale::T,
     return _forward_field!(model._source_spectral, rho_n, model.g, scale, context)
 end
 
+# A subnormal difference is exact on the stored lattice. For a normal
+# difference rounding commutes with scaling up by a power of two until
+# overflow. Keep the ordinary subtraction free of subnormal multiplies.
+@inline function _pencil_binary_difference!(rescale, destination, preceding, following)
+    T = eltype(preceding)
+    for I in eachindex(destination, preceding, following)
+        delta = rescale(following[I] - preceding[I])
+        isfinite(delta) ||
+            throw(ArgumentError("normalized electromagnetic density difference is not finite"))
+        destination[I] = Complex{T}(iszero(delta) ? zero(T) : delta)
+    end
+    return nothing
+end
+
 function _pencil_density_difference!(
     destination,
     preceding::AbstractArray{T},
     following::AbstractArray{T},
     scale::T,
 ) where {T}
-    if isone(scale) && HybridPlasmaPIC._boris_accuracy_mode()
-        # A single nearest subtraction already rounds the exact difference.
-        # Both operands lie on the smallest subnormal lattice, so a nonzero
-        # difference cannot round to zero. Canonicalize exact cancellation.
-        for I in eachindex(destination, preceding, following)
-            delta = following[I] - preceding[I]
-            isfinite(delta) ||
-                throw(ArgumentError("normalized electromagnetic density difference is not finite"))
-            destination[I] = Complex{T}(iszero(delta) ? zero(T) : delta)
-        end
+    nearest = HybridPlasmaPIC._boris_accuracy_mode()
+    if nearest && isone(scale)
+        return _pencil_binary_difference!(identity, destination, preceding, following)
+    elseif nearest && floatmin(T) <= scale < one(T) && isone(significand(scale))
+        factor = inv(scale)
+        return _pencil_binary_difference!(x -> x * factor, destination, preceding, following)
     else
         Q = HybridPlasmaPIC._exact_rational
         denominator = Q(scale)
@@ -439,6 +449,34 @@ function _pencil_empic_source_forward!(model, rho_n, rho_np1, scale::T, context)
     return HybridPlasmaPIC.distributed_fft_forward!(model._source_spectral, g.fft, g.physical)
 end
 
+_pencil_density_change(before, after) =
+    maximum(i -> abs(after[i] - before[i]), eachindex(before, after))
+
+# A weak current or short step can have a subnormal density increment.
+# Scaling the two full densities for a 1/h multiplier can remove most
+# of that increment before the FFT. Transfer a common power of two to
+# both the increment and the divisor. The mode equation keeps their ratio.
+function _pencil_empic_rate_shift(g, peak, h::T) where {T}
+    peak === nothing && return 0
+    isfinite(peak) || return 0
+    floor, ceiling = HybridPlasmaPIC._em_density_transform_bounds(T, g.count)
+    # Even a normal increment can become subnormal if the 1/h bound
+    # scales down a large independent transverse current.
+    h < one(T) || 0 < peak < floor || return 0
+    # Keep the divisor and change finite and the reciprocal scale normal.
+    shift = -exponent(h)
+    room = exponent(floatmax(T)) - 1
+    limit = min(-exponent(floatmin(T)), room - exponent(h))
+    if !iszero(peak)
+        shift = max(shift, exponent(floor) - exponent(peak))
+        # Keep FFT headroom for the scaled increment. Otherwise a large
+        # change on a short domain can force an unrelated weak field
+        # below the smallest subnormal before the inverse wave number.
+        limit = min(limit, exponent(ceiling) - 1 - exponent(peak))
+    end
+    return max(0, min(shift, limit))
+end
+
 # Gauss/current share transform orchestration, not a copied projection kernel.
 function _pencil_empic_constraint!(
     model,
@@ -450,22 +488,55 @@ function _pencil_empic_constraint!(
     ::Val{current},
     context;
     projection = nothing,
+    density_change = nothing,
 ) where {T,current}
     g = model.g
+    explicit = current && projection === nothing && density_change === nothing
+    initial = _pencil_empic_rate_shift(g, density_change, divisor)
     magnitude, gain =
         HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "constraint preflight") do
-            multiplier = _pencil_empic_projection_gain(g, divisor, current)
+            multiplier = _pencil_empic_projection_gain(g, ldexp(divisor, initial), current)
             peak = _pencil_projection_magnitude(raw, g, projection, multiplier)
+            if explicit
+                # The explicit step has no plane reduction. Carry both
+                # maxima in the existing FFT magnitude reduction.
+                local_change = _pencil_density_change(parent(rho_n), parent(rho_np1))
+                if !isfinite(local_change)
+                    # Opposite finite endpoints can overflow on subtraction.
+                    # The gain already bounds twice the larger endpoint.
+                    local_change = max(_finite_magnitude(rho_n), _finite_magnitude(rho_np1))
+                end
+                return T[peak, local_change], multiplier
+            end
+            if density_change !== nothing && isfinite(density_change)
+                return max(peak, ldexp(density_change, initial)), multiplier
+            end
             local_max = max(peak, _finite_magnitude(rho_n))
             current && (local_max = max(local_max, _finite_magnitude(rho_np1)))
             local_max, multiplier
         end
-    scale = _agreed_scale(g, magnitude, gain)
+    if explicit
+        MPI.Allreduce!(magnitude, MPI.MAX, g.fft.comm)
+        raw_peak, change = magnitude
+        shift = _pencil_empic_rate_shift(g, change, divisor)
+        # Preserve the explicit step's original finite multiplier check.
+        # For gain >= 4 + 2/(h*kmin), both the original gain and
+        # 4 + gain/2^shift bound the rescaled multiplier.
+        bound = iszero(shift) ? gain : min(gain, nextfloat(T(4) + ldexp(gain, -shift)))
+        safe = SpectralOperators._fft_safe_magnitude(T, g.count, bound)
+        scale = SpectralOperators._fft_input_scale(max(raw_peak, ldexp(change, shift)), safe)
+    else
+        shift = initial
+        scale = _agreed_scale(g, magnitude, gain)
+    end
+    interval = ldexp(divisor, shift)
     spectra = (g.spectral, g.spectral_work...)
     for c = 1:3
         _forward_field!(spectra[c], raw[c], g, scale, context, projection, c)
     end
-    _pencil_empic_source_forward!(model, rho_n, rho_np1, scale, context)
+    # The combined denominator is exact because scale >= 1 and the
+    # admitted step has a normal half. Round the difference only once.
+    _pencil_empic_source_forward!(model, rho_n, rho_np1, ldexp(scale, -shift), context)
     offsets = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "constraint modes") do
         all(a -> all(isfinite, parent(a)), (spectra..., model._source_spectral)) || throw(
             ArgumentError(
@@ -478,7 +549,7 @@ function _pencil_empic_constraint!(
         for I in CartesianIndices(source)
             wave = ntuple(d -> g.kvec[d][I[d]], 3)
             if current
-                HybridPlasmaPIC._empic_current_mode!(components, wave, source, divisor, I, dc)
+                HybridPlasmaPIC._empic_current_mode!(components, wave, source, interval, I, dc)
             elseif !HybridPlasmaPIC._spectral_mode_is_null(wave)
                 _pencil_project_mode!(components, wave, source[I], divisor, I)
             end

@@ -1,0 +1,22 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_empic
+Test Summary:    | Pass  Total   Time
+mpi/pencil_empic |  331    331  41.9s
+peak=1077534720
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_empic
+Test Summary:    | Pass  Total   Time
+mpi/pencil_empic |  326    326  41.9s
+peak=1111818240
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_empic
+Test Summary:    | Pass  Total   Time
+mpi/pencil_empic |  326    326  41.9s
+peak=1101127680
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_empic
+Test Summary:    | Pass  Total   Time
+mpi/pencil_empic |  326    326  41.9s
+peak=1089261568
+Total across ranks = 1309
+exit = 0

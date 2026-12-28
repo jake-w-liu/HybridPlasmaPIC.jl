@@ -1463,6 +1463,15 @@ of 524,288 product rows allocated 22.55 MB, down from 265.74 MB.
 The collective rejection and manifest preservation test needs
 multiple physical devices.
 
+**P18 distributed charge rates.** A small integrated continuity
+error hid a current error of 34.14% of the represented density rate.
+[Scaling the step and the charge increment together](../benchmark/measurements/pencil_exact_moments_2026_12_28/current/README.md)
+reduced that fraction to 6.82 × 10⁻⁸. Forty explicit and implicit
+cases with stationary and transverse controls passed current and
+restart checks. The implicit suite passed 1,727, 3,251 and 6,299
+assertions on two, four and eight local ranks. The four-rank
+explicit suite passed 1,309.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

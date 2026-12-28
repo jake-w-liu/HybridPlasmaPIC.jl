@@ -168,7 +168,7 @@ case even when the solver would otherwise accept a zero residual.
 
 On the odd grid, a component along an axis that depends only on that
 coordinate contributes a gradient and a uniform term. The solver uses
-one additional maximum reduction of 6(nx + ny + nz) extrema per residual
+one additional maximum reduction of 6(nx + ny + nz) plane extrema per residual
 to detect [nearly planar inputs](../benchmark/measurements/implicit_dc_2026_12_28/planes/README.md).
 If the largest plane spread is at most √ε times the peak, it subtracts
 a plane value in transform scratch wherever the subtraction is exact
@@ -178,6 +178,25 @@ uses the shifted transform inputs and the retained physical mean.
 A mean that would become subnormal under transform scaling can
 be returned in physical space after the inverse. The stored raw current
 and trial fields remain available for the original checks.
+
+That reduction also carries the largest absolute density change.
+A weak current or short step can give a subnormal increment even
+when the corrected current is normal. Scaling it down for the FFT
+can lose the digits that division by the step would restore. Even
+a normal increment can lose precision if a large transverse current
+and the factor 1/h force a large common scale.
+
+For h below one, every pencil raises the interval toward [1, 2) and
+the density change by the same power of two. It can raise both further
+when the largest nonzero increment is below the transform's lower
+bound. The shift reserves FFT headroom for the increment and keeps
+the interval finite. Stationary charges drop out of the scale estimate
+when the difference fits the grid precision. The original endpoints
+still determine the rounded FFT input and the continuity gate. The
+moving-plane test checks the current against the Fourier series of
+that represented density change with and without an independent
+transverse stream. The [measured rate errors](../benchmark/measurements/pencil_exact_moments_2026_12_28/current/README.md)
+include both explicit and implicit steps and checkpoint replay.
 
 Projected endpoint E and B and the opening fields form the means used for
 the Boris force and both curls. Every Arnoldi inner product, norm, block

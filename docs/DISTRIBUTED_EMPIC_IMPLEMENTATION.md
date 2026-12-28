@@ -116,6 +116,11 @@ when their exact represented sum equals the collision macro interval.
 - `neutrality = :require` checks physical particle plus background charge
   against `charge_rtol`; `:neutralize` declares a uniform compensator.
   `grid_dc = :project` separately handles the DC of the rounded grid density.
+- The FFT magnitude reduction carries the raw current peak and largest
+  charge change. The [shared correction](DISTRIBUTED_IMPLICIT_EM.md#how-a-trial-crosses-a-rank-boundary)
+  scales the change and fast interval by the same power of two when
+  needed to retain weak rates. The explicit model still requires a
+  finite multiplier bound for the original interval.
 - Range overflow in a curl, FFT scaling or source normalization rejects the
   step. No exact continuity, Gauss or discrete energy identity is claimed.
 

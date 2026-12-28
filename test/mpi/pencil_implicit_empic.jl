@@ -622,6 +622,110 @@ end
     end
 end
 
+@testset "A small resolved displacement sets the longitudinal current in $T" for T in
+                                                                                 (Float32, Float64)
+    # A plane of moving unit markers starts at y = 0. At the shortest
+    # steps only its gain at y = 1 survives rounding the charge densities.
+    # Use that represented increment, including its subnormal rounding.
+    n = (9, 9, 9)
+    g = distributed_fourier_grid(n, T.(n); process_grid = (RANKS, 1))
+    cells = CartesianIndices((n[1], n[3]))
+    mine = (RANK+1):RANKS:length(cells)
+    weak = T === Float32 ? (T(2.0^-60), T(2.0^-80)) : (T(2.0^-500), T(2.0^-560))
+    for (h, speed) in ((32floatmin(T), T(1e-5)), weak)
+        species = [ParticleSet{3,T}(length(mine); q, m = 1) for q in (1, -1)]
+        for (p, i) in enumerate(mine)
+            for ps in species
+                ps.x[1][p], ps.x[3][p] = Tuple(cells[i]) .- 1
+            end
+            species[1].v[2][p] = speed
+            species[2].x[2][p] = 2
+        end
+        st = distributed_implicit_empic(g, species; mobile = [true, false], c = 2)
+        init!(st, species)
+        step!(st, species, h)
+        rate = (h * speed) / h
+        # Each nonzero Fourier mode of dJ/dy equals the negative charge
+        # rate in that mode. Its uniform current comes from the raw deposit.
+        function current(cell)
+            y = cell[2] - 1
+            wave = sum(m -> sinpi(2m * y / n[2]) / m, 1:(n[2]÷2))
+            return T(Float64(speed) / n[2] - Float64(rate) * wave / pi)
+        end
+        @test largest_error(current, st.fields.J[2]) <= 64eps(T) * rate
+        @test st.last_report.continuity <= 256eps(T)
+    end
+    # The moving y plane also sees an independent, much larger x
+    # current at y = 4. Its charge is unchanged after rounding. Neither
+    # the stationary charge nor the transverse current sets the scale
+    # of the represented change at y = 1.
+    fast, large = T === Float32 ? (T(2.0^-100), T(2.0^55)) : (T(2.0^-996), T(2.0^84))
+    for implicit in (true, false), (h, speed, weight) in
+        ((fast, one(T), large), (32floatmin(T), T(1e-5), zero(T)), (weak..., zero(T)))
+        # The large mass keeps the explicit kick below the drift resolution.
+        mass = ldexp(one(T), T === Float32 ? 70 : 130)
+        species = [ParticleSet{3,T}(length(mine); q, m = mass) for q in (1, -1, 1, -1)]
+        for (p, i) in enumerate(mine)
+            for (s, ps) in enumerate(species)
+                ps.x[1][p], ps.x[3][p] = Tuple(cells[i]) .- 1
+                ps.x[2][p] = 2(s - 1)
+                s > 2 && (ps.weight[p] = weight)
+            end
+            species[1].v[2][p] = speed
+            species[3].v[1][p] = 1
+        end
+        mobile = [true, false, true, false]
+        fields = if implicit
+            st = distributed_implicit_empic(g, species; mobile, c = 2)
+            init!(st, species)
+            step!(st, species, h)
+            st.fields
+        else
+            explicit = distributed_empic(g, species; mobile, c = 2, grid_dc = :project)
+            init_empic!(explicit, species)
+            step_empic!(explicit, species, h)
+        end
+        change = maximum(abs, parent(fields.rho_np1) .- parent(fields.rho_n))
+        @test MPI.Allreduce(change, max, COMM) == h * speed
+        rate = (h * speed) / h
+        err = largest_error(fields.J[2]) do cell
+            wave = sum(m -> sinpi(2m * (cell[2] - 1) / n[2]) / m, 1:(n[2]÷2))
+            T(Float64(speed) / n[2] - Float64(rate) * wave / pi)
+        end
+        @test err <= 64eps(T) * rate
+    end
+
+    # A large delta divided by a large wave number must also leave
+    # enough FFT range for an independent, subnormal transverse input.
+    dx, amplitude = T === Float32 ? (T(2.0^-60), T(2.0^80)) : (T(2.0^-500), T(2.0^800))
+    small = distributed_fourier_grid(n, T.(n) .* dx; process_grid = (RANKS, 1))
+    model = distributed_empic(small, ParticleSet{3,T}[]; c = 1, grid_dc = :project)
+    shape(cell) = cell[2] == 0 ? 1 : cell[2] == 1 ? -1 : 0
+    tiny(cell) = 16nextfloat(zero(T)) * shape(cell)
+    fill_cells!(cell -> amplitude * shape(cell), model.rho_np1)
+    fill_cells!(tiny, model._Jraw[1])
+    EXT._pencil_empic_constraint!(
+        model,
+        model.J,
+        model._Jraw,
+        model.rho_n,
+        model.rho_np1,
+        dx / 16,
+        Val(true),
+        "current scale",
+    )
+    @test largest_error(tiny, model.J[1]) <= 2nextfloat(zero(T))
+
+    # Even for zero density change, an unscaled 1/(h*kmin) would overflow.
+    wide = distributed_fourier_grid(n, T.(32 .* n); process_grid = (RANKS, 1))
+    empty = ParticleSet{3,T}[]
+    vacuum = distributed_implicit_empic(wide, empty)
+    init!(vacuum, empty)
+    step!(vacuum, empty, 2floatmin(T))
+    @test vacuum.time[] == 2floatmin(T)
+    @test all(a -> all(iszero, parent(a)), vacuum.fields.J)
+end
+
 @testset "Direct and routed midpoint forces with fixed rows between mobile species" begin
     grid = distributed_fourier_grid(SIZE, Float64.(SIZE); process_grid = (RANKS, 1))
     probe = distributed_implicit_empic(grid, ParticleSet{3,Float64}[]; OPTIONS...)

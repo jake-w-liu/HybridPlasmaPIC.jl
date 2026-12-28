@@ -18,10 +18,16 @@ HPIC._implicit_pic_max(st::DistributedImplicitEMPIC, values::NTuple{3,T}) where 
 
 # The current, electric and magnetic projections retain the same zero
 # modes as the serial solve. Combine their sums in one reduction.
-function _implicit_pencil_projection(st, fields)
+function _implicit_pencil_projection(st, fields, densities = nothing)
     z = zero(Rational{BigInt})
     owned = st._layout.by_rank[st._layout.rank]
     bounds = HPIC._implicit_em_planes(fields, st.g.n, owned)
+    # The same collective selects one scale for the density difference
+    # even when the increment is confined to a single pencil.
+    if densities !== nothing
+        before, after = densities
+        push!(bounds, _pencil_density_change(before, after))
+    end
     MPI.Allreduce!(bounds, MPI.MAX, st.g.fft.comm)
     dc = _pencil_exact_sum(
         st.g.fft.comm,
@@ -33,7 +39,8 @@ function _implicit_pencil_projection(st, fields)
     ) do
         HPIC._implicit_em_dc(fields)
     end
-    return HPIC._implicit_em_projection(dc, bounds, st.g.n, owned)
+    projection = HPIC._implicit_em_projection(dc, bounds, st.g.n, owned)
+    return densities === nothing ? projection : (projection, last(bounds))
 end
 
 function HPIC._gmres_norm(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEMPIC}, x)
@@ -230,8 +237,11 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         context,
     )
     opening = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), w.old.rho_n)
-    projection =
-        _implicit_pencil_projection(st, (w.endpoint.Jraw..., w.endpoint.E..., w.endpoint.B...))
+    projection, density_change = _implicit_pencil_projection(
+        st,
+        (w.endpoint.Jraw..., w.endpoint.E..., w.endpoint.B...),
+        (w.old.rho_n, w.endpoint.rho_np1),
+    )
     _pencil_empic_constraint!(
         st,
         endpoint.J,
@@ -242,6 +252,7 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         Val(true),
         context;
         projection = projection[1:3],
+        density_change,
     )
     _pencil_empic_constraint!(
         st,

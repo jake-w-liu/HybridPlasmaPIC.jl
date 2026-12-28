@@ -1,0 +1,135 @@
+Source=<checkout>\src\HybridPlasmaPIC.jl rank=
+Source=
+1
+<checkout>\src\HybridPlasmaPIC.jl
+ of
+ rank=
+2 on Julia
+0 of 2 on Julia
+1.13.5
+1.13.5
+Case (T = Float32, h = 3.761582f-37, speed = 1.0f-5, fixed = 0.0f0, implicit = false)
+Result (peak = 3.761f-42, rawspeed = 1.0f-5, rate = 9.998679f-6, error = 6.82121f-13, normalized = 0.57228017f0, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float32, h = 8.6736174f-19, speed = 8.271806f-25, fixed = 0.0f0, implicit = false)
+Result (peak = 7.17f-43, rawspeed = 8.271806f-25, rate = 8.271806f-25, error = 4.9303807f-32, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 3.6028797f16, implicit = false)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 7.2057594f16, implicit = false)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 4.611686f18, implicit = false)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float32, h = 3.761582f-37, speed = 1.0f-5, fixed = 0.0f0, implicit = false)
+Result (peak = 3.761f-42, rawspeed = 1.0f-5, rate = 9.998679f-6, error = 6.82121f-13, normalized = 0.57228017f0, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float32, h = 8.6736174f-19, speed = 8.271806f-25, fixed = 0.0f0, implicit = false)
+Result (peak = 7.17f-43, rawspeed = 8.271806f-25, rate = 8.271806f-25, error = 4.9303807f-32, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 3.6028797f16, implicit = false)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 7.2057594f16, implicit = false)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 4.611686f18, implicit = false)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float32, h = 3.761582f-37, speed = 1.0f-5, fixed = 0.0f0, implicit = true)
+Result (peak = 3.761f-42, rawspeed = 1.0f-5, rate = 9.998679f-6, error = 6.82121f-13, normalized = 0.57228017f0, cont = 3.0f-45)
+accepted and accurate true cross=false
+Case (T = Float32, h = 8.6736174f-19, speed = 8.271806f-25, fixed = 0.0f0, implicit = true)
+Result (peak = 7.17f-43, rawspeed = 8.271806f-25, rate = 8.271806f-25, error = 4.9303807f-32, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=false
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 3.6028797f16, implicit = true)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=false
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 7.2057594f16, implicit = true)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=false
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 4.611686f18, implicit = true)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=false
+Case (T = Float32, h = 3.761582f-37, speed = 1.0f-5, fixed = 0.0f0, implicit = true)
+Result (peak = 3.761f-42, rawspeed = 1.0f-5, rate = 9.998679f-6, error = 6.82121f-13, normalized = 0.57228017f0, cont = 3.0f-45)
+accepted and accurate true cross=true
+Case (T = Float32, h = 8.6736174f-19, speed = 8.271806f-25, fixed = 0.0f0, implicit = true)
+Result (peak = 7.17f-43, rawspeed = 8.271806f-25, rate = 8.271806f-25, error = 4.9303807f-32, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=true
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 3.6028797f16, implicit = true)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=true
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 7.2057594f16, implicit = true)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=true
+Case (T = Float32, h = 7.888609f-31, speed = 1.0f0, fixed = 4.611686f18, implicit = true)
+Result (peak = 7.888609f-31, rawspeed = 1.0f0, rate = 1.0f0, error = 5.9604645f-8, normalized = 0.5f0, cont = 0.0f0)
+accepted and accurate true cross=true
+Case (T = Float64, h = 7.120236347223045e-307, speed = 1.0e-5, fixed = 0.0, implicit = false)
+Result (peak = 7.120236347225e-312, rawspeed = 1.0e-5, rate = 1.0000000000003062e-5, error = 2.117582368135751e-21, normalized = 0.953674316405958, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float64, h = 3.054936363499605e-151, speed = 2.6497349136889905e-169, fixed = 0.0, implicit = false)
+Result (peak = 8.095e-320, rawspeed = 2.6497349136889905e-169, rate = 2.6497349136889905e-169, error = 2.941796710330669e-185, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 1.9342813113834067e25, implicit = false)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 3.8685626227668134e25, implicit = false)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 2.4758800785707605e27, implicit = false)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=false
+Case (T = Float64, h = 7.120236347223045e-307, speed = 1.0e-5, fixed = 0.0, implicit = false)
+Result (peak = 7.120236347225e-312, rawspeed = 1.0e-5, rate = 1.0000000000003062e-5, error = 2.117582368135751e-21, normalized = 0.953674316405958, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float64, h = 3.054936363499605e-151, speed = 2.6497349136889905e-169, fixed = 0.0, implicit = false)
+Result (peak = 8.095e-320, rawspeed = 2.6497349136889905e-169, rate = 2.6497349136889905e-169, error = 2.941796710330669e-185, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 1.9342813113834067e25, implicit = false)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 3.8685626227668134e25, implicit = false)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 2.4758800785707605e27, implicit = false)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = NaN)
+accepted and accurate true cross=true
+Case (T = Float64, h = 7.120236347223045e-307, speed = 1.0e-5, fixed = 0.0, implicit = true)
+Result (peak = 7.120236347225e-312, rawspeed = 1.0e-5, rate = 1.0000000000003062e-5, error = 2.117582368135751e-21, normalized = 0.953674316405958, cont = 4.883564026e-315)
+accepted and accurate true cross=false
+Case (T = Float64, h = 3.054936363499605e-151, speed = 2.6497349136889905e-169, fixed = 0.0, implicit = true)
+Result (peak = 8.095e-320, rawspeed = 2.6497349136889905e-169, rate = 2.6497349136889905e-169, error = 2.941796710330669e-185, normalized = 0.5, cont = 5.4e-323)
+accepted and accurate true cross=false
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 1.9342813113834067e25, implicit = true)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = 0.0)
+accepted and accurate true cross=false
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 3.8685626227668134e25, implicit = true)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = 0.0)
+accepted and accurate true cross=false
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 2.4758800785707605e27, implicit = true)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = 0.0)
+accepted and accurate true cross=false
+Case (T = Float64, h = 7.120236347223045e-307, speed = 1.0e-5, fixed = 0.0, implicit = true)
+Result (peak = 7.120236347225e-312, rawspeed = 1.0e-5, rate = 1.0000000000003062e-5, error = 2.117582368135751e-21, normalized = 0.953674316405958, cont = 4.883564026e-315)
+accepted and accurate true cross=true
+Case (T = Float64, h = 3.054936363499605e-151, speed = 2.6497349136889905e-169, fixed = 0.0, implicit = true)
+Result (peak = 8.095e-320, rawspeed = 2.6497349136889905e-169, rate = 2.6497349136889905e-169, error = 2.941796710330669e-185, normalized = 0.5, cont = 5.4e-323)
+accepted and accurate true cross=true
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 1.9342813113834067e25, implicit = true)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = 0.0)
+accepted and accurate true cross=true
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 3.8685626227668134e25, implicit = true)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = 0.0)
+accepted and accurate true cross=true
+Case (T = Float64, h = 1.4932217896051502e-300, speed = 1.0, fixed = 2.4758800785707605e27, implicit = true)
+Result (peak = 1.4932217896051502e-300, rawspeed = 1.0, rate = 1.0, error = 1.1102230246251565e-16, normalized = 0.5, cont = 0.0)
+accepted and accurate true cross=true
+Peak=
+Peak=
+1115885568
+1169121280
+exit = 0

@@ -22,7 +22,7 @@ const Q = Rational{BigInt}
     ]
     dst = fill(Complex{T}(NaN), length(old))
     exact = Q.(new) .- Q.(old)
-    for scale in (one(T), T(1.25))
+    for scale in (one(T), T(1.25), T(0.5))
         EXT._pencil_density_difference!(dst, old, new, scale)
         @test isequal(dst, Complex{T}.(T.(exact ./ Q(scale))))
     end
@@ -37,6 +37,14 @@ const Q = Rational{BigInt}
         one(T),
     )
     @test_throws "loses nonzero range" EXT._pencil_density_difference!(single, T[0], T[lo], T(2))
+    EXT._pencil_density_difference!(single, T[0], T[lo], floatmin(T))
+    @test only(single) == eps(T)
+    @test_throws "difference is not finite" EXT._pencil_density_difference!(
+        single,
+        T[0],
+        T[hi],
+        T(0.5),
+    )
 end
 
 plasma() = [population(40; q = -1, m = 1), population(17; q = 2, m = 3)]
