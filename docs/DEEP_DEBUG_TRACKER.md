@@ -1292,6 +1292,17 @@ passed 2,935 checks. The storage inventory decreased by nine arrays.
 Reading the opening moments directly also removed four device copies
 per step on all four measured grids.
 
+**P38 conversion basis and JET.** [CI after the saddle revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52272010551/job/161651643918)
+reported two uses of a potentially undefined local basis. The
+two-dimensional tensor now returns its original coefficients and an
+explicit absent basis. The three-dimensional reduction returns its
+projected tensor, gradients and basis together. [JET 0.13.7](../benchmark/measurements/raycon_subspace_2026_12_28/jt181exact.txt)
+passed all 16 checks with zero package reports and 86 others on
+Julia 1.13.5. [Raycon](../benchmark/measurements/raycon_subspace_2026_12_28/jt181ray.txt) passed 675 checks,
+559 independent controls and 29 Case 33 metrics. The [feedback run](../benchmark/measurements/raycon_subspace_2026_12_28/jt181feedback.txt)
+passed 334 checks. The local run used the same Raycon source with
+an earlier, unloaded device collision extension.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

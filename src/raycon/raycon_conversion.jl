@@ -688,6 +688,25 @@ function analyze_conversion(
     )
 end
 
+# Effective 2×2 coupling problem. For :cld2x2 this is the tensor itself
+# (MATLAB-pinned path). For :cld3x3 the conversion couples the TWO
+# near-null branches only; the far-off-shell third branch (|λ₃| ≫ 0, the
+# electrostatic polarization at ICRF frequencies) would dominate the
+# polarization iteration if kept, so the problem is reduced to the
+# near-null eigen-subspace at the saddle (the Tracy–Kaufman 2-D crossing
+# subspace): D̃ = Vᴴ·DD·V, G̃[α] = Vᴴ·G[α]·V with V the two smallest-|λ|
+# eigenvectors. A decoupled third branch can still change the saddle
+# through the full determinant, even when this projection is transverse.
+function _conversion_subspace(cst)
+    size(cst.DD, 1) == 2 && return cst.DD, cst.G, nothing
+    FE = eigen(Hermitian(cst.DD))
+    order = sortperm(abs.(FE.values))
+    V = FE.vectors[:, order[1:2]]
+    tensor = V' * cst.DD * V
+    gradients = ntuple(α -> Matrix{ComplexF64}(V' * cst.G[α] * V), 4)
+    return tensor, gradients, V
+end
+
 # Normal form, coupling coefficients and transmitted-ray relaunch at a given
 # saddle point (the dispertok 'Mch'/'Cnv'/'Trs' block). Split out so it can be
 # exercised directly against MATLAB reference data.
@@ -717,27 +736,7 @@ function _conversion_coefficients(
     vp = F.vectors[:, ind[4]]
     vm = F.vectors[:, ind[1]]
 
-    # Effective 2×2 coupling problem. For :cld2x2 this is the tensor itself
-    # (MATLAB-pinned path). For :cld3x3 the conversion couples the TWO
-    # near-null branches only; the far-off-shell third branch (|λ₃| ≫ 0, the
-    # electrostatic polarization at ICRF frequencies) would dominate the
-    # polarization iteration if kept, so the problem is reduced to the
-    # near-null eigen-subspace at the saddle (the Tracy–Kaufman 2-D crossing
-    # subspace): D̃ = Vᴴ·DD·V, G̃[α] = Vᴴ·G[α]·V with V the two smallest-|λ|
-    # eigenvectors. When the third row/column decouples exactly this reduces
-    # to the 2×2 objects identically.
-    local Deff::Matrix{ComplexF64}
-    local Geff::NTuple{4,Matrix{ComplexF64}}
-    if size(cst.DD, 1) == 2
-        Deff = cst.DD
-        Geff = cst.G
-    else
-        FE = eigen(Hermitian(cst.DD))
-        order = sortperm(abs.(FE.values))
-        Vsub = FE.vectors[:, order[1:2]]
-        Deff = Vsub' * cst.DD * Vsub
-        Geff = ntuple(α -> Matrix{ComplexF64}(Vsub' * cst.G[α] * Vsub), 4)
-    end
+    Deff, Geff, Vsub = _conversion_subspace(cst)
 
     # uncoupled polarizations from the directional tensor gradients. The
     # MATLAB column-major reshape of the row layout [gD11·v gD12·v cgD12·v
@@ -745,7 +744,7 @@ function _conversion_coefficients(
     # original code for 2×2 at the reference saddle.
     _gdmat(v) = transpose(v[1] .* Geff[1] .+ v[2] .* Geff[2] .+ v[3] .* Geff[3] .+ v[4] .* Geff[4])
     gp, gm = Matrix(_gdmat(vp)), Matrix(_gdmat(vm))
-    if size(cst.DD, 1) == 2 || _legacy_conversion_basis()
+    if Vsub === nothing || _legacy_conversion_basis()
         pol1, pol2 = _power_iterate(gp), _power_iterate(gm)
     else
         pol1 = _conversion_polarization(gp, Vsub)
