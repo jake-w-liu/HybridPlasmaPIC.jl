@@ -1,0 +1,8 @@
+julia 1.13.5 <scratch>\source\src\HybridPlasmaPIC.jl threads 1
+(T = Float64, kind = :above, reason = "AssertionError: all(iszero, parent(st.fields.E[2]))", step = 1)
+(T = Float64, kind = :default, reason = :final_residual, step = 0)
+(T = Float64, kind = :vanish, h = 1.0, q = 9.332636185032189e-302, weight = 1.0, peakJ = 9.332636185032189e-302, report = 0.0, tolerance = 0.0, overshoot = true, positive = true, exact = 6.695838082144166651630135836189733816035309275784708323833186145266709380760073e-344, iterations = 0)
+(T = Float32, kind = :above, reason = "AssertionError: all(iszero, parent(st.fields.E[2]))", step = 1)
+(T = Float32, kind = :default, reason = "AssertionError: all(iszero, parent(st.fields.E[2]))", step = 1)
+(T = Float32, kind = :vanish, h = 1.0f0, q = 3.081488f-33, weight = 1.0f0, peakJ = 3.081488f-33, report = 0.0f0, tolerance = 0.0f0, overshoot = true, positive = true, exact = 2.736911063134408341647909342363117443906761605227569866713023991972248208370821e-48, iterations = 0)
+peak=1085435904

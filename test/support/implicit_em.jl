@@ -2,6 +2,54 @@
 # to (1, 1, 2), so projection changes the largest component of the residual.
 const ROW_CELLS = (5, 5, 5)
 const ROW_LENGTHS = (5, 5, 2.5)
+
+# One zero-weight marker sees a uniform field. The rounded Boris endpoint
+# is always e, but for a negative opening velocity the true discrepancy
+# from the initial Newton guess is e + eps(e)/2, just above tolerance.
+function check_tied_rows(T, build, root)
+    ps = [ParticleSet{3,T}(Int(root); q = 1, m = 1)]
+    p = only(ps)
+    fill!(p.weight, 0)
+    foreach(a -> fill!(a, T(1 / 2)), p.x)
+    st = build(ps; nonlinear_rtol = 0)
+    e = 64eps(T)
+    fill!(parent(st.fields.E[2]), e)
+    for sign in (1, 0, -1)
+        fill!(p.v[2], sign == -1 ? -eps(e) / 2 : sign * eps(e) / 4)
+        init!(st, ps)
+        if sign == -1
+            @test_throws "final_domain" step!(st, ps, nextfloat(one(T)))
+            @test st.step[] == 0 && st.last_report === nothing && !st.busy
+            @test step!(st, ps, T(1 / 2)) === st
+        else
+            @test step!(st, ps, one(T)) === st
+            @test st.last_report.velocity_residual == st.last_report.tolerance == e
+        end
+    end
+
+    # A uniform current survives deposition, but its normalized Ampère
+    # row underflows. A zero absolute tolerance cannot admit this row.
+    q = T(2)^(T === Float32 ? -108 : -1000)
+    field = T(2)^(T === Float32 ? 50 : 140)
+    @test q > 0 && iszero(q / field)
+    species = [ParticleSet{3,T}(root ? prod(ROW_CELLS) : 0; q = a, m = 1) for a in (q, -q)]
+    for p in species
+        for i in eachindex(p.weight), d = 1:3
+            p.x[d][i] = CartesianIndices(ROW_CELLS)[i][d] - 1
+        end
+        fill!(p.weight, 1)
+        fill!(p.v[3], 1)
+    end
+    fill!(species[1].v[2], 1)
+    st = build(species; nonlinear_atol = 0)
+    fill!(parent(st.fields.E[3]), field)
+    init!(st, species)
+    @test_throws "final_domain" step!(st, species, one(T))
+    @test st.step[] == 0 && st.last_report === nothing && !st.busy
+    @test all(==(q), st.work.endpoint.J[2])
+    @test step!(st, species, zero(T)) === st
+end
+
 function row_plasma(T, mixed; empty = false)
     n = empty ? 0 : prod(ROW_CELLS)
     species = [ParticleSet{3,T}(n; q, m = 1) for q in (-1, 1)]

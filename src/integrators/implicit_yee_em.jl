@@ -1057,7 +1057,7 @@ function _pyee_boundary(st)
             report.charge_scale || throw(
                 ArgumentError("compatible Yee opening charge scale differs from its interval"),
             )
-            _pyee_check_interval_velocities(st, interval, wall, report)
+            _pyee_check_interval_solution!(st, interval, wall, report)
         end
         if wall !== nothing
             _pyee_specular_momentum_matches(
@@ -1089,7 +1089,7 @@ end
 # Each population's last leg ends in the recorded nonlinear solution. In a
 # reflecting cavity, contacts are ordered by population and particle, and
 # each one reverses the normal component in the unfolded chart.
-function _pyee_check_interval_velocities(st, interval, wall, report)
+function _pyee_check_interval_solution!(st, interval, wall, report)
     schedule = st.orbit_schedule
     change = _momentum_rational(st.owners)
     offset, particles, event = 0, 0, 1
@@ -1126,6 +1126,20 @@ function _pyee_check_interval_velocities(st, interval, wall, report)
     end
     change == report.momentum_change ||
         throw(ArgumentError("compatible Yee interval velocities disagree with its momentum change"))
+    # The accepted vector stores raw Maxwell rows. Apply the same charge
+    # prefix and boundary conditions as the final residual, in private
+    # storage, before comparing the fields a subsequent step would use.
+    w, g = st.work, st.g
+    failure = ArgumentError("compatible Yee closing fields differ from the accepted interval")
+    _pyee_unpack_fields!(w, g, interval.solution, offset, interval.fields)
+    _pyee_condition_electric!(w, g, st.charge_np1, failure)
+    _pyee_condition_magnetic!(w, g, failure)
+    isequal(w.endpoint.E, st.fields.E) && isequal(w.endpoint.B, st.fields.B) || throw(failure)
+    grid_work =
+        _pyee_metric_pair(g, interval.fields.E, st.J, true) +
+        _pyee_metric_pair(g, st.fields.E, st.J, true)
+    _exact_rational(report.dt) * grid_work == 2 * report.current_work ||
+        throw(ArgumentError("compatible Yee current differs from the reported grid work"))
     return nothing
 end
 
@@ -1360,6 +1374,22 @@ function _pyee_trial_residual!(out, st, z)
     end
 end
 
+function _pyee_unpack_fields!(w, g, z, i, opening)
+    for c = 1:3, index in eachindex(w.endpoint.E[c])
+        i += 1
+        w.endpoint.E[c][index] = z[i]
+    end
+    if _pyee_1d(g)
+        copyto!(w.endpoint.B[1], opening.B[1])
+        fill!(w.exact_magnetic_residual[1], _pyee_number(w)(false))
+    end
+    for c in _pyee_magnetic_components(g), index in eachindex(w.endpoint.B[c])
+        i += 1
+        w.endpoint.B[c][index] = z[i]
+    end
+    return nothing
+end
+
 function _pyee_evaluate_residual!(
     out::Vector{T},
     w,
@@ -1374,19 +1404,7 @@ function _pyee_evaluate_residual!(
     else
         _pyee_orbit_endpoints!(w, st, z)
     end
-    magnetic_components = _pyee_magnetic_components(g)
-    for c = 1:3, index in eachindex(w.endpoint.E[c])
-        i += 1
-        w.endpoint.E[c][index] = z[i]
-    end
-    if _pyee_1d(g)
-        copyto!(w.endpoint.B[1], w.old_fields.B[1])
-        fill!(w.exact_magnetic_residual[1], Q(false))
-    end
-    for c in magnetic_components, index in eachindex(w.endpoint.B[c])
-        i += 1
-        w.endpoint.B[c][index] = z[i]
-    end
+    _pyee_unpack_fields!(w, g, z, i, w.old_fields)
     orbit = w.orbits
     if orbit === nothing
         _pyee_charge!(w.charge1, w.endpoint_species, st, w)
@@ -1453,7 +1471,7 @@ function _pyee_evaluate_residual!(
         out[i] = value
         exact_e = max(exact_e, abs(normalized))
     end
-    for c in magnetic_components, index in CartesianIndices(w.endpoint.B[c])
+    for c in _pyee_magnetic_components(g), index in CartesianIndices(w.endpoint.B[c])
         i += 1
         curl = _yee_curl_of(Q, w.mean_E, index, c, g, true)
         exact = Q(z[i]) - Q(w.old_fields.B[c][index]) + tau * curl

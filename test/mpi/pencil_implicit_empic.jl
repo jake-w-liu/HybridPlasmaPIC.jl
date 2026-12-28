@@ -36,6 +36,13 @@ function shared_directory(f)
     end
 end
 
+@testset "A residual tied on one pencil rejects all pencils in $T" for T in (Float32, Float64)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(ROW_CELLS, T.(ROW_CELLS); process_grid = layout)
+    build(ps; kwargs...) = distributed_implicit_empic(g, ps; kwargs...)
+    check_tied_rows(T, build, RANK == 0)
+end
+
 @testset "Raw and projected pencil Maxwell residuals in $T" for T in (Float32, Float64)
     layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
     g = distributed_fourier_grid(ROW_CELLS, T.(ROW_LENGTHS); process_grid = layout)
@@ -150,6 +157,24 @@ end
     @test_throws "opening kinetic energy and momentum" implicit_em_diagnostics(model)
     @test_throws "opening kinetic energy and momentum" step!(model, species, 0)
     copyto!(species[1].v[3], before)
+    @test step!(model, species, 0) === model
+
+    # Uniform transverse changes preserve both divergence constraints.
+    # A single pencil cannot inject arbitrary amounts of field energy.
+    altered = parent(model.fields.E[1])
+    original = copy(altered)
+    RANK == 1 && fill!(altered, 128)
+    @test_throws "opening field energy" implicit_em_diagnostics(model)
+    @test_throws "opening field energy" step!(model, species, 0)
+    copyto!(altered, original)
+    @test step!(model, species, 0) === model
+
+    # Removing all raw current is inconsistent with the global work.
+    raw = parent(model.fields.Jraw[3])
+    original_raw = copy(raw)
+    fill!(raw, 0)
+    @test_throws "current differs from the reported grid work" implicit_em_diagnostics(model)
+    copyto!(raw, original_raw)
     @test step!(model, species, 0) === model
 end
 

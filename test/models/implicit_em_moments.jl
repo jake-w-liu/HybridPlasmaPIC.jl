@@ -21,6 +21,56 @@ function replaced(x; changes...)
     return T(map(name -> get(changes, name, getfield(x, name)), fieldnames(T))...)
 end
 
+@testset "The closing field must account for the reported gain in $model" for model in (
+    :spectral,
+    :nonrelativistic,
+    :relativistic,
+)
+    function cold_current()
+        st, species = paired_mode(model)
+        fill!(st.fields.E[2], 0)
+        foreach(ps -> fill!(ps.v[2], ps.q), species)
+        return init!(st, species), species
+    end
+    advance!(st, species) = step!(st, species, 1 / 4)
+    # The neutral counterstreams create a transverse field from zero.
+    # Removing it requires negative opening energy. Inflating it requires
+    # more energy than all opening components at both scale limits.
+    message = "opening field energy"
+    refused = Pair[message => s -> (fill!(s.fields.E[2], value); s) for value in (0, 128)]
+    work = "current differs from the reported grid work"
+    # Reversing the transverse current preserves its norm and continuity.
+    # At zero opening energy its projection on the closing field fixes the sign.
+    function reverse_current(s)
+        current = model === :spectral ? s.fields.J : s.current
+        current[2] .*= -1
+        return s
+    end
+    push!(refused, work => reverse_current)
+    model === :spectral && push!(refused, work => s -> (fill!(s.fields.Jraw[2], 0); s))
+    check_restart(cold_current, advance!; refused)
+    st, species = cold_current()
+    advance!(st, species)
+    r = model === :relativistic ? st.last_report.solve : st.last_report
+    @test r.delta_field > 0
+    original = copy(st.fields.E[2])
+    fill!(st.fields.E[2], 0)
+    diagnose = model === :spectral ? implicit_em_diagnostics : implicit_yee_em_diagnostics
+    @test_throws message diagnose(st)
+    @test_throws message step!(st, species, 0)
+    @test_throws message advance!(st, species)
+    @test st.step[] == 1 && st.time[] == 1 / 4
+    copyto!(st.fields.E[2], original)
+    current = model === :spectral ? st.fields.J : st.J
+    original_j = copy(current[2])
+    fill!(current[2], 0)
+    @test_throws work diagnose(st)
+    @test_throws work step!(st, species, 0)
+    @test_throws work advance!(st, species)
+    copyto!(current[2], original_j)
+    @test advance!(st, species) === st
+end
+
 @testset "An opening momentum must fit the available energy, $model" for model in (
     :spectral,
     :nonrelativistic,

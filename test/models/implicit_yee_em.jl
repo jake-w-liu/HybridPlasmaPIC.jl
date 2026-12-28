@@ -193,6 +193,26 @@ end
     @test advance!(st, species) === st
 end
 
+@testset "Live fields match the conditioned subcycle solution" begin
+    for build in (chain, space)
+        st, species = build()
+        advance!(st, species)
+        for field in (st.fields.E[2], st.fields.B[1])
+            original = copy(field)
+            field .*= -1
+            @test_throws "closing fields differ" implicit_yee_em_diagnostics(st)
+            @test_throws "closing fields differ" step!(st, species, 0)
+            @test_throws "closing fields differ" advance!(st, species)
+            copyto!(field, original)
+        end
+        original = copy(st.J[2])
+        fill!(st.J[2], 0)
+        @test_throws "current differs from the reported grid work" implicit_yee_em_diagnostics(st)
+        copyto!(st.J[2], original)
+        @test advance!(st, species) === st
+    end
+end
+
 @testset "The completed interval agrees with the live velocities" begin
     for (options, message) in (
         ((kinematics = :relativistic,), "proper momenta differ"),

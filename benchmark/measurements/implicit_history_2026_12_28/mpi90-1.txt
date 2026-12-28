@@ -1,0 +1,5 @@
+Source <scratch>\candidate\src\HybridPlasmaPIC.jl rank 1 / 2
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total   Time
+mpi/pencil_implicit_empic |  512    512  23.9s
+peak=1553723392

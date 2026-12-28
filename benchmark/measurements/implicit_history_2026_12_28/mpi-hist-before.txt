@@ -1,0 +1,7 @@
+(VERSION = v"1.13.5", path = "<scratch>\\source\\src\\HybridPlasmaPIC.jl", threads = 1, writer = true)
+(writer = true, T = Float64, peak = 1432272896)
+(writer = true, T = Float32, peak = 1432272896)
+Test Summary:            | Pass  Total   Time
+Two fresh pencil layouts |    2      2  14.4s
+Test Summary:            | Pass  Total   Time
+Two fresh pencil layouts |    2      2  14.8s

@@ -60,6 +60,24 @@ mirrored(; options...) =
     cavity(UNEQUAL; reflecting..., fast = 64.0, kinematics = :relativistic, options...)
 wall(st) = implicit_yee_em_diagnostics(st).specular_wall
 
+@testset "A transverse plate field must match the accepted interval" begin
+    for build in (single, legs, mirrored)
+        st, species = build()
+        step!(st, species, 1 / 16)
+        before = st.fields.E[2][2]
+        st.fields.E[2][2] = -before
+        @test_throws "closing fields differ" implicit_yee_em_diagnostics(st)
+        @test_throws "closing fields differ" step!(st, species, 0)
+        @test_throws "closing fields differ" step!(st, species, 1 / 32)
+        st.fields.E[2][2] = before
+        current = copy(st.J[2])
+        fill!(st.J[2], 0)
+        @test_throws "current differs from the reported grid work" implicit_yee_em_diagnostics(st)
+        copyto!(st.J[2], current)
+        @test step!(st, species, 1 / 32) === st
+    end
+end
+
 @testset "Orbits between the plates solve the midpoint equations" begin
     for (build, density) in ((single, 0.0), (legs, 0.0), (shared, NODAL))
         st, species = build(; nonlinear_rtol = 1e-12)

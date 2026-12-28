@@ -5,6 +5,24 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/implicit_em.jl")
 
+@testset "Tied final residuals in $T" for T in (Float32, Float64)
+    g = FourierGrid(ROW_CELLS, T.(ROW_CELLS))
+    build(ps; kwargs...) = ImplicitEMPICStepper(g, CIC(), ps; kwargs...)
+    check_tied_rows(T, build, true)
+    # A positive product rounds to the same tolerance from above.
+    tol = T(64) * eps(T)
+    h, rate = nextfloat(one(T)), prevfloat(tol)
+    @test h * rate == tol
+    @test Rational{BigInt}(h) * Rational{BigInt}(rate) > tol
+    z, u = zero(T), one(T)
+    faraday(final) = H._implicit_em_faraday_defect(z, z, h, rate, u, true, final, tol)
+    ampere(final) = H._implicit_em_ampere_defect(z, z, z, -rate, h, u, u, true, final, tol)
+    for row in (faraday, ampere)
+        @test row(false) == -tol
+        @test_throws "exact_final_residual" row(true)
+    end
+end
+
 @testset "Raw and projected Maxwell residuals in $T" for T in (Float32, Float64)
     g = FourierGrid(ROW_CELLS, T.(ROW_LENGTHS))
     function set_by!(a, amplitude)
@@ -524,6 +542,20 @@ end
     @test_throws "constraint_tolerance" report()
     @test contents(st.fields, species, st.time[], st.step[], st.last_report) == before
     @test step!(st, species, STEP) === st
+end
+
+@testset "Subunit magnetic amplitude can fix a nonzero opening energy" begin
+    species = ParticleSet{1,Float64}[]
+    st = ImplicitEMPICStepper(FourierGrid((5,), (2.5,)), CIC(), species)
+    fill!(st.fields.B[3], 3 / 4)
+    init!(st, species)
+    step!(st, species, 1 / 8)
+    @test st.last_report.scales[3] == 1
+    @test st.last_report.constraint_scales[2] == 3 // 2
+    fill!(st.fields.B[3], 0)
+    @test_throws "opening field energy" implicit_em_diagnostics(st)
+    fill!(st.fields.B[3], 3 / 4)
+    @test step!(st, species, 0) === st
 end
 
 @testset "Gauss uses the closing electric field and the original charge floor" begin

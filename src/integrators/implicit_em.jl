@@ -698,6 +698,28 @@ function _implicit_em_charge!(rho, st::ImplicitEMPICStepper{D,T}, species) where
         zero(Rational{BigInt}),
     )
 end
+# Every normalized row is rounded once. Only a tie with the represented
+# tolerance can hide an excess, including a nonzero row rounded to zero.
+# Check those rows on the final pass, when the trial and its projected
+# fields must both pass. A particle row has no rate after the Boris kick.
+@noinline function _implicit_em_check_tie(
+    after,
+    before,
+    scale,
+    tolerance,
+    h = zero(scale),
+    curl = zero(scale),
+    c = one(scale),
+    current = zero(scale),
+)
+    after == before && iszero(curl) && iszero(current) && return nothing
+    Q = _exact_rational
+    rate = Q(c)^2 * Q(curl) - Q(current)
+    abs(Q(after) - Q(before) - Q(h) * rate) <= Q(scale) * Q(tolerance) ||
+        throw(_ImplicitEMTrialError(:exact_final_residual))
+    return nothing
+end
+
 @inline function _implicit_em_ampere_defect(
     after::T,
     before::T,
@@ -707,11 +729,34 @@ end
     c::T,
     scale::T,
     nearest,
+    final,
+    tolerance,
 ) where {T}
-    return _round_once(T, nearest) do number
+    value = _round_once(T, nearest) do number
         rate = number(c) * number(c) * number(curl) - number(current)
         (number(after) - number(before) - number(h) * rate) / number(scale)
     end
+    final &&
+        abs(value) == tolerance &&
+        _implicit_em_check_tie(after, before, scale, tolerance, h, curl, c, current)
+    return value
+end
+
+@inline function _implicit_em_faraday_defect(
+    after,
+    before,
+    h,
+    rate,
+    scale,
+    nearest,
+    final,
+    tolerance,
+)
+    value = _implicit_pic_defect(after, before, h, rate, scale, nearest)
+    final &&
+        abs(value) == tolerance &&
+        _implicit_em_check_tie(after, before, scale, tolerance, h, rate)
+    return value
 end
 function _implicit_em_residual!(
     out::Vector{T},
@@ -877,6 +922,9 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
                 index = i + (c - 1) * n + p
                 value = _implicit_pic_quotient(z[index], kicked[c], w.velocity_scale, nearest)
                 isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
+                final &&
+                    abs(value) == w.tolerance &&
+                    _implicit_em_check_tie(z[index], kicked[c], w.velocity_scale, w.tolerance)
                 out[index] = value
                 vmax = max(vmax, abs(value))
             end
@@ -890,8 +938,17 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
     emax, bmax = zero(T), zero(T)
     for c = 1:3, I in eachindex(w.old.E[c])
         i += 1
-        args =
-            (w.old.E[c][I], w.curlB[c][I], w.endpoint.J[c][I], w.h, st.c, w.electric_scale, nearest)
+        args = (
+            w.old.E[c][I],
+            w.curlB[c][I],
+            w.endpoint.J[c][I],
+            w.h,
+            st.c,
+            w.electric_scale,
+            nearest,
+            final,
+            w.tolerance,
+        )
         value = _implicit_em_ampere_defect(z[i], args...)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
@@ -904,13 +961,13 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
     end
     for c = 1:3, I in eachindex(w.old.B[c])
         i += 1
-        args = (w.old.B[c][I], w.h, -w.curlE[c][I], w.magnetic_scale, nearest)
-        value = _implicit_pic_defect(z[i], args...)
+        args = (w.old.B[c][I], w.h, -w.curlE[c][I], w.magnetic_scale, nearest, final, w.tolerance)
+        value = _implicit_em_faraday_defect(z[i], args...)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
         bmax = max(bmax, abs(value))
         if final && w.endpoint.B[c][I] != z[i]
-            physical = _implicit_pic_defect(w.endpoint.B[c][I], args...)
+            physical = _implicit_em_faraday_defect(w.endpoint.B[c][I], args...)
             isfinite(physical) || throw(_ImplicitEMTrialError(:residual_range))
             bmax = max(bmax, abs(physical))
         end

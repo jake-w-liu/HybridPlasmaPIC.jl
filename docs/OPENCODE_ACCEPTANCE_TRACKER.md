@@ -39,6 +39,9 @@ passed its periodic midpoint checks on one NVIDIA device. The
 2, 4 and 8 CPU ranks. Both the [pencil solver](DISTRIBUTED_IMPLICIT_EM.md#separating-time-mesh-and-particle-errors)
 and [CUDA Yee solver](CUDA_IMPLICIT_YEE_EM.md#separating-particle-loading-from-time-and-mesh-errors)
 have separate loading experiments. These are distinct discretizations.
+[Independent loading and retained field checks](../benchmark/measurements/implicit_history_2026_12_28/README.md)
+cover 144 additional CPU trajectories on each of the serial and two-rank
+paths and an eight-rank regression on one host.
 Wider boundaries, compatibility, cost and distributed device checks remain open. M035 and M036 retain their original P19 mapping.
 The [annulus](TOROIDAL_ANNULUS_HYBRID.md#package-gates) has a positive
 inner radius. The separate [solid-axis model](TOROIDAL_SOLID_POISSON.md#live-ion-hall-hybrid-pic)

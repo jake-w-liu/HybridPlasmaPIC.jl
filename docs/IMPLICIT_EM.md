@@ -152,8 +152,15 @@ rB(F) = [F − B₀ + h curl Emid] / magnetic_scale
 The report's `electric_residual` and `magnetic_residual` each give the
 larger infinity norm of the two evaluations. Both must pass the original
 nonlinear tolerance. A projection can increase the largest component
-even when the unprojected rows pass. A failure at this stage raises
+even when the unprojected rows pass. An excessive rounded norm raises
 `ImplicitEMConvergenceError` with reason `:final_residual` before publication.
+For a row that rounds to the tolerance on the final pass, compare the
+exact numerator from the represented inputs with the exact product of
+scale and tolerance. This also covers a positive defect that rounds to
+zero. The check applies to the Boris endpoint difference and both forms
+of each Maxwell row. An excess hidden by the rounding rejects that
+trial with `:final_domain` and cause `:exact_final_residual` on the
+rank that encountered it. The Newton probes still use rounded values.
 
 The solver is the bounded Newton / forward-difference Jv / restarted GMRES /
 Armijo algorithm shared with the synchronous implicit hybrid stepper, with the same
@@ -246,6 +253,22 @@ The signed changes and closing particles imply the opening kinetic energy
 `0 ≤ 2K ≤ 3 M V²`, `|Pᵢ| ≤ M V` and `|P|² ≤ 2 M K` exactly, where
 `M` is the total mobile mass and `V` bounds the opening velocity components.
 These necessary bounds cannot reconstruct individual opening velocities.
+
+The closing field energy minus the signed field change fixes the opening
+energy U₀. A reported electric or magnetic scale above one requires at
+least one component at that amplitude. All 3N components in each field
+are bounded by its scale, where N is the cell count. The magnetic
+divergence scale can also fix an amplitude below one. Live validation and
+restore apply the resulting energy bounds using the exact cell volume V.
+
+For both midpoint currents J, let W be the corresponding reported grid
+work and use a volume-weighted inner product. Then
+`2W − h⟨E₁,J⟩ = h⟨E₀ + δ,J⟩`, where δ is twice the midpoint rounding
+error. Componentwise, `|δ| ≤ eps(T) max(1, |E₀|, |E₁|)` under nearest
+rounding, including subnormals. Thus `‖δ‖² ≤ eps(T)² (3NV + 2U₀ + 2U₁)`.
+Applying Cauchy–Schwarz with `‖E₀ + δ‖² ≤ 2(2U₀ + ‖δ‖²)` gives a
+necessary check on signed work. A zero current cannot support nonzero
+work. Other histories can share these bounds.
 
 The Maxwell endpoint check itself keeps the checkpoint schemas. Earlier reports
 contain only the raw Maxwell norms. Restore retains the saved report

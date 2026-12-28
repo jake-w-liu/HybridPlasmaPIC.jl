@@ -1,7 +1,6 @@
 # Only scalar work, momentum and constraint extrema cross the communicator.
 function _implicit_divergences!(st, f, h, history = nothing)
     w, g = st.work, st.g
-    Q = HPIC._exact_rational
     pencil = PencilArrays.pencil(g.physical)
     SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[1]), f.E, g)
     SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[2]), f.B, g)
@@ -9,9 +8,9 @@ function _implicit_divergences!(st, f, h, history = nothing)
         SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[3]), f.J, g)
     end
     z = zero(Rational{BigInt})
-    # Combine the three maxima and five particle sums in one collective.
+    # Combine three maxima, five particle sums and five field sums in one collective.
     # A particle can have changed owner since the opening of this step.
-    initial = history === nothing ? (z, z, z) : ntuple(_ -> z, 8)
+    initial = history === nothing ? (z, z, z) : ntuple(_ -> z, 13)
     values = _pencil_exact_sum(
         g.fft.comm,
         _PENCIL_IMPLICIT_CONTEXT,
@@ -24,10 +23,10 @@ function _implicit_divergences!(st, f, h, history = nothing)
         defects =
             HPIC._implicit_em_constraint_defects(w, arrays, parent(f.rho_n), h, !iszero(h))
         history === nothing && return defects
-        (defects..., HPIC._implicit_em_particle_moments(history.species, w.mobile)...)
+        particles = HPIC._implicit_em_particle_moments(history.species, w.mobile)
+        (defects..., particles..., HPIC._implicit_em_field_moments(st, f)...)
     end
-    history === nothing || HPIC._implicit_em_check_opening_moments(history.report, values[4:8])
-    return values[1:3]
+    return values
 end
 
 # A completed boundary must satisfy the physical constraints using the
@@ -41,18 +40,25 @@ function _implicit_constraints!(
 ) where {T}
     w = st.work
     history = report === nothing ? nothing : (; species, report)
-    defects = _implicit_divergences!(st, f, report === nothing ? zero(T) : report.dt, history)
+    values = _implicit_divergences!(st, f, report === nothing ? zero(T) : report.dt, history)
+    defects = values[1:3]
     floor = HPIC._implicit_em_reference_scales!(st, f, charges.scale)
     if report !== nothing
+        HPIC._implicit_em_check_opening_moments(report, values[4:8])
         opening = HPIC._implicit_pic_max(st, maximum(abs, parent(f.rho_n)))
         HPIC._implicit_em_history_gate(st, report, defects, floor, opening)
     end
-    return HPIC._implicit_em_gate(
+    constraints = HPIC._implicit_em_gate(
         T,
         st.constraint_tolerances,
         (zero(floor), defects[2], defects[3]),
         (w.charge_scale, w.divergence_scale),
     )
+    reservoirs = if report !== nothing
+        field = HPIC._implicit_em_check_field_history(st, report, values[9:13])
+        (values[5], field, values[6:8]...)
+    end
+    return constraints, reservoirs
 end
 
 function _implicit_ready!(st, f, species, report)
@@ -74,7 +80,8 @@ function _implicit_ready!(st, f, species, report)
     status = MPI.Allreduce(local_status, min, st.g.fft.comm)
     status < 0 && throw(ArgumentError("distributed implicit EM charge differs from its particles"))
     status > 0 && HPIC._implicit_em_static_history(st, f, report)
-    return _implicit_constraints!(st, f, charges, report, species), charges.particle
+    constraints, reservoirs = _implicit_constraints!(st, f, charges, report, species)
+    return constraints, charges.particle, reservoirs
 end
 
 function _implicit_pencil_report(st::DistributedImplicitEMPIC{T}, time, step) where {T}
@@ -114,20 +121,27 @@ function HPIC.implicit_em_diagnostics(
 ) where {T}
     return _with_implicit_pencils(st) do
         _implicit_agreement(st, species, :diagnostics)
-        (_, gauss, magnetic), particle_charge =
+        (_, gauss, magnetic), particle_charge, totals =
             _implicit_ready!(st, st.fields, st.owners, st.last_report)
-        z = zero(Rational{BigInt})
-        totals = _pencil_exact_sum(
-            st.g.fft.comm,
-            _PENCIL_IMPLICIT_CONTEXT,
-            "reservoirs",
-            "reservoir reduction",
-            ntuple(_ -> z, 5),
-            (a, b) -> map(+, a, b),
-        ) do
-            f = HPIC._implicit_em_local_fields(st)
-            field = HPIC._field_energy_rational(f.E, f.B, HPIC._exact_rational(st.c)^2, st.g.dx)
-            (HPIC._kinetic_energy_rational(st.owners), field, HPIC._momentum_rational(st.owners)...)
+        if totals === nothing
+            z = zero(Rational{BigInt})
+            totals = _pencil_exact_sum(
+                st.g.fft.comm,
+                _PENCIL_IMPLICIT_CONTEXT,
+                "reservoirs",
+                "reservoir reduction",
+                ntuple(_ -> z, 5),
+                (a, b) -> map(+, a, b),
+            ) do
+                f = HPIC._implicit_em_local_fields(st)
+                field =
+                    HPIC._field_energy_rational(f.E, f.B, HPIC._exact_rational(st.c)^2, st.g.dx)
+                (
+                    HPIC._kinetic_energy_rational(st.owners),
+                    field,
+                    HPIC._momentum_rational(st.owners)...,
+                )
+            end
         end
         display(x) = HPIC._from_exact(T, x)
         result = (

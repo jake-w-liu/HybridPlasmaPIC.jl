@@ -646,6 +646,20 @@ failed 36 checks before the change. Both CUDA versions passed
 54 focused and 3,406 adjacent checks after correction. A host
 fixture mismatch during development is retained with the results.
 
+**P18 retained fields and final defects.** Positive normalized
+Ampère defects of 2⁻¹⁵⁸ and 2⁻¹¹⁴⁰ rounded to zero. A Boris row just
+above tolerance could round to a passing tie. Check final ties using
+the represented inputs on both serial grids and pencils. Removing
+transverse field energy or a current with nonzero work could also
+survive the old boundaries. Check the inferred opening energy and
+current projections, and compare conditioned live solutions for
+subcycles and PEC. [Evidence](../benchmark/measurements/implicit_history_2026_12_28/README.md)
+includes older continuations, 2,560 signed reductions, separate random
+loading and wave refinement, and the 1.528× diagnostic flag with its
+1.086× repeat. The integration run passed 3,351 serial assertions and
+two, four and eight local ranks. [JET](../benchmark/measurements/implicit_history_2026_12_28/ledger90jet.txt)
+reported zero package and 86 external findings.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

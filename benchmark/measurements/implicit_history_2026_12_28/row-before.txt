@@ -1,0 +1,8 @@
+julia 1.13.5 <scratch>\source\src\HybridPlasmaPIC.jl threads 1
+(T = Float64, kind = :above, reason = "AssertionError: all((==)(q * weight), J)", step = 1)
+(T = Float64, kind = :default, h = 1.0000000000000002, q = 1.0, weight = 1.421085492696024e-14, report = 1.4210854926960244e-14, tolerance = 1.4210854926960244e-14, overshoot = true, positive = true, exact = 1.421085492696024368644123802246437970832507039345430797327785318271428996461658e-14, iterations = 0)
+(T = Float64, kind = :vanish, h = 1.0, q = 9.332636185032189e-302, weight = 1.0, report = 0.0, tolerance = 0.0, overshoot = true, positive = true, exact = 6.695838082144166651630135836189733816035309275784708323833186145266709380760073e-344, iterations = 0)
+(T = Float32, kind = :above, h = 1.0000001f0, q = 1.0f0, weight = 7.629394f-6, report = 7.6293945f-6, tolerance = 7.6293945f-6, overshoot = true, positive = true, exact = 7.6293949859972966763554946822978308773599565029144287109375e-6, iterations = 0)
+(T = Float32, kind = :default, reason = "AssertionError: all((==)(q * weight), J)", step = 1)
+(T = Float32, kind = :vanish, h = 1.0f0, q = 3.081488f-33, weight = 1.0f0, report = 0.0f0, tolerance = 0.0f0, overshoot = true, positive = true, exact = 2.736911063134408341647909342363117443906761605227569866713023991972248208370821e-48, iterations = 0)
+peak=643375104

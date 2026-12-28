@@ -1,0 +1,2 @@
+(VERSION = v"1.13.5", path = "<scratch>\\source\\src\\HybridPlasmaPIC.jl", threads = 1, blas = 1)
+(median = 0.5846, allocated = 135856, ms = [0.5873999999999999, 0.6187, 0.6066, 0.6428, 0.5817, 0.5787, 0.5615, 0.5846, 0.6045, 0.5109999999999999, 0.3971], peak = 686370816)

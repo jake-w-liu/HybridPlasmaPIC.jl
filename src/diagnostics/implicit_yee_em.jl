@@ -157,7 +157,7 @@ function _pyee_check_static_sources(species, opening, closing, current, report)
     return nothing
 end
 
-function _pyee_check_opening_moments(st, species, report)
+function _pyee_check_opening_moments(st, species, report, fields, current)
     if report isa RelativisticYeeSolveReport
         # A marker with kinetic energy k has |p|^2 = k (2m + k/c^2).
         # Sum by Cauchy-Schwarz and take the upper energy enclosure.
@@ -174,7 +174,20 @@ function _pyee_check_opening_moments(st, species, report)
     else
         _implicit_em_check_opening_moments(report, _implicit_em_particle_moments(species))
     end
-    return nothing
+    energy = _pyee_field_energy(st.g, fields, _exact_rational(st.c)^2)
+    solve = _pyee_common_report(report)
+    opening2 = _implicit_em_check_opening_field(st, solve, energy)
+    # The Yee midpoint is exact, so 2Emid - E1 is the opening field.
+    projection = _pyee_metric_pair(st.g, fields.E, current, true)
+    norm2 = _pyee_metric_pair(st.g, current, current, true)
+    _implicit_em_check_current(
+        _exact_rational(solve.dt),
+        solve.current_work,
+        projection,
+        norm2,
+        opening2,
+    )
+    return energy
 end
 
 function _pyee_ready!(st::ImplicitYeeEMPICStepper)
@@ -194,10 +207,10 @@ function _pyee_ready!(st::ImplicitYeeEMPICStepper)
     else
         nothing
     end
-    if st.last_report !== nothing && st.orbit_phase === nothing
-        _pyee_check_opening_moments(st, st.owners, st.last_report)
+    energy = if st.last_report !== nothing && st.orbit_phase === nothing
+        _pyee_check_opening_moments(st, st.owners, st.last_report, st.fields, st.J)
     end
-    return gauss, bounds
+    return gauss, bounds, energy
 end
 function _pyee_accumulate_kinetic(bounds, gamma, scaled_u2, ::Type{T}) where {T}
     lo = _pyee_reciprocal_gamma(1 + gamma[2], T, RoundDown)
@@ -504,9 +517,11 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
         _pyee_binding(st, species)
         _pyee_boundary(st)
         _pyee_stage!(st, species, zero(T))
-        gauss, bounds = _pyee_ready!(st)
+        gauss, bounds, energy = _pyee_ready!(st)
         K = bounds === nothing ? _kinetic_energy_rational(species) : (bounds[1] + bounds[2]) / 2
-        U = _pyee_field_energy(st.g, st.fields, _exact_rational(st.c)^2)
+        U =
+            energy === nothing ? _pyee_field_energy(st.g, st.fields, _exact_rational(st.c)^2) :
+            energy
         result = (
             kinetic = _from_exact(T, K),
             field = _from_exact(T, U),

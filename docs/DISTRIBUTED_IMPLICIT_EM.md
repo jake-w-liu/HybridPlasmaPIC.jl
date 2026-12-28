@@ -169,9 +169,13 @@ norms on restore.
 The report separates particle, interpolation, current-correction and
 field work. A smaller solver tolerance need not remove correction work.
 For a completed step, live validation and restore reduce the mobile mass,
-kinetic energy and three momentum components alongside the three constraint
-maxima. Each rank checks the [opening particle bounds](IMPLICIT_EM.md)
-against these exact global sums, even when its pencil holds no particles.
+kinetic energy, three momentum components, field energy and two inner
+products for each of the raw and corrected currents alongside the three
+constraint maxima. Each rank checks the [opening particle and field
+bounds](IMPLICIT_EM.md) and the current work against these exact global
+sums, even when its pencil holds no particles. Diagnostics reuse the
+global sums. The final residual checks tied rows before the collective
+acceptance decision, including a tie seen on just one pencil.
 The zero-duration call validates without advancing the clock. If no rank
 owns a mobile marker with both nonzero weight and nonzero charge, each
 pencil must have unchanged charge and zero raw and corrected current.

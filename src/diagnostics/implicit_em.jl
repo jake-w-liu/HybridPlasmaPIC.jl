@@ -172,6 +172,70 @@ function _implicit_em_check_opening_moments(report, mass, kinetic_min, p2_max, c
     return nothing
 end
 
+# A periodic record without opening fields still fixes their total energy.
+# Each of E and B has 3N components. A scale above one is the exact peak
+# of at least one component and hence supplies a lower bound as well.
+function _implicit_em_check_opening_field(st, report, closing)
+    Q = _exact_rational
+    e2 = Q(report.scales[2])^2
+    b2 = Q(report.scales[3])^2
+    c2 = Q(st.c)^2
+    volume = prod(Q, st.g.dx)
+    required_b2 = b2 > 1 ? b2 : zero(b2)
+    if report isa ImplicitEMSolveReport
+        # The spectral divergence scale also constrains subunit B.
+        divergence = report.constraint_scales[2]
+        b2 = min(b2, (divergence * minimum(Q, st.g.dx))^2)
+        divergence > 1 && (required_b2 = b2)
+    end
+    lower = (e2 > 1 ? e2 : zero(e2)) + c2 * required_b2
+    upper = (e2 + c2 * b2) * 3 * prod(st.g.n)
+    twice = 2 * (closing - report.delta_field)
+    volume * lower <= twice <= volume * upper ||
+        throw(ArgumentError("implicit EM opening field energy is inconsistent with its scales"))
+    return twice
+end
+
+# Work W = h <Emid,J> determines <2Emid - E1,J>. Cauchy-Schwarz
+# bounds that projection even when the file has no opening fields.
+function _implicit_em_check_current(h, work, projection, norm2, limit)
+    (2work - h * projection)^2 <= h^2 * norm2 * limit ||
+        throw(ArgumentError("implicit EM current differs from the reported grid work"))
+    return nothing
+end
+
+function _implicit_em_field_moments(st, fields)
+    Q = _exact_rational
+    volume = prod(Q, st.g.dx)
+    E, B = map(parent, fields.E), map(parent, fields.B)
+    closing = _field_energy_rational(E, B, Q(st.c)^2, st.g.dx)
+    function pair(J)
+        norm2 = volume * _field_square_sum_exact(J)
+        projection = iszero(norm2) ? zero(norm2) : volume * _exact_array_dot(E, J)
+        return projection, norm2
+    end
+    J, raw = map(parent, fields.J), map(parent, fields.Jraw)
+    current = pair(J)
+    uncorrected = raw == J ? current : pair(raw)
+    return (closing, current..., uncorrected...)
+end
+
+function _implicit_em_check_field_history(st, report, totals)
+    closing, projection, norm2, raw_projection, raw_norm2 = totals
+    opening2 = _implicit_em_check_opening_field(st, report, closing)
+    # The spectral mean rounds once. Per component the resulting error
+    # in 2Emid is at most eps(T) * max(1, |E0|, |E1|), also for underflow.
+    # Use ||a+b||² <= 2(||a||² + ||b||²) for E0 plus that error.
+    Q = _exact_rational
+    volume = prod(Q, st.g.dx)
+    error2 = Q(eps(typeof(st.c)))^2 * (volume * 3 * prod(st.g.n) + opening2 + 2closing)
+    limit = 2 * (opening2 + error2)
+    h = Q(report.dt)
+    _implicit_em_check_current(h, report.current_work, projection, norm2, limit)
+    _implicit_em_check_current(h, report.raw_work, raw_projection, raw_norm2, limit)
+    return closing
+end
+
 function _implicit_em_history_gate(st, report, defects, charge_floor, opening)
     Q = _exact_rational
     tolerance = sum(Q, st.constraint_tolerances)
@@ -227,7 +291,12 @@ function _implicit_em_boundary_constraints!(
         _implicit_em_gate(T, st.constraint_tolerances, (zero(gauss), gauss, magnetic), scales)
         gauss = _exact_max_difference(w.divergence[1], density)
     end
-    return _implicit_em_gate(T, st.constraint_tolerances, (zero(gauss), gauss, magnetic), scales)
+    constraints =
+        _implicit_em_gate(T, st.constraint_tolerances, (zero(gauss), gauss, magnetic), scales)
+    energy = if report !== nothing
+        _implicit_em_check_field_history(st, report, _implicit_em_field_moments(st, fields))
+    end
+    return constraints, energy
 end
 function _implicit_em_ready_constraints!(st::ImplicitEMPICStepper)
     w = st.work
@@ -314,9 +383,12 @@ function implicit_em_diagnostics(st::ImplicitEMPICStepper{D,T}, species = st.own
         _implicit_em_binding(st, species)
         _implicit_em_boundary(st)
         _implicit_em_stage!(st, species, zero(T))
-        constraints = _implicit_em_ready_constraints!(st)
+        constraints, energy = _implicit_em_ready_constraints!(st)
         K = _kinetic_energy_rational(species)
-        U = _field_energy_rational(st.fields.E, st.fields.B, _exact_rational(st.c)^2, st.g.dx)
+        U =
+            energy === nothing ?
+            _field_energy_rational(st.fields.E, st.fields.B, _exact_rational(st.c)^2, st.g.dx) :
+            energy
         result = (
             kinetic = _from_exact(T, K),
             field = _from_exact(T, U),

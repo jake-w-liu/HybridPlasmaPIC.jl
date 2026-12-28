@@ -1,0 +1,13 @@
+formatter version 1.0.62
+ext/pencil_implicit_diagnostics.jl false
+src/diagnostics/implicit_em.jl false
+src/diagnostics/implicit_yee_em.jl false
+src/integrators/implicit_em.jl false
+src/integrators/implicit_yee_em.jl false
+src/io/implicit_yee_em_checkpoint.jl false
+test/models/implicit_em.jl true
+test/models/implicit_em_moments.jl true
+test/models/implicit_yee_em.jl true
+test/models/implicit_yee_em_pec.jl true
+test/mpi/pencil_implicit_empic.jl true
+test/support/implicit_em.jl true

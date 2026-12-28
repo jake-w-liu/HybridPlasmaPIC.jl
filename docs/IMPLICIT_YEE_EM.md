@@ -631,6 +631,15 @@ norm times the face area. In 1D the opening Gauss bound also applies.
 Subcycling and PEC retain the opening fields and allow the exact scale
 to be recomputed.
 
+Periodic single-orbit records also satisfy the [opening field energy
+bounds](IMPLICIT_EM.md). With the exact Yee mean, the grid work W
+requires `(2W − h⟨E₁,J⟩)² ≤ 2U₀h²‖J‖²` by Cauchy–Schwarz, using the
+mesh inner product and implied opening energy U₀. Subcycled and PEC
+states allow an exact check of the grid work. Before a live diagnostic,
+save or step, reconstruct the endpoint fields from the retained solution
+and charge in private storage, including the same prefix and boundary
+conditions as the final residual. Require equality with the live fields.
+
 When every marker has zero charge or zero weight, continuity alone cannot
 rule out a spurious transverse current. Steps, diagnostics and restore also
 require unchanged charge, zero current and zero electrical work in that
