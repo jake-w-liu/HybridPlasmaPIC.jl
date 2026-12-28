@@ -357,6 +357,9 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     end
     result = attempt()
     result == expected && return first(result)
+    # The previous saddle iteration rejected unchanged zero coordinates.
+    midplane = Base.ScopedValues.with(attempt, Raycon._legacy_midplane_replay => true)
+    midplane == expected && return first(midplane)
     # This policy excluded the incident side but still admitted poles.
     saddle = Base.ScopedValues.with(attempt, Raycon._legacy_saddle_replay => true)
     saddle == expected && return first(saddle)

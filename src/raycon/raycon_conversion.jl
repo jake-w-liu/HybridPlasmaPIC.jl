@@ -536,6 +536,32 @@ end
 "whether the analysis produced a usable ray split (all three validity gates)"
 is_valid(c::RayconConversion) = c.converged && c.hyperbola_ok && c.transmitted_ok
 
+# A midplane ray can keep both Z and kZ exactly zero at every Newton
+# iteration. Those coordinates have converged. The earlier relative
+# test gave 0/0, so historical feedback traces omitted the split.
+const _legacy_midplane_replay = Base.ScopedValues.ScopedValue(false)
+_legacy_conversion_basis() =
+    _legacy_midplane_replay[] ||
+    _legacy_saddle_replay[] ||
+    _legacy_transmission_replay[] ||
+    _legacy_branches()
+
+# The near-null basis of a 3x3 saddle is only defined up to a unitary
+# change of coordinates. Starting a short power iteration at (1,1)
+# depends on that basis, even through an arbitrary eigenvector sign.
+# Solve the reduced Hermitian problem directly. Fix the phase on the
+# largest physical component in the conjugate-polarization convention.
+function _conversion_polarization(gd, basis)
+    F = eigen(Hermitian(gd))
+    v = F.vectors[:, argmax(abs.(F.values))]
+    physical = conj(basis) * v
+    pivot = physical[argmax(abs.(physical))]
+    return v .* (conj(pivot) / abs(pivot))
+end
+
+_saddle_settled(new, old, legacy) =
+    iszero(new) ? !legacy && iszero(old) : abs((new - old) / new) <= 1e-4
+
 """
     analyze_conversion(prob, z0, zdot, zddot) -> RayconConversion
 
@@ -575,6 +601,7 @@ function analyze_conversion(
     # treat that like a non-converged saddle (upstream aborts the conversion)
     local eta2_estimate::Float64, saddle::NTuple{4,Float64}
     converged = false
+    legacy = _legacy_conversion_basis()
     zst = collect(y0)
     try
         core0 = _detU_core(prob, y0; need2nd = true)
@@ -585,7 +612,7 @@ function analyze_conversion(
             c = _detU_core(prob, (zst[1], zst[2], zst[3], zst[4]); need2nd = true)
             o = _osculating(c, eqv, epv)
             znew = zst .+ o.zinzst
-            if maximum(abs.((znew .- zst) ./ znew)) <= 1e-4
+            if all(_saddle_settled.(znew, zst, legacy))
                 zst = znew
                 converged = true
                 break
@@ -708,8 +735,13 @@ function _conversion_coefficients(
     # gD22·v] is exactly transpose(Σ_α v_α G̃_α) — verified against the
     # original code for 2×2 at the reference saddle.
     _gdmat(v) = transpose(v[1] .* Geff[1] .+ v[2] .* Geff[2] .+ v[3] .* Geff[3] .+ v[4] .* Geff[4])
-    pol1 = _power_iterate(Matrix(_gdmat(vp)))
-    pol2 = _power_iterate(Matrix(_gdmat(vm)))
+    gp, gm = Matrix(_gdmat(vp)), Matrix(_gdmat(vm))
+    if size(cst.DD, 1) == 2 || _legacy_conversion_basis()
+        pol1, pol2 = _power_iterate(gp), _power_iterate(gm)
+    else
+        pol1 = _conversion_polarization(gp, Vsub)
+        pol2 = _conversion_polarization(gm, Vsub)
+    end
 
     # gradient of the uncoupled eikonal Hamiltonians in the conjugate-
     # polarization convention: gdalf_α = Re(eᵀ·G̃_α·ē) (2×2-verified form)

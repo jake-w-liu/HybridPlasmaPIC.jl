@@ -1,0 +1,33 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\sym160-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+which = :read
+T = Float32
+policy = :resolved
+ext = "raw"
+cost.time = 14.8899118
+cost.bytes = 1355270935
+which = :read
+T = Float32
+policy = :resolved
+ext = "arc"
+cost.time = 0.5716999
+cost.bytes = 149555494
+which = :read
+T = Float64
+policy = :midpoint
+ext = "raw"
+cost.time = 5.7755154
+cost.bytes = 736540812
+which = :read
+T = Float64
+policy = :midpoint
+ext = "arc"
+cost.time = 0.2757641
+cost.bytes = 118894600
+Sys.maxrss() = 0x0000000042844000
+Sys.free_memory() = 0x000000042d584000
+Test Summary:                                                            | Pass  Total     Time
+Mixed launch, unequal charges, partial depletion, raw and archive replay |  292    292  1m19.7s
+exit = 0

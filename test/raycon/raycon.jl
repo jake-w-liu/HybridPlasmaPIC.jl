@@ -548,6 +548,47 @@ end
     @test !is_valid(analyze_conversion(CMOD, rim, [1, 0, 0, 0], [0, 0, 1, 0]))
 end
 
+@testset "The polarization is independent of the near-null basis" begin
+    V = ComplexF64[1 0; 0 0.6im; 0 0.8]
+    G = ComplexF64[2.1 1+im; 1-im -1]
+    p = R._conversion_polarization(G, V)
+    physical = conj(V) * p
+    @test G * p ≈ maximum(eigvals(Hermitian(G))) * p rtol = 1e-13
+    @test norm(physical) ≈ 1 rtol = 1e-14
+    for U in (ComplexF64[-1 0; 0 1], ComplexF64[0 im; 1 0], ComplexF64[3 4im; 4im 3] / 5)
+        basis = V * U
+        rotated = R._conversion_polarization(transpose(U) * G * conj(U), basis)
+        @test conj(basis) * rotated ≈ physical rtol = 1e-13
+    end
+end
+
+@testset "An exactly equatorial ray can convert, $model" for model in (:cld2x2, :cld3x3)
+    plasma = changed(; model, freq = 62e6, kphi = 0.0)
+    launch = (; LAUNCH..., s = 0.55, theta = 0.0, sigma_span = 0.012, max_conversions = 1)
+    # With kφ = 0 both Z and kZ stay zero at the saddle. Compare to
+    # rays incident just above and below the symmetry plane.
+    trace(theta) = trace_rays(plasma; launch..., theta)
+    near = map(t -> only(trace(t).conversions).conversion, (-1e-8, 1e-8))
+    wave = trace_rays(plasma; launch..., amplitude = true, W0 = [0.0 0; 0 -900.0], damping = false)
+    split = only(wave.conversions).conversion
+    @test is_valid(split) && 0.2 < split.tau^2 < 0.25
+    @test all(
+        iszero,
+        (split.saddle[2], split.saddle[4], split.transmitted[2], split.transmitted[4]),
+    )
+    @test abs(dispersion_U(plasma, collect(split.transmitted))) <= 1e-8
+    for other in near
+        @test split.tau ≈ other.tau rtol = 1e-7
+        @test split.transmitted[1] ≈ other.transmitted[1] rtol = 1e-7
+    end
+    @test all(a -> a.status === :end_of_span, wave.amplitude)
+    powers = map(a -> exp(last(a.lnP)), wave.amplitude)
+    @test powers ≈ [abs2(split.beta), split.tau^2] rtol = 1e-12
+    @test sum(powers) ≈ 1 rtol = 1e-12
+    old = Base.ScopedValues.with(() -> trace(0.0), R._legacy_midplane_replay => true)
+    @test isempty(old.conversions)
+end
+
 # The matrix by which small shifts of the start change the end of a ray, from Runge-Kutta steps.
 function tangent_map(span, steps)
     u, h = [START; vec(Matrix(1.0I, 4, 4))], span / steps

@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\sym160-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+model = :cld2x2
+cost.time = 0.0683646
+cost.bytes = 59783979
+model = :cld3x3
+cost.time = 0.1062575
+cost.bytes = 86039851
+splits = 24
+peakroot = 5.246062060108535e-12
+peakpower = 1.964213304442738e-15
+Sys.maxrss() = 0x000000003416c000
+Test Summary:                                                  | Pass  Total   Time
+Independent dimensional polarization, power and both heat maps |  363    363  18.6s
+exit = 0

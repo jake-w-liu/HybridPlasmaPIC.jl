@@ -1,0 +1,272 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\repo\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+model = :cld2x2
+s = 0.55
+freq = 62
+fraction = 0.48
+answer.converged = false
+pick.it = 5
+pick.y = [0.7706339163042213, 0.0, 11.353227800271693, 0.0]
+pick.z = [0.7624467682916297, 0.0, 23.806894223362896, 0.0]
+pick.coeff.transmitted = (0.7567853252168424, 0.0, 32.418650529500894, 0.0)
+pick.coeff.tau ^ 2 = 0.2382409852597445
+abs(dispersion_U(p, collect(pick.coeff.transmitted))) = 2.8123281481384765e-11
+angle = 0.0
+getproperty.(w.amplitude, :status) = [:caustic_failure]
+length(w.conversions) = 0
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0]
+angle = 1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.7617590147402552, 0.23824098525974488]
+angle = -1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.7617590147402551, 0.2382409852597448]
+model = :cld2x2
+s = 0.55
+freq = 63
+fraction = 0.48
+answer.converged = false
+pick.it = 5
+pick.y = [0.7570526533212478, 0.0, 12.777114968054011, 0.0]
+pick.z = [0.7481902312556206, 0.0, 27.29360869855705, 0.0]
+pick.coeff.transmitted = (0.7419453880796262, 0.0, 37.52255357852316, 0.0)
+pick.coeff.tau ^ 2 = 0.16500901718433875
+abs(dispersion_U(p, collect(pick.coeff.transmitted))) = 1.1226575225009583e-12
+angle = 0.0
+getproperty.(w.amplitude, :status) = [:caustic_failure]
+length(w.conversions) = 0
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0]
+angle = 1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.8349909828156622, 0.16500901718433786]
+angle = -1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.8349909828156616, 0.16500901718433836]
+model = :cld2x2
+s = 0.55
+freq = 64
+fraction = 0.48
+answer.converged = false
+pick.it = 5
+pick.y = [0.744425038873465, 0.0, -14.244837336493777, 0.0]
+pick.z = [0.7349690423973279, 0.0, -29.73479286525804, 0.0]
+pick.coeff.transmitted = (0.7281457621930755, 0.0, -40.912071451485076, 0.0)
+pick.coeff.tau ^ 2 = 0.1295657835972941
+abs(dispersion_U(p, collect(pick.coeff.transmitted))) = 4.121147867408581e-13
+angle = 0.0
+getproperty.(w.amplitude, :status) = [:caustic_failure]
+length(w.conversions) = 0
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0]
+angle = 1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :parent_amplitude_unavailable]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0, NaN]
+angle = -1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :parent_amplitude_unavailable]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0, NaN]
+model = :cld3x3
+s = 0.55
+freq = 62
+fraction = 0.48
+answer.converged = false
+pick.it = 6
+pick.y = [0.7706339163042673, 0.0, 11.353227800325891, 0.0]
+pick.z = [0.7624453470725975, 0.0, 24.728794122120995, 0.0]
+pick.coeff.transmitted = (0.7573371177015314, 0.0, 33.07279889347749, 0.0)
+pick.coeff.tau ^ 2 = 0.21875892948206263
+abs(dispersion_U(p, collect(pick.coeff.transmitted))) = 1.9326762412674725e-12
+angle = 0.0
+getproperty.(w.amplitude, :status) = [:caustic_failure]
+length(w.conversions) = 0
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0]
+angle = 1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.7812410705179377, 0.21875892948206216]
+angle = -1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.7812405534550242, 0.2187594465449758]
+model = :cld3x3
+s = 0.55
+freq = 63
+fraction = 0.48
+answer.converged = false
+pick.it = 6
+pick.y = [0.7570526533167892, 0.0, 12.777114961111167, 0.0]
+pick.z = [0.7481884502006525, 0.0, 28.253113771235377, 0.0]
+pick.coeff.transmitted = (0.7424713975449423, 0.0, 38.2345073537134, 0.0)
+pick.coeff.tau ^ 2 = 0.15012467281024278
+abs(dispersion_U(p, collect(pick.coeff.transmitted))) = 3.183231456205249e-12
+angle = 0.0
+getproperty.(w.amplitude, :status) = [:caustic_failure]
+length(w.conversions) = 0
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0]
+angle = 1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.8498753271897574, 0.15012467281024253]
+angle = -1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :end_of_span]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [0.8498749377834051, 0.150125062216595]
+model = :cld3x3
+s = 0.55
+freq = 64
+fraction = 0.48
+answer.converged = false
+pick.it = 5
+pick.y = [0.7444250388733579, 0.0, -14.244837336308445, 0.0]
+pick.z = [0.7349670254615835, 0.0, -30.63141039106073, 0.0]
+pick.coeff.transmitted = (0.7286372831524924, 0.0, -41.598066944597896, 0.0)
+pick.coeff.tau ^ 2 = 0.11839913121157682
+abs(dispersion_U(p, collect(pick.coeff.transmitted))) = 6.821210263296962e-12
+angle = 0.0
+getproperty.(w.amplitude, :status) = [:caustic_failure]
+length(w.conversions) = 0
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0]
+angle = 1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :parent_amplitude_unavailable]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0, NaN]
+angle = -1.0e-8
+getproperty.(w.amplitude, :status) = [:caustic_failure, :parent_amplitude_unavailable]
+length(w.conversions) = 1
+map((z->begin
+            #= <scratch>\midplane.jl:51 =#
+            if isempty(z.lnP)
+                NaN
+            else
+                exp(last(z.lnP))
+            end
+        end), w.amplitude) = [1.0, NaN]
+proposals = 56
+launches = 54
+events = 6
+candidates = 6

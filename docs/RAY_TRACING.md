@@ -134,6 +134,20 @@ pole. The dimensionless eigenvalue at the transmitted point must
 satisfy `|U| ≤ 1e-8`, as in the case 33 check. If either condition
 fails the ray continues without splitting. Conversion analysis runs for
 `:cld2x2` and `:cld3x3`.
+An unchanged zero coordinate satisfies the saddle convergence test.
+This permits a ray with `kφ = 0` to split while both `Z` and `kZ`
+remain zero. The earlier test divided the change by zero and missed
+such conversions.
+
+For `:cld3x3` the two polarizations now come from the dominant
+eigenvectors by magnitude of the reduced Hermitian matrices. Each phase
+makes the largest component of the physical conjugate polarization real
+and positive. The previous fixed start for power iteration depended on
+the choice of basis in the near-null subspace. The `:cld2x2` iteration
+is unchanged. Feedback restore can replay the earlier rules for an
+entire recorded map and power partition. See the
+[midplane and basis checks](../benchmark/measurements/ray_branch_2026_12_28/poles/midplane/README.md).
+
 The conversion amplitude has squared magnitude `−expm1(−2π·eta2)`.
 The phase uses the imaginary part of the complex log gamma function.
 This preserves the converted wave when transmission rounds to zero.

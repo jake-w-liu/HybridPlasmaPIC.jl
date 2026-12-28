@@ -1220,6 +1220,15 @@ bounds. The physical tests passed 1,565 assertions per CUDA version.
 The table adds 330,848 bytes per extension and no measured allocation
 per warmed call. Longer histories still use necessary bounds.
 
+**P38 equatorial conversion and basis independence.** Six previously
+missed saddles in the 62–64 MHz scan now converge when vertical coordinates
+remain exactly zero. The first symmetry test then exposed a 3 by 3
+transmission error under eigenvector basis changes. The reduced Hermitian
+solve brings the maximum difference from the midplane below 1.14 × 10⁻¹⁴.
+[The checks](../benchmark/measurements/ray_branch_2026_12_28/poles/midplane/README.md) include all 29
+Case 33 gates and 3,473 Raycon and annulus tests. A longer trace can
+still fail at a caustic. The work on P38 remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
