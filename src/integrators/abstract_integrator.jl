@@ -82,6 +82,7 @@ function _fixed_step_replayed_time(
     steps::Integer,
     time::Union{Float32,Float64};
     saturate = false,
+    runs = nothing,
 ) where {T<:Union{Float32,Float64}}
     time isa T || throw(ArgumentError("fixed timestep replay requires the clock's precision"))
     fraction_bits = precision(T) - 1
@@ -91,6 +92,9 @@ function _fixed_step_replayed_time(
         saturate && (next == time || !isfinite(next)) && return next
         isfinite(next) && next > time ||
             throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
+        # Source checkpoint replay also needs the endpoints and lengths of
+        # runs in which every represented increment is identical.
+        runs === nothing || push!(runs, (time, next, 1))
         time = next
         steps -= 1
         steps == 0 && break
@@ -111,7 +115,9 @@ function _fixed_step_replayed_time(
         increment = probe_bits - bits
         last_in_band = ((band + one(band)) << fraction_bits) - one(band)
         jump = min(UInt64(steps), UInt64((last_in_band - bits) ÷ increment))
-        time = _ieee_from_bits(bits + oftype(bits, jump) * increment)
+        finish = _ieee_from_bits(bits + oftype(bits, jump) * increment)
+        runs === nothing || push!(runs, (time, finish, Int(jump)))
+        time = finish
         steps -= oftype(steps, jump)
     end
     return time

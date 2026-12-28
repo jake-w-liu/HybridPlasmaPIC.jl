@@ -356,6 +356,13 @@ field and particle work could not explain the saved state. The
 [replay checks](../benchmark/measurements/reaction_moments_2026_12_28/README.md)
 now refuse all 60 raw and archive restores before publication.
 
+The [clock fix at 0bf5ffe7](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52196434802)
+passed all eleven CI jobs. Another reviewer reproduced two device
+reservoir histories that exceeded their birth limits at step one
+and passed validation at step three. The [rate and optical controls](../benchmark/measurements/device_source_history_2026_12_28/README.md)
+exercise the physical single-GPU reader and the host part of MPI slab
+remapping. Apple and multi-device runs are outstanding.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

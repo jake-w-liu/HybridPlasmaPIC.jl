@@ -1,0 +1,22 @@
+Preflight 12.9757881164551 GiB free and 20 Julia processes
+Julia 1.13.5, MPI 0.20.29, project <scratch>, Julia cmd <local Julia 1.13.5>
+Launching host-only slab restart, free GiB 13.921688079833984
+Test Summary:                       | Pass  Total   Time
+Test Summary:                       |
+
+Pass
+Slab restart with three MPI readers
+Total
+ |
+ Time
+ 193
+
+  193
+Slab restart with three MPI readers
+11.5s
+ |
+
+ 193    193  11.5s
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  193    193  11.5s
+Exit 0

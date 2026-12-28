@@ -10,6 +10,10 @@ model_of(species; n = N, dt = DT, options...) =
     init!(metal_electrostatic_stepper((n,), (n * L / N,), map(resident, species); dt, options...))
 diagnose(st) = metal_electrostatic_host_diagnostics(st)
 snapshot(st) = metal_electrostatic_host_snapshot(st)
+
+include("support/source_history.jl")
+source_history((; settings...) -> model_of([ions(; q = -1), ions(; q = 1, m = 3)]; settings...))
+
 energy(ps) = Q(ps.m) / 2 * sum(a -> sum(Q.(ps.weight) .* Q.(a) .^ 2), ps.v)
 momentum(ps) = map(a -> Q(ps.m) * sum(Q.(ps.weight) .* Q.(a)), ps.v)
 

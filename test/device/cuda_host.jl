@@ -7,6 +7,7 @@ import CUDA
 const H = HybridPlasmaPIC
 const E = Base.get_extension(H, :HybridPlasmaPICCUDAExt)
 include("support/cuda_hybrid.jl")
+include("support/source_clock_checks.jl")
 
 @testset "The extension serves CUDA arrays" begin
     @test extension_dependency_module(Val(:cuda)) === CUDA

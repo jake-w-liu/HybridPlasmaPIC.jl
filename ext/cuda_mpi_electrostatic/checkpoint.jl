@@ -109,6 +109,9 @@ function _dcp_checkpoint_phase(p, st)
     _ces_bath_phase(st, get(p, :bath, nothing), p.step)
     pair = _dcp_checkpoint_pair(p)
     _dcp_pair_phase(policy, pair, p.time, p.step, cfg.dt)
+    if _ces_pair_supply(cfg) !== nothing
+        _des_check_pair_history(policy, pair, cfg.dt, p.step)
+    end
     return nothing
 end
 
@@ -229,6 +232,9 @@ function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
             _dcp_checkpoint_phase(state.phase, st)
             _dcp_shard(state, st, state.phase)
         end
+        if st.photo_stock !== nothing
+            _dcp_photo_history(st, state.phase, state.optical_stock)
+        end
         manifest_path = joinpath(base, _DCP_MANIFEST)
         generation = _dcp_stage(st, "checkpoint generation") do
             if st.rank == 0
@@ -294,6 +300,7 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
                     _ch_device_vector(records),
                 )
             end
+            _dcp_photo_history(st, phase, records)
             _dcp_photo_issued(st, state.species, pair, records, phase.time)
         end
     else

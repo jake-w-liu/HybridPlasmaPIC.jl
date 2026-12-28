@@ -1,0 +1,32 @@
+Preflight 10.1256523132324 GiB free and 15 Julia processes
+Julia 1.13.5, CUDA 6.6.0, package <candidate>\src\HybridPlasmaPIC.jl
+GPU NVIDIA RTX PRO 4000 Blackwell
+Test Summary:                                          | Pass  Total   Time
+An earlier pair_supply batch exceeds the restart limit |    7      7  11.6s
+Test Summary:                                              | Pass  Total  Time
+An earlier photoionization batch exceeds the restart limit |    7      7  3.9s
+Peak RSS 1502703616
+Test Summary:                                        | Pass  Total  Time
+Slab rate source checks every earlier clock interval |    4      4  0.4s
+Test Summary:                                  | Pass  Total  Time
+Source clocks use rounded additions in Float32 |   12     12  1.2s
+Test Summary:                                  | Pass  Total  Time
+Source clocks use rounded additions in Float64 |   12     12  0.7s
+Test Summary:                 | Pass  Total  Time
+Two-cell CUDA slab with CIC() |   35     35  3.4s
+Test Summary:                 | Pass  Total  Time
+Two-cell CUDA slab with TSC() |   35     35  1.4s
+Test Summary:                                 | Pass  Total  Time
+Device prefix sum and periodic Gauss residual |   18     18  1.3s
+Test Summary:                                             | Pass  Total  Time
+Arbitrary slab motion divides the original binary product |  126    126  0.7s
+Test Summary:                                     | Pass  Total  Time
+Arbitrary motion at a seam or slab cut with CIC() |   24     24  0.4s
+Test Summary:                                     | Pass  Total  Time
+Arbitrary motion at a seam or slab cut with TSC() |   24     24  0.4s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with CIC() |   21     21  1.0s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with TSC() |   21     21  0.0s
+Peak RSS 1516863488
+Exit 0

@@ -336,6 +336,14 @@ replays both products of the latest batch on their physical owner devices.
 An incompatible native optical implementation rejects the restart before
 publication.
 
+For both growth policies, checkpoint writes and restores enforce the global
+`birth_limit` at every earlier step of the rounded clock. If the number of
+earlier reactions exceeds that limit, optical stock owners send one 64-bit
+step index per earlier reaction through a host MPI exchange. Each step has
+one validator that counts expirations across all stock owners. Ordinary
+stepping uses only the opening and closing prefixes. See the
+[clock and batch tests](../benchmark/measurements/device_source_history_2026_12_28/README.md).
+
 The [host source tests](../test/device/support/cuda_slab_sources.jl)
 use three MPI readers and two or five saved slabs for schemas 13 through
 20. They check the full-width product IDs, source phase, particle rows,

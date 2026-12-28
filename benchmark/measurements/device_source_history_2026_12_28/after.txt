@@ -1,0 +1,9 @@
+Preflight 28.7139205932617 GiB free and 9 Julia processes
+Julia 1.13.5, CUDA 6.6.0, package <candidate>\src\HybridPlasmaPIC.jl
+GPU NVIDIA RTX PRO 4000 Blackwell
+Test Summary:                                          | Pass  Total   Time
+An earlier pair_supply batch exceeds the restart limit |    7      7  10.5s
+Test Summary:                                              | Pass  Total  Time
+An earlier photoionization batch exceeds the restart limit |    7      7  4.1s
+Peak RSS 1509351424
+Exit 0

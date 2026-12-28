@@ -115,6 +115,29 @@ function slab_source_case(comm, base, schema)
     @test isequal(state.optical_stock, expected)
     policy = configuration.photoionization
     @test E._dcp_photo_check_shard(state.optical_stock, policy, rank, readers) === nothing
+    if schema == 17
+        # Each of the three cyclic owners has at most six neutral records.
+        # Three earlier intervals could have admitted eighteen reactions,
+        # but all seventeen are due in the first one.
+        function history(hazard, birth_limit)
+            restricted = (; policy..., hazard, birth_limit)
+            cfg = (; reader.configuration..., photoionization = restricted)
+            check = HostReader(comm, cfg, target; photo_stock = stock)
+            pair = (; source..., born = capacity, last_born = 0, last_opening = 1.5)
+            at_four = (; phase..., step = 4, time = 2.0, photoionization = pair)
+            E._dcp_checkpoint_phase(at_four, check)
+            E._dcp_photo_history(check, at_four, state.optical_stock)
+        end
+        @test maximum(depths) < 512.0
+        expected_error = rank == 0 ? "earlier photoionization" : "failed on another rank"
+        @test_throws expected_error history(1024.0, 6)
+        # Spread the same stock over the first two intervals and retry.
+        slow = maximum(depths)
+        first_count = count(<=(slow / 2), depths)
+        peak = max(first_count, capacity - first_count)
+        @test peak < capacity
+        @test history(slow, peak) === nothing
+    end
     @test_throws "invalid native optical record" E._dcp_photo_check_shard(
         reverse(expected),
         policy,

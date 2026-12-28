@@ -56,13 +56,17 @@ function _mes_host_physical(arrays, n; owner = "Metal electrostatic checkpoint")
     return nothing
 end
 
+include("../device_es_source_history.jl")
+
 function _mes_pair_host_inventory(st, saved, policy, phase, lifetimes = nothing)
     counts = map(ps -> length(ps.weight), saved.species)
     dt = st.configuration.dt
     if lifetimes === nothing
         _mes_pair_phase(policy, phase, saved.time, saved.step, dt, counts)
+        _des_check_pair_history(policy, phase, dt, saved.step)
     else
         _mes_photo_phase(policy, phase, saved.time, saved.step, dt, counts)
+        _des_check_photo_history(policy, phase, lifetimes, _mes_photo_depth, dt, saved.step)
     end
     ids = Set{UInt64}()
     for (s, ps) in enumerate(saved.species)

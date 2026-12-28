@@ -276,6 +276,9 @@ end
 
 neutral_pair() = [population(Float64[], (0, 0, 0); q = q, m = m) for (q, m) in ((-1, 1), (1, 3))]
 
+include("support/source_history.jl")
+source_history((; settings...) -> model(neutral_pair(); settings...))
+
 @testset "Finite matched pairs at the closing boundary" begin
     supply =
         (rate = 32, capacity = 5, weight = 1 / 8, velocity = (0.25, 0.5, -0.25), seed = 11, tag = 2)

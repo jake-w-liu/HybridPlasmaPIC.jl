@@ -123,6 +123,25 @@ function _dcp_photo_exchange(st, counts, offsets, send, limit, label)
     return data, received, recv_offsets
 end
 
+# Several cyclic stock owners can contribute to the same batch. Assign
+# each earlier step to one validator, sending one word per expiration
+# only when the configured limit could have been exceeded.
+function _dcp_photo_history(st, phase, records)
+    policy = _ces_photo_config(st.configuration)
+    source = phase.photoionization
+    earlier = source.born - source.last_born
+    earlier <= policy.birth_limit && return nothing
+    counts, offsets, send = _dcp_stage(st, "earlier reaction intervals") do
+        local_steps = _des_photo_steps(policy, records, first, st.configuration.dt, phase.step)
+        _dcp_pair_ordinal_send(st, mod.(local_steps .- 1, st.size), local_steps, 0)
+    end
+    steps, _, _ =
+        _dcp_photo_exchange(st, counts, offsets, send, earlier, "earlier reaction step exchange")
+    return _dcp_stage(st, "earlier reaction birth limit") do
+        _des_check_photo_batches(sort!(steps), policy.birth_limit)
+    end
+end
+
 function _dcp_photo_remap!(st, dest, saved)
     send_counts, send_offsets, send = _dcp_stage(st, "neutral optical remap send") do
         records = saved === nothing ? () : saved.optical_stock

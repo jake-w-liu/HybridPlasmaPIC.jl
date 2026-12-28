@@ -39,12 +39,16 @@ function _ces_check_multiplier(st)
     return expected
 end
 
+include("../device_es_source_history.jl")
+
 function _ces_pair_host_inventory(st, saved, policy, phase, lifetimes = nothing)
     counts = map(ps -> length(ps.weight), saved.species)
     if lifetimes === nothing
         _ces_pair_phase(policy, phase, saved.time, saved.step, st.dt, counts)
+        _des_check_pair_history(policy, phase, st.dt, saved.step)
     else
         _ces_photo_phase(policy, phase, saved.time, saved.step, st.dt, counts)
+        _des_check_photo_history(policy, phase, lifetimes, first, st.dt, saved.step)
     end
     original_ids = Set{UInt64}()
     for (s, ps) in enumerate(saved.species)

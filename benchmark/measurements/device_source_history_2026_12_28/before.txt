@@ -1,0 +1,9 @@
+Preflight 25.2485733032227 GiB free and 16 Julia processes
+Julia 1.13.5, CUDA 6.6.0, package <baseline>\src\HybridPlasmaPIC.jl
+GPU NVIDIA RTX PRO 4000 Blackwell
+Photo false, step 1 rejected as expected ArgumentError: CUDA electrostatic pair batch exceeds its per-step birth limit
+Photo false, accepted impossible replay step 3
+Photo true, step 1 rejected as expected ArgumentError: CUDA electrostatic photoionization prefix or closing batch violates admission
+Photo true, accepted impossible replay step 3
+Peak RSS 1498116096
+Exit 0

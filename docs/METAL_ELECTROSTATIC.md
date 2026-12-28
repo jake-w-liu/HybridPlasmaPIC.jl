@@ -377,6 +377,9 @@ regenerates and compares the entire sorted lifetime table on Metal,
 verifies the optical prefixes and all issued ordinals, and regenerates
 the latest colocated positions and recoil rows. Matching Metal optical
 arithmetic is required for bitwise replay.
+For pair supply and photoionization, save and restore check `birth_limit`
+at every represented Float32 step, including the intervals before the
+reservoir ran out.
 
 ## Scope
 

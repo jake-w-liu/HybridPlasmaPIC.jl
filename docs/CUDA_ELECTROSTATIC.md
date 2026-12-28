@@ -697,6 +697,9 @@ Photoionization uses schemas 23 and 24 for CIC and TSC. These schemas
 bind the full represented optical table and verify its device regeneration,
 the accepted optical counts, and the latest recoil and birth rows before
 publication. Ordinary rate-supply payloads keep their schemas 21 and 22.
+For both sources, save and restore check `birth_limit` at every represented
+step, including intervals before the reservoir ran out. The check groups
+consecutive equal clock increments to skip long intervals without births.
 
 A collision checkpoint carries
 the pre-collision velocities and latest event and transfer history. Restore
