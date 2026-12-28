@@ -1,0 +1,37 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\repo\\src\\HybridPlasmaPIC.jl"
+Sys.free_memory() = 0x000000034e368000
+mode = :ramp
+first_dt = 0.0009765625
+phase.opening = 0.001953125
+phase.elapsed = 9//4096
+phase.opening_pending[2, 2, :] = Rational{BigInt}[1//16384, 3//32768, 3//32768]
+phase.pending[2, 2, :] = Rational{BigInt}[1//16384, 3//32768, 3//32768]
+phase.last_work.ideal = 0//1
+release = 1//4096
+phase.opening_pending[2, 2, :] = Rational{BigInt}[5//65536, 5//65536, 3//32768]
+Required first clock = h / sqrt(2), irrational
+accepted = true
+(report(good)).last_work.ideal = 3//32768
+(report(replay)).last_work.ideal = 5//65536
+maximum(abs, ((good[2])[3]).v[3] - ((replay[2])[3]).v[3]) = 7.190282414604561e-8
+mode = :constant
+first_dt = 0.0009765624999999999
+phase.opening = 0.001953125
+phase.elapsed = 20266198323167231//9223372036854775808
+phase.opening_pending[2, 2, :] = Rational{BigInt}[4503599627370497//147573952589676412928, 3//32768, 3//32768]
+phase.pending[2, 2, :] = Rational{BigInt}[4503599627370497//147573952589676412928, 3//32768, 3//32768]
+phase.last_work.ideal = 0//1
+release = 9007199254740991//18446744073709551616
+phase.opening_pending[2, 2, :] = Rational{BigInt}[18014398509481985//295147905179352825856, 18014398509481985//295147905179352825856, 3//32768]
+Required second step 27021597764222975//18446744073709551616 cannot be Float64
+accepted = true
+(report(good)).last_work.ideal = 3//32768
+(report(replay)).last_work.ideal = 18014398509481985//295147905179352825856
+maximum(abs, ((good[2])[3]).v[3] - ((replay[2])[3]).v[3]) = 1.4695931935936808e-7
+Test Summary:                | Pass  Total  Time
+Original schedule admittance |   20     20  5.4s
+Sys.maxrss() = 0x00000000428f4000
+Sys.free_memory() = 0x0000000303515000

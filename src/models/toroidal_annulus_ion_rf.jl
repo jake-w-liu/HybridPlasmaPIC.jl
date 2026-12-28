@@ -646,11 +646,59 @@ function _tah_ion_rf_replay_power(
     )
 end
 
+# A scheduled release must occur at a representable clock value. On a
+# linear ramp the gain there satisfies g² = g₀² + 2 slope * exposure.
+# Invert the exact trapezoid, keeping the whole interval of a flat prefix.
+function _tah_ion_rf_release_times(::Type{T}, envelope, released) where {T}
+    times, gains, prefix = envelope.times, envelope.gains, envelope.prefix
+    i = searchsortedlast(prefix, released)
+    if prefix[i] == released
+        return times[searchsortedfirst(prefix, released)], times[i]
+    end
+    dose = released - prefix[i]
+    slope = (gains[i+1] - gains[i]) / (times[i+1] - times[i])
+    square = gains[i]^2 + 2 * slope * dose
+    n, d = numerator(square), denominator(square)
+    gain = isqrt(n * d) // d
+    time = times[i] + 2 * dose / (gains[i] + gain)
+    gain^2 == square && _exact_rational(_from_exact(T, time)) == time ||
+        throw(ArgumentError("annular ion RF pending heat is off the scheduled clock"))
+    return time, time
+end
+
+# With two preceding steps a partial balance identifies the first release.
+# Both durations must be representable and sum to the known exact elapsed
+# time. At a plateau test the largest admissible value of either duration.
+# Increasing the larger duration in any valid pair subtracts an integer
+# number of spacings from the smaller, preserving its representability.
+function _tah_ion_rf_release_pair(::Type{T}, elapsed, low, high) where {T}
+    Q = _exact_rational
+    high = min(high, Q(prevfloat(_from_exact(T, elapsed))))
+    low <= high || return false
+    for limit in (high, elapsed - low)
+        a = _from_exact(T, limit)
+        if !isfinite(a) || Q(a) > limit
+            a = prevfloat(a)
+        end
+        b = elapsed - Q(a)
+        if a > 0 && b > 0 && (low <= Q(a) <= high || low <= b <= high)
+            Q(_from_exact(T, b)) == b && return true
+        end
+    end
+    return false
+end
+
 # A release can only remove energy from a site. Each toroidal sector
 # receives the same dose at a given (r, theta), even when retracing changes
 # the map. Its largest remaining balance therefore bounds the common dose
 # from below. For a prescribed map we know the dose at each site exactly.
-function _tah_ion_rf_pending_bounds(pending, heat::_TAHIonRFHeating{T}, exposure, steps) where {T}
+function _tah_ion_rf_pending_bounds(
+    pending,
+    heat::_TAHIonRFHeating{T},
+    exposure,
+    steps,
+    elapsed,
+) where {T}
     # A kick empties a site or leaves the entire dose. A strict partial
     # balance must start after one of the earlier step boundaries. For
     # a fixed map the exposure at that boundary is common to all sites.
@@ -673,9 +721,17 @@ function _tah_ion_rf_pending_bounds(pending, heat::_TAHIonRFHeating{T}, exposure
                     throw(ArgumentError("annular ion RF pending heat is off the timestep grid"))
             end
             if steps <= length(pending)
+                released in releases && continue
                 push!(releases, released)
                 length(releases) < steps ||
                     throw(ArgumentError("annular ion RF pending heat needs more release intervals"))
+            end
+            low, high =
+                heat.envelope === nothing ? (released, released) :
+                _tah_ion_rf_release_times(T, heat.envelope, released)
+            if steps == 2
+                _tah_ion_rf_release_pair(T, elapsed, low, high) ||
+                    throw(ArgumentError("annular ion RF pending heat cannot fit two durations"))
             end
         end
     end
@@ -725,8 +781,9 @@ function _tah_ion_rf_replay(st, history, time, count, h, species)
     phase = _tah_ion_rf_receiver(history)
     exposure = _tah_rf_interval_exposure(heat, time, h, phase.elapsed, phase.opening)
     if heat isa _TAHIonRFHeating
-        prior = _tah_rf_delivered_exposure(heat, phase.opening, phase.elapsed - _exact_rational(h))
-        _tah_ion_rf_pending_bounds(phase.opening_pending, heat, prior, max(0, count - 1))
+        elapsed = phase.elapsed - _exact_rational(h)
+        prior = _tah_rf_delivered_exposure(heat, phase.opening, elapsed)
+        _tah_ion_rf_pending_bounds(phase.opening_pending, heat, prior, max(0, count - 1), elapsed)
     else
         _tah_ion_rf_pending_bounds(phase.opening_pending, history.opening[1], max(0, count - 1))
     end

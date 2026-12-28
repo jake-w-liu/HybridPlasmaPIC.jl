@@ -1,0 +1,63 @@
+Thermal tests only. The preceding independent ray scan is omitted.
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\rf157-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+T = Float32
+admitted = 1950
+refused = 488
+T = Float32
+cases = 979
+T = Float64
+admitted = 1952
+refused = 526
+T = Float64
+cases = 979
+Test Summary:                                     | Pass  Total  Time
+Exact independent clocks and scheduled quadrature | 6874   6874  1.6s
+Sys.maxrss() = 0x000000002bb62000
+Sys.free_memory() = 0x0000000492e82000
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\rf157-src\\src\\HybridPlasmaPIC.jl"
+Sys.free_memory() = 0x0000000493e7d000
+mode = :ramp
+first_dt = 0.0009765625
+phase.opening = 0.001953125
+phase.elapsed = 9//4096
+phase.opening_pending[2, 2, :] = Rational{BigInt}[1//16384, 3//32768, 3//32768]
+phase.pending[2, 2, :] = Rational{BigInt}[1//16384, 3//32768, 3//32768]
+phase.last_work.ideal = 0//1
+release = 1//4096
+phase.opening_pending[2, 2, :] = Rational{BigInt}[5//65536, 5//65536, 3//32768]
+Required first clock = h / sqrt(2), irrational
+Refused: ArgumentError("annular ion RF pending heat is off the scheduled clock")
+accepted = false
+(report(good)).last_work.ideal = 3//32768
+(report(replay)).last_work.ideal = 3//32768
+maximum(abs, ((good[2])[3]).v[3] - ((replay[2])[3]).v[3]) = 0.0
+mode = :constant
+first_dt = 0.0009765624999999999
+phase.opening = 0.001953125
+phase.elapsed = 20266198323167231//9223372036854775808
+phase.opening_pending[2, 2, :] = Rational{BigInt}[4503599627370497//147573952589676412928, 3//32768, 3//32768]
+phase.pending[2, 2, :] = Rational{BigInt}[4503599627370497//147573952589676412928, 3//32768, 3//32768]
+phase.last_work.ideal = 0//1
+release = 9007199254740991//18446744073709551616
+phase.opening_pending[2, 2, :] = Rational{BigInt}[18014398509481985//295147905179352825856, 18014398509481985//295147905179352825856, 3//32768]
+Required second step 27021597764222975//18446744073709551616 cannot be Float64
+Refused: ArgumentError("annular ion RF pending heat cannot fit two durations")
+accepted = false
+(report(good)).last_work.ideal = 3//32768
+(report(replay)).last_work.ideal = 3//32768
+maximum(abs, ((good[2])[3]).v[3] - ((replay[2])[3]).v[3]) = 0.0
+Test Summary:                | Pass  Total  Time
+Original schedule admittance |   24     24  5.5s
+Sys.maxrss() = 0x0000000044fbb000
+Sys.free_memory() = 0x00000005d89ae000
+Test Summary:               | Pass  Total   Time
+Prescribed thermal releases |  160    160  15.2s
+Sys.maxrss() = 0x0000000044fbb000
+Sys.free_memory() = 0x00000005a674e000
+exit = 0

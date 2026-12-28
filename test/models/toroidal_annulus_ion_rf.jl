@@ -103,13 +103,13 @@ end
 const STEP, SITE = 1 / 1024, (2, 2, 2)
 # The launch lasts one and a half steps. All its power in the annulus goes to one ring of nodes.
 const RATE, LIMIT = Q(1 // 16), 3Q(STEP) / 2
-function source()
+function source(envelope = nothing)
     power = zeros(Q, 3, 5)
     power[2, 2] = RATE
     # The third population, with the charge 3 and the mass 5, is the second one of the ray.
     receiver, shares = (3, 2, 3.0, 5.0), (Q(1 // 4), 3RATE, Q(1 // 64))
     geometry = H._tah_rf_geometry(ring())
-    return H._TAHIonRFHeating{Float64}(geometry, receiver..., power, shares..., 1, nothing, LIMIT)
+    return H._TAHIonRFHeating{Float64}(geometry, receiver..., power, shares..., 1, envelope, LIMIT)
 end
 # One ion waits at the site. The other crosses into it along the torus in the third step.
 function pair()
@@ -222,7 +222,7 @@ end
     # In sector 1 two markers take the first dose, then the fourth
     # marker crosses a radial cell boundary. The original pair first
     # takes heat in sector 2 at the end of the third step.
-    function first_kick()
+    function first_kick(heat = source(), dt = STEP)
         mesh, entering = ring(), pair()
         ions = ParticleSet{3,Float64}(4; q = 3, m = 5)
         for d = 1:3
@@ -242,8 +242,8 @@ end
         for d = 1:3
             ions.v[d][4] = speed * chord[d] / hypot(chord...)
         end
-        run = annulus(; others = [ions], ion_rf_heating = source())
-        step!(run..., STEP)
+        run = annulus(; others = [ions], ion_rf_heating = heat)
+        step!(run..., dt)
         return run
     end
     function split_dose(saved)
@@ -269,15 +269,64 @@ end
     step!(run..., STEP)
     @test report(run).last_work.ideal == RATE * LIMIT
 
+    # After two doses, keeping the totals and sharing the waiting heat
+    # equally across two sectors would halve the first release. For the
+    # ramp g(t) = t/STEP this would require a clock of STEP / sqrt(2).
+    # For constant gain the first duration would fit but the second
+    # would have to be STEP + prevfloat(STEP)/2, between two Float64s.
+    ramp = H._tah_rf_envelope((times = (0, 2STEP), gains = (0, 2)), Float64)
+    for (envelope, dt, reason) in (
+        (ramp, STEP, "off the scheduled clock"),
+        (nothing, prevfloat(STEP), "cannot fit two durations"),
+    )
+        function two_doses()
+            run = first_kick(source(envelope), dt)
+            step!(run..., STEP)
+            return run
+        end
+        function average_sectors(saved)
+            changed = deepcopy(saved)
+            phase = changed.ion_rf_phase
+            @test phase.opening_pending == phase.pending
+            for grid in (phase.opening_pending, phase.pending)
+                a, b = grid[2, 2, 1], grid[2, 2, 2]
+                @test a < b == RATE * LIMIT
+                grid[2, 2, 1] = grid[2, 2, 2] = (a + b) / 2
+            end
+            return changed
+        end
+        # Write after a short third step, before the next pair meets.
+        check_restart(
+            two_doses,
+            (st, species) -> step!(st, species, st.step == 2 ? STEP / 4 : STEP);
+            refused = [reason => average_sectors],
+        )
+    end
+
     # Three unequal positive balances cannot arise in two live doses.
     grid = zeros(Q, 3, 5, 3)
     grid[2, 2, :] = RATE * Q(STEP) .* [1 // 4, 1 // 2, 1]
     @test_throws message H._tah_ion_rf_pending_bounds(grid, 3RATE * Q(STEP), 2)
     @test H._tah_ion_rf_pending_bounds(grid, 3RATE * Q(STEP), 3) === nothing
-    @test_throws message H._tah_ion_rf_pending_bounds(grid, source(), Q(STEP), 2)
-    @test H._tah_ion_rf_pending_bounds(grid, source(), Q(STEP), 3) === nothing
+    prescribed(steps) = H._tah_ion_rf_pending_bounds(grid, source(), Q(STEP), steps, Q(STEP))
+    @test_throws message prescribed(2)
+    @test prescribed(3) === nothing
     grid[2, 2, 1] /= 3
-    @test_throws "off the timestep grid" H._tah_ion_rf_pending_bounds(grid, source(), Q(STEP), 3)
+    @test_throws "off the timestep grid" prescribed(3)
+end
+
+@testset "A release can fall anywhere on a zero-gain plateau, $T" for T in (Float32, Float64)
+    pulse = (times = (0, 1, 2, 3), gains = (2, 0, 0, 1))
+    schedule = H._tah_rf_envelope(pulse, T)
+    times(dose) = H._tah_ion_rf_release_times(T, schedule, Q(dose))
+    @test times(3 // 4) == (1 // 2, 1 // 2)
+    @test times(1) == (1, 2)
+    @test times(9 // 8) == (5 // 2, 5 // 2)
+    @test_throws "off the scheduled clock" times(1 // 2)
+    # A rational root may itself lie between two clock values.
+    @test_throws "off the scheduled clock" times(5 // 9)
+    @test H._tah_ion_rf_release_pair(T, Q(3), times(1)...)
+    @test !H._tah_ion_rf_release_pair(T, Q(2) + Q(nextfloat(zero(T))), Q(2), Q(2))
 end
 
 @testset "A restart keeps the waiting energy" begin

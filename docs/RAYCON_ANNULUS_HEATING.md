@@ -551,7 +551,13 @@ the same ring must therefore be equal. With more steps, the number
 of distinct positive balances on that ring cannot exceed the number
 of previous steps. For a prescribed map, dividing a partial balance
 by the local power also identifies how much exposure followed the
-last release. These checks cannot reconstruct the full earlier history.
+last release. For scheduled power the corresponding gain integral
+must occur at a representable clock value. If a zero-gain plateau
+gives the same integral at several times, any of those times can
+qualify. With exactly two previous steps, a partial balance identifies
+a release after step one. Both durations must then fit the mesh
+precision and their exact sum must agree with the saved elapsed
+time. These checks cannot reconstruct the full earlier history.
 The test file below checks one endpoint kick at warm, cold,
 sparse, wall and unresolved sites against the formulas above. It also follows
 energy that waits at a sparse site until after the launch is spent, with raw and

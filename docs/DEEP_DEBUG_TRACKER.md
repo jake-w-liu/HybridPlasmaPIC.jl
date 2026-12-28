@@ -1208,6 +1208,12 @@ outputs. Package checks passed 6,314 and Case 49 passed 64. The stress
 beam cost rose by factors of 9.28 and 10.16. Both warm allocations
 stayed at zero with the supplied workspace.
 
+**P38 prescribed ion releases.** [Two impossible clocks](../benchmark/measurements/ray_branch_2026_12_28/thermal_release/README.md)
+had preserved the total waiting heat while changing the next release.
+Exact inversion of the scheduled exposure and a two-duration check
+passed 6,874 independent comparisons, 24 restart assertions and 160
+package checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
