@@ -660,7 +660,8 @@ end
     # the stationary charge nor the transverse current sets the scale
     # of the represented change at y = 1.
     fast, large = T === Float32 ? (T(2.0^-100), T(2.0^55)) : (T(2.0^-996), T(2.0^84))
-    for implicit in (true, false), (h, speed, weight) in
+    for implicit in (true, false),
+        (h, speed, weight) in
         ((fast, one(T), large), (32floatmin(T), T(1e-5), zero(T)), (weak..., zero(T)))
         # The large mass keeps the explicit kick below the drift resolution.
         mass = ldexp(one(T), T === Float32 ? 70 : 130)
