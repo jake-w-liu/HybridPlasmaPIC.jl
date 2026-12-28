@@ -39,13 +39,14 @@ struct _EMPIC1DNGPLocalization{T<:Union{Float32,Float64},P<:NamedTuple}
     duration::T
     crossings::Vector{_EMPIC1DNGPTransition}
     phase::P
+    group_size::Int
 
     function _EMPIC1DNGPLocalization(
         duration::T,
         crossings::Vector{_EMPIC1DNGPTransition},
         phase::P,
     ) where {T<:Union{Float32,Float64},P<:NamedTuple}
-        return new{T,P}(duration, crossings, phase)
+        return new{T,P}(duration, crossings, phase, length(crossings))
     end
 end
 
@@ -547,6 +548,16 @@ function _empic1d_ngp_localized_jump(
         throw(ArgumentError("localized planar NGP jump grid differs"))
     isempty(localization.crossings) &&
         throw(ArgumentError("localized planar NGP jump requires a crossing"))
+    # A subset of a simultaneous group can pass every individual cut and
+    # Gauss check while leaving an outgoing marker on its incoming node.
+    # Compare the supplied group with the roots kept by the localizer.
+    crossings = localization.crossings
+    key(row) = (row.population, row.particle)
+    ordered = issorted(crossings; by = key) ? crossings : sort(crossings; by = key)
+    length(ordered) == length(phase.roots) == localization.group_size &&
+        all(zip(ordered, phase.roots)) do (row, root)
+            key(row) == key(root) && row.direction == root.direction
+        end || throw(ArgumentError("localized planar NGP crossing group differs from its roots"))
     _espic_validate_collection_type(species, g)
     length(species) == length(phase.bindings) ||
         throw(DimensionMismatch("localized planar NGP jump populations differ"))

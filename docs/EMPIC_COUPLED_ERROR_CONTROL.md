@@ -413,6 +413,16 @@ guarantee. An endpoint Coulomb update is excluded. Reference trials count
 against the historical work caps (level `l` adds `2^l` trials). A rejected
 substep, ambiguous torus separation or exhausted cap throws `ArgumentError`.
 
+The [support-cut test](../test/models/coupled_empic.jl) shows how the
+embedded estimate can miss a real error. On an even grid with unit
+alternating `Ey`, zero `Ex` and `Bz`, the Fourier derivative vanishes.
+A weightless unit-charge, unit-mass tracer moving one cell per unit
+time samples `1 − 2|z|` with CIC, where `z` is its offset in cells from
+the periodic seam. From `−1/8` to `1/8` both endpoints give the same
+force. Euler and Heun each add `3/16` to the transverse velocity, so
+the estimated error is zero. Integrating the force gives `7/32`.
+The actual error is `1/32`, twice the test's velocity tolerance.
+
 The [effectivity campaign](../benchmark/empic_effectivity.jl) compares
 these estimates with a planar plasma oscillation. A complete lattice of
 each species produces uniform transverse current. With unit masses and
@@ -505,7 +515,11 @@ rejected. A stationary marker on a tie keeps its owner.
 After advancing the smooth stages to `plan.duration`, call
 `empic1d_charge_jump(grid, Ex_before_jump, accepted_species, plan)`. It
 checks identities, weights and positions against the plan and the outgoing
-velocity signs, then applies the grouped jump.
+velocity signs, then applies the grouped jump. Every simultaneous
+crossing must be present exactly once. The localizer retains the group
+size separately from the root and crossing vectors. The jump compares
+population, marker and direction with the certified roots and accepts a
+permutation without changing the order supplied by the caller.
 
 ## One-sided smooth NGP candidate
 

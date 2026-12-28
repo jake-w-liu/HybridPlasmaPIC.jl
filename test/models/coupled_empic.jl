@@ -253,6 +253,37 @@ end
     @test pieces(CIC(), 1, 1) == (direction = 0, seam = false, segments = ())
 end
 
+@testset "Estimator and exact transverse impulse at a support cut" begin
+    # The alternating Ey has zero Fourier derivative. The tracer has no weight
+    # and travels one cell per unit time. With z the offset in cells from
+    # the cut, it samples 1-2|z| (CIC), -2z+2z|z| (TSC), or
+    # 1/3-2z²+4|z|³/3 (PCS). Integrate each from -1/8 to 1/8.
+    for (shape, impulse, euler, heun) in (
+        (CIC(), 7 // 32, 3 // 16, 3 // 16),
+        (TSC(), 0, 7 // 128, 0),
+        (PCS(), 497 // 6144, 39 // 512, 39 // 512),
+    )
+        domain = shape isa PCS ? :pcs_continuous_v1 : :cic_tsc_continuous_v1
+        tolerance = shape isa CIC ? 1 / 64 : 1.0
+        settings = control(; domain, atol = allowed(; v = tolerance))
+        es, ps = marker(; start = false, v = (1 / 2, 0, 0), shape, error_control = settings)
+        ps[1].x[1][1] = shape isa TSC ? 3 / 16 : 4 - 1 / 16
+        es.Ey .= repeat([1.0, -1.0], 4)
+        init_empic!(es, ps)
+        step_empic!(es, ps, 1 / 4)
+        row = only(electromagnetic_diagnostics(es, ps).last_error_control_report.intervals)
+        found = empic_error_effectivity(es, ps; refinements = 2)
+        @test row.low.species[1].v[2][1] ≈ euler atol = 8eps()
+        @test ps[1].v[2][1] ≈ heun atol = 8eps()
+        @test Float64(found.references.extrapolated.v[1][2][1]) ≈ impulse atol = 8eps()
+        truth = abs(heun - impulse) / tolerance
+        @test Float64(found.extrapolated.high.max) ≈ truth atol = 8eps()
+        if shape isa CIC
+            @test found.estimated == 0 && found.extrapolated.high.max == 2
+        end
+    end
+end
+
 # With the acceleration 1/4 the two results differ by h^2/8 in x, which is 64h^2 of the allowed
 # error. So an interval above 1/8 fails, and one up to 1/16 doubles the next one.
 const SHARP = control(; atol = allowed(; x = 1 / 512))
@@ -307,6 +338,42 @@ end
     call = electromagnetic_diagnostics(es, species).last_error_control_report
     @test only(call.rejections).reason === :unsupported_velocity
     @test [interval.dt for interval in call.intervals] == [1 / 32, 1 / 32]
+end
+
+@testset "A relativistic tracer crosses the seam in a uniform electric field" begin
+    # With c = q/m = 1, the proper momentum grows at the rate Ex = 8.
+    # The change in Lorentz factor is 8 times the distance travelled.
+    x0, v0 = 15 / 4, 127 / 128
+    u0 = v0 / sqrt(1 - v0^2)
+    u(t) = u0 + 8t
+    gamma(t) = hypot(1, u(t))
+    x(t) = mod(x0 + (gamma(t) - gamma(0)) / 8, 4)
+    v(t) = u(t) / gamma(t)
+    for pair in (:projected_euler_heun_v1, :projected_euler_heun_icn_v1)
+        errors = map((1 / 8, 1 / 16, 1 / 32)) do h
+            settings = control(; pair, h_max = h)
+            es, ps = marker(;
+                Ex = 8,
+                v = (v0, 0, 0),
+                relativistic = true,
+                start = false,
+                error_control = settings,
+            )
+            ps[1].x[1][1] = x0
+            init_empic!(es, ps)
+            step_empic!(es, ps, 1 / 2)
+            rows = electromagnetic_diagnostics(es, ps).last_error_control_report.intervals
+            @test length(rows) == (1 / 2) / h && all(row -> row.dt == h, rows)
+            high = only(first(rows).high.species)
+            reference = empic_error_effectivity(es, ps; interval = 1).extrapolated.high
+            @test Float64(reference.x) * TOLERANCE.x ≈ abs(high.x[1][1] - x(h)) rtol = 0.01
+            @test Float64(reference.v) * TOLERANCE.v ≈ abs(high.v[1][1] - v(h)) rtol = 0.01
+            (abs(ps[1].x[1][1] - x(1 / 2)), abs(ps[1].v[1][1] - v(1 / 2)))
+        end
+        for (coarse, fine) in zip(errors, Base.tail(errors)), component in (1, 2)
+            @test 1.75 <= log2(coarse[component] / fine[component]) <= 2.25
+        end
+    end
 end
 
 @testset "The clocks keep the rounding of each step" begin

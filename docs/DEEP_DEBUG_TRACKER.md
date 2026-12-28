@@ -1598,6 +1598,22 @@ both precisions. It also verifies the two initial refusal reasons,
 rollback and a subsequent valid step. Serial and 2, 4 and 8 rank tests
 passed. The 1,440-row scan and both auxiliary sweeps remained identical.
 
+**P30, A167, simultaneous NGP crossings.** With two opposite flights
+reaching their cuts together, removing the second row of the plan left
+its owner at node 1 instead of node 4. The remaining jump still passed
+its own Gauss test. The [localizer](EMPIC_COUPLED_ERROR_CONTROL.md#d1-longitudinal-charge-jump-operator)
+now checks the size and root membership of the entire group. Regressions
+also remove a matching root, duplicate a row and reorder a valid group.
+The [controller tests](../test/models/coupled_empic.jl) integrate the
+force across CIC, TSC and PCS support cuts and check the near-light-speed
+trajectory against the analytic uniform-field solution. On a symmetric
+CIC crossing, zero estimated error coexists with a true error twice
+the requested tolerance. Neither the estimator nor its bounds changed.
+The NGP and coupled step tests passed 1,072 checks before the relativistic
+control was added. With that control and the accompanying checkpoint
+changes, the local run including restart and I/O passed 2,090 checks
+on Julia 1.13.5.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

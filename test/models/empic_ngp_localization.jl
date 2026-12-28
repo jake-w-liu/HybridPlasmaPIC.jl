@@ -155,6 +155,22 @@ crossing(particle, id, direction; population = 1) =
     @test (jump.charge_before, 2 .* jump.charge_after) == (zeros(4), [-2, 1, 0, 1])
     @test largest(jump.electric_after .- field([-2, 1, 0, 1])) <= 4eps()
 
+    # Both markers reached a cut at the same time. Either single crossing
+    # would satisfy the charge and field checks by itself.
+    partial = deepcopy(plan)
+    pop!(partial.crossings)
+    @test_throws "crossing group differs" empic1d_charge_jump(g, zeros(4), [pair, fixed], partial)
+    pop!(partial.phase.roots)
+    @test_throws "crossing group differs" empic1d_charge_jump(g, zeros(4), [pair, fixed], partial)
+    wrong = deepcopy(plan)
+    wrong.crossings[2] = first(wrong.crossings)
+    @test_throws "crossing group differs" empic1d_charge_jump(g, zeros(4), [pair, fixed], wrong)
+    reordered = deepcopy(plan)
+    reverse!(reordered.crossings)
+    again = empic1d_charge_jump(g, zeros(4), [pair, fixed], reordered)
+    @test again.owners_after == jump.owners_after && again.electric_after == jump.electric_after
+    @test reordered.crossings == reverse(plan.crossings)
+
     # A uniform background or a zero total can replace the fixed charge, or nothing does.
     choices = (((; background_charge = -1 / 4), 1 / 2), ((; neutralize = true), 1 / 2), ((;), 0))
     for (options, uniform) in choices
