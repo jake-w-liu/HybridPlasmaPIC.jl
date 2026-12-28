@@ -98,3 +98,6 @@ these runs. The samples do not establish peak process memory bounds.
 
 Adding `device/cuda_implicit_work` to the earlier integrated selections
 gave [6,163 passes on 6.4.1](work102all641.txt).
+The same selections passed [6,163 checks on 6.6.0](work102all6.txt).
+The 6.6.0 run with `legacy.jl DIR6 DIR641` also passed the [48 historical
+checks](work102hist6.txt) under its own runtime.

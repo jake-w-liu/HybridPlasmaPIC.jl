@@ -678,8 +678,9 @@ on restore, on reinitialization without a pair source or at a pair birth. Scratc
 roles are checked for independence.
 
 Positive steps replace the resident longitudinal position and velocity
-leaves and both public field leaves after synchronization. Bath-active and relativistic
-species also replace the two transverse velocity leaves. Refetch these
+leaves and both public field leaves after synchronization. Relativistic species
+and species with an active bath or Coulomb channel also replace both transverse
+velocity leaves. Refetch these
 leaves after mutation because earlier references may become scratch. The
 operation restores the caller's context and stream before publication.
 Expected validation and numerical failures leave the live fields, particles
@@ -722,9 +723,10 @@ step, including intervals before the reservoir ran out. The check groups
 consecutive equal clock increments to skip long intervals without births.
 
 A collision checkpoint carries
-the pre-collision velocities and latest event and transfer history. Restore
-rebuilds the latest permutations and replays the configured stages on the
-device, checking accepted velocities and each stage's signed receipts.
+the pre-collision velocities and latest event and transfer history. Before
+writing or restoring a collision checkpoint, the solver rebuilds the latest
+permutations and replays the configured stages on the device. It checks the
+accepted velocities and the signed receipts of each stage.
 Saved state includes actual integer positions and velocities, signed species
 configuration, all provenance leaves, raw charge, electric field, represented
 Poisson multiplier and fixed step history. The archive seed records run
