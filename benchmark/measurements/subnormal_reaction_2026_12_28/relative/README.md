@@ -71,3 +71,15 @@ differed between the hosted tables. Absolute differences reached
 1.12 × 10⁻¹⁵ for a measurement, 2.78 × 10⁻¹⁷ for an expectation and
 6.19 × 10⁻¹⁴ for an error. All tables agreed on metric names, error
 conventions, tolerances and decisions.
+
+## Repeats with translated impulses
+
+The [moving-target revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52261291023/job/161624656629)
+at c383debe passed 64/64. [Its table](host49-c383debe.tsv) from
+artifact 18037685923 reproduces the 9a3f622f variant exactly. After
+the normal-drift correction, the [916c16b1 run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52269856164/job/161652284744)
+also passed 64/64. [That table](host49-916c16b1.tsv) from artifact
+18039858920 reproduces the fb7d0429 variant exactly. The case CSV and
+validation summary agreed on all numerical entries for each run.
+These repeats check the wider reaction statistics. Direct probes of
+the extreme impulses are in [the translated drift study](../moving/translated/README.md).

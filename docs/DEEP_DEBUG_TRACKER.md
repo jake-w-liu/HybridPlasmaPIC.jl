@@ -1243,6 +1243,16 @@ for two rows on each side in two cells. [Exhaustive controls](../benchmark/measu
 excluded 11,310 previously admitted impossible totals through 24 intervals.
 Both CUDA versions passed 5,045 combined host and physical checks.
 
+**Physical CUDA regression at `144434c8`.** Both suites ran outside
+MPI on Julia 1.13.5 and the RTX PRO 4000. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/144434c8-6.4.1.txt)
+passed 86,685 checks in 41m22.5s and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/144434c8-6.txt)
+passed the same 86,685 in 39m37.7s. Later changes require a new full run.
+[Hosted reaction statistics](../benchmark/measurements/subnormal_reaction_2026_12_28/relative/README.md#repeats-with-translated-impulses)
+passed all 64 checks on both c383debe and 916c16b1, reproducing both
+previous numerical variants with identical decisions. All 11 [main
+CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52269468888)
+also passed at 916c16b1.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
