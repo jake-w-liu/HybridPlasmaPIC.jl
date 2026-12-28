@@ -625,6 +625,96 @@ end
     @test isempty(old.conversions)
 end
 
+@testset "The first inward equatorial crossing, $model" for model in (:cld2x2, :cld3x3)
+    plasma = changed(; model, freq = 62e6, kphi = 0.0)
+    launch = (; LAUNCH..., s = 0.55, theta = 0.0)
+    start = launch_ray(plasma; launch...)
+    # Independent radial branch q = N⊥² = 2FG/(F+G), with F and G the
+    # circular susceptibilities including vacuum. Minimize |q−F−G|,
+    # times |q−P| for the third row. Integrate dR/(∂U/∂kR) to that
+    # radius. These values use 256-bit arithmetic and Simpson quadrature.
+    expected = if model === :cld2x2
+        (0.000820576427005, 0.77025483089078, -10.867058675888)
+    else
+        (0.000793874844106, 0.77057669416311, -11.28517227488)
+    end
+    for tol in (1e-6, 1e-9), initial_step in (2e-9, 1e-5, 0.02)
+        options = (; initial_step, rtol = tol, atol = tol / 10)
+        ray = integrate_ray(plasma, start, 0, 0.02; options...)
+        @test ray.status === :conversion_event && length(ray.sigma) > 15
+        @test all(>(0), diff(ray.sigma)) && last(ray.mon2) < ray.mon2[end-1]
+        agree((last(ray.sigma), ray.y[1, end], ray.y[3, end]), expected; rtol = 5tol)
+    end
+    # The accepted step in the old method could go past the minimum
+    # in fewer than 15 samples and select the outward crossing instead.
+    old = Base.ScopedValues.with(R._legacy_monitor_replay => true) do
+        integrate_ray(plasma, start, 0, 0.02)
+    end
+    @test old.status === :conversion_event && old.y[3, end] > 0
+    # The transmitted ray crosses the magnetic axis. At Z = kZ = kφ = 0
+    # its parallel wave number stays exactly zero on both sides.
+    packet = (; launch..., sigma_span = 0.02, max_conversions = 1, amplitude = true)
+    function trace(tol, damping; theta = 0.0)
+        front = [0.0 0.0; 0.0 -900.0]
+        trace_rays(plasma; packet..., theta, W0 = front, damping, rtol = tol, atol = tol / 10)
+    end
+    coarse, fine = trace(1e-6, false), trace(1e-9, true)
+    for wave in (coarse, fine)
+        split = only(wave.conversions).conversion
+        @test split.incoming[3] < 0 && split.transmitted[3] < 0
+        @test iszero(split.gdalf[4]) && iszero(split.gdlam[4])
+        @test last(wave.rays[2].y[1, :]) < plasma.eq.r0
+        @test all(wave.amplitude) do a
+            a.status === :end_of_span &&
+                last(a.sigma) == 0.02 &&
+                all(iszero, a.y[[2, 4], :]) &&
+                all(iszero, a.dep)
+        end
+        @test sum(a -> exp(last(a.lnP)), wave.amplitude) ≈ 1 atol = 2eps()
+    end
+    for (a, b) in zip(coarse.amplitude, fine.amplitude)
+        @test !last(a.inkspace) && !last(b.inkspace)
+        @test last(a.phase) ≈ last(b.phase) atol = 2e-5
+        @test last(a.lnE2) ≈ last(b.lnE2) atol = 5e-4
+    end
+    above, below = trace(1e-8, false; theta = 1e-8), trace(1e-8, false; theta = -1e-8)
+    for (a, b) in zip(above.amplitude, below.amplitude)
+        @test a.status === b.status === :end_of_span
+        @test last(a.lnE2) ≈ last(b.lnE2) atol = 1e-5
+    end
+end
+
+@testset "Dispersion curvature near the magnetic axis" begin
+    # A transmitted 63 MHz ray passes within 32 μm of the axis.
+    # Differentiate the characteristic polynomial in cylindrical
+    # coordinates with 256-bit centered differences at this stage.
+    p = changed(; model = :cld3x3, freq = 63e6, kphi = 0.0)
+    y = [0.6700009146441269, -3.115490410706152e-5, -31.854261105475768, 0.02436525269888976]
+    H = R._disp_core(p, y...; need1st = true, need2nd = true).dU_mat
+    @test H == transpose(H)
+    agree(
+        (H[1, 1], H[1, 2], H[2, 2]),
+        (41777.79076567582, -1.9155953677473687, 17564.115936239818);
+        rtol = 1e-10,
+    )
+    function damped(theta)
+        tr = trace_rays(
+            p;
+            LAUNCH...,
+            theta,
+            s = 0.55,
+            sigma_span = 0.020,
+            max_conversions = 1,
+            amplitude = true,
+            W0 = [0.0 0.0; 0.0 -900.0],
+            damping = true,
+        )
+        @test all(a -> a.status === :end_of_span, tr.amplitude)
+        return sum(tr.amplitude[2].dep[:, end])
+    end
+    @test damped(0.001) ≈ damped(-0.001) rtol = 1e-8
+end
+
 # The matrix by which small shifts of the start change the end of a ray, from Runge-Kutta steps.
 function tangent_map(span, steps)
     u, h = [START; vec(Matrix(1.0I, 4, 4))], span / steps
@@ -698,6 +788,33 @@ end
         @test switched.lnE2[end] ≈ plain.lnE2[end] atol = 1e-13
         @test switched.W[:, end] ≈ plain.W[:, end] rtol = 1e-13
     end
+end
+
+@testset "Two exceeded limits need not consume the Maslov budget" begin
+    # The reciprocal tensor has norm 0.125 m², over twelve times its
+    # limit. The x-space tensor exceeds its own limit by just a third.
+    function packet(; wmax_x = 3000.0, max_maslov = 8)
+        integrate_ray_amplitude(
+            CMOD,
+            START,
+            [4000.0 0.0; 0.0 8.0],
+            0,
+            1e-6;
+            initial_step = 1e-13,
+            damping = false,
+            wmax_x,
+            max_maslov,
+        )
+    end
+    old = Base.ScopedValues.with(packet, R._legacy_monitor_replay => true)
+    @test old.status === :caustic_failure && old.nmaslov == 8
+    current, direct = packet(), packet(; wmax_x = 1e4)
+    @test current.status === direct.status === :end_of_span
+    @test current.nmaslov == 2 && !last(current.inkspace)
+    @test last(current.phase) ≈ last(direct.phase) atol = 1e-11
+    @test last(current.lnE2) ≈ last(direct.lnE2) atol = 1e-11
+    @test current.W[:, end] ≈ direct.W[:, end] rtol = 1e-11
+    @test packet(; max_maslov = 1).status === :caustic_failure
 end
 
 @testset "The plasma takes the power that the wave loses" begin

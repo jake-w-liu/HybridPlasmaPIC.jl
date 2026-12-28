@@ -1,0 +1,14 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(mode = "read", model = :cld2x2, theta = 0.3, policy = :midpoint, old = (2.344002938605259e-15, 0.0, 0.24999999999999767), current = (9.32399684657822e-211, 0.0, 0.25), time = 0.0796979, bytes = 76243272)
+(mode = "read", model = :cld2x2, theta = 0.3, policy = :resolved, old = (2.344002938605259e-15, 0.0, 0.24999999999999767), current = (9.32399684657822e-211, 0.0, 0.25), time = 0.0832599, bytes = 77425912)
+(mode = "read", model = :cld2x2, theta = 0.5, policy = :midpoint, old = (1.6096076971642604e-5, 0.0, 0.24998390392302836), current = (6.753534517755337e-86, 0.0, 0.25), time = 0.0956257, bytes = 88650241)
+(mode = "read", model = :cld2x2, theta = 0.5, policy = :resolved, old = (1.6096076971642604e-5, 0.0, 0.24998390392302836), current = (6.753534517755337e-86, 0.0, 0.25), time = 0.1037688, bytes = 92210065)
+(mode = "read", model = :cld3x3, theta = 0.3, policy = :midpoint, old = (3.595905937597263e-15, 0.0, 0.2499999999999964), current = (9.578117894827254e-211, 0.0, 0.25), time = 0.1335734, bytes = 119629477)
+(mode = "read", model = :cld3x3, theta = 0.3, policy = :resolved, old = (3.595905937597263e-15, 0.0, 0.2499999999999964), current = (9.578117894827254e-211, 0.0, 0.25), time = 0.1470745, bytes = 120714829)
+(mode = "read", model = :cld3x3, theta = 0.5, policy = :midpoint, old = (9.703744196849245e-86, 0.0, 0.25), current = (9.703744189789296e-86, 0.0, 0.25), time = 0.1157479, bytes = 104756398)
+(mode = "read", model = :cld3x3, theta = 0.5, policy = :resolved, old = (9.703744196849245e-86, 0.0, 0.25), current = (9.703744189789296e-86, 0.0, 0.25), time = 0.120045, bytes = 109087902)
+Test Summary:                                | Pass  Total   Time
+Exact prior Raycon maps and power partitions |   33     33  21.3s
+exit = 0

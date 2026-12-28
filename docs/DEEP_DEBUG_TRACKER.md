@@ -1346,6 +1346,16 @@ half step during updates. It now applies the same cyclic check to both.
 [The two CUDA suites for these changes](../benchmark/measurements/cuda_camcl_2026_12_28/clock/README.md)
 passed 1,672 checks apiece with the RK4 control unchanged.
 
+**P38 perpendicular conversion and focusing.** The 15-sample
+warmup could skip the inward crossing. An anisotropic wavefront could
+also exceed both Maslov thresholds and switch repeatedly. [Independent
+radial and tangent calculations](../benchmark/measurements/ray_monitor_2026_12_28/README.md)
+checked the localized minimum and passage through four parent and one
+child focus. Cylindrical field derivatives removed a Hessian symmetry
+failure close to the axis. All 29 Case 33 criteria and both sets of
+eight prior maps passed. The axis itself remains singular. The new
+perpendicular predictions and extra cost are documented separately.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

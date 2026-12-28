@@ -329,8 +329,9 @@ Integrate one ray WITH amplitude transport: focusing tensor `W0` (2×2
 symmetric, e.g. from [`antenna_focusing`](@ref) or `zeros(2,2)` for a locally
 plane wavefront), log-amplitude², tube log-power and eikonal phase, per-species collisionless
 damping/deposition, and automatic Maslov switching to the k-space
-representation when `‖W‖ > wmax_x` (back when `‖W̃‖ > wmax_k`), which carries
-rays through caustics with the correct π/2 phase jumps.
+representation when `‖W‖ > wmax_x` (back when `‖W̃‖ > wmax_k`). If both
+limits are exceeded after the launch step, choose the representation
+with the smaller norm relative to its limit.
 """
 function integrate_ray_amplitude(
     prob::RayconProblem,
@@ -396,6 +397,7 @@ function integrate_ray_amplitude(
     # The public log still rounds once to its absolute representation.
     # Replay of every older phase or Stix policy uses absolute power.
     legacy = _legacy_power_replay[] || _legacy_maslov_replay[] || _legacy_stix_replay[]
+    old_switch = legacy || _legacy_monitors()
     relative = !legacy && damping && isfinite(lnP0) && !iszero(lnP0) && isfinite(exp(lnP0))
     relative && (u[end] = 0.0)
     initial_log = u[end]
@@ -487,13 +489,16 @@ function integrate_ray_amplitude(
         h *= min(growth, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
         growth = 5.0
 
-        # caustic handling: switch representation when the focusing tensor
-        # leaves its healthy range (ray.m 'caustic_which'/'caustic_list';
-        # upstream thresholds: ‖W‖ > 3000 in x-space, ‖W̃‖ > 0.01 in k-space —
-        # a hysteresis pair, since the transform maps each far inside the
-        # other's healthy range)
+        # An anisotropic front can exceed both limits at once. After the
+        # launch step, switch only if this reduces the norm relative to its
+        # limit. In 2D ‖inv(W)‖_F = ‖W‖_F / |det W|, so no trial inverse is
+        # needed. A front launched beyond its limit keeps the initial switch.
         wnorm = sqrt(u[5]^2 + 2 * u[6]^2 + u[7]^2)
-        switch = wnorm > (inkspace ? wmax_k : wmax_x)
+        limit, other = inkspace ? (wmax_k, wmax_x) : (wmax_x, wmax_k)
+        switch = wnorm > limit
+        if switch && !old_switch && (length(sigmas) > 1 || norm(W0) <= wmax_x)
+            switch = abs(u[5] * u[7] - u[6]^2) > limit / other
+        end
         at_limit = switch && nmaslov >= max_maslov
         if switch && !at_limit
             inkspace, ok = _maslov!(u, inkspace)

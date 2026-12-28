@@ -4,10 +4,15 @@
 #
 # The upstream code integrates dz/dσ = J∇U with MATLAB ode45 (RelTol 1e-6,
 # AbsTol 1e-7 for 'Con', InitialStep 1e-7·span) and records the conversion
-# monitor mon2 = |tr DD| along the ray. This port records monitors at accepted
-# steps and stops at a bracketed local minimum of mon2 after a 15-sample warmup;
-# the conversion analysis needs the closest-approach point, not an earlier
-# derivative-fit crossing while the monitor is still falling.
+# monitor mon2 along the ray. For kφ = 0 the incoming and reflected
+# equatorial rays can have the same monitor. Resolve the first minimum
+# on the incoming leg. The oblique calculation keeps the upstream
+# sampled minimum and divided differences used by the paper controls.
+
+# Old annulus receipts require both the former conversion timing and
+# the former Maslov switches throughout the complete trace.
+const _legacy_monitor_replay = Base.ScopedValues.ScopedValue(false)
+_legacy_monitors() = _legacy_monitor_replay[] || _legacy_conversion_basis()
 
 # Dormand–Prince 4(5) coefficients
 const _DP_A = (
@@ -56,6 +61,69 @@ end
 _dp_at_edge(rate, y, h, rtol, atol) =
     sum(i -> (h * rate[i] / (atol + rtol * abs(y[i])))^2, 1:4) <= 4
 
+# The monitor is an invariant of the cold tensor. Put q = |N|² and
+# a = N∥². Differentiate along the actual ray, including rotation of
+# the field, to bracket the minimum within an accepted DP step.
+function _monitored_rhs(prob, y, sample)
+    c = _disp_core(prob, y[1], y[2], y[3], y[4]; need1st = true)
+    dU = c.dU_vec
+    v = [dU[4], dU[5], -dU[2], -dU[3]]
+    g, st = c.geo, c.st
+    ds = g.dsdr * v[1] + g.dsdz * v[2]
+    dt = g.dtdr * v[1] + g.dtdz * v[2]
+    dS = st.dSds * ds + st.dSdt * dt
+    scale = prob.cnst.c / prob.omega
+    q = c.Nn^2 + c.Nb^2 + c.Np^2
+    dq = 2 * scale^2 * (y[3] * v[3] + y[4] * v[4])
+    a = c.Np^2
+    da = 2 * c.Np * (c.dNpdr * v[1] + c.dNpdz * v[2] + scale * (g.eper * v[3] + g.epez * v[4]))
+    M = q + a - 2 * st.S
+    dM = dq + da - 2 * dS
+    if prob.model === :cld3x3
+        # Align one transverse axis with k⊥. The signed sum of principal
+        # minors is (a−S)(q−S)−D² + (q−a−P)M − a(q−a).
+        dP = st.dPds * ds + st.dPdt * dt
+        dD = st.dDds * ds + st.dDdt * dt
+        dM =
+            (2q - 3st.S - st.P) * dq + (st.S - st.P) * da + (2 * (st.S + st.P) - 3q + a) * dS -
+            M * dP - 2 * st.D * dD
+        M = q^2 - (3st.S + st.P) * q + (st.S - st.P) * a + st.S^2 + 2 * st.S * st.P - st.D^2
+    end
+    sample[] = (c.mon2, sign(M) * dM)
+    return v
+end
+
+function _bracketed_event(prob, y, k1, h, f, sample, left, right, rtol, atol)
+    stages = Vector{Vector{Float64}}(undef, 7)
+    stages[1] = k1
+    function slope(x)
+        iszero(x) && return left[2]
+        isone(x) && return right[2]
+        _dp_step!(stages, f, y, h * x) === nothing && throw(DomainError(x))
+        return sample[][2]
+    end
+    local fraction
+    try
+        fraction = _brent(slope, 0.0, 1.0)
+    catch err
+        err isa Union{DomainError,ArgumentError} || rethrow()
+        return nothing
+    end
+    dt = h * fraction
+    point = _dp_step!(stages, f, y, dt)
+    point === nothing && return nothing
+    m = sample[][1]
+    m <= min(left[1], right[1]) || return nothing
+    _dp_error(stages, y, point, dt, rtol, atol) <= 1 || return nothing
+    # The bracket can be very narrow. Hamilton's equations give the
+    # acceleration J∇²U·v without subtracting nearby coordinates.
+    v = stages[7]
+    H = _disp_core(prob, point...; need1st = true, need2nd = true).dU_mat
+    b = H * v
+    all(isfinite, b) || return nothing
+    return (; dt, point, m, v, a = [b[3], b[4], -b[1], -b[2]])
+end
+
 """
     RayconTrace
 
@@ -63,7 +131,7 @@ One integrated ray segment: ray parameter values `sigma`, states `y` (4×N:
 r, z, kr, kz), the recorded monitors, the stop `status`
 (`:end_of_span`, `:conversion_event`, `:left_domain`, `:step_underflow`,
 `:max_steps`, `:nonfinite_rhs`, `:nonfinite_monitor`), and — when a conversion event fired — the detection state with
-the divided-difference velocity and acceleration needed by
+the velocity and acceleration needed by
 [`analyze_conversion`](@ref).
 """
 struct RayconTrace
@@ -94,10 +162,13 @@ end
 """
     integrate_ray(prob, y0, sigma0, sigma_end; rtol=1e-6, atol=1e-7,
                   initial_step=1e-7*(sigma_end-sigma0), detect_conversion=true,
-                  warmup=15, max_steps=200_000) -> RayconTrace
+                  warmup=15, leaving_conversion=false, max_steps=200_000) -> RayconTrace
 
 Integrate one ray with adaptive DP4(5) from `sigma0` to `sigma_end`, recording
-the conversion monitor and stopping at a conversion event (see file header).
+the conversion monitor and stopping at a bracketed local minimum after
+`warmup` samples. For `kphi = 0` the solver subdivides an early bracket
+and locates the minimum using the monitor slope. A transmitted child
+sets `leaving_conversion` to wait for a rise before another descent.
 A ray that reaches the edge of the plasma (`s = 1`) within the tolerance ends
 with `:left_domain`.
 """
@@ -111,6 +182,7 @@ function integrate_ray(
     initial_step::Real = 1e-7 * (Float64(sigma_end) - Float64(sigma0)),
     detect_conversion::Bool = true,
     warmup::Integer = 15,
+    leaving_conversion::Bool = false,
     max_steps::Integer = 200_000,
 )
     length(y0) == 4 || throw(ArgumentError("state must be (r, z, kr, kz)"))
@@ -134,11 +206,16 @@ function integrate_ray(
     zdot = Float64[]
     zddot = Float64[]
 
-    f = yy -> trajectory_rhs(prob, yy)
+    required = max(2, warmup)
+    localize =
+        detect_conversion && iszero(prob.kphi) && !_legacy_monitors() && required <= max_steps
+    cap = Inf
+    sample = Ref((0.0, 0.0))
+    f = yy -> localize ? _monitored_rhs(prob, yy, sample) : trajectory_rhs(prob, yy)
     local k1
     try
         k1 = f(y)
-        push!(mons, conversion_monitors(prob, y).mon2)
+        push!(mons, localize ? sample[][1] : conversion_monitors(prob, y).mon2)
     catch e
         e isa DomainError &&
             return RayconTrace(sigmas, reshape(ys, 4, 1), mons, :left_domain, zdot, zddot)
@@ -147,8 +224,10 @@ function integrate_ray(
 
     all(isfinite, k1) ||
         return RayconTrace(sigmas, reshape(ys, 4, 1), mons, :nonfinite_rhs, zdot, zddot)
-    isfinite(only(mons)) ||
+    isfinite(only(mons)) && isfinite(sample[][2]) ||
         return RayconTrace(sigmas, reshape(ys, 4, 1), Float64[], :nonfinite_monitor, zdot, zddot)
+    left = sample[]
+    leaving = localize && leaving_conversion && left[2] <= 0
     nacc = 1
     ks = Vector{Vector{Float64}}(undef, 7)
     # step-underflow scale follows the σ-SPAN (a span of 1e-8 uses steps far
@@ -158,6 +237,7 @@ function integrate_ray(
     growth = 5.0
     for step = 1:max_steps
         h = min(h, σe - σ)
+        localize && nacc < required && (h = min(h, cap))
         if h <= hmin
             status = σe - σ <= hmin ? :end_of_span : :step_underflow
             break
@@ -183,11 +263,35 @@ function integrate_ray(
             continue
         end
         # A represented point and its monitor form one accepted sample.
-        monitor = conversion_monitors(prob, ynew).mon2
-        if !isfinite(monitor)
+        right = sample[]
+        monitor = localize ? right[1] : conversion_monitors(prob, ynew).mon2
+        if !isfinite(monitor) || !isfinite(right[2])
             status = :nonfinite_monitor
             break
         end
+        if localize && !leaving && left[2] < 0 <= right[2]
+            event = _bracketed_event(prob, y, k1, h, f, sample, left, right, rtol, atol)
+            if event !== nothing && σ < σ + event.dt < σe
+                if nacc >= required
+                    push!(sigmas, σ + event.dt)
+                    append!(ys, event.point)
+                    push!(mons, event.m)
+                    zdot, zddot = event.v, event.a
+                    status = :conversion_event
+                    break
+                end
+                # An early bracket still needs enough incoming samples.
+                # Resolve it by taking shorter, error-controlled steps.
+                cap = event.dt / Float64(required - nacc + 1)
+                if cap > hmin
+                    h = cap
+                    continue
+                end
+                cap = Inf
+            end
+        end
+        leaving && right[2] > 0 && (leaving = false)
+        left = right
         σ += h
         y = ynew
         k1 = ks[7]
@@ -199,7 +303,7 @@ function integrate_ray(
         push!(mons, monitor)
 
         # ---- conversion event: bracketed minimum of the conversion monitor ----
-        if detect_conversion && nacc > warmup && length(mons) >= 4
+        if detect_conversion && !localize && nacc > warmup && length(mons) >= 4
             event_idx = length(mons) - 1
             if event_idx >= 3 &&
                event_idx > warmup &&

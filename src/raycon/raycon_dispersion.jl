@@ -214,7 +214,7 @@ end
 # by multiplying numerator and denominator by δ = ω−sΩ first. In this form
 # the finite eigenvalue and both derivatives remain regular through resonance.
 # Direct differentiation of det(DD−U I) cancels terms growing as δ⁻⁴.
-function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j, estimate)
+function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j, estimate, position)
     # Spatial functions depend on R,Z only. The other independent variables
     # are kR,kZ,ω,kφ. Differentiate at fixed values of all other coordinates.
     spatial(v, r, z, rr, rz, zz) = _RayPartial(
@@ -226,9 +226,21 @@ function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j, estimat
     variable(v, k) = _RayPartial(v, i == k, j == k, 0.0)
     s = spatial(g.sflx, g.dsdr, g.dsdz, g.dsdr2, g.dsdrz, g.dsdz2)
     b = spatial(g.b, db...)
-    er = spatial(g.eper, g.deperdr, g.deperdz, g.deperdr2, g.deperdrz, g.deperdz2)
-    ez = spatial(g.epez, g.depezdr, g.depezdz, g.depezdr2, g.depezdrz, g.depezdz2)
-    ef = spatial(g.epef, g.depefdr, g.depefdz, g.depefdr2, g.depefdrz, g.depefdz2)
+    if position === nothing
+        er = spatial(g.eper, g.deperdr, g.deperdz, g.deperdr2, g.deperdrz, g.deperdz2)
+        ez = spatial(g.epez, g.depezdr, g.depezdz, g.depezdr2, g.depezdrz, g.depezdz2)
+        ef = spatial(g.epef, g.depefdr, g.depefdz, g.depefdr2, g.depefdrz, g.depefdz2)
+    else
+        # The field is smooth at the axis. Differentiate its cylindrical
+        # components directly to avoid cancellation in s·∇s.
+        eq = prob.eq
+        R, Z = variable(position[1], 1), variable(position[2], 2)
+        fac = _RayPartial(eq.psin / (eq.iaspr * eq.r0^2)^2) * inv(b)
+        axial = _RayPartial(2 / eq.elong^2) * Z
+        er = fac * R * axial
+        ez = fac * (_RayPartial(eq.r0^2) - R * R - Z * axial)
+        ef = _RayPartial(eq.b0 * eq.r0) * inv(R * b)
+    end
     kR, kZ, kf = variable(kr, 3), variable(kz, 4), variable(prob.kphi, 6)
     omega = variable(prob.omega, 5)
     coom = _RayPartial(prob.cnst.c) * inv(omega)
@@ -303,7 +315,12 @@ function _circular_eigenvalue(prob, g, st, rho, theta, kr, kz, need1st, need2nd,
     # With dimensionless detuning d, the determinant Hessian divides terms
     # of order d⁻⁴ by a gap of order d⁻¹. Switch before eps()/d³ reaches
     # 1e-9 (the next binary fraction above cbrt(eps()/1e-9)).
-    detuning = prob.omega / 128
+    # The normal and binormal rotate on scale ρ near the magnetic
+    # axis. Differentiating them twice brings cancellation of order
+    # eps()·(R₀/ρ)². Before this reaches the Hessian symmetry tolerance,
+    # try the invariant formula, which needs only |N|² and N∥.
+    near_axis = rho < prob.eq.r0 * sqrt(eps() / 1e-10) && !_legacy_monitors()
+    detuning = near_axis ? Inf : prob.omega / 128
     pole = 0
     for k in eachindex(st.omc)
         distance = abs(abs(st.omc[k]) - prob.omega)
@@ -317,7 +334,9 @@ function _circular_eigenvalue(prob, g, st, rho, theta, kr, kz, need1st, need2nd,
     db = _dmagnetic(prob.eq, rho, theta)
     # Capture the chosen species once. The search variable is reassigned in the loop.
     selected = pole
-    entry(i, j) = _circular_derivative(prob, g, st, prof, db, kr, kz, selected, i, j, estimate)
+    position = near_axis ? (prob.eq.r0 + rho * cos(theta), -rho * _field_sine(theta)) : nothing
+    entry(i, j) =
+        _circular_derivative(prob, g, st, prof, db, kr, kz, selected, i, j, estimate, position)
     f = entry(5, 6)
     f === nothing && return nothing
     dU = zeros(need1st ? 5 : 0)
@@ -1028,7 +1047,7 @@ function adjust_to_dispersion(prob::RayconProblem, y; m::Real = 0.0)
     arg = kr^2 + kz^2 - mrho^2
     arg >= 0 || throw(ArgumentError("|k|² < (m/ρ)²: no radial wavenumber at this launch"))
     krho0 = -sqrt(arg)
-    st = sin(theta)
+    st = _field_sine(theta)
     ct = cos(theta)
     point(k) = (r, zc, k * ct - mrho * st, -(k * st + mrho * ct))
     tensor(k) = _disp_core(prob, point(k)...)

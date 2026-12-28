@@ -29,6 +29,10 @@ function solovev_flux(
     isfinite(theta) || throw(ArgumentError("theta must be finite"))
     0 <= order <= 3 || throw(ArgumentError("order must be 0, 1, 2 or 3"))
     r, z = _sol_coords(eq, Float64(rho), Float64(theta))
+    return _solovev_flux_rz(eq, r, z, sflxa, order)
+end
+
+function _solovev_flux_rz(eq, r, z, sflxa, order)
     rsq = r^2
     zsq = z^2
     r0sq = eq.r0^2

@@ -90,7 +90,19 @@ function trace_rays(
             # max_conversions = 0 the ray traces the full span); supported for
             # :cld2x2 (MATLAB-pinned) and :cld3x3 (corrected extension)
             det = prob.model in (:cld2x2, :cld3x3) && nconv < max_conversions
-            tr = integrate_ray(prob, y, σ, span; rtol, atol, detect_conversion = det)
+            # A child can start on the falling side of the same avoided
+            # crossing. Arm the monitor again once it has risen.
+            leaving_conversion = nseg == 1 && item.parent != 0
+            tr = integrate_ray(
+                prob,
+                y,
+                σ,
+                span;
+                rtol,
+                atol,
+                detect_conversion = det,
+                leaving_conversion,
+            )
             append!(segs_sigma, tr.sigma)
             append!(segs_y, vec(tr.y))
             status = tr.status

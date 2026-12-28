@@ -577,8 +577,8 @@ Full mode-conversion analysis at detection point `z0` with ray velocity `zdot`
 and acceleration `zddot` (port of `ray.m 'convert_list'` + the dispertok
 'Mon'/'Sdl'/'Trs'/'Cnv' operators): saddle-point Newton iteration (≤30 steps,
 tol 1e-4), symplectic normal form `eig(J₄·∇∇U)` with the upstream hyperbola
-quality gates, uncoupled polarizations by power iteration for `:cld2x2` or a
-reduced Hermitian solve for `:cld3x3`, coupling constant
+quality gates, uncoupled polarizations by a Hermitian solve (`:cld3x3` or
+`kphi = 0`) or power iteration (oblique `:cld2x2`), coupling constant
 `η`, `τ = e^{−πη²}`, `β = √(2πτ)/(η·Γ(−iη²))`, and the transmitted-ray launch
 point found by a root solve along the incoming→saddle direction.
 """
@@ -744,11 +744,16 @@ function _conversion_coefficients(
     # original code for 2×2 at the reference saddle.
     _gdmat(v) = transpose(v[1] .* Geff[1] .+ v[2] .* Geff[2] .+ v[3] .* Geff[3] .+ v[4] .* Geff[4])
     gp, gm = Matrix(_gdmat(vp)), Matrix(_gdmat(vm))
-    if Vsub === nothing || _legacy_conversion_basis()
+    transverse = Vsub === nothing
+    if _legacy_conversion_basis() || transverse && (!iszero(prob.kphi) || _legacy_monitors())
         pol1, pol2 = _power_iterate(gp), _power_iterate(gm)
     else
-        pol1 = _conversion_polarization(gp, Vsub)
-        pol2 = _conversion_polarization(gm, Vsub)
+        # Near perpendicular incidence the small vertical gradients enter
+        # the curvature match in a denominator. The residual of the short
+        # power iteration can dominate the entire vertical component.
+        basis = transverse ? Matrix{ComplexF64}(I, 2, 2) : Vsub
+        pol1 = _conversion_polarization(gp, basis)
+        pol2 = _conversion_polarization(gm, basis)
     end
 
     # gradient of the uncoupled eikonal Hamiltonians in the conjugate-
@@ -756,6 +761,12 @@ function _conversion_coefficients(
     _gdpol(e) = Float64[real(transpose(e) * (Geff[α] * conj(e))) for α = 1:4]
     gdalf = _gdpol(pol1)
     gdlam = _gdpol(pol2)
+    if iszero(prob.kphi) && iszero(saddle[2]) && iszero(saddle[4]) && !_legacy_monitors()
+        # At exact normal incidence both uncoupled modes are symmetric
+        # under (Z, kZ) ↦ (−Z, −kZ). Even a rounding residual in these
+        # derivatives can spuriously lift the degeneracy in Slam.
+        gdalf[2] = gdalf[4] = gdlam[2] = gdlam[4] = 0.0
+    end
     braket = transpose(gdalf) * J4 * gdlam
     # upstream evaluates pol1'·reshape(DD,2,2)·pol2 with MATLAB's column-major
     # reshape, i.e. the TRANSPOSED tensor — consistent with the transposed gd

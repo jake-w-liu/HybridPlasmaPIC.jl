@@ -9,12 +9,17 @@
 # amplifies roundoff in the Hessian and makes amplitude/conversion results
 # sensitive to the last-bit changes introduced by SI/normalized round trips.
 
+# At the inner midplane atan returns the represented value of π.
+# sin(Float64(π)) leaves a spurious parallel wave number, turning the
+# zero-width, undamped ray into an unresolved cyclotron crossing.
+_field_sine(θ) = abs(θ) == Float64(π) && !_legacy_monitors() ? 0.0 : sin(θ)
+
 # Only the magnitude enters here. Reversing both poloidal signs relative
 # to e_p below leaves it and all its derivatives unchanged. Differentiate
 # b = sqrt(Bφ² + Br² + Bz²): b_ij = (B_i·B_j + B·B_ij - b_i*b_j)/b.
 function _dmagnetic(eq::SolovevEquilibrium, rho::Float64, theta::Float64)
     r = rho * cos(theta) + eq.r0
-    z = -rho * sin(theta)
+    z = -rho * _field_sine(theta)
     fac = eq.psin / (eq.iaspr * eq.r0^2)^2
     ielong2 = inv(eq.elong^2)
     Bphi = eq.b0 * eq.r0 / r
@@ -50,10 +55,10 @@ function magnetic_geometry(eq::SolovevEquilibrium, rho::Real, theta::Real)
     rhov = Float64(rho)
     th = Float64(theta)
     cost = cos(th)
-    sint = sin(th)
+    sint = _field_sine(th)
     rho2 = rhov^2
     r = rhov * cost + eq.r0
-    s = solovev_flux(eq, rhov, th; order = 3)
+    s = _solovev_flux_rz(eq, r, -rhov * sint, 0.0, 3)
     (; sflx, dsdr, dsdz, dsdr2, dsdrz, dsdz2, dsdr3, dsdr2z, dsdrz2, dsdz3) = s
     psin = eq.psin
     dpds = 2 * sflx * psin

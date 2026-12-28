@@ -357,6 +357,10 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     end
     result = attempt()
     result == expected && return first(result)
+    # Earlier trajectories could miss a minimum during warmup or
+    # repeatedly change representation near an anisotropic focus.
+    monitors = Base.ScopedValues.with(attempt, Raycon._legacy_monitor_replay => true)
+    monitors == expected && return first(monitors)
     # The previous saddle iteration rejected unchanged zero coordinates.
     midplane = Base.ScopedValues.with(attempt, Raycon._legacy_midplane_replay => true)
     midplane == expected && return first(midplane)

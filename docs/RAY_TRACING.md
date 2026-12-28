@@ -139,17 +139,24 @@ This permits a ray with `kφ = 0` to split while both `Z` and `kZ`
 remain zero. The earlier test divided the change by zero and missed
 such conversions.
 
-For `:cld3x3` the two polarizations now come from the dominant
-eigenvectors by magnitude of the reduced Hermitian matrices. Each phase
+For `:cld3x3` and for `:cld2x2` at `kφ = 0`, the two polarizations
+come from the dominant eigenvectors by magnitude of the Hermitian
+matrices in the crossing subspace. Each phase
 makes the largest component of the physical conjugate polarization real
 and positive. For circular polarization, components within 32 spacings
 of the peak magnitude tie in frame order. This avoids a quarter-turn
 phase jump when the two transverse magnitudes differ by rounding.
 The previous fixed start for power iteration depended on
-the choice of basis in the near-null subspace. The `:cld2x2` iteration
-is unchanged. Feedback restore can replay the earlier rules for an
+the choice of basis in the near-null subspace. At zero toroidal wave
+number its residual could dominate the small vertical gradients in the
+curvature match. At an exactly equatorial saddle the two vertical
+derivatives vanish by reflection symmetry. The matching equations are
+then degenerate and Raycon carries the incoming focusing tensor through
+the conversion. This prescription need not equal an off-plane limit.
+Feedback restore can replay the earlier rules for an
 entire recorded map and power partition. See the
-[midplane and basis checks](../benchmark/measurements/ray_branch_2026_12_28/poles/midplane/README.md).
+[midplane and basis checks](../benchmark/measurements/ray_branch_2026_12_28/poles/midplane/README.md)
+and the [equatorial convergence and replay study](../benchmark/measurements/ray_monitor_2026_12_28/README.md).
 
 The conversion amplitude has squared magnitude `−expm1(−2π·eta2)`.
 The phase uses the imaginary part of the complex log gamma function.
@@ -199,15 +206,26 @@ Differences from the MATLAB original:
 
 - no globals or GUI; explicit problem and result structs;
 - flux-surface root finding by Brent's method to `1e-12` (upstream `1e-4`);
-- a Dormand–Prince 4(5) integrator with upstream tolerances.
-  Conversion and caustic monitors run on accepted steps. Only local minima
-  after the first 15 samples of a segment can trigger conversion.
-  Refining the integration can bring an earlier minimum past that
-  threshold, even changing the sign of the incident radial wave number.
-  Check the event location and both amplitude statuses under refinement.
+- a Dormand–Prince 4(5) integrator with upstream tolerances. At zero
+  toroidal wave number the solver brackets a minimum using the slope
+  of the conversion monitor. It subdivides early brackets to retain
+  15 incoming samples. At the minimum the Hamiltonian gradient and
+  Hessian give the velocity and acceleration. A transmitted child
+  waits for its monitor to rise before a new descent can trigger a split.
+  For nonzero toroidal wave number the paper comparisons use the
+  sampled minimum after the warmup and divided differences. The
+  accepted step sequence can still affect which minimum they find.
+  The magnetic geometry evaluates the sine at the inner midplane as
+  zero. This keeps the parallel wave number zero on an exactly
+  equatorial, perpendicular ray as it passes to smaller radii.
 - analytic field-magnitude derivatives instead of finite differences;
 - a circular-basis evaluation of the finite cold-plasma eigenvalue and its
-  derivatives close to a cyclotron pole, described below;
+  derivatives close to a cyclotron pole, described below. Close to
+  the magnetic axis the perpendicular basis rotates on the scale of
+  the minor radius. Raycon also tries this invariant formula there,
+  with the field direction differentiated in cylindrical coordinates.
+  This avoids cancellation between large second derivatives. The
+  flux-coordinate basis remains undefined on the axis itself.
 - after `max_conversions` the ray keeps tracing without further conversion
   detection (upstream stops it);
 - upstream bugs fixed: the sign of `∂D12/∂ω`, `∂D13/∂ω`, `∂D23/∂ω`, and the
@@ -241,6 +259,11 @@ Differences from the MATLAB original:
   the excursion is within one width or the turn is no longer close.
   This local estimate cannot detect every interior extremum, especially
   if the field turns more than once within the proposed step.
+  An anisotropic front can exceed both Maslov thresholds. After the
+  launch step, a switch must reduce the norm divided by its own
+  threshold. For a two-dimensional tensor the inverse has Frobenius
+  norm `‖W‖/|det W|`. This comparison prevents repeated changes of
+  representation while one direction focuses and the other spreads.
   A ray that reaches the switch limit keeps its last
   accepted sample and deposition in its current representation. It stops
   as `:absorbed` when the remaining power fraction is at most `eps()`

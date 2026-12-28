@@ -203,6 +203,24 @@ end
     end
 end
 
+@testset "Replay of the earlier equatorial conversion monitor" begin
+    record = H._tah_rf_ray_record(H.Raycon.cmod_parameters())
+    prob = H._tah_rf_ray_problem((; record..., freq = 62e6, kphi = 0.0))
+    base = H.Raycon.plasma_profiles(prob, 0.4)
+    samples = [(base.n[1], base.T[1])]
+    front = [0.0 0.0; 0.0 -900.0] .* inertial_length(PLAIN.units)^2
+    launch = (; s = 0.55, theta = 0.3, sigma_span = 0.012, max_conversions = 1, W0 = front)
+    for deposition in (:midpoint, :resolved)
+        heat = electrons((; PLAIN..., prob); launch..., deposition)
+        run() = H._tah_rf_trace_feedback(PLAIN.mesh, heat, samples)
+        old = Base.ScopedValues.with(run, H.Raycon._legacy_monitor_replay => true)
+        current = run()
+        @test first(old) != first(current) && last(old) != last(current)
+        @test H._tah_rf_replay_map(run, old, "monitor mismatch", deposition) == first(old)
+        @test !H.Raycon._legacy_monitor_replay[] && run() == current
+    end
+end
+
 @testset "Feedback across a deuterium resonance" begin
     # First accepted opening samples of benchmark/raycon_feedback.jl.
     samples = [(8.857154873092955e19, 2.4818443749673045)]
