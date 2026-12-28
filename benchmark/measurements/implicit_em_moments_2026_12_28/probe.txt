@@ -1,0 +1,10 @@
+2026-12-27T15:58:57.2690216+08:00 free KiB 14936600
+Julia 1.13.5, threads 1, BLAS 1
+duration Float32 periodic (2, 4) below threshold accepted, time 9.403955e-38, count 1
+exact limit ok Float32 periodic
+duration Float32 pec (2, 4) below threshold accepted, time 9.403955e-38, count 1
+exact limit ok Float32 pec
+duration Float64 periodic (2, 4) below threshold accepted, time 1.7800590868057611e-307, count 1
+exact limit ok Float64 periodic
+duration Float64 pec (2, 4) below threshold accepted, time 1.7800590868057611e-307, count 1
+exact limit ok Float64 pec

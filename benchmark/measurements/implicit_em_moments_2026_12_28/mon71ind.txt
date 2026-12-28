@@ -1,0 +1,10 @@
+Threads 1 BLAS 1 Julia 1.13.5
+copies 1 errors [0.0017834343088536167, 0.0004524722705082848, 0.00011353969887858278] order [1.9787567911341684, 1.9946325596810328]
+copies 16 errors [0.0017834343065119482, 0.0004524722830662256, 0.0001135396992524157] order [1.9787567491992557, 1.9946325949715542]
+markers 10 median exact check us / bytes 12.5 / 24336 median step us / bytes 767.6999999999999 / 501736
+markers 160 median exact check us / bytes 18.0 / 25336 median step us / bytes 2550.1 / 1637183
+markers 2560 median exact check us / bytes 82.89999999999999 / 24336 median step us / bytes 34511.600000000006 / 22568575
+Test Summary:   | Pass  Total  Time
+Independent P18 | 4338   4338  7.4s
+Peak bytes 756637696
+exit = 0

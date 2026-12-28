@@ -1,0 +1,70 @@
+2026-12-27T16:06:39.0420471+08:00 free KiB 13878052
+Julia 1.13.5 BLAS 1 threads 1
+spectral updates 2 dK 0.29384756671411505 dP (0.0, 0.0, 0.0)
+spectral bad_v checkpoint ArgumentError: implicit EM opening kinetic energy and momentum are inconsistent
+spectral bad_p checkpoint ArgumentError: implicit EM opening kinetic energy and momentum are inconsistent
+yee updates 2 dK 0.29384756671088696 dP (0.0, 0.0, 0.0)
+yee bad_v checkpoint ArgumentError: implicit EM opening kinetic energy and momentum are inconsistent
+yee bad_p checkpoint ArgumentError: implicit EM opening kinetic energy and momentum are inconsistent
+proper updates 2 dK 0.28990008146670515 dP (0.0, 0.0, 0.0)
+proper bad_p checkpoint ArgumentError: implicit EM opening kinetic energy and momentum are inconsistent
+pencil updates 2 dK 1.586776860441973 dP (0.0, -2.498001805406602e-16, 0.0)
+pencil bad v live ArgumentError: implicit EM opening kinetic energy and momentum are inconsistent
+pencil bad p live ArgumentError: implicit EM opening kinetic energy and momentum are inconsistent
+pencil restart passed
+Julia 1.13.5, threads 1, BLAS 1
+duration Float32 periodic (2, 4) below threshold ArgumentError: compatible Yee dt/subcycles must resolve each particle half interval before conversion, time 0.0, count 0
+exact limit ok Float32 periodic
+duration Float32 pec (2, 4) below threshold ArgumentError: compatible Yee dt/subcycles must resolve each particle half interval before conversion, time 0.0, count 0
+exact limit ok Float32 pec
+duration Float64 periodic (2, 4) below threshold ArgumentError: compatible Yee dt/subcycles must resolve each particle half interval before conversion, time 0.0, count 0
+exact limit ok Float64 periodic
+duration Float64 pec (2, 4) below threshold ArgumentError: compatible Yee dt/subcycles must resolve each particle half interval before conversion, time 0.0, count 0
+exact limit ok Float64 pec
+[testset] depth=2 seconds=3.2 compile=3.2 name=Two resolved implicit intervals require two resolved half steps each
+[testset] depth=1 seconds=4.4 compile=4.2 name=integrators/implicit_clock.jl
+[testset] depth=2 seconds=4.5 compile=4.3 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=2.4 compile=2.2 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=5.0 compile=4.9 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=6.8 compile=2.7 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=5.5 compile=5.4 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.5 compile=0.4 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=2.2 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=34.5 compile=24.3 name=models/implicit_em.jl
+[testset] depth=2 seconds=1.4 compile=0.9 name=An opening momentum must fit the available energy, spectral
+[testset] depth=2 seconds=1.1 compile=0.6 name=An opening momentum must fit the available energy, nonrelativistic
+[testset] depth=2 seconds=1.0 compile=0.4 name=An opening momentum must fit the available energy, relativistic
+[testset] depth=1 seconds=3.6 compile=1.9 name=models/implicit_em_moments.jl
+[testset] depth=2 seconds=2.5 compile=2.2 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=2.4 compile=2.3 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=5.4 compile=5.3 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=5.6 compile=5.3 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=4.9 compile=4.4 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=2.4 compile=2.3 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=6.4 compile=5.2 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=3.6 compile=2.1 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=4.7 compile=1.4 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=5.3 compile=2.2 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=1.4 compile=0.6 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=47.5 compile=34.9 name=models/implicit_yee_em.jl
+[testset] depth=2 seconds=9.9 compile=9.4 name=Orbits between the plates solve the midpoint equations
+[testset] depth=2 seconds=7.8 compile=7.1 name=Orbits that turn back at the plates solve the midpoint equations
+[testset] depth=2 seconds=1.1 compile=0.7 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=2.9 compile=2.7 name=An invisible change to a starting position cannot suppress a plate contact
+[testset] depth=2 seconds=2.2 compile=0.5 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=3.2 compile=1.0 name=Restarts continue orbits with contacts, and damaged files are refused
+[testset] depth=2 seconds=2.2 compile=1.8 name=A subcycle remainder must lie on the displacement lattice
+[testset] depth=1 seconds=31.3 compile=24.1 name=models/implicit_yee_em_pec.jl
+[testset] depth=0 seconds=121.5 compile=89.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2569   2569  2m01.5s
+Beginning charged-mode campaign
+(D = 2, steps = 2, error = 0.01624248821221203, expected = 0.016242488212212122, peak = 8.326672684688674e-17, work_error = 1.3877787807814457e-17, constraint = 0.0, evaluations = 27, replay = false)
+(D = 2, steps = 4, error = 0.0042157117754965945, expected = 0.004215711775496565, peak = 5.551115123125783e-17, work_error = 8.673617379884035e-17, constraint = 0.0, evaluations = 55, replay = false)
+(D = 2, steps = 8, error = 0.0010641710507077954, expected = 0.0010641710506984823, peak = 5.3984594572398237e-14, work_error = 2.6229018956769323e-14, constraint = 0.0, evaluations = 106, replay = false)
+(dim = Val{2}(), orders = (1.9459245184970029, 1.9860461718998792))
+(D = 3, steps = 2, error = 0.016242488212216383, expected = 0.016242488212212122, peak = 1.2240208846492351e-14, work_error = 2.5757174171303632e-14, constraint = 1.8772450997270163e-29, evaluations = 32, replay = false)
+(D = 3, steps = 4, error = 0.004215711775493682, expected = 0.004215711775496565, peak = 6.938893903907228e-15, work_error = 4.5727310826748635e-15, constraint = 1.1869866505151287e-19, evaluations = 78, replay = false)
+(D = 3, steps = 8, error = 0.0010641710506407189, expected = 0.0010641710506984823, peak = 1.6048273820956638e-13, work_error = 8.583238286785644e-14, constraint = 4.91488176379138e-17, evaluations = 135, replay = true)
+(dim = Val{3}(), orders = (1.9459245184983862, 1.986046171989818))
+Finished with peak 2520686592

@@ -138,6 +138,40 @@ function _implicit_em_initial_constraints!(st::ImplicitEMPICStepper, fields, spe
     return _implicit_em_gate(typeof(st.c), st.constraint_tolerances, defects, scales)
 end
 
+# Periodic records without an opening particle snapshot still determine
+# the opening momentum and (for classical motion) the opening energy.
+# Charge-only markers stay at rest and cannot carry any of that momentum.
+function _implicit_em_mobile_mass(species, mobile = nothing)
+    mass = zero(Rational{BigInt})
+    for (s, ps) in enumerate(species)
+        mobile === nothing || mobile[s] || continue
+        mass += _exact_rational(ps.m) * _exact_float_sum(ps.weight)
+    end
+    return mass
+end
+
+function _implicit_em_particle_moments(species, mobile = nothing)
+    mass = _implicit_em_mobile_mass(species, mobile)
+    return (mass, _kinetic_energy_rational(species), _momentum_rational(species)...)
+end
+
+function _implicit_em_check_opening_moments(report, totals)
+    mass, closing = totals[1], totals[2]
+    kinetic = closing - report.delta_kinetic
+    # Weighted Cauchy-Schwarz gives |P|^2 <= 2 M K.
+    _implicit_em_check_opening_moments(report, mass, kinetic, 2mass * kinetic, totals[3:5])
+end
+
+function _implicit_em_check_opening_moments(report, mass, kinetic_min, p2_max, closing)
+    scale = _exact_rational(report.scales[1])
+    opening = map(-, closing, report.momentum_change)
+    0 <= 2kinetic_min <= 3mass * scale^2 &&
+        all(p -> abs(p) <= mass * scale, opening) &&
+        sum(abs2, opening) <= p2_max ||
+        throw(ArgumentError("implicit EM opening kinetic energy and momentum are inconsistent"))
+    return nothing
+end
+
 function _implicit_em_history_gate(st, report, defects, charge_floor, opening)
     Q = _exact_rational
     tolerance = sum(Q, st.constraint_tolerances)
@@ -183,6 +217,7 @@ function _implicit_em_boundary_constraints!(
     end
     if report !== nothing
         _implicit_em_history_gate(st, report, defects, floor, maximum(abs, fields.rho_n))
+        _implicit_em_check_opening_moments(report, _implicit_em_particle_moments(species, w.mobile))
     end
     # The next solve uses the redeposited charge. Gate both forms when
     # they differ by an admitted rounding error.

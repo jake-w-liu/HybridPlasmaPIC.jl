@@ -335,6 +335,12 @@ entry. The [clock and EMPIC tests](../benchmark/measurements/cuda_workstation_20
 passed 783 assertions under bounds checking. The [whole-package JET run](../benchmark/measurements/cuda_workstation_2026_12_27/jetclockrun.txt)
 found no package reports and 84 in Base and dependencies.
 
+A fresh P18 review reproduced a subcycle duration that rounded up
+to the lower bound and impossible implied opening moments in spectral,
+pencil and periodic Yee histories. The [regressions and independent mode checks](../benchmark/measurements/implicit_em_moments_2026_12_28/README.md)
+cover both precisions and physical CPU pencils at two, four and eight
+ranks. A rank-local velocity mutation now fails collectively.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -641,8 +641,12 @@ restores check the relativistic kinetic bounds against the last report.
 With a retained orbit they also check each closing velocity or proper
 velocity against the final solved leg and compare the change in total
 particle momentum with the report. An odd number of contacts reverses
-the normal component. Without a retained orbit, the kinetic bounds
-alone cannot distinguish velocities of equal magnitude. The archive
+the normal component. Without a retained orbit, the implied opening
+momentum and kinetic energy obey the [particle bounds](IMPLICIT_EM.md)
+in the classical case. For proper velocity, the upper opening kinetic
+bound `K` gives `|P|² ≤ K (2 M + K/c²)` by Cauchy–Schwarz, where `M` is
+the total mobile mass. These checks cannot detect all changes that
+preserve kinetic energy and total momentum. The archive
 seed records provenance. Raw checkpoints
 are written atomically and archives carry the run container checksum.
 

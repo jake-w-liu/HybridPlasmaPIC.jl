@@ -1,5 +1,5 @@
 # Only scalar work, momentum and constraint extrema cross the communicator.
-function _implicit_divergences!(st, f, h)
+function _implicit_divergences!(st, f, h, history = nothing)
     w, g = st.work, st.g
     Q = HPIC._exact_rational
     pencil = PencilArrays.pencil(g.physical)
@@ -9,17 +9,25 @@ function _implicit_divergences!(st, f, h)
         SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[3]), f.J, g)
     end
     z = zero(Rational{BigInt})
-    return _pencil_exact_sum(
+    # Combine the three maxima and five particle sums in one collective.
+    # A particle can have changed owner since the opening of this step.
+    initial = history === nothing ? (z, z, z) : ntuple(_ -> z, 8)
+    values = _pencil_exact_sum(
         g.fft.comm,
         _PENCIL_IMPLICIT_CONTEXT,
         "local constraints",
         "constraint maxima",
-        (z, z, z),
-        (a, b) -> map(max, a, b),
+        initial,
+        (a, b) -> ntuple(i -> i <= 3 ? max(a[i], b[i]) : a[i] + b[i], length(a)),
     ) do
         arrays = (rho_np1 = parent(f.rho_np1),)
-        HPIC._implicit_em_constraint_defects(w, arrays, parent(f.rho_n), h, !iszero(h))
+        defects =
+            HPIC._implicit_em_constraint_defects(w, arrays, parent(f.rho_n), h, !iszero(h))
+        history === nothing && return defects
+        (defects..., HPIC._implicit_em_particle_moments(history.species, w.mobile)...)
     end
+    history === nothing || HPIC._implicit_em_check_opening_moments(history.report, values[4:8])
+    return values[1:3]
 end
 
 # A completed boundary must satisfy the physical constraints using the
@@ -29,9 +37,11 @@ function _implicit_constraints!(
     f,
     charges,
     report = nothing,
+    species = st.owners,
 ) where {T}
     w = st.work
-    defects = _implicit_divergences!(st, f, report === nothing ? zero(T) : report.dt)
+    history = report === nothing ? nothing : (; species, report)
+    defects = _implicit_divergences!(st, f, report === nothing ? zero(T) : report.dt, history)
     floor = HPIC._implicit_em_reference_scales!(st, f, charges.scale)
     if report !== nothing
         opening = HPIC._implicit_pic_max(st, maximum(abs, parent(f.rho_n)))
@@ -64,7 +74,7 @@ function _implicit_ready!(st, f, species, report)
     status = MPI.Allreduce(local_status, min, st.g.fft.comm)
     status < 0 && throw(ArgumentError("distributed implicit EM charge differs from its particles"))
     status > 0 && HPIC._implicit_em_static_history(st, f, report)
-    return _implicit_constraints!(st, f, charges, report), charges.particle
+    return _implicit_constraints!(st, f, charges, report, species), charges.particle
 end
 
 function _implicit_pencil_report(st::DistributedImplicitEMPIC{T}, time, step) where {T}

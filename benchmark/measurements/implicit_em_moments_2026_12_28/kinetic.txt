@@ -1,0 +1,13 @@
+2026-12-27T16:04:38.9593605+08:00 free KiB 13177392
+spectral updates 2 dK 0.29384756671411505 dP (0.0, 0.0, 0.0)
+spectral bad_v checkpoint accepted
+spectral bad_p checkpoint accepted
+yee updates 2 dK 0.29384756671088696 dP (0.0, 0.0, 0.0)
+yee bad_v checkpoint accepted
+yee bad_p checkpoint accepted
+proper updates 2 dK 0.28990008146670515 dP (0.0, 0.0, 0.0)
+proper bad_p checkpoint accepted
+pencil updates 2 dK 1.586776860441973 dP (0.0, -2.498001805406602e-16, 0.0)
+pencil bad v live accepted
+pencil bad p live accepted
+pencil restart passed

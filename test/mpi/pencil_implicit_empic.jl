@@ -143,6 +143,14 @@ end
     @test maximum(abs, parent(model.fields.J[3]) .+ velocity) <= 32tol
     @test all(iszero, species[2].v[3])
     @test implicit_em_diagnostics(model).particle_charge == 0
+    # Only one rank loses its velocities. The kinetic gain is global and
+    # started from rest, so every rank must reject the impossible history.
+    before = copy(species[1].v[3])
+    RANK == 1 && fill!(species[1].v[3], 0)
+    @test_throws "opening kinetic energy and momentum" implicit_em_diagnostics(model)
+    @test_throws "opening kinetic energy and momentum" step!(model, species, 0)
+    copyto!(species[1].v[3], before)
+    @test step!(model, species, 0) === model
 end
 
 function population(T = Float64; empty = false)

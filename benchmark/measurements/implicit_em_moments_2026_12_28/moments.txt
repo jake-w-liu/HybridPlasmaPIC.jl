@@ -1,0 +1,14 @@
+2026-12-27T16:00:48.8074656+08:00 free KiB 12958952
+Julia 1.13.5, threads 1, BLAS 1
+spectral moving=false checkpoint accepted
+spectral moving=false live accepted
+spectral moving=true checkpoint accepted
+spectral moving=true live accepted
+yee moving=false checkpoint accepted
+yee moving=false live accepted
+yee moving=true checkpoint accepted
+yee moving=true live accepted
+proper moving=false checkpoint accepted
+proper moving=false live accepted
+proper moving=true checkpoint accepted
+proper moving=true live accepted

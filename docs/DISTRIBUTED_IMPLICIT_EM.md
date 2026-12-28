@@ -168,6 +168,10 @@ previous work report. Earlier schema 1 reports retain their saved raw
 norms on restore.
 The report separates particle, interpolation, current-correction and
 field work. A smaller solver tolerance need not remove correction work.
+For a completed step, live validation and restore reduce the mobile mass,
+kinetic energy and three momentum components alongside the three constraint
+maxima. Each rank checks the [opening particle bounds](IMPLICIT_EM.md)
+against these exact global sums, even when its pencil holds no particles.
 The zero-duration call validates without advancing the clock. If no rank
 owns a mobile marker with both nonzero weight and nonzero charge, each
 pencil must have unchanged charge and zero raw and corrected current.

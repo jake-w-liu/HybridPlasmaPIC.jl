@@ -167,6 +167,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         if relativistic
             _pyee_relativistic_kinetic_bounds(st, populations, s.last_report)
         end
+        orbit === nothing && _pyee_check_opening_moments(st, populations, s.last_report)
         actual = _pyee_constraints(
             st,
             fields,

@@ -241,6 +241,12 @@ opening density. If the cached and redeposited endpoint charges differ
 within tolerance, each must satisfy Gauss's law. Restore copies the saved
 state verbatim. Payloads from other explicit or hybrid steppers are rejected.
 
+The signed changes and closing particles imply the opening kinetic energy
+`K` and momentum `P`. Restore and live validation require
+`0 ≤ 2K ≤ 3 M V²`, `|Pᵢ| ≤ M V` and `|P|² ≤ 2 M K` exactly, where
+`M` is the total mobile mass and `V` bounds the opening velocity components.
+These necessary bounds cannot reconstruct individual opening velocities.
+
 The Maxwell endpoint check itself keeps the checkpoint schemas. Earlier reports
 contain only the raw Maxwell norms. Restore retains the saved report
 because the opening fields needed to repeat the check are absent. The

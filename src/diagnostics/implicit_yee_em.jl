@@ -157,6 +157,26 @@ function _pyee_check_static_sources(species, opening, closing, current, report)
     return nothing
 end
 
+function _pyee_check_opening_moments(st, species, report)
+    if report isa RelativisticYeeSolveReport
+        # A marker with kinetic energy k has |p|^2 = k (2m + k/c^2).
+        # Sum by Cauchy-Schwarz and take the upper energy enclosure.
+        lo, hi = report.kinetic_before
+        mass = _implicit_em_mobile_mass(species)
+        p2_max = hi * (2mass + hi / _exact_rational(st.c)^2)
+        _implicit_em_check_opening_moments(
+            report.solve,
+            mass,
+            lo,
+            p2_max,
+            _momentum_rational(species),
+        )
+    else
+        _implicit_em_check_opening_moments(report, _implicit_em_particle_moments(species))
+    end
+    return nothing
+end
+
 function _pyee_ready!(st::ImplicitYeeEMPICStepper)
     isequal(st.work.charge0, st.charge_np1) ||
         throw(ArgumentError("compatible Yee cached endpoint charge differs from its sources"))
@@ -173,6 +193,9 @@ function _pyee_ready!(st::ImplicitYeeEMPICStepper)
         _pyee_relativistic_kinetic_bounds(st, st.owners, st.last_report, st.work.relativity.before)
     else
         nothing
+    end
+    if st.last_report !== nothing && st.orbit_phase === nothing
+        _pyee_check_opening_moments(st, st.owners, st.last_report)
     end
     return gauss, bounds
 end

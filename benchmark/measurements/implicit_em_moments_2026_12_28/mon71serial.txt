@@ -1,0 +1,43 @@
+[testset] depth=2 seconds=7.6 compile=7.6 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=1.5 compile=1.5 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=5.0 compile=5.0 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=1.5 compile=1.5 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=4.1 compile=4.1 name=Two resolved implicit intervals require two resolved half steps each
+[testset] depth=2 seconds=2.7 compile=2.6 name=Two resolved implicit intervals require two resolved half steps each
+[testset] depth=1 seconds=22.5 compile=22.3 name=integrators/implicit_clock.jl
+[testset] depth=2 seconds=4.3 compile=4.2 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=3.3 compile=3.2 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=4.3 compile=4.2 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=6.3 compile=2.5 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=4.8 compile=4.6 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.4 compile=0.4 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.9 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=32.9 compile=23.3 name=models/implicit_em.jl
+[testset] depth=2 seconds=1.0 compile=0.6 name=An opening momentum must fit the available energy, spectral
+[testset] depth=2 seconds=2.5 compile=2.0 name=An opening momentum must fit the available energy, nonrelativistic
+[testset] depth=2 seconds=2.6 compile=2.0 name=An opening momentum must fit the available energy, relativistic
+[testset] depth=1 seconds=6.2 compile=4.6 name=models/implicit_em_moments.jl
+[testset] depth=2 seconds=2.2 compile=1.8 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=1.5 compile=1.5 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=4.1 compile=4.1 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=4.8 compile=4.4 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=3.9 compile=3.5 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=2.4 compile=2.2 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=4.7 compile=4.2 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=2.9 compile=1.9 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=4.7 compile=1.2 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=4.7 compile=1.4 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=1.1 compile=0.4 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=39.6 compile=28.0 name=models/implicit_yee_em.jl
+[testset] depth=2 seconds=7.5 compile=7.0 name=Orbits between the plates solve the midpoint equations
+[testset] depth=2 seconds=6.2 compile=5.7 name=Orbits that turn back at the plates solve the midpoint equations
+[testset] depth=2 seconds=1.0 compile=0.6 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=2.2 compile=2.1 name=An invisible change to a starting position cannot suppress a plate contact
+[testset] depth=2 seconds=1.8 compile=0.4 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=2.9 compile=0.8 name=Restarts continue orbits with contacts, and damaged files are refused
+[testset] depth=2 seconds=2.1 compile=1.7 name=A subcycle remainder must lie on the displacement lattice
+[testset] depth=1 seconds=25.0 compile=19.0 name=models/implicit_yee_em_pec.jl
+[testset] depth=0 seconds=126.4 compile=97.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2569   2569  2m06.4s
+exit = 0
