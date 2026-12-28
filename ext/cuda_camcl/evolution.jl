@@ -206,7 +206,10 @@ function _cc_output!(status, output, drift, amplitude, lead, lag, count)
                 a, b = lead[j][i], lag[j][i]
                 diff = CUDA.sub_rn(a, b)
                 average = j == 1 ? a : _cc_average(a, b)
-                _cht_add_ok(a, -b, diff) && _ch_supported(average) || _ch_flag!(status, 12, i, j)
+                # Opposite signs can leave one subnormal unit in the sum.
+                # Halving it rounds to zero despite incomplete cancellation.
+                _cht_add_ok(a, -b, diff) && _cht_add_ok(a, b, average) ||
+                    _ch_flag!(status, 12, i, j)
                 output[j][i] = average
                 d = max(d, abs(diff))
                 m = max(m, abs(a))

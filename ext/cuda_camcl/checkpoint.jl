@@ -67,6 +67,15 @@ function _cc_same_axial(a, b, c)
     return nothing
 end
 
+# NB ≥ 2 on every accepted step. With NB = 2 the half subdivision
+# of prevfloat(4floatmin(T)) is a tie rounding up to floatmin(T).
+# Replay that smallest admissible duration with the actual clock rounding.
+function _cc_opening_clock(t::T, step) where {T}
+    step == 1 && return isequal(t, zero(T))
+    minimum_dt = prevfloat(4 * floatmin(T))
+    return t >= _CH._fixed_step_replayed_time(minimum_dt, step - 1, zero(T); lower_bound = true)
+end
+
 function _cc_admit_phase(s, st, arrays)
     c, core, pair = st.core, s.core, s.pair
     receipt = s.receipt
@@ -87,10 +96,8 @@ function _cc_admit_phase(s, st, arrays)
     opening_time = receipt.opening_time
     isfinite(opening_time) &&
         0 <= opening_time < core.time &&
-        (
-            core.step == 1 ? isequal(opening_time, 0.0) :
-            opening_time >= 2 * _CH._resolved_clock_lower_bound(Float64, core.step - 1)
-        ) || throw(ArgumentError("resident CUDA CAM-CL opening clock is invalid"))
+        _cc_opening_clock(opening_time, core.step) ||
+        throw(ArgumentError("resident CUDA CAM-CL opening clock is invalid"))
     time, count = _CH._validated_step_clock(opening_time, core.step - 1, core.last_dt)
     isequal(time, core.time) &&
         count == core.step &&

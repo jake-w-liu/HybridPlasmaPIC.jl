@@ -1272,6 +1272,11 @@ expected mismatch. [Three fresh-process comparisons](../benchmark/measurements/r
 checked zero and oblique launch angles, changed partitions and rejection
 of mixed maps. A historical split continued after both restore formats.
 
+**P14 D1 CAM-CL.** The Boris fallback, rounded opening-clock
+lower bound and magnetic cancellation guard passed [40 physical
+checks per runtime](../benchmark/measurements/cuda_camcl_2026_12_28/README.md#original-d1-solver). The clock
+case includes two minimum steps and a later change in subdivision.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

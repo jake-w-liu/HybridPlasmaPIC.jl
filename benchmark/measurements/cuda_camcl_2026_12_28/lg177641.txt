@@ -1,0 +1,7 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\lg177-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                  | Pass  Total   Time
+D1 CAM-CL admission and output |   40     40  30.3s
+exit = 0
