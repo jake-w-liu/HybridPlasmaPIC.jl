@@ -1,0 +1,54 @@
+recovered (T = Float32, serial = true, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 5, max_jv_shrink = 0))
+recovered (T = Float32, serial = true, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 6, max_jv_shrink = 0))
+recovered (T = Float32, serial = true, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 8, max_jv_shrink = 0))
+recovered (T = Float32, serial = true, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 12, max_jv_shrink = 0))
+1 processes, W=4096 cubes 14 -> 18
+216 cubes and 432 rectangles accepted
+restricted 18 -> 22 accepted of 42, unchanged by diagnostics
+32 128 cube maximum absolute J, E, v, Jraw errors vs smooth reference 2.204512182801821e-06 1.3346282386583752e-05 3.0530049377475166e-08 5.869192648555455e-06
+32 128 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 2.2343145051895164e-06 1.3346282386583752e-05 3.0530049377475166e-08 5.869192648555455e-06
+32 256 cube maximum absolute J, E, v, Jraw errors vs smooth reference 2.2763355962407417e-06 1.3896432156323968e-05 1.5275835263395265e-08 5.869547986203649e-06
+32 256 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 2.2763355962407417e-06 1.3658013577222405e-05 1.5275835263395265e-08 5.869547986203649e-06
+32 4096 cube maximum absolute J, E, v, Jraw errors vs smooth reference 0.0008903037831243799 0.005344743326340273 7.739050089661248e-07 0.003909304711669392
+32 4096 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 0.00019476182521271923 0.0011684517419867646 1.2016466266473458e-07 0.0007382919095465512
+32 16384 cube maximum absolute J, E, v, Jraw errors vs smooth reference 0.0006775896786907487 0.004065776490723483 8.916811600201413e-08 0.0021913359575830293
+32 16384 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 0.0006776194810131364 0.004065776490723483 8.916811600201413e-08 0.0021913359575830293
+32 65536 cube maximum absolute J, E, v, Jraw errors vs smooth reference 0.0008905191974306059 0.005343532417097174 2.233260887329891e-08 0.003656307926576119
+32 65536 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 0.0008905191974306059 0.005344009254255377 2.233260887329891e-08 0.003656307926576119
+64 128 cube maximum absolute J, E, v, Jraw errors vs smooth reference 7.494005416219807e-15 4.4853010194856324e-14 2.220446049250313e-16 4.263256414560601e-14
+64 128 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 1.4988010832439613e-14 1.0702549957386509e-13 1.1102230246251565e-16 9.947598300641403e-14
+64 256 cube maximum absolute J, E, v, Jraw errors vs smooth reference 1.504352198367087e-14 1.0125233984581428e-13 1.1102230246251565e-16 1.1368683772161603e-13
+64 256 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 1.509903313490213e-14 1.028066520802895e-13 1.1102230246251565e-16 1.1368683772161603e-13
+64 4096 cube maximum absolute J, E, v, Jraw errors vs smooth reference 6.843969835301777e-13 4.099609540730853e-12 2.220446049250313e-16 3.0996316624509745e-12
+64 4096 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 8.723022304479855e-13 5.233591338082988e-12 6.661338147750939e-16 4.092726157978177e-12
+64 16384 cube maximum absolute J, E, v, Jraw errors vs smooth reference 7.49722506299122e-12 4.498357242255224e-11 1.1102230246251565e-15 3.400024706223803e-11
+64 16384 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 6.704081734199008e-12 4.0224490405194047e-11 1.1102230246251565e-15 3.400013603993557e-11
+64 65536 cube maximum absolute J, E, v, Jraw errors vs smooth reference 4.376421447460643e-11 2.625855088922435e-10 2.220446049250313e-15 1.9179091648169333e-10
+64 65536 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 5.4212745403958706e-11 3.2527580628993746e-10 2.4424906541753444e-15 2.354477723898185e-10
+recovered (T = Float32, serial = false, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 5, max_jv_shrink = 0))
+recovered (T = Float32, serial = false, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 6, max_jv_shrink = 0))
+recovered (T = Float32, serial = false, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 8, max_jv_shrink = 0))
+recovered (T = Float32, serial = false, dim = 1, shift = 0, power = 12, kwargs = (max_linear = 12, max_jv_shrink = 0))
+2 processes, W=4096 cubes 14 -> 18
+216 cubes and 168 rectangles accepted
+restricted 18 -> 22 accepted of 42, unchanged by diagnostics
+32 128 cube maximum absolute J, E, v, Jraw errors vs smooth reference 2.204512182801821e-06 1.3227073097032971e-05 3.0530049377475166e-08 5.869192648555455e-06
+32 128 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 2.2343145051895164e-06 1.3346282386583752e-05 3.0530049377475166e-08 5.869192648555455e-06
+32 256 cube maximum absolute J, E, v, Jraw errors vs smooth reference 2.2763355962407417e-06 1.3658013577222405e-05 1.5275835263395265e-08 5.869547986203649e-06
+32 256 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 2.2465332738530464e-06 1.3419594998120843e-05 1.5275835263395265e-08 5.869547986203649e-06
+32 4096 cube maximum absolute J, E, v, Jraw errors vs smooth reference 0.0008903037831243799 0.005341286256943301 7.739050089661248e-07 0.003909304711669392
+32 4096 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 0.00019476182521271923 0.0011686901605658662 1.2016466266473458e-07 0.0007382919095465512
+32 16384 cube maximum absolute J, E, v, Jraw errors vs smooth reference 0.0006775896786907487 0.004065776490723483 8.916811600201413e-08 0.0021913359575830293
+32 16384 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 0.0006775896786907487 0.004065538072144381 8.916811600201413e-08 0.0021913359575830293
+32 65536 cube maximum absolute J, E, v, Jraw errors vs smooth reference 0.0008905191974306059 0.005343532417097174 2.233260887329891e-08 0.003656307926576119
+32 65536 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 0.0008905191974306059 0.005344009254255377 2.233260887329891e-08 0.003656307926576119
+64 128 cube maximum absolute J, E, v, Jraw errors vs smooth reference 2.353672812205332e-14 1.4588330543574557e-13 6.661338147750939e-16 1.0880185641326534e-13
+64 128 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 1.482147737874584e-14 8.171241461241152e-14 1.1102230246251565e-16 9.947598300641403e-14
+64 256 cube maximum absolute J, E, v, Jraw errors vs smooth reference 3.291811268013589e-14 2.0605739337042905e-13 3.3306690738754696e-16 1.5565326805244695e-13
+64 256 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 9.769962616701378e-15 5.88418203051333e-14 1.1102230246251565e-16 5.684341886080802e-14
+64 4096 cube maximum absolute J, E, v, Jraw errors vs smooth reference 7.949196856316121e-13 4.7699622029995226e-12 2.220446049250313e-16 3.637978807091713e-12
+64 4096 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 7.948086633291496e-13 4.768851979974897e-12 3.3306690738754696e-16 3.099742684753437e-12
+64 16384 cube maximum absolute J, E, v, Jraw errors vs smooth reference 3.3965608103869727e-12 2.0379253840019373e-11 4.440892098500626e-16 1.2732925824820995e-11
+64 16384 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 6.6850969204779176e-12 4.011080356747243e-11 1.3322676295501878e-15 3.4000802173750344e-11
+64 65536 cube maximum absolute J, E, v, Jraw errors vs smooth reference 5.949130077453901e-11 3.56948026691839e-10 2.220446049250313e-15 2.4476554116859006e-10
+64 65536 rectangle maximum absolute J, E, v, Jraw errors vs smooth reference 4.9576509564275284e-11 2.9745894636334924e-10 2.220446049250313e-15 2.4476287663333096e-10

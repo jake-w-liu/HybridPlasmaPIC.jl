@@ -1318,6 +1318,14 @@ calculation matched 160 measurements to within 3.5 × 10⁻¹⁶. Closing
 these loops in the shock ramp would require changing the measured edge
 integrals. No score or interpolation rule changed.
 
+**P18 finite residuals and backtracks.** A finite probe or rejected
+line trial left stale infinities in the convergence error. Exhausting
+the line budget counted an unused halving. [Reevaluation](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/weighted/README.md#rejected-trials-and-the-larger-sweep)
+now recovers the reported components. All 42 limited-budget decisions
+per execution mode matched the bounded-probe revision. Independent
+solver checks covered 648 serial cases and 384 two-rank cases.
+Large weights can still amplify midpoint rounding, especially in Float32.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

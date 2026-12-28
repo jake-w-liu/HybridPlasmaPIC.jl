@@ -518,6 +518,28 @@ end
     end
 end
 
+@testset "A rejected finite probe or line trial reports its actual residuals" begin
+    for (reason, h, options) in (
+        (:linear_residual, 40STEP, (; max_linear = 1)),
+        (:backtrack_limit, 4STEP, (; max_backtrack = 0)),
+    )
+        st, species = plasma(; options...)
+        failure = try
+            step!(st, species, h)
+        catch err
+            err isa ImplicitEMConvergenceError || rethrow()
+            err
+        end
+        @test failure.reason == reason
+        @test failure.backtracks == 0
+        w = st.work
+        out, z =
+            reason == :linear_residual ? (w.probe_residual, w.probe) : (w.trial_residual, w.trial)
+        @test failure.residuals == H._implicit_em_residual!(out, st, z)
+        @test all(isfinite, failure.residuals)
+    end
+end
+
 @testset "Fields and charges may miss the constraints by a relative tolerance" begin
     st, species = plasma(; constraint_rtol = 1e-3)
     diagnose() = implicit_em_diagnostics(st, species)

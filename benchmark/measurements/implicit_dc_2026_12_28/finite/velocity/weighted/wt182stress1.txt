@@ -1,0 +1,25 @@
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Threads.nthreads() = 1
+pathof(H) = "<scratch>\\wt182-src\\src\\HybridPlasmaPIC.jl"
+NR = 1
+RANK = 0
+(RANK = 0, suff = "", n = 216, passes = 216)
+(RANK = 0, suff = "-rect", n = 432, passes = 432)
+(T = Float32, p = 7, axes = 9, maxima = (0.21619342104449976, 1.2971605262669985, 2.0, 0.2567452283401508))
+(T = Float32, p = 8, axes = 9, maxima = (0.10024667598299516, 2.601480055897971, 2.0, 0.12804433638939372))
+(T = Float32, p = 12, axes = 9, maxima = (0.16159940296770325, 25.384053254938497, 25.0, 6.50000286102167))
+(T = Float32, p = 14, axes = 9, maxima = (0.26514573813168824, 1.7140727709059032, 2.0, 0.7486617565155029))
+(T = Float32, p = 16, axes = 9, maxima = (0.08333333333333333, 4.0, 3.5, 0.18750004470348358))
+(T = Float64, p = 7, axes = 9, maxima = (0.3286405108381449, 66.18679375803418, 66.5, 0.5554633787204323))
+(T = Float64, p = 8, axes = 9, maxima = (0.20730710181517017, 47.88678930359673, 49.0, 0.597856386096013))
+(T = Float64, p = 12, axes = 9, maxima = (0.27010800381817335, 30.733768970775763, 30.5, 1.274424473012561))
+(T = Float64, p = 14, axes = 9, maxima = (0.5296879895037456, 2.2766352845554474, 2.5, 5.235887990473217))
+(T = Float64, p = 16, axes = 9, maxima = (0.4120892371444844, 2.5688153851134694, 2.0, 9.795390812764118))
+(RANK = 0, probes = ((0.0003452668f0, 3.0f0), (0.018581351f0, 152.0f0)))
+(fixed = true, kind = :linear_residual, residuals = (1.1443915881370614e-5, 6.638151306415097e-8, 0.0), rebuilt = (1.1443915881370614e-5, 6.638151306415097e-8, 0.0), backtracks = 0, newton_iterations = 1, linear_iterations = 2)
+(fixed = true, kind = :backtrack_limit, residuals = (0.0, 5.1958437552457326e-14, 0.0), rebuilt = (0.0, 5.1958437552457326e-14, 0.0), backtracks = 0, newton_iterations = 4, linear_iterations = 13)
+Test Summary: | Pass  Total  Time
+Audit         |   47     47  9.7s
+exit = 0

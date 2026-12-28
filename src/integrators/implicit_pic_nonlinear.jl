@@ -92,7 +92,9 @@ function _implicit_pic_jv!(
             end
             _implicit_pic_all(st, valid) || throw(_implicit_pic_trial(st, :probe_range))
             _implicit_pic_any(st, changed) || throw(_implicit_pic_failure(st, :unresolved_jv))
-            _implicit_pic_residual!(w.probe_residual, st, w.probe)
+            # A failed linear solve reports its last completed probe.
+            metrics = _implicit_pic_residual!(w.probe_residual, st, w.probe)
+            _implicit_pic_set_metrics!(st, metrics)
             for i in eachindex(out)
                 value = _implicit_pic_quotient(w.probe_residual[i], w.residual[i], epsilon, nearest)
                 valid &= isfinite(value)
@@ -299,7 +301,7 @@ function _implicit_pic_solve!(
         accepted = false
         cause = nothing
         alpha = one(T)
-        for _ = 0:controls.max_backtrack
+        for attempt = 0:controls.max_backtrack
             changed, valid = false, true
             try
                 for i in eachindex(w.z)
@@ -312,12 +314,12 @@ function _implicit_pic_solve!(
                 _implicit_pic_any(st, changed) ||
                     throw(_implicit_pic_failure(st, :unresolved_line_search))
                 metrics = _implicit_pic_residual!(w.trial_residual, st, w.trial)
-                trial_rho = max(metrics...)
+                trial_rho = _implicit_pic_set_metrics!(st, metrics)
                 armijo = _from_exact(T, (1 - Q(alpha) / 4) * Q(rho))
                 if trial_rho <= w.tolerance || trial_rho <= armijo
                     copyto!(w.z, w.trial)
                     copyto!(w.residual, w.trial_residual)
-                    rho = _implicit_pic_set_metrics!(st, metrics)
+                    rho = trial_rho
                     w.newton_iterations = Base.checked_add(w.newton_iterations, 1)
                     accepted = true
                     break
@@ -326,13 +328,13 @@ function _implicit_pic_solve!(
                 _implicit_pic_trial_error(st, err) || rethrow()
                 cause = CapturedException(err, catch_backtrace())
             end
-            w.backtracks = Base.checked_add(w.backtracks, 1)
+            attempt == controls.max_backtrack && break
             if st isa _AbstractImplicitEM &&
                alpha == one(T) &&
-               controls.max_backtrack > 0 &&
                w.linear_iterations - start < controls.max_linear
                 _implicit_em_backtrack!(st, A, N, delta, nv, rhsnorm / 2)
             end
+            w.backtracks = Base.checked_add(w.backtracks, 1)
             alpha /= 2
         end
         accepted || throw(_implicit_pic_failure(st, :backtrack_limit, cause))

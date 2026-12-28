@@ -239,7 +239,10 @@ and `max |div E|`. The magnetic scale is `max(1, max |B| / min(dx))`
 using the largest absolute component. A shrinking field can make this
 second check stricter. The report keeps the opening scales and normalized
 defects. A failed nonlinear solve throws `ImplicitEMConvergenceError`
-and leaves the previous boundary intact. The solver makes no automatic
+and leaves the previous boundary intact. A completed directional probe
+or rejected line trial supplies the residuals in the error. Incomplete
+evaluations can leave infinite values. Backtracks count actual halvings.
+The solver makes no automatic
 timestep retry. Intermediate curls, FFTs, currents and gathers
 must stay finite.
 
