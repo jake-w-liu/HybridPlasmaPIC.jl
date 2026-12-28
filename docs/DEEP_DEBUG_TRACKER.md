@@ -1147,6 +1147,8 @@ stopped one ray early and lost a switch on another. The corrected
 units passed 120 robustness checks. Four prior raw and archive pairs
 also resumed with positive heating after rejection of the false pole.
 
+**P38 feedback cost after the pole and mass repairs.** All 34 resource comparisons passed the 1.5 screen on 128-step electron and ion histories. The worst ratio was 1.071, and both readers passed 26 continuation and history checks. [Writer and reader evidence](../benchmark/measurements/ray_branch_2026_12_28/poles/README.md#resource-comparison-after-the-pole-and-reference-mass-fixes) predates the separate Maslov threshold correction.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

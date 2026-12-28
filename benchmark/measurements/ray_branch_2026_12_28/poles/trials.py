@@ -1,11 +1,16 @@
 from pathlib import Path
+import sys
 import statistics, re
 root=Path(__file__).resolve().parent
+stem = "rf86"
+if __name__ == "__main__" and sys.argv[1:] == ["corrected"]:
+    root = root / "corrected"
+    stem = "rh135"
 for r in "ei":
     for prefix in ("a","b"):
         stats=[]
         for j in (1,2,3):
-            log=root/f"rf86{r}{prefix}{j}.txt"
+            log=root/f"{stem}{r}{prefix}{j}.txt"
             content=log.read_text(encoding="utf-8")
             assert "exit = 0" in content
             ctrls=re.findall(r'trial = (\d+), name = :control, time = ([\d.e+\-]+), bytes = (\d+), gctime = ([\d.e+\-]+)',content)

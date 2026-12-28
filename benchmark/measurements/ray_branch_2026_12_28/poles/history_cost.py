@@ -1,10 +1,15 @@
 """Reproduce the paired history screen from the published writer logs."""
 
 from pathlib import Path
+import sys
 from statistics import median
 import re
 
 HERE = Path(__file__).resolve().parent
+prefix = "rf86"
+if __name__ == "__main__" and sys.argv[1:] == ["corrected"]:
+    HERE = HERE / "corrected"
+    prefix = "rh135"
 ROW = re.compile(
     r"trial = (\d+), name = :(\w+), time = ([.\de+-]+), bytes = (\d+), "
     r"gctime = [.\de+-]+, peak_bytes = (0x[0-9a-f]+)"
@@ -13,7 +18,7 @@ OPERATIONS = ["build", "advance", "diagnostic", "save", "archive", "read", "unar
 
 
 def load(name):
-    raw = (HERE / f"rf86{name}.txt").read_text(encoding="utf-8")
+    raw = (HERE / f"{prefix}{name}.txt").read_text(encoding="utf-8")
     assert "exit = 0" in raw
     timed = raw.split("Timed blocks\n")[1]
     rows = ROW.findall(timed)

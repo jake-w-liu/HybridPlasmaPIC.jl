@@ -66,3 +66,20 @@ for 32-step advance times increased from 4.253 to 4.334 s for
 electrons and 4.203 to 4.353 s for ions. The experiment covers
 the two specified 128-step live feedback cases. P38 still needs
 broader conversion, geometry and resource evidence.
+
+## Resource comparison after the pole and reference-mass fixes
+
+The same protocol compared the code at 78665f11 with the six-file
+pole and mass change from f12f0453 applied to 368f388f. This comparison
+predates the switch limit correction in 2fc827a7. All 12 writers
+finished. The [electron](corrected/rh135eread.txt) and
+[ion](corrected/rh135iread.txt) readers each passed 26 checks.
+
+Use `python history_cost.py corrected` for the [34 comparisons](corrected/cost.txt)
+and `python trials.py corrected` for [writer totals](corrected/trials.txt).
+All comparisons passed the 1.5 limit for both ratios. The largest
+ratio of medians and largest paired median were both 1.071, for the
+electron build. Median time per 32 steps changed from 3.993 to 4.093 s
+for electrons and from 4.113 to 4.071 s for ions. Median allocated
+bytes per advance rose by less than 0.001% in each case. Both final
+raw sizes stayed fixed at 46,139 and 59,164 bytes respectively.
