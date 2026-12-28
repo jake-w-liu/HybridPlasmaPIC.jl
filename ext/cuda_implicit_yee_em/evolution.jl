@@ -205,6 +205,7 @@ end
 # The response is quadratic, and the largest Fourier symbol is at most
 # one. An extreme coefficient always takes the general path.
 @inline function _ciy_interior_history(cfg, start, prior, courant)
+    prior <= 1 << 51 || return false
     safe(x) = 4floatmin(Float64) < abs(x) < floatmax(Float64) / 4
     safe(cfg.dt) &&
         safe(cfg.magnetic) &&
@@ -245,10 +246,11 @@ function _ciy_clock(cfg, time, step, interval, courant = nothing)
     end
     # At step two the first duration is known. Later, a bound on the
     # smallest or largest earlier duration must admit the same factors.
-    bound =
-        prior == 1 ? start : _cye_history_duration(cfg.dt, start, prior, floatmin(), floatmax(), 1)
-    bound === nothing && return false
-    if bound != cfg.dt
+    bounds =
+        prior == 1 ? (start,) : _cye_history_bounds(cfg.dt, start, prior, floatmin(), floatmax(), 1)
+    bounds === nothing && return false
+    for bound in bounds
+        bound == cfg.dt && continue
         _ciy_factors(cfg, bound)
         _ciy_response_at(cfg, bound)
     end

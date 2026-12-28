@@ -962,6 +962,14 @@ The independent dense, sparse, nonlinear and production rate
 calculations agree for a frozen wall problem. That result alone
 cannot establish the cause of the discrepancy in the live shock.
 
+**P18 implicit and conducting plate clocks.** A forged opening
+after more than 2⁵³ steps could require a stall at the minimum
+admissible duration. The two restore paths replaced live states for
+periodic implicit, explicit plate and implicit plate runs. A
+[strict lower clock](../benchmark/measurements/implicit_history_2026_12_28/README.md)
+now rules out all six histories while preserving legal neighbors.
+Both physical CUDA versions passed 6,469 targeted checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

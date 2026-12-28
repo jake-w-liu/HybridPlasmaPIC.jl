@@ -236,3 +236,73 @@ end
         @test snapshot(st).time == 7 / 16
     end
 end
+
+# No change to the latest fields, orbit or work. The altered count would
+# require a previous duration below the coefficient floor, or a stalled clock.
+function check_stalled_opening(st, snap, start, prior; admissible)
+    saved = snap(st)
+    interval = (; saved.interval..., time = start, step = prior)
+    time = start + interval.dt
+    @test start < time
+    altered = (; saved..., time, interval, step = prior + 1)
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+        archive_run(arc, st; rng_seed = 18)
+        serialize(raw, altered)
+        save_run(arc, altered, load_run(arc).meta)
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            if admissible
+                restore!(st, path)
+                @test isequal(snap(st), altered)
+                @test step!(st) === st
+            else
+                @test_throws ArgumentError restore!(st, path)
+                @test isequal(snap(st), saved)
+            end
+        end
+    end
+end
+
+@testset "Earlier coefficient floors still require a strictly advancing clock" begin
+    n = 1 << 53
+    empty() = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+    # The response is h^2 * floatmin(), so no earlier h < 1 is admissible.
+    # After n steps the opening is at least n, and one more must advance.
+    for (prior, start, valid) in
+        ((n, Float64(n), true), (n + 1, nextfloat(Float64(n)), true), (n + 1, Float64(n), false))
+        st = init!(
+            cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                empty();
+                dt = 2.0,
+                variable_dt = true,
+                response_frequency = 0x1p-510,
+            ),
+        )
+        @test_throws ArgumentError step!(st; dt = prevfloat(1.0))
+        step!(st; dt = 1.0)
+        step!(st)
+        check_stalled_opening(st, snapshot, start, prior; admissible = valid)
+    end
+
+    # With dx = 4 even h = 4floatmin() gives a subnormal magnetic factor.
+    # After n steps at least n * 4floatmin() has elapsed. A further n
+    # advances increase this by at least two exponent bands.
+    h = 4floatmin()
+    @test nextfloat(n * h, n) > 2n * h
+    for implicit in (nothing, (atol = 1e-13, rtol = 1e-13, max_iterations = 5))
+        st = cuda_yee_pec_em_stepper(
+            (8,),
+            (32.0,),
+            empty();
+            dt = 0.125,
+            variable_dt = true,
+            implicit,
+        )
+        @test_throws ArgumentError step!(st; dt = h)
+        step!(st; dt = 2h)
+        step!(st)
+        check_stalled_opening(st, cuda_yee_em_host_snapshot, 2n * h, 2n; admissible = false)
+    end
+end

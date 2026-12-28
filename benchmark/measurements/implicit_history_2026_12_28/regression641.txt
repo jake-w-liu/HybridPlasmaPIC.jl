@@ -1,0 +1,41 @@
+Excerpt. Evaluated values and stack traces omitted.
+(VERSION = v"1.13.5", source = "<scratch>\\base\\src\\HybridPlasmaPIC.jl", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:20
+  Expression: restore!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:21
+  Expression: isequal(snap(st), saved)
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:20
+  Expression: restore!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:21
+  Expression: isequal(snap(st), saved)
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:20
+  Expression: restore!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:21
+  Expression: isequal(snap(st), saved)
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:20
+  Expression: restore!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:21
+  Expression: isequal(snap(st), saved)
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:20
+  Expression: restore!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:21
+  Expression: isequal(snap(st), saved)
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:20
+  Expression: restore!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier coefficient floors still require a strictly advancing clock: Test Failed at <scratch>\regress.jl:21
+  Expression: isequal(snap(st), saved)
+Test Summary:                                                       | Pass  Fail  Total   Time
+Earlier coefficient floors still require a strictly advancing clock |   19    12     31  36.4s
+ERROR: LoadError: Some tests did not pass: 19 passed, 12 failed, 0 errored, 0 broken.

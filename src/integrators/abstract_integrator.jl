@@ -106,11 +106,14 @@ end
 
 # For a bound on a variable-step clock, repeated maximum increments
 # may overflow or stall even when a shorter history is attainable.
+# With a minimum increment, a stalled sum must still advance by one
+# representable time per remaining step. Spacing never decreases.
 function _fixed_step_replayed_time(
     dt::T,
     steps::Integer,
     time::Union{Float32,Float64};
     saturate = false,
+    lower_bound = false,
     runs = nothing,
 ) where {T<:Union{Float32,Float64}}
     time isa T || throw(ArgumentError("fixed timestep replay requires the clock's precision"))
@@ -118,6 +121,7 @@ function _fixed_step_replayed_time(
     while steps > 0
         previous = _fixed_clock_bits(time)
         next = time + dt
+        lower_bound && next == time && return nextfloat(time, steps)
         saturate && (next == time || !isfinite(next)) && return next
         isfinite(next) && next > time ||
             throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
@@ -136,6 +140,7 @@ function _fixed_step_replayed_time(
         # even significand, so the following increment stays constant
         # until the next band. Probe it with the canonical rounded addition.
         probe = time + dt
+        lower_bound && probe == time && return nextfloat(time, steps)
         saturate && (probe == time || !isfinite(probe)) && return probe
         isfinite(probe) && probe > time ||
             throw(ArgumentError("fixed timestep clock cannot reach the saved step"))

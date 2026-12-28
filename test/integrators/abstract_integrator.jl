@@ -191,6 +191,12 @@ end
         @test replay(dt, count, start) === foldl((time, _) -> time + dt, 1:count; init = start)
     end
     @test replay(one(T), 2^bits) === T(2)^bits
+    for (count, start) in ((2^bits + 3, zero(T)), (5, T(2)^bits + 2))
+        stalled = replay(one(T), count, start; saturate = true)
+        advanced = replay(one(T), count, start; saturate = true, lower_bound = true)
+        @test stalled === (iszero(start) ? T(2)^bits : nextfloat(start))
+        @test advanced === nextfloat(stalled, iszero(start) ? 3 : 4)
+    end
     @test replay(one(T), 0) === zero(T)
     other = T === Float32 ? 0.0 : 0.0f0
     @test_throws "requires the clock's precision" replay(one(T), 1, other)

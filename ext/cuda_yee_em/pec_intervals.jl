@@ -99,9 +99,10 @@ end
 # largest duration that stays below the opening must lie between the
 # minimum and the reference. Above it, take the smallest that reaches
 # the opening. All coefficient range checks are monotone on each side.
-function _cye_history_duration(reference, start, prior, low, high, s)
-    finish(h) = _CH._fixed_step_replayed_time(h, prior, 0.0; saturate = true)
+function _cye_history_duration(reference, start, prior, low, high, s; lower_bound = false)
+    finish(h) = _CH._fixed_step_replayed_time(h, prior, 0.0; saturate = true, lower_bound)
     nominal = finish(reference)
+    lower_bound && start >= nominal && return reference
     start == nominal && return reference
     below = start < nominal
     if below
@@ -126,6 +127,21 @@ function _cye_history_duration(reference, start, prior, low, high, s)
         end
     end
     return duration(below ? l : r)
+end
+
+# When the clock can stall, repeating the minimum duration gives a
+# stronger bound if every addition must also advance. Check both bounds:
+# the saturated maximum can be below the strictly advancing minimum
+# for a single duration. Before 2^51 steps the clock is at most 2^52
+# durations and its half spacing is smaller than the duration.
+function _cye_history_bounds(reference, start, prior, low, high, s)
+    args = (reference, start, prior, low, high, s)
+    bound = _cye_history_duration(args...)
+    bound === nothing && return nothing
+    prior <= 1 << 51 && return (bound,)
+    lower = _cye_history_duration(args...; lower_bound = true)
+    lower === nothing && return nothing
+    return lower == reference || lower == bound ? (bound,) : (bound, lower)
 end
 
 # There is one clock addition per macro interval. The opening of the
@@ -160,8 +176,10 @@ function _cyp_clock(cfg, time, step, interval)
     count = min(prior, 1 << 51)
     lower = _CH._fixed_step_replayed_time(low, count)
     start >= nextfloat(lower, prior - count) || return false
-    bound = _cye_history_duration(cfg.dt, start, prior, low, high, s)
-    bound === nothing && return false
-    _cyp_active(cfg, bound)
+    bounds = _cye_history_bounds(cfg.dt, start, prior, low, high, s)
+    bounds === nothing && return false
+    for bound in bounds
+        _cyp_active(cfg, bound)
+    end
     return true
 end
