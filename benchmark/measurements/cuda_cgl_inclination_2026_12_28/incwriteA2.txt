@@ -1,0 +1,21 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(mode = :inclined, T = Float32, compensated = false, schema = 14, policy = 1)
+(mode = :axial, T = Float32, compensated = false, schema = 14, policy = 1)
+(mode = :along, T = Float32, compensated = false, schema = 16, policy = 1)
+(mode = :across, T = Float32, compensated = false, schema = 16, policy = 3)
+(mode = :inclined, T = Float32, compensated = true, schema = 33, policy = 1)
+(mode = :axial, T = Float32, compensated = true, schema = 33, policy = 1)
+(mode = :along, T = Float32, compensated = true, schema = 35, policy = 1)
+(mode = :across, T = Float32, compensated = true, schema = 35, policy = 3)
+(mode = :inclined, T = Float64, compensated = false, schema = 14, policy = 1)
+(mode = :axial, T = Float64, compensated = false, schema = 14, policy = 1)
+(mode = :along, T = Float64, compensated = false, schema = 16, policy = 2)
+(mode = :across, T = Float64, compensated = false, schema = 16, policy = 3)
+Test Summary:                             | Pass  Total     Time
+Continuation from the previous arithmetic |   24     24  1m09.7s
+exit = 0

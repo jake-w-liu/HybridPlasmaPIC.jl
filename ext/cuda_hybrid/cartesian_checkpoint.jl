@@ -38,7 +38,7 @@ end
 # Policy 4 also expands cancellation between the weaker isotropic
 # contribution and the projected contrast.
 function _cx_policy(st)
-    _cx_cgl(st.configuration) && return 2
+    _cx_cgl(st.configuration) && return 3
     if length(st.g.n) > 1 && st.g.heat !== nothing
         a = st.configuration.adiabatic
         min(a.parallel, a.perpendicular) > 0 && a.perpendicular != a.parallel && return 4
@@ -117,6 +117,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
         s.schema === _cx_schema(c) &&
         (
             s.policy === _CH_POLICY ||
+            (_cx_cgl(c) && s.policy === 2) ||
             s.policy === _cx_temperature_policy(st) ||
             s.policy === _cx_transverse_policy(st) ||
             s.policy === _cx_policy(st)

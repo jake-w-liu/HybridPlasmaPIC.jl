@@ -122,14 +122,53 @@ end
 # erase the complete derivative of a much smaller parallel pressure.
 @inline function _cx_cgl_extrema(pp, pa, x, y, z)
     mask = Int32(!iszero(x)) | (Int32(!iszero(y)) << 1) | (Int32(!iszero(z)) << 2)
-    return max(pp, pa), mask
+    a, b, c = abs(x), abs(y), abs(z)
+    dominant =
+        Int32(a / 2 > max(b, c)) | (Int32(b / 2 > max(a, c)) << 1) | (Int32(c / 2 > max(a, b)) << 2)
+    return max(pp, pa), mask, dominant
 end
-@inline _cx_cgl_merge(a, b) = (max(a[1], b[1]), a[2] | b[2])
+@inline _cx_cgl_merge(a, b) = (max(a[1], b[1]), a[2] | b[2], a[3] & b[3])
 
-function _cx_cgl_axial!(st, f, axis, bound, safe)
+# With an inclined field a large perpendicular pressure can still cancel
+# its entire stress derivative. On the dominant axis write the diagonal
+# as p_parallel + (p_perp - p_parallel) * |B_transverse|² / |B|².
+# Differentiate the two terms separately, as for the other diagonals.
+function _cx_cgl_transverse!(status, diagonal, perp, parallel, magnitude, b, c, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            delta = CUDA.sub_rn(Float64(perp[i]), Float64(parallel[i]))
+            transverse = hypot(Float64(b[i]), Float64(c[i]))
+            ratio = CUDA.div_rn(transverse, Float64(magnitude[i]))
+            value, ok = _chg_stress_component(delta, ratio, ratio)
+            saved = eltype(perp)(value)
+            ok &&
+                (iszero(delta) || iszero(transverse) || (_ch_supported(ratio) && ratio > 0)) &&
+                _ch_supported(saved) &&
+                (iszero(value) || !iszero(saved)) || _ch_flag!(status, 11, i, 3)
+            diagonal[i] = saved
+        end
+    end
+    return nothing
+end
+
+function _cx_cgl_principal!(st, f, axis, bound, safe, B)
     D = ndims(f.pe)
     buf = first(st.fourier.inputs)
     fill!(st.status, Int64(0))
+    if B !== nothing
+        _ch_enqueue!(
+            st,
+            "Cartesian CGL diagonal",
+            _cx_cgl_transverse!,
+            length(f.pe),
+            st.work.gyrotropic.stress[_CX_CGL_COMPONENTS[axis][axis]],
+            f.pe,
+            _cx_cgl_pair(f.gyrotropic)...,
+            B[mod1(axis + 1, 3)],
+            B[mod1(axis + 2, 3)],
+        )
+    end
     for (parallel, p) in ((false, f.pe), (true, f.gyrotropic.fields.parallel))
         !parallel && D == 1 && continue
         scale =
@@ -141,10 +180,12 @@ function _cx_cgl_axial!(st, f, axis, bound, safe)
             _cx_derivatives!(st, f.gradp, (buf,), scale, Val(:first), d:d)
         end
     end
-    for d = (D+1):3
-        fill!(f.gradp[d], zero(eltype(f.pe)))
+    if B === nothing
+        for d = (D+1):3
+            fill!(f.gradp[d], zero(eltype(f.pe)))
+        end
     end
-    return _ch_status!(st.status, st.stream, "Cartesian axial CGL derivatives")
+    return _ch_status!(st.status, st.stream, "Cartesian principal CGL derivatives")
 end
 
 function _cx_cgl_force!(st, f, n, B, policy = _cx_policy(st))
@@ -171,22 +212,26 @@ function _cx_cgl_force!(st, f, n, B, policy = _cx_policy(st))
     # principal pressures therefore bound all entries of (pa-pp) b b.
     # For large inputs keep the separate scales for every Fourier call
     # so small transverse entries do not vanish under a common scaling.
-    bound, mask = mapreduce(
+    bound, mask, dominant = mapreduce(
         _cx_cgl_extrema,
         _cx_cgl_merge,
         f.pe,
         f.gyrotropic.fields.parallel,
         B...;
-        init = (zero(eltype(n)), Int32(0)),
+        init = (zero(eltype(n)), Int32(0), Int32(7)),
     )
     safe = _CH.SpectralOperators._fft_safe_magnitude(eltype(n), length(n), st.g.gain)
-    if policy == 2 && ispow2(mask) && mask < (1 << D)
-        return _cx_cgl_axial!(st, f, trailing_zeros(mask) + 1, bound, safe)
+    if policy >= 2 && ispow2(mask) && mask < (1 << D)
+        return _cx_cgl_principal!(st, f, trailing_zeros(mask) + 1, bound, safe, nothing)
+    end
+    inclined = policy >= 3 && 0 < dominant < (1 << D)
+    if inclined
+        _cx_cgl_principal!(st, f, trailing_zeros(dominant) + 1, bound, safe, B)
     end
     if bound <= safe
-        return _cx_cgl_derivatives!(st, f, w)
+        return _cx_cgl_derivatives!(st, f, w, inclined)
     end
-    _cx_spectral!(st, ntuple(d -> f.gradp[d], D), (f.pe,))
+    inclined || _cx_spectral!(st, ntuple(d -> f.gradp[d], D), (f.pe,))
     for row = 1:3
         components = ntuple(col -> w.stress[_CX_CGL_COMPONENTS[row][col]], D)
         dest = row <= D ? w.div : f.gradp[row]
@@ -208,13 +253,15 @@ end
 # Keep the derivative sums in coordinate order. Swapping the three
 # existing spectral buffers reuses xy from row 1 and yz from row 2.
 # In 3D we transform xz twice to avoid a fourth complex array.
-function _cx_cgl_derivatives!(st, f, w)
+function _cx_cgl_derivatives!(st, f, w, inclined)
     D, n = ndims(f.pe), length(f.pe)
     scale = one(eltype(f.pe))
     a, b, c = st.fourier.inputs
     fill!(st.status, Int64(0))
-    _cx_forward!(st, a, f.pe, scale)
-    _cx_derivatives!(st, ntuple(d -> f.gradp[d], D), (a,), scale, Val(:first))
+    if !inclined
+        _cx_forward!(st, a, f.pe, scale)
+        _cx_derivatives!(st, ntuple(d -> f.gradp[d], D), (a,), scale, Val(:first))
+    end
     for row = 1:3
         slots = row == 1 ? (a, b, c) : row == 2 ? (b, a, c) : (a, c, b)
         inputs = ntuple(d -> slots[d], D)

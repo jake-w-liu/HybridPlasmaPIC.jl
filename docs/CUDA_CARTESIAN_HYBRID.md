@@ -139,10 +139,20 @@ along the remaining axes. This preserves the entire parallel force
 when p∥ is too small to affect the rounded difference p∥ − p⊥.
 The device detects this case in the principal pressure reduction.
 
-Cartesian schemas 14 and 33 use policy 2 for this direct axial derivative.
-A reader replays a policy 1 record using separate pressure and stress
-derivatives. Zero time, rejection and a second save preserve the policy.
-A new initialization or a successful positive step selects policy 2.
+A small transverse field can also leave a finite longitudinal force.
+If |Bᵢ|/2 exceeds both other component magnitudes at every node and
+axis i is active, the solver instead differentiates the two terms
+of Pᵢᵢ = p∥ + (p⊥ − p∥)(Bⱼ² + Bₖ²)/|B|² separately. Here j and k are the
+two transverse axes. The solver makes one choice over the entire grid.
+The [inclined-field comparison](../benchmark/measurements/cuda_cgl_inclination_2026_12_28/README.md)
+covers all active axes at both precisions.
+
+Cartesian schemas 14 and 33 use policy 3 for these derivatives.
+A reader replays policy 1 with the separate perpendicular pressure
+and stress derivatives on every grid. Policy 2 uses the principal
+derivatives only for exact axial alignment. Zero time, rejection and
+a second save preserve the policy. A new initialization or a successful
+positive step selects policy 3.
 
 The checkpoint stores p⊥ in `fields.pe` and the complete div P
 in `fields.gradp`. The magnitude and p∥ are in `gyrotropic.fields`.

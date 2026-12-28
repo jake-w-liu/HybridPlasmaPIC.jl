@@ -165,7 +165,7 @@ end
     )
     st = init!(make(ps))
     initial = cuda_hybrid_host_snapshot(st)
-    @test initial.policy === 2
+    @test initial.policy === 3
     @test initial.gyrotropic.fields.parallel == initial.fields.n .^ 3
     grad = T(7π / 4)
     @test initial.fields.gradp[axis][1] ≈ grad rtol = 8eps(T) atol = 0
@@ -191,5 +191,53 @@ end
         result = cuda_hybrid_host_snapshot(reader)
         @test isequal(result, cuda_hybrid_host_snapshot(st))
         @test only(result.species).v[axis][1] ≈ -grad * T(5 / 256) rtol = 16eps(T) atol = 0
+    end
+end
+
+# A tilt of 2^-30 is enough to put one unit of transverse pressure
+# back into the longitudinal stress. The neighbors of the origin have
+# n = 2 and 1. Their diagonal pressure difference is 7 + (1 + r^2)
+# up to terms below the resolution of both grid types.
+@testset "Inclined CGL pressure $T $axis" for T in (Float32, Float64), axis = 1:3
+    D = axis
+    n = ntuple(d -> d == axis ? 4 : 2, D)
+    ps = ParticleSet{D,T}(prod(n))
+    for (i, I) in enumerate(CartesianIndices(n))
+        for d = 1:D
+            ps.x[d][i] = I[d] - 1
+        end
+        ps.weight[i] = I[axis] == 2 ? 2 : 1
+    end
+    law = CGLElectrons{T}(ldexp(one(T), 60), one(T))
+    for r in (0, -2)
+        b = ldexp(one(T), -30)
+        B = ntuple(d -> device(fill((one(T), b, r * b)[mod1(d - axis + 1, 3)], n)), 3)
+        make(p) = cuda_hybrid_stepper(
+            n,
+            T.(n),
+            HybridModel(law),
+            device(p);
+            dt = T(1 / 64),
+            B,
+            shape = NGP(),
+        )
+        st = init!(make(ps))
+        initial = cuda_hybrid_host_snapshot(st)
+        @test initial.policy === 3
+        grad = T((8 + r^2) * π / 4)
+        @test initial.fields.gradp[axis][1] ≈ grad rtol = 16eps(T) atol = 0
+        @test initial.fields.E[axis][1] ≈ -grad rtol = 16eps(T) atol = 0
+        in_directory() do dir
+            path = joinpath(dir, "raw")
+            save_checkpoint(path, st)
+            reader = make(ParticleSet{D,T}(1))
+            load_checkpoint!(reader, path)
+            @test isequal(cuda_hybrid_host_snapshot(reader), initial)
+            for policy in (1, 2)
+                serialize(path, (; initial..., policy))
+                @test_throws "constitutive replay" load_checkpoint!(reader, path)
+                @test isequal(cuda_hybrid_host_snapshot(reader), initial)
+            end
+        end
     end
 end

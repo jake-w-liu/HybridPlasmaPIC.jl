@@ -599,6 +599,14 @@ pending magnetic edit. The cyclic replay uses an existing candidate
 bank. The integrated 6.4.1 controls passed 748 D1 checks, including
 the writer, initial moments and the cyclic receipt.
 
+**P14 inclined pressure.** At finite inclination the axial-only
+policy still returned zero in 48 cases. A second projection of the
+diagonal now preserves the transverse pressure and longitudinal
+derivative separately. [Both physical runs](../benchmark/measurements/cuda_cgl_inclination_2026_12_28/README.md)
+passed all 48 comparisons and 239 integration assertions. Four
+fresh processes passed 204 continuation checks each. The earlier
+writers could not advance the extreme Float32 history.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

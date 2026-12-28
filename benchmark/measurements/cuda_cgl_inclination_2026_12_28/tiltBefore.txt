@@ -1,0 +1,684 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(T = Float32, dims = 1, axis = 1, e = 60, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 1, 1, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 1, axis = 1, e = 60, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 1, 1, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 1, axis = 1, e = 124, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 1, 1, 124, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 1, axis = 1, e = 124, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 1, 1, 124, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 1, e = 60, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 1, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 1, e = 60, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 1, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 1, e = 124, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 1, 124, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 1, e = 124, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 1, 124, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 2, e = 60, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 2, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 2, e = 60, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 2, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 2, e = 124, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 2, 124, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 2, axis = 2, e = 124, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 2, 2, 124, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 1, e = 60, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 1, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 1, e = 60, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 1, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 1, e = 124, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 1, 124, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 1, e = 124, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 1, 124, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 2, e = 60, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 2, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 2, e = 60, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 2, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 2, e = 124, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 2, 124, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 2, e = 124, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 2, 124, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 3, e = 60, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 3, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 3, e = 60, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 3, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 3, e = 124, r = 0, theory = 6.2831855f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 3, 124, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float32, dims = 3, axis = 3, e = 124, r = -2, theory = 9.424778f0, observed = 0.0f0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float32, 3, 3, 124, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 1, axis = 1, e = 60, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 1, 1, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 1, axis = 1, e = 60, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 1, 1, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 1, axis = 1, e = 1020, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 1, 1, 1020, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 1, axis = 1, e = 1020, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 1, 1, 1020, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 1, e = 60, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 1, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 1, e = 60, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 1, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 1, e = 1020, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 1, 1020, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 1, e = 1020, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 1, 1020, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 2, e = 60, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 2, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 2, e = 60, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 2, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 2, e = 1020, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 2, 1020, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 2, axis = 2, e = 1020, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 2, 2, 1020, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 1, e = 60, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 1, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 1, e = 60, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 1, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 1, e = 1020, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 1, 1020, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 1, e = 1020, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 1, 1020, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 2, e = 60, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 2, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 2, e = 60, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 2, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 2, e = 1020, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 2, 1020, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 2, e = 1020, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 2, 1020, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 3, e = 60, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 3, 60, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 3, e = 60, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 3, 60, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 3, e = 1020, r = 0, theory = 6.283185307179586, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 3, 1020, 0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+(T = Float64, dims = 3, axis = 3, e = 1020, r = -2, theory = 9.42477796076938, observed = 0.0, policy = 2)
+
+Projected diagonal force: Test Failed at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51
+  Expression: tilted(T, dims, axis, e, r)
+   Evaluated: tilted(Float64, 3, 3, 1020, -2)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:51 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:49
+Test Summary:            | Fail  Total     Time
+Projected diagonal force |   48     48  1m25.9s
+RNG of the outermost testset: Random.Xoshiro(0x4428beb20fcdb8f6, 0x1c633e1128ec72d7, 0x1e1a7638188ce0fe, 0xbfcb8a78408708e6, 0x6e679147c904b4bb)
+ERROR: LoadError: Some tests did not pass: 0 passed, 48 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\cuda_cgl_inclination_2026_12_28\tilt.jl:48
+exit = 1

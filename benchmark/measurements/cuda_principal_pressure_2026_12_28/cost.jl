@@ -86,7 +86,7 @@ function benchmark(T)
             save_checkpoint(raw, previous)
             load_checkpoint!(previous, raw)
             @test isequal(cuda_hybrid_host_snapshot(previous), record)
-            @test cuda_hybrid_host_snapshot(step!(previous)).policy == 2
+            @test cuda_hybrid_host_snapshot(step!(previous)).policy == 3
         end
         println((historical = :cgl, T = T, initial_and_advanced = :pass))
         flush(stdout)
