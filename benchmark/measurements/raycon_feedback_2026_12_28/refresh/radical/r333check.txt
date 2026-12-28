@@ -1,0 +1,30 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r333-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary:                 |  Pass  Total  Time
+One-round affine square roots | 30000  30000  3.4s
+(T = Float32, i = 1, tag = :old, ms = 344.46900000000005, bytes = 88326191, gctime = 0.0648604)
+(T = Float32, i = 1, tag = :new, ms = 29.854599999999998, bytes = 13271343, gctime = 0.0)
+(T = Float32, i = 2, tag = :new, ms = 22.4052, bytes = 13271343, gctime = 0.0)
+(T = Float32, i = 2, tag = :old, ms = 228.8041, bytes = 88326191, gctime = 0.0600102)
+(T = Float32, i = 3, tag = :old, ms = 135.3664, bytes = 88326191, gctime = 0.0)
+(T = Float32, i = 3, tag = :new, ms = 26.774099999999997, bytes = 13271343, gctime = 0.0)
+(T = Float32, i = 4, tag = :new, ms = 26.3188, bytes = 13271343, gctime = 0.0)
+(T = Float32, i = 4, tag = :old, ms = 203.8518, bytes = 88326191, gctime = 0.0486215)
+(T = Float32, i = 5, tag = :old, ms = 135.6307, bytes = 88326191, gctime = 0.0)
+(T = Float32, i = 5, tag = :new, ms = 35.0842, bytes = 13271343, gctime = 0.0)
+(T = Float32, i = 6, tag = :new, ms = 24.8507, bytes = 13271343, gctime = 0.0)
+(T = Float32, i = 6, tag = :old, ms = 257.9182, bytes = 88326191, gctime = 0.0466844)
+(T = Float64, i = 1, tag = :old, ms = 373.3, bytes = 178270223, gctime = 0.0)
+(T = Float64, i = 1, tag = :new, ms = 33.001200000000004, bytes = 13817503, gctime = 0.0)
+(T = Float64, i = 2, tag = :new, ms = 22.7786, bytes = 13817503, gctime = 0.0)
+(T = Float64, i = 2, tag = :old, ms = 512.5345, bytes = 178270191, gctime = 0.1022419)
+(T = Float64, i = 3, tag = :old, ms = 442.9285, bytes = 178270191, gctime = 0.0699674)
+(T = Float64, i = 3, tag = :new, ms = 26.1634, bytes = 13817503, gctime = 0.0)
+(T = Float64, i = 4, tag = :new, ms = 24.0019, bytes = 13817503, gctime = 0.0)
+(T = Float64, i = 4, tag = :old, ms = 432.73060000000004, bytes = 178270191, gctime = 0.0992358)
+(T = Float64, i = 5, tag = :old, ms = 374.5342, bytes = 178270223, gctime = 0.0772443)
+(T = Float64, i = 5, tag = :new, ms = 28.0603, bytes = 13817503, gctime = 0.0)
+(T = Float64, i = 6, tag = :new, ms = 17.7754, bytes = 13817503, gctime = 0.0)
+(T = Float64, i = 6, tag = :old, ms = 441.2138, bytes = 178270223, gctime = 0.0948706)
+exit = 0

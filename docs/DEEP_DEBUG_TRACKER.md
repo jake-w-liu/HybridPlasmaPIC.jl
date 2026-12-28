@@ -1748,6 +1748,13 @@ recovered 36 missing refusals. The probe, package heating, standalone
 conversion and Case 33 checks passed 517 assertions. The paired pulsed
 receivers passed 202 writer and 280 fresh reader assertions.
 
+**P38, exact ion kick.** The second writer study exposed substantial
+time and allocation in replay of the thermal kick. Integer square roots
+now give the lower IEEE significand directly. The exact midpoint
+comparison is unchanged. [Both searches and a 4,096-bit reference](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/radical/README.md)
+agreed in 30,000 comparisons. Allocations per 4,096 inputs fell from
+88.3 to 13.3 MB in Float32 and from 178.3 to 13.8 MB in Float64.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

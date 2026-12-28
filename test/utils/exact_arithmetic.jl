@@ -112,6 +112,30 @@ end
     )
 end
 
+@testset "Root sum floors across cancellation and IEEE midpoints" begin
+    for T in (Float16, Float32, Float64), x in hard_cases(T), direction in (-1, 1)
+        # Make the exact sum x with either sign of the radical, including
+        # very small differences between order-one operands.
+        y = direction * x
+        for a in (Q(7, 11), Q(-7, 11))
+            expected = rounded(T, y)
+            c = Q(25, 49)
+            b = (y - a) * Q(5, 7)
+            if isfinite(expected)
+                @test H._round_inverse_root_sum(T, a, b, c, "root") === expected
+            else
+                @test_throws "root is outside its materialized range" H._round_inverse_root_sum(
+                    T,
+                    a,
+                    b,
+                    c,
+                    "root",
+                )
+            end
+        end
+    end
+end
+
 @testset "A sum of two scaled integers is compared with a third" begin
     numbers = ((0, 0), (1, 0), (3, -1), (1, 90), (5, 88), (1, -90), (7, -3))
     scaled((n, e)) = (BigInt(n), Int128(e))

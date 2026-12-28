@@ -185,6 +185,42 @@ function _inverse_root_sum_sign(a, b, norm2)
     return x * sign(cmp(a^2 * norm2, b^2))
 end
 
+# For an integer z and positive integer d, floor((z + r)/d) depends
+# only on floor(r). Take the integer root before dividing, rounding a
+# negative irrational term toward minus infinity.
+function _scaled_root_sum_floor(signed, den, root_sign, square, shift)
+    n, d = numerator(square) << (2shift), denominator(square)
+    q = isqrt(div(n, d))
+    if root_sign < 0
+        q = q^2 * d == n ? -q : -q - 1
+    end
+    # The caller has already selected the sign of the complete sum.
+    return div((signed << shift) + q, den)
+end
+
+function _round_ieee_root_sum(T, signed, den, root_sign, square, compare, negative, context)
+    p = precision(T)
+    minimum_quantum = exponent(floatmin(T)) - p + 1
+    # Start with several guard bits relative to the rational addend.
+    # If cancellation leaves too few, use the finest output spacing.
+    shift = clamp(p + 4 + ndigits(den; base = 2) - ndigits(signed; base = 2), 0, -minimum_quantum)
+    high = _scaled_root_sum_floor(signed, den, root_sign, square, shift)
+    if shift < -minimum_quantum && ndigits(high; base = 2) < p
+        shift = -minimum_quantum
+        high = _scaled_root_sum_floor(signed, den, root_sign, square, shift)
+    end
+    drop = max(0, ndigits(high; base = 2) - p)
+    quantum = drop - shift
+    lower = high >> drop
+    side = compare(2lower + 1, quantum - 1)
+    if side > 0 || (iszero(side) && isodd(lower))
+        lower += 1
+    end
+    result = _pack_rounded_ieee(T, lower, quantum, negative)
+    isfinite(result) || throw(ArgumentError("$context is outside its materialized range"))
+    return result
+end
+
 # Round a + b / sqrt(norm2) in one operation, including near cancellation.
 function _round_inverse_root_sum(
     ::Type{T},
@@ -223,6 +259,18 @@ function _round_inverse_root_sum(
             Int128(0),
             numerator(square),
             Int128(2 * shift),
+        )
+    end
+    if T <: Union{Float16,Float32,Float64}
+        return _round_ieee_root_sum(
+            T,
+            signed,
+            den,
+            root_sign,
+            square,
+            compare,
+            direction < 0,
+            context,
         )
     end
     return _round_finite_component(T, compare, direction < 0, context)
