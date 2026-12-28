@@ -1161,6 +1161,13 @@ also resumed with positive heating after rejection of the false pole.
 
 **P14 resident bath followed by Coulomb collisions.** Cartesian CUDA schemas 10 and 11 retain both openings, replay the two velocity maps and publish after both succeed. [Physical results](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/README.md) per release include 818 public and 10,145 science and resource checks, with 36 numerical rows matching. The largest moment residual was 4.035 standard errors. Both releases used zero uploads and six additional small downloads. A further two-cell cyclic visit inconsistency remains under review.
 
+**Physical CUDA regression at `fb7d0429`.** On the RTX PRO 4000 outside MPI,
+the complete [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/fb7d0429-6.4.1.txt)
+and [CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/fb7d0429-6.txt)
+suites passed 85,797 checks each on Julia 1.13.5, taking 41m47s and
+40m49s in the test harness. These results predate the ordered bath
+and Coulomb source.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
