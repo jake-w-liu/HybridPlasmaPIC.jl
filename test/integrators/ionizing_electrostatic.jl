@@ -183,6 +183,56 @@ end
     end
 end
 
+@testset "A light neutral cannot supply a spurious ionization impulse" begin
+    for T in (Float32, Float64)
+        mn, u, speed =
+            T === Float32 ? (T(2^-16), T(259 / 256), T(2^-10)) :
+            (T(1e-10), T(2053 / 2048), T(2^-25))
+        # The impact target moves with the primary. Whatever direction is
+        # drawn, the relative speed after scattering is at most twice the
+        # elastic radius. Even this maximum is below the ionization threshold.
+        @test 2 * Q(mn) * Q(speed) / (1 + Q(mn)) < Q(eps(T)) / 2
+        g = FourierGrid((5,), (one(T),))
+        ps = together(g, [(T(1 / 8),)]; speed = 0)
+        ps[1].v[2][1] = ps[2].v[2][1] = u
+        gas = (nσ = 64 / speed, mass = mn, velocity = (zero(T), u, speed), rng = Xoshiro(42))
+        st, _ = started(
+            g,
+            ps;
+            neutral_inventory = 1,
+            neutral_velocity = (zero(T), u, zero(T)),
+            cross_section = 64 / eps(T),
+            E_iz = eps(T)^2 / 8,
+            elastic_neutral = gas,
+        )
+        initial = copy(st.rng)
+        step!(st, ps, 1)
+        @test ps[1].v[2][1] == u
+        @test !iszero(ps[1].v[3][1])
+        @test iszero(st.elastic.last.bath_momentum[2])
+        @test iszero(st.last.events) && st.nextid == 3 && st.rng == initial
+        @test electrostatic_diagnostics(st, ps).neutral_remaining == 1
+
+        # The radius can be small even when twice the relative speed overflows.
+        for sign in (-1, 1)
+            p = ParticleSet{1,T}(1; q = -1, m = ldexp(one(T), precision(T) + 6))
+            p.v[2][1] = u
+            drift = (zero(T), sign * floatmax(T), zero(T))
+            collide_neutral_mcc!(
+                p,
+                1;
+                nσ = 1,
+                T_n = 0,
+                m_n = floatmin(T),
+                u_n = drift,
+                rng = Xoshiro(42),
+            )
+            @test only(p.v[2]) == u
+            @test !iszero(only(p.v[3]))
+        end
+    end
+end
+
 @testset "Elastic collisions precede ionization, $kind" for kind in (:prescribed, :recoiling)
     dt, species = 1 / 32, plasma(LINE, 40)
     drift, thermal = (0.5, 0.25, -0.125), kind === :recoiling ? 0.25 : 0.0

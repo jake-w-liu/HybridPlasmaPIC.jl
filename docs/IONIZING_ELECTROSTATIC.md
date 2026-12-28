@@ -581,12 +581,13 @@ back if the later ionization or field refresh fails. If a mass fraction
 is too small to retain its precision, the scattering step multiplies
 by the velocity before restoring the binary exponent. A tiny fraction
 can then deliver a representable velocity change.
-When the relative speed is at most `sqrt(eps(T))` times the magnitude
-of an incoming particle component, the solver applies that component
-of the impulse directly. Rounding the two contributions to a large
-common drift separately could otherwise move a particle by more than
-the entire impulse. This correction can change a subsequent collision
-or ionization in a nearly comoving beam.
+The elastic impulse changes the particle speed by at most twice the
+scattering radius `m_n |v − U| / (m_p + m_n)`. When this radius is at
+most `sqrt(eps(T))` times the magnitude of an incoming velocity component,
+the solver adds that component of the impulse directly. Rounding the two
+contributions to a large common drift separately could otherwise move
+the particle by more than the entire impulse and trigger a false ionization.
+This matters for nearly comoving beams and for light neutral targets.
 
 ### Recoiling elastic reservoir
 

@@ -892,6 +892,15 @@ component at 2⁻⁶⁷⁵, loss at the smallest normal speed, a resting
 pair and a unit-speed control. All eight regression assertions and
 six reproducer checks passed on CUDA.jl 6.6.0.
 
+**P36 recoil with a light neutral.** The comoving case at
+`40e2aa35` used a small relative speed to select the direct impulse.
+With a small neutral mass fraction the impulse can be tiny even at a
+larger speed. An error of one unit in the last place caused a false
+ionization in both precisions. Screening the scattering radius
+instead kept the incident energy below threshold and preserved the
+stock, IDs and ionization RNG. The [two runs](../benchmark/measurements/reaction_growth_2026_12_28/README.md#mass-ratio-and-ionization)
+and all 5,966 focused checks passed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,44 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+u = 1.0117188f0
+s = 0.0009765625f0
+mp = 65536.0f0
+mn = 1.0f0
+out = (7.047033f-9, 1.0117188f0, 2.006697f-8)
+(out[2] - u) / eps(T) = 0.0f0
+Float64(exact_bound / eps(T)) = 0.24999618536094115
+Float64(energy / Eiz) = 0.1273235095348193
+Float64((Q(mp) * exact_bound ^ 2) / (2 * Q(Eiz))) = 0.24999237078008818
+d.last_ionization.events = 0
+d.neutral_remaining = 1//1
+d.nextid = 0x0000000000000003
+st.elastic.last.bath_momentum[2] = 0//1
+st.rng == Xoshiro(127) = true
+Sys.maxrss() = 0x000000002bf28000
+  5.500982 seconds (10.47 M allocations: 570.656 MiB, 4.01% gc time, 99.65% compilation time)
+T = Float64
+u = 1.00244140625
+s = 2.9802322387695312e-8
+mp = 1.0e10
+mn = 1.0
+out = (1.4094273187203828e-18, 1.00244140625, 4.013455781770716e-18)
+(out[2] - u) / eps(T) = 0.0
+Float64(exact_bound / eps(T)) = 0.026843545597315645
+Float64(energy / Eiz) = 0.0014679850450068145
+Float64((Q(mp) * exact_bound ^ 2) / (2 * Q(Eiz))) = 0.0028823037609406565
+d.last_ionization.events = 0
+d.neutral_remaining = 1//1
+d.nextid = 0x0000000000000003
+st.elastic.last.bath_momentum[2] = 0//1
+st.rng == Xoshiro(127) = true
+Sys.maxrss() = 0x000000002d5bf000
+  4.547886 seconds (16.11 M allocations: 869.498 MiB, 4.73% gc time, 99.71% compilation time)
+Test Summary:                            | Pass  Total  Time
+Angular range and extreme-speed controls | 1537   1537  0.1s
+Test Summary:                            | Pass  Total  Time
+Angular range and extreme-speed controls | 1537   1537  0.1s
+Sys.maxrss() = 0x000000002d5bf000

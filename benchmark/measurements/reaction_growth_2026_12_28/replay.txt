@@ -1,0 +1,15 @@
+2026-12-28T12:16:41.1849193+08:00 10.5398292541504 GiB free; <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 --heap-size-hint=1G --pkgimages=existing --compiled-modules=existing --project=../env -O2 ../replay.jl
+pathof(HybridPlasmaPIC) = "<scratch>\\archive\\src\\HybridPlasmaPIC.jl"
+equal_pairs repeated the next step from the checkpoint and the archive
+elastic repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+equal_pairs repeated the next step from the checkpoint and the archive
+equal_pairs agreed across revisions on saved diagnostics, state and next state
+elastic repeated the next step from the checkpoint and the archive
+elastic agreed across revisions on saved diagnostics, state and next state
+elastic_gas repeated the next step from the checkpoint and the archive
+elastic_gas agreed across revisions on saved diagnostics, state and next state
+gas repeated the next step from the checkpoint and the archive
+gas agreed across revisions on saved diagnostics, state and next state
+2026-12-28T12:17:28.1937437+08:00 Exit 0

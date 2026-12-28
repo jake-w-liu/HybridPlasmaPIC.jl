@@ -890,11 +890,25 @@ end
     return _finite_muldiv(mass, v, other)
 end
 
-# For nearly comoving particles the roundoff of the lab-frame centre
-# can exceed the whole impulse. Work relative to the particle in those
-# components. The speed bound keeps the subtraction safely in range.
-@inline function _neutral_drift_component(v::T, g, speed, direction, μn, mn, mp, ordinary) where {T}
-    speed <= sqrt(eps(T)) * abs(v) || return ordinary
+# The velocity change is at most twice the scattering radius. Even at ordinary
+# relative speed a light neutral can give a much smaller kick than rounding
+# the lab-frame centre. Add that kick directly to the incoming component.
+@inline function _neutral_drift_component(
+    v::T,
+    g,
+    speed,
+    radius,
+    direction,
+    μn,
+    mn,
+    mp,
+    ordinary,
+) where {T}
+    radius <= sqrt(eps(T)) * abs(v) || return ordinary
+    if speed > floatmax(T) / 2
+        # The unscaled difference can overflow even though the kick is small.
+        return v + (radius * direction - _neutral_mass_product(μn, g, mn, mp))
+    end
     return v + _neutral_mass_product(μn, speed * direction - g, mn, mp)
 end
 
@@ -1039,6 +1053,7 @@ function _neutral_mcc_apply!(
             vx[p],
             gx,
             gmag,
+            radius,
             sinχ * cx,
             μn,
             neutral_mass,
@@ -1049,6 +1064,7 @@ function _neutral_mcc_apply!(
             vy[p],
             gy,
             gmag,
+            radius,
             sinχ * sy,
             μn,
             neutral_mass,
@@ -1059,6 +1075,7 @@ function _neutral_mcc_apply!(
             vz[p],
             gz,
             gmag,
+            radius,
             cosχ,
             μn,
             neutral_mass,

@@ -1,0 +1,21 @@
+2026-12-28T12:22:18.7855857+08:00 12.3625793457031 GiB free; <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 --heap-size-hint=1G --pkgimages=existing --compiled-modules=existing --project=../env -O2 ../full49.jl
+pathof(HybridPlasmaPIC) = "<scratch>\\archive\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+part 1 took 7.5 s
+part 2 took 35.4 s
+part 3 took 3.4 s
+part 4 took 5.6 s
+part 5 took 1.7 s
+part 6 took 19.1 s
+part 7 took 1.2 s
+part 8 took 7.1 s
+part 9 took 0.0 s
+length(results) = 64
+count((x->begin
+            #= <scratch>\full49.jl:8 =#
+            x.status == "pass"
+        end), results) = 64
+Sys.maxrss() = 0x00000000449c6000
+2026-12-28T12:24:13.5576789+08:00 Exit 0

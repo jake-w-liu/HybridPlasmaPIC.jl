@@ -1,0 +1,14 @@
+2026-12-28T11:58:25.9635524+08:00 13.8040084838867 GiB free; <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 --heap-size-hint=1G --pkgimages=existing --compiled-modules=existing --project=../env -O2 benchmark/ionizing_electrostatic.jl measure ../before equal_pairs elastic elastic_gas gas
+equal_pairs             17.9 ms      5.17 MB      0 created    540 removed
+(name = :equal_pairs, setup = (ms = 12.2632, bytes = 13961512), steps = [(ms = 17.5226, bytes = 5265190), (ms = 18.6579, bytes = 5376326), (ms = 16.1517, bytes = 5170623), (ms = 18.2958, bytes = 5167815), (ms = 17.877, bytes = 5596422)], diagnostics = (ms = 4.164000000000001, bytes = 3203126))
+(name = :equal_pairs, save = (ms = 22.2359, bytes = 6886379), load = (ms = 11.8414, bytes = 16892903), file_bytes = 6709113, peak_bytes = 0x0000000034457000)
+elastic                  9.8 ms      0.03 MB      0 created      0 removed
+(name = :elastic, setup = (ms = 5.7877, bytes = 7667148), steps = [(ms = 9.9427, bytes = 31072), (ms = 9.8413, bytes = 31064), (ms = 9.8052, bytes = 31088), (ms = 9.7024, bytes = 31096), (ms = 9.6705, bytes = 31096)], diagnostics = (ms = 1.1492, bytes = 52952))
+(name = :elastic, save = (ms = 17.023699999999998, bytes = 231028), load = (ms = 20.5575, bytes = 13895952), file_bytes = 6851096, peak_bytes = 0x00000000369be000)
+elastic_gas             10.5 ms      0.06 MB      0 created      0 removed
+(name = :elastic_gas, setup = (ms = 17.641000000000002, bytes = 7678316), steps = [(ms = 10.5159, bytes = 60432), (ms = 10.9582, bytes = 60584), (ms = 9.3276, bytes = 60576), (ms = 11.675899999999999, bytes = 60664), (ms = 10.4473, bytes = 60752)], diagnostics = (ms = 1.8214, bytes = 92295))
+(name = :elastic_gas, save = (ms = 17.637900000000002, bytes = 265371), load = (ms = 22.4588, bytes = 13927479), file_bytes = 6851166, peak_bytes = 0x0000000037161000)
+gas                     15.8 ms      0.74 MB   1588 created      0 removed
+(name = :gas, setup = (ms = 7.2293, bytes = 7666020), steps = [(ms = 15.542399999999999, bytes = 3715972), (ms = 15.3998, bytes = 756407), (ms = 15.8482, bytes = 741943), (ms = 16.382399999999997, bytes = 765759), (ms = 16.603099999999998, bytes = 763087)], diagnostics = (ms = 1.2863, bytes = 62464))
+(name = :gas, save = (ms = 19.8276, bytes = 343646), load = (ms = 181.2394, bytes = 28775405), file_bytes = 7842582, peak_bytes = 0x00000000390d9000)
+2026-12-28T11:59:15.4423963+08:00 Exit 0

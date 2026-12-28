@@ -1,0 +1,31 @@
+2026-12-28T12:18:13.7281151+08:00 9.84083938598633 GiB free; <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 --heap-size-hint=1G --pkgimages=existing --compiled-modules=existing --project=../env -O2 ../repeated.jl
+pathof(HybridPlasmaPIC) = "<scratch>\\archive\\src\\HybridPlasmaPIC.jl"
+equal_pairs repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+(name = :equal_pairs, j = 0, load_ms = 14.2378, load_alloc = 17881118, load_gc_ms = 0.0, diag_ms = 5.1116, diag_alloc = 3192470, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 1, load_ms = 13.8589, load_alloc = 17885397, load_gc_ms = 0.0, diag_ms = 4.5696, diag_alloc = 3192502, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 2, load_ms = 11.871400000000001, load_alloc = 17887365, load_gc_ms = 0.0, diag_ms = 4.3594, diag_alloc = 3192502, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 3, load_ms = 14.323799999999999, load_alloc = 17887477, load_gc_ms = 0.0, diag_ms = 4.2643, diag_alloc = 3192422, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 4, load_ms = 13.354800000000001, load_alloc = 17887317, load_gc_ms = 0.0, diag_ms = 4.5887, diag_alloc = 3192454, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 5, load_ms = 12.7298, load_alloc = 17885109, load_gc_ms = 0.0, diag_ms = 4.3392, diag_alloc = 3192422, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 6, load_ms = 11.9342, load_alloc = 17883054, load_gc_ms = 0.0, diag_ms = 4.4704999999999995, diag_alloc = 3192502, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 7, load_ms = 12.7326, load_alloc = 17887413, load_gc_ms = 0.0, diag_ms = 6.2311, diag_alloc = 3192518, diag_gc_ms = 1.7886)
+(name = :equal_pairs, j = 8, load_ms = 11.7906, load_alloc = 17886341, load_gc_ms = 0.0, diag_ms = 4.2652, diag_alloc = 3192454, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 9, load_ms = 11.870500000000002, load_alloc = 17879175, load_gc_ms = 0.0, diag_ms = 6.1967, diag_alloc = 3192470, diag_gc_ms = 1.7593)
+(name = :equal_pairs, j = 10, load_ms = 14.1052, load_alloc = 17885141, load_gc_ms = 0.0, diag_ms = 5.3113, diag_alloc = 3192486, diag_gc_ms = 0.0)
+(name = :equal_pairs, j = 11, load_ms = 13.8584, load_alloc = 17885317, load_gc_ms = 0.0, diag_ms = 4.8662, diag_alloc = 3192438, diag_gc_ms = 0.0)
+(name = :equal_pairs, median_load_ms = 12.7326, median_diagnostics_ms = 4.5696)
+(name = :gas, j = 0, load_ms = 21.110799999999998, load_alloc = 28775565, load_gc_ms = 4.7332, diag_ms = 2.0933, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 1, load_ms = 13.239700000000001, load_alloc = 28776653, load_gc_ms = 0.0, diag_ms = 2.1069, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 2, load_ms = 13.322199999999999, load_alloc = 28775629, load_gc_ms = 0.0, diag_ms = 1.8841, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 3, load_ms = 14.8538, load_alloc = 28778596, load_gc_ms = 1.3657000000000001, diag_ms = 1.7601, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 4, load_ms = 13.1235, load_alloc = 28775485, load_gc_ms = 0.0, diag_ms = 2.248, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 5, load_ms = 12.8926, load_alloc = 28778532, load_gc_ms = 0.0, diag_ms = 1.8860999999999999, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 6, load_ms = 11.7459, load_alloc = 28775613, load_gc_ms = 0.0, diag_ms = 2.0265999999999997, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 7, load_ms = 12.2007, load_alloc = 28779732, load_gc_ms = 0.0, diag_ms = 2.0201, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 8, load_ms = 11.985100000000001, load_alloc = 28775565, load_gc_ms = 0.0, diag_ms = 1.9627999999999999, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 9, load_ms = 12.179, load_alloc = 28778692, load_gc_ms = 0.0, diag_ms = 2.196, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 10, load_ms = 14.152700000000001, load_alloc = 28774557, load_gc_ms = 0.0, diag_ms = 2.3625, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, j = 11, load_ms = 11.9019, load_alloc = 28778564, load_gc_ms = 0.0, diag_ms = 1.8626999999999998, diag_alloc = 49088, diag_gc_ms = 0.0)
+(name = :gas, median_load_ms = 12.8926, median_diagnostics_ms = 2.0201)
+2026-12-28T12:18:54.2752112+08:00 Exit 0
