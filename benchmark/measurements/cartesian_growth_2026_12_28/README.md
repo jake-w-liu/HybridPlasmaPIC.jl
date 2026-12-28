@@ -147,6 +147,12 @@ with 2,930 and 2,938 passes. The eight extra assertions are the
 reader's raw and archive continuation checks. The late failure
 after allocation and solve preserved the original data.
 
+In an isolated run over `e8053169` with the source and direct writes
+before the ID guard, the seven growth, Coulomb and electrostatic files
+passed 10,458 checks each on [6.4.1](gp113test641.txt) and
+[6.6.0](gp113test6.txt). These runs give a comparison with the
+earlier implementation. The first-event guard was tested separately.
+
 ## D1 source namespace follow-up
 
 The original D1 CUDA solver accepted a modified `initial_max_id` of
@@ -162,5 +168,8 @@ The changed D1 and Cartesian growth selections on the physical GPU
 passed 1,613 checks per version with bounds checking on [6.4.1](org115test641.txt)
 and [6.6.0](org115test6.txt). The base for these isolated changes was
 `fb5d576f`. The selectors were `device/cuda_electrostatic.jl` and
-`device/cuda_cartesian_growth`. The independent Metal hardware gate
+`device/cuda_cartesian_growth`. The [Metal job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52236618545/job/161536295412)
+on `81962ad2` passed [3,679 checks](metal115.txt) in seven files,
+including 629 electrostatic checks with Julia 1.13.5 and Metal.jl 1.13.0.
+The runner reported a virtualized Apple GPU. Physical Apple testing
 remains open.

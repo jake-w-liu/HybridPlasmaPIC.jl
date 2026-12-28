@@ -1,0 +1,27 @@
+GitHub Actions job 161536295412 on 81962ad2. Selected version, platform and test lines.
+2026-12-28T06:05:59.2660080Z julia version 1.13.5
+2026-12-28T06:06:13.0910890Z   [dde4c033] + Metal v1.13.0
+2026-12-28T06:06:13.3994590Z   [dde4c033] + Metal v1.13.0
+2026-12-28T06:09:58.7026220Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:09:58.7650160Z   FILES: device/metal
+2026-12-28T06:10:42.5238160Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:11:39.2193960Z [testset] depth=1 seconds=68.8 compile=47.2 name=device/metal_electrostatic.jl
+2026-12-28T06:11:39.3440250Z HybridPlasmaPIC |  629    629  1m09.5s
+2026-12-28T06:11:45.7488320Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:12:40.2841510Z [testset] depth=1 seconds=59.2 compile=46.9 name=device/metal_hybrid.jl
+2026-12-28T06:12:40.3851020Z HybridPlasmaPIC | 1569   1569  59.7s
+2026-12-28T06:12:45.7150600Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:12:57.8871640Z [testset] depth=1 seconds=15.8 compile=12.8 name=device/metal_maxwell_vacuum.jl
+2026-12-28T06:12:57.9796680Z HybridPlasmaPIC |  105    105  16.3s
+2026-12-28T06:13:01.4494080Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:13:07.8957420Z [testset] depth=1 seconds=8.7 compile=6.3 name=device/metal_normalization.jl
+2026-12-28T06:13:08.0163610Z HybridPlasmaPIC |  260    260  9.1s
+2026-12-28T06:13:11.5423700Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:13:24.1184180Z [testset] depth=1 seconds=15.0 compile=11.8 name=device/metal_particles.jl
+2026-12-28T06:13:24.2332000Z HybridPlasmaPIC |  288    288  15.4s
+2026-12-28T06:13:29.1567540Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:13:59.6695150Z [testset] depth=1 seconds=34.1 compile=26.9 name=device/metal_yee_em.jl
+2026-12-28T06:13:59.7747420Z HybridPlasmaPIC |  576    576  34.6s
+2026-12-28T06:14:05.7546220Z ┌ Warning: Metal.jl is running on a virtualized Apple GPU; this is supported on a
+2026-12-28T06:14:26.8723770Z [testset] depth=1 seconds=25.5 compile=15.7 name=device/metal_yee_origin.jl
+2026-12-28T06:14:26.9673790Z HybridPlasmaPIC |  252    252  26.0s

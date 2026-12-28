@@ -991,7 +991,9 @@ The hosted jobs check CUDA extension loading on the CPU.
 altered ID origin before the first birth, including on a zero step.
 The Metal implementation had the same missing check. Both now keep
 the original maximum separately. [The shared regression](../benchmark/measurements/cartesian_growth_2026_12_28/README.md#d1-source-namespace-follow-up)
-passed on both CUDA releases. Metal still requires physical testing.
+passed on both CUDA releases. The [hosted Metal run](../benchmark/measurements/cartesian_growth_2026_12_28/metal115.txt)
+passed 3,679 checks on a virtualized Apple GPU at `81962ad2`. Physical
+Metal qualification remains open.
 
 **P18 spectral current and field projection.** Matching the two current
 works against separate opening energy bounds missed impossible pairs.
