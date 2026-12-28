@@ -199,3 +199,9 @@ nodal enthalpy force had zero curl to roundoff, yet a closed circuit of
 the interpolated force did nonzero work per unit charge. The magnetic
 flux had a corresponding discrepancy. Its effect on the late shock
 profiles is still unknown.
+
+A [bicubic potential experiment](../benchmark/measurements/oblique_cic_2026_12_28/hermite/README.md)
+closed those pressure loops on the measured states. With the existing
+CIC moments it also lost equality of the particle and grid work rates
+and increased the opening RMS net transverse force by factors of 24.78
+and 34.20. The production gather remains unchanged.

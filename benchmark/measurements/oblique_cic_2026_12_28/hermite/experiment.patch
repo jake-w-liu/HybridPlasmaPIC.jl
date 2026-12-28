@@ -1,0 +1,1007 @@
+diff --git a/benchmark/open_hall_enthalpy_gather.jl b/benchmark/open_hall_enthalpy_gather.jl
+new file mode 100644
+--- /dev/null
++++ b/benchmark/open_hall_enthalpy_gather.jl
+@@ -0,0 +1,275 @@
++# Private frozen-state diagnostic. No campaign settings or scores are changed.
++using HybridPlasmaPIC, Random, LinearAlgebra, Test, SHA
++const project = pkgdir(HybridPlasmaPIC)
++const tables = joinpath(@__DIR__, "measurements", "oblique_cic_2026_12_28")
++include(joinpath(project, "validation", "42_preisser2020_oblique_shock", "shock.jl"))
++include(joinpath(project, "test", "models", "support", "open_hall_pressure_gather.jl"))
++
++hgrms(a) = sqrt(sum(abs2, a) / length(a))
++hglineout(io, row...) = println(io, join(row, '\t'))
++
++# A second conservative control uses the gradient of the CIC potential.
++# No random opening particle is on a knot. At such a point this control
++# would need a convention for the discontinuous normal force.
++function hgq1!(st, ps, h)
++    nx, ny = st.op.n
++    dx, dy = st.op.dx
++    ex, ey = st.work.Ep
++    for p in eachindex(ps.weight)
++        sx, sy = ps.x[1][p] / dx, ps.x[2][p] / dy
++        (isinteger(sx) || isinteger(sy)) && error("Q1 force is ambiguous on knots")
++        i, j = floor(Int, sx) + 1, floor(Int, sy) + 1
++        k = j == ny ? 1 : j + 1
++        a, b = sx - (i - 1), sy - (j - 1)
++        ex[p] = ((1 - b) * (h[i, j] - h[i+1, j]) + b * (h[i, k] - h[i+1, k])) / dx
++        ey[p] = ((1 - a) * (h[i, j] - h[i, k]) + a * (h[i+1, j] - h[i+1, k])) / dy
++    end
++end
++
++function hgforce(st, species, fields, q1)
++    HG._open_hall_reserve!(st, species)
++    mass = fx = fy = sx = sy = work = 0.0
++    for ps in species
++        if q1
++            hgq1!(st, ps, fields.h)
++        else
++            HG._open_hall_gather!(st, ps, fields)
++        end
++        ex, ey = st.work.Ep
++        for p in eachindex(ps.weight)
++            w = ps.q * ps.weight[p]
++            mass += w
++            fx += w * ex[p]
++            fy += w * ey[p]
++            sx += w * ex[p]^2
++            sy += w * ey[p]^2
++            work += w * (ps.v[1][p] * ex[p] + ps.v[2][p] * ey[p])
++        end
++    end
++    V = prod(st.op.L)
++    return (;
++        fx = fx / V,
++        fy = fy / V,
++        rmsx = sqrt(sx / mass),
++        rmsy = sqrt(sy / mass),
++        work = work / V,
++    )
++end
++
++function hggrid(st, E)
++    op, n, u = st.op, st.fields.n, st.fields.ui
++    H = op.sbp.H
++    norm = op.L[1] * op.n[2]
++    integral(A) = dot(H, vec(sum(A; dims = 2))) / norm
++    return (;
++        fx = integral(n .* E[1]),
++        fy = integral(n .* E[2]),
++        work = integral(n .* (E[1] .* u[1] .+ E[2] .* u[2])),
++    )
++end
++
++function compare(io, sampleio, d, ppc, seed, pins)
++    cfg = (; _OBLIQUE_BASE..., cell = d, protons = ppc, helium = ppc ÷ 4)
++    st, species = _oblique_shock_model(cfg, seed; pressure_force = :enthalpy_gradient)
++    n = st.fields.n
++    digest = bytes2hex(sha256(reinterpret(UInt8, vec(n))))
++    @test digest == pins[(d, ppc, seed, "enthalpy_gradient")][10]
++    w = MixedHallWorkspace(st.op)
++    B = st.fields.B
++    direct = mixed_hall_rhs!(map(zero, B), B, n, map(zero, B), st.model, st.op, w)
++    old, push = hgfreeze(st, n)
++    pg = (; E = direct.E, B)
++    for (s, ps) in enumerate(species)
++        HG._open_hall_reserve!(st, [ps])
++        HG._open_hall_gather!(st, ps, push)
++        for p in range(1, length(ps.weight); length = 65)
++            i = round(Int, p)
++            hglineout(
++                sampleio,
++                d,
++                ppc,
++                seed,
++                s,
++                i,
++                ps.x[1][i],
++                ps.x[2][i],
++                st.work.Ep[1][i],
++                st.work.Ep[2][i],
++            )
++        end
++    end
++    pressure_jump = sum(old.pe[1, :] .- old.pe[end, :]) / (st.op.L[1] * st.op.n[2])
++    for (law, field) in
++        (("pressure_gradient", pg), ("enthalpy_gradient", old), ("hermite", push), ("Q1", push))
++        q1 = law == "Q1"
++        if q1
++            # Exact tangential work on every CIC edge is an endpoint difference.
++            h = push.h
++            he = -diff(h; dims = 1)
++            ve = h - circshift(h, (0, -1))
++            loops = he - circshift(he, (0, -1)) + diff(ve; dims = 1)
++        else
++            loops = hgedges(st, field).loop
++        end
++        region = view(loops, 5:(size(loops, 1)-4), :)
++        g = hggrid(st, law == "pressure_gradient" ? pg.E : old.E)
++        a = hgforce(st, species, field, q1)
++        if law in ("enthalpy_gradient", "pressure_gradient")
++            row = pins[(d, ppc, seed, law)]
++            @test abs(hgrms(region) - parse(Float64, row[6])) < 1e-12
++            @test abs(a.fy - parse(Float64, row[9])) < 1e-12
++            @test abs(a.fx - g.fx) < 1e-12
++            @test abs(a.fy - g.fy) < 1e-12
++            @test abs(a.work - g.work) < 1e-12
++            law == "pressure_gradient" && @test abs(a.fx - pressure_jump) < 1e-12
++        else
++            @test maximum(abs, loops) < 1e-12
++        end
++        hglineout(
++            io,
++            d,
++            ppc,
++            seed,
++            law,
++            hgrms(region),
++            maximum(abs, loops),
++            a.fx,
++            a.fy,
++            a.fx - pressure_jump,
++            a.rmsx,
++            a.rmsy,
++            a.work,
++            a.work - g.work,
++            a.fy - g.fy,
++            digest,
++        )
++    end
++    flush(io)
++end
++
++function wallcheck(io, path, d, seed, inputs, records)
++    name = basename(path)
++    @test bytes2hex(open(sha256, path)) == inputs[name]
++    L = (24.0, 4.0)
++    nx, ny = Int(L[1] / d) + 1, Int(L[2] / d)
++    st, _ = hgmodel((nx, ny), L; model = HybridModel(PolytropicElectrons(0.25, 1.0, 5 / 3)))
++    x = st.op.coordinates[1]
++    sums, count = zeros(2, 2), zeros(Int, 2)
++    maxabs = 0.0
++    open(path) do stream
++        for step = 0:24
++            _, _, _, n = ntuple(_ -> read!(stream, zeros(nx, ny)), 4)
++            B, _, _ = ntuple(_ -> read!(stream, zeros(nx)), 3)
++            step < 16 && continue
++            front = _oblique_front((; time = step / 4, x, B))
++            old, push = hgfreeze(st, n)
++            loops = map(field -> hgedges(st, field).loop, (old, push))
++            maxabs = max(maxabs, maximum(abs, loops[2]))
++            for (index, (lower, upper)) in enumerate(((-3, 3), (3, 11)))
++                i = searchsortedfirst(x, front + lower)
++                j = i + Int((upper - lower) / d) - 1
++                @test 1 < i < j < nx - 1
++                for k = 1:2
++                    sums[index, k] += sum(abs2, view(loops[k], i:j, :))
++                end
++                count[index] += (j - i + 1) * ny
++            end
++        end
++        @test eof(stream)
++    end
++    @test maxabs < 1e-12
++    for (index, zone) in enumerate(("ramp", "upstream"))
++        reference = only(filter(row -> startswith(row, "$seed $d $zone pressure "), records))
++        original = sqrt(sums[index, 1] / count[index]) / d^2
++        result = sqrt(sums[index, 2] / count[index]) / d^2
++        @test abs(parse(Float64, split(reference)[6]) - original) < 5.1e-9
++        hglineout(io, seed, d, zone, original, result, maxabs, inputs[name])
++    end
++end
++
++function timings(io)
++    st, species = _oblique_shock_model(_OBLIQUE_BASE, 1; pressure_force = :enthalpy_gradient)
++    HG._open_hall_reserve!(st, species)
++    old, push = hgfreeze(st, st.fields.n)
++    # Include the identical magnetic gather. The split setup is separate.
++    for (label, field) in (("enthalpy_gradient", old), ("hermite", push))
++        for _ = 1:2, ps in species
++            HG._open_hall_gather!(st, ps, field)
++        end
++        for rep = 1:5
++            info = @timed for ps in species
++                HG._open_hall_gather!(st, ps, field)
++            end
++            hglineout(io, label, rep, info.time, info.bytes, sum(p -> length(p.weight), species))
++        end
++    end
++    for rep = 1:5
++        info = @timed HG._open_hall_hermite_fields!(st, old)
++        hglineout(io, "single_species_setup", rep, info.time, info.bytes, prod(st.op.n))
++    end
++end
++
++function hgcatalog(wall, out)
++    @testset "Pinned campaign loads and wall histories" begin
++        @test VERSION == v"1.13.5"
++        @test Threads.nthreads() == BLAS.get_num_threads() == 1
++        pins = Dict(
++            (parse(Float64, row[1]), parse(Int, row[2]), parse(Int, row[3]), row[4]) => row for
++            row in split.(readlines(joinpath(tables, "gather.tsv"))[2:end], '\t')
++        )
++        open(joinpath(out, "opening.tsv"), "w") do io
++            hglineout(
++                io,
++                "d",
++                "p",
++                "seed",
++                "law",
++                "loop_rms",
++                "loop_max",
++                "fx",
++                "fy",
++                "fx_defect",
++                "rmsx",
++                "rmsy",
++                "work",
++                "work_defect",
++                "fy_defect",
++                "n_sha256",
++            )
++            open(joinpath(out, "samples.tsv"), "w") do sampleio
++                hglineout(sampleio, "d", "p", "seed", "species", "particle", "x", "y", "ex", "ey")
++                for d in (0.5, 0.25), ppc in (64, 20), seed = 1:4
++                    compare(io, sampleio, d, ppc, seed, pins)
++                    GC.gc(true)
++                end
++            end
++        end
++        files = readlines(joinpath(tables, "..", "oblique_upstream_2026_12_28", "files.tsv"))
++        inputs = Dict(split(row, '\t')[1] => split(row, '\t')[2] for row in files[2:end])
++        records = readlines(joinpath(tables, "edges.txt"))[7:end]
++        open(joinpath(out, "wall.tsv"), "w") do io
++            hglineout(
++                io,
++                "seed",
++                "d",
++                "zone",
++                "original_per_area",
++                "hermite_per_area",
++                "max_loop",
++                "sha256",
++            )
++            for seed in (1, 7), (d, ppc) in ((0.5, 64), (0.25, 20))
++                name = "s$(seed)_h$(d)_p$(ppc)_r1_e0.0.bin"
++                wallcheck(io, joinpath(wall, name), d, seed, inputs, records)
++            end
++        end
++        open(joinpath(out, "timing.tsv"), "w") do io
++            hglineout(io, "policy", "rep", "seconds", "bytes", "count")
++            timings(io)
++        end
++    end
++end
++
++if abspath(PROGRAM_FILE) == @__FILE__
++    hgcatalog(ARGS...)
++end
+diff --git a/docs/EXPERIMENTAL_ENTHALPY_GATHER.md b/docs/EXPERIMENTAL_ENTHALPY_GATHER.md
+new file mode 100644
+--- /dev/null
++++ b/docs/EXPERIMENTAL_ENTHALPY_GATHER.md
+@@ -0,0 +1,102 @@
++# Frozen pressure work in the serial oblique ion kick
++
++This private experiment adds `pressure_gather=:hermite` to the serial
++`OpenHallHybrid` constructor. Select `pressure_force=:enthalpy_gradient`
++and ideal 2-D CIC. The existing componentwise gather is still the default.
++The constructor rejects evolving pressure, inertia, resistivity, other
++shapes and other dimensions for the experimental option.
++
++## Scalar interpolant
++
++The scalar is the same barotropic potential h used in Ohm's law. At
++each node store h, the SBP slope hₓ and the periodic Fourier slope hᵧ.
++Use one mixed slope hₓᵧ = Dₓ hᵧ at that node for every cell meeting it.
++On an interval [a,b], write t = (x−a)/(b−a), u = 1−t and take
++
++    V₀ = u²(1 + 2t),   V₁ = t²(1 + 2u)
++    S₀ = tu²,           S₁ = −ut².
++
++For a cell of actual coordinate widths Δx and Δy the bicubic is
++
++    H = Σᵢⱼ [ Vᵢ Vⱼ hᵢⱼ  +  Δx Sᵢ Vⱼ hₓ,ᵢⱼ
++              + Δy Vᵢ Sⱼ hᵧ,ᵢⱼ  +  Δx Δy Sᵢ Sⱼ hₓᵧ,ᵢⱼ ].
++
++The i factors use x and the j factors use y. The pressure kick evaluates
++−∇H analytically. The stored potential and gradient agree at all nodes.
++At a shared edge the two traces are the same one-dimensional Hermite
++interpolant. The normal derivative also agrees, since both cells use the
++same nodal normal and mixed slopes. The scalar and gradient are continuous
++across the periodic seam as well. A fixed-time path integral of this force
++is the start potential minus the end potential, including when a closed
++path winds around y. This says nothing about finite-time Boris quadrature.
++
++x uses the physical endpoint nodes and one-sided SBP slopes. The
++periodic last interval ends at Ly and wraps to the first sample. No
++ghost value or mirrored slope is needed. The search corrects roundoff in
++the nominal cell index using the stored coordinates. Distinct geometric
++intervals are required. Single-row data reduce to the x cubic. The even
++Nyquist mode has zero nodal transverse derivative, yet retains nonzero
++interior forces whenever the sampled potential alternates. Indeed any
++scalar interpolating those samples must have nonzero tangential work
++on that edge.
++
++## Solver and arithmetic
++
++Field evolution, current, the magnetic gather and charge deposition are
++unchanged. For the kick, recompute the pressure-free ideal Ohm field
++from the validated factors, zero it on a resting wall and use the original
++CIC gather for that field and B. The pressure-free field is a separately
++rounded intermediate and must be representable on its own. Add the
++Hermite force in x and y. This avoids subtracting a potentially much
++larger rounded total field. Small rounding differences in the total
++node field are possible when the two terms cancel.
++
++The gradient uses local potential differences and scales the mixed
++slope by the local cell width before materialization. A conservative
++box bounds nonzero input magnitudes for ordinary Float64 evaluation
++between 2⁻⁶⁴ and 2⁶⁴. Outside it the polynomial is computed over exact
++rationals from the stored inputs, including the rounded pressure-free
++gather. The operator rejects nonfinite final components and preserves
++the existing density and field admission gates. The ordinary path has
++floating-point roundoff. This is no exact-rounding guarantee for the
++entire kick. A single extreme node can select the more expensive
++rational path for a complete population.
++
++The implementation reuses idle RK arrays and mixed-operator scratch
++for one species at a time. Scratch is not physical restart state. The
++option adds 1048576 to the existing enthalpy schema and binds
++`gather=:cic_with_bicubic_enthalpy_gradient_v1`. Both checkpoint formats
++must match. The default schema and configuration stay unchanged.
++
++## Why this remains experimental
++
++At fixed nodal field, requiring the usual CIC deposit/gather work
++identity for every marker position and velocity determines the gather
++uniquely. A single marker with a coordinate-basis velocity tests one
++component of it. The observed CIC loop error therefore rules out retaining
++that identity with the same deposits and the same nodal force while
++closing all spatial loops. This candidate gives up that work identity
++for pressure. It can also generate a self force, a larger net transverse
++force and more shot noise. The magnetic flux discrepancy is unaffected.
++
++For the separate Q1 control, the gradient of the piecewise bilinear CIC
++potential is the position derivative of the discrete barotropic electron
++energy away from knots. In fact nᵢ = Σₚ qₚ wₚ Sᵢ(xₚ) / Vᵢ and U′(n) = h(n)
++up to a constant, so
++
++    −∂[Σᵢ Vᵢ U(nᵢ)]/∂xₚ = −qₚ wₚ Σᵢ h(nᵢ) ∇Sᵢ(xₚ).
++
++The constant cancels by partition of unity. Q1 has a discontinuous
++normal derivative at knots and also loses the original nodal work
++identity. Neither experiment establishes a momentum conservation law.
++
++Run the new serial test `test/models/open_hall_pressure_gather.jl` via
++the test runner. The benchmark `benchmark/open_hall_enthalpy_gather.jl`
++takes a folder of pinned oblique wall histories and an existing output
++folder. It evaluates all sixteen opening states, both marker species
++and four short wall histories. The Q1 cell work there is computed by
++endpoint differences. The other three rules are integrated through
++the actual gather using two-point Gauss quadrature on each edge.
++The ramp and upstream comparisons are frozen replays of old histories.
++No long-time shock profile or new campaign acceptance score follows
++from those measurements.
+diff --git a/src/coupling/mixed_cic.jl b/src/coupling/mixed_cic.jl
+--- a/src/coupling/mixed_cic.jl
++++ b/src/coupling/mixed_cic.jl
+@@ -1,3 +1,5 @@
++include("mixed_enthalpy_hermite.jl")
++
+ # Real mixed geometry: the normal stencil folds on physical endpoint nodes;
+ # transverse coordinates and the shape arithmetic retain their canonical owner.
+ function _particle_cell_position(
+@@ -113,6 +115,9 @@
+         E = _gather_vector_stencil(stencil, st.op.n, stamp, T, Val(:fold_x), Val(true)) do idx
+             ntuple(c -> fields.E[c][idx...], 3)
+         end
++        if fields isa _OpenHallHermiteFields
++            E = _open_hall_hermite_kick(E, fields, st.op, stencil, ps.x[1][p], ps.x[2][p])
++        end
+         B = _gather_vector_stencil(stencil, st.op.n, stamp, T, Val(:fold_x), Val(true)) do idx
+             ntuple(c -> fields.B[c][idx...], 3)
+         end
+diff --git a/src/coupling/mixed_enthalpy_hermite.jl b/src/coupling/mixed_enthalpy_hermite.jl
+new file mode 100644
+--- /dev/null
++++ b/src/coupling/mixed_enthalpy_hermite.jl
+@@ -0,0 +1,125 @@
++# Private 2-D CIC experiment. Only the barotropic part of the ion electric
++# field changes. E contains the pressure-free rows, B the accepted field.
++# Work arrays are borrowed until the next mixed operator call.
++struct _OpenHallHermiteFields{T}
++    E::NTuple{3,Matrix{T}}
++    B::NTuple{3,Matrix{T}}
++    h::Matrix{T}
++    hx::Matrix{T}
++    hy::Matrix{T}
++    fast::Bool
++end
++
++@inline _hermite_in_range(x) = iszero(x) || 0x1p-64 <= abs(x) <= 0x1p64
++
++function _open_hall_hermite_fields!(st::OpenHallHybrid{2,T}, f) where {T}
++    op = st.op
++    # The RK trial is over, so the raw stage arrays are idle. Rebuild the
++    # pressure-free Ohm rows from their factors, including the face current.
++    # Subtracting two rounded total fields could erase a small background.
++    E = st.work.raw
++    z = zero(T)
++    zeroslope = (f.lapJ[1], f.lapJ[2]) # validated zero in the ideal model
++    risk = _ohm_field_rows!(E, f.ui, f.B, f.J, f.lapJ, zeroslope, f.ninv, z, z, one(T))
++    _mixed_wall_electric!(E, zeroslope, f.ninv, one(T), op, _open_hall_faces(st))
++    foreach(a -> _mixed_finite(a, "pressure-free ion field"), E)
++    risk &&
++        !_ohm_field_resolved(E) &&
++        throw(ArgumentError("pressure-free ion field underflows as a whole"))
++    hx, hy = _mixed_enthalpy_gradient!(op, f.n, f.pe, st.model.closure)
++    h = op.weighted
++    fast = _hermite_in_range(op.dx[1]) && all(a -> all(_hermite_in_range, a), (h, hx, hy))
++    return _OpenHallHermiteFields(E, f.B, h, hx, hy, fast)
++end
++
++# Use actual represented geometric intervals. A nominal x/dx occasionally
++# rounds into a neighbor, including at the last x node or the periodic seam.
++@inline function _hermite_interval(x, coords, L, count, base)
++    i = min(base + 1, count)
++    b = i == length(coords) ? L : coords[i+1]
++    if !(coords[i] <= x <= b)
++        i = min(searchsortedlast(coords, x), count)
++        b = i == length(coords) ? L : coords[i+1]
++    end
++    return (i, coords[i], b)
++end
++
++# Cubic Hermite value weights v, slope weights s and derivatives in
++# normalized coordinates. v' pairs multiply differences of h explicitly.
++@inline function _hermite_basis(Q, x, interval)
++    _, a, b = interval
++    width = Q(b) - Q(a)
++    t, u = (Q(x) - Q(a)) / width, (Q(b) - Q(x)) / width
++    return (;
++        width,
++        v0 = u * u * (1 + 2t),
++        v1 = t * t * (1 + 2u),
++        s0 = t * u * u,
++        s1 = -u * t * t,
++        dv = 6t * u,
++        ds0 = u * (1 - 3t),
++        ds1 = t * (3t - 2),
++    )
++end
++
++# Share the same nodal h_xy = D_x h_y across all adjacent cells. Carry
++# width_x * h_xy rather than forming a dangerous unscaled cross derivative.
++@inline function _hermite_cross(Q, hy, i, j, width, dx)
++    a, b = max(1, i - 1), min(size(hy, 1), i + 1)
++    return ((Q(hy[b, j]) - Q(hy[a, j])) / (b - a)) * (width / dx)
++end
++
++@inline function _hermite_row(Q, f, i, j, X, dx)
++    h0, h1 = Q(f.h[i, j]), Q(f.h[i+1, j])
++    hx0, hx1 = Q(f.hx[i, j]), Q(f.hx[i+1, j])
++    hy0, hy1 = Q(f.hy[i, j]), Q(f.hy[i+1, j])
++    m0 = _hermite_cross(Q, f.hy, i, j, X.width, dx)
++    m1 = _hermite_cross(Q, f.hy, i + 1, j, X.width, dx)
++    px = X.dv * ((h1 - h0) / X.width) + X.ds0 * hx0 + X.ds1 * hx1
++    py = X.v0 * hy0 + X.v1 * hy1 + X.s0 * m0 + X.s1 * m1
++    pxy = (X.dv * (hy1 - hy0) + X.ds0 * m0 + X.ds1 * m1) / X.width
++    return (; h0, h1, hx0, hx1, px, py, pxy)
++end
++
++@inline function _hermite_electric(Q, E, f, dx, ix, iy, x, y)
++    X = _hermite_basis(Q, x, ix)
++    Y = _hermite_basis(Q, y, iy)
++    i, j = first(ix), first(iy)
++    k = j == size(f.h, 2) ? 1 : j + 1
++    a, b = _hermite_row(Q, f, i, j, X, Q(dx)), _hermite_row(Q, f, i, k, X, Q(dx))
++    difference =
++        X.v0 * (b.h0 - a.h0) +
++        X.v1 * (b.h1 - a.h1) +
++        X.width * (X.s0 * (b.hx0 - a.hx0) + X.s1 * (b.hx1 - a.hx1))
++    gx = Y.v0 * a.px + Y.v1 * b.px + Y.width * (Y.s0 * a.pxy + Y.s1 * b.pxy)
++    gy = Y.dv * (difference / Y.width) + Y.ds0 * a.py + Y.ds1 * b.py
++    return Q(E[1]) - gx, Q(E[2]) - gy
++end
++
++@noinline function _hermite_exact(E, f, dx, ix, iy, x::T, y) where {T}
++    raw = _hermite_electric(_exact_rational, E, f, dx, ix, iy, x, y)
++    out = map(value -> _from_exact(T, value), raw)
++    all(isfinite, out) ||
++        throw(ArgumentError("Hermite pressure kick exceeds the finite field range"))
++    return out[1], out[2], E[3]
++end
++
++# Use Float64 on a conservative box. Otherwise recompute the entire
++# polynomial from represented samples and interval endpoints as rationals.
++# No new per-particle buffers. The ordinary path has floating-point roundoff.
++@inline function _open_hall_hermite_kick(E, f, op, stencil, x::T, y) where {T}
++    ix = _hermite_interval(x, op.coordinates[1], op.L[1], op.n[1] - 1, stencil[1][1])
++    iy = _hermite_interval(y, op.coordinates[2], op.L[2], op.n[2], stencil[2][1])
++    dx = op.dx[1]
++    if f.fast && all(_hermite_in_range, (x - ix[2], ix[3] - x, y - iy[2], iy[3] - y, E[1], E[2]))
++        ex, ey = _hermite_electric(Float64, E, f, dx, ix, iy, x, y)
++        a, b = T(ex), T(ey)
++        if isfinite(a) &&
++           isfinite(b) &&
++           (iszero(ex) || abs(a) >= floatmin(T)) &&
++           (iszero(ey) || abs(b) >= floatmin(T))
++            return (a, b, E[3])
++        end
++    end
++    return _hermite_exact(E, f, dx, ix, iy, x, y)
++end
+diff --git a/src/diagnostics/open_hall_energy.jl b/src/diagnostics/open_hall_energy.jl
+--- a/src/diagnostics/open_hall_energy.jl
++++ b/src/diagnostics/open_hall_energy.jl
+@@ -309,6 +309,8 @@
+         )
+         if st.work.hall.pressure_force === :enthalpy_gradient
+             result = merge(result, (pressure_force = st._configuration.pressure_force,))
++            st.work.pressure_gather === :hermite &&
++                (result = merge(result, (gather = st._configuration.gather,)))
+         end
+         inertia = _open_hall_inertia(st)
+         if inertia !== nothing && !iszero(inertia.coefficient)
+diff --git a/src/io/open_hall_checkpoint.jl b/src/io/open_hall_checkpoint.jl
+--- a/src/io/open_hall_checkpoint.jl
++++ b/src/io/open_hall_checkpoint.jl
+@@ -46,6 +46,9 @@
+     _open_hall_faces(st) === nothing || (shape_schema += 131072)
+     _open_hall_projected_ohmic(_open_hall_inertia(st)) && (shape_schema += 262144)
+     st.work.hall.pressure_force === :enthalpy_gradient && (shape_schema += 524288)
++    hasproperty(st.work, :pressure_gather) &&
++        st.work.pressure_gather === :hermite &&
++        (shape_schema += 1048576)
+     st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
+     st.ion_boundary isa _OpenHallSheathIonBoundary && (shape_schema += 16384)
+     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
+@@ -524,6 +527,7 @@
+ Ohmic induction adds 32768 and binds the interior heat and reservoir total.
+ Mixed Ohmic induction adds another 262144 and replays the projected field ledger.
+ The optional enthalpy gradient adds 524288 and binds its pressure force policy.
++The experimental Hermite pressure gather adds 1048576 and binds the gather law.
+ The friction of several ion species adds 65536 and binds its opening field and
+ its work on the ions.
+ An active ion sheath adds 16384 to the corresponding specular-face layout
+diff --git a/src/models/open_hall_current_inertia.jl b/src/models/open_hall_current_inertia.jl
+--- a/src/models/open_hall_current_inertia.jl
++++ b/src/models/open_hall_current_inertia.jl
+@@ -298,6 +298,7 @@
+
+ # The fields that push the species s.
+ function _open_hall_push_fields(st, s)
++    st.work.pressure_gather === :hermite && return _open_hall_hermite_fields!(st, st.work.force)
+     friction = _open_hall_friction(st)
+     friction === nothing && return st.work.force
+     return (; E = friction.accepted.recoil[s], st.work.force.B)
+diff --git a/src/models/open_hall_hybrid.jl b/src/models/open_hall_hybrid.jl
+--- a/src/models/open_hall_hybrid.jl
++++ b/src/models/open_hall_hybrid.jl
+@@ -180,6 +180,7 @@
+     endpoint::HybridFields{D,T}
+     force::HybridFields{D,T}
+     hall::H
++    const pressure_gather::Symbol
+     projection::P
+     inertia::I
+     base::NTuple{3,Array{T,D}}
+@@ -1305,6 +1306,7 @@
+     ion_boundary = nothing,
+     faces = nothing,
+     pressure_force = :pressure_gradient,
++    pressure_gather = :componentwise,
+ )
+     config = (
+         family = :open_hall_hybrid,
+@@ -1339,6 +1341,23 @@
+     if _mixed_pressure_force(pressure_force) === :enthalpy_gradient
+         config = merge(config, (pressure_force = :barotropic_enthalpy_gradient_v1,))
+     end
++    if pressure_gather === :hermite
++        pressure_force === :enthalpy_gradient &&
++            length(op.n) == 2 &&
++            shape isa CIC &&
++            _particle_stored_zero(model.η) &&
++            _particle_stored_zero(model.de2) ||
++            throw(ArgumentError("Hermite pressure requires ideal 2-D CIC and :enthalpy_gradient"))
++        for d = 1:2
++            nodes = op.coordinates[d]
++            all(i -> nodes[i] < nodes[i+1], 1:(length(nodes)-1)) &&
++                (d == 1 || last(nodes) < op.L[d]) ||
++                throw(ArgumentError("Hermite pressure requires distinct cell boundaries"))
++        end
++        config = merge(config, (gather = :cic_with_bicubic_enthalpy_gradient_v1,))
++    elseif pressure_gather !== :componentwise
++        throw(ArgumentError("pressure_gather must be :componentwise or :hermite"))
++    end
+     if ion_boundary !== nothing
+         config = merge(
+             config,
+@@ -1455,6 +1474,7 @@
+         st.ion_boundary,
+         _open_hall_faces(st),
+         st.work.hall.pressure_force,
++        st.work.pressure_gather,
+     )
+     isequal(current, st._configuration) ||
+         throw(ArgumentError("open Hall immutable configuration/cache binding changed"))
+@@ -2436,6 +2456,7 @@
+     inertia,
+     faces,
+     pressure_force,
++    pressure_gather,
+ ) where {D,T}
+     A() = zeros(T, op.n)
+     V() = (A(), A(), A())
+@@ -2448,6 +2469,7 @@
+         HybridFields{D,T}(op.n),
+         HybridFields{D,T}(op.n),
+         hall,
++        pressure_gather,
+         projection,
+         inertia,
+         V(),
+@@ -2483,7 +2505,7 @@
+ """
+     OpenHallHybrid(op, physics, species, sources; rng, max_levels, max_births,
+         max_particles, max_draws, targets, sat_speeds, shape=CIC(), B=nothing, pe=nothing,
+-        pressure_force=:pressure_gradient,
++        pressure_force=:pressure_gradient, pressure_gather=:componentwise,
+         ion_boundary=(:absorbing, :absorbing), max_ion_wall_contacts=4096,
+         ion_sheath_potential=nothing, electron_inflow_pressure=nothing, electron_conductivity=nothing,
+         electron_thermal_bath=nothing, electron_temperature_relaxation=nothing, ...)
+@@ -2507,7 +2529,11 @@
+ with γ > 1 also follows from the density. For either law,
+ `pressure_force=:enthalpy_gradient` differentiates the specific enthalpy
+ in Ohm's law, including at a wall. The default `:pressure_gradient` divides
+-the pressure gradient by density. Both closures allow a constant positive
++the pressure gradient by density. For the ideal 2-D enthalpy law with CIC,
++the experimental `pressure_gather=:hermite` uses a scalar bicubic interpolant
++only in the ion pressure kick. This closes spatial loops but breaks the CIC
++pressure deposit/gather work identity and can amplify marker noise.
++Both closures allow a constant positive
+ `HybridModel.η` for Ohmic induction on the interior, retaining the ideal electric
+ trace at each x face. The resistive heat leaves through an external reservoir.
+ On singleton transverse axes with isothermal electrons and identically zero `Bx`,
+@@ -2590,6 +2616,7 @@
+     normal_field::Real = false,
+     pe = nothing,
+     pressure_force = :pressure_gradient,
++    pressure_gather = :componentwise,
+     electron_inflow_pressure = nothing,
+     electron_conductivity = nothing,
+     electron_thermal_bath = nothing,
+@@ -2745,6 +2772,7 @@
+             walls,
+             faces,
+             pressure_force,
++            pressure_gather,
+         ),
+     )
+     ns = length(owners)
+@@ -2782,7 +2810,7 @@
+             Ref(0),
+             Ref(zero(T)),
+             nothing,
+-            _open_hall_workspace(op, inertia, faces, pressure_force),
++            _open_hall_workspace(op, inertia, faces, pressure_force, pressure_gather),
+             thermal,
+             walls,
+             nothing,
+diff --git a/test/models/open_hall_pressure_gather.jl b/test/models/open_hall_pressure_gather.jl
+new file mode 100644
+--- /dev/null
++++ b/test/models/open_hall_pressure_gather.jl
+@@ -0,0 +1,218 @@
++using Main.TestSupport: differences, saved_state
++include("support/open_hall_pressure_gather.jl")
++
++# Independent skew segments cross both x cells and periodic images.
++# On each subsegment grad(H) dot dl has total degree at most five.
++function hgline(st, fields, a, b)
++    x, y = st.op.coordinates
++    L = st.op.L[2]
++    interior = [0.0, 1.0]
++    delta = b .- a
++    for (d, nodes) in enumerate((x, [t + k * L for t in y for k = -2:2]))
++        iszero(delta[d]) && continue
++        for z in nodes
++            r = (z - a[d]) / delta[d]
++            0 < r < 1 && push!(interior, r)
++        end
++    end
++    sort!(unique!(interior))
++    pos = NTuple{2,Float64}[]
++    weights = Float64[]
++    for (l, r) in zip(interior, interior[2:end])
++        for (u, weight) in zip((-sqrt(3 / 5), 0.0, sqrt(3 / 5)), (5 / 9, 8 / 9, 5 / 9))
++            t = (r + l + u * (r - l)) / 2
++            p = a .+ t .* delta
++            push!(pos, (p[1], mod(p[2], L)))
++            push!(weights, weight * (r - l) / 2)
++        end
++    end
++    E = hgsample(st, fields, pos)
++    return dot(weights, [dot(v, delta) for v in E])
++end
++
++function hgrefine(N)
++    st, _ = hgmodel((N + 1, N), (3.1, 5.9))
++    x, y = st.op.coordinates
++    k, l = 1.7, 2π / st.op.L[2]
++    n = [2 + 0.125cos(k * a + l * b) for a in x, b in y]
++    f, push = hgfreeze(st, n)
++    exact(a, b) = (k, l) .* (0.125sin(k * a + l * b))
++    pos = [(x[i] + 0.31 * st.op.dx[1], y[j] + 0.73 * st.op.dx[2]) for i = 2:(N-1), j = 1:N]
++    edges = [(a, b) for a in (first(x), last(x)), b in y]
++    err(fields, p) =
++        maximum(norm(v .- exact(q...)) for (v, q) in zip(hgsample(st, fields, vec(p)), vec(p)))
++    new = err(push, pos)
++    old = err(f, pos)
++    boundary = err(push, edges)
++    @info "Fixed physical oblique wave" N new old boundary
++    return new, old, boundary
++end
++
++@testset "Scalar pressure gather on anisotropic mixed grids" begin
++    for T in (Float32, Float64), ny in (1, 2, 7, 8)
++        st, _ = hgmodel((11, ny), (T(3.7), T(1.29)))
++        x, y = st.op.coordinates
++        n = [
++            T(1 + 0.20sin(1.1 * a + 2π * b / st.op.L[2]) + 0.05cospi(j)) for a in x,
++            (j, b) in enumerate(y)
++        ]
++        f, push = hgfreeze(st, n)
++        actual = hgsample(st, push, vec([(a, b) for a in x, b in y]))
++        @test first.(actual) == vec(f.E[1])
++        @test last.(actual) == vec(f.E[2])
++        @test all(
++            isfinite,
++            Iterators.flatten(
++                hgsample(st, push, [(last(x), prevfloat(st.op.L[2])), (first(x), first(y))]),
++            ),
++        )
++        @test_throws ArgumentError hgsample(st, push, [(last(x), st.op.L[2])])
++        @test_throws ArgumentError hgsample(st, push, [(nextfloat(last(x)), first(y))])
++        @test_throws ArgumentError hgsample(st, push, [(prevfloat(first(x)), first(y))])
++        @test_throws ArgumentError hgsample(st, push, [(T(NaN), first(y))])
++        edges = hgedges(st, push)
++        @test maximum(abs, edges.loop) < 120eps(T)
++        @test maximum(abs, edges.h + diff(push.h; dims = 1)) < 120eps(T)
++        @test maximum(abs, edges.v + circshift(push.h, (0, -1)) - push.h) < 120eps(T)
++    end
++    st, _ = hgmodel()
++    f, push = hgfreeze(st, st.fields.n)
++    points = [(0.0, -0.1), (1.9, 2.2), (2.35, 4.35), (0.31, 3.49), (0.0, -0.1)]
++    work(field) = sum(hgline(st, field, a, b) for (a, b) in zip(points, points[2:end]))
++    @test abs(work(push)) < 1e-12
++    @test abs(work(f)) > 1e-6
++    @test abs(hgline(st, push, (1.23, 0.43), (1.23, 0.43 + st.op.L[2]))) < 1e-12
++    a, b, c = hgrefine.((16, 32, 64))
++    for (coarse, fine) in ((a, b), (b, c))
++        @test coarse[1] / fine[1] > 3.5
++        @test 1.8 < coarse[3] / fine[3] < 2.2
++    end
++end
++
++@testset "Boundary, null modes and range completion" begin
++    st, _ = hgmodel((5, 4), (1.0, 2.0); model = HybridModel(IsothermalElectrons(1.0)))
++    n = [iseven(j) ? 2.0 : 1.0 for i = 1:5, j = 1:4]
++    f, push = hgfreeze(st, n)
++    @test all(a -> all(iszero, a), f.E)
++    @test hgsample(st, push, [(1.0, 0.25)])[1][2] ≈ -3log(2.0)
++    @test maximum(abs, hgedges(st, push).loop) < 1e-13
++    _, push = hgfreeze(st, ones(st.op.n))
++    @test only(hgsample(st, push, [(0.0, 0.1)])) == (0, 0)
++    # Opposite very large y slopes have an overflowing difference. The
++    # derivative at a node is nevertheless finite; an excessive axial
++    # gradient on a cell interior must fail before any public kick.
++    extreme = floatmax(Float64)
++    push.hy[1, :] .= -extreme
++    push.hy[2, :] .= extreme
++    wide = HG._OpenHallHermiteFields(push.E, push.B, push.h, push.hx, push.hy, false)
++    @test only(hgsample(st, wide, [(0.0, 0.0)])) == (0.0, extreme)
++    push.h[2, :] .= extreme
++    @test_throws ArgumentError hgsample(st, wide, [(0.125, 0.0)])
++    fill!(push.hy, 0)
++    push.h[2, :] .= 0.5
++    @test first(only(hgsample(st, wide, [(nextfloat(0.0), 0.0)]))) == -48nextfloat(0.0)
++end
++
++@testset "Opt-in, compatibility, kick and restart" begin
++    @test_throws ArgumentError hgmodel(; pressure_gather = :typo)
++    @test_throws ArgumentError hgmodel(; pressure_force = :pressure_gradient)
++    @test_throws ArgumentError hgmodel(; shape = TSC())
++    @test_throws ArgumentError hgmodel(; model = HybridModel(IsothermalElectrons(0.25); η = 0.1))
++    st, species = hgmodel()
++    old, previous = hgmodel(; pressure_gather = :componentwise)
++    @test st.fields.E == old.fields.E && st.fields.n == old.fields.n
++    _, field = hgfreeze(st, st.fields.n)
++    ps = only(species)
++    E = hgsample(st, field, collect(zip(ps.x...)))
++    dt = 1 / 128
++    step!(st, species, dt)
++    step!(old, previous, dt)
++    @test maximum(abs, ps.v[1] .- dt .* first.(E)) < 1e-13
++    @test maximum(abs, ps.v[2] .- dt .* last.(E)) < 1e-13
++    @test maximum(abs, ps.v[1] .- only(previous).v[1]) > 1e-7
++    @test abs(st.last_report.kick_energy - st.last_report.kick_work) < 1e-14
++    @test st.fields.B == old.fields.B
++    saved = HG._checkpoint_state(st, species)
++    @test saved.schema == HG._checkpoint_state(old, previous).schema + 1048576
++    @test saved.configuration.gather === :cic_with_bicubic_enthalpy_gradient_v1
++    @test open_hall_diagnostics(st).gather === saved.configuration.gather
++    @test_throws ArgumentError HG._restore_checkpoint_state!(old, previous, saved)
++    damaged = merge(saved, (; configuration = merge(saved.configuration, (; gather = :damaged))))
++    @test_throws ArgumentError HG._restore_checkpoint_state!(st, species, damaged)
++    mktempdir() do d
++        checkpoint, archive = joinpath(d, "hermite.chk"), joinpath(d, "hermite.run")
++        save_checkpoint(checkpoint, st, species)
++        archive_run(archive, st, species; rng_seed = 1)
++        step!(st, species, dt)
++        for (file, load) in ((checkpoint, load_checkpoint!), (archive, load_archive!))
++            st2, species2 = hgmodel()
++            load(st2, species2, file)
++            step!(st2, species2, dt)
++            @test isempty(differences(saved_state(st, species), saved_state(st2, species2)))
++            pa, pb = joinpath(d, "a.chk"), joinpath(d, "b.chk")
++            save_checkpoint(pa, st, species)
++            save_checkpoint(pb, st2, species2)
++            @test read(pa) == read(pb)
++            @test_throws ArgumentError load(old, previous, file)
++        end
++    end
++end
++
++# The electron energy for p = n²/2 is sum(V*n²/2). On one open CIC cell
++# it is quadratic under a translation in a single coordinate. Its exact
++# centered difference is the negative Q1 work of the translated ion.
++function hgvirtual(y)
++    op = MixedShockOperators((5, 8), (2.0, 4.0))
++    ps = ParticleSet{2,Float64}(prod(op.n) + 1; q = 1.0, m = 1.0)
++    for (p, I) in enumerate(CartesianIndices(op.n))
++        ps.x[1][p], ps.x[2][p] = op.coordinates[1][I[1]], op.coordinates[2][I[2]]
++        ps.weight[p] = op.sbp.H[I[1]] * op.dx[2]
++    end
++    ps.x[1][end], ps.x[2][end], ps.weight[end] = 1.0, y, 0.25
++    species = [assign_global_particle_ids!(ps)]
++    closed = OpenHallReservoir(1.0, -1.0, 0.0)
++    st = OpenHallHybrid(
++        op,
++        HybridModel(PolytropicElectrons(0.5, 1.0, 2.0)),
++        species,
++        [(closed, closed)];
++        pressure_force = :enthalpy_gradient,
++        pressure_gather = :hermite,
++        rng = Xoshiro(1),
++        max_levels = 4,
++        max_births = 1,
++        max_particles = 60,
++        max_draws = 10,
++    )
++    init!(st, species)
++    f, push = hgfreeze(st, st.fields.n)
++    at = collect(zip(ps.x...))
++    ey = map(field -> last.(hgsample(st, field, at)), (f, push))
++    net = map(q -> dot(ps.weight, q), ey)
++    x, dy = 3, op.dx[2]
++    j = floor(Int, y / dy) + 1
++    q1 = (push.h[x, j] - push.h[x, mod1(j + 1, op.n[2])]) / dy
++    function energy(s)
++        ps.x[2][end] = y + s
++        try
++            HG._open_hall_moments!(st, st.work.endpoint, species)
++            n = st.work.endpoint.n
++            return sum(op.sbp.H[i] * dy * n[i, j]^2 / 2 for i = 1:5, j = 1:8)
++        finally
++            ps.x[2][end] = y
++        end
++    end
++    delta = 1 / 16
++    virtual = (energy(-delta) - energy(delta)) / (2delta * ps.weight[end])
++    @info "Single perturbation above a uniform background" y net q1 virtual
++    @test abs(virtual - q1) < 1e-12
++    @test abs(net[1]) < 1e-12
++    @test abs(last(ey[1])) < 1e-12
++    @test abs(net[2]) > 1e-3
++    @test abs(last(ey[2]) - virtual) > 1e-3
++    return net[2]
++end
++
++@testset "CIC adjoint and single-marker self force" begin
++    @test abs(hgvirtual(1 / 8) + hgvirtual(4 - 1 / 8)) < 1e-12
++end
+diff --git a/test/models/support/open_hall_pressure_gather.jl b/test/models/support/open_hall_pressure_gather.jl
+new file mode 100644
+--- /dev/null
++++ b/test/models/support/open_hall_pressure_gather.jl
+@@ -0,0 +1,85 @@
++using HybridPlasmaPIC, LinearAlgebra, Random, Test
++const HG = HybridPlasmaPIC
++
++function hgmodel(
++    n = (8, 7),
++    L = (2.35, 3.49);
++    pressure_gather = :hermite,
++    pressure_force = :enthalpy_gradient,
++    shape = CIC(),
++    model = nothing,
++)
++    T = eltype(L)
++    op = MixedShockOperators(n, L)
++    model === nothing && (model = HybridModel(PolytropicElectrons(T(0.5), T(1), T(2))))
++    ps = ParticleSet{2,T}(4 * (n[1] - 1) * n[2]; q = T(1), m = T(1))
++    for (p, (i, j, a, b)) in
++        enumerate(Iterators.product(1:(n[1]-1), 1:n[2], (0.21, 0.68), (0.28, 0.72)))
++        x = T(i - a) * op.dx[1]
++        y = T(j - b) * op.dx[2]
++        ps.x[1][p], ps.x[2][p] = x, y
++        ps.weight[p] = prod(op.dx) / 4 * (1 + cospi(2y / L[2]) * (1 + x / L[1]) / 8)
++    end
++    species = [assign_global_particle_ids!(ps)]
++    closed = OpenHallReservoir(T(1), T(-1), T(0))
++    Z = (T(0), T(0))
++    st = OpenHallHybrid(
++        op,
++        model,
++        species,
++        [(closed, closed)];
++        pressure_gather,
++        pressure_force,
++        shape,
++        rng = Xoshiro(1),
++        max_levels = 8,
++        max_births = 3,
++        max_particles = 2 * length(ps.weight),
++        max_draws = 32,
++        targets = (Z, Z),
++        ion_boundary = (:specular, :specular),
++    )
++    return init!(st, species), species
++end
++
++function hgfreeze(st, n)
++    f = st.work.force
++    HG._copy_hybrid_fields!(f, st.fields)
++    copyto!(f.n, n)
++    foreach(a -> fill!(a, 0), f.ui)
++    HG._open_hall_complete_fields!(st, f; ion_force = true)
++    @test all(a -> all(iszero, a), f.J)
++    push = HG._open_hall_hermite_fields!(st, f)
++    @test all(a -> all(iszero, a), push.E)
++    return f, push
++end
++
++function hgsample(st, fields, positions)
++    T = eltype(st.op.L)
++    ps = ParticleSet{2,T}(length(positions); q = T(1), m = T(1))
++    for (p, (x, y)) in enumerate(positions)
++        ps.x[1][p], ps.x[2][p] = x, y
++    end
++    HG._open_hall_reserve!(st, [ps])
++    HG._open_hall_gather!(st, ps, fields)
++    @test all(iszero, st.work.Ep[3])
++    return collect(zip(st.work.Ep[1], st.work.Ep[2]))
++end
++
++# Two Gauss points integrate the tangent of each cubic edge. Use every
++# horizontal and vertical edge once, including faces and the seam.
++function hgedges(st, fields)
++    x, y = st.op.coordinates
++    nx, ny = st.op.n
++    y1 = [y; st.op.L[2]]
++    T = eltype(x)
++    t = T.((1 / 2 - sqrt(3) / 6, 1 / 2 + sqrt(3) / 6))
++    spans = [((x[i] + u * (x[i+1] - x[i])), y[j]) for u in t, i = 1:(nx-1), j = 1:ny]
++    heights = [(x[i], y[j] + u * (y1[j+1] - y[j])) for u in t, i = 1:nx, j = 1:ny]
++    ex = reshape(first.(hgsample(st, fields, vec(spans))), size(spans))
++    ey = reshape(last.(hgsample(st, fields, vec(heights))), size(heights))
++    h = [Float64(x[i+1] - x[i]) * (ex[1, i, j] + ex[2, i, j]) / 2 for i = 1:(nx-1), j = 1:ny]
++    v = [Float64(y1[j+1] - y[j]) * (ey[1, i, j] + ey[2, i, j]) / 2 for i = 1:nx, j = 1:ny]
++    loop = [h[i, j] + v[i+1, j] - h[i, mod1(j + 1, ny)] - v[i, j] for i = 1:(nx-1), j = 1:ny]
++    return (; h, v, loop)
++end

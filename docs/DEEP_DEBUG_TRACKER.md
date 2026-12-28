@@ -1356,6 +1356,14 @@ failure close to the axis. All 29 Case 33 criteria and both sets of
 eight prior maps passed. The axis itself remains singular. The new
 perpendicular predictions and extra cost are documented separately.
 
+**P26 pressure gather.** A second checkout reproduced the four
+[Hermite probe tables](../benchmark/measurements/oblique_cic_2026_12_28/hermite/README.md)
+byte for byte and an independent polynomial evaluation agreed to
+3.11e−15 at 2,080 sampled positions. Closing the pressure loops by
+changing only the gather increased self force and opening noise and
+lost the CIC work identity. The production method, campaign thresholds
+and package status remain unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,52 @@
+[testset] depth=2 seconds=1.3 compile=1.3 name=Derivatives on (5, 6) cells in Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=Derivatives on (5, 6) cells in Float64
+[testset] depth=2 seconds=1.4 compile=1.4 name=The Hall rate is the curl of Ohm's law
+[testset] depth=1 seconds=9.7 compile=9.6 name=fields/mixed_shock_operators.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=Every kind of electron pressure keeps its documented number and its names
+[testset] depth=1 seconds=1.9 compile=1.8 name=models/open_hall_checkpoint_schema.jl
+[testset] depth=2 seconds=17.8 compile=17.8 name=The barotropic field kicks ions without inducing a magnetic wave
+[testset] depth=2 seconds=5.1 compile=4.0 name=Restart binds the electric force through deposition and stage replay
+[testset] depth=1 seconds=23.2 compile=22.0 name=models/open_hall_enthalpy.jl
+[testset] depth=2 seconds=6.4 compile=6.3 name=A step follows the equations of the field, the ions and the sources
+[testset] depth=2 seconds=1.7 compile=1.6 name=A step with waves across the domain follows the equations in the plane
+[testset] depth=2 seconds=11.3 compile=11.2 name=A step in three dimensions and single precision repeats the planar one
+[testset] depth=2 seconds=1.4 compile=1.2 name=The pressure of adiabatic electrons follows from the density
+[testset] depth=2 seconds=1.2 compile=1.1 name=With a normal field a step follows the equations along x
+[testset] depth=2 seconds=1.0 compile=1.0 name=Without a seed the magnetic field joins both targets linearly
+[testset] depth=2 seconds=1.4 compile=0.5 name=The first report accounts for every accumulated exchange
+[testset] depth=2 seconds=3.4 compile=2.6 name=The resistive opening state fixes charge, energy and boundary enthalpy
+[testset] depth=2 seconds=8.5 compile=2.0 name=Both restart formats continue exactly, and damaged files are refused
+[testset] depth=2 seconds=1.4 compile=0.7 name=A step that cannot be taken leaves the model unchanged
+[testset] depth=2 seconds=1.9 compile=1.9 name=Invalid arguments are refused
+[testset] depth=1 seconds=42.4 compile=32.0 name=models/open_hall_hybrid.jl
+┌ Info: Fixed physical oblique wave
+│   N = 16
+│   new = 0.0011011894833862605
+│   old = 0.009997169827609844
+└   boundary = 0.03483768340262548
+┌ Info: Fixed physical oblique wave
+│   N = 32
+│   new = 0.0002728886999344759
+│   old = 0.0025340061336653545
+└   boundary = 0.01745853414969327
+┌ Info: Fixed physical oblique wave
+│   N = 64
+│   new = 6.809591666143359e-5
+│   old = 0.0006356926956214728
+└   boundary = 0.008744080996886958
+[testset] depth=2 seconds=6.9 compile=6.8 name=Scalar pressure gather on anisotropic mixed grids
+[testset] depth=2 seconds=1.1 compile=0.8 name=Opt-in, compatibility, kick and restart
+┌ Info: Single perturbation above a uniform background
+│   y = 0.125
+│   net = (6.938893903907228e-17, 0.14792913998880194)
+│   q1 = 1.0
+└   virtual = 1.0
+┌ Info: Single perturbation above a uniform background
+│   y = 3.875
+│   net = (-1.3877787807814457e-17, -0.14792913998880186)
+│   q1 = -1.0
+└   virtual = -1.0
+[testset] depth=1 seconds=9.1 compile=8.6 name=models/open_hall_pressure_gather.jl
+[testset] depth=0 seconds=86.7 compile=74.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2110   2110  1m26.7s

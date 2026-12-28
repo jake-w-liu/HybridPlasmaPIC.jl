@@ -1,0 +1,4 @@
+Test Summary:                            | Pass  Total   Time
+Pinned campaign loads and wall histories |  664    664  17.1s
+Test Summary:                                      | Pass  Total   Time
+Two physical oblique steps per paired opening load |   34     34  17.3s

@@ -1,0 +1,16 @@
+policy	rep	seconds	bytes	count
+enthalpy_gradient	1	0.0368895	0	409600
+enthalpy_gradient	2	0.0443909	0	409600
+enthalpy_gradient	3	0.0537655	0	409600
+enthalpy_gradient	4	0.0525142	0	409600
+enthalpy_gradient	5	0.0434955	0	409600
+hermite	1	0.0740765	192	409600
+hermite	2	0.0546798	192	409600
+hermite	3	0.0683512	192	409600
+hermite	4	0.0623295	192	409600
+hermite	5	0.04667	192	409600
+single_species_setup	1	0.0002326	704	5152
+single_species_setup	2	0.0002203	704	5152
+single_species_setup	3	0.0002128	704	5152
+single_species_setup	4	0.0002164	704	5152
+single_species_setup	5	0.000208	704	5152
