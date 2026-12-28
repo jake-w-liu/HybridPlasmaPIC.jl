@@ -55,3 +55,116 @@ end
         @test isequal(snapshot(st), before)
     end
 end
+
+# Colocated opposite streams cancel term by term. The remaining unit
+# marker has the same represented PCS coefficients in both populations.
+function compensated_current(n, weights, split; long = false)
+    function stream(q, w, v)
+        p = ParticleSet{1,Float64}(length(w); q, m = 0x1p110)
+        p.x[1] .= 2.25
+        p.weight .= abs.(w)
+        p.v[2] .= 0.25 .* v
+        p.v[3] .= -0.5 .* v
+        return resident(p)
+    end
+    moving =
+        split ? [stream(1, [w], sign(w)) for w in weights] : [stream(1, weights, sign.(weights))]
+    rest = stream(-1, weights, 0)
+    return init!(
+        cuda_implicit_yee_em_stepper(
+            (n,),
+            (Float64(n),),
+            [moving..., rest];
+            dt = 1 / 8,
+            max_crossings = long ? n : 0,
+        ),
+    )
+end
+
+@testset "Opposed streams preserve transverse impulse" begin
+    for long in (false, true)
+        reference = snapshot(step!(compensated_current(8, [1.0], false; long)))
+        @test sum(reference.impulse[2]) ≈ 1 / 32
+        @test sum(reference.impulse[3]) ≈ -1 / 16
+        for split in (false, true), large in ([0x1p60], [0x1p200, 0x1p140, 0x1p80])
+            weights = [large; 1.0; -large]
+            st = compensated_current(8, weights, split; long)
+            s = snapshot(step!(st))
+            @test s.impulse == reference.impulse
+            @test s.fields == reference.fields
+            @test s.latest.ampere_residual <= 1.01e-11
+            mktempdir() do dir
+                raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+                save_checkpoint(raw, st)
+                archive_run(arc, st; rng_seed = 34)
+                for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+                    dest = compensated_current(8, weights, split; long)
+                    restore!(dest, path)
+                    @test isequal(snapshot(dest), s)
+                end
+            end
+        end
+    end
+end
+
+@testset "Magnetic interpolation preserves a small central field" begin
+    # At x=2.5 the three face weights are (1, 6, 1)/8. Thus Bz=3/4
+    # and the opening velocity cannot be a midpoint solution.
+    for limit in (0, 8), strength in (0.0, 0x1p60)
+        p = ParticleSet{1,Float64}(1; q = 1, m = 1)
+        p.x[1][1], p.v[2][1], p.weight[1] = 2.5, 0.25, 0.0
+        bz = zeros(8)
+        bz[2:4] .= (strength, 1.0, -strength)
+        st = init!(
+            cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                resident(p);
+                dt = 1.0,
+                c = 0x1p-60,
+                B = map(device, (zeros(8), zeros(8), bz)),
+                max_crossings = limit,
+                max_iterations = 1,
+            ),
+        )
+        before = snapshot(st)
+        @test (BigFloat(bz[2]) + 6bz[3] + bz[4]) / 8 == 0.75
+        @test_throws "iteration budget" step!(st)
+        @test isequal(snapshot(st), before)
+    end
+end
+
+@testset "A signed drift survives cancellation across empty and moving populations" begin
+    for direction in (-1, 1), turns in (0, 1, 2)
+        speed = direction * (turns == 0 ? 0.25 : 8.0turns)
+        function beam(w)
+            function stream(q, weight, v)
+                p = ParticleSet{1,Float64}(length(weight); q, m = 0x1p110)
+                fill!(p.x[1], 2.25)
+                p.weight .= weight
+                p.v[1] .= v
+                return resident(p)
+            end
+            rows = [
+                stream(1, Float64[], 0),
+                stream(1, [w, 1.0], speed),
+                stream(-1, Float64[], 0),
+                stream(-1, [w, 1.0], (speed, 0.0)),
+                stream(1, Float64[], 0),
+            ]
+            st = cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                rows;
+                dt = 1.0,
+                max_periods = max(1, turns),
+                max_crossings = turns == 1 ? 8 : 0,
+            )
+            return snapshot(step!(init!(st)))
+        end
+        reference, opposed = beam(0.0), beam(0x1p60)
+        @test sum(reference.impulse[1]) ≈ speed
+        @test opposed.impulse == reference.impulse
+        @test opposed.fields == reference.fields
+    end
+end

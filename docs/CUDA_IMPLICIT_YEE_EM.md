@@ -133,6 +133,18 @@ uses endpoint bins, current uses opening bins. The longitudinal current
 uses the represented sweep, which can differ by rounding from the
 velocity-based displacement used by the CPU model.
 
+Opposing streams can cancel after a small current has dropped out of
+the ordered sum. Each current component now carries the same rounding
+bounds as charge, applied to the impulse itself. The calculation uses
+the free midpoint and trial electric buffers and the midpoint magnetic
+buffers. A signed-bin retry handles unresolved components on at most
+8,192 nodes at a time. This retry allows up to 2³⁷ markers because
+an orbit through one period can reach the same index twice. The
+solver repeats the transverse right-hand sides after a retry. The
+[opposing-stream tests](../test/device/support/cuda_implicit_defects.jl)
+compare the impulse and fields with a beam whose cancelling pairs
+have been removed.
+
 For each velocity trial, solve the entire sourced midpoint Maxwell
 system with this impulse. Bars denote endpoint means, D⁺ the forward
 difference, `a = dt c²/dx` and `b = dt/dx`.
@@ -154,6 +166,13 @@ v1 - v0 = dt (q/m) (Ē_orbit + u × B̄_orbit).
 ```
 
 Gather Ex, By and Bz on faces, Ey and Ez on nodes. Bx is constant.
+The gather bounds errors from both the weighted products and their
+sum before evaluating the Lorentz force. It accounts for amplification
+by the kick coefficient and, for magnetic fields, the orbit speed.
+An unresolved sum is corrected if its bounds permit, otherwise the
+trial fails. These checks apply to the represented midpoint fields
+and orbit weights.
+
 By default iterate velocities by bounded Picard substitution starting at v0.
 Accept the current trial only if its actual Lorentz, Ampère and Faraday
 defects divided by `max(1, abs(opening component))` are each at most
@@ -265,11 +284,16 @@ The first completed interval retains its initial state, so the reader
 with the configured mean before repeating that solve. In the second
 variable interval the opening time equals the first duration. The reader
 uses that duration to check that all first-step coefficients were
-representable.
+representable. At later steps it bounds the opening time by repeated
+rounded additions of earlier admissible intervals, including the
+field coefficients, particle kicks and optional local response.
 Restore accepts different destination counts under the same configuration
 and publishes only after the closing bits and receipt match. This requires
 reproducible device arithmetic, cuFFT and reductions. The witness covers
-one interval, with no claim about earlier steps.
+one interval. Clock bounds cannot reconstruct the earlier trajectories
+or the full schedule. Schemas are unchanged. If an earlier solver
+lost current or a gathered field and the latest interval no longer
+replays, restart from an earlier valid state.
 
 Variable schema 2 also records the opening time, prior count and accepted
 duration in `interval`. They are zero at initialization. A positive step

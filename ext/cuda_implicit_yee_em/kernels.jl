@@ -1,6 +1,7 @@
 # For nonnegative Float64 magnitudes the bit ordering is the numerical
-# ordering. The last two words reduce maxima without rounding, including
+# ordering. Words four and five reduce maxima without rounding, including
 # subnormal equation residuals. The first three remain the error record.
+# The final two mark the extent of any unresolved current components.
 @inline function _ciy_maximum!(status, slot, value)
     CUDA.atomic_max!(pointer(status, slot), reinterpret(Int64, abs(value)))
     return nothing
@@ -282,43 +283,112 @@ function _ciy_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, rel
     return nothing
 end
 
-# Each cell owns one ordered sum. No atomics, concurrent updates or
-# host migration of particles enter a nonlinear residual.
-function _ciy_impulse!(status, I, data, keys, offsets, n)
-    i = _ch_index()
-    if i <= n
+# Across population launches the midpoint E, midpoint B and candidate E
+# arrays are free until the source and its two transverse rows are ready.
+# Preserve the original summation order and bound the discarded terms as
+# for charge. An unresolved component gets a separate signed-bin retry.
+@inline function _ciy_current_start(I, acc, i)
+    haskey(acc, :digits) && return nothing
+    return ntuple(Val(3)) do d
         @inbounds begin
-            ix, iy, iz = I[1][i], I[2][i], I[3][i]
+            acc.first && return (0.0, 0.0, 0.0, 0.0)
+            return (I[d][i], acc.tail[d][i], acc.lo[d][i], acc.hi[d][i])
+        end
+    end
+end
+
+@inline function _ciy_current_add(terms, load, f, s, acc, j)
+    if haskey(acc, :digits)
+        d = acc.component
+        atom, resolved = _cye_product(load[d], d == 1 ? f : s)
+        resolved && _cyp_bin_add!(acc.digits, acc.width, j, atom)
+        return nothing, resolved
+    end
+    next = map(terms, load, (f, s, s)) do term, value, shape
+        main, tail, lo, hi = term
+        part, valid = _cye_product(value, shape)
+        total, lost = _cx_two_sum(main, part)
+        tail, rest = _cx_two_sum(tail, lost)
+        lo, hi = CUDA.add_rm(lo, rest), CUDA.add_rp(hi, rest)
+        ok = valid && _ch_supported(total) && isfinite(lo) && isfinite(hi)
+        ((total, tail, lo, hi), ok)
+    end
+    return map(first, next), all(last, next)
+end
+
+@inline function _ciy_current_store!(status, I, terms, acc, i, n)
+    haskey(acc, :digits) && return nothing
+    @inbounds for d = 1:3
+        main, tail, lo, hi = terms[d]
+        if acc.last
+            main, ok = _ciy_charge_total(main, tail, lo, hi, 1.0, acc.atol, acc.rtol)
+            if !ok
+                main = NaN
+                CUDA.atomic_max!(pointer(status, 6), i)
+                CUDA.atomic_max!(pointer(status, 7), n + 1 - i)
+            end
+        else
+            acc.tail[d][i], acc.lo[d][i], acc.hi[d][i] = tail, lo, hi
+        end
+        I[d][i] = main
+    end
+    return nothing
+end
+
+function _ciy_impulse!(status, I, data, keys, offsets, acc, width)
+    j = _ch_index()
+    if j <= width
+        i, n = j + acc.offset, length(I[1])
+        @inbounds begin
+            haskey(acc, :digits) && !isnan(I[acc.component][i]) && return nothing
+            terms = _ciy_current_start(I, acc, i)
             for k = 1:6
                 bin = _cie_cell(i - 1 + 3 - k, n)
                 for row = offsets[bin]:(offsets[bin+1]-1)
                     a = data[_cie_row(keys[row])]
-                    x, ox = _cye_product(a.load[1], k <= 5 ? a.faces[k] : 0.0)
-                    y, oy = _cye_product(a.load[2], a.nodes[k])
-                    z, oz = _cye_product(a.load[3], a.nodes[k])
-                    ix, sx = _cye_sum(ix, x)
-                    iy, sy = _cye_sum(iy, y)
-                    iz, sz = _cye_sum(iz, z)
-                    if !(ox && oy && oz && sx && sy && sz)
-                        _ch_flag!(status, 5, i, 3)
-                        return nothing
-                    end
+                    f = k <= 5 ? a.faces[k] : 0.0
+                    terms, ok = _ciy_current_add(terms, a.load, f, a.nodes[k], acc, j)
+                    ok || _ch_flag!(status, 5, i, 3)
                 end
             end
-            I[1][i], I[2][i], I[3][i] = ix, iy, iz
+            _ciy_current_store!(status, I, terms, acc, i, n)
         end
     end
     return nothing
 end
 
-@inline function _ciy_gather(E, B, a, n)
+# A small field between two large opposite weighted samples can vanish
+# before the Lorentz defect sees it. Include both product and sum errors
+# in the bound. Use the original gather when resolved, otherwise correct
+# it within the same envelope as a signed deposit.
+@inline function _ciy_gather_part(total, field, weight)
+    term = _ciy_scale(weight, _ciy_exact(field))
+    next = _ciy_compensated_add(total, term)
+    valid = _ch_supported(term[1]) && !_CH._deposition_product_lost(field, weight, term[1])
+    return next, valid && _ch_supported(next[1])
+end
+
+@inline _ciy_gather_total(x, scale, tolerance) =
+    _ciy_charge_total(x[1], 0.0, x[2], x[3], scale, 0.0, tolerance)
+
+@inline function _ciy_weighted_gather(field, indices, weights, scale, tolerance)
+    total, ok = _ciy_exact(0.0), true
+    @inbounds for k = 1:length(weights)
+        total, valid = _ciy_gather_part(total, field[indices[k]], weights[k])
+        ok &= valid
+    end
+    value, resolved = _ciy_gather_total(total, scale, tolerance)
+    return value, ok && resolved
+end
+
+@inline function _ciy_gather(E, B, a, n, electric, magnetic, tolerance)
     nodes = ntuple(k -> _cie_cell(a.cell + k - 3, n), Val(6))
     faces = ntuple(k -> nodes[k], Val(5))
-    ex, xok = _cye_weighted_gather(E[1], faces, a.faces)
-    ey, yok = _cye_weighted_gather(E[2], nodes, a.nodes)
-    ez, zok = _cye_weighted_gather(E[3], nodes, a.nodes)
-    by, byok = _cye_weighted_gather(B[2], faces, a.faces)
-    bz, bzok = _cye_weighted_gather(B[3], faces, a.faces)
+    ex, xok = _ciy_weighted_gather(E[1], faces, a.faces, electric, tolerance)
+    ey, yok = _ciy_weighted_gather(E[2], nodes, a.nodes, electric, tolerance)
+    ez, zok = _ciy_weighted_gather(E[3], nodes, a.nodes, electric, tolerance)
+    by, byok = _ciy_weighted_gather(B[2], faces, a.faces, magnetic, tolerance)
+    bz, bzok = _ciy_weighted_gather(B[3], faces, a.faces, magnetic, tolerance)
     @inbounds bx = B[1][nodes[3]]
     return (ex, ey, ez), (bx, by, bz), xok && yok && zok && byok && bzok
 end
@@ -389,8 +459,13 @@ function _ciy_force!(
     if p <= count
         @inbounds begin
             a = data[p]
-            e, b, gathered = _ciy_gather(E, B, a, n)
             v, kinematics, g = _ciy_kinematics(v0, v1, p, rel)
+            # A large kick or a fast marker amplifies even a small
+            # absolute gather error in a nearly cancelled field.
+            speed = max(abs(v[1]), abs(v[2]), abs(v[3]))
+            electric_scale = max(1.0, abs(kick))
+            magnetic_scale = clamp(CUDA.mul_rp(abs(kick), speed), 1.0, floatmax(Float64))
+            e, b, gathered = _ciy_gather(E, B, a, n, electric_scale, magnetic_scale, tolerance)
             defects = (0.0, 0.0, 0.0)
             charge, loaded = _cye_product(q, weights[p])
             mass, weighted = _cye_product(m, weights[p])
@@ -453,6 +528,8 @@ end
 function _ciy_rhs!(status, out, E, B, I, half_electric, n)
     i = _ch_index()
     if i <= n
+        # A pending signed-bin retry regenerates both rows before cuFFT.
+        @inbounds (isnan(I[2][i]) || isnan(I[3][i])) && return nothing
         j = _cye_previous(i, n)
         @inbounds for d = 2:3
             other = 5 - d

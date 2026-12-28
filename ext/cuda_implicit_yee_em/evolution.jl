@@ -209,16 +209,20 @@ function _ciy_clock(cfg, time, step, interval)
         start < time &&
         isequal(start + h, time) || return false
     iszero(prior) && return isequal(start, 0.0)
-    # At step two, the opening time is itself the first duration.
-    # A normal duration can still give an unrepresentable coefficient.
-    if prior == 1 && start != cfg.dt
-        _ciy_factors(cfg, start)
-        _ciy_response_at(cfg, start)
-    end
     # Every earlier accepted interval was at least floatmin. That minimum
     # is exactly additive through 2^53 steps. Later additions must advance.
     count = min(prior, Int(1) << precision(Float64))
-    return start >= nextfloat(count * floatmin(Float64), prior - count)
+    start >= nextfloat(count * floatmin(Float64), prior - count) || return false
+    # At step two the first duration is known. Later, a bound on the
+    # smallest or largest earlier duration must admit the same factors.
+    bound =
+        prior == 1 ? start : _cye_history_duration(cfg.dt, start, prior, floatmin(), floatmax(), 1)
+    bound === nothing && return false
+    if bound != cfg.dt
+        _ciy_factors(cfg, bound)
+        _ciy_response_at(cfg, bound)
+    end
+    return true
 end
 
 function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
@@ -265,7 +269,7 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
         (_ch_float(n), _ch_float(n)),
         _ch_device_vector(inverse),
         _ch_fourier(n),
-        _CHStatus(undef, 5),
+        _CHStatus(undef, 7),
         ctx,
         dev,
         stream,
@@ -460,7 +464,7 @@ function _ciy_storage(st, species)
             _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("CUDA implicit Yee FFT plan binding changed"))
     end
-    _ch_leaf(st.status, 5, st.context, st.device)
+    _ch_leaf(st.status, 7, st.context, st.device)
     push!(arrays, st.status)
     for (s, ps) in enumerate(species)
         ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) ||
@@ -601,14 +605,14 @@ function _ciy_charge!(st, rho, orbits)
     return nothing
 end
 
-function _ciy_norms(st, label)
+function _ciy_norms(st, label; current = false)
     CUDA.synchronize(st.stream)
     record = Array(st.status)
     _ch_check_status(record, label)
     a, b = reinterpret(Float64, record[4]), reinterpret(Float64, record[5])
     isfinite(a) && isfinite(b) ||
         throw(ArgumentError("CUDA implicit Yee norm exceeds the native range"))
-    return a, b
+    return current ? (a, b, record[6], record[7]) : (a, b)
 end
 
 function _ciy_constraints!(st, opening, closing, impulse)
@@ -692,25 +696,77 @@ function _ciy_ready(st, species)
     return openings
 end
 
+# A cut interval through at most one period can visit each node twice.
+# Longer paths already fold whole turns into one contribution per node.
+# Reuse the charge converter and bound temporary storage to one tile.
+function _ciy_retry_current!(st, lower, upper)
+    cfg, I = st.configuration, st.candidate_impulse
+    budget = 1 << 37
+    for count in st.counts
+        budget -= count
+        budget >= 0 || throw(ArgumentError("implicit Yee current bin capacity exceeded"))
+    end
+    long = _ciy_long(cfg)
+    extra = long ? (cfg.max_crossings,) : ()
+    tile = min(upper - lower + 1, 8192)
+    digits = _CHStatus(undef, tile * _CYP_BINS)
+    label = "implicit Yee current retry"
+    try
+        for start = lower:tile:upper, component = 1:3
+            width = min(tile, upper - start + 1)
+            acc = (; offset = start - 1, width, component, digits)
+            fill!(digits, Int64(0))
+            fill!(st.status, Int64(0))
+            for w in st.motion
+                isempty(w.data) && continue
+                _ch_enqueue!(
+                    st,
+                    label,
+                    long ? _ciy_long_impulse! : _ciy_impulse!,
+                    width,
+                    I,
+                    w.data,
+                    w.keys,
+                    w.offsets,
+                    acc,
+                    extra...,
+                )
+            end
+            _ch_enqueue!(
+                st,
+                label,
+                _ciy_charge_finish!,
+                width,
+                I[component],
+                digits,
+                start - 1,
+                1.0,
+                cfg.atol,
+                cfg.rtol,
+            )
+            _ch_status!(st.status, st.stream, label)
+        end
+    finally
+        CUDA.unsafe_free!(digits)
+    end
+    return nothing
+end
+
 function _ciy_fields!(st, factors)
     n = st.configuration.n
     (; electric, magnetic, courant) = factors
     f, trial, I = st.fields, st.candidate, st.candidate_impulse
-    # The impulse arrays start at zero. A failed deposit can leave a
-    # partial but initialized row. Check the whole deposit and the two
-    # right-hand sides before entering cuFFT.
-    _ch_enqueue!(
-        st,
-        "implicit Yee transverse RHS",
-        _ciy_rhs!,
-        n,
-        st.mid_E,
-        f.E,
-        f.B,
-        I,
-        electric / 2,
-    )
-    magnitude = _ciy_norms(st, "implicit Yee field solve (orbits, current and transverse RHS)")
+    label = "implicit Yee field solve (orbits, current and transverse RHS)"
+    rhs!() = _ch_enqueue!(st, label, _ciy_rhs!, n, st.mid_E, f.E, f.B, I, electric / 2)
+    rhs!()
+    a, b, upper, reversed = _ciy_norms(st, label; current = true)
+    magnitude = (a, b)
+    if upper > 0
+        _ciy_retry_current!(st, n + 1 - reversed, upper)
+        fill!(st.status, Int64(0))
+        rhs!()
+        magnitude = _ciy_norms(st, label)
+    end
     safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, n, 1.0)
     fill!(st.status, Int64(0))
     for d = 2:3
@@ -754,7 +810,9 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
     extra = long ? (st.configuration.max_crossings,) : ()
     I = st.candidate_impulse
     fill!(st.status, Int64(0))
-    foreach(a -> fill!(a, 0.0), I)
+    remaining = count(!iszero, st.counts)
+    iszero(remaining) && foreach(a -> fill!(a, 0.0), I)
+    first = true
     for (ps, w, (x0, v0)) in zip(st.species, st.motion, openings)
         isempty(x0) && continue
         x1, candidate = w.orbit
@@ -778,6 +836,18 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
             _ciy_rel(st.configuration),
             extra...,
         )
+        remaining -= 1
+        acc = (;
+            offset = 0,
+            first,
+            last = iszero(remaining),
+            tail = st.mid_E,
+            lo = st.mid_B,
+            hi = st.candidate.E,
+            st.configuration.atol,
+            st.configuration.rtol,
+        )
+        first = false
         _ch_enqueue!(
             st,
             "implicit Yee ordered current",
@@ -787,6 +857,7 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
             w.data,
             w.keys,
             w.offsets,
+            acc,
             extra...,
         )
     end

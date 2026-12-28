@@ -238,8 +238,10 @@ completed earlier steps and accepted duration. The origin has three
 zeros. The reader checks the clock addition and replays the latest
 interval including its fine steps using the saved duration. The first
 two durations are known exactly at step two. At later steps the reader
-checks bounds from representable fine steps and the strict CFL, with
-a conservative lower bound for very long histories. Earlier states and
+checks bounds from exact subdivision, the Maxwell coefficients,
+the strict CFL and any relativistic Boris coefficients. It repeats
+rounded clock additions up to saturation, retaining a conservative
+lower bound for very long histories. Earlier states and
 the full schedule are not saved. Keep the prescribed sequence with
 your run if you need to reconstruct it.
 

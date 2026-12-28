@@ -182,11 +182,13 @@ end
     return s, f
 end
 
-function _ciy_long_impulse!(status, I, data, keys, offsets, limit, n)
-    i = _ch_index()
-    if i <= n
+function _ciy_long_impulse!(status, I, data, keys, offsets, acc, limit, width)
+    slot = _ch_index()
+    if slot <= width
+        i, n = slot + acc.offset, length(I[1])
         @inbounds begin
-            ix, iy, iz = I[1][i], I[2][i], I[3][i]
+            haskey(acc, :digits) && !isnan(I[acc.component][i]) && return nothing
+            terms = _ciy_current_start(I, acc, i)
             radius = min(limit, n)
             for j = (-radius-1):(radius+2)
                 bin = _cie_cell(i - 1 - j, n)
@@ -199,23 +201,18 @@ function _ciy_long_impulse!(status, I, data, keys, offsets, limit, n)
                         a.shift - 1 <= j <= a.shift + a.span + 2 || continue
                         s, f = _ciy_long_weights(a, j)
                     end
-                    ix, ox = _ciy_add_product(ix, a.load[1], f)
-                    iy, oy = _ciy_add_product(iy, a.load[2], s)
-                    iz, oz = _ciy_add_product(iz, a.load[3], s)
-                    if !(ox && oy && oz)
-                        _ch_flag!(status, 5, i, 3)
-                        return nothing
-                    end
+                    terms, ok = _ciy_current_add(terms, a.load, f, s, acc, slot)
+                    ok || _ch_flag!(status, 5, i, 3)
                 end
             end
-            I[1][i], I[2][i], I[3][i] = ix, iy, iz
+            _ciy_current_store!(status, I, terms, acc, i, n)
         end
     end
     return nothing
 end
 
-@inline function _ciy_gather(E, B, a::_CIYLongData, n)
-    ex = ey = ez = by = bz = 0.0
+@inline function _ciy_gather(E, B, a::_CIYLongData, n, electric, magnetic, tolerance)
+    ex = ey = ez = by = bz = _ciy_exact(0.0)
     valid = true
     @inbounds begin
         bx = B[1][_cie_cell(a.cell, n)]
@@ -223,13 +220,15 @@ end
         for j in offsets
             i = _cie_cell(a.cell + j, n)
             s, f = a.span > n ? _ciy_fold_weights(a, j, n) : _ciy_long_weights(a, j)
-            ex, ok1 = _ciy_add_product(ex, E[1][i], f)
-            ey, ok2 = _ciy_add_product(ey, E[2][i], s)
-            ez, ok3 = _ciy_add_product(ez, E[3][i], s)
-            by, ok4 = _ciy_add_product(by, B[2][i], f)
-            bz, ok5 = _ciy_add_product(bz, B[3][i], f)
+            ex, ok1 = _ciy_gather_part(ex, E[1][i], f)
+            ey, ok2 = _ciy_gather_part(ey, E[2][i], s)
+            ez, ok3 = _ciy_gather_part(ez, E[3][i], s)
+            by, ok4 = _ciy_gather_part(by, B[2][i], f)
+            bz, ok5 = _ciy_gather_part(bz, B[3][i], f)
             valid &= ok1 && ok2 && ok3 && ok4 && ok5
         end
     end
-    return (ex, ey, ez), (bx, by, bz), valid
+    e = map(x -> _ciy_gather_total(x, electric, tolerance), (ex, ey, ez))
+    b = map(x -> _ciy_gather_total(x, magnetic, tolerance), (by, bz))
+    return map(first, e), (bx, map(first, b)...), valid && all(last, e) && all(last, b)
 end

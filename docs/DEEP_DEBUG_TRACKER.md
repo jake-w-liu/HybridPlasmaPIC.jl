@@ -408,6 +408,13 @@ smallest subnormal and signed zero still pass. An independent reviewer
 tested the controls and the neighboring reaction and EM source tests
 on Julia 1.13.5.
 
+**P18 signed currents, gather and interval history.** Opposing streams
+erased two transverse impulses. Magnetic interpolation hid a Lorentz
+residual of 0.1875. Earlier missing intervals could violate represented
+coefficient or CFL bounds. [Focused physical tests and costs](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md)
+cover both runtimes and preserve the first slow variable result.
+Cancellation between gathered fields still requires a separate check.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

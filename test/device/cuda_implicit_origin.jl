@@ -103,3 +103,105 @@ end
         @test isequal(snapshot(vacuum), a)
     end
 end
+
+# At step three only the total of the two earlier durations remains.
+# If both had admitted the required coefficients, monotonicity of
+# addition would keep this total on the admitted side of the bound.
+function earlier_interval(st, snap, valid, invalid)
+    before = snap(st)
+    @test_throws ArgumentError step!(st; dt = invalid)
+    @test isequal(snap(st), before)
+    step!(st; dt = valid)
+    step!(st; dt = valid)
+    saved = snap(step!(st))
+    @test saved.interval.time == valid + valid
+    opening = invalid + invalid
+    interval = (; saved.interval..., time = opening)
+    bad = (; saved..., interval, time = opening + interval.dt)
+    @test bad.time > opening
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 17)
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            restore!(st, path)
+            @test isequal(snap(st), saved)
+        end
+        serialize(raw, bad)
+        save_run(arc, bad, load_run(arc).meta)
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            @test_throws ArgumentError restore!(st, path)
+            @test isequal(snap(st), saved)
+        end
+        @test step!(st) === st
+    end
+end
+
+@testset "Earlier periodic intervals admit all coefficients" begin
+    tiny = floatmin(Float64)
+    for (mass, frequency, dt, valid, invalid) in (
+        (1, nothing, 0.125, 2tiny, tiny),
+        (256, nothing, 0.125, 256tiny, 128tiny),
+        (1, 1.0, 0.125, 0x1p-510, 0x1p-512),
+        (1, nothing, 0x1p500, 0x1p501, 0x1p514),
+        (1, 256.0, 0x1p490, 0x1p494, 0x1p507),
+    )
+        ps = resident(ParticleSet{1,Float64}(0; q = 1, m = mass))
+        st = cuda_implicit_yee_em_stepper(
+            (8,),
+            (8.0,),
+            ps;
+            dt,
+            variable_dt = true,
+            response_frequency = frequency,
+        )
+        earlier_interval(init!(st), snapshot, valid, invalid)
+    end
+end
+
+@testset "Earlier PEC intervals admit fine coefficients" begin
+    tiny = floatmin(Float64)
+    solve = (atol = 1e-13, rtol = 1e-13, max_iterations = 8)
+    for (method, rel, valid) in ((solve, false, 4tiny), (nothing, true, 1024tiny)), s in (1, 3)
+        ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 256))
+        st = cuda_yee_pec_em_stepper(
+            (8,),
+            (16.0,),
+            ps;
+            dt = s / 8,
+            subcycles = s,
+            variable_dt = true,
+            implicit = method,
+            relativistic = rel,
+        )
+        earlier_interval(st, cuda_yee_em_host_snapshot, s * valid, s * valid / 2)
+    end
+end
+
+@testset "The earlier PEC CFL also bounds very long histories" begin
+    ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+    st = cuda_yee_pec_em_stepper(
+        (8,),
+        (8.0,),
+        ps;
+        dt = 0.75,
+        variable_dt = true,
+        implicit = (atol = 1e-13, rtol = 1e-13, max_iterations = 5),
+    )
+    for _ = 1:3
+        step!(st)
+    end
+    saved = cuda_yee_em_host_snapshot(st)
+    # The latest addition advances. Even adding 1.0 at every earlier
+    # step would leave the clock below this claimed opening.
+    prior, start = (1 << 51) + 1, 0x1.8p51
+    @test prior < start < start + saved.interval.dt
+    interval = (; saved.interval..., time = start, step = prior)
+    bad = (; saved..., interval, time = start + interval.dt, step = prior + 1)
+    mktempdir() do dir
+        raw = joinpath(dir, "raw")
+        serialize(raw, bad)
+        @test_throws ArgumentError load_checkpoint!(st, raw)
+        @test isequal(cuda_yee_em_host_snapshot(st), saved)
+    end
+end

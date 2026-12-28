@@ -65,8 +65,12 @@ function _cyp_bounds(s, cfl)
     elseif fma(count, fine, -high) < 0
         high = prevfloat(high)
     end
+    return low, _cye_divisible_floor(high, s)
+end
+
+function _cye_divisible_floor(high, s)
     odd = s >> trailing_zeros(s)
-    odd == 1 && return low, high
+    odd == 1 && return high
     digits = Int(ldexp(significand(high), 52))
     drop = mod(digits, odd)
     if digits - drop < 1 << 52
@@ -75,7 +79,43 @@ function _cyp_bounds(s, cfl)
         high = prevfloat(ldexp(1.0, exponent(high)))
         drop = mod((1 << 53) - 1, odd)
     end
-    return low, prevfloat(high, drop)
+    return prevfloat(high, drop)
+end
+
+# Earlier durations are not stored. Repeating their minimum or maximum
+# bounds the opening time by monotonicity of rounded addition. Invert
+# this bound on the represented duration lattice, using the constructor
+# interval as a known admissible point. Below the reference clock, the
+# largest duration that stays below the opening must lie between the
+# minimum and the reference. Above it, take the smallest that reaches
+# the opening. All coefficient range checks are monotone on each side.
+function _cye_history_duration(reference, start, prior, low, high, s)
+    finish(h) = _CH._fixed_step_replayed_time(h, prior, 0.0; saturate = true)
+    nominal = finish(reference)
+    start == nominal && return reference
+    below = start < nominal
+    if below
+        finish(low) <= start || return nothing
+        high = reference
+    else
+        finish(high) >= start || return nothing
+        low = reference
+    end
+    # A macro significand must be divisible by the odd part of s.
+    # Project *before* comparing so a gap in this lattice cannot turn
+    # into a spurious coefficient failure on a valid history.
+    duration(bits) = _cye_divisible_floor(reinterpret(Float64, bits), s)
+    l, r = reinterpret(UInt64, low), reinterpret(UInt64, high)
+    while r - l > 1
+        m = l + ((r - l) >> 1)
+        time = finish(duration(m))
+        if time < start || (below && time == start)
+            l = m
+        else
+            r = m
+        end
+    end
+    return duration(below ? l : r)
 end
 
 # There is one clock addition per macro interval. The opening of the
@@ -105,14 +145,13 @@ function _cyp_clock(cfg, time, step, interval)
     end
     s = get(cfg, :subcycles, 1)
     low, high = _cyp_bounds(s, cfg.cfl)
-    # Within this many additions even the upper sequence advances
-    # strictly unless it overflows. Later additions advance by at least
-    # one represented time. No full step history is kept.
+    # Retain the strict advance bound even if a sequence of minimum
+    # durations would stall on a very long history.
     count = min(prior, 1 << 51)
     lower = _CH._fixed_step_replayed_time(low, count)
     start >= nextfloat(lower, prior - count) || return false
-    if count == prior && isfinite(2prior * high)
-        start <= _CH._fixed_step_replayed_time(high, prior) || return false
-    end
+    bound = _cye_history_duration(cfg.dt, start, prior, low, high, s)
+    bound === nothing && return false
+    _cyp_active(cfg, bound)
     return true
 end
