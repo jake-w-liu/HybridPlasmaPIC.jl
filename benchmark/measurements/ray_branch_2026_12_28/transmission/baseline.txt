@@ -1,0 +1,47 @@
+2026-12-28T14:45:26.0109201+08:00 free=14.630256652832 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=. --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes baseline.jl
+(VERSION = v"1.13.5", cpu = "arrowlake-s", blas = 1, th = 1)
+zero density (r = 0.71, z = -0.05, freq = 7.590616031020091e7, omega = 4.7693247118547267e8, detuning = 5.960464477539063e-8, before = (-399.0113587583993, -725.1629565183173, -1.1707304598773415e6), expected = (-399.0113587583993, -725.1629565183173, -1.1707304598773415e6))
+dispersion -134.09171482995555 -134.09171482995555
+negative temperature accepted [1.7781119999999997, -0.5927039999999999, 0.0]
+history accepted badchild 1//1
+history accepted badflag 1//1
+history accepted badcounter 1//1
+history accepted baddep 1//1
+transmission suspect (model = :cld2x2, kphi = 1.0, s = 0.67, theta = 2.0, ray = 1, sigma = 0.012046876728958046, err = 2.4158453015843406e-13, det = 2.4783730623312294e-11, factor = -1.1445165892363018e-6, tau = 0.9376492987033618, eta2 = 0.020492561883540265, incoming = (0.5855027648991117, -0.1962215403571723, 10.091833616161054, 8.96757511597552), transmitted = (0.5855027618138942, -0.19622154587032975, 10.091840018328165, 8.967574417101616), saddle = (0.5881984160794944, -0.19140452195474192, 4.49805964090907, 9.57820314106828))
+transmission suspect (model = :cld2x2, kphi = 1.0, s = 0.67, theta = 4.3, ray = 1, sigma = 0.010682796952631855, err = 1.3677947663381929e-12, det = -1.1107204045401886e-10, factor = -1.0036615713919233e-6, tau = 0.9561616358427157, eta2 = 0.014269292685612788, incoming = (0.5861222363683919, 0.20244234659334456, 9.110685317607187, -8.575175564428546), transmitted = (0.5861222340811089, 0.20244235119996754, 9.110691176861335, -8.57517496117733), saddle = (0.5884011749417073, 0.1978525295521912, 3.272806977382298, -9.17622599135012))
+transmission suspect (model = :cld3x3, kphi = 1.0, s = 0.67, theta = 2.0, ray = 1, sigma = 0.012046877894003865, err = 7.417223572484645e-15, det = -2.980232238769531e-7, factor = -1.0737863094192762e-6, tau = 0.9418895325823229, eta2 = 0.019056347179448478, incoming = (0.5855027596914273, -0.19622160962588212, 10.091832361029315, 8.96757602344289), transmitted = (0.5855027566995132, -0.1962216150563947, 10.091838925676615, 8.967575357988794), saddle = (0.5882890813113005, -0.19116426018083554, 3.9782814218576084, 9.587302769414585))
+transmission suspect (model = :cld3x3, kphi = 1.0, s = 0.67, theta = 4.3, ray = 1, sigma = 0.010682819102362127, err = 2.121737665964424e-12, det = -5.131959915161133e-5, factor = -9.335023155555412e-7, tau = 0.9595632405529845, eta2 = 0.013138894934414315, incoming = (0.5861222161226818, 0.20244232386616956, 9.110717093727441, -8.575183120884432), transmitted = (0.5861222138752333, 0.20244232844067866, 9.110723032252086, -8.575182533040667), saddle = (0.5885297606908088, 0.19754195134746597, 2.749163891869783, -9.204901714100552))
+transmissions 14
+worst (model = :cld2x2, kphi = 1.0, s = 0.35, theta = 0.001, ray = 1, sigma = 0.011727812796836346, err = 2.9629632081196178e-12, det = -1.5352270565927029e-9, factor = 1.8673418387659315, tau = 0.6168819862015212, eta2 = 0.15376835795600285, incoming = (0.5937076527915676, 0.00023116014173346874, -12.980748068646575, 0.10422904909589022), transmitted = (0.5822356023091819, 0.0002307420503085363, -33.0801905086805, 0.10032906583104678), saddle = (0.5875641335685595, 0.00023093624516763763, -23.7444133080636, 0.10214052776365208))
+peak 755650560
+(metric = "jaun_fig3_projected_launch_R_m", measured = 3.5, error = 0.0, tolerance = 0.02, status = "pass")
+(metric = "jaun_fig3_projected_launch_kR_inv_m", measured = -28.37573609480956, error = 1.375736094809561, tolerance = 6.0, status = "pass")
+(metric = "jaun_fig3_midplane_conversion_count", measured = 2.0, error = 0.0, tolerance = 0.0, status = "pass")
+(metric = "tracy_tau_formula_max_abs_error", measured = 0.0, error = 0.0, tolerance = 1.0e-12, status = "pass")
+(metric = "tracy_beta_unitarity_max_abs_error", measured = 2.220446049250313e-16, error = 2.220446049250313e-16, tolerance = 1.0e-10, status = "pass")
+(metric = "tracy_transmitted_dispersion_max_abs", measured = 2.0833113012486137e-11, error = 2.0833113012486137e-11, tolerance = 1.0e-8, status = "pass")
+(metric = "jaun_fig3_first_incoming_R_m", measured = 2.546040242629651, error = 0.0260402426296511, tolerance = 0.12, status = "pass")
+(metric = "jaun_fig3_first_incoming_kR_inv_m", measured = -12.239983669752453, error = 1.239983669752453, tolerance = 6.0, status = "pass")
+(metric = "jaun_fig3_first_transmitted_R_m", measured = 2.509259196735811, error = 0.0292591967358109, tolerance = 0.12, status = "pass")
+(metric = "jaun_fig3_first_transmitted_kR_inv_m", measured = -29.72761206087837, error = 2.7276120608783714, tolerance = 6.0, status = "pass")
+(metric = "jaun_fig4_first_tau", measured = 0.2400599696818598, error = 0.029940030318140215, tolerance = 0.08, status = "pass")
+(metric = "jaun_fig4_first_eta2_over_B", measured = 0.45418571740945607, error = 0.04418571740945609, tolerance = 0.12, status = "pass")
+(metric = "jaun_fig4_midplane_tau_symmetry", measured = 0.00288491315945974, error = 0.00288491315945974, tolerance = 0.03, status = "pass")
+(metric = "jaun_fig4_second_tau", measured = 0.24294488284131954, error = 0.027055117158680475, tolerance = 0.08, status = "pass")
+(metric = "jaun_fig6_launch_R_m", measured = 3.45, error = 0.0, tolerance = 0.01, status = "pass")
+(metric = "jaun_fig6_launch_Z_m", measured = -0.31, error = 0.0, tolerance = 0.01, status = "pass")
+(metric = "jaun_fig6_launch_kR_inv_m", measured = -27.0, error = 0.0, tolerance = 0.01, status = "pass")
+(metric = "jaun_fig6_launch_kZ_inv_m", measured = 0.0, error = 0.0, tolerance = 0.01, status = "pass")
+(metric = "jaun_fig6_7_off_midplane_conversion_count", measured = 2.0, error = 0.0, tolerance = 0.0, status = "pass")
+(metric = "jaun_fig7_off_midplane_first_incoming_kZ_inv_m", measured = 5.48872697478386, error = 1.3112730252161402, tolerance = 1.5, status = "pass")
+(metric = "jaun_fig7_off_midplane_first_tau", measured = 0.2203278519347581, error = 0.029672148065241905, tolerance = 0.08, status = "pass")
+(metric = "jaun_fig7_off_midplane_second_tau", measured = 0.2469115417225042, error = 0.03308845827749582, tolerance = 0.08, status = "pass")
+(metric = "jaun_fig9_dh_launch_R_m", measured = 3.475929220847961, error = 7.077915203890228e-5, tolerance = 0.03, status = "pass")
+(metric = "jaun_fig9_dh_launch_Z_m", measured = -0.20121964717385482, error = 0.00021964717385480892, tolerance = 0.03, status = "pass")
+(metric = "jaun_fig9_10_dh_strong_coupling_conversion_count", measured = 4.0, error = 0.0, tolerance = 0.0, status = "pass")
+(metric = "jaun_fig9_dh_first_eta2_over_B", measured = 7.101584211609735, error = 0.10158421160973496, tolerance = 0.8, status = "pass")
+(metric = "jaun_fig9_dh_second_eta2_over_B", measured = 6.754567950972933, error = 1.5545679509729329, tolerance = 1.8, status = "pass")
+(metric = "jaun_fig9_10_dh_min_eta2_over_B_first4", measured = 6.754567950972933, error = 0.0, tolerance = 0.0, status = "pass")
+(metric = "jaun_fig9_10_dh_max_tau_first4", measured = 6.084532389072932e-10, error = 0.0, tolerance = 0.0, status = "pass")
+paper33 29 pass
+2026-12-28T14:46:27.9331886+08:00 exit=0

@@ -1,0 +1,61 @@
+2026-12-28T15:08:18.3476383+08:00 free=13.0820503234863 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=. --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes reader.jl patchedHistory frozenHistory
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(trial = 0, name = :raw, time = 12.5915123, bytes = 1049399292, gctime = 0.5451401, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 5.2201071, bytes = 2843852857, gctime = 0.7673528, peak_bytes = 0x00000000438e5000)
+(trial = 0, name = :archive, time = 0.2544486, bytes = 92158059, gctime = 0.0276889, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 4.6995767, bytes = 2830014899, gctime = 0.606935, peak_bytes = 0x00000000438e5000)
+(trial = 0, name = :raw, time = 0.1456481, bytes = 87282053, gctime = 0.0221177, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 4.573564, bytes = 2829998402, gctime = 0.5886627, peak_bytes = 0x00000000438e5000)
+(trial = 0, name = :archive, time = 0.2017748, bytes = 87345660, gctime = 0.0262277, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 5.6298606, bytes = 2830001337, gctime = 0.6562803, peak_bytes = 0x00000000438e5000)
+Test Summary:                   | Pass  Total     Time
+32 steps fresh process electron |   16     16  1m08.0s
+(trial = 0, name = :raw, time = 1.3992619, bytes = 153338787, gctime = 0.0575414, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 5.4844135, bytes = 2791269435, gctime = 0.782226, peak_bytes = 0x00000000438e5000)
+(trial = 0, name = :archive, time = 0.1814688, bytes = 85258896, gctime = 0.0315365, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 5.4089462, bytes = 2789499200, gctime = 0.8243062, peak_bytes = 0x00000000438e5000)
+(trial = 0, name = :raw, time = 0.1484147, bytes = 84619397, gctime = 0.0272241, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 5.2116367, bytes = 2789499184, gctime = 1.0771265, peak_bytes = 0x00000000438e5000)
+(trial = 0, name = :archive, time = 0.15003, bytes = 84633861, gctime = 0.0195815, peak_bytes = 0x00000000438e5000)
+(trial = 32, name = :continue, time = 4.7386552, bytes = 2789499536, gctime = 0.5463842, peak_bytes = 0x00000000438e5000)
+Test Summary:              | Pass  Total   Time
+32 steps fresh process ion |   16     16  25.2s
+Reader complete
+  Activating project at `<scratch>\format-env`
+    Updating `<scratch>\format-env\Project.toml`
+⌅ [98e50ef6] + JuliaFormatter v1.0.62
+    Updating `<scratch>\format-env\Manifest.toml`
+  [00ebfdb7] + CSTParser v3.5.1
+⌅ [a80b9123] + CommonMark v0.8.16
+  [34da2185] + Compat v4.18.1
+  [a8cc5b0e] + Crayons v4.2.0
+⌅ [864edb3b] + DataStructures v0.18.22
+  [c27321d9] + Glob v1.5.0
+⌅ [98e50ef6] + JuliaFormatter v1.0.62
+⌅ [bac558e1] + OrderedCollections v1.8.2
+  [aea7be01] + PrecompileTools v1.4.0
+  [21216c6a] + Preferences v1.6.1
+  [0796e94c] + Tokenize v0.5.29
+  [2a0f44e3] + Base64 v1.11.0
+  [ade2ca70] + Dates v1.11.0
+  [b77e0a4c] + InteractiveUtils v1.11.0
+  [ac6e5ff7] + JuliaSyntaxHighlighting v1.12.0
+  [d6f4376e] + Markdown v1.11.0
+  [de0858da] + Printf v1.11.0
+  [9a3f8284] + Random v1.11.0
+  [ea8e919c] + SHA v1.0.0
+  [f489334b] + StyledStrings v1.11.0
+  [fa267f1f] + TOML v1.0.3
+  [cf7118a7] + UUIDs v1.11.0
+  [4ec0a83e] + Unicode v1.11.0
+        Info Packages marked with ⌅ have new versions available but compatibility constraints restrict them from upgrading. To see why use `status --outdated -m`
+(formatter = v"1.0.62",)
+(file = "src/electrons/annulus_rf_heating.jl", formatted = true)
+(file = "src/raycon/annulus_heating.jl", formatted = false)
+(file = "src/raycon/raycon_conversion.jl", formatted = true)
+(file = "src/raycon/raycon_dispersion.jl", formatted = true)
+(file = "src/raycon/raycon_types.jl", formatted = true)
+(file = "test/electrons/annulus_rf_heating.jl", formatted = true)
+(file = "test/raycon/annulus_heating.jl", formatted = true)
+(file = "test/raycon/raycon.jl", formatted = false)
+2026-12-28T15:11:23.5826896+08:00 exit=0

@@ -516,6 +516,8 @@ end
             child = result.rays[j+1]
             @test child.parent == ray && child.sigma[1] == sigma
             @test child.y[:, 1] == collect(conversion.transmitted)
+            direction = collect(conversion.saddle) - collect(conversion.incoming)
+            @test dot(child.y[:, 1] - collect(conversion.saddle), direction) > 0
             far = problem === CMOD ? 1 : abs(dispersion_U(problem, child.y[:, 1] .* 1.05))
             @test abs(dispersion_U(problem, child.y[:, 1])) < 1e-3 * far
             # Both waves together carry the energy of the first one.
@@ -664,6 +666,29 @@ end
     @test all(iszero, absorbed.dep) && all(==(-Inf), absorbed.lnP)
 end
 
+@testset "An absent species has no cyclotron pole" begin
+    # Choose a radius at which converting the frequency to Hz and back
+    # gives exactly the cyclotron frequency of the empty third channel.
+    z = -0.05
+    cyclotron(r) = stix_elements(CMOD, r, z).omc[3]
+    r = first(x for x = 0.71:0.001:0.8 if 2π * (cyclotron(x) / (2π)) == cyclotron(x))
+    freq = cyclotron(r) / (2π)
+    for model in (:cld2x2, :cld3x3)
+        empty = changed(; freq, model, n0 = [CMOD.n0[1:2]; 0.0])
+        reduced = changed(; freq, model, (name => getfield(CMOD, name)[1:2] for name in SPECIES)...)
+        a, b = map(p -> stix_elements(p, r, z), (empty, reduced))
+        @test a.omc[3] == empty.omega && iszero(a.omp2[3])
+        @test (a.S, a.D, a.P, a.caoc2) == (b.S, b.D, b.P, b.caoc2)
+        cores = map((empty, reduced)) do p
+            R._disp_core(p, r, z, -30.0, 0.0; need1st = true, need2nd = true)
+        end
+        c, d = cores
+        @test c.U == d.U && c.dU_vec == d.dU_vec && c.dU_mat == d.dU_mat
+        rates = R._damping_rates(empty, c, c.kn, c.kb, c.kp)
+        @test rates == [R._damping_rates(reduced, d, d.kn, d.kb, d.kp); 0.0]
+    end
+end
+
 @testset "A small optical depth survives a nonunit launch" begin
     # The integrated fraction at this span is the initial absorption
     # rate times the span to within 5e-13 relative. For these nonzero
@@ -749,6 +774,28 @@ end
     @test detuning(y[1:2]...) * detuning(fine.y[1:2, end]...) > 0
     @test 0.99320 < fine.dep[3, end] < 0.99321
     @test trial.dep[3, end] ≈ fine.dep[3, end] atol = 1e-6
+end
+
+@testset "Transmission must cross the saddle" begin
+    # In these cases the only nearby root is the incident wave itself.
+    # The old search returned a factor near -1e-6 and launched a second
+    # copy of the incident ray with over 87% of the remaining power.
+    for model in (:cld2x2, :cld3x3)
+        problem = cmod_parameters(; model, kphi = 1.0)
+        args = (; LAUNCH..., s = 0.67, theta = 2.0, sigma_span = 0.018, max_conversions = 1)
+        trace() = trace_rays(problem; args...)
+        for policy in (R._legacy_transmission_replay, R._legacy_branch_replay)
+            old = Base.ScopedValues.with(trace, policy => true)
+            c = only(old.conversions).conversion
+            @test c.tau^2 > 0.87
+            @test (c.transmitted[3] - c.incoming[3]) / (c.saddle[3] - c.incoming[3]) < 0
+            @test !policy[]
+        end
+        result = trace()
+        @test isempty(result.conversions)
+        @test only(result.rays).status === :end_of_span
+        @test !R._legacy_branch_replay[]
+    end
 end
 
 @testset "A vanishing transmission leaves the converted power intact" begin
@@ -885,6 +932,7 @@ end
         "at least one species" => () -> changed(; none...),
         "acharge must have one entry per species" => () -> changed(; acharge = [-1.0]),
         "t0 must be finite" => () -> changed(; t0 = [1, 2, NaN]),
+        "t0 must be non-negative" => () -> changed(; t0 = [1, -1, 0]),
         "amass must be positive" => () -> changed(; amass = [1, 2, 0]),
         "n0 must be non-negative" => () -> changed(; n0 = [1, 2, -1]),
         "exponents nb must be positive" => () -> changed(; nb = zeros(3)),

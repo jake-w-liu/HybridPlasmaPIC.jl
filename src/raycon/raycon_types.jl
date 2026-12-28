@@ -198,6 +198,7 @@ function RayconProblem(;
     end
     all(m -> isfinite(m) && m > 0, amass) || throw(ArgumentError("amass must be positive"))
     all(>=(0), n0) || throw(ArgumentError("densities n0 must be non-negative"))
+    all(>=(0), t0) || throw(ArgumentError("temperatures t0 must be non-negative"))
     all(>(0), nb) || throw(
         ArgumentError("profile exponents nb must be positive (they divide the log-derivatives)"),
     )

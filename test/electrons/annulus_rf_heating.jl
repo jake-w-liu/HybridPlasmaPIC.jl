@@ -139,6 +139,20 @@ end
     end
 end
 
+@testset "The last RF step can cross into coarser clock spacing" begin
+    for T in (Float32, Float64)
+        dt = T(STEP)
+        run = annulus(T; rf_heating = heat(T; limit = 5Q(dt)))
+        foreach(_ -> step!(run..., dt), 1:4)
+        # The earlier clock was below 4dt. The second and third
+        # additions each cost at most a quarter of the final spacing.
+        delta = 3Q(eps(4dt)) / 2
+        message = "exposure differs from the completed clock"
+        check_damage(run, message => put(x -> x + delta, :rf_elapsed))
+        @test report(run...).cumulative_exposure == 4Q(dt)
+    end
+end
+
 @testset "The RF sum can retain a step hidden by clock rounding" begin
     for T in (Float32, Float64)
         tiny, h = nextfloat(zero(T)), one(T)

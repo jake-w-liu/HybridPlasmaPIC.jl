@@ -1,0 +1,13 @@
+(T = Float64, opening = 0.0029296874999999996, time = 0.0039062499999999996, error_to_prior = 2.0, allowed = 0.5)
+(T = Float64, opening = 0.0029296875, time = 0.00390625, error_to_prior = 1.5, allowed = 0.5)
+(T = Float64, opening = 0.0029296875000000004, time = 0.00390625, error_to_prior = 1.0, allowed = 0.5)
+(T = Float64, opening = 0.002929687500000001, time = 0.003906250000000001, error_to_prior = 0.5, allowed = 0.5)
+(T = Float64, scalar_ok = false)
+(T = Float64, result = :rejected, error = "ArgumentError(\"annular RF exposure differs from the completed clock\")")
+(T = Float32, opening = 0.0029296873f0, time = 0.0039062498f0, error_to_prior = 2.0, allowed = 0.5)
+(T = Float32, opening = 0.0029296875f0, time = 0.00390625f0, error_to_prior = 1.5, allowed = 0.5)
+(T = Float32, opening = 0.0029296877f0, time = 0.00390625f0, error_to_prior = 1.0, allowed = 0.5)
+(T = Float32, opening = 0.002929688f0, time = 0.0039062505f0, error_to_prior = 0.5, allowed = 0.5)
+(T = Float32, scalar_ok = false)
+(T = Float32, result = :rejected, error = "ArgumentError(\"annular RF exposure differs from the completed clock\")")
+exit = 0

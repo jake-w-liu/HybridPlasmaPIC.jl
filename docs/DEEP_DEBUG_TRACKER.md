@@ -1080,6 +1080,17 @@ and 4,258 distributed assertions passed, as did [homogeneous
 two-species checks](../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/README.md), finite plane and wave controls.
 The extra transforms and exact arithmetic cost more on extreme cases.
 
+**P38 transmission and receiver validation.** [Four of fourteen
+C-Mod splits](../benchmark/measurements/ray_branch_2026_12_28/transmission/README.md)
+returned to the incident side of the saddle. Independent polynomial
+checks excluded a transmitted intersection through factor 12 on each
+line. New traces reject these roots. Exact prior maps still replay
+under their own policies. Zero-density poles, negative temperatures,
+incomplete child geometry, invalid amplitude flags, decreasing absorption
+in another species and impossible elapsed sums have regression controls.
+The corrected source passed 7,077 package, 2,075 scientific and 72
+prior-writer checks. Tighter caustic failures remain excluded.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

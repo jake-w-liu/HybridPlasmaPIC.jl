@@ -734,6 +734,10 @@ function _conversion_coefficients(
     fact = 2.0
     try
         fact = _fzero_near(ftrs, 2.0)
+        # The incoming branch is itself a root near fact = 0. A wide
+        # bracket can find it instead of crossing the saddle at fact = 1.
+        # Historical feedback maps replay the original root selection.
+        transmitted_ok = fact > 1 || _legacy_transmission_replay[] || _legacy_branches()
     catch
         transmitted_ok = false
     end

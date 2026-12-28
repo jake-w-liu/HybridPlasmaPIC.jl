@@ -1,0 +1,5 @@
+(T = Float32, seed = 120, count = 20000)
+(T = Float64, seed = 120, count = 20000)
+Test Summary:                                            | Pass  Total  Time
+Accepted unequal, very small and very large RF timesteps |    2      2  1.1s
+exit = 0

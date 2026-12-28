@@ -251,6 +251,29 @@ end
     end
 end
 
+@testset "A supplied trace must be complete even on an unheated branch" begin
+    history = path(PLACES, TAKEN)
+    ray = (; status = :end_of_span, history.sigma, history.y)
+    child = (; ray..., parent = 1)
+    root = (; history..., status = :absorbed)
+    unpowered = (; status = :parent_absorbed)
+    pair(r, w) = (rays = [ray, r], amplitude = [w, unpowered])
+    missing = pair((; child..., status = :max_steps), root)
+    backwards = copy(TAKEN)
+    backwards[3, end] = 0.0
+    for prepare in (t -> electrons(MESH, t), t -> ions(MESH, t), joint)
+        @test prepare(pair(child, root)) !== nothing
+        @test_throws "complete geometric ray" prepare(missing)
+        @test_throws "parent that was not absorbed" prepare(pair(child, history))
+        @test_throws "representation flags" prepare(trace((; history..., inkspace = [false])))
+        @test_throws "representation flags" prepare(trace((; history..., inkspace = fill(NaN, 3))))
+        @test_throws "Maslov switch count" prepare(trace((; history..., nmaslov = -1)))
+    end
+    damaged = trace((; history..., dep = backwards))
+    @test_throws "every species" electrons(MESH, damaged)
+    @test_throws "every species" ions(MESH, damaged)
+end
+
 @testset "Refused traces and options" begin
     absent = trace(path(PLACES, zero(TAKEN)))
     along(dep; places = PLACES, options...) = trace(path(places, dep; options...))

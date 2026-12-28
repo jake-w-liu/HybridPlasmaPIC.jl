@@ -1,0 +1,156 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\trans126-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(model = :cld2x2, theta = 2.0, guess = -31.5, m = 0, kphi = -10.0, roots = [-1705.5120799225592, -18.99825354439224, 18.6946491484541, 896.596957106211], vgroup = [-26945.947475828783, -8.455372479800945e6, 9.204020682009133e6, 26938.964479518145], value = -18.998253544380308)
+(model = :cld2x2, theta = 2.0, guess = -31.5, m = -2, kphi = -30.0, roots = [-2553.2075197370705, 89.4156532593902], vgroup = [-26949.412160113385, 44383.66649416896], value = nothing)
+(model = :cld2x2, theta = 3.0, guess = -1000.0, m = 0, kphi = -10.0, roots = [-19.930895908048, 19.643732457658043], vgroup = [-5.657297441411721e6, 6.062272982974865e6], value = -19.930895908047983)
+(model = :cld2x2, theta = 2.0, guess = -4390.2, m = -2, kphi = -5.0, roots = [-1541.7741856269556, -15.73210122006446, 15.574017004074085, 1060.2411514231223], vgroup = [-26944.805275803064, -5.490148948619361e6, 5.686951572029327e6, 26940.229723012868], value = -1541.7741856254947)
+(model = :cld3x3, theta = 2.0, guess = -31.5, m = 0, kphi = -10.0, roots = [-5570.9462963145, -18.998509500443447, 18.694944173390056, 1410.573631597639], vgroup = [-892.189220718137, -8.45466849438965e6, 9.203100845481843e6, 7228.173984147717], value = -18.99850950043151)
+(model = :cld3x3, theta = 2.0, guess = -31.5, m = -2, kphi = -30.0, roots = [-12927.71528951583, 90.82494019492994], vgroup = [-324.740204576869, 42239.63714244975], value = nothing)
+(model = :cld3x3, theta = 3.0, guess = -1000.0, m = 0, kphi = -10.0, roots = [-19.931735333729026, 19.644566378617796], vgroup = [-5.655929747804009e6, 6.060786649664134e6], value = -19.931735333729)
+(model = :cld3x3, theta = 2.0, guess = -4390.2, m = -2, kphi = -5.0, roots = [-4390.183861959827, -15.73221752230872, 15.574166038890183, 1913.6805124684427], vgroup = [-1248.8948500442016, -5.490009725754833e6, 5.686751931885284e6, 4632.282294585166], value = -4390.183861935988)
+  8.485413 seconds (16.99 M allocations: 892.498 MiB, 4.99% gc time, 99.00% compilation time)
+(kp = 0.01, span = 0.00025, tref = 0.003, coarse = (status = :end_of_span, n = 20, Q = 0.9998226953679344), medium = (status = :end_of_span, n = 56, Q = 0.9998226956145424), fine = (status = :end_of_span, n = 174, Q = 0.99982269561876), discrepancy = false)
+(kp = 0.01, span = 0.00025, tref = 0.03, coarse = (status = :end_of_span, n = 19, Q = 0.9999999999999982), medium = (status = :end_of_span, n = 51, Q = 0.9999999999999982), fine = (status = :end_of_span, n = 168, Q = 0.9999999999999981), discrepancy = false)
+(kp = 0.01, span = 0.0005, tref = 0.003, coarse = (status = :end_of_span, n = 26, Q = 0.9998227500098662), medium = (status = :end_of_span, n = 61, Q = 0.9998227506614831), fine = (status = :end_of_span, n = 186, Q = 0.9998227506611975), discrepancy = false)
+(kp = 0.01, span = 0.0005, tref = 0.03, coarse = (status = :end_of_span, n = 25, Q = 0.9999999999999982), medium = (status = :end_of_span, n = 61, Q = 0.9999999999999982), fine = (status = :end_of_span, n = 198, Q = 0.9999999999999981), discrepancy = false)
+(kp = 0.01, span = 0.001, tref = 0.003, coarse = (status = :end_of_span, n = 29, Q = 0.9998227509323953), medium = (status = :end_of_span, n = 64, Q = 0.9998227506643034), fine = (status = :end_of_span, n = 187, Q = 0.9998227506565599), discrepancy = false)
+(kp = 0.01, span = 0.001, tref = 0.03, coarse = (status = :end_of_span, n = 28, Q = 0.9999999999999982), medium = (status = :end_of_span, n = 67, Q = 0.9999999999999982), fine = (status = :end_of_span, n = 213, Q = 0.9999999999999981), discrepancy = false)
+(kp = 0.03, span = 0.00025, tref = 0.003, coarse = (status = :end_of_span, n = 13, Q = 0.9922693462813771), medium = (status = :end_of_span, n = 37, Q = 0.9922693808247995), fine = (status = :end_of_span, n = 118, Q = 0.9922693809960048), discrepancy = false)
+(kp = 0.03, span = 0.00025, tref = 0.03, coarse = (status = :end_of_span, n = 11, Q = 0.9999999991340992), medium = (status = :end_of_span, n = 30, Q = 0.9999999991341016), fine = (status = :end_of_span, n = 90, Q = 0.9999999991341018), discrepancy = false)
+(kp = 0.03, span = 0.0005, tref = 0.003, coarse = (status = :end_of_span, n = 20, Q = 0.9932033951975002), medium = (status = :end_of_span, n = 55, Q = 0.9932033785583675), fine = (status = :end_of_span, n = 172, Q = 0.9932033786015007), discrepancy = false)
+(kp = 0.03, span = 0.0005, tref = 0.03, coarse = (status = :end_of_span, n = 19, Q = 0.9999999999989153), medium = (status = :end_of_span, n = 50, Q = 0.9999999999989153), fine = (status = :end_of_span, n = 167, Q = 0.9999999999989153), discrepancy = false)
+(kp = 0.03, span = 0.001, tref = 0.003, coarse = (status = :end_of_span, n = 25, Q = 0.9932033555866261), medium = (status = :end_of_span, n = 59, Q = 0.9932033787244949), fine = (status = :end_of_span, n = 179, Q = 0.9932033787768694), discrepancy = false)
+(kp = 0.03, span = 0.001, tref = 0.03, coarse = (status = :end_of_span, n = 25, Q = 0.9999999999993195), medium = (status = :end_of_span, n = 62, Q = 0.9999999999993197), fine = (status = :end_of_span, n = 200, Q = 0.9999999999993195), discrepancy = false)
+(kp = 0.1, span = 0.00025, tref = 0.003, coarse = (status = :end_of_span, n = 7, Q = 0.8607786340249678), medium = (status = :end_of_span, n = 22, Q = 0.8607786022072994), fine = (status = :end_of_span, n = 59, Q = 0.8607786025669971), discrepancy = false)
+(kp = 0.1, span = 0.00025, tref = 0.03, coarse = (status = :end_of_span, n = 7, Q = 0.9985161526047642), medium = (status = :end_of_span, n = 22, Q = 0.9985161526117401), fine = (status = :end_of_span, n = 58, Q = 0.9985161526135362), discrepancy = false)
+(kp = 0.1, span = 0.0005, tref = 0.003, coarse = (status = :end_of_span, n = 13, Q = 0.932982253848103), medium = (status = :end_of_span, n = 37, Q = 0.9329823017362702), fine = (status = :end_of_span, n = 120, Q = 0.9329823012744834), discrepancy = false)
+(kp = 0.1, span = 0.0005, tref = 0.03, coarse = (status = :end_of_span, n = 10, Q = 0.9999947427662684), medium = (status = :end_of_span, n = 30, Q = 0.9999947427861248), fine = (status = :end_of_span, n = 88, Q = 0.9999947427863314), discrepancy = false)
+(kp = 0.1, span = 0.001, tref = 0.003, coarse = (status = :end_of_span, n = 20, Q = 0.9346803991881941), medium = (status = :end_of_span, n = 53, Q = 0.9346803940780262), fine = (status = :end_of_span, n = 164, Q = 0.9346803936240808), discrepancy = false)
+(kp = 0.1, span = 0.001, tref = 0.03, coarse = (status = :end_of_span, n = 18, Q = 0.999999768064231), medium = (status = :end_of_span, n = 50, Q = 0.9999997680655401), fine = (status = :end_of_span, n = 164, Q = 0.9999997680655381), discrepancy = false)
+(kp = 0.3, span = 0.00025, tref = 0.003, coarse = (status = :end_of_span, n = 4, Q = 0.4950283288800209), medium = (status = :end_of_span, n = 17, Q = 0.495028258223656), fine = (status = :end_of_span, n = 36, Q = 0.49502825795068955), discrepancy = false)
+(kp = 0.3, span = 0.00025, tref = 0.03, coarse = (status = :end_of_span, n = 4, Q = 0.8859929804071561), medium = (status = :end_of_span, n = 17, Q = 0.8859929799612998), fine = (status = :end_of_span, n = 35, Q = 0.8859929799705679), discrepancy = false)
+(kp = 0.3, span = 0.0005, tref = 0.003, coarse = (status = :end_of_span, n = 7, Q = 0.7180820831898914), medium = (status = :end_of_span, n = 24, Q = 0.7180820985531536), fine = (status = :end_of_span, n = 65, Q = 0.7180820991206658), discrepancy = false)
+(kp = 0.3, span = 0.0005, tref = 0.03, coarse = (status = :end_of_span, n = 6, Q = 0.9865765913126254), medium = (status = :end_of_span, n = 21, Q = 0.9865765912269814), fine = (status = :end_of_span, n = 53, Q = 0.9865765912428168), discrepancy = false)
+(kp = 0.3, span = 0.001, tref = 0.003, coarse = (status = :end_of_span, n = 14, Q = 0.7903969654129733), medium = (status = :end_of_span, n = 40, Q = 0.7903967756420363), fine = (status = :end_of_span, n = 129, Q = 0.7903967752915657), discrepancy = false)
+(kp = 0.3, span = 0.001, tref = 0.03, coarse = (status = :end_of_span, n = 10, Q = 0.999530268876932), medium = (status = :end_of_span, n = 30, Q = 0.9995302689869517), fine = (status = :end_of_span, n = 87, Q = 0.9995302690012049), discrepancy = false)
+(kp = 1.0, span = 0.00025, tref = 0.003, coarse = (status = :end_of_span, n = 3, Q = 0.18561226558489544), medium = (status = :end_of_span, n = 14, Q = 0.18561225407526988), fine = (status = :end_of_span, n = 25, Q = 0.1856122540600078), discrepancy = false)
+(kp = 1.0, span = 0.00025, tref = 0.03, coarse = (status = :end_of_span, n = 2, Q = 0.4777422498374861), medium = (status = :end_of_span, n = 13, Q = 0.4777422422574276), fine = (status = :end_of_span, n = 21, Q = 0.4777422422527055), discrepancy = false)
+(kp = 1.0, span = 0.0005, tref = 0.003, coarse = (status = :end_of_span, n = 4, Q = 0.3344546536984423), medium = (status = :end_of_span, n = 17, Q = 0.3344544775883479), fine = (status = :end_of_span, n = 37, Q = 0.33445447709923365), discrepancy = false)
+(kp = 1.0, span = 0.0005, tref = 0.03, coarse = (status = :end_of_span, n = 4, Q = 0.7268141559653178), medium = (status = :end_of_span, n = 15, Q = 0.7268141424677146), fine = (status = :end_of_span, n = 29, Q = 0.7268141424320863), discrepancy = false)
+(kp = 1.0, span = 0.001, tref = 0.003, coarse = (status = :end_of_span, n = 8, Q = 0.5165337659745317), medium = (status = :end_of_span, n = 25, Q = 0.5165339140139382), fine = (status = :end_of_span, n = 68, Q = 0.5165339145834791), discrepancy = false)
+(kp = 1.0, span = 0.001, tref = 0.03, coarse = (status = :end_of_span, n = 6, Q = 0.9226784483984932), medium = (status = :end_of_span, n = 20, Q = 0.9226784347913838), fine = (status = :end_of_span, n = 50, Q = 0.9226784348173529), discrepancy = false)
+  5.116704 seconds (79.87 M allocations: 2.229 GiB, 5.92% gc time, 44.47% compilation time)
+(n = 256, loss = 0.9932033765084347, residual = -3.979039320256561e-13)
+(n = 512, loss = 0.9932033786334254, residual = 6.252776074688882e-13)
+(n = 1024, loss = 0.9932033787155524, residual = -5.684341886080801e-13)
+(n = 2048, loss = 0.9932033787693059, residual = -9.094947017729282e-13)
+raw = (0.9932033765084347, 0.9932033786334254, 0.9932033787155524, 0.9932033787693059)
+q = (0.9932033787750915, 0.9932033787210276, 0.9932033787728894)
+  1.176518 seconds (22.46 M allocations: 589.966 MiB, 5.60% gc time, 34.75% compilation time)
+(model = :cld2x2, theta = 0.25, kphi = -20.0, s = 0.3, m = -1, k = -0.672934325370838, g = -556479.3433265451, residue = 5.165145071722668e-13, U = -1.1368683772161603e-13)
+(model = :cld2x2, theta = 0.8, kphi = -1.0, s = 0.7, m = 1, k = -1.1529211385898934, g = -4.556020951442256e6, residue = 6.407824132789044e-14, U = 1.1368683772161603e-13)
+(model = :cld2x2, theta = 0.8, kphi = -20.0, s = 0.4, m = 0, k = -2.276126807236242, g = -2.439608553263909e6, residue = 2.121757327684523e-13, U = -3.410605131648481e-13)
+(model = :cld2x2, theta = 1.0, kphi = -1.0, s = 0.7, m = 1, k = -1.715474584058786, g = -7.132256323579981e6, residue = 5.401118057872186e-14, U = -1.4210854715202004e-13)
+(model = :cld2x2, theta = 1.8, kphi = -1.0, s = 0.97, m = 1, k = -2.4649400626407547, g = -322913.5931629967, residue = 2.286089127109703e-15, U = -2.220446049250313e-15)
+(model = :cld2x2, theta = 1.8, kphi = -1.0, s = 0.97, m = -1, k = -1.6563330811650927, g = -273857.14670956327, residue = 6.377745716588144e-16, U = 4.440892098500626e-16)
+(model = :cld2x2, theta = 2.8, kphi = 10.0, s = 0.5, m = 1, k = -2.492072623882982, g = -4.543220230658063e6, residue = 7.10060318867374e-14, U = -2.842170943040401e-14)
+(recovered_conversion = true, model = :cld2x2, theta = 2.8, kphi = 10.0, s = 0.5, m = 1, k = -2.492072623882982, g = -4.543220230658063e6, residue = 7.10060318867374e-14, U = -2.842170943040401e-14, tau = 0.7633304078364296)
+(model = :cld3x3, theta = 0.25, kphi = -20.0, s = 0.3, m = -1, k = -0.6905546607588553, g = -566760.6977397355, residue = 6.009250635415175e-13, U = 3.8605353700053637e-13)
+(model = :cld3x3, theta = 0.8, kphi = -1.0, s = 0.7, m = 1, k = -1.1529211595608504, g = -4.556021670103129e6, residue = 1.9390222366438352e-13, U = 4.3829230531808636e-14)
+(model = :cld3x3, theta = 0.8, kphi = -20.0, s = 0.4, m = 0, k = -2.2763045432532882, g = -2.439535793964244e6, residue = 9.905627517578224e-13, U = 1.1792397176161682e-13)
+(model = :cld3x3, theta = 1.0, kphi = -1.0, s = 0.7, m = 1, k = -1.715475653944038, g = -7.132254087237862e6, residue = 1.2711258014661182e-13, U = 1.524480113570083e-13)
+(model = :cld3x3, theta = 1.8, kphi = -1.0, s = 0.97, m = 1, k = -2.470191651580472, g = -322384.4896977455, residue = 1.550636908847963e-15, U = 1.6503361072277683e-16)
+(model = :cld3x3, theta = 1.8, kphi = -1.0, s = 0.97, m = -1, k = -1.6693458405789654, g = -273775.72838104755, residue = 1.5930305642067898e-14, U = -1.4921816072614065e-14)
+(model = :cld3x3, theta = 2.8, kphi = 10.0, s = 0.5, m = 1, k = -2.492854362529439, g = -4.544161633846278e6, residue = 2.453961094049124e-13, U = 1.1550997767039286e-14)
+(recovered_conversion = true, model = :cld3x3, theta = 2.8, kphi = 10.0, s = 0.5, m = 1, k = -2.492854362529439, g = -4.544161633846278e6, residue = 2.453961094049124e-13, U = 1.1550997767039286e-14, tau = 0.7683372379026445)
+misses = 568
+recovered = 14
+conversions = 2
+ 11.763105 seconds (208.06 M allocations: 5.568 GiB, 7.54% gc time, 47.97% compilation time)
+(mode = :midpoint, theta = 1.5025, gap = 0.007803510184057653, distinct3x3 = true, old = (5.099700300490396e-7, 0.0, 0.24999949002996996), new = (5.099700300490473e-7, 0.0, 0.24999949002996996))
+mode = :midpoint
+variations = 1
+(mode = :resolved, theta = 1.5025, gap = 0.007803510184057653, distinct3x3 = true, old = (5.099700300490396e-7, 0.0, 0.24999949002996996), new = (5.099700300490473e-7, 0.0, 0.24999949002996996))
+mode = :resolved
+variations = 1
+  7.711244 seconds (28.53 M allocations: 1.353 GiB, 4.74% gc time, 93.55% compilation time: <1% of which was recompilation)
+(mode = :midpoint, span = 0.00475, prior_could_not_save = ErrorException("raycon dispersion Hessian lost symmetry (asymmetry 0.004711191071635312)"))
+mode = :midpoint
+variations = 0
+(mode = :resolved, span = 0.00475, prior_could_not_save = ErrorException("raycon dispersion Hessian lost symmetry (asymmetry 0.004711191071635312)"))
+mode = :resolved
+variations = 0
+section = :rays
+name = :sigma
+e = ArgumentError("invalid Raycon geometric samples")
+section = :rays
+name = :y
+e = ArgumentError("invalid Raycon geometric samples")
+section = :amplitude
+name = :phase
+e = ArgumentError("invalid Raycon amplitude samples")
+section = :amplitude
+name = :W
+e = ArgumentError("invalid Raycon amplitude samples")
+section = :amplitude
+name = :lnE2
+e = ArgumentError("invalid Raycon amplitude samples")
+section = :amplitude
+name = :lnP
+e = ArgumentError("invalid Raycon amplitude samples")
+  7.019666 seconds (132.29 M allocations: 3.616 GiB, 8.00% gc time, 13.08% compilation time: 1% of which was recompilation)
+(VERSION = v"1.13.5", blas = 1, threads = 1, pkg = "<scratch>\\trans126-src\\src\\HybridPlasmaPIC.jl")
+  1.923151 seconds (51.97 M allocations: 1.263 GiB, 9.26% gc time, 1.58% compilation time)
+conversion sweep
+(valid = 282,)
+ 12.633222 seconds (347.76 M allocations: 8.501 GiB, 8.53% gc time, 2.03% compilation time)
+(VERSION = v"1.13.5", threads = 1, blas = 1, pkg = "<scratch>\\trans126-src\\src\\HybridPlasmaPIC.jl")
+(model = :cld2x2, rtol = 1.0e-6, time = 0.0304964, bytes = 19871964, status = :end_of_span, steps = 45, endpoint = 0.008, power = [0.6661845639567702, 0.33381543604322805], resid = 4.896066911896924e-7)
+(model = :cld2x2, rtol = 1.0e-7, time = 0.0369521, bytes = 26452510, status = :end_of_span, steps = 62, endpoint = 0.008, power = [0.6661845973204071, 0.3338154026795911], resid = 5.573315320361871e-8)
+(model = :cld2x2, rtol = 1.0e-8, time = 0.0459571, bytes = 34271112, status = :end_of_span, steps = 88, endpoint = 0.008, power = [0.6661846019277652, 0.333815398072233], resid = 1.1719748727045953e-8)
+(model = :cld2x2, rtol = 1.0e-9, time = 0.0731416, bytes = 48577112, status = :end_of_span, steps = 131, endpoint = 0.008, power = [0.6661846026527629, 0.3338153973472353], resid = 4.184585122857243e-9)
+(model = :cld2x2, rtol = 1.0e-10, time = 0.1409286, bytes = 70884998, status = :end_of_span, steps = 200, endpoint = 0.008, power = [0.6661846027189823, 0.333815397281016], resid = 6.418758857762441e-10)
+(model = :cld3x3, rtol = 1.0e-6, time = 0.044445, bytes = 29798606, status = :end_of_span, steps = 45, endpoint = 0.008, power = [0.6662098051066304, 0.3337901948933678], resid = 4.896137397736311e-7)
+(model = :cld3x3, rtol = 1.0e-7, time = 0.0585239, bytes = 40094334, status = :end_of_span, steps = 62, endpoint = 0.008, power = [0.6662098384740948, 0.33379016152590346], resid = 5.574293027166277e-8)
+(model = :cld3x3, rtol = 1.0e-8, time = 0.0888417, bytes = 51785496, status = :end_of_span, steps = 88, endpoint = 0.008, power = [0.6662098430808129, 0.33379015691918534], resid = 1.1720658221747726e-8)
+(model = :cld3x3, rtol = 1.0e-9, time = 0.1131695, bytes = 73451272, status = :end_of_span, steps = 131, endpoint = 0.008, power = [0.666209843805807, 0.33379015619419133], resid = 4.192770575173199e-9)
+(model = :cld3x3, rtol = 1.0e-10, time = 0.1566353, bytes = 107218822, status = :end_of_span, steps = 200, endpoint = 0.008, power = [0.6662098438720261, 0.33379015612797214], resid = 6.602931534871459e-10)
+err = ArgumentError("annular RF clock differs from the accepted interval")
+err = ArgumentError("annular RF clock differs from the accepted interval")
+ 59.795173 seconds (525.41 M allocations: 15.870 GiB, 7.19% gc time, 74.56% compilation time)
+Test Summary:                           | Pass  Total     Time
+Polarization, conversion and absorption |  102    102  1m41.1s
+running 33_raycon_paper_validation ... pass (1.07s)
+Summary written to <checkout>\benchmark\measurements\ray_branch_2026_12_28\harmonic\logs\paper-final\validation_summary.csv
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_R_m error=0.0 tolerance=0.02
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_kR_inv_m error=1.375736094809561 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / tracy_tau_formula_max_abs_error error=0.0 tolerance=1.0e-12
+[PASS] 33_raycon_paper_validation / tracy_beta_unitarity_max_abs_error error=2.220446049250313e-16 tolerance=1.0e-10
+[PASS] 33_raycon_paper_validation / tracy_transmitted_dispersion_max_abs error=2.0833113012486137e-11 tolerance=1.0e-8
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_R_m error=0.0260402426296511 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_kR_inv_m error=1.239983669752453 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_R_m error=0.0292591967358109 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_kR_inv_m error=2.7276120608783714 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_tau error=0.029940030318140215 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_eta2_over_B error=0.04418571740945609 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig4_midplane_tau_symmetry error=0.00288491315945974 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig4_second_tau error=0.027055117158680475 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_R_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_Z_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kR_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kZ_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_7_off_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_incoming_kZ_inv_m error=1.3112730252161402 tolerance=1.5
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_tau error=0.029672148065241905 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_second_tau error=0.03308845827749582 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_R_m error=7.077915203890228e-5 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_Z_m error=0.00021964717385480892 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_strong_coupling_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_first_eta2_over_B error=0.10158421160973496 tolerance=0.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_second_eta2_over_B error=1.5545679509729329 tolerance=1.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_min_eta2_over_B_first4 error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_max_tau_first4 error=0.0 tolerance=0.0
+exit = 0

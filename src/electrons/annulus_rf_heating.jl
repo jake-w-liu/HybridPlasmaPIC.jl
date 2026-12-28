@@ -340,7 +340,17 @@ function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}
     minimum_step = nextfloat(zero(T))
     prior = elapsed - duration
     if opening === nothing
-        step > 3 && return _source_elapsed_matches(elapsed, time, step, minimum_step)
+        if step > 3
+            _source_elapsed_matches(elapsed, time, step, minimum_step) || return false
+            # The opening is unknown but strictly earlier. One final
+            # spacing covers both the last addition and the subtraction
+            # below. All previous additions had at most this opening's
+            # spacing, even if the last step crossed a power of two.
+            latest = min(prevfloat(time), time - h + eps(time))
+            eps(latest) == eps(time) && return true
+            Q = _exact_rational
+            return 2abs(elapsed - Q(time)) <= (step - 2) * Q(eps(latest)) + Q(eps(time))
+        end
         # One or two earlier durations uniquely determine their public sum,
         # even when the latest addition swallowed a tiny opening time.
         opening = _from_exact(T, prior)

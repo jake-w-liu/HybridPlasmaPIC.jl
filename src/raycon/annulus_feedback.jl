@@ -357,6 +357,11 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     end
     result = attempt()
     result == expected && return first(result)
+    # The preceding transmission search could return the incident
+    # root with the current launch, conversion and damping arithmetic.
+    old_transmission = Raycon._legacy_transmission_replay => true
+    transmission = Base.ScopedValues.with(attempt, old_transmission)
+    transmission == expected && return first(transmission)
     # One release checked the eigenvalue residual but still allowed
     # outward roots and used the original conversion quotient.
     branches = Base.ScopedValues.with(attempt, Raycon._legacy_branch_replay => true)

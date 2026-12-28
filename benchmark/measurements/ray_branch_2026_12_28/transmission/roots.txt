@@ -1,0 +1,56 @@
+2026-12-28T14:47:05.2765398+08:00 free=15.7708435058594 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=. --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes roots.jl
+zero density (r = 0.712, z = -0.05, freq = 7.570511807526553e7, omega = 4.756692855688041e8, detuning = 0.0, before = (NaN, NaN, -1.1626502720182023e6), expected = (-397.7748932126557, -721.3010220850738, -1.1626502720182023e6))
+error ArgumentError("matrix contains Infs or NaNs")
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.0487295882800224e-285])
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-6, events = 1, status = [:end_of_span, :caustic_failure], absorption = [1.251123425132833e-286, 0.0])
+(factor = -1.1445165892363018e-6, tau = 0.9376492987033618, power = 0.8791862073589062, incres = 1.581159523844633e-5, outres = 2.362554596402333e-13)
+line roots [-1.1445165802018643e-6] residuals [2.4868995751603507e-13]
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-7, events = 1, status = [:end_of_span, :caustic_failure], absorption = [1.6958873835971465e-286, 0.0])
+(factor = -7.149362856165707e-8, tau = 0.9374684885715989, power = 0.8788471670647181, incres = 9.681171686537482e-7, outres = 3.4283687000424834e-13)
+line roots [-7.149362501941141e-8] residuals [8.704148513061227e-14]
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-8, events = 1, status = [:end_of_span, :caustic_failure], absorption = [9.654308522590303e-287, 0.0])
+(factor = -6.407990803413849e-9, tau = 0.9373022136086392, power = 0.8785354396356551, incres = 8.608880541771669e-8, outres = 2.327027459614328e-13)
+line roots [-6.407981451307437e-9] residuals [2.1671553440683056e-13]
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-9, events = 1, status = [:end_of_span, :caustic_failure], absorption = [5.54294170971091e-287, 0.0])
+(factor = -6.422035562487508e-10, tau = 0.9373030348010382, power = 0.8785369790472362, incres = 8.544862595272207e-9, outres = 7.460698725481052e-14)
+line roots [-6.421964723500424e-10] residuals [3.019806626980426e-14]
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.5002130095053043e-27])
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-6, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [1.3045129414654221e-307, 3.2305522641120634e-61])
+(factor = -1.0036615713919233e-6, tau = 0.9561616358427157, power = 0.9142450738574182, incres = 1.2576142600195794e-5, outres = 1.4104273304837989e-12)
+line roots [-1.0036616756514414e-6] residuals [6.750155989720952e-14]
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-7, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 1.0014647826824469e-132])
+(factor = -6.429695024120321e-8, tau = 0.9560295277878127, power = 0.9139924580021881, incres = 7.906912689037426e-7, outres = 6.803446694902959e-13)
+line roots [-6.429700288995141e-8] residuals [2.717825964282383e-13]
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-8, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 1.5528717803569747e-181])
+(factor = -5.560260294479366e-9, tau = 0.9559912682654969, power = 0.9139193049998732, incres = 6.76850273606533e-8, outres = 1.2665424264923786e-12)
+line roots [-5.560363840401975e-9] residuals [2.1316282072803006e-14]
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-9, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 5.301111009391687e-216])
+(factor = -5.074286386632211e-10, tau = 0.9559874899602295, power = 0.91391208096046, incres = 6.13110984204468e-9, outres = 8.704148513061227e-13)
+line roots [-5.074936257042266e-10] residuals [3.232969447708456e-13]
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.042561351995568e-285])
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-6, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 0.0])
+(factor = -1.0737863094192762e-6, tau = 0.9418895325823229, power = 0.8871558915881467, incres = 1.5811611277172605e-5, outres = 2.842170943036842e-14)
+line roots [-1.0737863065014214e-6] residuals [2.8421709430439595e-14]
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-7, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 0.0])
+(factor = -6.70538661110058e-8, tau = 0.9415489591604522, power = 0.886514442496131, incres = 9.681178028135123e-7, outres = 1.4210817464774613e-13)
+line roots [-6.70538527501736e-8] residuals [2.84220819346779e-14]
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-8, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 0.0])
+(factor = -5.332724970474895e-9, tau = 0.9416709785032457, power = 0.8867442317552602, incres = 7.529810375256534e-8, outres = 8.526473788754414e-14)
+line roots [-5.3327188845933246e-9] residuals [5.684302845714013e-14]
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-9, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 0.0])
+(factor = -6.032210073200217e-10, tau = 0.941177561470528, power = 0.8858152022156095, incres = 8.545498531394684e-9, outres = 3.517972918220446e-33)
+line roots [-6.032217654433157e-10] residuals [4.263256414556974e-14]
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.5428410958437205e-27])
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-6, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [2.1531375132912443e-295, 1.9142496944567056e-61])
+(factor = -9.335023155555412e-7, tau = 0.9595632405529845, power = 0.9207616126205448, incres = 1.2575895624423037e-5, outres = 1.8474115208733532e-12)
+line roots [-9.335024765356752e-7] residuals [2.2099686625894952e-33]
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-7, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 9.544792718717112e-133])
+(factor = -5.985502438853107e-8, tau = 0.9592455538168104, power = 0.9201520325173194, incres = 7.906824635032586e-7, outres = 1.8758331913389464e-12)
+line roots [-5.98551667829917e-8] residuals [2.700066085211201e-13]
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-8, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 6.477153858194377e-182])
+(factor = -4.331679850835967e-9, tau = 0.9593665143546515, power = 0.9203841088649937, incres = 5.61404647217869e-8, outres = 1.9895228707683185e-13)
+line roots [-4.331700957588035e-9] residuals [1.8421323304640712e-33]
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-9, events = 1, status = [:caustic_failure, :caustic_failure], absorption = [0.0, 1.420333572123793e-216])
+(factor = -4.689346434248457e-10, tau = 0.9591619349658371, power = 0.9199916174874088, incres = 6.034056810089067e-9, outres = 4.689585274609682e-13)
+line roots [-4.689838420335101e-10] residuals [1.4210854715177652e-14]
+2026-12-28T14:47:47.7808714+08:00 exit=0

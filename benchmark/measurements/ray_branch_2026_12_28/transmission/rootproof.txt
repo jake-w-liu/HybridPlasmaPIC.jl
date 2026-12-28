@@ -1,0 +1,12 @@
+cld2x2 2.0 degree 44
+root bracket -1.1445165892363018e-6 +/-1e-10 -0.1306293859022033 0.1305989429363433
+Bernstein certificate (lo,hi,sign,min_abs) [(Fraction(1, 1), Fraction(12, 1), 'positive', 185199056.82632473)]
+cld2x2 4.3 degree 44
+root bracket -1.0036615713919233e-6 +/-1e-10 -0.0971747982094159 0.09735437862141005
+Bernstein certificate (lo,hi,sign,min_abs) [(Fraction(1, 1), Fraction(12, 1), 'positive', 285648674.038047)]
+cld3x3 2.0 degree 62
+root bracket -1.0737863094192762e-6 +/-1e-10 -1258591.1328522416 1258471.823556465
+Bernstein certificate (lo,hi,sign,min_abs) [(Fraction(1, 1), Fraction(12, 1), 'positive', 2973310760471957.0)]
+cld3x3 4.3 degree 62
+root bracket -9.335023155555412e-7 +/-1e-10 -882560.6478608539 885177.6762295061
+Bernstein certificate (lo,hi,sign,min_abs) [(Fraction(1, 1), Fraction(12, 1), 'positive', 3117387732431003.5)]

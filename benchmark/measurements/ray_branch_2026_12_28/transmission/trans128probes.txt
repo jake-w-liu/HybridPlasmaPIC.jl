@@ -1,0 +1,12 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", blas = 1, th = 1)
+zero density (r = 0.71, z = -0.05, freq = 7.590616031020091e7, omega = 4.7693247118547267e8, detuning = 5.960464477539063e-8, before = (-399.0113587583993, -725.1629565183173, -1.1707304598773415e6), expected = (-399.0113587583993, -725.1629565183173, -1.1707304598773415e6))
+dispersion -134.09171482995555 -134.09171482995555
+negative temperature rejected ArgumentError("temperatures t0 must be non-negative")
+history rejected badchild ArgumentError("RF heating requires a complete geometric ray")
+history rejected badflag ArgumentError("invalid Raycon amplitude representation flags")
+history rejected badcounter ArgumentError("invalid Raycon Maslov switch count")
+history rejected baddep ArgumentError("Raycon heating requires an admitted absorption history for every species")
+transmissions 10
+worst (model = :cld2x2, kphi = 1.0, s = 0.35, theta = 0.001, ray = 1, sigma = 0.011727812796836346, err = 2.9629632081196178e-12, det = -1.5352270565927029e-9, factor = 1.8673418387659315, tau = 0.6168819862015212, eta2 = 0.15376835795600285, incoming = (0.5937076527915676, 0.00023116014173346874, -12.980748068646575, 0.10422904909589022), transmitted = (0.5822356023091819, 0.0002307420503085363, -33.0801905086805, 0.10032906583104678), saddle = (0.5875641335685595, 0.00023093624516763763, -23.7444133080636, 0.10214052776365208))
+peak 731664384
+exit = 0

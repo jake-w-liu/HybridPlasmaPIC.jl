@@ -1,0 +1,13 @@
+2026-12-28T15:13:35.1250691+08:00 free=19.4932479858398 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=. --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes priorwriter.jl frozen
+(phase = "frozen", VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1, source = "<scratch>\\frozen-src\\src\\HybridPlasmaPIC.jl")
+(te = 3.0, dep = :midpoint, pure = (0.0, 2.820478492487452e-239, 0.25))
+(te = 3.0, dep = :midpoint, n = 0.6741720842421489, pe = 0.02121893402695642, saved = true, samples = [(5.927039999999999e19, 1.7781119999999997)], power = (0.0, 2.820478492487452e-239, 0.25))
+(te = 3.0, dep = :resolved, pure = (0.0, 2.820478492487452e-239, 0.25))
+(te = 3.0, dep = :resolved, n = 0.6741720842421489, pe = 0.02121893402695642, saved = true, samples = [(5.927039999999999e19, 1.7781119999999997)], power = (0.0, 2.820478492487452e-239, 0.25))
+(te = 12.0, dep = :midpoint, pure = (0.0, 9.890679867043565e-62, 0.25))
+(te = 12.0, dep = :midpoint, n = 0.6741720842421489, pe = 0.08487573610782569, saved = true, samples = [(5.927039999999999e19, 7.112447999999999)], power = (0.0, 9.890679867043565e-62, 0.25))
+(te = 12.0, dep = :resolved, pure = (0.0, 9.890679867043565e-62, 0.25))
+(te = 12.0, dep = :resolved, n = 0.6741720842421489, pe = 0.08487573610782569, saved = true, samples = [(5.927039999999999e19, 7.112447999999999)], power = (0.0, 9.890679867043565e-62, 0.25))
+Test Summary:                                  | Pass  Total   Time
+Actual old and frozen source maps and restarts |    4      4  18.3s
+2026-12-28T15:14:40.2438460+08:00 exit=0

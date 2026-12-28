@@ -1,0 +1,154 @@
+2026-12-28T15:05:28.1592109+08:00 free=13.0598068237305 <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe --project=. --compiled-modules=existing --startup-file=no --threads=1,0 --heap-size-hint=1G -O1 --check-bounds=yes finalwriter.jl patchedHistory
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+Warmup
+(trial = 0, name = :build, time = 1.5968458, bytes = 141235426, gctime = 0.0687315, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :advance, time = 9.0789319, bytes = 935089972, gctime = 0.4887422, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :diagnostic, time = 0.1773208, bytes = 12193195, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :save, time = 3.2899323, bytes = 295074956, gctime = 0.0247311, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :archive, time = 0.9739485, bytes = 123240209, gctime = 0.0537252, peak_bytes = 0x00000000444e9000)
+(steps = 2, raw_bytes = 47119, archive_bytes = 47734, heat = 0.07930892234328696, outside = 0.005754897934604333, residual = 0.03993617972210871)
+(trial = 1, name = :read, time = 0.2299153, bytes = 85220560, gctime = 0.0412043, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :unarchive, time = 0.2144312, bytes = 86681787, gctime = 0.0217211, peak_bytes = 0x00000000444e9000)
+Calibration
+(trial = 4, name = :control, time = 0.665816, bytes = 337790782, gctime = 0.0520116, peak_bytes = 0x00000000444e9000)
+(trial = 8, name = :control, time = 0.9774741, bytes = 683526229, gctime = 0.0890196, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :control, time = 0.478731, bytes = 337788855, gctime = 0.042205, peak_bytes = 0x00000000444e9000)
+Timed blocks
+(trial = 0, name = :build, time = 0.0101496, bytes = 8923100, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :advance, time = 3.9475709, bytes = 2767226918, gctime = 0.3338795, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :diagnostic, time = 0.0075207, bytes = 4763983, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :save, time = 0.0272665, bytes = 8005034, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :archive, time = 0.0891712, bytes = 8144378, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(steps = 32, raw_bytes = 44829, archive_bytes = 45444, heat = 1.2703697690537348, outside = 0.09188503848020482, residual = 0.6377451924660605)
+(trial = 1, name = :read, time = 0.1338198, bytes = 81160358, gctime = 0.0210314, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :unarchive, time = 0.1195953, bytes = 81223245, gctime = 0.0121377, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :advance, time = 4.1228222, bytes = 2817729235, gctime = 0.3557113, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :diagnostic, time = 0.007139, bytes = 4761558, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :save, time = 0.0262307, bytes = 8004626, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :archive, time = 0.0852309, bytes = 8144722, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(steps = 64, raw_bytes = 45824, archive_bytes = 46439, heat = 2.543781858836622, outside = 0.18335795098819316, residual = 1.272860190175185)
+(trial = 2, name = :read, time = 0.1349906, bytes = 85938414, gctime = 0.01751, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :unarchive, time = 0.1254715, bytes = 86003836, gctime = 0.0119259, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :advance, time = 4.3711313, bytes = 2868246481, gctime = 0.3561839, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :diagnostic, time = 0.0068759, bytes = 4756711, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :save, time = 0.0289865, bytes = 8002002, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :archive, time = 0.0763024, bytes = 8141682, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(steps = 96, raw_bytes = 45619, archive_bytes = 46234, heat = 3.8202331505704143, outside = 0.2744192297477203, residual = 1.9053476196818655)
+(trial = 3, name = :read, time = 0.1308474, bytes = 87280062, gctime = 0.0167199, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :unarchive, time = 0.1315211, bytes = 87343237, gctime = 0.0192404, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :advance, time = 4.0705934, bytes = 2830016186, gctime = 0.3567355, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :diagnostic, time = 0.0060947, bytes = 4757639, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :save, time = 0.0277182, bytes = 8003098, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :archive, time = 0.0854602, bytes = 8142682, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(steps = 128, raw_bytes = 46139, archive_bytes = 46754, heat = 5.099720436431864, outside = 0.36506938483918566, residual = 2.535210178728951)
+(trial = 4, name = :read, time = 0.1370518, bytes = 87982133, gctime = 0.0176461, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :unarchive, time = 0.1377725, bytes = 88043893, gctime = 0.0184015, peak_bytes = 0x00000000444e9000)
+Test Summary:      | Pass  Total   Time
+128 steps electron |   39     39  53.6s
+Warmup
+(trial = 0, name = :build, time = 0.511886, bytes = 55735512, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :advance, time = 0.694628, bytes = 200080580, gctime = 0.0555128, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :diagnostic, time = 0.2019347, bytes = 15630359, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :save, time = 1.1936571, bytes = 149204434, gctime = 0.0344817, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :archive, time = 0.3226594, bytes = 103011662, gctime = 0.0235774, peak_bytes = 0x00000000444e9000)
+(steps = 2, raw_bytes = 60407, archive_bytes = 61022, heat = 0.0005128437704625301, pending = 0.0002447103027815434, outside = 0.04048534626910956, residual = 0.08375709965764531)
+(trial = 1, name = :read, time = 0.1674513, bytes = 85711830, gctime = 0.0322079, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :unarchive, time = 0.1444868, bytes = 86258744, gctime = 0.0159817, peak_bytes = 0x00000000444e9000)
+Calibration
+(trial = 4, name = :control, time = 0.5228976, bytes = 347565699, gctime = 0.0630747, peak_bytes = 0x00000000444e9000)
+(trial = 8, name = :control, time = 1.0877298, bytes = 694765568, gctime = 0.1326087, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :control, time = 0.5594876, bytes = 347565507, gctime = 0.0658652, peak_bytes = 0x00000000444e9000)
+Timed blocks
+(trial = 0, name = :build, time = 0.0157463, bytes = 14951548, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :advance, time = 4.6682738, bytes = 2782609672, gctime = 0.5270587, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :diagnostic, time = 0.010168, bytes = 6238332, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :save, time = 0.1531225, bytes = 86125342, gctime = 0.0146228, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :archive, time = 0.2012766, bytes = 86377694, gctime = 0.0150856, peak_bytes = 0x00000000444e9000)
+(steps = 32, raw_bytes = 58951, archive_bytes = 59566, heat = 0.00820558179845584, pending = 0.003915401648161638, outside = 0.6477656821349526, residual = 1.3401133344184308)
+(trial = 1, name = :read, time = 0.1422065, bytes = 86226006, gctime = 0.0200268, peak_bytes = 0x00000000444e9000)
+(trial = 1, name = :unarchive, time = 0.148641, bytes = 86371732, gctime = 0.0218845, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :advance, time = 4.2582051, bytes = 2791312680, gctime = 0.5229198, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :diagnostic, time = 0.0103256, bytes = 6233076, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :save, time = 0.1423642, bytes = 85810670, gctime = 0.0147882, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :archive, time = 0.1951367, bytes = 86063662, gctime = 0.0168074, peak_bytes = 0x00000000444e9000)
+(steps = 64, raw_bytes = 59537, archive_bytes = 60152, heat = 0.01641135145657109, pending = 0.007830888760279684, outside = 1.2955319249251793, residual = 2.680225834857962)
+(trial = 2, name = :read, time = 0.1455437, bytes = 85976389, gctime = 0.0289211, peak_bytes = 0x00000000444e9000)
+(trial = 2, name = :unarchive, time = 0.1264516, bytes = 86057228, gctime = 0.0142512, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :advance, time = 4.2064132, bytes = 2789477328, gctime = 0.5007991, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :diagnostic, time = 0.0092771, bytes = 6233315, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :save, time = 0.1435448, bytes = 84447462, gctime = 0.0142374, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :archive, time = 0.1903163, bytes = 84699910, gctime = 0.0119391, peak_bytes = 0x00000000444e9000)
+(steps = 96, raw_bytes = 59145, archive_bytes = 59760, heat = 0.024617327612012893, pending = 0.01174647054291006, outside = 1.9432991217568754, residual = 4.020337080088192)
+(trial = 3, name = :read, time = 0.1189991, bytes = 84619189, gctime = 0.0113873, peak_bytes = 0x00000000444e9000)
+(trial = 3, name = :unarchive, time = 0.1381316, bytes = 84699404, gctime = 0.0225047, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :advance, time = 4.144153, bytes = 2789498352, gctime = 0.5044192, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :diagnostic, time = 0.0092907, bytes = 6212525, gctime = 0.0, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :save, time = 0.1473919, bytes = 87168046, gctime = 0.0133185, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :archive, time = 0.1982912, bytes = 87420942, gctime = 0.0120754, peak_bytes = 0x00000000444e9000)
+(steps = 128, raw_bytes = 59164, archive_bytes = 59779, heat = 0.03282352569588193, pending = 0.015662154606725036, outside = 2.5910676654982767, residual = 5.3604466541990945)
+(trial = 4, name = :read, time = 0.1488073, bytes = 87338405, gctime = 0.0279274, peak_bytes = 0x00000000444e9000)
+(trial = 4, name = :unarchive, time = 0.1374768, bytes = 87418924, gctime = 0.0165003, peak_bytes = 0x00000000444e9000)
+Test Summary: | Pass  Total   Time
+128 steps ion |   49     49  27.4s
+(VERSION = v"1.13.5", cpu = "arrowlake-s", blas = 1, th = 1)
+zero density (r = 0.71, z = -0.05, freq = 7.590616031020091e7, omega = 4.7693247118547267e8, detuning = 5.960464477539063e-8, before = (-399.0113587583993, -725.1629565183173, -1.1707304598773415e6), expected = (-399.0113587583993, -725.1629565183173, -1.1707304598773415e6))
+dispersion -134.09171482995555 -134.09171482995555
+negative temperature rejected ArgumentError("temperatures t0 must be non-negative")
+history rejected badchild ArgumentError("RF heating requires a complete geometric ray")
+history rejected badflag ArgumentError("invalid Raycon amplitude representation flags")
+history rejected badcounter ArgumentError("invalid Raycon Maslov switch count")
+history rejected baddep ArgumentError("Raycon heating requires an admitted absorption history for every species")
+transmissions 10
+worst (model = :cld2x2, kphi = 1.0, s = 0.35, theta = 0.001, ray = 1, sigma = 0.011727812796836346, err = 2.9629632081196178e-12, det = -1.5352270565927029e-9, factor = 1.8673418387659315, tau = 0.6168819862015212, eta2 = 0.15376835795600285, incoming = (0.5937076527915676, 0.00023116014173346874, -12.980748068646575, 0.10422904909589022), transmitted = (0.5822356023091819, 0.0002307420503085363, -33.0801905086805, 0.10032906583104678), saddle = (0.5875641335685595, 0.00023093624516763763, -23.7444133080636, 0.10214052776365208))
+peak 1145999360
+zero density (r = 0.712, z = -0.05, freq = 7.570511807526553e7, omega = 4.756692855688041e8, detuning = 0.0, before = (-397.7748932126557, -721.3010220850738, -1.1626502720182023e6), expected = (-397.7748932126557, -721.3010220850738, -1.1626502720182023e6))
+dispersion -130.70336881302148 -130.70336881302148
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.0487295882800224e-285])
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-6, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-7, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-8, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld2x2, theta = 2.0, rtol = 1.0e-9, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.5002130095053043e-27])
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-6, events = 0, status = [:caustic_failure], absorption = [4.161197234629847e-52])
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-7, events = 0, status = [:caustic_failure], absorption = [4.3023309980205e-136])
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-8, events = 0, status = [:caustic_failure], absorption = [2.2664781973026224e-188])
+(model = :cld2x2, theta = 4.3, rtol = 1.0e-9, events = 0, status = [:caustic_failure], absorption = [9.33823536960595e-218])
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.042561351995568e-285])
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-6, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-7, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-8, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld3x3, theta = 2.0, rtol = 1.0e-9, events = 0, status = [:caustic_failure], absorption = [0.0])
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-5, events = 0, status = [:end_of_span], absorption = [1.5428410958437205e-27])
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-6, events = 0, status = [:caustic_failure], absorption = [2.1116326305497125e-52])
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-7, events = 0, status = [:caustic_failure], absorption = [3.999287728938884e-136])
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-8, events = 0, status = [:caustic_failure], absorption = [2.2103461227991206e-188])
+(model = :cld3x3, theta = 4.3, rtol = 1.0e-9, events = 0, status = [:caustic_failure], absorption = [9.194978184984492e-218])
+(T = Float32, seed = 120, count = 20000)
+(T = Float64, seed = 120, count = 20000)
+Test Summary:                                            | Pass  Total  Time
+Accepted unequal, very small and very large RF timesteps |    2      2  0.6s
+(T = Float64, opening = 0.0029296874999999996, time = 0.0039062499999999996, error_to_prior = 2.0, allowed = 0.5)
+(T = Float64, opening = 0.0029296875, time = 0.00390625, error_to_prior = 1.5, allowed = 0.5)
+(T = Float64, opening = 0.0029296875000000004, time = 0.00390625, error_to_prior = 1.0, allowed = 0.5)
+(T = Float64, opening = 0.002929687500000001, time = 0.003906250000000001, error_to_prior = 0.5, allowed = 0.5)
+(T = Float64, scalar_ok = false)
+(T = Float64, result = :rejected, error = "ArgumentError(\"annular RF exposure differs from the completed clock\")")
+(T = Float32, opening = 0.0029296873f0, time = 0.0039062498f0, error_to_prior = 2.0, allowed = 0.5)
+(T = Float32, opening = 0.0029296875f0, time = 0.00390625f0, error_to_prior = 1.5, allowed = 0.5)
+(T = Float32, opening = 0.0029296877f0, time = 0.00390625f0, error_to_prior = 1.0, allowed = 0.5)
+(T = Float32, opening = 0.002929688f0, time = 0.0039062505f0, error_to_prior = 0.5, allowed = 0.5)
+(T = Float32, scalar_ok = false)
+(T = Float32, result = :rejected, error = "ArgumentError(\"annular RF exposure differs from the completed clock\")")
+[testset] depth=2 seconds=2.2 compile=2.1 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=3.7 compile=2.5 name=A restart continues the schedule
+[testset] depth=1 seconds=7.8 compile=5.8 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Ions near one node take its energy, Float32
+[testset] depth=2 seconds=1.9 compile=1.5 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=1.2 compile=0.6 name=Pending ion heat can only survive whole releases
+[testset] depth=2 seconds=2.4 compile=0.4 name=A restart keeps the waiting energy
+[testset] depth=2 seconds=2.5 compile=2.3 name=Both RF sources share one clock
+[testset] depth=1 seconds=10.9 compile=7.1 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=0 seconds=19.1 compile=13.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  291    291  19.1s
+2026-12-28T15:08:17.9759929+08:00 exit=0

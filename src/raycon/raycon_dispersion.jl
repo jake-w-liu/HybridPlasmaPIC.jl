@@ -48,6 +48,12 @@ function _stix_local(prob::RayconProblem, geo)
     dLNomcdt = geo.dbdt / geo.b
 
     omc2Mom2 = omc2 .- om2
+    # A species with zero prescribed density contributes identically
+    # zero, including at its own cyclotron frequency. Use a finite
+    # denominator for that row in the Stix terms and their derivatives.
+    for k in eachindex(omc2Mom2)
+        iszero(prob.n0[k]) && iszero(omc2Mom2[k]) && (omc2Mom2[k] = -om2)
+    end
     Si = omp2 ./ omc2Mom2
     S = 1 + sum(Si)
     Di = (omc ./ om) .* Si
@@ -946,6 +952,9 @@ const _legacy_launch_replay = Base.ScopedValues.ScopedValue(false)
 # by the unscaled complex gamma function at a conversion.
 const _legacy_branch_replay = Base.ScopedValues.ScopedValue(false)
 _legacy_branches() = _legacy_branch_replay[] || _legacy_launch_replay[]
+# The following solver checked the incident launch and resolved narrow
+# damping layers, but could return to the incident root at a conversion.
+const _legacy_transmission_replay = Base.ScopedValues.ScopedValue(false)
 
 # The nearest eigenvalue can jump from +λ to −λ where two branches
 # exchange order in magnitude. Only accept a zero to the precision of

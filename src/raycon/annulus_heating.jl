@@ -127,7 +127,7 @@ function _tah_ray_absorption_paths(normalized_trace)
     hasproperty(first_path, :status) &&
         first_path.status === :parent_absorbed &&
         throw(ArgumentError("the Raycon launch ray cannot have an absorbed parent"))
-    return Iterators.filter(zip(rays, amplitude)) do (ray, transport)
+    for (i, (ray, transport)) in enumerate(zip(rays, amplitude))
         # The geometric ray and its amplitude solve take independent
         # adaptive steps. Check the geometry on its own sampling grid.
         if hasproperty(ray, :sigma) || hasproperty(ray, :y)
@@ -142,7 +142,7 @@ function _tah_ray_absorption_paths(normalized_trace)
                 all(isfinite, ray.y) || throw(ArgumentError("invalid Raycon geometric samples"))
         end
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
-            return true
+            continue
         end
         hasproperty(ray, :parent) &&
             ray.parent == 0 &&
@@ -153,7 +153,24 @@ function _tah_ray_absorption_paths(normalized_trace)
             history isa AbstractArray && isempty(history) ||
                 throw(ArgumentError("a Raycon ray with an absorbed parent must have no history"))
         end
-        return false
+        # A synthetic status-only entry can mark a zero-power branch
+        # without supplying geometry. A geometric trace still has to
+        # finish, even if its amplitude history is empty.
+        hasproperty(ray, :status) && (
+            ray.status in (:end_of_span, :left_domain) ||
+            (ray.status === :parent_absorbed && !hasproperty(ray, :sigma))
+        ) || throw(ArgumentError("RF heating requires a complete geometric ray"))
+        if hasproperty(ray, :parent)
+            parent = ray.parent
+            parent isa Integer &&
+                1 <= parent < i &&
+                hasproperty(amplitude[parent], :status) &&
+                amplitude[parent].status in (:absorbed, :parent_absorbed) ||
+                throw(ArgumentError("a Raycon ray names a parent that was not absorbed"))
+        end
+    end
+    return Iterators.filter(zip(rays, amplitude)) do (_, transport)
+        !hasproperty(transport, :status) || transport.status !== :parent_absorbed
     end
 end
 
@@ -187,6 +204,15 @@ function _tah_ray_absorption_history(ray, transport, species_count)
             all(x -> isfinite(x) || (logarithm && x == -Inf), values) ||
             throw(ArgumentError("invalid Raycon amplitude samples"))
     end
+    if hasproperty(transport, :inkspace)
+        transport.inkspace isa AbstractVector{Bool} &&
+            length(transport.inkspace) == length(sigma) ||
+            throw(ArgumentError("invalid Raycon amplitude representation flags"))
+    end
+    if hasproperty(transport, :nmaslov)
+        transport.nmaslov isa Integer && 0 <= transport.nmaslov <= length(sigma) - 1 ||
+            throw(ArgumentError("invalid Raycon Maslov switch count"))
+    end
     return sigma, y, dep
 end
 
@@ -205,9 +231,6 @@ function _tah_ray_absorption_ledger(
         sigma, y, dep = _tah_ray_absorption_history(ray, transport, length(prob.acharge))
         iszero(dep[species, 1]) ||
             throw(ArgumentError("invalid Raycon selected deposition history"))
-        if all_species
-            other += _tah_ray_other_absorption(sigma, y, dep, species)
-        end
         for k = 2:length(sigma)
             change = Q(dep[species, k]) - Q(dep[species, k-1])
             sigma[k] >= sigma[k-1] && change >= 0 && (sigma[k] > sigma[k-1] || iszero(change)) ||
@@ -224,6 +247,10 @@ function _tah_ray_absorption_ledger(
             Z = (Q(y[2, k-1]) + Q(y[2, k])) / 2
             _tah_ray_midpoint!(power, mesh, R, Z, change) && (mapped += change)
         end
+        # All channels must be admissible, including those outside this
+        # receiver's budget. Only multi-ion launches charge other species.
+        amount = _tah_ray_other_absorption(sigma, y, dep, species)
+        all_species && (other += amount)
     end
     sum(power) == mapped || throw(ArgumentError("Raycon annular CIC weights lost power"))
     return power, total, mapped, other

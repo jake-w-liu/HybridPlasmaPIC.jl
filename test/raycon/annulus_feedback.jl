@@ -119,6 +119,28 @@ end
     end
 end
 
+@testset "A saved transmission uses the launch and damping rules of its own solver" begin
+    prob = H.Raycon.cmod_parameters(; kphi = 1.0)
+    sampled = H.Raycon.plasma_profiles(prob, 0.4)
+    samples = [(sampled.n[1], sampled.T[1])]
+    launch = (; s = 0.67, theta = 4.3, sigma_span = 0.0106828 + 0.001, max_conversions = 1)
+    for deposition in (:midpoint, :resolved)
+        heat = electrons((; PLAIN..., prob); launch..., deposition)
+        run() = H._tah_rf_trace_feedback(PLAIN.mesh, heat, samples)
+        older = Base.ScopedValues.with(run, H.Raycon._legacy_branch_replay => true)
+        previous = Base.ScopedValues.with(run, H.Raycon._legacy_transmission_replay => true)
+        current = run()
+        @test last(previous) != last(current)
+        replay(saved) = H._tah_rf_replay_map(run, saved, "transmission mismatch", deposition)
+        for saved in (current, previous, older)
+            @test replay(saved) == first(saved)
+        end
+        @test_throws "transmission mismatch" replay((first(previous), reverse(last(previous))))
+        @test !H.Raycon._legacy_transmission_replay[]
+        @test run() == current
+    end
+end
+
 @testset "Feedback across a deuterium resonance" begin
     # First accepted opening samples of benchmark/raycon_feedback.jl.
     samples = [(8.857154873092955e19, 2.4818443749673045)]

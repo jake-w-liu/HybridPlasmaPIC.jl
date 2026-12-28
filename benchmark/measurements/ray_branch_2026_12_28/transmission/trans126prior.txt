@@ -1,0 +1,20 @@
+(phase = "read", VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1, source = "<scratch>\\trans126-src\\src\\HybridPlasmaPIC.jl")
+(source = "stable", te = 3.0, dep = :midpoint, saved_policy = true, pure = (0.0, 1.5014731739795772e-239, 0.25), old = (0.0, 2.820478492487457e-239, 0.25), matched = true)
+(source = "stable", te = 3.0, dep = :midpoint, continued = true, saved_power = (0.0, 2.820478492487457e-239, 0.25), next_power = (0.0, 1.5014291573759448e-239, 0.25))
+(source = "stable", te = 3.0, dep = :resolved, saved_policy = true, pure = (0.0, 1.5014731739795772e-239, 0.25), old = (0.0, 2.820478492487457e-239, 0.25), matched = true)
+(source = "stable", te = 3.0, dep = :resolved, continued = true, saved_power = (0.0, 2.820478492487457e-239, 0.25), next_power = (0.0, 1.5014291573759448e-239, 0.25))
+(source = "stable", te = 12.0, dep = :midpoint, saved_policy = true, pure = (0.0, 8.157154427449351e-62, 0.25), old = (0.0, 9.890679867043576e-62, 0.25), matched = true)
+(source = "stable", te = 12.0, dep = :midpoint, continued = true, saved_power = (0.0, 9.890679867043576e-62, 0.25), next_power = (0.0, 8.15709423321135e-62, 0.25))
+(source = "stable", te = 12.0, dep = :resolved, saved_policy = true, pure = (0.0, 8.157154427449351e-62, 0.25), old = (0.0, 9.890679867043576e-62, 0.25), matched = true)
+(source = "stable", te = 12.0, dep = :resolved, continued = true, saved_power = (0.0, 9.890679867043576e-62, 0.25), next_power = (0.0, 8.15709423321135e-62, 0.25))
+(source = "frozen", te = 3.0, dep = :midpoint, saved_policy = true, pure = (0.0, 1.5014731739795772e-239, 0.25), old = (0.0, 2.820478492487452e-239, 0.25), matched = true)
+(source = "frozen", te = 3.0, dep = :midpoint, continued = true, saved_power = (0.0, 2.820478492487452e-239, 0.25), next_power = (0.0, 1.5014291573759448e-239, 0.25))
+(source = "frozen", te = 3.0, dep = :resolved, saved_policy = true, pure = (0.0, 1.5014731739795772e-239, 0.25), old = (0.0, 2.820478492487452e-239, 0.25), matched = true)
+(source = "frozen", te = 3.0, dep = :resolved, continued = true, saved_power = (0.0, 2.820478492487452e-239, 0.25), next_power = (0.0, 1.5014291573759448e-239, 0.25))
+(source = "frozen", te = 12.0, dep = :midpoint, saved_policy = true, pure = (0.0, 8.157154427449351e-62, 0.25), old = (0.0, 9.890679867043565e-62, 0.25), matched = true)
+(source = "frozen", te = 12.0, dep = :midpoint, continued = true, saved_power = (0.0, 9.890679867043565e-62, 0.25), next_power = (0.0, 8.15709423321135e-62, 0.25))
+(source = "frozen", te = 12.0, dep = :resolved, saved_policy = true, pure = (0.0, 8.157154427449351e-62, 0.25), old = (0.0, 9.890679867043565e-62, 0.25), matched = true)
+(source = "frozen", te = 12.0, dep = :resolved, continued = true, saved_power = (0.0, 9.890679867043565e-62, 0.25), next_power = (0.0, 8.15709423321135e-62, 0.25))
+Test Summary:                                  | Pass  Total   Time
+Actual old and frozen source maps and restarts |   72     72  23.6s
+exit = 0

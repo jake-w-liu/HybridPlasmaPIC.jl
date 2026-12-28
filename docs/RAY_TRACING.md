@@ -108,6 +108,8 @@ dispersion `:cld2x2` or `:cld3x3`. The `:msw1x1` option permits evaluation
 of the fast-wave estimate through `msw_dispersion`. Ray tracing requires
 one of the two eigenvalue models. A zero-charge row in the standalone
 problem contributes no electromagnetic response or absorption.
+A species at zero density has no pole at its cyclotron frequency.
+Temperatures must be nonnegative. Cold species do not absorb power.
 
 The state is `z = (R, Z, kR, kZ)` with `kφ` held constant. On a regular
 dispersion branch, `dx/dσ = ∂U/∂k` and `v_g = −(∂U/∂k)/(∂U/∂ω)`, so
@@ -125,7 +127,10 @@ result = Raycon.trace_rays(units, problem; s, theta, kr, kz, amplitude=true)
 `amplitude` when requested. Each ray is `(; parent, sigma, y, status)`; each
 conversion records a `RayconConversion` with `eta2`, `tau = exp(−π·eta2)` and
 `beta`. At a conversion the transmitted ray is queued as a new ray and the
-incident ray continues as the converted one. Conversion analysis runs for
+incident ray continues as the converted one. The transmitted point
+must lie beyond the saddle on the line from the incoming point through
+the saddle. If the root search returns to the incident branch the ray
+continues without splitting. Conversion analysis runs for
 `:cld2x2` and `:cld3x3`.
 The conversion amplitude has squared magnitude `−expm1(−2π·eta2)`.
 The phase uses the imaginary part of the complex log gamma function.

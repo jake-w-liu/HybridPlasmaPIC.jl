@@ -29,10 +29,13 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   amplitude trajectories have independent sample grids. Only the log
   amplitude and log power admit `-Inf` for a zero wave. The amplitude may also end
   as `:absorbed`, and a ray born after that point (`:parent_absorbed`) carries
-  no power. Its amplitude history must be empty. The launch ray cannot
-  have that status. Anything else, including
-  a decreasing absorption history or a nonpositive major radius on an
-  absorbing segment, is rejected.
+  no power. Its amplitude history must be empty. If a parent index
+  is present it must name an earlier absorbed ray or one of its unpowered
+  descendants. The launch ray cannot have that status. A supplied geometric
+  trajectory must still have completed. The check rejects a decreasing
+  absorption history in any species or a nonpositive major radius on an
+  absorbing segment. When provided, the wave representation needs one
+  Boolean flag per sample and a valid count of Maslov switches.
 - By default, each positive increment of cumulative absorption between accepted
   samples is placed at the segment midpoint `(R, Z)`. The annulus inverse uses the
   meridional components `Yz = (Z − Z0 − vertical_shift*r)/kappa` and
@@ -181,10 +184,14 @@ depend only on the published time. Unit gain over an exactly represented clock r
 the unscheduled source bitwise, and zero gain reproduces unheated evolution.
 
 Different exact sums of timesteps can round to the same published clock.
-The model keeps a private copy of the accepted electron RF elapsed and
-opening times. Editing either public value prevents diagnostics,
-advancement and writes until restore or reinitialization. The checkpoint
-layout and the checks on the earlier timestep history stay unchanged.
+For an unscheduled source the last opening is absent from the record.
+Restore bounds the spacing of all previous additions using the latest
+possible opening, allowing one final spacing for rounding the last
+addition and the subtraction of the last duration. This can tighten
+the bound when the last step crosses a power of two. The model keeps
+a private copy of the accepted electron RF elapsed and opening times.
+Editing either public value prevents diagnostics, advancement and writes
+until restore or reinitialization. The checkpoint layout stays unchanged.
 
 A scheduled electron source binds its knots in the configuration and stores
 `rf_opening`. Both the electron and ion sources cache the integrated gain
@@ -296,6 +303,9 @@ could select an outward wave, a jump between eigenvalues or a numerical
 zero at large refractive index. Restore can replay the previous launch
 checks with their original conversion coefficients, damping steps and
 three-component dispersion derivatives.
+A later solver used the current launch and damping methods but could
+return to the incident root when locating a transmitted ray. The reader
+tries that combination separately.
 It requires the entire saved map and power partition to match.
 Every new trace uses the [current launch and resonance checks](RAY_TRACING.md#raycon-tokamak-mode-conversion).
 Earlier records of this schema can have different adaptive steps near
