@@ -20,3 +20,14 @@ a fresh integrator and RNG. Compare 32 independent histories at h = 1/8
 from seeds 849001–849032 serially and on four threads after warmup.
 Require bitwise agreement of every observable. Interleave three
 measurements per mode, reporting time and allocations.
+
+## Higher precision for both anisotropy fits
+
+Both 4,096-seed anisotropy estimates exceed the standard error
+ceiling. With 65,536 new seeds per setting the two standard errors
+of 0.174 and 0.164 would scale to about 0.044 and 0.041 under square
+root sampling. The independent discrete predictions are 1.316
+and 1.294. Repeat all six tests at the same steps, times, density,
+particle count and cutoffs with these four fixed contiguous blocks
+of 65,536 seeds beginning at 1000001, 1065537, 1131073 and 1196609.
+Measure every history and keep each earlier decision separate.

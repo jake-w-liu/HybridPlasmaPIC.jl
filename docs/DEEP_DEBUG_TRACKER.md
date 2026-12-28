@@ -753,6 +753,16 @@ and rejects an unresolved nonzero mean before publication.
 failed 36 of 66 checks before correction and passed all 66 and
 4,051 adjacent checks after it.
 
+**P37 homogeneous source splitting.** With 4,096 independent seeds
+per setting two of six fits missed the original limits. A separate
+65,536-seed repeat on each of four settings passed all six at fixed
+density. Equal and alternating anisotropy orders were 1.301 ± 0.043
+and 1.265 ± 0.038. All 80 means agreed with the discrete reference.
+The [study](../benchmark/measurements/source_moments_2026_12_28/README.md#fixed-density-refinement-and-independent-histories)
+retains the earlier failed fits and raw hashes. Thirty-two independent
+histories produced identical results in 2.320 seconds on one thread
+and 0.714 on four.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

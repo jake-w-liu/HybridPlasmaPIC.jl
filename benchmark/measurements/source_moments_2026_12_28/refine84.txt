@@ -1,0 +1,62 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 4
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(i = 1, parallel = true, time = 0.8621602, bytes = 664216974, gctime = 0.0661939)
+(i = 1, parallel = false, time = 2.3198154, bytes = 665874897, gctime = 0.0675484)
+(i = 2, parallel = false, time = 2.3631259, bytes = 663574414, gctime = 0.06744)
+(i = 2, parallel = true, time = 0.6964659, bytes = 656107588, gctime = 0.0664084)
+(i = 3, parallel = true, time = 0.714077, bytes = 658834651, gctime = 0.0625511)
+(i = 3, parallel = false, time = 2.2853259, bytes = 666377572, gctime = 0.0656302)
+(h = 0.25, pattern = (1.0, 1.0), offset = 850000, z = 2.0437445623101964, results = [(error = 0.019346931351917625, variance = 0.0002716485601203752), (error = 0.027315667005682963, variance = 0.00028118587756233865), (error = 0.036150383927815104, variance = 0.00411922647186951)], time = 47.2126922, bytes = 45104862871, gctime = 4.5072947, peak = 0x000000002d06a000)
+(h = 0.125, pattern = (1.0, 1.0), offset = 854096, z = 1.3807957518164211, results = [(error = 0.004616078503411318, variance = 0.004782528882172917), (error = 0.006188663717003241, variance = 0.004424930677827042), (error = 0.014224504979129962, variance = 0.026175067729302785)], time = 95.5759731, bytes = 84887257036, gctime = 9.80373, peak = 0x000000002f0ea000)
+(pattern = (1.0, 1.0), observable = :Ey, target = 2, p = 2.0673650918001982, se = 0.07109273832321619, passed = true)
+(pattern = (1.0, 1.0), observable = :E2, target = 2, p = 2.1420288165776995, se = 0.06860114106477662, passed = true)
+(pattern = (1.0, 1.0), observable = :Tyy_minus_T3, target = 1, p = 1.3456325223107912, se = 0.1740525616047414, passed = false)
+
+Independent histories of the same homogeneous plasma: Test Failed at <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:68
+  Expression: passed
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#17#18")(io::IOStream)
+     @ Main <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:68
+   [3] open(::var"#17#18", ::String, ::Vararg{String}; kwargs::@Kwargs{})
+     @ Base .\io.jl:429
+   [4] open(::Function, ::String, ::String)
+     @ Base .\io.jl:426
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:55
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:56 [inlined]
+(h = 0.25, pattern = (1.5, 0.5), offset = 858192, z = 2.543344250647795, results = [(error = 0.03792678895399131, variance = 6.354137087647929e-5), (error = 0.061878340699325574, variance = 6.58055905284052e-5), (error = 0.04489120754196555, variance = 0.0033891517468366676)], time = 46.8159227, bytes = 45071823379, gctime = 4.3803416, peak = 0x000000002f0ea000)
+(h = 0.125, pattern = (1.5, 0.5), offset = 862288, z = 1.0416468742382679, results = [(error = 0.008649813975374211, variance = 0.0012164317091781845), (error = 0.013069884099898028, variance = 0.0011017675478358507), (error = 0.0163982544710895, variance = 0.02353564506438666)], time = 96.1888413, bytes = 84948166945, gctime = 10.5882561, peak = 0x000000002fd0a000)
+(pattern = (1.5, 0.5), observable = :Ey, target = 2, p = 2.132476220691709, se = 0.035776711420345275, passed = true)
+(pattern = (1.5, 0.5), observable = :E2, target = 2, p = 2.243188162898293, se = 0.034169769363638615, passed = true)
+(pattern = (1.5, 0.5), observable = :Tyy_minus_T3, target = 1, p = 1.4528906503869745, se = 0.16408777166877284, passed = false)
+
+Independent histories of the same homogeneous plasma: Test Failed at <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:68
+  Expression: passed
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#17#18")(io::IOStream)
+     @ Main <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:68
+   [3] open(::var"#17#18", ::String, ::Vararg{String}; kwargs::@Kwargs{})
+     @ Base .\io.jl:429
+   [4] open(::Function, ::String, ::String)
+     @ Base .\io.jl:426
+   [5] top-level scope
+     @ <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:55
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:56 [inlined]
+Test Summary:                                        | Pass  Fail  Total     Time
+Independent histories of the same homogeneous plasma |   15     2     17  5m17.3s
+RNG of the outermost testset: Xoshiro(0x6c38c2fa0c37755f, 0xcc92cecdf4fd85ef, 0x2864fee0abcdbd60, 0xcf0f96dc20eb9038, 0x455749cc2ca5ab94)
+ERROR: LoadError: Some tests did not pass: 15 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\source_moments_2026_12_28\refine.jl:54
+exit = 1

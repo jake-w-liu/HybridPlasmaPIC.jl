@@ -148,3 +148,60 @@ means](check.txt) within 2.602 standard errors of the discrete reference,
 including the two held-out velocity quantities. The six-standard-error
 limit concerns agreement at a fixed interval. The order tests above
 compare with the continuous model.
+
+## Fixed-density refinement and independent histories
+
+The [follow-up plan](refinement.md) keeps 1,024 markers per sign,
+density one and observation times 1, 2, 3 and 4. It fits h = 1/4
+to 1/8. This separates the coarse-step error from the uncertainty
+of the previous samples without using any earlier seed again.
+All 80 component means met the six-standard-error bound in each
+ensemble. The table reports order ± jackknife standard error.
+The field band is 1.7–2.3 and the anisotropy band 0.65–1.35.
+Each standard error must be at most 0.1.
+
+| Seeds per setting | Intervals | Eᵧ | E·E | A(T) | Order tests passed |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4,096 | Equal | 2.067 ± 0.071 | 2.142 ± 0.069 | 1.346 ± 0.174 | 2/3 |
+| 4,096 | Alternating | 2.132 ± 0.036 | 2.243 ± 0.034 | 1.453 ± 0.164 | 2/3 |
+| 65,536 | Equal | 2.014 ± 0.017 | 2.007 ± 0.016 | 1.301 ± 0.043 | 3/3 |
+| 65,536 | Alternating | 2.154 ± 0.009 | 2.230 ± 0.009 | 1.265 ± 0.038 | 3/3 |
+
+Both [4,096-seed anisotropy fits](refine84.txt) failed the precision
+requirement, with the alternating estimate also outside the band.
+At 65,536 seeds the independent discrete predictions 1.316 and
+1.294 for A(T) lie within one standard error of the estimates.
+[All ten checks](large84.txt) passed across 262,144 trajectories
+in 74m47.9s. The largest discrepancy from an individual predicted
+mean was 3.283 standard errors. These finer-step results leave the
+four original coarse failures and two intermediate failures intact.
+They do not imply second order for every moment or at every fixed
+particle count.
+
+Each history owns the stepper and RNG. Thirty-two identical initial
+seeds returned bitwise identical observations on one and four Julia
+threads. In three interleaved pairs the median went from 2.320 to
+0.714 seconds (3.25× throughput), with 665.87 and 658.83 MB
+allocated. This comparison measures independent histories on the
+shared workstation. A single trajectory was serial in both runs.
+
+### Repeating the refinement
+
+The solver and extension sources match `99473bec`. Use Julia 1.13.5
+with one BLAS and FFTW thread. In separate processes run refine.jl
+and large.jl with `--startup-file=no --threads=4,0`, giving each a
+new CSV path. The first run is expected to report two failures.
+Feed each output into `python ensembles.py 4096 PATH` or
+`python ensembles.py 65536 PATH`. This checks every seed index,
+setting and observation before reducing the data into 256-seed
+blocks. The raw table hashes and Python results are recorded for
+[4,096](ensemble4096.txt) and [65,536](ensemble65536.txt).
+The full 65,536-seed input is 133,961,941 bytes.
+
+Without the PATH argument the same commands check the archived
+[small](blocks-4096.csv) and [large](blocks-65536.csv) summaries.
+Each block retains sums, squared deviations and sums of delete-one
+log errors and their squares. The latter are calculated from the
+dot product of one history with the sum of all other histories.
+Both summary-only runs repeated the individual decisions and all
+reported digits. The 4,096 analysis returns status one as required.
