@@ -93,6 +93,13 @@ matches the represented charge. Newborns are then back-primed by
 `-dt*q*E/(2*m)` to the carried half-step velocity level, at their birth
 positions.
 
+When a cold relative speed is subnormal, rounding its norm first
+can change an event at ordinary optical depth. The constant-rate
+path combines rate, interval and the exact squared speed before
+rounding the optical depth. The elastic path scales the impulse
+before adding it to the incoming velocity. [Seeded examples](../benchmark/measurements/dense_reaction_2026_12_28/README.md#subnormal-relative-velocities)
+cover both a missed and a false birth and the subsequent random draws.
+
 ### Finite neutral velocity distribution
 
 Replace `neutral_velocity` with a tuple of distinct streams:

@@ -674,6 +674,14 @@ the planar mean. [Sixteen probes](../benchmark/measurements/dense_reaction_2026_
 passed. Ordinary Float64 histories matched. Float32 changes reached
 5.96 × 10⁻⁸ and scratch increased by up to 17,040 bytes per step.
 
+**Cold relative speed.** Rounding a subnormal norm before multiplying
+by exposure changed birth and scattering decisions. Form the optical
+depth before rounding and scale the elastic impulse. [Both precisions](../benchmark/measurements/dense_reaction_2026_12_28/README.md#subnormal-relative-velocities)
+passed the new event and RNG tests. The post-fix controls passed
+10,898 assertions and all 64 reaction, 108 charged-wave and 12
+first-passage checks. These measurements include dense accumulation
+`9515a2dd` and scalar drift `531e0ca5`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

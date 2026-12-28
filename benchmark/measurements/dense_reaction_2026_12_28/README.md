@@ -83,3 +83,41 @@ The rerun used the same Main module for writer and reader.
 These differences concern future arithmetic. The largest additional
 allocation was 17,040 bytes per step. The shared-machine sample does
 not resolve small time differences.
+
+## Subnormal relative velocities
+
+Let δ be the least positive value and choose v = (δ, δ, 0), nσ =
+1/floatmin(T), h = 2^(precision(T)−2). The optical depth is √2/2.
+Rounding the speed first gave probability 0.39346934 instead of
+0.50693131. [Seed 8](subnormal_before.txt) missed a cold birth in both
+precisions, while the stationary stream and zero-temperature Maxwellian
+controls agreed with the reference. With positive binding energy seed
+26180 gave a false Float32 birth. Elastic seed 3 skipped two angular
+draws and seed 6 lost the scattered components.
+
+The cold calculation now forms the full squared optical depth from
+exact represented inputs before taking the square root when speed
+is subnormal. Elastic scattering uses a scaled center-of-mass impulse.
+For the earlier [6,783 checks](testall.txt), rerun subnormal.jl with
+HPIC_TINY set to check and select the associated package tests. The
+[10,898 later assertions](finaltests.txt) used finaltests.jl with
+`-O0 --check-bounds=yes` and include the four amended test files.
+The selections overlap.
+
+## Independent science checks
+
+Run case.jl at the baseline in the same writable copy before using
+finish.jl. Retain the output CSV. Prepare the two reference inputs
+from the [charged experiment](../charged_ionization_2026_12_28/README.md)
+in the charged subdirectory. With HPIC_SCALAR set to after, run
+finish.jl and then the two Python scoring commands from that experiment.
+Julia scripts here were formatted after the runs.
+
+* Case 49 passed all 64 checks [before](case.txt) and
+  [after](finish.txt), with identical output bytes.
+* [All 108 wave checks](finish.txt) passed on 512 observations.
+  The time and spatial orders were 1.05189 and 1.95817. Field and
+  birth sampling exponents were 0.42828 and 0.47602.
+* The [cross-check](crosscheck.txt) validated 320 nonlinear
+  observations and 8,192 first-passage samples. The largest endpoint
+  error was 2.50 × 10⁻¹⁶. All [12 passage checks](score.txt) passed.

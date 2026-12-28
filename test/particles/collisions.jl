@@ -139,6 +139,32 @@ function electrons(::Type{T}, v; weight = 0:length(v)-1, q = -2, m = 0.5) where 
 end
 ions(T; count = 0, q = 2) = electrons(T, fill([0.0, 0, 0], count); q, m = 100)
 
+@testset "A subnormal relative speed gives an ordinary collision probability" begin
+    for T in (Float32, Float64)
+        tiny = nextfloat(zero(T))
+        v = T[tiny, tiny, 0]
+        rate, dt = inv(floatmin(T)), ldexp(one(T), precision(T) - 2)
+        # The optical depth is √2/2, so a draw of 1/2 collides. Rounding
+        # the speed to one subnormal unit first gives a depth of 1/2.
+        e = electrons(T, [v]; weight = 1)
+        rng = Draws(:uniform => 0.5)
+        @test ionize_mcc!(e, ions(T), dt; nσ_iz = rate, E_iz = 0, rng) == 1
+        # Equal masses, cos(χ) = 3/4 and φ = π/4 give three components
+        # between half and one unit. The centre and radius must add first.
+        ps = particles(T, v)
+        rng = Draws(fill(:normal => 0, 3)..., :uniform => 0.5, :uniform => 0.875, :uniform => 0.125)
+        collide_neutral_mcc!(ps, dt; nσ = rate, T_n = 0, rng)
+        @test map(first, ps.v) == (tiny, tiny, tiny)
+    end
+    # Positive threshold. The energy is twice the smallest Float32.
+    # The same depth gives 0.5069313, or 0.5069543 after premature rounding.
+    tiny = nextfloat(0.0f0)
+    mass, v = inv(floatmin(Float32)), ldexp(tiny, 12)
+    e = electrons(Float32, [[v, v, 0.0f0]]; weight = 1, m = mass)
+    rng = Draws(:uniform => 0.50694)
+    @test ionize_mcc!(e, ions(Float32), 1024; nσ_iz = mass, E_iz = tiny, rng) == 0
+end
+
 @testset "An electron pays for each new pair, $T" for T in (Float32, Float64)
     # Half the mass times the squared speed is 1/4 times 14, 4, 6, 9 and 0.
     speeds = [[1, -2, 3], [0, 2, 0], [2, 1, -1], [1, 2, 2], [0, 0, 0.0]]

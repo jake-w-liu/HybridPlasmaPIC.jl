@@ -1,0 +1,73 @@
+src/coupling/deposit.jl originally clean=true
+src/coupling/moments.jl originally clean=false
+src/models/empic_signed_current.jl originally clean=false
+src/particles/collisions.jl originally clean=true
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+(; T, seed, r, dt, tiny, exact = T(exact), rounded = T(rounded), draw = rand(Xoshiro(seed), T)) = (T = Float32, seed = 8, r = 8.507059f37, dt = 4.194304f6, tiny = 1.0f-45, exact = 0.5069313f0, rounded = 0.39346933f0, draw = 0.42153347f0)
+(; T, model, events = st.last.events, expected = 1) = (T = Float32, model = :cold, events = 1, expected = 1)
+(; T, model, events = st.last.events, expected = 1) = (T = Float32, model = :one_stream, events = 1, expected = 1)
+(; T, model, events = st.last.events, expected = 1) = (T = Float32, model = :maxwell, events = 1, expected = 1)
+(; T, seed, r, dt, tiny, exact = T(exact), rounded = T(rounded), draw = rand(Xoshiro(seed), T)) = (T = Float64, seed = 8, r = 4.49423283715579e307, dt = 2.251799813685248e15, tiny = 5.0e-324, exact = 0.5069313086047602, rounded = 0.3934693402873666, draw = 0.4215335221922699)
+(; T, model, events = st.last.events, expected = 1) = (T = Float64, model = :cold, events = 1, expected = 1)
+(; T, model, events = st.last.events, expected = 1) = (T = Float64, model = :one_stream, events = 1, expected = 1)
+(; T, model, events = st.last.events, expected = 1) = (T = Float64, model = :maxwell, events = 1, expected = 1)
+(; T, confirmed, seed, draw, exact = T(exact), rounded = T(rounded), rng_after = rng == x, actual, ref) = (T = Float32, confirmed = :optical, seed = 3, draw = 0.49628466f0, exact = 0.5069313f0, rounded = 0.39346933f0, rng_after = true, actual = (1.0f-45, 0.0f0, 1.0f-45), ref = (1.0f-45, 0.0f0, 1.0f-45))
+(; T, confirmed, seed, draw, exact = T(exact), rounded = T(rounded), rng_after = rng == x, actual, ref) = (T = Float32, confirmed = :scatter, seed = 6, draw = 0.012532651f0, exact = 0.5069313f0, rounded = 0.39346933f0, rng_after = true, actual = (1.0f-45, 1.0f-45, -1.0f-45), ref = (1.0f-45, 1.0f-45, -1.0f-45))
+(; T, confirmed, seed, draw, exact = T(exact), rounded = T(rounded), rng_after = rng == x, actual, ref) = (T = Float64, confirmed = :optical, seed = 3, draw = 0.4962846966418968, exact = 0.5069313086047602, rounded = 0.3934693402873666, rng_after = true, actual = (5.0e-324, 0.0, 5.0e-324), ref = (5.0e-324, 0.0, 5.0e-324))
+(; T, confirmed, seed, draw, exact = T(exact), rounded = T(rounded), rng_after = rng == x, actual, ref) = (T = Float64, confirmed = :scatter, seed = 6, draw = 0.012532669336001279, exact = 0.5069313086047602, rounded = 0.3934693402873666, rng_after = true, actual = (5.0e-324, 5.0e-324, -5.0e-324), ref = (5.0e-324, 5.0e-324, -5.0e-324))
+(; T, seed, r, dt, v, eiz, energy = T(big(v) ^ 2 * r), exact, rounded, draw, events = st.last.events, expected) = (T = Float32, seed = 26180, r = 8.507059f37, dt = 1024.0f0, v = 5.74f-42, eiz = 1.0f-45, energy = 3.0f-45, exact = 0.5069313f0, rounded = 0.50695425f0, draw = 0.50694555f0, events = 0, expected = false)
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=2.0 compile=1.9 name=Refused collisions change nothing
+[testset] depth=2 seconds=1.4 compile=1.4 name=Refused ionization changes nothing
+[testset] depth=1 seconds=9.0 compile=8.7 name=particles/collisions.jl
+[testset] depth=1 seconds=1.5 compile=1.3 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=1.8 compile=1.7 name=Every node gets its share, NGP() in 1 dimensions
+[testset] depth=2 seconds=1.4 compile=1.4 name=Every node gets its share, NGP() in 2 dimensions
+[testset] depth=2 seconds=1.2 compile=1.2 name=Every node gets its share, NGP() in 3 dimensions
+[testset] depth=2 seconds=1.0 compile=1.0 name=Refused arrays stay as they are
+[testset] depth=1 seconds=10.7 compile=10.5 name=coupling/deposit.jl
+[testset] depth=2 seconds=1.2 compile=1.2 name=A shape may have coefficients of any real type
+[testset] depth=2 seconds=1.4 compile=0.9 name=The moments of all species are rounded once, Float32
+[testset] depth=2 seconds=1.4 compile=0.8 name=The moments of all species are rounded once, Float64
+[testset] depth=2 seconds=1.4 compile=1.4 name=Refused moments leave all arrays as they are
+[testset] depth=2 seconds=2.9 compile=2.9 name=Small signed sources at a common position
+[testset] depth=1 seconds=12.3 compile=10.9 name=coupling/moments.jl
+[testset] depth=2 seconds=1.7 compile=1.7 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=3.9 compile=3.8 name=A refused step changes nothing
+[testset] depth=2 seconds=1.5 compile=1.5 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=2.7 compile=1.5 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=7.7 compile=4.3 name=A run continues from a file
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid particles, targets and laws are refused
+[testset] depth=1 seconds=24.1 compile=18.0 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=1.7 compile=1.7 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.7 compile=1.6 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=7.6 compile=5.7 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=14.7 compile=12.5 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.6 compile=1.4 name=A gas gives no more than it has
+[testset] depth=2 seconds=5.9 compile=5.7 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=2.2 compile=2.0 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.2 compile=1.2 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=9.9 compile=6.4 name=A run with a gas continues from a file
+[testset] depth=1 seconds=26.8 compile=21.2 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=2.7 compile=2.6 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=1.2 compile=1.2 name=A co-moving atom needs neither a clock draw nor an exact event search
+[testset] depth=2 seconds=2.4 compile=2.2 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=2.0 compile=1.4 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=1.3 compile=0.8 name=Common-weight survivors keep seed rows ahead of ordered births
+[testset] depth=2 seconds=5.4 compile=3.3 name=A run with recombination continues from a file
+[testset] depth=2 seconds=1.2 compile=1.1 name=A recombination fixes the velocity before a single ionization
+[testset] depth=1 seconds=22.1 compile=17.5 name=integrators/ionizing_es_recombination.jl
+[testset] depth=1 seconds=2.2 compile=1.5 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=2 seconds=3.3 compile=3.3 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=4.8 compile=4.3 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=5.1 compile=5.1 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=1.6 compile=0.3 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=2.4 compile=0.6 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=18.4 compile=14.2 name=models/paired_empic.jl
+[testset] depth=0 seconds=142.2 compile=116.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6783   6783  2m22.2s
+142.697640 seconds (447.96 M allocations: 22.683 GiB, 4.74% gc time, 81.90% compilation time: <1% of which was recompilation)
+Sys.maxrss() = 0x000000004098b000

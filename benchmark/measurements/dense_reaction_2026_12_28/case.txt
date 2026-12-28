@@ -1,0 +1,14 @@
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+part 1 took 9.5 s
+part 2 took 40.0 s
+part 3 took 3.4 s
+part 4 took 6.0 s
+part 5 took 2.0 s
+part 6 took 17.4 s
+part 7 took 1.3 s
+part 8 took 8.5 s
+part 9 took 0.0 s
+105.007152 seconds (578.35 M allocations: 19.519 GiB, 10.32% gc time, 18.75% compilation time)
+length(stats) = 64
+stats[1] = ValidationResult("49_reaction_statistics", "reaction_statistics", "independent_rate_equations", "Rate equations, kinematics and conservation laws", "recombination_0.5", 0.6680450439453125, 0.6666666666666666, "relative", 0.0020675659179688055, 0.01, "pass", "49_reaction_statistics.csv", "Single batches are compared in units of their standard errors.")
+Sys.maxrss() = 0x0000000041b5a000

@@ -890,6 +890,20 @@ end
     return _finite_muldiv(mass, v, other)
 end
 
+# A subnormal relative speed can round the centre and scattering radius
+# individually to zero. Scale the impulse μn (|g| n̂ − g) and add it before
+# rounding back. If scaling a common drift overflows it cannot move by one ulp.
+function _neutral_tiny_scatter(v, g, μn::T, direction) where {T}
+    shift = precision(T)
+    scaled = map(x -> ldexp(x, shift), g)
+    speed = hypot(scaled...)
+    return ntuple(Val(3)) do c
+        initial = ldexp(v[c], shift)
+        isfinite(initial) || return v[c]
+        ldexp(initial + μn * (speed * direction[c] - scaled[c]), -shift)
+    end
+end
+
 """
     collide_neutral_mcc!(ps::ParticleSet{D,T}, dt; nσ, T_n, m_n=1.0,
                          u_n=(0.0,0.0,0.0), rng=Random.default_rng(),
@@ -988,8 +1002,19 @@ function _neutral_mcc_apply!(
         isfinite(gmag) ||
             throw(ArgumentError("collide_neutral_mcc!: relative speed exceeds numeric range"))
         gmag > 0 || continue
-        Pcoll = _collision_probability(rate, gmag, dt) # 1 − exp(−nσ|g|dt)
+        Pcoll = _collision_probability(rate, gmag, dt, (gx, gy, gz))
         rand(rng, T) < Pcoll || continue
+        cosχ = 2 * rand(rng, T) - one(T)            # isotropic elastic scatter in CM
+        sinχ = sqrt(max(zero(T), one(T) - cosχ * cosχ))
+        φ = twoπ * rand(rng, T)
+        if gmag < floatmin(T)
+            direction = (sinχ * cos(φ), sinχ * sin(φ), cosχ)
+            initial = (vx[p], vy[p], vz[p])
+            result = _neutral_tiny_scatter(initial, (gx, gy, gz), μn, direction)
+            nvx[p], nvy[p], nvz[p] = result
+            receive === nothing || receive(p, initial, result)
+            continue
+        end
         # Centre of mass and radius of the scattering sphere.
         Vx =
             _neutral_mass_product(μp, vx[p], mp, neutral_mass) +
@@ -1001,9 +1026,6 @@ function _neutral_mcc_apply!(
             _neutral_mass_product(μp, vz[p], mp, neutral_mass) +
             _neutral_mass_product(μn, vnz, neutral_mass, mp)
         radius = _neutral_mass_product(μn, gmag, neutral_mass, mp)
-        cosχ = 2 * rand(rng, T) - one(T)            # isotropic elastic scatter in CM
-        sinχ = sqrt(max(zero(T), one(T) - cosχ * cosχ))
-        φ = twoπ * rand(rng, T)
         outx = Vx + radius * sinχ * cos(φ)
         outy = Vy + radius * sinχ * sin(φ)
         outz = Vz + radius * cosχ
@@ -1101,18 +1123,24 @@ end
     return _ionization_exact_cooling(v, mass, loss)
 end
 
-function _ionization_overflow_probability(v::NTuple{3,T}, rate::T, dt::T) where {T}
+function _collision_exact_probability(v::NTuple{3,T}, rate::T, dt::T) where {T}
     depth_squared =
         (_exact_rational(rate) * _exact_rational(dt))^2 * _ionization_exact_speed_squared(v)
     return -expm1(-_sqrt_from_exact(T, depth_squared))
+end
+
+# A subnormal speed can lose most of its significand before a large
+# rate or duration restores the optical depth to the ordinary range.
+@inline function _collision_probability(rate::T, speed::T, dt::T, v) where {T}
+    isfinite(speed) && speed >= floatmin(T) && return _collision_probability(rate, speed, dt)
+    return _collision_exact_probability(v, rate, dt)
 end
 
 @inline function _ionization_candidate_probability(::Nothing, velocity, me, Eiz, rate, dt)
     lower, upper = _ionization_energy_bounds(velocity, me)
     _ionization_eligible(velocity, me, Eiz, lower, upper) || return nothing
     speed = hypot(velocity...)
-    return isfinite(speed) ? _collision_probability(rate, speed, dt) :
-           _ionization_overflow_probability(velocity, rate, dt)
+    return _collision_probability(rate, speed, dt, velocity)
 end
 
 @inline function _ionization_primary_after(::Nothing, velocity, me, Eiz, threshold)
