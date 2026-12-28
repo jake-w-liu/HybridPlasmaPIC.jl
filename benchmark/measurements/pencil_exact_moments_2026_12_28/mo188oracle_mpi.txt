@@ -1,0 +1,5 @@
+Test Summary:                                         | Pass  Total  Time
+Independent tensor weights and rational remote replay |   96     96  6.7s
+Test Summary:                                         | Pass  Total  Time
+Independent tensor weights and rational remote replay |   96     96  6.7s
+exit = 0

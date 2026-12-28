@@ -424,3 +424,11 @@ allocation per step decreased from 26.01 to 18.86 MB between two and
 eight ranks. Temporal orders for the electric field, magnetic field and
 particle velocity remained between 1.890 and 1.971. Scaling on larger
 meshes and across nodes is still open.
+
+[Exact moment reduction and continuity](../benchmark/measurements/pencil_exact_moments_2026_12_28/README.md)
+keep integer sums with binary scales through the exchange and avoid
+exact continuity arithmetic only on provably smaller residuals. A
+second comparison on the same 9³ problem matched all 112 per-rank
+state hashes. The two-, four- and eight-rank median step times fell
+from 57.55, 50.43 and 70.27 ms to 46.06, 35.68 and 39.13 ms, respectively.
+Allocation per step on the highest-allocating rank fell by 17.5–26.9%.

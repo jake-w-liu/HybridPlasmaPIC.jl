@@ -587,6 +587,41 @@ end
     end
 end
 
+@testset "Remote replay resolves opposite rounding ties in $T" for T in (Float32, Float64)
+    # On each end pencil three particles have weights equal to the cell
+    # volume. The two signs of the half-ulp term must round differently
+    # after the tiny positive term. The third current cancels exactly.
+    g = distributed_fourier_grid(SIZE, T.(SIZE .* (0.5, 0.75, 2)); process_grid = (RANKS, 1))
+    layout = EXT._pencil_particle_layout(g)
+    out = ntuple(_ -> distributed_field(g), 4)
+    tail, half = T(2)^(-precision(T) - 90), eps(T) / 2
+    rows = RANK == 0 ? ((1, -1, 1), (tail, tail, 0)) : RANK == RANKS - 1 ? ((half, -half, -1),) : ()
+    ps = ParticleSet{3,T}(2length(rows); q = 1, m = 1)
+    fill!(ps.weight, T(0.75))
+    for (i, v) in enumerate(rows), j = 0:1
+        p = 2i - j
+        ps.x[2][p] = j * (SIDE - 1) * g.dx[2]
+        for c = 1:3
+            ps.v[c][p] = v[c]
+        end
+    end
+    background = T.((-3, 0, 0, 0))
+    EXT._pencil_deposit_moments!(
+        out,
+        [ps],
+        g,
+        layout,
+        background,
+        (0, 1, 2, 3),
+        CIC(),
+        "distributed ties",
+    )
+    for (a, offset, value) in zip(out, background, (0, nextfloat(one(T)), -1, 0))
+        expected(cell) = cell[1] == cell[3] == 0 && cell[2] in (0, SIDE - 1) ? value : offset
+        @test iszero(largest_error(expected, a))
+    end
+end
+
 @testset "Direct and routed midpoint forces with fixed rows between mobile species" begin
     grid = distributed_fourier_grid(SIZE, Float64.(SIZE); process_grid = (RANKS, 1))
     probe = distributed_implicit_empic(grid, ParticleSet{3,Float64}[]; OPTIONS...)

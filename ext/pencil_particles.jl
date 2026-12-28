@@ -802,7 +802,7 @@ function _pencil_deposit_moments!(
     out = first(outputs)
     storage = map(parent, outputs)
     T = eltype(parent(out))
-    Row = NTuple{F,_PencilCharge}
+    Row = NTuple{F,Tuple{BigInt,Int}}
     comm = g.fft.comm
     volume, pending =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment inputs") do
@@ -878,17 +878,15 @@ function _pencil_deposit_moments!(
                     end
                 end
             end
-            exact = similar(out, Row)
-            fractions(row) = map(Q, row)
-            for i in eachindex(mask)
-                mask[i] && (parent(exact)[i] = fractions(parent(totals)[i]))
-            end
+            # A sender owns each integer until serialization. Keep the binary
+            # scale separate through the last addition on the owning pencil.
+            parts_of_row(row) = map(sum -> (sum.integer, sum.power), row)
             bytes = map(packets) do packet
                 isempty(packet) && return UInt8[]
-                rows = [node => fractions(row) for (node, row) in packet]
+                rows = [node => parts_of_row(row) for (node, row) in packet]
                 return HybridPlasmaPIC._serialize_mpi_payload(sort!(rows; by = first))
             end
-            return exact, bytes
+            return totals, bytes
         end
     chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)
     return HybridPlasmaPIC._mpi_collective_stage(
@@ -905,16 +903,36 @@ function _pencil_deposit_moments!(
                 _pencil_contains(layout.by_rank[layout.rank], node) ||
                     throw(ArgumentError("stencil moment contribution was delivered to a nonowner"))
                 needed[node...] || continue
-                owned[node...] = map(+, owned[node...], value)
+                # The incoming integers belong to this packet alone. The
+                # adder may overwrite them when it aligns the exponents.
+                row = owned[node...]
+                for c = 1:F
+                    HybridPlasmaPIC._dyadic_add!(row[c], value[c]...)
+                end
             end
         end
         offsets = map(Q, backgrounds)
+        inverse = HybridPlasmaPIC._PreparedFactor(inv(volume))
+        nearest, lead = HybridPlasmaPIC._boris_accuracy_mode(), BigInt()
         total = parent(sums)
         for I in eachindex(total)
             parent(pending)[I] || continue
             row = total[I]
             for c in eachindex(storage)
-                value = HybridPlasmaPIC._from_exact(T, offsets[c] + row[c] / volume)
+                # Most moments have no background. Reuse the cell-volume
+                # factor, with exact rounding if its bound is inconclusive.
+                value = if iszero(offsets[c])
+                    HybridPlasmaPIC._round_product(
+                        T,
+                        row[c].integer,
+                        inverse,
+                        row[c].power,
+                        nearest,
+                        lead,
+                    )
+                else
+                    HybridPlasmaPIC._from_exact(T, offsets[c] + Q(row[c]) / volume)
+                end
                 isfinite(value) ||
                     throw(ArgumentError("complete distributed stencil moment is not finite"))
                 storage[c][I] = value

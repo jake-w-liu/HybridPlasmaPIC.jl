@@ -1,0 +1,45 @@
+2 ranks 8 trials, 3 order pairs and 16 rank states identical
+step median ms 57.5459125 46.0615125 ratio 0.800430656130442
+step ranges in ms 54.343225000000004 58.395325 45.7882125 48.922025
+step median bytes 26538205.625 19403396.875 reduction percent 26.885045849817136
+isolated maximum bytes diagnostics 1887779 902309
+isolated maximum bytes constraints 519296 57448
+isolated maximum bytes fft 16096 16096
+isolated maximum bytes vacuum 48320 48320
+isolated maximum bytes projection 27376 27376
+isolated maximum bytes charge 803373 278759
+isolated maximum bytes current 133177 133225
+isolated maximum bytes gather 101912 101896
+isolated maximum bytes defects 186624 186624
+isolated maximum bytes residual 1543678 1019080
+isolated maximum bytes migration 70798 70782
+4 ranks 8 trials, 3 order pairs and 32 rank states identical
+step median ms 50.432449999999996 35.6763625 ratio 0.7074088706775103
+step ranges in ms 43.726812499999994 62.1507625 31.741699999999998 41.8078125
+step median bytes 21346568.625 16741822.5 reduction percent 21.57136449371614
+isolated maximum bytes diagnostics 1491731 872725
+isolated maximum bytes constraints 312072 31800
+isolated maximum bytes fft 16128 16128
+isolated maximum bytes vacuum 48416 48416
+isolated maximum bytes projection 40024 40024
+isolated maximum bytes charge 583574 244936
+isolated maximum bytes current 120393 120393
+isolated maximum bytes gather 94648 94584
+isolated maximum bytes defects 102392 102392
+isolated maximum bytes residual 1232871 894121
+isolated maximum bytes migration 48958 48926
+8 ranks 8 trials, 3 order pairs and 64 rank states identical
+step median ms 70.27447500000001 39.1297375 ratio 0.5568129466637779
+step ranges in ms 54.254825 83.9454875 36.960550000000005 49.075987500000004
+step median bytes 19078802.625 15735748.375 reduction percent 17.522348313512147
+isolated maximum bytes diagnostics 1339706 904748
+isolated maximum bytes constraints 207136 18584
+isolated maximum bytes fft 16256 16256
+isolated maximum bytes vacuum 48800 48800
+isolated maximum bytes projection 66071 66055
+isolated maximum bytes charge 476261 231023
+isolated maximum bytes current 114377 114393
+isolated maximum bytes gather 91656 91656
+isolated maximum bytes defects 71936 71936
+isolated maximum bytes residual 1113797 868543
+isolated maximum bytes migration 38398 38398

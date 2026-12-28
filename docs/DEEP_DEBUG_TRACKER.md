@@ -1372,6 +1372,14 @@ changes and the second ordering of the two velocity sources.
 [All 11 main CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52279912496)
 also passed on `2178f73e`.
 
+**P18 pencil moment exchange.** Exact integers and powers of two now
+reach the owner before normalization. The [wave comparison](../benchmark/measurements/pencil_exact_moments_2026_12_28/README.md)
+matched 112 rank states and all orders at 2, 4 and 8 ranks. Combined
+with the continuity filter, the largest allocation per step decreased
+17.5–26.9%. Independent tensor and retry probes passed 192 and 36
+rank-local checks. The distributed suite passed 1,651, 3,099 and
+5,995 on the same three layouts. These are single-node results.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
