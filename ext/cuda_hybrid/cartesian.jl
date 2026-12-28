@@ -826,6 +826,7 @@ end
 function _cx_boundary(st, species)
     st.initialized || throw(ArgumentError("CUDA hybrid is not initialized"))
     _cx_phase(st.time, st.step, st.last_dt, st.primed)
+    _ch_rk4_clock(st.time, st.step, st.last_dt, st.NB)
     _cx_check_rates(st, st.step, st.last_dt, st.last_dissipation)
     _cx_storage(st, species)
     _cx_values(st, species, st.motion)

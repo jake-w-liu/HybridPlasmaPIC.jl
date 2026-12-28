@@ -390,7 +390,7 @@ function _CH.step_camcl!(
         try
             prepared = _ch_scope(c) do
                 _cc_storage(st)
-                _ch_boundary(c, species)
+                _ch_boundary(c, species; cyclic = true)
                 iszero(h) ? nothing : _cc_prepare_step!(st, species, h, sub, nb)
             end
             prepared === nothing && return st

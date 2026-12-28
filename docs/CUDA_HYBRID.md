@@ -177,7 +177,11 @@ unchanged.
 After `init!`, x, B, E and physical v are at time 0, unprimed. After a
 positive step, x, B and carried E are at integer time and v is at
 `time - last_dt/2`. Advanced states require `primed = true`, positive normal
-`last_dt` and `last_dt/2`, and `last_dt ≤ time`. Density, velocity moments,
+`last_dt` and `last_dt/2`, and `last_dt ≤ time`. Each RK4 step requires a normal `last_dt/NB/6`.
+Even when no opening field is saved, the clock must allow the previous
+step count at the minimum supported interval for that precision and
+subcycle count. This lower bound allows absorption of a positive
+opening time by rounding in the final addition. Density, velocity moments,
 pressure, gradient, reciprocal density and current are the final predictor
 fields and are saved.
 

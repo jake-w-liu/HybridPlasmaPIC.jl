@@ -136,6 +136,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     s.initialized === true && s.time isa T && s.primed isa Bool ||
         throw(ArgumentError("invalid Cartesian hybrid clock"))
     _cx_phase(s.time, s.step, s.last_dt, s.primed)
+    _ch_rk4_clock(s.time, s.step, s.last_dt, c.NB)
     s.primed && _cx_interval(T, s.last_dt, c.NB)
     _cx_check_rates(st, s.step, s.last_dt, get(s, :last_dissipation, nothing))
     s.velocity_phase === (s.primed ? :integer_fields_half_velocity : :loaded_integer) &&

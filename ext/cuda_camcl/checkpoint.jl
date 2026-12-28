@@ -19,7 +19,7 @@ function _cc_snapshot(st, species; checkpoint = false)
         try
             return _ch_scope(c) do
                 _cc_storage(st)
-                core = _ch_snapshot_locked(c, species)
+                core = _ch_snapshot_locked(c, species; cyclic = true)
                 if checkpoint || !c.primed
                     _ch_replay_charges!(c, species, c.fields)
                     c.primed || _ch_replay_initial_velocity!(c, species, c.fields, only(c.g.dx))
@@ -127,7 +127,7 @@ function _cc_admit(s, st)
         s.schema === _cc_schema(c.shape) &&
         s.policy === _CC_POLICY ||
         throw(ArgumentError("unsupported resident CUDA CAM-CL checkpoint family or policy"))
-    _ch_host_state(s.core, c)
+    _ch_host_state(s.core, c; cyclic = true)
     _ch_keys(s.pair, (:lead, :lag, :output))
     pair = s.pair
     foreach(v -> _cc_host_vector3(v, c.g.n[1]), (pair.lead, pair.lag, pair.output))

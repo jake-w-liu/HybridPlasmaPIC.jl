@@ -215,10 +215,8 @@ end
 # when the final step is much larger. Locate the first admissible
 # interval at the actual rounded h/NB/6 boundary, then use monotonicity
 # of floating-point addition to bound the preceding clock.
-function _ch_rk4_opening(t, step, NB)
-    step == 1 && return isequal(t, 0.0)
-    t >= _CH._resolved_clock_lower_bound(Float64, step - 1) || return false
-    tiny = floatmin(Float64)
+function _ch_rk4_minimum(::Type{T}, previous, NB) where {T}
+    tiny = floatmin(T)
     h = (6 * tiny) * NB
     while h / NB / 6 < tiny
         h = nextfloat(h)
@@ -226,7 +224,30 @@ function _ch_rk4_opening(t, step, NB)
     while prevfloat(h) / NB / 6 >= tiny
         h = prevfloat(h)
     end
-    return t >= _CH._fixed_step_replayed_time(h, step - 1, 0.0; saturate = true)
+    return _CH._fixed_step_replayed_time(h, previous, zero(T); saturate = true)
+end
+
+function _ch_rk4_opening(t::T, step, NB) where {T}
+    step == 1 && return isequal(t, zero(T))
+    return t >= _CH._resolved_clock_lower_bound(T, step - 1) &&
+           t >= _ch_rk4_minimum(T, step - 1, NB)
+end
+
+# A checkpoint need not record the opening explicitly. A legal first
+# interval must still fit before the last one, at this NB and precision.
+# A rounded addition of a positive h advances by at most 2h. The
+# conservative upper bound here avoids replay on ordinary clocks.
+function _ch_rk4_clock(time::T, step, last, NB) where {T}
+    iszero(step) && return nothing
+    tiny = floatmin(T)
+    last / NB / 6 >= tiny || throw(ArgumentError("CUDA hybrid RK4 interval is too small"))
+    step == 1 && return nothing
+    bound = (32 * tiny) * T(NB) * T(step - 1)
+    bound < time && bound + last <= time && return nothing
+    lower = _ch_rk4_minimum(T, step - 1, NB)
+    lower < time && lower + last <= time ||
+        throw(ArgumentError("CUDA hybrid RK4 clock cannot contain the preceding intervals"))
+    return nothing
 end
 
 # Serial HybridStepper kick interval (extrapolated_leapfrog.jl `_step_hybrid!`):
@@ -498,9 +519,10 @@ function _ch_fields_values(st, f; density = true)
     return nothing
 end
 
-function _ch_boundary(st, species = st.species)
+function _ch_boundary(st, species = st.species; cyclic = false)
     _ch_storage(st, species)
     _ch_phase(st.initialized, st.primed, st.time, st.step, st.last_dt)
+    cyclic || _ch_rk4_clock(st.time, st.step, st.last_dt, st.NB)
     _ch_dissipation_history(st, st.step, st.last_dt, st.last_dissipation)
     _ch_values(st, species)
     _ch_fields_values(st, st.fields)

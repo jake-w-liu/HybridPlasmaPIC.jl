@@ -1,0 +1,864 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+  Expression: load_checkpoint!(reader, invalid)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+  Expression: (snapshot(reader)).time === valid.time
+   Evaluated: 3.115103401910082e-307 === 5.340177260417283e-307
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+  Expression: save_checkpoint(raw, st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+  Expression: read(raw) == old
+   Evaluated: UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30] == UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+  Expression: isequal(snapshot(st), valid)
+   Evaluated: isequal((integrator = :cuda_hybrid_d1, schema = 3, policy = 1, configuration = (n = (4,), L = (4.0,), dx = (1.0,), gain = 1.5707963267948966, Te = 0.0, nfloor = 1.0e-6, eta = 0.0, etaH = 0.0, de2 = 0.0, dt  … [line SHA256 fabb69d759df23e5801218d4663dbabac01010f95202964cda45912e16dcdbd3]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+(T = Float64, shape = CIC(), nb = 1, opening = 4.450147717014403e-308, dt = 2.6700886302086417e-307)
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+  Expression: load_checkpoint!(reader, invalid)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+  Expression: (snapshot(reader)).time === valid.time
+   Evaluated: 9.345310205730246e-307 === 1.602053178125185e-306
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+  Expression: save_checkpoint(raw, st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+  Expression: read(raw) == old
+   Evaluated: UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30] == UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+  Expression: isequal(snapshot(st), valid)
+   Evaluated: isequal((integrator = :cuda_hybrid_d1, schema = 3, policy = 1, configuration = (n = (4,), L = (4.0,), dx = (1.0,), gain = 1.5707963267948966, Te = 0.0, nfloor = 1.0e-6, eta = 0.0, etaH = 0.0, de2 = 0.0, dt  … [line SHA256 ad3209ff85e0f913fe44d75ee0b6cf53c1aa6f60f966ad358ec312b97ac4bf96]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float … [line SHA256 a7643c95a1eb661cb9c5301cc12a413ff12766a3712f4bb183d34cafba2572bc]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nf … [line SHA256 be75545ceedd49e5af6f97538f454e9d1006ad92178897228dc9d062ba6c70e5]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::CIC, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+(T = Float64, shape = CIC(), nb = 3, opening = 1.3350443151043208e-307, dt = 8.010265890625925e-307)
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+  Expression: load_checkpoint!(reader, invalid)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+  Expression: (snapshot(reader)).time === valid.time
+   Evaluated: 1.6456921f-37 === 2.8211864f-37
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+  Expression: save_checkpoint(raw, st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+  Expression: read(raw) == old
+   Evaluated: UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30] == UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+  Expression: isequal(snapshot(st), valid)
+   Evaluated: isequal((integrator = :cuda_hybrid_cartesian, schema = 1, policy = 1, configuration = (n = (4,), L = (4.0f0,), dx = (1.0f0,), dt = 1.4105932f-37, NB = 1, Te = 0.0f0, nfloor = 1.0f-6, shape = :NGP, scalars = … [line SHA256 9efe8460579fc2be6b5ee13281fcfaac39f83408e4d62b87f3477d3801583263]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+(T = Float32, shape = NGP(), nb = 1, opening = 2.3509887f-38, dt = 1.4105932f-37)
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+  Expression: load_checkpoint!(reader, invalid)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+  Expression: (snapshot(reader)).time === valid.time
+   Evaluated: 4.9370763f-37 === 8.463559f-37
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+  Expression: save_checkpoint(raw, st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+  Expression: read(raw) == old
+   Evaluated: UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30] == UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+  Expression: isequal(snapshot(st), valid)
+   Evaluated: isequal((integrator = :cuda_hybrid_cartesian, schema = 1, policy = 1, configuration = (n = (4,), L = (4.0f0,), dx = (1.0f0,), dt = 4.2317797f-37, NB = 3, Te = 0.0f0, nfloor = 1.0f-6, shape = :NGP, scalars = … [line SHA256 19581a6e127547783bf64f1964dd8e8fd7cfa50d6e104aaace96f830f7603388]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Float32, nflo … [line SHA256 b9608e7afdb4ac05ecb41cd8a36c4c496076e6234e34eebdc14bfbff069a50f0]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, NB::Int64, Te::Fl … [line SHA256 8551155c52c369f23718f0d0e3cfff02411ba5ba7e58d6cb212b4926c3cce673]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+(T = Float32, shape = NGP(), nb = 3, opening = 7.052966f-38, dt = 4.2317797f-37)
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+  Expression: load_checkpoint!(reader, invalid)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+  Expression: (snapshot(reader)).time === valid.time
+   Evaluated: 3.115103401910082e-307 === 5.340177260417283e-307
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+  Expression: save_checkpoint(raw, st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+  Expression: read(raw) == old
+   Evaluated: UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30] == UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+  Expression: isequal(snapshot(st), valid)
+   Evaluated: isequal((integrator = :cuda_hybrid_cartesian, schema = 1, policy = 1, configuration = (n = (4,), L = (4.0,), dx = (1.0,), dt = 2.6700886302086417e-307, NB = 1, Te = 0.0, nfloor = 1.0e-6, shape = :NGP, scala … [line SHA256 2416b95a1c3ee46fce10330a672847f5a32c3bd38611790f4a932c9913be2267]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+(T = Float64, shape = NGP(), nb = 1, opening = 4.450147717014403e-308, dt = 2.6700886302086417e-307)
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+  Expression: load_checkpoint!(reader, invalid)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:42
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+  Expression: (snapshot(reader)).time === valid.time
+   Evaluated: 9.345310205730246e-307 === 1.602053178125185e-306
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:43
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+  Expression: save_checkpoint(raw, st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:46
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+  Expression: read(raw) == old
+   Evaluated: UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30] == UInt8[0x37, 0x4a, 0x4c, 0x1e, 0x04, 0x00, 0x00, 0x00, 0x34, 0x10  …  0x6c, 0x6c, 0x21, 0x06, 0x31, 0x32, 0x2e, 0x30, 0x2e, 0x30]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:47
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:48
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+
+Inferred opening of a completed RK4 interval: Test Failed at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+  Expression: isequal(snapshot(st), valid)
+   Evaluated: isequal((integrator = :cuda_hybrid_cartesian, schema = 1, policy = 1, configuration = (n = (4,), L = (4.0,), dx = (1.0,), dt = 8.010265890625925e-307, NB = 3, Te = 0.0, nfloor = 1.0e-6, shape = :NGP, scalar … [line SHA256 afd66765d8f9f3b620a15ef7ab90d0b9277b4a108da62b668efccd1b264e40ae]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Float64, nflo … [line SHA256 5e905030bf136943cbdbcdf66944e573f4658df7ee0f768c0debc622f5246416]
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:50
+   [3] mktempdir(fn::var"#phase##1#phase##2"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, dt::Float64, NB::Int64, Te::Fl … [line SHA256 816f507d1aa28f4e4dea8f1219f75b0c40813887592d1df2c6885d2f2983ab56]
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] phase(T::Type, shape::NGP, nb::Int64, diagonal::Bool)
+     @ Main <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:34
+   [7] macro expansion
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:58 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:57
+(T = Float64, shape = NGP(), nb = 3, opening = 1.3350443151043208e-307, dt = 8.010265890625925e-307)
+Test Summary:                                | Pass  Fail  Total   Time
+Inferred opening of a completed RK4 interval |   18    36     54  52.1s
+RNG of the outermost testset: Random.Xoshiro(0xde3bc855d70ff218, 0x4f30d92d4e04e3d6, 0xd54fc44a9d3c860b, 0x12e1bdb0715d3273, 0x7a895925ecd99cf6)
+ERROR: LoadError: Some tests did not pass: 18 passed, 36 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\cuda_rk4_clocks_2026_12_28\clock.jl:56
+exit = 1

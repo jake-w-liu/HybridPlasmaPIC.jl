@@ -54,9 +54,9 @@ function _ch_device_metadata(st)
     return deepcopy(expected)
 end
 
-function _ch_snapshot_locked(st, species)
+function _ch_snapshot_locked(st, species; cyclic = false)
     return _ch_scope(st) do
-        _ch_boundary(st, species)
+        _ch_boundary(st, species; cyclic)
         CUDA.synchronize(st.stream)
         metadata = _ch_device_metadata(st) # Explicit snapshot boundary permits full transfer.
         saved = (
@@ -99,7 +99,7 @@ function _ch_snapshot_locked(st, species)
         elseif st.cgl !== nothing
             saved = merge(saved, (gyrotropic = _chg_host_checkpoint(st),))
         end
-        _ch_host_state(saved, st)
+        _ch_host_state(saved, st; cyclic)
         saved
     end
 end

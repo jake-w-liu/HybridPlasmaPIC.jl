@@ -638,6 +638,14 @@ controls, old files and both orientations. The [measurement record](../benchmark
 also covers `9357d12a`, historical stage replay, dispersion, heat,
 charge drag, timing costs and the earlier reference failures.
 
+**CUDA RK4 clock.** Without an explicit opening witness the last
+step could leave too little time for the preceding RK4 weights.
+A rounded minimum over the actual subcycle count now applies to
+both live and saved boundaries. [Six physical trials](../benchmark/measurements/cuda_rk4_clocks_2026_12_28/README.md)
+failed 36 checks before the change. Both CUDA versions passed
+54 focused and 3,406 adjacent checks after correction. A host
+fixture mismatch during development is retained with the results.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

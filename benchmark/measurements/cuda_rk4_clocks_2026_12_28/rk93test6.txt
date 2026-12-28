@@ -1,0 +1,871 @@
+[testset] depth=2 seconds=1.4 compile=1.4 name=Source clocks use rounded additions in Float32
+[testset] depth=2 seconds=6.8 compile=6.7 name=Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=2.4 compile=2.4 name=Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=1.4 compile=1.4 name=Native kicks on the serial trajectory, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=1.0 compile=1.0 name=Native kicks on the serial trajectory, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=5.3 compile=5.3 name=Native kicks on the serial trajectory, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=2.1 compile=2.1 name=Native kicks on the serial trajectory, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+
+Checkpoints of the hybrid model, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:258
+  Test threw exception
+  Expression: accepts(record(st, old))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 8ec8ae515693b0af63a2363142b1e9a1207d88b1a6454637b108d6c7871e7789]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::CIC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 654ce7e21488d7a9a82c2ac5f8172b2db9563be074183739e02b301649498853]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:258 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:259
+  Test threw exception
+  Expression: accepts(record(st, new; last = DT / 2, time = DT / 2, step = 1))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 2c07c121923d3cabd4490e035159b7d809f3bcdb7ef3910094d8bd6a5a12ac40]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::CIC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 2f66b999f88159ecb1ad52fbd521c863361452dd13f1208f9e99e5e3964ddd1f]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:259 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:260
+  Test threw exception
+  Expression: accepts(record(st, new; last = DT / 2, time = 1.5DT))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 2c07c121923d3cabd4490e035159b7d809f3bcdb7ef3910094d8bd6a5a12ac40]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::CIC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 2f66b999f88159ecb1ad52fbd521c863361452dd13f1208f9e99e5e3964ddd1f]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:260 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:261
+  Test threw exception
+  Expression: accepts(record(st, new; last = 0.0, time = 0.0, step = 0))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 2c07c121923d3cabd4490e035159b7d809f3bcdb7ef3910094d8bd6a5a12ac40]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::CIC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 2f66b999f88159ecb1ad52fbd521c863361452dd13f1208f9e99e5e3964ddd1f]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:261 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, CIC(): Test Failed at <checkout>\test\support\TestSupport.jl:261
+  Expression: operation()
+    Expected: "velocity phase is inconsistent"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] check_inputs(::Pair, ::Vararg{Pair})
+     @ Main.TestSupport <checkout>\test\support\TestSupport.jl:261
+   [3] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:264 [inlined]
+
+Checkpoints of the hybrid model, CIC(): Test Failed at <checkout>\test\support\TestSupport.jl:261
+  Expression: operation()
+    Expected: "must equal its fixed dt"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] check_inputs(::Pair, ::Vararg{Pair})
+     @ Main.TestSupport <checkout>\test\support\TestSupport.jl:261
+   [3] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:264 [inlined]
+
+Checkpoints of the hybrid model, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:285
+  Test threw exception
+  Expression: E._ch_host_state(saved, fixed) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 8ec8ae515693b0af63a2363142b1e9a1207d88b1a6454637b108d6c7871e7789]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 57e1ebf76ecbc2eb8f84284fd31420f131a74893dd166c699a4c3d52902d853a]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [6] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:285 [inlined]
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:286
+  Expression: E._ch_host_state((; saved..., time = 10dt), fixed)
+    Expected: "fixed step history"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:286 [inlined]
+[testset] depth=2 seconds=3.4 compile=3.0 name=Checkpoints of the hybrid model, CIC()
+
+Checkpoints of the hybrid model, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:258
+  Test threw exception
+  Expression: accepts(record(st, old))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 085e12633b916c5cb85ed7700580854e441dafce0b704e45394711b30c4be697]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::TSC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 c056170ebe0c7b338ea6e626a370d737db7ab2cbddb502545404c4b4e7fe1b66]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:258 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:259
+  Test threw exception
+  Expression: accepts(record(st, new; last = DT / 2, time = DT / 2, step = 1))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 06ee20e323b40fa96af90f89a2b318c54186013a5b5d508b64a0477c14a919e8]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::TSC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 9da40e086a7aebf977f704df2ed9b9680421786b7dec5c105c9ac27f48e0041f]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:259 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:260
+  Test threw exception
+  Expression: accepts(record(st, new; last = DT / 2, time = 1.5DT))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 06ee20e323b40fa96af90f89a2b318c54186013a5b5d508b64a0477c14a919e8]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::TSC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 9da40e086a7aebf977f704df2ed9b9680421786b7dec5c105c9ac27f48e0041f]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:260 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:261
+  Test threw exception
+  Expression: accepts(record(st, new; last = 0.0, time = 0.0, step = 0))
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 06ee20e323b40fa96af90f89a2b318c54186013a5b5d508b64a0477c14a919e8]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state
+     @ <checkout>\ext\cuda_hybrid\checkpoint.jl:80 [inlined]
+   [4] (::Main.device_cuda_host_module.var"#accepts#accepts##0"{@NamedTuple{shape::TSC, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta: … [line SHA256 9da40e086a7aebf977f704df2ed9b9680421786b7dec5c105c9ac27f48e0041f]
+     @ Main.device_cuda_host_module <checkout>\test\device\cuda_host.jl:257
+   [5] eval_test_function(func::Any, args::Any, kwargs::Any, quoted_func::Union{Expr, Symbol}, source::LineNumberNode, negate::Bool)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:394
+   [6] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [8] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:261 [inlined]
+   [9] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, TSC(): Test Failed at <checkout>\test\support\TestSupport.jl:261
+  Expression: operation()
+    Expected: "velocity phase is inconsistent"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] check_inputs(::Pair, ::Vararg{Pair})
+     @ Main.TestSupport <checkout>\test\support\TestSupport.jl:261
+   [3] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:264 [inlined]
+
+Checkpoints of the hybrid model, TSC(): Test Failed at <checkout>\test\support\TestSupport.jl:261
+  Expression: operation()
+    Expected: "must equal its fixed dt"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] check_inputs(::Pair, ::Vararg{Pair})
+     @ Main.TestSupport <checkout>\test\support\TestSupport.jl:261
+   [3] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:264 [inlined]
+
+Checkpoints of the hybrid model, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:285
+  Test threw exception
+  Expression: E._ch_host_state(saved, fixed) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 085e12633b916c5cb85ed7700580854e441dafce0b704e45394711b30c4be697]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 094792449cb257597fbd276f1c6392adcbb17e1ef8c151db836413ae8f419368]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [6] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:285 [inlined]
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+Checkpoints of the hybrid model, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:286
+  Expression: E._ch_host_state((; saved..., time = 10dt), fixed)
+    Expected: "fixed step history"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:286 [inlined]
+
+Carried pressure and axial current, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:301
+  Test threw exception
+  Expression: E._ch_host_state(saved, st) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 8ec8ae515693b0af63a2363142b1e9a1207d88b1a6454637b108d6c7871e7789]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 57e1ebf76ecbc2eb8f84284fd31420f131a74893dd166c699a4c3d52902d853a]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:301 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:310
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "Jx must vanish"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:310 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:301
+  Test threw exception
+  Expression: E._ch_host_state(saved, st) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 2c07c121923d3cabd4490e035159b7d809f3bcdb7ef3910094d8bd6a5a12ac40]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 c5cbec8cb94ff47678e46c090596ade97371ee43a549f731eef9bd79aa7fc641]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:301 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:310
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "Jx must vanish"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:310 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Error During Test at <checkout>\test\device\cuda_host.jl:301
+  Test threw exception
+  Expression: E._ch_host_state(saved, st) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, pressure::@NamedTuple{policy::Symbo … [line SHA256 5b8d454fa5a2babfe0d884e6bbe977f438353dbe141a6ed828da5a7ae23cbf88]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, pressure::@NamedTuple{policy::Symbo … [line SHA256 df5b242653c6d1600f50faba84b7d4d79675043b79c34e49af032b80042565ad]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:301 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, CIC(): Test Failed at <checkout>\test\device\cuda_host.jl:310
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "Jx must vanish"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:310 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+[testset] depth=2 seconds=1.0 compile=0.6 name=Carried pressure and axial current, CIC()
+
+Carried pressure and axial current, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:301
+  Test threw exception
+  Expression: E._ch_host_state(saved, st) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 085e12633b916c5cb85ed7700580854e441dafce0b704e45394711b30c4be697]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 094792449cb257597fbd276f1c6392adcbb17e1ef8c151db836413ae8f419368]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:301 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:310
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "Jx must vanish"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:310 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:301
+  Test threw exception
+  Expression: E._ch_host_state(saved, st) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 06ee20e323b40fa96af90f89a2b318c54186013a5b5d508b64a0477c14a919e8]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 acab3a2500b58fb2cedc4b7392de7de5c3f4f817adb04086e486aed591f670a2]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:301 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:310
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "Jx must vanish"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:310 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Error During Test at <checkout>\test\device\cuda_host.jl:301
+  Test threw exception
+  Expression: E._ch_host_state(saved, st) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, pressure::@NamedTuple{policy::Symbo … [line SHA256 920fa7cf33044cbe34f3da476cdd4968ece61c526e3fd71b077129cd1840c55c]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, pressure::@NamedTuple{policy::Symbo … [line SHA256 13073a1f35b5c7806956779b676c2c02cf2ebd5e10b959fa488135a20618dd76]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:301 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [7] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:306
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "pressure or reciprocal differs at cell 4"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:306 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+Carried pressure and axial current, TSC(): Test Failed at <checkout>\test\device\cuda_host.jl:310
+  Expression: E._ch_host_state(wrong, st)
+    Expected: "Jx must vanish"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:310 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:2072
+
+The friction of two species belongs to their checkpoint: Error During Test at <checkout>\test\device\cuda_host.jl:335
+  Test threw exception
+  Expression: E._ch_host_state(saved, st) === nothing
+  FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`
+  Stacktrace:
+   [1] getproperty
+     @ .\Base_compiler.jl:57 [inlined]
+   [2] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 90d3ed31c8f10858e75c8d46d049912152dfb3349612abe7b78993a5cffbed9b]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:116
+   [3] _ch_host_state(s::@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, Te::Float64, nfloor::Float64, eta:: … [line SHA256 a225f3702d96cc21242d8ed5856147e9e572980b25e08dd0fb16e1ab68c3372d]
+     @ HybridPlasmaPICCUDAExt <checkout>\ext\cuda_hybrid\checkpoint.jl:80
+   [4] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:326
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:335 [inlined]
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+The friction of two species belongs to their checkpoint: Test Failed at <checkout>\test\support\TestSupport.jl:261
+  Expression: operation()
+    Expected: "friction differs from its species"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] check_inputs(::Pair, ::Vararg{Pair})
+     @ Main.TestSupport <checkout>\test\support\TestSupport.jl:261
+   [3] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:326
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:338 [inlined]
+
+The friction of two species belongs to their checkpoint: Test Failed at <checkout>\test\support\TestSupport.jl:261
+  Expression: operation()
+    Expected: "friction differs from its species"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] check_inputs(::Pair, ::Vararg{Pair})
+     @ Main.TestSupport <checkout>\test\support\TestSupport.jl:261
+   [3] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:326
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:338 [inlined]
+
+The friction of two species belongs to their checkpoint: Test Failed at <checkout>\test\support\TestSupport.jl:261
+  Expression: operation()
+    Expected: "nonfinite or nonzero subnormal"
+     Message: "FieldError: type NamedTuple has no field `NB`, available fields: `shape`, `configuration`, `g`, `dt`, `species`, `scalars`, `model`"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] check_inputs(::Pair, ::Vararg{Pair})
+     @ Main.TestSupport <checkout>\test\support\TestSupport.jl:261
+   [3] top-level scope
+     @ <checkout>\test\device\cuda_host.jl:326
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\device\cuda_host.jl:338 [inlined]
+[testset] depth=2 seconds=1.4 compile=1.4 name=First files of the slab model, schema 1
+[testset] depth=1 seconds=41.0 compile=32.9 name=device/cuda_host.jl
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  193    193  12.6s
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  193    193  12.6s
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  193    193  12.5s
+[testset] depth=1 seconds=23.7 compile=0.1 name=device/cuda_host_repartition.jl
+CUDA toolchain:
+- runtime 13.5.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.11.0
+- cuSPARSE: 12.9.8
+- cuSOLVER: 12.4.2
+- cuFFT: 12.5.0
+- cuRAND: 10.4.5
+- CUPTI: 2026.4.1 (API 13.5.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.6.0
+- GPUArrays: 12.5.0
+- GPUCompiler: 2.33.1
+- KernelInterface: 0.4.7
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.26.2+0
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+- KernelAbstractions: 0.10.9
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.773 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.5 (LLVM: sm_120a / PTX 9.2)
+[testset] depth=2 seconds=32.6 compile=27.4 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=9.2 compile=6.6 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=6.6 compile=5.8 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=2.1 compile=1.5 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=7.9 compile=5.6 name=Steps of the serial model, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=7.2 compile=5.9 name=Steps of the serial model, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+[testset] depth=2 seconds=6.9 compile=5.7 name=Hybrid charge follows endpoint positions and weights, CIC()
+[testset] depth=2 seconds=1.1 compile=0.1 name=Hybrid charge follows endpoint positions and weights, TSC()
+[testset] depth=2 seconds=2.0 compile=1.7 name=Fixed-interval files, CIC()
+[testset] depth=2 seconds=4.6 compile=4.1 name=A damaged force cannot be carried to the next kick
+[testset] depth=2 seconds=1.8 compile=1.5 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=1.4 compile=1.0 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=1.4 compile=0.6 name=CAM-CL writers check their saved phase
+[testset] depth=2 seconds=1.6 compile=1.6 name=The friction share must stay positive
+[testset] depth=2 seconds=5.9 compile=5.3 name=D1 CGL principal pressure CIC()
+[testset] depth=2 seconds=5.0 compile=4.8 name=D1 latest stages survive save FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625)
+[testset] depth=2 seconds=4.0 compile=2.8 name=Conducting pressure at the Nyquist frequency
+[testset] depth=1 seconds=105.9 compile=84.8 name=device/cuda_hybrid.jl
+[testset] depth=1 seconds=1.4 compile=0.9 name=device/cuda_hybrid_rk4.jl
+[testset] depth=0 seconds=172.5 compile=119.2 name=HybridPlasmaPIC
+Test Summary:                                                                                                                        | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                                                                                                      | 3362    27     17   3406  2m52.5s
+  device/cuda_host.jl                                                                                                                | 2595    27     17   2639    41.0s
+    Slab rate source checks every earlier clock interval                                                                             |    4                   4     0.9s
+    Source clocks use rounded additions in Float32                                                                                   |   12                  12     1.4s
+    Source clocks use rounded additions in Float64                                                                                   |   12                  12     0.9s
+    The extension serves CUDA arrays                                                                                                 |    9                   9     0.0s
+    Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 8, CIC())                                          |   39                  39     6.8s
+    Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 9, TSC())                                          |   39                  39     2.4s
+    Native kicks on the serial trajectory, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())                               |   39                  39     1.4s
+    Native kicks on the serial trajectory, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())                               |   39                  39     1.0s
+    Native kicks on the serial trajectory, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC()) |   39                  39     5.3s
+    Native kicks on the serial trajectory, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())                                       |   39                  39     2.1s
+    Lengths of a step                                                                                                                |   90                  90     0.2s
+    Coulomb events must fit both the closing and the earlier intervals                                                               |   10                  10     0.9s
+    Resident fixed steps use the accumulated clock                                                                                   |    6                   6     0.0s
+    Models                                                                                                                           |    7                   7     0.1s
+    Thermal schemas follow the detached destination policy                                                                           |    2                   2     0.1s
+    Thermal schemas follow the detached destination policy                                                                           |    2                   2     0.1s
+    Checkpoints of the hybrid model, CIC()                                                                                           |   10     3      5     18     3.4s
+    Checkpoints of the hybrid model, TSC()                                                                                           |   10     3      5     18     0.8s
+    Carried pressure and axial current, CIC()                                                                                        |          9      3     12     1.0s
+    Carried pressure and axial current, TSC()                                                                                        |          9      3     12     0.6s
+    Positive shares of the resistive force                                                                                           |    4                   4     0.0s
+    The friction of two species belongs to their checkpoint                                                                          |    1     3      1      5     0.9s
+    Division of the cells between ranks                                                                                              | 2096                2096     0.6s
+    First files of the slab model, schema 1                                                                                          |    9                   9     1.4s
+    First files of the slab model, schema 2                                                                                          |    9                   9     0.4s
+    First files of the slab model, schema 3                                                                                          |    9                   9     0.4s
+    First files of the slab model, schema 4                                                                                          |    9                   9     0.4s
+    Binary changes of the periodic implicit Yee interval                                                                             |   50                  50     0.2s
+  device/cuda_host_repartition.jl                                                                                                    |    1                   1    23.7s
+  device/cuda_hybrid.jl                                                                                                              |  748                 748  1m45.9s
+  device/cuda_hybrid_rk4.jl                                                                                                          |   18                  18     1.4s
+ERROR: LoadError: Some tests did not pass: 3362 passed, 27 failed, 17 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1

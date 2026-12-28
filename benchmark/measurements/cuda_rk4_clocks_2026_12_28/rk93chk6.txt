@@ -1,0 +1,15 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(T = Float64, shape = CIC(), nb = 1, opening = 4.450147717014403e-308, dt = 2.6700886302086417e-307)
+(T = Float64, shape = CIC(), nb = 3, opening = 1.3350443151043208e-307, dt = 8.010265890625925e-307)
+(T = Float32, shape = NGP(), nb = 1, opening = 2.3509887f-38, dt = 1.4105932f-37)
+(T = Float32, shape = NGP(), nb = 3, opening = 7.052966f-38, dt = 4.2317797f-37)
+(T = Float64, shape = NGP(), nb = 1, opening = 4.450147717014403e-308, dt = 2.6700886302086417e-307)
+(T = Float64, shape = NGP(), nb = 3, opening = 1.3350443151043208e-307, dt = 8.010265890625925e-307)
+Test Summary:                                | Pass  Total   Time
+Inferred opening of a completed RK4 interval |   54     54  42.6s
+exit = 0

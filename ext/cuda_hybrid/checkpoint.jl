@@ -77,7 +77,7 @@ function _ch_host_friction(f, st)
     return arrays
 end
 
-function _ch_host_state(s, st)
+function _ch_host_state(s, st; cyclic = false)
     dissipative = _ch_dissipative(st.model)
     rubbing = !iszero(_ch_friction_count(st.model, length(st.scalars)))
     legacy = s isa NamedTuple && keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
@@ -113,6 +113,7 @@ function _ch_host_state(s, st)
     typeof(s.metadata) === typeof(metadata) && isequal(s.metadata, metadata) ||
         throw(ArgumentError("CUDA hybrid checkpoint Fourier metadata must match exactly"))
     _ch_phase(s.initialized, s.primed, s.time, s.step, s.last_dt)
+    cyclic || _ch_rk4_clock(s.time, s.step, s.last_dt, s.configuration.NB)
     rates = get(s, :last_dissipation, nothing)
     _ch_dissipation_history(st, s.step, s.last_dt, rates)
     legacy &&
@@ -557,9 +558,9 @@ _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::AbstractVector,
 function _ch_restore_core!(st, species, s, cyclic_B)
     prepared = _ch_scope(st) do
         _ch_storage(st, species; counts = false, binding = false)
-        _ch_host_state(s, st) # Original links must be rejected before detachment.
+        _ch_host_state(s, st; cyclic = cyclic_B !== nothing) # Original links must be rejected before detachment.
         saved = deepcopy(s)
-        _ch_host_state(saved, st)
+        _ch_host_state(saved, st; cyclic = cyclic_B !== nothing)
         if cyclic_B === nothing && saved.step > 0
             _ch_fixed_step(saved.last_dt, st.NB)
         end

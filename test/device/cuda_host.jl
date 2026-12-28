@@ -86,6 +86,19 @@ end
     # A tiny opening time can round away on the second step. By contrast,
     # adding DT to any smaller time cannot reach 2^50.
     @test E._ch_phase(true, true, DT, 2, DT) === nothing
+    for T in (Float32, Float64), nb in (1, 3, 16, 103)
+        tiny = floatmin(T)
+        h = 12nb * tiny
+        @test_throws "RK4 clock" E._ch_rk4_clock(h + 2tiny, 2, h, nb)
+        @test_throws "RK4 interval" E._ch_rk4_clock(2tiny, 1, 2tiny, nb)
+        @test E._ch_rk4_clock(h, 1, h, nb) === nothing
+        @test E._ch_rk4_clock(one(T), 2, one(T), nb) === nothing
+        first_step = E._ch_rk4_minimum(T, 1, nb)
+        @test first_step / nb / 6 >= tiny && prevfloat(first_step) / nb / 6 < tiny
+        @test E._ch_rk4_clock(first_step + h, 2, h, nb) === nothing
+        @test E._ch_rk4_clock(4h, 4, h, nb) === nothing
+        @test_throws "RK4 clock" E._ch_rk4_clock(2h, 4, h, nb)
+    end
     @test prevfloat(2.0^50) + DT < 2.0^50
     phase(primed, time, step, last; start = true, options...) =
         () -> E._ch_phase(start, primed, time, step, last; options...)
