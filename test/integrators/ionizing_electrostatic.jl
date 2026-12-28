@@ -515,6 +515,33 @@ end
         @test st.elastic.last.bath_energy == -Q(tiny)^2 / 2
         @test st.last.events == 1 && st.nextid == 5
         H._validate_checkpoint_state(H._checkpoint_state(st, ps), st)
+
+        # Translate both velocities by the same normal speed. The kick is unchanged,
+        # and one subnormal unit still separates adjacent speeds at this drift.
+        drift = nextfloat(floatmin(T), 2)
+        shifted = merge(gas, (; velocity = (units * tiny, zero(T), drift)))
+        for target in (drift, nextfloat(drift))
+            ps = together(g, [(T(1 / 4),)]; speed = 0)
+            ps[1].v[3][1] = drift
+            run = started(
+                g,
+                ps;
+                neutral_inventory = 1,
+                cross_section = rate,
+                E_iz = 0,
+                neutral_velocity = (zero(T), zero(T), target),
+                rng = Xoshiro(888),
+                elastic_neutral = shifted,
+            )
+            step!(run..., T(64) / eps(T))
+            st = first(run)
+            @test map(first, ps[1].v) == (zero(T), zero(T), nextfloat(drift))
+            @test st.elastic.rng == rng
+            @test st.elastic.last.bath_momentum == (0, 0, -Q(tiny))
+            @test (st.last.events, st.nextid) == (target == drift ? (1, 5) : (0, 3))
+            @test (st.rng == Xoshiro(888)) == (target != drift)
+            H._validate_checkpoint_state(H._checkpoint_state(run...), st)
+        end
     end
 end
 

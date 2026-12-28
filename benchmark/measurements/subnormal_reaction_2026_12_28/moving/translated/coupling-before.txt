@@ -1,0 +1,23 @@
+pathof(H) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, targetshift = 0, multi = false, actual = 0, expected = true, measured = 0//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+(T = Float32, targetshift = 0, multi = true, actual = 0, expected = true, measured = 0//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+(T = Float32, targetshift = 1, multi = false, actual = 1, expected = false, measured = 0//1, nextid = 0x0000000000000005, ion = 0x365331c2f8fad350)
+(T = Float32, targetshift = 1, multi = true, actual = 1, expected = false, measured = 0//1, nextid = 0x0000000000000005, ion = 0xdacf32b94654f8e8)
+(T = Float64, targetshift = 0, multi = false, actual = 0, expected = true, measured = 0//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+(T = Float64, targetshift = 0, multi = true, actual = 0, expected = true, measured = 0//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+(T = Float64, targetshift = 1, multi = false, actual = 1, expected = false, measured = 0//1, nextid = 0x0000000000000005, ion = 0x365331c2f8fad350)
+(T = Float64, targetshift = 1, multi = true, actual = 1, expected = false, measured = 0//1, nextid = 0x0000000000000005, ion = 0xdacf32b94654f8e8)
+Test Summary:            | Pass  Total   Time
+Moving drift at midpoint |   96     96  19.3s
+Sys.maxrss() = 0x0000000035a28000
+(T = Float32, seed = 1, power = 0, j = 1, m = 0.08651992f0, drift = 1.1754946f-38, expected = (1.1754948f-38, 1.1754952f-38, 1.1754949f-38), got = (1.1754946f-38, 1.1754952f-38, 1.1754949f-38))
+(T = Float32, seed = 1, power = 0, j = 1, m = 0.08651992f0, drift = 1.1754948f-38, expected = (1.1754949f-38, 1.1754953f-38, 1.175495f-38), got = (1.1754948f-38, 1.1754953f-38, 1.175495f-38))
+(T = Float32, total = 1728, hits = 864, misses = 260, extra = 232, bad = 492)
+(T = Float64, seed = 1, power = 0, j = 1, m = 0.08651996827923814, drift = 2.225073858507203e-308, expected = (2.225073858507203e-308, 2.225073858507205e-308, 2.225073858507204e-308), got = (2.2250738585072034e-308, 2.225073858507205e-308, 2.225073858507204e-308))
+(T = Float64, seed = 1, power = 0, j = 1, m = 0.08651996827923815, drift = 2.225073858507203e-308, expected = (2.225073858507203e-308, 2.225073858507205e-308, 2.225073858507204e-308), got = (2.2250738585072034e-308, 2.225073858507205e-308, 2.225073858507204e-308))
+(T = Float64, total = 1728, hits = 960, misses = 299, extra = 182, bad = 481)
+Test Summary:            | Total  Time
+translated tiny impulses |     0  0.8s

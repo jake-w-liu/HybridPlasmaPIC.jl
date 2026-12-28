@@ -1201,6 +1201,13 @@ cases now give the exact inputs on that component. The 384 additional
 projection checks, 7,226 serial assertions and 1,347, 2,491 and 4,779
 rank-local assertions on two, four and eight ranks passed.
 
+**P36 translated impulses.** [A normal drift](../benchmark/measurements/subnormal_reaction_2026_12_28/moving/translated/README.md)
+exposed four missed and four extra births. The adopted rounding agrees
+on all 3,456 targeted vectors and 16,384 deliberately ambiguous batch
+outputs. Package checks passed 6,314 and Case 49 passed 64. The stress
+beam cost rose by factors of 9.28 and 10.16. Both warm allocations
+stayed at zero with the supplied workspace.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

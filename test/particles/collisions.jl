@@ -117,6 +117,18 @@ end
     @test H._neutral_sample(-M, M / 2, T(3)) == M / 2
 end
 
+@testset "A subnormal impulse can move a normal drift, $T" for T in (Float32, Float64)
+    unit = floatmin(T)
+    drift = T(5 / 4) * unit
+    u_n = (drift - unit / 8, drift, drift)
+    gas = (; nσ = inv(unit), T_n = zero(T), m_n = T(0.3), u_n)
+    ps = particles(T, fill(drift, 3))
+    before, rng = deepcopy(ps), Draws(; seed = T === Float32 ? 7 : 8)
+    collide_neutral_mcc!(ps, 1024; gas..., rng)
+    result = wide(() -> scattered(before, T(1024), gas, rng))
+    @test map(only, ps.v) == Tuple(T.(only(result)))
+end
+
 @testset "Collinear elastic collisions keep the smaller speed, $T" for T in (Float32, Float64)
     fast = ldexp(one(T), precision(T) + 4)
     angles = (

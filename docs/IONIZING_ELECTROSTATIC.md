@@ -615,8 +615,13 @@ speeds. The azimuthal draw also gives exact zeros at quarter turns.
 An ambiguous [subnormal impulse](../benchmark/measurements/subnormal_reaction_2026_12_28/midpoint/README.md)
 also uses a joint rounding of the centre and radial component.
 A second rounding at half of the least subnormal speed can change
-the following ionization decision. This path uses the same random
-draws and evaluates general azimuths at 192-bit precision.
+the following ionization decision. A [normal drift](../benchmark/measurements/subnormal_reaction_2026_12_28/moving/translated/README.md)
+can have the same spacing. The final addition residual is checked
+against both neighbouring midpoints. A [bounded sine and cosine](../benchmark/measurements/subnormal_reaction_2026_12_28/moving/bounded/README.md)
+often resolves the joint rounding using the original random draws.
+Tiny Float64 velocities can be normalized by an exact power of two
+before squaring. If the bound cannot certify the result, the solver
+uses exact mass fractions and 192-bit trigonometry for general angles.
 The same calculation resolves a nearly stationary outgoing particle
 when all three components are at most `sqrt(eps(T))` times the radius.
 At a general angle the centre and radial velocities can nearly cancel

@@ -1,0 +1,77 @@
+pathof(H) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, mode = :large, n = 4096, bytes = (0, 0), median_us = (131.4, 194.3), mismatches = 0)
+(T = Float32, mode = :tiny, n = 4096, bytes = (0, 0), median_us = (144.5, 210.0), mismatches = 0)
+(T = Float32, mode = :edge, n = 256, bytes = (0, 0), median_us = (11.399999999999999, 312.0), mismatches = 5)
+(T = Float64, mode = :large, n = 4096, bytes = (0, 0), median_us = (155.1, 223.20000000000002), mismatches = 0)
+(T = Float64, mode = :tiny, n = 4096, bytes = (0, 0), median_us = (280.9, 654.7), mismatches = 0)
+(T = Float64, mode = :edge, n = 256, bytes = (0, 0), median_us = (9.0, 319.70000000000005), mismatches = 7)
+Sys.maxrss() = 0x00000000220a5000
+(T = Float32, n = 256, cert = 256, changed = 1)
+(T = Float64, n = 256, cert = 256, changed = 2)
+(T = Float32, k = 7, old = (1.4499381f-38, 1.4754821f-38, 1.4994142f-38), got = (1.4499381f-38, 1.475482f-38, 1.4994142f-38))
+(T = Float32, n = 512, changed = 19)
+(T = Float64, k = 8, old = (2.7137427299640585e-308, 2.8391268583445134e-308, 2.7536118648379133e-308), got = (2.7137427299640585e-308, 2.839126858344514e-308, 2.7536118648379133e-308))
+(T = Float64, n = 512, changed = 16)
+(T = Float32, mass = 1836, n = 2048, elastic = 963, ion = 254, elastic_err = 8.645770031276097, cooled_err = 23.60629560348229)
+(T = Float32, mass = 72945, n = 2048, elastic = 963, ion = 254, elastic_err = 8.578357165904904, cooled_err = 19.938495169339745)
+(T = Float64, mass = 1836, n = 2048, elastic = 963, ion = 254, elastic_err = 8.631745734451982, cooled_err = 77.36502060288738)
+(T = Float64, mass = 72945, n = 2048, elastic = 963, ion = 254, elastic_err = 7.930268062685978, cooled_err = 14.376414852550953)
+Test Summary:                          | Pass  Total   Time
+Two moving gases at finite mass ratios |   72     72  18.6s
+Sys.maxrss() = 0x000000002c351000
+pathof(H) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, targetshift = 0, multi = false, actual = 1, expected = true, measured = 1//1, nextid = 0x0000000000000005, ion = 0x365331c2f8fad350)
+(T = Float32, targetshift = 0, multi = true, actual = 1, expected = true, measured = 1//1, nextid = 0x0000000000000005, ion = 0xdacf32b94654f8e8)
+(T = Float32, targetshift = 1, multi = false, actual = 0, expected = false, measured = 1//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+(T = Float32, targetshift = 1, multi = true, actual = 0, expected = false, measured = 1//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+(T = Float64, targetshift = 0, multi = false, actual = 1, expected = true, measured = 1//1, nextid = 0x0000000000000005, ion = 0x365331c2f8fad350)
+(T = Float64, targetshift = 0, multi = true, actual = 1, expected = true, measured = 1//1, nextid = 0x0000000000000005, ion = 0xdacf32b94654f8e8)
+(T = Float64, targetshift = 1, multi = false, actual = 0, expected = false, measured = 1//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+(T = Float64, targetshift = 1, multi = true, actual = 0, expected = false, measured = 1//1, nextid = 0x0000000000000003, ion = 0x4bdf572456d0b595)
+Test Summary:            | Pass  Total  Time
+Moving drift at midpoint |  144    144  4.4s
+Sys.maxrss() = 0x000000002c351000
+(T = Float32, total = 1728, hits = 864, misses = 0, extra = 0, bad = 0)
+(T = Float64, total = 1728, hits = 960, misses = 0, extra = 0, bad = 0)
+Test Summary:            | Pass  Total  Time
+translated tiny impulses |    2      2  1.1s
+pathof(H) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, angles = 8236, ambiguous = 6, firstworst = 0.017994188908729333)
+(T = Float32, count = 2560, exact = 2560, certain = 2556, ambiguous = 4)
+(T = Float64, angles = 8236, ambiguous = 38, firstworst = 0.016851421140707586)
+(T = Float64, count = 2560, exact = 2560, certain = 1279, ambiguous = 1281)
+1.13.5 1 1
+Float32 ordinary SHA=55473967c7b7deb92464d95bb651c34d130b31242b72313bf7d724181c96260e next_rng=5444523690961211620 alloc=0 median_ms=3.0347999999999997
+Float64 ordinary SHA=6c0265723762df8a2357e9e2bc67eabf1ce60319e378e6121533de217d8e9b53 next_rng=13185366402874040609 alloc=0 median_ms=3.4964000000000004
+Sys.maxrss() = 0x0000000033b79000
+[testset] depth=2 seconds=1.6 compile=1.6 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=3.1 compile=3.1 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.1 compile=2.1 name=Refused ionization changes nothing
+[testset] depth=1 seconds=15.0 compile=14.5 name=particles/collisions.jl
+[testset] depth=1 seconds=2.1 compile=2.0 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=2.6 compile=2.6 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize by the density, the area and the relative speed, moving
+[testset] depth=2 seconds=1.4 compile=1.3 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=4.8 compile=4.8 name=A subnormal density times area can give an ordinary optical depth
+[testset] depth=2 seconds=1.5 compile=1.2 name=A saved cold birth uses the rate precision of its original sampler
+[testset] depth=2 seconds=1.0 compile=0.9 name=A refused step changes nothing
+[testset] depth=2 seconds=1.2 compile=1.2 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=2.5 compile=1.4 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.2 compile=0.8 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=9.0 compile=5.7 name=A run continues from a file
+[testset] depth=2 seconds=2.0 compile=2.0 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.2 compile=0.9 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=37.8 compile=31.3 name=integrators/ionizing_electrostatic.jl
+[testset] depth=0 seconds=55.3 compile=48.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 3993   3993  55.3s
+Sys.maxrss() = 0x0000000034bf4000

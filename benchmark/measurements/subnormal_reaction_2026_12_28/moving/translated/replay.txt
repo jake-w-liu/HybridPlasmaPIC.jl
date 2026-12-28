@@ -1,0 +1,14 @@
+pathof(H) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, mass = 1836, count = 2048, cooled = 254)
+(T = Float32, mass = 72945, count = 2048, cooled = 254)
+(T = Float64, mass = 1836, count = 2048, cooled = 254)
+(T = Float64, mass = 72945, count = 2048, cooled = 254)
+Test Summary:                           | Pass  Total   Time
+Independent cold spectrum and rejection |   36     36  12.0s
+(T = Float32, n = 8192, stat = :matched)
+(T = Float64, n = 8192, stat = :matched)
+Test Summary:                                  | Pass  Total  Time
+Reference of stress input to full batch timing |    2      2  1.2s

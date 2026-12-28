@@ -935,13 +935,19 @@ function _neutral_tiny_scatter(v, u, g, μn::T, mn, mp, direction, turn) where {
         initial = ldexp(v[c], shift)
         # A drift that overflows at this scale cannot move by one ulp.
         isfinite(initial) || return (v[c], false)
-        value = initial + factor * (speed * direction[c] - scaled[c])
+        impulse = factor * (speed * direction[c] - scaled[c])
+        T <: _IEEEFloat || return ldexp(initial + impulse, -shift), false
+        value, tail = _eft_two_sum(initial, impulse)
         rounded = ldexp(value, -shift)
-        if T <: _IEEEFloat && abs(rounded) <= floatmin(T)
+        if abs(rounded) <= floatmin(T)
             error = margin + eps(abs(value))
             return rounded, ldexp(value - error, -shift) != ldexp(value + error, -shift)
         end
-        return rounded, false
+        # A normal drift can still be one subnormal unit from its neighbour.
+        # Here rescaling is exact, but the addition may be near either midpoint.
+        up = (nextfloat(value) - value) / 2
+        down = (value - prevfloat(value)) / 2
+        return rounded, tail + margin >= up || margin - tail >= down
     end
     any(last, result) && return _neutral_precise_scatter(v, u, direction, turn, mp, mn)
     return map(first, result)
@@ -1015,8 +1021,16 @@ end
 # separately can erase a small speed or change a following birth.
 @noinline function _neutral_precise_scatter(v, u, direction, turn, mp::T, mn) where {T}
     if T <: Union{Float32,Float64} && mn isa T && _boris_accuracy_mode()
-        trial = _neutral_bounded_scatter(v, u, direction[3], turn, mp, mn)
-        trial === nothing || return trial
+        # Tiny Float64 velocities can lose their squares even in the bounded
+        # calculation. Scale by a power of two and undo it only when that
+        # product is exact. A subnormal output needs the direct final rounding.
+        tiny = T === Float64 && max(maximum(abs, v), maximum(abs, u)) < sqrt(floatmin(T))
+        a, b = tiny ? (v ./ floatmin(T), u ./ floatmin(T)) : (v, u)
+        trial = _neutral_bounded_scatter(a, b, direction[3], turn, mp, mn)
+        if trial !== nothing
+            tiny || return trial
+            all(x -> iszero(x) || abs(x) >= 1, trial) && return trial .* floatmin(T)
+        end
     end
     return _neutral_exact_scatter(v, u, direction, turn, mp, mn)
 end

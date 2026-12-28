@@ -1,0 +1,20 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\sm158-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+part 1 took 12.1 s
+part 2 took 55.8 s
+part 3 took 4.8 s
+part 4 took 8.5 s
+part 5 took 1.3 s
+part 6 took 17.2 s
+part 7 took 1.0 s
+part 8 took 7.3 s
+part 9 took 0.0 s
+length(results) = 64
+count((x->begin
+            #= <checkout>\case49_check.jl:8 =#
+            x.status == "pass"
+        end), results) = 64
+Sys.maxrss() = 0x00000000453c2000
+exit = 0
