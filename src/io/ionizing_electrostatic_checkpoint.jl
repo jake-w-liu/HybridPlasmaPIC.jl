@@ -1535,9 +1535,11 @@ function _restore_checkpoint_state!(
     source = rec === nothing ? snapshot : snapshot.source
     elastic = st.elastic
     saved = elastic === nothing ? source : source.ionization
-    inventory =
-        rec isa _IonizingESPartialRecombination ?
-        _ionizing_es_weight_inventory(saved.inner.species) : nothing
+    inventory = if rec isa _IonizingESPartialRecombination
+        _ionizing_es_weight_inventory(saved.inner.species)
+    elseif rec isa _IonizingESRecombination
+        _ionizing_es_common_ids(saved.inner.species)
+    end
     product_stock = st.product_stock
     thermal_bath = st.thermal_bath
     maxwell_phase = if thermal_bath isa _IonizingESCellMaxwellBath
@@ -1660,7 +1662,9 @@ function _restore_checkpoint_state!(
         copy!(rec.rng, snapshot.rng)
         rec.events, rec.last, rec.total = snapshot.events, snapshot.last, snapshot.total
     end
-    if rec isa _IonizingESPartialRecombination
+    if rec isa _IonizingESRecombination
+        rec.inventory = inventory
+    elseif rec isa _IonizingESPartialRecombination
         rec.seeds, rec.births, rec.inventory = snapshot.seeds, snapshot.births, inventory
         if rec.transport !== nothing
             transport = snapshot.transport

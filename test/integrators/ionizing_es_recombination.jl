@@ -379,6 +379,37 @@ end
     check_restart(compacted, advance; refused = [message => swap_last])
 end
 
+@testset "A retired common-weight ID cannot replace a live seed" begin
+    function setup()
+        seed(x) = (x, (0, 0, 0), 1)
+        ps = rows([seed(1 / 8), seed(3 / 8)], [seed(1 / 8), seed(5 / 8)])
+        return started(
+            UNIT,
+            ps;
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 0,
+            recombination = (rate = CERTAIN, weight = 1, rng = Xoshiro(8)),
+        )
+    end
+    source = setup()
+    step!(source..., 1 / 128)
+    saved = H._checkpoint_state(source...)
+    for s = 1:2
+        st, ps = setup()
+        H._restore_checkpoint_state!(st, ps, saved)
+        keep = only(ps[s].id)
+        ps[s].id[1] = only(st.recombination.events).ids[s]
+        @test_throws "live IDs changed" electrostatic_diagnostics(st, ps)
+        @test_throws "live IDs changed" step!(st, ps, 0)
+        @test_throws "live IDs changed" step!(st, ps, 1 / 128)
+        ps[s].id[1] = keep
+        @test isempty(differences(contents(H._checkpoint_state(st, ps)), contents(saved)))
+        ps[s].id = st.recombination.inventory[s]
+        @test_throws "independent storage" step!(st, ps, 1 / 128)
+    end
+end
+
 @testset "Common-weight survivors keep seed rows ahead of ordered births" begin
     function born()
         species = together(UNIT, spread(2); speed = 0)

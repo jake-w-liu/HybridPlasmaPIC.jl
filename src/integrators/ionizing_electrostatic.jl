@@ -2003,6 +2003,9 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         inventory_changed =
             last.events > 0 ||
             (recombination_update !== nothing && recombination_update.last.events > 0)
+        common_ids = if inventory_changed && rec isa _IonizingESRecombination
+            _ionizing_es_common_ids(work.staged)
+        end
         partial_update = if inventory_changed && rec isa _IonizingESPartialRecombination
             weights = work.staged[1].weight
             start = length(weights) - last.events
@@ -2031,6 +2034,9 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             append!(rec.events, recombination_update.removed)
             rec.last, rec.total = recombination_update.last, recombination_update.total
             _ionizing_es_publish_ballistic!(recombination_update.ballistic)
+        end
+        if rec isa _IonizingESRecombination && common_ids !== nothing
+            rec.inventory = common_ids
         end
         if rec isa _IonizingESPartialRecombination && partial_update !== nothing
             append!(rec.births, partial_update.births)

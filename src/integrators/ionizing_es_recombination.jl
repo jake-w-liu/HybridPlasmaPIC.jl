@@ -31,6 +31,7 @@ mutable struct _IonizingESRecombination{T}
     const rng::Random.Xoshiro
     const candidate_rng::Random.Xoshiro
     events::Vector{_IonizingESRecombinationEvent{T}}
+    inventory::NTuple{2,Vector{UInt64}}
     last::_IonizingESRecombinationExchange
     total::_IonizingESRecombinationExchange
 end
@@ -64,6 +65,8 @@ end
 
 _ionizing_es_weight_inventory(species) =
     ntuple(s -> map((id, weight) -> id => weight, species[s].id, species[s].weight), 2)
+
+_ionizing_es_common_ids(species) = ntuple(s -> copy(species[s].id), 2)
 
 function _ionizing_es_recombination_setup(::Type{T}, config, species) where {T}
     config === nothing && return nothing
@@ -118,6 +121,7 @@ function _ionizing_es_recombination_setup(::Type{T}, config, species) where {T}
         deepcopy(rng),
         deepcopy(rng),
         _IonizingESRecombinationEvent{T}[],
+        _ionizing_es_common_ids(species),
         empty,
         empty,
     )
@@ -302,8 +306,25 @@ function _ionizing_es_removed_history(
         ),
     )
 
-    # Check the live ID space on every entry. The durable handoff additionally
-    # checks its exact partition with IDs whose markers have been removed.
+    # At construction the seed namespace is checked once. Every accepted
+    # compaction and growth preserves survivor order and appends fresh IDs.
+    # Comparing the live rows with that result also catches retired seeds
+    # without walking an ever-growing removal history on every step.
+    if !full
+        for (s, ps) in enumerate((e, i))
+            ps.id == rec.inventory[s] ||
+                throw(ArgumentError("common-weight recombination live IDs changed"))
+        end
+        for group in (st.species, _espic_collection(st.inner).staged),
+            ps in group,
+            ids in rec.inventory
+
+            _mightalias_particle_storage(ids, ps, _particle_backing_mightalias) &&
+                throw(ArgumentError("recombination ID history must have independent storage"))
+        end
+    end
+
+    # A file must establish the exact partition of surviving and retired IDs.
     seen = Set{UInt64}()
     seeds = [0, 0]
     high = zero(UInt64)

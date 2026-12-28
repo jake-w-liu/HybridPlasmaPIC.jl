@@ -626,7 +626,11 @@ P = -expm1(-dt * rate * weight * N_i / cell_volume)
 
 An accepted draw picks one ion uniformly; both markers are removed before
 ionization runs on the survivors. Each ion reacts at most once per step;
-removed ids stay reserved.
+removed ids stay reserved. The solver retains a private copy of each
+population’s accepted ID order. A live marker cannot take a retired
+ID, even if that replacement leaves all surviving IDs distinct.
+Restore reconstructs both copies after checking the file’s full ID
+history.
 
 For variable weights use
 `recombination = (rate = 0.3, policy = :unequal_weight, rng = Xoshiro(27))`.
