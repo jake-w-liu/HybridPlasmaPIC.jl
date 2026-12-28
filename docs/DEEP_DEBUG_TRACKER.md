@@ -667,6 +667,13 @@ control. Count stencil visits before deciding on exact replay.
 [All four shapes and six ordinary histories](../benchmark/measurements/dense_reaction_2026_12_28/README.md)
 passed. Float32 scratch rose by 2–4 KiB in these measurements.
 
+**Scalar electromagnetic current.** The legacy scalar paths still
+lost a signed unit or produced 16,384 false current after `9515a2dd`.
+Use the shared signed midpoint path on built-in shapes and check
+the planar mean. [Sixteen probes](../benchmark/measurements/dense_reaction_2026_12_28/README.md#scalar-electromagnetic-interfaces)
+passed. Ordinary Float64 histories matched. Float32 changes reached
+5.96 × 10⁻⁸ and scratch increased by up to 17,040 bytes per step.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

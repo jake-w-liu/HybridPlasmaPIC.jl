@@ -1,0 +1,128 @@
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 1, shape = CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 1, shape = CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.26885208f0, maxJ = 0.6089978f0, jtotal = -1.0000001f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 1, shape = NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 1, shape = NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.2860811f0, maxJ = 0.33333334f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 2, shape = CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 2, shape = CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 2, shape = NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC, component = 2, shape = NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 1, shape = CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 1, shape = CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.26885208f0, maxJ = 0.6089978f0, jtotal = -1.0000001f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 1, shape = NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 1, shape = NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.2860811f0, maxJ = 0.33333334f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 2, shape = CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 2, shape = CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 2, shape = NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = EMPIC1D, component = 2, shape = NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), rss = Sys.maxrss()) = (id = "EMPIC_Float32", ms = 8.3723, bytes = 33856.0, rss = 0x0000000029d1c000)
+(; eq = isequal(saved, old), differences = scalar_count(saved, old), field_error = scalar_difference(first(saved), first(old)), particle_error = scalar_difference(last(saved), last(old))) = (eq = false, differences = 330, field_error = 2.9802322387695312e-8, particle_error = 1.4901161193847656e-8)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), rss = Sys.maxrss()) = (id = "EMPIC_Float64", ms = 6.8677, bytes = 14216.0, rss = 0x000000002aece000)
+(; eq = isequal(saved, old), differences = scalar_count(saved, old), field_error = scalar_difference(first(saved), first(old)), particle_error = scalar_difference(last(saved), last(old))) = (eq = true, differences = 0, field_error = 0.0, particle_error = 0.0)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), rss = Sys.maxrss()) = (id = "EMPIC1D_Float32", ms = 5.0724, bytes = 22856.0, rss = 0x000000002aece000)
+(; eq = isequal(saved, old), differences = scalar_count(saved, old), field_error = scalar_difference(first(saved), first(old)), particle_error = scalar_difference(last(saved), last(old))) = (eq = false, differences = 56, field_error = 2.764863893389702e-10, particle_error = 5.960464477539063e-8)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), rss = Sys.maxrss()) = (id = "EMPIC1D_Float64", ms = 4.343, bytes = 14360.0, rss = 0x000000002aece000)
+(; eq = isequal(saved, old), differences = scalar_count(saved, old), field_error = scalar_difference(first(saved), first(old)), particle_error = scalar_difference(last(saved), last(old))) = (eq = true, differences = 0, field_error = 0.0, particle_error = 0.0)
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+Julia 1.13.5 source <scratch>\src\src\HybridPlasmaPIC.jl
+Float64 uniform max error 2.220446049250313e-16 limit 1.1368683772161603e-13 final field -0.12918730440770626 births 4
+Float64 variable max error 1.1102230246251565e-16 limit 1.1368683772161603e-13 final field -0.13157078778220455 births 4
+Float64 control max error 0.0 limit 1.1368683772161603e-13 final field 0.0 births 0
+Float32 uniform max error 1.1630565432962925e-7 limit 6.1035156e-5 final field -0.12918727 births 4
+Float32 variable max error 1.1253458676030448e-7 limit 6.1035156e-5 final field -0.1315708 births 4
+Float32 control max error 0.0 limit 6.1035156e-5 final field 0.0 births 0
+peak bytes 838664192
+Julia 1.13.5 source <scratch>\src\src\HybridPlasmaPIC.jl
+1024 seeds, elapsed 0.3900001049041748 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+2048 seeds, elapsed 0.7009999752044678 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+3072 seeds, elapsed 1.0350000858306885 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+4096 seeds, elapsed 1.377000093460083 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+5120 seeds, elapsed 1.7039999961853027 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+6144 seeds, elapsed 2.067000150680542 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+7168 seeds, elapsed 2.4030001163482666 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+8192 seeds, elapsed 2.740000009536743 s, worst absolute error 2.498001805406602e-16, peak bytes 838664192
+Julia 1.13.5 project <scratch>\dep\Project.toml path <scratch>\src\src\HybridPlasmaPIC.jl
+threads 1 BLAS 1 FFTW 1 FFTW.jl 1.10.0 CPU arrowlake-s
+ensemble (N = 16384, M = 32, inverse_h = 8, A = 3.814697265625e-6, repeats = 32, times = [0.5, 1.0]) wall_s=5.8058673 allocated_bytes=2351898751 peak_bytes=905838592
+ensemble (N = 16384, M = 32, inverse_h = 16, A = 3.814697265625e-6, repeats = 32, times = [0.5]) wall_s=4.2007789 allocated_bytes=1710144562 peak_bytes=905838592
+ensemble (N = 16384, M = 32, inverse_h = 32, A = 3.814697265625e-6, repeats = 32, times = [0.5, 1.0, 2.5]) wall_s=21.7628756 allocated_bytes=3263968021 peak_bytes=908382208
+ensemble (N = 16384, M = 32, inverse_h = 64, A = 3.814697265625e-6, repeats = 32, times = [0.5]) wall_s=7.81177 allocated_bytes=1749287455 peak_bytes=916045824
+ensemble (N = 16384, M = 4, inverse_h = 16, A = 3.814697265625e-6, repeats = 32, times = [0.5]) wall_s=4.8257515 allocated_bytes=1710964098 peak_bytes=917950464
+ensemble (N = 16384, M = 8, inverse_h = 16, A = 3.814697265625e-6, repeats = 32, times = [0.5]) wall_s=4.4326806 allocated_bytes=1710471138 peak_bytes=917950464
+ensemble (N = 16384, M = 16, inverse_h = 16, A = 3.814697265625e-6, repeats = 64, times = [0.5]) wall_s=8.9868542 allocated_bytes=3422581392 peak_bytes=918671360
+ensemble (N = 1024, M = 16, inverse_h = 16, A = 3.814697265625e-6, repeats = 64, times = [0.5]) wall_s=0.615164 allocated_bytes=253403472 peak_bytes=918671360
+ensemble (N = 4096, M = 16, inverse_h = 16, A = 3.814697265625e-6, repeats = 64, times = [0.5]) wall_s=2.3793341 allocated_bytes=887704429 peak_bytes=918671360
+ensemble (N = 8192, M = 32, inverse_h = 32, A = 0.0078125, repeats = 16, times = [1.0, 2.5]) wall_s=5.618915 allocated_bytes=840033265 peak_bytes=918671360
+finest_time,0.42461165028743153,0.4234205235148273,0.0011911267726042452,0.00015196877552077286,0.0003039375510415458,0.0019999999999999996,PASS
+slope_time,1.05188775758465,1,0.05188775758464992,0.05835377804281397,-0.2,0.4,PASS
+slope_time_SE,0.05835377804281397,0,0.05835377804281397,0,0,0.2,PASS
+95% slope time (0.9375143526207346, 1.1662611625485653)
+finest_mesh,0.42814211356399645,0.42929719814897815,-0.0011550845849817026,0.00013180026739608128,-0.002,0.002,PASS
+slope_mesh,1.9581650943270585,2,-0.04183490567294146,0.0014969986272502568,-0.25,0.25,PASS
+slope_mesh_SE,0.0014969986272502568,0,0.0014969986272502568,0,0,0.1,PASS
+95% slope mesh (1.9552309770176481, 1.961099211636469)
+slope_noise_F,0.4282828247634542,0.5,-0.0717171752365458,0.043728922382604424,-0.2,0.2,PASS
+slope_noise_F_SE,0.043728922382604424,0,0.043728922382604424,0,0,0.12,PASS
+95% slope noise_F (0.34257413689354954, 0.5139915126333588)
+slope_noise_b,0.47602305445342036,0.5,-0.023976945546579642,0.05216104430058593,-0.2,0.2,PASS
+slope_noise_b_SE,0.05216104430058593,0,0.05216104430058593,0,0,0.12,PASS
+95% slope noise_b (0.37378740762427193, 0.5782587012825687)
+wrong_reverse_F,0.47598329957142815,0,0.47598329957142815,0.00036849858318454057,0.002658243624330433,Inf,PASS
+challenge reverse measured=0.6352975306866162 correct=0.6357002494784619 wrong=1.1112808302580444
+wrong_uncorrected_F,0.11723739726208104,0,0.11723739726208104,0.00036849858318454057,0.002658243624330433,Inf,PASS
+challenge uncorrected measured=0.6352975306866162 correct=0.6357002494784619 wrong=0.7525349279486973
+wrong_suppress_F,0.04839366809874346,0,0.04839366809874346,0.00036849858318454057,0.002658243624330433,Inf,PASS
+challenge suppress measured=0.6352975306866162 correct=0.6357002494784619 wrong=0.6836911987853597
+wrong_fullkick_C,0.010479468772528838,0,0.010479468772528838,0.00022220046215929112,0.0019999020797168104,Inf,PASS
+challenge fullkick measured=-0.14096210735415546 correct=-0.14071028476969033 wrong=-0.1514415761266843
+hold_linear_T1.0_F,0.6264526021603184,0.6249804401209119,0.0014721620394064772,0.0003430418246710731,-0.01,0.01,PASS
+hold_linear_T1.0_Q,0.10988985951820857,0.1091286866326439,0.0007611728855646677,0.0004288630119941235,-0.01,0.01,PASS
+hold_linear_T1.0_C,-0.14347906205137537,-0.14500295480391776,0.0015238927525423884,0.00019659113875052892,-0.01,0.01,PASS
+hold_linear_T1.0_b,0.5021591186523438,0.5,0.00215911865234375,0.0005959362051133605,-0.01,0.01,PASS
+hold_linear_T1.0_W,0.3925096551379425,0.3906005505337288,0.0019091046042137294,0.0004291070882768004,-0.01,0.01,PASS
+hold_linear_T1.0_abs_energy,0.002297008340735554,0,0.002297008340735554,1.514874979232849e-5,0,0.01,PASS
+hold_linear_T1.0_max_energy,0.0025101569668308787,0,0.0025101569668308787,0,0,0.02,PASS
+hold_linear_T1.0_minF,0.6218449731953694,0,0.6218449731953694,0,0.5000000000000001,Inf,PASS
+hold_linear_T2.5_F,-0.27082612829279495,-0.2742756128616263,0.003449484568831318,0.00039005474154837135,-0.01,0.01,PASS
+hold_linear_T2.5_Q,-0.8199951928414627,-0.8149057958947408,-0.005089396946721947,0.0006284767110069148,-0.01,0.01,PASS
+hold_linear_T2.5_C,-0.4048004634493125,-0.4044123931151652,-0.00038807033414728354,6.861935836444771e-5,-0.01,0.01,PASS
+hold_linear_T2.5_b,0.7156352996826172,0.7142857142857143,0.001349585396902886,0.00037090294559173083,-0.01,0.01,PASS
+hold_linear_T2.5_W,0.07378941127707143,0.0752271118106207,-0.0014377005335492604,0.00021634499177501293,-0.01,0.01,PASS
+hold_linear_T2.5_abs_energy,0.003067933194829224,0,0.003067933194829224,6.194138128157034e-5,0,0.01,PASS
+hold_linear_T2.5_max_energy,0.004015094986740575,0,0.004015094986740575,0,0,0.02,PASS
+hold_linear_T2.5_maxF,-0.2656255497940169,0,-0.2656255497940169,0,-Inf,-0.15000000000000002,PASS
+hold_finite_T1.0_F,0.6265128709178107,0.6249804401209119,0.0015324307968987982,0.0005749639291549401,-0.01,0.01,PASS
+hold_finite_T1.0_Q,0.11028103665870923,0.1091286866326439,0.0011523500260653269,0.0009150805853560983,-0.01,0.01,PASS
+hold_finite_T1.0_C,-0.14325650289481706,-0.14500295480391776,0.0017464519091006936,0.0003946815871096951,-0.01,0.01,PASS
+hold_finite_T1.0_b,0.502288818359375,0.5,0.002288818359375,0.0011094584276949981,-0.01,0.01,PASS
+hold_finite_T1.0_W,0.3928286048309898,0.3906005505337288,0.0022280542972610284,0.0007333962625700746,-0.01,0.01,PASS
+hold_finite_T1.0_abs_energy,0.0023040159945888067,0,0.0023040159945888067,1.9954837465597723e-5,0,0.01,PASS
+hold_finite_T1.0_max_energy,0.0024104462951606287,0,0.0024104462951606287,0,0,0.02,PASS
+hold_finite_T1.0_minF,0.6231694799236565,0,0.6231694799236565,0,0.5000000000000001,Inf,PASS
+hold_finite_T1.0_crossings,904.0,0,904.0,0,1,Inf,PASS
+hold_finite_T2.5_F,-0.26981653746583867,-0.2742756128616263,0.004459075395787604,0.0007085596407629521,-0.01,0.01,PASS
+hold_finite_T2.5_Q,-0.8202288869742208,-0.8149057958947408,-0.005323091079480036,0.0012025798446860213,-0.01,0.01,PASS
+hold_finite_T2.5_C,-0.4043368623191712,-0.4044123931151652,7.553079599398327e-5,0.00010996331698338365,-0.01,0.01,PASS
+hold_finite_T2.5_b,0.7156600952148438,0.7142857142857143,0.0013743809291294484,0.0009394074446740771,-0.01,0.01,PASS
+hold_finite_T2.5_W,0.07356734402407442,0.0752271118106207,-0.001659767786546279,0.00038480485215482537,-0.01,0.01,PASS
+hold_finite_T2.5_abs_energy,0.003176606495251727,0,0.003176606495251727,0.0001226771483769242,0,0.01,PASS
+hold_finite_T2.5_max_energy,0.0044011063778048864,0,0.0044011063778048864,0,0,0.02,PASS
+hold_finite_T2.5_maxF,-0.2645821512842211,0,-0.2645821512842211,0,-Inf,-0.15000000000000002,PASS
+max maxprime 0.0
+max recoil 9.381384558082573e-15
+max loss 9.05387778754397e-19
+max peak_field 0.005060608775474472
+seed observations 512 passed 108 failed 0
+peak bytes 918671360
+part 1 took 9.8 s
+part 2 took 45.2 s
+part 3 took 4.0 s
+part 4 took 6.1 s
+part 5 took 2.3 s
+part 6 took 19.7 s
+part 7 took 1.3 s
+part 8 took 8.1 s
+part 9 took 0.0 s
+106.815798 seconds (560.77 M allocations: 18.627 GiB, 12.39% gc time, 11.90% compilation time)
+Case 49 pass 64 checks, byte-identical to baseline
+Sys.maxrss() = 0x0000000045f9e000

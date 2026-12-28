@@ -496,6 +496,14 @@ function _exact_species_Jx0(s, L)
 end
 
 function _combined_Jx0(es::EMPIC1D{T}, e, ions) where {T}
+    if T <: _IEEEFloat
+        work = if es.mobile && ions !== nothing
+            (staged = (e, ions), mobile = (true, true))
+        else
+            (staged = (e,), mobile = (true,))
+        end
+        return _empic_screened_Jx0(es, work)
+    end
     electron = _species_Jx0_with_range(e, es.g.L[1])
     if es.mobile && ions !== nothing
         ion = _species_Jx0_with_range(ions, es.g.L[1])
@@ -1603,14 +1611,26 @@ function _empic1d_update_fields!(
     return es
 end
 
-# Deposit total transverse Jy at each species' midpoint positions. The midpoints
-# were parked in es.work (electrons) / es.worki (ions) by the drift; x currently
-# holds x^{n+1}. We temporarily swap x ↔ midpoint for the deposit, then restore.
+# The scalar interface needs the same cancellation checks as a collection.
+# Borrow the drift buffers to deposit at the stored midpoints. User-defined
+# stencils retain the general scalar deposition below.
+function _empic_scalar_midpoints(es, e, ions, emid, imid)
+    first = _empic_midpoint_row(e, emid)
+    es.mobile && ions !== nothing || return (first,)
+    return (first, _empic_midpoint_row(ions, imid))
+end
+
 function _deposit_Jy_at_midpoints!(
     es::EMPIC1D{T},
     e::ParticleSet{1,T},
     ions::Union{Nothing,ParticleSet{1,T}},
 ) where {T}
+    if T <: _IEEEFloat && es.shape isa Union{NGP,CIC,TSC,PCS}
+        species = _empic_scalar_midpoints(es, e, ions, (es.work,), (es.worki,))
+        _empic_signed_current!((es.Jy,), (es.dBz,), (es.Jx,), species, es.g, es.shape, (2,))
+        _zero_nyquist_mode!(es.Jy)
+        return es.Jy
+    end
     # electrons: park x^{n+1} in Bzp (unused now), use midpoint for deposit
     xe = e.x[1]
     @inbounds for p in eachindex(xe)
@@ -3118,6 +3138,10 @@ function _deposit_current_at_midpoints!(
     e::ParticleSet{D,T},
     ions::Union{Nothing,ParticleSet{D,T}},
 ) where {D,T}
+    if T <: _IEEEFloat && es.shape isa Union{NGP,CIC,TSC,PCS}
+        species = _empic_scalar_midpoints(es, e, ions, es.mide, es.midi)
+        return _empic_signed_current!(es.Jraw, es.J, es.curlB, species, es.g, es.shape, (1, 2, 3))
+    end
     _swap_positions_with_midpoints!(e, es.mide)
     electron = try
         _add_species_current!(es.Jraw, es, e, es.worke, es.ne, false)

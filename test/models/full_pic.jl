@@ -396,6 +396,39 @@ end
     @test !all(isfinite, H._esirkepov_Jx!(es, 1.0, 0.0))
 end
 
+@testset "Both currents cancel when two equal beams have different marker orders" begin
+    # A large weight followed by 16384 single units loses them all in Float32.
+    # Reversing the weights of a co-moving positive beam must still give zero.
+    n = 16384
+    grid = FourierGrid((3,), (3.0f0,))
+    for Model in (EMPIC1D, EMPIC)
+        e, i = [ParticleSet{1,Float32}(n + 1; q, m = 1) for q in (-1, 1)]
+        e.weight[1] = i.weight[end] = 2^24
+        e.v[1] .= i.v[1] .= e.v[2] .= i.v[2] .= 1
+        es = Model(grid, n + 1; mi = 1, mobile = true, shape = NGP())
+        init_empic!(es, e, i)
+        step_empic!(es, e, i, 1 / 32)
+        @test all(iszero, current(es))
+        @test all(iszero, electric(es))
+    end
+end
+
+@testset "The current retains a unit of signed weight during a drift" begin
+    for T in (Float32, Float64), Model in (EMPIC1D, EMPIC)
+        grid = FourierGrid((2,), (T(2),))
+        large = ldexp(one(T), precision(T))
+        e = ParticleSet{1,T}(3; q = -1, m = 1)
+        e.weight .= T[large, 1, -large]
+        e.v[1] .= e.v[2] .= 1
+        es = Model(grid, 3; n0 = 0, shape = NGP())
+        init_empic!(es, e)
+        step_empic!(es, e, 1 / 32)
+        # The mean is the only resolved current mode of the two-cell mesh.
+        @test all(==(T(-0.5)), current(es)[1])
+        @test all(==(T(-0.5)), current(es)[2])
+    end
+end
+
 @testset "Opposite weights in one species cancel before the uniform charge correction" begin
     for T in (Float32, Float64), Model in (EMPIC1D, EMPIC)
         g = FourierGrid((2,), (T(2),))

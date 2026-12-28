@@ -1,0 +1,53 @@
+src/models/full_pic.jl originally clean=true
+test/models/full_pic.jl originally clean=false
+test/models/paired_empic.jl originally clean=false
+test/particles/collisions.jl originally clean=false
+test/integrators/ionizing_electrostatic.jl originally clean=false
+Julia 1.13.5 <scratch>\src\src\HybridPlasmaPIC.jl
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 1, shape = HybridPlasmaPIC.CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 1, shape = HybridPlasmaPIC.CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.26885208f0, maxJ = 0.6089978f0, jtotal = -1.0000001f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 1, shape = HybridPlasmaPIC.NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 1, shape = HybridPlasmaPIC.NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.2860811f0, maxJ = 0.33333334f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 2, shape = HybridPlasmaPIC.CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 2, shape = HybridPlasmaPIC.CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 2, shape = HybridPlasmaPIC.NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC, component = 2, shape = HybridPlasmaPIC.NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 1, shape = HybridPlasmaPIC.CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 1, shape = HybridPlasmaPIC.CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.26885208f0, maxJ = 0.6089978f0, jtotal = -1.0000001f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 1, shape = HybridPlasmaPIC.NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 1, shape = HybridPlasmaPIC.NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.2860811f0, maxJ = 0.33333334f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 2, shape = HybridPlasmaPIC.CIC(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 2, shape = HybridPlasmaPIC.CIC(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 2, shape = HybridPlasmaPIC.NGP(), signed = false, initial = Float32[0.0, 0.0, 0.0], maxE = 0.0f0, maxJ = 0.0f0, jtotal = 0.0f0)
+(; mode, component, shape, signed, initial, maxE, maxJ, jtotal) = (mode = HybridPlasmaPIC.EMPIC1D, component = 2, shape = HybridPlasmaPIC.NGP(), signed = true, initial = Float32[-1.0, 0.0, 0.0], maxE = 0.27566445f0, maxJ = 1.0f0, jtotal = -1.0f0)
+(; id, ms = median(first.(samples)), bytes = median(last.(samples)), rss = Sys.maxrss()) = (id = "HybridPlasmaPIC.EMPIC_Float32", ms = 6.9262999999999995, bytes = 33856.0, rss = 0x000000002948f000)
+ERROR: LoadError: SystemError: opening file "<scratch>\\old\\HybridPlasmaPIC.EMPIC_Float32.cmp": No such file or directory
+Stacktrace:
+  [1] systemerror(p::String, errno::Int32; extrainfo::Nothing)
+    @ Base .\error.jl:186
+  [2] open(fname::String; lock::Bool, read::Nothing, write::Nothing, create::Nothing, truncate::Nothing, append::Nothing)
+    @ Base .\iostream.jl:327
+  [3] open
+    @ .\iostream.jl:306 [inlined]
+  [4] #open#324
+    @ .\io.jl:427 [inlined]
+  [5] open
+    @ .\io.jl:426 [inlined]
+  [6] deserialize(filename::String)
+    @ Serialization <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Serialization\src\Serialization.jl:854
+  [7] ordinary(mode::Type{HybridPlasmaPIC.EMPIC}, T::Type{Float32})
+    @ Main.Scalar <scratch>\scalar.jl:69
+  [8] top-level scope
+    @ <scratch>\scalar.jl:77
+  [9] include(mapexpr::Function, mod::Module, _path::String)
+    @ Base .\Base.jl:310
+ [10] top-level scope
+    @ <scratch>\fmtscalar.jl:5
+ [11] include(mod::Module, _path::String)
+    @ Base .\Base.jl:309
+ [12] exec_options(opts::Base.JLOptions)
+    @ Base .\client.jl:344
+ [13] _start()
+    @ Base .\client.jl:577
+in expression starting at <scratch>\scalar.jl:76
+in expression starting at <scratch>\fmtscalar.jl:4

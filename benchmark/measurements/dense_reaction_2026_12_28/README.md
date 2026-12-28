@@ -54,3 +54,32 @@ run dense.jl and historyall.jl in separate processes with HPIC_MODE
 unset. Retain the old output folder. With the corrected source under
 src set HPIC_MODE to trial and run combo.jl. The first trial preceded
 the adjustments to individual scalar currents and subnormal collisions.
+
+## Scalar electromagnetic interfaces
+
+After the charge fix the scalar EMPIC and EMPIC1D midpoint paths
+still returned a fictitious 16,384 current in the reversed pair.
+A single signed population with weights (2²⁴, 1, −2²⁴) could lose
+a unit current. Built-in stencils now use the screened midpoint
+deposit. The planar mean uses the same product count as the
+collection API. Custom stencil deposition retains its general path.
+
+Run scalar.jl on the old checkout from Main with HPIC_SCALAR unset
+and the old directory present. On the corrected source run
+scalardiff.jl with HPIC_SCALAR set to after and the trial directory
+present. [Before](scalar_before.txt) and [after](finish.txt) cover
+16 dense controls and an eight-step 128-cell CIC history with
+16,384 markers per sign. An [intermediate attempt](scalar_after.txt)
+passed the controls but looked for a module-qualified filename.
+The rerun used the same Main module for writer and reader.
+
+| Scalar solver | Before ms | After ms | Before B | After B | Largest field change | Largest particle change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| EMPIC Float32 | 8.597 | 8.372 | 16816 | 33856 | 2.98 × 10⁻⁸ | 1.49 × 10⁻⁸ |
+| EMPIC Float64 | 5.489 | 6.868 | 10760 | 14216 | 0 | 0 |
+| EMPIC1D Float32 | 4.535 | 5.072 | 16896 | 22856 | 2.77 × 10⁻¹⁰ | 5.96 × 10⁻⁸ |
+| EMPIC1D Float64 | 6.047 | 4.343 | 10840 | 14360 | 0 | 0 |
+
+These differences concern future arithmetic. The largest additional
+allocation was 17,040 bytes per step. The shared-machine sample does
+not resolve small time differences.
