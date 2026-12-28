@@ -1,0 +1,95 @@
+Rational source values and intervals bracket the rounding midpoint: Test Failed at <scratch>\gb295compare.jl:64
+  Expression: st.dt === one(T)
+   Evaluated: 1.0000001f0 === 1.0f0
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb295compare.jl:55
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb295compare.jl:64 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Rational source values and intervals bracket the rounding midpoint: Test Failed at <scratch>\gb295compare.jl:67
+  Expression: all((p->begin
+            #= <scratch>\gb295compare.jl:67 =#
+            only(p.weight) === u
+        end), s.species)
+   Evaluated: all(var"#8#9"{Float32}(1.0000001f0), @NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([0.72100633], [0.44680926]), v = ([1.0000001], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000001], tag = [0x00000003], q = -0.125, m = 1.0), (x = ([0.72100633], [0.44680926]), v = ([1.0000001], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000002], tag = [0x00000003], q = 0.125, m = 3.0)])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb295compare.jl:55
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb295compare.jl:67 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Rational source values and intervals bracket the rounding midpoint: Test Failed at <scratch>\gb295compare.jl:68
+  Expression: all((p->begin
+            #= <scratch>\gb295compare.jl:68 =#
+            map(only, p.v) === (one(T), -u, u)
+        end), s.species)
+   Evaluated: all(var"#10#11"{Type{Float32}, Float32}(Float32, 1.0000001f0), @NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([0.72100633], [0.44680926]), v = ([1.0000001], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000001], tag = [0x00000003], q = -0.125, m = 1.0), (x = ([0.72100633], [0.44680926]), v = ([1.0000001], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000002], tag = [0x00000003], q = 0.125, m = 3.0)])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb295compare.jl:55
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb295compare.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Rational source values and intervals bracket the rounding midpoint: Test Failed at <scratch>\gb295compare.jl:64
+  Expression: st.dt === one(T)
+   Evaluated: 1.0000000000000002 === 1.0
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb295compare.jl:55
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb295compare.jl:64 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Rational source values and intervals bracket the rounding midpoint: Test Failed at <scratch>\gb295compare.jl:67
+  Expression: all((p->begin
+            #= <scratch>\gb295compare.jl:67 =#
+            only(p.weight) === u
+        end), s.species)
+   Evaluated: all(var"#8#9"{Float64}(1.0000000000000002), @NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}[(x = ([0.7210063060828781], [0.44680927680436566]), v = ([1.0000000000000002], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000001], tag = [0x00000003], q = -0.125, m = 1.0), (x = ([0.7210063060828781], [0.44680927680436566]), v = ([1.0000000000000002], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000002], tag = [0x00000003], q = 0.125, m = 3.0)])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb295compare.jl:55
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb295compare.jl:67 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Rational source values and intervals bracket the rounding midpoint: Test Failed at <scratch>\gb295compare.jl:68
+  Expression: all((p->begin
+            #= <scratch>\gb295compare.jl:68 =#
+            map(only, p.v) === (one(T), -u, u)
+        end), s.species)
+   Evaluated: all(var"#10#11"{Type{Float64}, Float64}(Float64, 1.0000000000000002), @NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}[(x = ([0.7210063060828781], [0.44680927680436566]), v = ([1.0000000000000002], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000001], tag = [0x00000003], q = -0.125, m = 1.0), (x = ([0.7210063060828781], [0.44680927680436566]), v = ([1.0000000000000002], [-1.0], [1.0]), weight = [1.0], id = [0x0000000000000002], tag = [0x00000003], q = 0.125, m = 3.0)])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\gb295compare.jl:55
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\gb295compare.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                                      | Pass  Fail  Total   Time
+Rational source values and intervals bracket the rounding midpoint |   14     6     20  28.5s
+RNG of the outermost testset: Random.Xoshiro(0x765a686cc85d6bb6, 0x80e63eb4812c28c4, 0xf75071829c908ba4, 0xc34e97c1607e147e, 0x24c58260fe272fa8)
+ERROR: LoadError: Some tests did not pass: 14 passed, 6 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\gb295compare.jl:54
+exit = 1

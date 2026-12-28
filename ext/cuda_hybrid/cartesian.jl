@@ -187,7 +187,9 @@ function _cx_closure_schema(c)
 end
 
 function _cx_interval(T, dt, NB; allow_zero = false, cyclic = false)
-    h = T(_ch_duration(dt))
+    wide = _ch_duration(dt)
+    # Keep the admitted value on its original side of a Float32 midpoint.
+    h = T === Float64 ? wide : _ch_round_input(T, dt)
     allow_zero && _CH._particle_stored_zero(dt) && return zero(T)
     _cx_normal(h, "dt")
     _cx_normal(h / 2, "dt/2")

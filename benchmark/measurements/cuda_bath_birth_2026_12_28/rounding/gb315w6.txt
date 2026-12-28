@@ -1,0 +1,50 @@
+1.13.5 6.6.0 NVIDIA RTX PRO 4000 Blackwell 13.5.0 <checkout>\src\HybridPlasmaPIC.jl threads=1 blas=1
+A174 prepared
+Test Summary:                                               | Pass  Total  Time
+A174 scalar input boundaries, exact multiprecision controls | 2686   2686  0.2s
+Test Summary:                                            | Pass  Total   Time
+A174 stock, namespace, alias, lock and stream boundaries |   96     96  35.2s
+independent oracle sanity checked
+independent oracle D=2 Float32 photo=false shape=CIC()
+oracle maxima (2, Float32, false) (maxrho = 2.3303400598084778e-8, maxE = 1.1361219343780649e-8, maxdv = 5.389212098805274e-8, maxdx = 3.692094407981017e-9, maxwork = 5.551115123125783e-17)
+independent oracle D=2 Float32 photo=true shape=PCS()
+oracle maxima (2, Float32, true) (maxrho = 1.56448139443377e-8, maxE = 1.1278368003408978e-8, maxdv = 2.819492883610053e-8, maxdx = 2.0162773672893763e-9, maxwork = 6.938893903907228e-18)
+independent oracle D=2 Float64 photo=false shape=CIC()
+oracle maxima (2, Float64, false) (maxrho = 2.7755575615628914e-17, maxE = 5.377642775528102e-17, maxdv = 5.551115123125783e-17, maxdx = 0.0, maxwork = 2.7755575615628914e-17)
+independent oracle D=2 Float64 photo=true shape=PCS()
+oracle maxima (2, Float64, true) (maxrho = 5.551115123125783e-17, maxE = 5.377642775528102e-17, maxdv = 2.220446049250313e-16, maxdx = 0.0, maxwork = 2.7755575615628914e-17)
+independent oracle D=1 Float32 photo=false shape=NGP()
+oracle maxima (1, Float32, false) (maxrho = 0.0, maxE = 3.516577661011322e-9, maxdv = 2.2538874544508758e-8, maxdx = 1.2538892146807257e-9, maxwork = 1.3877787807814457e-17)
+independent oracle D=1 Float32 photo=true shape=TSC()
+oracle maxima (1, Float32, true) (maxrho = 3.519039709631855e-8, maxE = 1.4578589523084329e-8, maxdv = 6.080167280764215e-8, maxdx = 3.354520550225004e-9, maxwork = 1.3877787807814457e-17)
+independent oracle D=1 Float64 photo=false shape=NGP()
+oracle maxima (1, Float64, false) (maxrho = 0.0, maxE = 3.8163916471489756e-17, maxdv = 2.7755575615628914e-17, maxdx = 0.0, maxwork = 1.3877787807814457e-17)
+independent oracle D=1 Float64 photo=true shape=TSC()
+oracle maxima (1, Float64, true) (maxrho = 5.551115123125783e-17, maxE = 5.898059818321144e-17, maxdv = 2.220446049250313e-16, maxdx = 5.551115123125783e-17, maxwork = 2.7755575615628914e-17)
+independent oracle D=3 Float32 photo=false shape=PCS()
+oracle maxima (3, Float32, false) (maxrho = 9.048358257102151e-9, maxE = 1.2310663733208771e-8, maxdv = 4.752305793331857e-8, maxdx = 3.2723481702134904e-9, maxwork = 1.3877787807814457e-17)
+independent oracle D=3 Float32 photo=true shape=CIC()
+oracle maxima (3, Float32, true) (maxrho = 1.5045065415719705e-8, maxE = 1.267608060531722e-8, maxdv = 4.6086583882498644e-8, maxdx = 3.680522997484559e-9, maxwork = 2.7755575615628914e-17)
+independent oracle D=3 Float64 photo=false shape=PCS()
+oracle maxima (3, Float64, false) (maxrho = 8.326672684688674e-17, maxE = 8.120674271916428e-17, maxdv = 2.7755575615628914e-17, maxdx = 0.0, maxwork = 5.551115123125783e-17)
+independent oracle D=3 Float64 photo=true shape=CIC()
+oracle maxima (3, Float64, true) (maxrho = 2.7755575615628914e-17, maxE = 5.377642775528102e-17, maxdv = 2.220446049250313e-16, maxdx = 0.0, maxwork = 2.7755575615628914e-17)
+Test Summary:                                                    | Pass  Total     Time
+A174 independent tensor DFT, OU map, finite source, fresh replay | 7302   7302  1m18.6s
+resource Float32 257
+resources (T = Float32, N = 257, pointers = 56, base = 84004, consumed = 84004, gbytes = 0, hostper = 32336.0, msper = 0.69965, RSS = 0x000000006e152000)
+resource Float32 4097
+resources (T = Float32, N = 4097, pointers = 56, base = 1189924, consumed = 1189924, gbytes = 0, hostper = 32400.0, msper = 1.226025, RSS = 0x000000006e152000)
+resource Float32 65537
+resources (T = Float32, N = 65537, pointers = 56, base = 18884644, consumed = 18884644, gbytes = 0, hostper = 33748.0, msper = 3.1113750000000002, RSS = 0x000000006e152000)
+resource Float64 257
+resources (T = Float64, N = 257, pointers = 48, base = 108952, consumed = 108952, gbytes = 0, hostper = 29552.0, msper = 0.9772083333333335, RSS = 0x000000006e152000)
+resource Float64 4097
+resources (T = Float64, N = 4097, pointers = 48, base = 1491352, consumed = 1491352, gbytes = 0, hostper = 29940.0, msper = 1.5893083333333333, RSS = 0x000000006e152000)
+resource Float64 65537
+resources (T = Float64, N = 65537, pointers = 48, base = 23609752, consumed = 23609752, gbytes = 0, hostper = 31330.666666666668, msper = 1.764875, RSS = 0x000000006e152000)
+Test Summary:                                        | Pass  Total  Time
+A174 resident buffer ownership, plateaus and timings |   72     72  5.6s
+Test Summary: | Pass  Total   Time
+Writer        |   60     60  14.4s
+exit = 0

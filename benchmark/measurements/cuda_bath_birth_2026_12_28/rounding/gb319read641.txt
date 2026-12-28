@@ -1,0 +1,5 @@
+1.13.5 6.4.1 NVIDIA RTX PRO 4000 Blackwell 13.4.0 <checkout>\src\HybridPlasmaPIC.jl threads=1 blas=1
+A174 prepared
+Test Summary:                             | Pass  Total     Time
+Continuation after changing marker counts |  144    144  1m31.4s
+exit = 0

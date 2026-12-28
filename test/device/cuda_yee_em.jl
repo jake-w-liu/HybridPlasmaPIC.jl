@@ -618,3 +618,14 @@ end
     @test_throws "PEC PIC closing kick" step!(s)
     @test isequal(snapshot(s), before)
 end
+
+@testset "Rational Yee vacuum step and wave speed" begin
+    a = 1 << 54
+    r = (a - 1) // (a + 1)
+    h = prevfloat(1.0)
+    st = cuda_yee_em_stepper((5,), (10.0,); dt = r, c = r)
+    @test st.configuration.dt === h && st.configuration.c === h
+    @test step!(st; dt = r).time === h
+    @test_throws ArgumentError step!(st; dt = 1)
+    @test st.step == 1 && st.time === h
+end

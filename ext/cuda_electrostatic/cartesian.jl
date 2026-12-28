@@ -50,7 +50,7 @@ _CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, ps::_CH.ParticleSet; kwargs..
     _CH.cuda_electrostatic_stepper(n, L, [ps]; kwargs...)
 
 function _cex_scalar(T, x, name)
-    y = T(x)
+    y = _ch_round_input(T, x)
     isfinite(x) && _ch_supported(y) && (!iszero(y) || _CH._particle_stored_zero(x)) || throw(
         ArgumentError(
             "CUDA electrostatic $name must be represented by zero or a normal value in $T",

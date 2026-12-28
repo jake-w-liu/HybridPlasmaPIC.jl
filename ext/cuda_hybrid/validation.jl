@@ -141,10 +141,15 @@ function _ch_dissipation_history(st, step, last, rates)
     return nothing
 end
 
+# Round the exact ratio once. Converting its two integers first can
+# shift a clock or source rate across a represented event boundary.
+_ch_round_input(T, x) =
+    x isa Rational && isfinite(x) ? _CH._from_exact(T, _CH._exact_rational(x)) : T(x)
+
 function _ch_duration(dt::Real, fixed::Union{Nothing,Float64} = nothing)
     isfinite(dt) && _CH._stored_nonnegative(dt) ||
         throw(ArgumentError("CUDA hybrid dt must be finite and nonnegative"))
-    value = Float64(dt)
+    value = _ch_round_input(Float64, dt)
     isfinite(value) || throw(ArgumentError("CUDA hybrid dt is not finite in Float64"))
     original_zero = _CH._particle_stored_zero(dt)
     original_zero ||

@@ -334,3 +334,68 @@ end
     @test safe.configuration.pair_supply.weight == floatmin(Float32)
     @test safe.configuration.pair_supply.velocity[2] == floatmin(Float32)
 end
+
+@testset "Rational source values and intervals bracket the rounding midpoint" begin
+    n = (5, 4)
+    for T in (Float32, Float64)
+        a = 1 << (precision(T) + 1)
+        lo = (a + 3) // (a + 1)
+        hi = (a + 9) // (a + 6)
+        @test lo < (big(a) + 2) // big(a) < hi
+        drift = (lo, -hi, hi)
+        law = (; SUPPLY..., capacity = 1, weight = hi, velocity = drift)
+        st = build(n, T, CIC(), true; dt = lo, pair_supply = law)
+        @test st.dt === one(T)
+        s = snapshot(step!(st; dt = lo))
+        u = nextfloat(one(T))
+        @test all(p -> only(p.weight) === u, s.species)
+        @test all(p -> map(only, p.v) === (one(T), -u, u), s.species)
+        for h in (hi, 1 // 0, 1 // (big(1) << 2048))
+            @test_throws ArgumentError step!(st; dt = h)
+            @test isequal(snapshot(st), s)
+        end
+    end
+end
+
+@testset "Rational clocks and source parameters resolve the first event" begin
+    # The two integers both round to 2^54. Their ratio is just above
+    # prevfloat(1.0) and must stay below the first pair boundary.
+    a = 1 << 54
+    r = (a - 1) // (a + 1)
+    h = prevfloat(1.0)
+    @test Q(h) < r < (Q(h) + 1) / 2
+    for T in (Float32, Float64)
+        bath = (; frequency = (r, 0), temperature = r, seed = 41)
+        st = build(
+            (5, 4),
+            T,
+            CIC(),
+            true;
+            dt = 1,
+            source_order = :bath_then_birth,
+            velocity_bath = bath,
+            pair_supply = (; SUPPLY..., rate = r),
+        )
+        @test st.configuration.pair_supply.rate === h
+        @test st.configuration.velocity_bath.frequency === (h, 0.0)
+        @test st.configuration.velocity_bath.temperature === h
+        @test step!(st).pair_supply.born == 0
+        @test step!(st).pair_supply.born == 1
+
+        # The one-ulp excess supplies nonzero recoil in both precisions.
+        photo = (; PHOTO..., hazard = r, photon_energy = 1, binding_energy = r)
+        ion = build((5, 4), T, CIC(), true; dt = 1, photoionization = photo)
+        @test ion.configuration.photoionization.hazard === h
+        @test ion.configuration.photoionization.binding_energy === h
+        transfer = diagnose(step!(ion)).photoionization.last_transfer
+        @test transfer.kinetic_energy > 0
+        @test transfer.photon_energy_absorbed - transfer.binding_energy ==
+              transfer.kinetic_energy + transfer.recoil_energy_rounding
+    end
+    d1 = build((5,), Float64, CIC(), false; dt = r, pair_supply = (; SUPPLY..., rate = 1))
+    @test d1.dt === h
+    @test step!(d1; dt = r).pair_supply.born == 0
+    @test_throws ArgumentError step!(d1; dt = 1)
+    @test d1.step == 1 && d1.time === h
+    @test step!(d1; dt = h).pair_supply.born == 1
+end

@@ -1,0 +1,112 @@
+1.13.5 6.4.1 NVIDIA RTX PRO 4000 Blackwell 13.4.0 <scratch>\repo\src\HybridPlasmaPIC.jl threads=1 blas=1
+A174 prepared
+A174 start <scratch>\task1.jl
+rational witness 18014398509481983//18014398509481985 direct=1.0 rate=0.9999999999999999 expected=0.9999999999999999
+rates T=Float32 pair 0.9999999999999999 bath (0.9999999999999999, 0.0) temperature=0.9999999999999999
+one-step T=Float32 births 0 expected 0
+rates T=Float64 pair 0.9999999999999999 bath (0.9999999999999999, 0.0) temperature=0.9999999999999999
+one-step T=Float64 births 0 expected 0
+done rational probes
+ 22.420614 seconds (66.46 M allocations: 3.519 GiB, 6.01% gc time, 1 lock conflict, 82.08% compilation time: 1% of which was recompilation)
+A174 end 1
+A174 start <scratch>\task2.jl
+photo Float32 count 5 speeds (7.625912346043151e-9, 2.0797941147066012e-9)
+photo Float32 count 5 hazard 0.9999999999999999 photon energy 0.9999999999999999
+photo Float64 count 5 speeds (7.625912364112718e-9, 2.0797942811216502e-9)
+photo Float64 count 5 hazard 0.9999999999999999 photon energy 0.9999999999999999
+  8.975028 seconds (17.52 M allocations: 989.120 MiB, 1.65% gc time, 59.18% compilation time: <1% of which was recompilation)
+A174 end 2
+A174 start <scratch>\task3.jl
+duration input 18014398509481983//18014398509481985 _ch_duration output 0.9999999999999999
+vacuum dt=0.9999999999999999 time=0.9999999999999999 expected=0.9999999999999999
+D1 specialized dt=0.9999999999999999 time=0.9999999999999999 born=0 expected=0
+D1 & vacuum wrong boundary admission test
+ArgumentError("CUDA hybrid requires its fixed saved dt")
+ArgumentError("CUDA hybrid requires its fixed saved dt")
+  9.335667 seconds (27.78 M allocations: 1.479 GiB, 5.84% gc time, 79.74% compilation time: <1% of which was recompilation)
+A174 end 3
+A174 start <scratch>\task4.jl
+Yee vacuum wave speed 0.9999999999999999 expected 0.9999999999999999 magnetic=0.0625 electric=0.12499999999999997
+Cartesian hybrid 18014399583223809//18014398509481984 stored 1.0000001 expected 1.0000001
+Cartesian hybrid time 1.0000001 last=1.0000001
+ 18.420640 seconds (35.16 M allocations: 1.855 GiB, 2.32% gc time, 56.43% compilation time: <1% of which was recompilation)
+A174 end 4
+A174 start <scratch>\task5.jl
+Test Summary:                      | Pass  Total     Time
+A174 full Cartesian finite sources |  896    896  1m07.4s
+Test Summary:                 | Pass  Total  Time
+A174 linked model regressions |    6      6  0.2s
+ 67.879617 seconds (146.93 M allocations: 7.816 GiB, 3.24% gc time, 62.99% compilation time: <1% of which was recompilation)
+A174 end 5
+A174 start <scratch>\task6.jl
+independent oracle sanity checked
+independent oracle D=2 Float32 photo=false shape=CIC()
+oracle maxima (2, Float32, false) (maxrho = 2.3303400598084778e-8, maxE = 1.1361219343780649e-8, maxdv = 5.389212098805274e-8, maxdx = 3.692094407981017e-9, maxwork = 5.551115123125783e-17)
+independent oracle D=2 Float32 photo=true shape=PCS()
+oracle maxima (2, Float32, true) (maxrho = 1.56448139443377e-8, maxE = 1.1278368003408978e-8, maxdv = 2.819492883610053e-8, maxdx = 2.0162773672893763e-9, maxwork = 6.938893903907228e-18)
+independent oracle D=2 Float64 photo=false shape=CIC()
+oracle maxima (2, Float64, false) (maxrho = 2.7755575615628914e-17, maxE = 5.377642775528102e-17, maxdv = 5.551115123125783e-17, maxdx = 0.0, maxwork = 2.7755575615628914e-17)
+independent oracle D=2 Float64 photo=true shape=PCS()
+oracle maxima (2, Float64, true) (maxrho = 5.551115123125783e-17, maxE = 5.377642775528102e-17, maxdv = 2.220446049250313e-16, maxdx = 0.0, maxwork = 2.7755575615628914e-17)
+independent oracle D=1 Float32 photo=false shape=NGP()
+oracle maxima (1, Float32, false) (maxrho = 0.0, maxE = 3.516577661011322e-9, maxdv = 2.2538874544508758e-8, maxdx = 1.2538892146807257e-9, maxwork = 1.3877787807814457e-17)
+independent oracle D=1 Float32 photo=true shape=TSC()
+oracle maxima (1, Float32, true) (maxrho = 3.519039709631855e-8, maxE = 1.4578589523084329e-8, maxdv = 6.080167280764215e-8, maxdx = 3.354520550225004e-9, maxwork = 1.3877787807814457e-17)
+independent oracle D=1 Float64 photo=false shape=NGP()
+oracle maxima (1, Float64, false) (maxrho = 0.0, maxE = 3.8163916471489756e-17, maxdv = 2.7755575615628914e-17, maxdx = 0.0, maxwork = 1.3877787807814457e-17)
+independent oracle D=1 Float64 photo=true shape=TSC()
+oracle maxima (1, Float64, true) (maxrho = 5.551115123125783e-17, maxE = 5.898059818321144e-17, maxdv = 2.220446049250313e-16, maxdx = 5.551115123125783e-17, maxwork = 2.7755575615628914e-17)
+independent oracle D=3 Float32 photo=false shape=PCS()
+oracle maxima (3, Float32, false) (maxrho = 9.048358257102151e-9, maxE = 1.2310663733208771e-8, maxdv = 4.752305793331857e-8, maxdx = 3.2723481702134904e-9, maxwork = 1.3877787807814457e-17)
+independent oracle D=3 Float32 photo=true shape=CIC()
+oracle maxima (3, Float32, true) (maxrho = 1.5045065415719705e-8, maxE = 1.267608060531722e-8, maxdv = 4.6086583882498644e-8, maxdx = 3.680522997484559e-9, maxwork = 2.7755575615628914e-17)
+independent oracle D=3 Float64 photo=false shape=PCS()
+oracle maxima (3, Float64, false) (maxrho = 8.326672684688674e-17, maxE = 8.120674271916428e-17, maxdv = 2.7755575615628914e-17, maxdx = 0.0, maxwork = 5.551115123125783e-17)
+independent oracle D=3 Float64 photo=true shape=CIC()
+oracle maxima (3, Float64, true) (maxrho = 2.7755575615628914e-17, maxE = 5.377642775528102e-17, maxdv = 2.220446049250313e-16, maxdx = 0.0, maxwork = 2.7755575615628914e-17)
+Test Summary:                                                    | Pass  Total     Time
+A174 independent tensor DFT, OU map, finite source, fresh replay | 7302   7302  1m02.9s
+ 64.174661 seconds (133.11 M allocations: 7.158 GiB, 2.84% gc time, 2 lock conflicts, 70.32% compilation time: <1% of which was recompilation)
+A174 end 6
+A174 start <scratch>\task7.jl
+resource Float32 257
+resources (T = Float32, N = 257, pointers = 56, base = 84004, consumed = 84004, gbytes = 0, hostper = 59076.0, msper = 1.580925, RSS = 0x00000000913b3000)
+resource Float32 4097
+resources (T = Float32, N = 4097, pointers = 56, base = 1189924, consumed = 1189924, gbytes = 0, hostper = 59365.333333333336, msper = 0.9607583333333333, RSS = 0x00000000913b3000)
+resource Float32 65537
+resources (T = Float32, N = 65537, pointers = 56, base = 18884644, consumed = 18884644, gbytes = 0, hostper = 60116.0, msper = 1.5510166666666665, RSS = 0x00000000913b3000)
+resource Float64 257
+resources (T = Float64, N = 257, pointers = 48, base = 108952, consumed = 108952, gbytes = 0, hostper = 54785.333333333336, msper = 0.9607916666666667, RSS = 0x00000000913b5000)
+resource Float64 4097
+resources (T = Float64, N = 4097, pointers = 48, base = 1491352, consumed = 1491352, gbytes = 0, hostper = 55073.333333333336, msper = 0.8645083333333333, RSS = 0x00000000913b5000)
+resource Float64 65537
+resources (T = Float64, N = 65537, pointers = 48, base = 23609752, consumed = 23609752, gbytes = 0, hostper = 55836.0, msper = 1.5818583333333336, RSS = 0x00000000913b5000)
+Test Summary:                                        | Pass  Total  Time
+A174 resident buffer ownership, plateaus and timings |   60     60  5.9s
+  6.098307 seconds (2.30 M allocations: 126.512 MiB, 81.45% gc time, 3 lock conflicts, 12.87% compilation time)
+A174 end 7
+A174 start <scratch>\task8.jl
+Test Summary:            | Pass  Total   Time
+A174 full Cartesian bath |  494    494  31.5s
+Test Summary:                                | Pass  Total     Time
+A174 full bath and finite-source composition | 1502   1502  1m18.7s
+110.316908 seconds (191.95 M allocations: 10.351 GiB, 12.90% gc time, 60.27% compilation time: <1% of which was recompilation)
+A174 end 8
+A174 start <scratch>\task9.jl
+Test Summary:                                               | Pass  Total  Time
+A174 scalar input boundaries, exact multiprecision controls | 2686   2686  0.0s
+Test Summary:                                            | Pass  Total  Time
+A174 stock, namespace, alias, lock and stream boundaries |   96     96  5.2s
+  5.785474 seconds (12.24 M allocations: 675.951 MiB, 3.16% gc time, 83.21% compilation time)
+A174 end 9
+A174 start <scratch>\task10.jl
+formatter version 1.0.62
+Test Summary:                            | Pass  Total  Time
+A174 JuliaFormatter 1, all touched files |    8      8  0.5s
+  3.398187 seconds (4.92 M allocations: 256.191 MiB, 1.60% gc time, 61.36% compilation time: 10% of which was recompilation)
+A174 end 10
+A174 start <scratch>\task11.jl
+Test Summary:                                                    | Pass  Total  Time
+A174 writer side, raw and archive across shape and count changes |   60     60  8.1s
+  8.172242 seconds (19.91 M allocations: 1.076 GiB, 3.35% gc time, 83.49% compilation time: 13% of which was recompilation)
+A174 end 11

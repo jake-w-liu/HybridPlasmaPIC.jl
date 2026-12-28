@@ -1,0 +1,373 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb301-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                      | Pass  Total  Time
+Rounded ratios near a half spacing | 8664   8664  0.3s
+Test Summary:                                              | Pass  Total   Time
+Finite supply, native clocks and displacement (6,) Float32 |  102    102  24.4s
+Test Summary:                                                | Pass  Total  Time
+Finite supply, native clocks and displacement (4, 5) Float32 |  116    116  9.1s
+Test Summary:                                                   | Pass  Total   Time
+Finite supply, native clocks and displacement (4, 3, 2) Float64 |   97     97  10.0s
+Test Summary:                                              | Pass  Total  Time
+Finite supply, native clocks and displacement (5,) Float64 |   83     83  9.3s
+Test Summary:                                   | Pass  Total  Time
+Cold neutral schedule and recoil (4, 5) Float32 |  139    139  6.4s
+Test Summary:                                      | Pass  Total  Time
+Cold neutral schedule and recoil (4, 3, 2) Float64 |  122    122  3.3s
+Test Summary:                                 | Pass  Total  Time
+Cold neutral schedule and recoil (6,) Float32 |  105    105  2.9s
+Test Summary:                                          | Pass  Total  Time
+An earlier pair_supply batch exceeds the restart limit |   12     12  0.4s
+Test Summary:                                              | Pass  Total  Time
+An earlier photoionization batch exceeds the restart limit |   12     12  0.3s
+Test Summary:                              | Pass  Total  Time
+Cartesian source limits and atomic restart |   54     54  1.4s
+Test Summary:                                              | Pass  Total  Time
+Cartesian source inputs round directly to marker precision |   10     10  0.7s
+Test Summary:                                                      | Pass  Total  Time
+Rational source values and intervals bracket the rounding midpoint |   20     20  6.2s
+Test Summary:                                                 | Pass  Total   Time
+Rational clocks and source parameters resolve the first event |   24     24  13.1s
+Test Summary:                                 | Pass  Total  Time
+A Nyquist charge cannot erase a prescribed Ex |   10     10  9.1s
+Test Summary:                                            | Pass  Total  Time
+Represented Maxwell stability with one or more intervals |    8      8  2.8s
+Test Summary:                                                                 | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, batch |   20     20  3.6s
+Test Summary:                                                                | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, CIC(), relativistic=true, batch |   20     20  2.7s
+Test Summary:                                                                    | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, particle |   20     20  1.7s
+Test Summary:                                                                 | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, batch |   20     20  3.1s
+Test Summary:                                                                | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, TSC(), relativistic=true, batch |   20     20  1.0s
+Test Summary:                                                                    | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, particle |   20     20  1.4s
+Test Summary:                                                                 | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, batch |   20     20  3.8s
+Test Summary:                                                                | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, PCS(), relativistic=true, batch |   20     20  1.1s
+Test Summary:                                                                    | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, particle |   20     20  1.6s
+Test Summary:                  | Pass  Total  Time
+Certified restart CIC() 1 none |   28     28  3.3s
+Test Summary:                          | Pass  Total  Time
+Certified restart CIC() 1 longitudinal |   28     28  5.0s
+Test Summary:                  | Pass  Total  Time
+Certified restart CIC() 2 none |   28     28  2.9s
+Test Summary:                          | Pass  Total  Time
+Certified restart CIC() 2 longitudinal |   28     28  3.8s
+Test Summary:                  | Pass  Total  Time
+Certified restart TSC() 1 none |   28     28  1.1s
+Test Summary:                          | Pass  Total  Time
+Certified restart TSC() 1 longitudinal |   28     28  2.1s
+Test Summary:                  | Pass  Total  Time
+Certified restart TSC() 2 none |   28     28  2.8s
+Test Summary:                          | Pass  Total  Time
+Certified restart TSC() 2 longitudinal |   28     28  2.7s
+Test Summary:                  | Pass  Total  Time
+Certified restart PCS() 1 none |   28     28  1.6s
+Test Summary:                          | Pass  Total  Time
+Certified restart PCS() 1 longitudinal |   28     28  2.2s
+Test Summary:                  | Pass  Total  Time
+Certified restart PCS() 2 none |   28     28  2.6s
+Test Summary:                          | Pass  Total  Time
+Certified restart PCS() 2 longitudinal |   28     28  2.7s
+Test Summary:                             | Pass  Total  Time
+Unsupported certificates and failed kicks |    5      5  0.1s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.2s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.1s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.0s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.0s
+Test Summary:                                | Pass  Total  Time
+Yee charge on save and restore false batch 1 |   14     14  0.8s
+Test Summary:                                | Pass  Total  Time
+Yee charge on save and restore false batch 2 |   14     14  1.1s
+Test Summary:                               | Pass  Total  Time
+Yee charge on save and restore true batch 1 |   18     18  1.5s
+Test Summary:                               | Pass  Total  Time
+Yee charge on save and restore true batch 2 |   22     22  2.4s
+Test Summary:                                   | Pass  Total  Time
+Yee charge on save and restore false particle 1 |   18     18  0.8s
+Test Summary:                                   | Pass  Total  Time
+Yee charge on save and restore false particle 2 |   22     22  0.8s
+Test Summary:                         | Pass  Total  Time
+Yee charge on a short ring with CIC() |    1      1  0.2s
+Test Summary:                         | Pass  Total  Time
+Yee charge on a short ring with TSC() |    1      1  0.4s
+Test Summary:                         | Pass  Total  Time
+Yee charge on a short ring with PCS() |    3      3  0.5s
+Test Summary:                                  | Pass  Total  Time
+Yee charge cancellation in either atomic order |    6      6  1.5s
+Test Summary:                                      | Pass  Total  Time
+Yee signed cancellation at the finite range limits |    4      4  0.3s
+Test Summary:                                      | Pass  Total  Time
+Yee signed cancellation at the finite range limits |    4      4  0.0s
+Test Summary:                                               | Pass  Total  Time
+Relativistic subcycles, longitudinal correction and restart |   24     24  2.5s
+Test Summary:                                                           | Pass  Total  Time
+Failed Boris admission and late fine drift leave the outer state intact |    5      5  0.1s
+Test Summary:                                               | Pass  Total  Time
+PEC charge at a round trip, immediate and terminal contacts |   17     17  7.8s
+Test Summary:                                         | Pass  Total  Time
+PEC layer, prescribed current and exact device ledger |    7      7  5.0s
+Test Summary:                                                          | Pass  Total  Time
+Relativistic stationary PEC impulse, path currents and proper velocity |   32     32  4.9s
+Test Summary:                                  | Pass  Total  Time
+Relativistic cavity slow and near-light limits |    3      3  0.8s
+Test Summary:                                  | Pass  Total  Time
+Relativistic cavity slow and near-light limits |    3      3  0.0s
+Test Summary:                                       | Pass  Total  Time
+Explicit resizing replays changed PEC marker counts |   30     30  0.6s
+Test Summary:                                       | Pass  Total  Time
+Explicit resizing replays changed PEC marker counts |   30     30  0.4s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  2.2s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  1.5s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                                | Pass  Total  Time
+PEC multi-contact path, invalid schedules and late rejection |   15     15  1.7s
+Test Summary:                                                    | Pass  Total  Time
+PEC first error survives later populations and staged reductions |    9      9  0.2s
+Test Summary:                           | Pass  Total  Time
+Rational Yee vacuum step and wave speed |    4      4  0.8s
+Test Summary:                                             | Pass  Total   Time
+Polytropic pressure (8,) Float32 TSC() 1.6666666666666667 |  114    114  38.4s
+Test Summary:                                             | Pass  Total   Time
+Polytropic pressure (9,) Float64 CIC() 1.3333333333333333 |  115    115  43.6s
+Test Summary:                                | Pass  Total   Time
+Polytropic pressure (5, 4) Float32 PCS() 1.5 |  113    113  38.9s
+Test Summary:                                               | Pass  Total   Time
+Polytropic pressure (6, 5) Float64 TSC() 1.6666666666666667 |  123    123  38.2s
+Test Summary:                                 | Pass  Total   Time
+Polytropic pressure (4, 3, 2) Float32 CIC() 3 |  146    146  47.2s
+Test Summary:                                     | Pass  Total   Time
+Polytropic pressure (5, 4, 3) Float64 NGP() 1.625 |  182    182  44.3s
+Test Summary:                                 | Pass  Total  Time
+Pressure with a large binary exponent Float32 |   15     15  4.5s
+Test Summary:                                 | Pass  Total  Time
+Pressure with a large binary exponent Float64 |   15     15  2.6s
+Test Summary:                                                 | Pass  Total   Time
+Cartesian CGL predictor, force and history (9,) Float32 NGP() |  121    121  24.9s
+Test Summary:                                                 | Pass  Total   Time
+Cartesian CGL predictor, force and history (8,) Float64 PCS() |  121    121  22.2s
+Test Summary:                                                   | Pass  Total   Time
+Cartesian CGL predictor, force and history (6, 5) Float32 CIC() |  121    121  25.9s
+Test Summary:                                                   | Pass  Total   Time
+Cartesian CGL predictor, force and history (5, 6) Float64 TSC() |  121    121  21.1s
+Test Summary:                                                      | Pass  Total   Time
+Cartesian CGL predictor, force and history (4, 3, 5) Float32 TSC() |  121    121  28.5s
+Test Summary:                                                      | Pass  Total   Time
+Cartesian CGL predictor, force and history (5, 6, 3) Float64 PCS() |  121    121  27.1s
+Test Summary:                                                 | Pass  Total  Time
+Atomic order before rounding the Cartesian density to Float32 |    2      2  5.6s
+Test Summary:                              | Pass  Total  Time
+Cartesian CUDA hybrid (5, 4) Float32 PCS() |   92     92  6.9s
+Test Summary:                                 | Pass  Total   Time
+Cartesian CUDA hybrid (5, 4, 3) Float64 CIC() |   92     92  10.9s
+Test Summary:                            | Pass  Total  Time
+Cartesian CUDA hybrid (8,) Float32 TSC() |   92     92  8.7s
+Test Summary:                              | Pass  Total   Time
+Cartesian CUDA hybrid (5, 4) Float64 NGP() |   92     92  12.9s
+Test Summary:                                 | Pass  Total  Time
+Cartesian CUDA hybrid (4, 3, 2) Float32 TSC() |   92     92  8.6s
+Test Summary:                            | Pass  Total  Time
+Cartesian CUDA hybrid (9,) Float64 PCS() |   92     92  7.1s
+Test Summary:                                 | Pass  Total  Time
+Cartesian CUDA hybrid (4, 3, 5) Float64 PCS() |   92     92  7.3s
+Test Summary:                            | Pass  Total  Time
+Cartesian CUDA hybrid (8,) Float32 NGP() |   92     92  6.0s
+Test Summary:                              | Pass  Total  Time
+Cartesian CUDA hybrid (5, 4) Float32 CIC() |   92     92  6.5s
+Test Summary:                                   | Pass  Total  Time
+Cartesian quadratic pressure (8,) Float32 TSC() |  109    109  3.6s
+Test Summary:                                     | Pass  Total  Time
+Cartesian quadratic pressure (5, 4) Float32 PCS() |  121    121  6.6s
+Test Summary:                                        | Pass  Total  Time
+Cartesian quadratic pressure (5, 4, 3) Float64 CIC() |  161    161  7.9s
+Test Summary:                                        | Pass  Total  Time
+Cartesian quadratic pressure (4, 3, 2) Float32 TSC() |  125    125  8.8s
+Test Summary:                                   | Pass  Total  Time
+Cartesian quadratic pressure (9,) Float64 PCS() |  110    110  7.3s
+Test Summary:                                     | Pass  Total  Time
+Cartesian quadratic pressure (5, 4) Float64 NGP() |  121    121  8.8s
+Test Summary:                       | Pass  Total  Time
+Pressure range and rollback Float32 |    9      9  2.8s
+Test Summary:                       | Pass  Total  Time
+Pressure range and rollback Float64 |    9      9  3.5s
+Test Summary:                                    | Pass  Total  Time
+A single Fourier mode per curl component Float32 |   15     15  4.5s
+Test Summary:                                    | Pass  Total  Time
+A single Fourier mode per curl component Float64 |   15     15  5.7s
+Test Summary:                             | Pass  Total  Time
+Uniform drift through a periodic seam 255 |    5      5  3.8s
+Test Summary:                             | Pass  Total  Time
+Uniform drift through a periodic seam 256 |    5      5  0.0s
+Test Summary:                             | Pass  Total  Time
+Uniform drift through a periodic seam 257 |    5      5  0.0s
+┌ Info: Counterstream gyro error at carried half time
+│   T = Float32
+│   errors = (0.009005948971687334, 0.0023006446528879144, 0.0005810841926066464)
+└   rates = (1.968840134642823, 1.9852190543747799)
+Test Summary:                    | Pass  Total  Time
+Counterstream gyro phase Float32 |   11     11  3.6s
+┌ Info: Counterstream gyro error at carried half time
+│   T = Float64
+│   errors = (0.00900594831881874, 0.002300721057178013, 0.0005811014161391109)
+└   rates = (1.9687921190252353, 1.98522420407064)
+Test Summary:                    | Pass  Total  Time
+Counterstream gyro phase Float64 |   11     11  5.6s
+Test Summary:                                     | Pass  Total  Time
+Cartesian dissipative pressure (8,) Float32 TSC() |   79     79  6.2s
+Test Summary:                                       | Pass  Total  Time
+Cartesian dissipative pressure (5, 4) Float32 PCS() |  108    108  2.8s
+Test Summary:                                          | Pass  Total  Time
+Cartesian dissipative pressure (5, 4, 3) Float64 CIC() |  168    168  9.6s
+Test Summary:                                          | Pass  Total  Time
+Cartesian dissipative pressure (4, 3, 2) Float32 TSC() |  132    132  9.2s
+Test Summary:                                     | Pass  Total  Time
+Cartesian dissipative pressure (9,) Float64 PCS() |   97     97  8.1s
+Test Summary:                                       | Pass  Total  Time
+Cartesian dissipative pressure (5, 4) Float64 NGP() |   79     79  6.8s
+Test Summary:                                             | Pass  Total  Time
+Full Laplacian, ion recoil and magnetic stability Float32 |   21     21  7.1s
+Test Summary:                                             | Pass  Total  Time
+Full Laplacian, ion recoil and magnetic stability Float64 |   21     21  4.8s
+Test Summary:                             | Pass  Total   Time
+Resistive ion mixtures (8,) Float32 TSC() |  125    125  16.9s
+Test Summary:                             | Pass  Total   Time
+Resistive ion mixtures (9,) Float64 PCS() |  108    108  15.1s
+Test Summary:                               | Pass  Total   Time
+Resistive ion mixtures (4, 3) Float32 PCS() |  108    108  14.1s
+Test Summary:                               | Pass  Total   Time
+Resistive ion mixtures (5, 4) Float64 CIC() |  137    137  19.5s
+Test Summary:                                  | Pass  Total  Time
+Resistive ion mixtures (4, 3, 2) Float32 CIC() |  141    141  4.2s
+Test Summary:                                  | Pass  Total   Time
+Resistive ion mixtures (5, 4, 3) Float64 NGP() |  108    108  11.1s
+Test Summary:                                             | Pass  Total  Time
+Separate electron recoil and charge-weighted drag Float32 |   13     13  4.7s
+Test Summary:                                             | Pass  Total  Time
+Separate electron recoil and charge-weighted drag Float64 |   13     13  5.9s
+Test Summary:                                         | Pass  Total  Time
+A lost intermediate cannot erase species drag Float32 |    3      3  3.3s
+Test Summary:                                         | Pass  Total  Time
+A lost intermediate cannot erase species drag Float64 |    3      3  1.5s
+Test Summary:                               | Pass  Total   Time
+Evolving scalar pressure (8,) Float32 CIC() |  108    108  14.8s
+Test Summary:                               | Pass  Total   Time
+Evolving scalar pressure (9,) Float64 TSC() |  108    108  20.4s
+Test Summary:                                 | Pass  Total   Time
+Evolving scalar pressure (6, 5) Float64 PCS() |  108    108  25.2s
+Test Summary:                                 | Pass  Total   Time
+Evolving scalar pressure (5, 4) Float32 TSC() |  108    108  24.1s
+Test Summary:                                    | Pass  Total   Time
+Evolving scalar pressure (5, 4, 3) Float64 NGP() |  108    108  22.3s
+Test Summary:                                    | Pass  Total   Time
+Evolving scalar pressure (4, 3, 2) Float32 CIC() |  108    108  22.6s
+Test Summary:                                      | Pass  Total  Time
+Adiabatic pressure rollback and cold limit Float32 |   10     10  3.1s
+Test Summary:                                      | Pass  Total  Time
+Adiabatic pressure rollback and cold limit Float64 |   10     10  3.1s
+Test Summary:                                 | Pass  Total  Time
+Adiabatic pressure translation (4, 8) Float32 |   10     10  0.2s
+Test Summary:                                    | Pass  Total  Time
+Adiabatic pressure translation (4, 4, 8) Float64 |   10     10  2.1s
+Test Summary:                                        | Pass  Total  Time
+A lost Fourier slope cannot freeze advection Float32 |    4      4  1.6s
+Test Summary:                                        | Pass  Total  Time
+A lost Fourier slope cannot freeze advection Float64 |    5      5  8.4s
+Test Summary:                                               | Pass  Total   Time
+Unprimed velocity is a checkpoint source (4,) Float64 CIC() |   12     12  13.0s
+Test Summary:                                               | Pass  Total  Time
+Unprimed velocity is a checkpoint source (4,) Float64 TSC() |   12     12  1.1s
+Test Summary:                                                 | Pass  Total  Time
+Unprimed velocity is a checkpoint source (4, 3) Float32 PCS() |   12     12  7.0s
+Test Summary:                                                    | Pass  Total  Time
+Unprimed velocity is a checkpoint source (3, 2, 3) Float64 NGP() |   12     12  9.4s
+Test Summary:                                                  | Pass  Total  Time
+Unprimed cancelling flux can exceed the unsigned Float64 range |    3      3  0.1s
+Test Summary:                                | Pass  Total   Time
+Cartesian spectral heat (5, 4) Float32 PCS() |  112    112  17.8s
+Test Summary:                                   | Pass  Total   Time
+Cartesian spectral heat (4, 3, 5) Float64 CIC() |  112    112  18.3s
+Test Summary:                              | Pass  Total   Time
+Cartesian spectral heat (8,) Float64 TSC() |  112    112  13.0s
+Test Summary:                              | Pass  Total   Time
+Cartesian spectral heat (7,) Float32 NGP() |  112    112  17.0s
+Test Summary:                                | Pass  Total   Time
+Cartesian spectral heat (4, 5) Float64 TSC() |  112    112  13.0s
+Test Summary:                                   | Pass  Total   Time
+Cartesian spectral heat (4, 3, 5) Float32 PCS() |  112    112  19.2s
+Test Summary:                            | Pass  Total  Time
+Independent mixed Nyquist heat 2 Float32 |   22     22  5.1s
+Test Summary:                            | Pass  Total  Time
+Independent mixed Nyquist heat 3 Float64 |   22     22  3.6s
+Test Summary:                                                | Pass  Total  Time
+Conductive temperature differences at grid precision Float32 |    6      6  2.4s
+Test Summary:                                                | Pass  Total  Time
+Conductive temperature differences at grid precision Float64 |    6      6  1.2s
+Test Summary:                                 | Pass  Total   Time
+Cartesian harmonic heat (8,) Float64 TSC() 10 |  112    112  16.8s
+Test Summary:                                   | Pass  Total   Time
+Cartesian harmonic heat (4, 5) Float32 PCS() 11 |  112    112  18.6s
+Test Summary:                                      | Pass  Total   Time
+Cartesian harmonic heat (5, 4, 3) Float64 CIC() 12 |  112    112  17.5s
+Test Summary:                                 | Pass  Total   Time
+Cartesian harmonic heat (7,) Float32 NGP() 13 |  112    112  14.8s
+Test Summary:                                      | Pass  Total   Time
+Cartesian harmonic heat (5, 4, 3) Float32 CIC() 10 |  112    112  16.6s
+Test Summary:                                 | Pass  Total   Time
+Cartesian harmonic heat (5,) Float64 PCS() 11 |  112    112  11.7s
+Test Summary:                                   | Pass  Total   Time
+Cartesian harmonic heat (4, 5) Float32 TSC() 12 |  112    112  11.9s
+Test Summary:                                      | Pass  Total   Time
+Cartesian harmonic heat (4, 5, 3) Float64 NGP() 13 |  112    112  13.5s
+Test Summary:                                         | Pass  Total  Time
+Out-of-plane fluxes and a shared harmonic cap Float32 |   24     24  7.2s
+Test Summary:                                         | Pass  Total  Time
+Out-of-plane fluxes and a shared harmonic cap Float64 |   24     24  7.1s
+Test Summary:                                      | Pass  Total  Time
+Cold field-aligned heat at a magnetic null Float32 |   11     11  3.9s
+Test Summary:                                      | Pass  Total  Time
+Cold field-aligned heat at a magnetic null Float64 |   11     11  5.1s
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float32 |  112    112  4.5s
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float64 |  112    112  2.9s
+Test Summary:                                               | Pass  Total  Time
+One occupied ion species has exactly zero slip (4,) Float64 |   13     13  6.5s
+Test Summary:                                                 | Pass  Total  Time
+One occupied ion species has exactly zero slip (4, 4) Float32 |   16     16  2.5s
+Test Summary:                                                 | Pass  Total  Time
+One occupied ion species has exactly zero slip (4, 4) Float64 |   13     13  2.9s
+Test Summary:                                                 | Pass  Total  Time
+Co-moving ion mixtures and resolved small drifts (4,) Float64 |   21     21  2.0s
+Test Summary:                                                   | Pass  Total  Time
+Co-moving ion mixtures and resolved small drifts (4, 4) Float32 |   34     34  6.3s
+Test Summary:                                                   | Pass  Total  Time
+Co-moving ion mixtures and resolved small drifts (4, 4) Float64 |   21     21  0.8s
+Test Summary:                                                | Pass  Total  Time
+A dominant population cannot hide a lost moment (4,) Float64 |   24     24  4.4s
+Test Summary:                                                  | Pass  Total  Time
+A dominant population cannot hide a lost moment (4, 4) Float32 |   24     24  3.0s
+Test Summary:                                                  | Pass  Total  Time
+A dominant population cannot hide a lost moment (4, 4) Float64 |   24     24  3.8s
+Test Summary:                                 | Pass  Total  Time
+Float32 hybrid interval just above a midpoint |    2      2  0.4s
+exit = 0

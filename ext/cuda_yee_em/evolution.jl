@@ -80,7 +80,7 @@ function _cye_motion(n, cfg)
 end
 
 function _cye_signed(value::Real, name)
-    represented = Float64(value)
+    represented = _ch_round_input(Float64, value)
     isfinite(value) &&
         _ch_supported(represented) &&
         (_CH._particle_stored_zero(value) || !_ch_zero(represented)) ||

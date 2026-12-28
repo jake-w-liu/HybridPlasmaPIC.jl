@@ -1550,3 +1550,18 @@ end
         end
     end
 end
+
+@testset "Float32 hybrid interval just above a midpoint" begin
+    a = 1 << 54
+    h = (a + (1 << 30) + 1) // a
+    n = (4, 2)
+    p = ParticleSet{2,Float32}(prod(n))
+    fill!(p.weight, 1.0f0)
+    for (i, cell) in enumerate(CartesianIndices(n)), d = 1:2
+        p.x[d][i] = cell[d] - 1
+    end
+    model = HybridModel(IsothermalElectrons(0.0f0))
+    st = init!(cuda_hybrid_stepper(n, Float32.(n), model, resident(p); dt = h))
+    @test st.dt === nextfloat(1.0f0)
+    @test step!(st; dt = h).time === nextfloat(1.0f0)
+end

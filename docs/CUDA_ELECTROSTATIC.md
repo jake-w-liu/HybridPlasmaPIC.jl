@@ -206,6 +206,11 @@ directly from the supplied values to marker precision. Earlier runs
 could round a high-precision input twice, first to Float64 and then
 to Float32. A changed coefficient fails the restart configuration check.
 Recoil speeds round down to keep within the photon energy budget.
+For a [rational rate](../benchmark/measurements/cuda_bath_birth_2026_12_28/rounding/README.md),
+the constructor rounds the exact quotient once. Rounding the numerator
+and denominator separately could create an early pair or eliminate a
+positive recoil. Bath and Yee coefficients use the same conversion.
+A Float32 hybrid step also rounds directly from the supplied duration.
 
 Only the old population receives the two kicks. Paired source rows
 with identical represented coordinates cancel exactly during scatter.

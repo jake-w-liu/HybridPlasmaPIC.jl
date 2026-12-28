@@ -1,0 +1,4 @@
+1.13.5 6.4.1 NVIDIA RTX PRO 4000 Blackwell 13.4.0 <scratch>\repo\src\HybridPlasmaPIC.jl threads=1 blas=1
+A174 prepared
+Test Summary:                                                       | Pass  Total     Time
+A174 fresh-process reader, changed inventory and both continuations |  144    144  1m29.6s

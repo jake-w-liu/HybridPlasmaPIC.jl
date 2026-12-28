@@ -116,7 +116,7 @@ end
 _ces_release(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
 
 function _ces_signed(value::Real, name)
-    converted = Float64(value)
+    converted = _ch_round_input(Float64, value)
     isfinite(value) &&
         _ch_supported(converted) &&
         (_CH._particle_stored_zero(value) || !_ch_zero(converted)) ||

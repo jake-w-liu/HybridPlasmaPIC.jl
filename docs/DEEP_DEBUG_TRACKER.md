@@ -1710,6 +1710,14 @@ preserved the destination. The focused, lifecycle and paired runs passed
 6,360, 960 and 3,788 assertions, and Case 49 passed all 64 criteria.
 Two timing flags in the paired resource study remain open.
 
+**P12–P14, A174.** A ratio next to a clock boundary exposed early
+births, lost recoil and inconsistent hybrid and Yee coefficients.
+Direct rounding corrected all six [bracket failures](../benchmark/measurements/cuda_bath_birth_2026_12_28/rounding/README.md).
+On each CUDA release 18,256 input and device assertions, 10,216 physics,
+resource and writer assertions, and both fresh readers passed on the
+physical GPU. The separate cross-version checks verify the provenance
+of both endpoints.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
