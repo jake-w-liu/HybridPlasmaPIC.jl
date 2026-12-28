@@ -28,6 +28,11 @@ end
     @test length(reports) <= JET_TOTAL_BASELINE
 end
 
+@testset "Raycon conversion samples use the geometry and transport indices" begin
+    report = JET.report_call(H._tah_ray_conversion_tree, Tuple{Vector,Vector,Vector})
+    @test count_reports(report) == 0
+end
+
 @testset "Loading a saved run has known types, $T" for T in (String, SubString{String})
     @test count_reports(JET.report_call(load_run, Tuple{T})) == 0
 end

@@ -140,7 +140,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     Base.require_one_based_indexing(conversions)
     previous, time = 0, 0.0
     restarts = 0
-    starts = isempty(conversions) ? nothing : ones(Int, length(rays))
+    starts = ones(Int, length(rays))
     for (j, event) in enumerate(conversions)
         child = rays[j+1]
         hasproperty(event, :ray) &&
@@ -154,7 +154,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
             event.conversion isa Raycon.RayconConversion &&
             Raycon.is_valid(event.conversion) ||
             throw(ArgumentError("invalid Raycon conversion or transmitted parent"))
-        p, t, split = event.ray, event.sigma, event.conversion
+        p, t, split = event.ray::Int, event.sigma::Float64, event.conversion
         parent = rays[p]
         hasproperty(parent, :sigma) &&
             hasproperty(child, :sigma) &&
@@ -162,10 +162,10 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
             first(parent.sigma) < t == first(child.sigma) &&
             ntuple(d -> child.y[d, 1], Val(4)) == split.transmitted ||
             throw(ArgumentError("Raycon transmitted ray differs from its conversion"))
-        k = searchsortedfirst(parent.sigma, t)
-        k <= length(parent.sigma) &&
-            parent.sigma[k] == t &&
-            ntuple(d -> parent.y[d, k], Val(4)) == split.incoming ||
+        incident = searchsortedfirst(parent.sigma, t)
+        incident <= length(parent.sigma) &&
+            parent.sigma[incident] == t &&
+            ntuple(d -> parent.y[d, incident], Val(4)) == split.incoming ||
             throw(ArgumentError("Raycon incident ray differs from its conversion"))
         previous, time = p, t
         origin, wave = amplitude[p], amplitude[j+1]
@@ -180,19 +180,20 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
         Raycon._old_ray_intervals() && last(parent.sigma) == t && continue
         # Amplitude transport uses its own adaptive grid up to the
         # split, then restarts at the converted point with the old dose.
-        k = searchsortedlast(origin.sigma, t)
-        k >= 2 &&
-            origin.sigma[k] == t &&
-            t - origin.sigma[k-1] <= 16eps(t) &&
-            ntuple(d -> origin.y[d, k], Val(4)) == split.converted &&
-            view(origin.dep, :, k) == view(origin.dep, :, k - 1) ||
+        dose = origin.dep::Matrix{Float64}
+        restart = searchsortedlast(origin.sigma::Vector{Float64}, t)
+        restart >= 2 &&
+            origin.sigma[restart] == t &&
+            t - origin.sigma[restart-1] <= 16eps(t) &&
+            ntuple(d -> origin.y[d, restart], Val(4)) == split.converted &&
+            view(dose, :, restart) == view(dose, :, restart - 1) ||
             throw(ArgumentError("Raycon converted amplitude differs from its split"))
-        restarts += origin.sigma[k-1] == t
-        _tah_ray_segment_power(origin, starts[p], k - 1)
-        starts[p] = k
+        restarts += origin.sigma[restart-1] == t
+        _tah_ray_segment_power(origin, starts[p], restart - 1)
+        starts[p] = restart
         if hasproperty(origin, :lnP) && hasproperty(wave, :lnP)
-            incoming = origin.lnP[k-1]
-            origin.lnP[k] == incoming + log(abs2(split.beta)) &&
+            incoming = origin.lnP[restart-1]
+            origin.lnP[restart] == incoming + log(abs2(split.beta)) &&
                 first(wave.lnP) == incoming - 2π * split.eta2 ||
                 throw(ArgumentError("Raycon split power differs from the incident wave"))
         end
@@ -212,8 +213,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     # incident transport still has a repeated sample at the split.
     for (i, wave) in enumerate(amplitude)
         wave.status === :parent_absorbed && continue
-        start = starts === nothing ? 1 : starts[i]
-        _tah_ray_segment_power(wave, start, length(wave.sigma))
+        _tah_ray_segment_power(wave, starts[i], length(wave.sigma))
         for k = 2:length(wave.sigma)
             restarts -= wave.sigma[k-1] == wave.sigma[k]
         end
