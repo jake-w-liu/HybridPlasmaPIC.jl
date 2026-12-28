@@ -303,7 +303,13 @@ arrival order. The diagnostic kinetic energy is the measured sum of
 `w m c²(γ-1)` from the stored proper velocities, using a rationalized
 mass-shell expression to avoid subtracting rest energy. The signed
 `kick_work` is obtained from the accepted proper-momentum change across
-both electric half kicks. The ledger separates its rounding defect in
+both electric half kicks. Near reversal, the work depends on a small
+sum of opposite signed proper velocities. If the magnitudes almost
+cancel, the device adds the velocities before scaling. The
+[ten reversal cases](../benchmark/measurements/cuda_null_modes_2026_12_28/README.md)
+agreed within one ulp with a 256-bit energy calculation on each
+tested CUDA.jl version. A saved step with the old inaccurate work
+may fail exact replay. The ledger separates its rounding defect in
 kinetic energy from the change in self-field energy. The total energy
 change measures the explicit split scheme and arithmetic.
 

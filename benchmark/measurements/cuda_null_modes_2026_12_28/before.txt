@@ -1,0 +1,49 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.5.0"
+seam Float32 NGP() result=Float32[0.0, 0.0, 0.0, 0.0] expected=Float32[1.0, 0.0, 0.0, 0.0]
+seam Float32 CIC() result=Float32[0.5, 0.5, 0.5, 0.0] expected=Float32[0.50000006, 0.5, 0.49999997, 1.4901161f-8]
+constant n=(5,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(7,) Float32 shape=NGP() maxE=0.28959048 v=0.0026037383
+constant n=(9,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float32 shape=NGP() maxE=0.33753315 v=0.0013753708
+constant n=(13,) Float32 shape=NGP() maxE=1.3759818 v=-0.012208845
+constant n=(17,) Float32 shape=NGP() maxE=0.3106582 v=-0.0029419416
+constant n=(19,) Float32 shape=NGP() maxE=0.6739701 v=-0.0050679976
+constant n=(23,) Float32 shape=NGP() maxE=0.36898622 v=0.0013056142
+constant n=(29,) Float32 shape=NGP() maxE=4.4748936 v=0.0008039042
+constant n=(31,) Float32 shape=NGP() maxE=2.9048932 v=0.0069686794
+constant n=(37,) Float32 shape=NGP() maxE=2.0813916 v=0.0054565496
+constant n=(43,) Float32 shape=NGP() maxE=1.0606536 v=0.0007746572
+constant n=(53,) Float32 shape=NGP() maxE=4.8426557 v=-0.00032225117
+constant n=(71,) Float32 shape=NGP() maxE=15.327673 v=0.022510136
+constant n=(103,) Float32 shape=NGP() maxE=6.1496086 v=-0.0080086505
+constant n=(31, 4) Float32 shape=NGP() maxE=2.9048932 v=0.0069686794
+constant n=(31, 3, 3) Float32 shape=NGP() maxE=3.3186252 v=0.004895578
+seam Float64 NGP() result=[0.0, 0.0, 0.0, 0.0] expected=[1.0, 0.0, 0.0, 0.0]
+seam Float64 CIC() result=[0.5, 0.5, 0.5, 0.0] expected=[0.5000000000000001, 0.5, 0.49999999999999994, 2.7755575615628914e-17]
+constant n=(5,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(7,) Float64 shape=NGP() maxE=0.4270475338505526 v=-0.004270475338505526
+constant n=(9,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float64 shape=NGP() maxE=0.01575349752536976 v=4.48391290512319e-5
+constant n=(13,) Float64 shape=NGP() maxE=0.10186212338946378 v=0.0010186212338946378
+constant n=(17,) Float64 shape=NGP() maxE=0.23906659156493415 v=-0.001610826228706172
+constant n=(19,) Float64 shape=NGP() maxE=0.6817973534938842 v=0.0038642367870674317
+constant n=(23,) Float64 shape=NGP() maxE=1.662537827237714 v=-0.0093105597787714
+constant n=(29,) Float64 shape=NGP() maxE=0.18309382625631623 v=0.0007281385278134626
+constant n=(31,) Float64 shape=NGP() maxE=0.41213331538083803 v=0.0018653718938367583
+constant n=(37,) Float64 shape=NGP() maxE=3.963469946188178 v=0.0011788410700029263
+constant n=(43,) Float64 shape=NGP() maxE=4.900248541783678 v=-0.0010824330272414184
+constant n=(53,) Float64 shape=NGP() maxE=5.320341060022543 v=-0.008341332238232562
+constant n=(71,) Float64 shape=NGP() maxE=4.817695903905612 v=-0.00901237035316792
+constant n=(103,) Float64 shape=NGP() maxE=9.384187441298447 v=0.01950236019951112
+constant n=(31, 4) Float64 shape=NGP() maxE=0.41213331538083803 v=0.0018653718938367583
+constant n=(31, 3, 3) Float64 shape=NGP() maxE=0.8475394370445871 v=-8.464585060561913e-5
+constant n=(11,) Float64 shape=CIC() maxE=0.01575349752536976 v=4.4839114379332214e-5
+constant n=(17,) Float64 shape=CIC() maxE=0.23906659156493415 v=-0.0016108197418033242
+constant n=(23,) Float64 shape=CIC() maxE=1.662537827237714 v=-0.009310343062462914
+constant n=(31,) Float64 shape=CIC() maxE=0.41213331538083803 v=0.0018653515057924725
+constant n=(71,) Float64 shape=CIC() maxE=4.817695903905612 v=-0.009012167296119464

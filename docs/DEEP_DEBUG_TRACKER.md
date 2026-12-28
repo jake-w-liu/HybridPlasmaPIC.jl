@@ -789,6 +789,18 @@ passed with bounds enabled.
 The physical CUDA 6.6.0 repeat refused both erased signs and kept
 the representable neighbor. The zero-bias rule is unchanged.
 
+**Electric work near reversal.** An almost complete reversal lost
+6.25–18.75% of the D1 proper solver's signed work. The sum of the
+opposing proper velocities is exact before scaling in this range.
+The [physical runs](../benchmark/measurements/cuda_null_modes_2026_12_28/README.md)
+matched the high-precision reference to one ulp in ten cases.
+Both CUDA.jl versions passed the 864 D1 tests, 50 reversal checks
+and four ordinary historical comparisons. An affected historical
+receipt can fail strict replay. The same study records the negative
+periodic images in `49dcf672` and charge projection in `dd576ad8`.
+Ordinary D3 solves transferred 8–16 additional bytes on 6.6.0.
+Elapsed times increased under shared load.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

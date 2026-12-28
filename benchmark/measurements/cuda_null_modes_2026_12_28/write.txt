@@ -1,0 +1,34 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.5.0"
+BEGIN baseline
+got = (0.98733014f0, 0.9613933f0)
+exact = (0.98733014f0, 0.9613933f0)
+got = (0.99814975f0, 0.8905316f0)
+exact = (0.99814975f0, 0.8905316f0)
+got = (0.9954928f0, 0.8961381f0)
+exact = (0.9954928f0, 0.8961381f0)
+got = (0.7904141260215911, 0.500264292955198)
+exact = (0.7904141260215911, 0.500264292955198)
+got = (0.9818162339653517, 0.7665700722997272)
+exact = (0.9818162339653517, 0.7665700722997272)
+got = (0.9979354485801976, 0.9347606599490351)
+exact = (0.9979354485801976, 0.9347606599490351)
+BEGIN histories
+(n = (7,), T = Float32, shape = CIC(), proper = false, write = true, m = 3)
+(n = (7,), T = Float32, shape = CIC(), proper = true, write = true, m = 3)
+(n = (7, 4), T = Float32, shape = TSC(), proper = false, write = true, m = 3)
+(n = (7, 4), T = Float32, shape = TSC(), proper = true, write = true, m = 3)
+(n = (7, 4, 3), T = Float32, shape = PCS(), proper = false, write = true, m = 3)
+(n = (7, 4, 3), T = Float32, shape = PCS(), proper = true, write = true, m = 3)
+(n = (7,), T = Float64, shape = CIC(), proper = false, write = true, m = 3)
+(n = (7,), T = Float64, shape = CIC(), proper = true, write = true, m = 3)
+(n = (7, 4), T = Float64, shape = TSC(), proper = false, write = true, m = 3)
+(n = (7, 4), T = Float64, shape = TSC(), proper = true, write = true, m = 3)
+(n = (7, 4, 3), T = Float64, shape = PCS(), proper = false, write = true, m = 3)
+(n = (7, 4, 3), T = Float64, shape = PCS(), proper = true, write = true, m = 3)
+Test Summary:                 | Total     Time
+Pre-projection CUDA histories |     0  1m12.0s

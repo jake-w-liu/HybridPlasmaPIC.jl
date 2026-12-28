@@ -1,0 +1,301 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.4.0"
+ARGS = ["device/cuda_coupling.jl", "device/cuda_electrostatic", "device/cuda_motion.jl", "device/cuda_primitives.jl", "device/cuda_transfer_tree.jl"]
+[testset] depth=2 seconds=9.5 compile=6.8 name=Public periodic CUDA coupling Float32 (5,)
+[testset] depth=2 seconds=7.5 compile=4.9 name=Public periodic CUDA coupling Float32 (2, 5)
+[testset] depth=2 seconds=8.0 compile=5.2 name=Public periodic CUDA coupling Float32 (3, 2, 4)
+[testset] depth=2 seconds=7.3 compile=4.5 name=Public periodic CUDA coupling Float64 (5,)
+[testset] depth=2 seconds=8.2 compile=5.3 name=Public periodic CUDA coupling Float64 (2, 5)
+[testset] depth=2 seconds=7.9 compile=5.0 name=Public periodic CUDA coupling Float64 (3, 2, 4)
+[testset] depth=1 seconds=52.1 compile=35.2 name=device/cuda_coupling.jl
+[testset] depth=2 seconds=12.7 compile=11.3 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=6.5 compile=4.0 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=2.4 compile=1.7 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=6.4 compile=5.2 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=1.9 compile=1.4 name=No force from a uniform background, proper motion false
+[testset] depth=2 seconds=1.1 compile=1.0 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=3.6 compile=3.0 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=5.7 compile=4.2 name=Collision counts respect the bound species
+[testset] depth=2 seconds=5.9 compile=4.9 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=2.8 compile=2.3 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=2.3 compile=1.9 name=Stochastic cross collisions with unequal weights
+[testset] depth=2 seconds=4.4 compile=3.9 name=An earlier pair_supply batch exceeds the restart limit
+[testset] depth=2 seconds=4.7 compile=3.6 name=An earlier photoionization batch exceeds the restart limit
+[testset] depth=2 seconds=3.0 compile=2.4 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=9.0 compile=7.7 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=11.9 compile=10.4 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=89.8 compile=72.8 name=device/cuda_electrostatic.jl
+[testset] depth=2 seconds=10.0 compile=8.1 name=Cartesian CUDA electrostatic (7,) Float32 NGP()
+[testset] depth=2 seconds=2.8 compile=2.3 name=Cartesian CUDA electrostatic (7,) Float32 CIC()
+[testset] depth=2 seconds=2.7 compile=2.3 name=Cartesian CUDA electrostatic (7,) Float32 TSC()
+[testset] depth=2 seconds=2.4 compile=1.9 name=Cartesian CUDA electrostatic (7,) Float32 PCS()
+[testset] depth=2 seconds=5.8 compile=4.5 name=Cartesian CUDA electrostatic (7,) Float64 NGP()
+[testset] depth=2 seconds=2.4 compile=1.9 name=Cartesian CUDA electrostatic (7,) Float64 PCS()
+[testset] depth=2 seconds=11.3 compile=9.3 name=Cartesian CUDA electrostatic (6, 5) Float32 NGP()
+[testset] depth=2 seconds=2.9 compile=2.4 name=Cartesian CUDA electrostatic (6, 5) Float32 CIC()
+[testset] depth=2 seconds=3.0 compile=2.5 name=Cartesian CUDA electrostatic (6, 5) Float32 TSC()
+[testset] depth=2 seconds=2.8 compile=2.3 name=Cartesian CUDA electrostatic (6, 5) Float32 PCS()
+[testset] depth=2 seconds=9.1 compile=7.4 name=Cartesian CUDA electrostatic (6, 5) Float64 NGP()
+[testset] depth=2 seconds=3.0 compile=2.4 name=Cartesian CUDA electrostatic (6, 5) Float64 CIC()
+[testset] depth=2 seconds=3.0 compile=2.5 name=Cartesian CUDA electrostatic (6, 5) Float64 TSC()
+[testset] depth=2 seconds=2.8 compile=2.3 name=Cartesian CUDA electrostatic (6, 5) Float64 PCS()
+[testset] depth=2 seconds=12.1 compile=10.1 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 NGP()
+[testset] depth=2 seconds=3.2 compile=2.6 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=3.2 compile=2.6 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=3.1 compile=2.5 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 PCS()
+[testset] depth=2 seconds=10.5 compile=8.6 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 NGP()
+[testset] depth=2 seconds=3.1 compile=2.5 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 CIC()
+[testset] depth=2 seconds=3.1 compile=2.5 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 TSC()
+[testset] depth=2 seconds=3.0 compile=2.5 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 PCS()
+[testset] depth=2 seconds=7.3 compile=6.1 name=Cartesian electrostatic restart and rollback
+[testset] depth=2 seconds=2.4 compile=2.4 name=Cartesian electrostatic admission and projected modes
+[testset] depth=2 seconds=3.7 compile=3.0 name=Large null modes and a unit charged sheet Float32 (7,)
+[testset] depth=2 seconds=2.7 compile=1.9 name=Large null modes and a unit charged sheet Float32 (7, 4)
+[testset] depth=2 seconds=3.9 compile=3.1 name=Large null modes and a unit charged sheet Float32 (7, 4, 2)
+[testset] depth=2 seconds=3.1 compile=2.6 name=Large null modes and a unit charged sheet Float64 (7,)
+[testset] depth=2 seconds=2.6 compile=1.9 name=Large null modes and a unit charged sheet Float64 (7, 4)
+[testset] depth=2 seconds=3.7 compile=2.8 name=Large null modes and a unit charged sheet Float64 (7, 4, 2)
+[testset] depth=2 seconds=2.3 compile=1.8 name=Signed device charge, (7,) Float32 TSC()
+[testset] depth=2 seconds=2.7 compile=2.1 name=Signed device charge, (6,) Float64 CIC()
+[testset] depth=2 seconds=1.5 compile=1.5 name=Signed device charge, (6, 5) Float32 NGP()
+[testset] depth=2 seconds=1.9 compile=1.7 name=Signed device charge, (6, 5) Float64 TSC()
+[testset] depth=2 seconds=2.0 compile=1.7 name=Signed device charge, (4, 3, 2) Float32 PCS()
+[testset] depth=2 seconds=2.0 compile=1.7 name=Signed device charge, (4, 3, 2) Float64 CIC()
+[testset] depth=2 seconds=7.2 compile=6.0 name=A neutral cell stays neutral through both kicks, Float32
+[testset] depth=2 seconds=6.0 compile=4.9 name=A neutral cell stays neutral through both kicks, Float64
+[testset] depth=2 seconds=4.7 compile=3.3 name=Proper velocity with signed charge (5,) NGP() Float32
+[testset] depth=2 seconds=1.5 compile=1.3 name=Proper velocity with signed charge (5,) CIC() Float32
+[testset] depth=2 seconds=1.2 compile=1.2 name=Proper velocity with signed charge (5,) TSC() Float32
+[testset] depth=2 seconds=1.6 compile=1.3 name=Proper velocity with signed charge (5,) PCS() Float32
+[testset] depth=2 seconds=3.0 compile=2.6 name=Proper velocity with signed charge (5, 4) NGP() Float32
+[testset] depth=2 seconds=1.7 compile=1.5 name=Proper velocity with signed charge (5, 4) CIC() Float32
+[testset] depth=2 seconds=1.7 compile=1.5 name=Proper velocity with signed charge (5, 4) TSC() Float32
+[testset] depth=2 seconds=1.6 compile=1.4 name=Proper velocity with signed charge (5, 4) PCS() Float32
+[testset] depth=2 seconds=3.4 compile=3.1 name=Proper velocity with signed charge (5, 3, 2) NGP() Float32
+[testset] depth=2 seconds=1.9 compile=1.6 name=Proper velocity with signed charge (5, 3, 2) CIC() Float32
+[testset] depth=2 seconds=1.8 compile=1.5 name=Proper velocity with signed charge (5, 3, 2) TSC() Float32
+[testset] depth=2 seconds=1.5 compile=1.5 name=Proper velocity with signed charge (5, 3, 2) PCS() Float32
+[testset] depth=2 seconds=3.5 compile=2.3 name=Proper velocity with signed charge (5,) NGP() Float64
+[testset] depth=2 seconds=1.7 compile=1.3 name=Proper velocity with signed charge (5,) TSC() Float64
+[testset] depth=2 seconds=1.2 compile=1.0 name=Proper velocity with signed charge (5,) PCS() Float64
+[testset] depth=2 seconds=2.1 compile=1.8 name=Proper velocity with signed charge (5, 4) NGP() Float64
+[testset] depth=2 seconds=1.4 compile=1.2 name=Proper velocity with signed charge (5, 4) CIC() Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=Proper velocity with signed charge (5, 4) TSC() Float64
+[testset] depth=2 seconds=1.4 compile=1.1 name=Proper velocity with signed charge (5, 4) PCS() Float64
+[testset] depth=2 seconds=2.4 compile=2.1 name=Proper velocity with signed charge (5, 3, 2) NGP() Float64
+[testset] depth=2 seconds=1.1 compile=1.1 name=Proper velocity with signed charge (5, 3, 2) CIC() Float64
+[testset] depth=2 seconds=1.5 compile=1.3 name=Proper velocity with signed charge (5, 3, 2) TSC() Float64
+[testset] depth=2 seconds=1.6 compile=1.3 name=Proper velocity with signed charge (5, 3, 2) PCS() Float64
+[testset] depth=2 seconds=3.1 compile=2.1 name=Proper velocity replay, restart and rollback (7,) Float32
+[testset] depth=2 seconds=2.6 compile=1.7 name=Proper velocity replay, restart and rollback (5, 4) Float32
+[testset] depth=2 seconds=2.6 compile=1.7 name=Proper velocity replay, restart and rollback (5, 3, 2) Float32
+[testset] depth=2 seconds=2.4 compile=1.4 name=Proper velocity replay, restart and rollback (7,) Float64
+[testset] depth=2 seconds=1.9 compile=1.2 name=Proper velocity replay, restart and rollback (5, 4) Float64
+[testset] depth=2 seconds=2.0 compile=1.3 name=Proper velocity replay, restart and rollback (5, 3, 2) Float64
+[testset] depth=2 seconds=1.5 compile=1.4 name=Cartesian relativistic admission Float32
+[testset] depth=2 seconds=1.4 compile=1.3 name=Cartesian relativistic admission Float64
+[testset] depth=1 seconds=225.2 compile=183.1 name=device/cuda_electrostatic_cartesian.jl
+[testset] depth=2 seconds=5.0 compile=4.3 name=Cartesian bath and electric endpoint, 1, Float32
+[testset] depth=2 seconds=5.1 compile=4.5 name=Cartesian bath and electric endpoint, 2, Float64
+[testset] depth=2 seconds=5.2 compile=4.5 name=Cartesian bath and electric endpoint, 3, Float32
+[testset] depth=2 seconds=4.4 compile=3.9 name=Cartesian bath and electric endpoint, 3, Float64
+[testset] depth=2 seconds=3.0 compile=2.8 name=Bath moments, identity and late rejection
+[testset] depth=1 seconds=23.2 compile=20.4 name=device/cuda_electrostatic_cartesian_bath.jl
+[testset] depth=2 seconds=2.5 compile=0.9 name=CUDA charge replay arithmetic, Float32, NGP()
+[testset] depth=3 seconds=1.1 compile=0.9 name=sum, 1 markers
+[testset] depth=2 seconds=2.9 compile=1.4 name=CUDA charge replay arithmetic, Float64, NGP()
+[testset] depth=3 seconds=1.1 compile=0.9 name=sum, 1 markers
+[testset] depth=2 seconds=2.6 compile=1.1 name=CUDA charge replay arithmetic, Float64, CIC()
+[testset] depth=1 seconds=8.2 compile=3.5 name=device/cuda_electrostatic_replay.jl
+[testset] depth=2 seconds=1.6 compile=1.0 name=Device Boris steps at launch boundaries Float32 1
+[testset] depth=2 seconds=1.7 compile=1.1 name=Device Boris steps at launch boundaries Float32 2
+[testset] depth=2 seconds=1.8 compile=1.2 name=Device Boris steps at launch boundaries Float32 3
+[testset] depth=2 seconds=2.0 compile=1.3 name=Device Boris steps at launch boundaries Float64 1
+[testset] depth=2 seconds=1.8 compile=1.1 name=Device Boris steps at launch boundaries Float64 2
+[testset] depth=2 seconds=1.8 compile=1.1 name=Device Boris steps at launch boundaries Float64 3
+[testset] depth=2 seconds=1.0 compile=0.7 name=Device periodic images Float32 1
+[testset] depth=2 seconds=1.6 compile=1.3 name=Device motion rejects the whole batch Float32
+[testset] depth=2 seconds=1.5 compile=0.7 name=Device motion rejects the whole batch Float64
+(T = Float32, sign = -1, errors = [0.0029693044365251, 0.0007293618858659201, 0.00017980706103681854], order = [2.025418301290658, 2.0201851342785306])
+(T = Float32, sign = 1, errors = [0.0029693044365251, 0.0007293618858659201, 0.00017980706103681854], order = [2.025418301290658, 2.0201851342785306])
+(T = Float64, sign = -1, errors = [0.002969462942158607, 0.0007289927387010842, 0.0001805104746281927], order = [2.0262256789753295, 2.0138218883492995])
+(T = Float64, sign = 1, errors = [0.002969462942158607, 0.0007289927387010842, 0.0001805104746281927], order = [2.0262256789753295, 2.0138218883492995])
+[testset] depth=1 seconds=20.3 compile=13.1 name=device/cuda_motion.jl
+[testset] depth=2 seconds=1.6 compile=1.3 name=Spline support and work Float32 NGP()
+[testset] depth=2 seconds=1.6 compile=1.2 name=Spline support and work Float32 CIC()
+[testset] depth=2 seconds=1.4 compile=1.1 name=Spline support and work Float32 TSC()
+[testset] depth=2 seconds=2.1 compile=1.7 name=Spline support and work Float32 PCS()
+[testset] depth=2 seconds=2.1 compile=1.7 name=Spline support and work Float64 NGP()
+[testset] depth=2 seconds=1.4 compile=1.0 name=Spline support and work Float64 CIC()
+[testset] depth=2 seconds=1.9 compile=1.4 name=Spline support and work Float64 TSC()
+[testset] depth=2 seconds=2.0 compile=1.0 name=Spline support and work Float64 PCS()
+[testset] depth=2 seconds=3.4 compile=2.1 name=Last CUDA block and periodic spline anchors near the index limit
+[testset] depth=2 seconds=1.7 compile=1.2 name=D1 charge and particle work 2 CIC()
+[testset] depth=2 seconds=1.8 compile=1.5 name=D1 charge and particle work 2 TSC()
+[testset] depth=2 seconds=5.5 compile=4.7 name=Boris, winding and motion reductions 1 Float64
+[testset] depth=2 seconds=5.4 compile=4.2 name=Boris, winding and motion reductions 3 Float32
+[testset] depth=1 seconds=38.0 compile=29.6 name=device/cuda_primitives.jl
+[testset] depth=1 seconds=0.8 compile=0.2 name=device/cuda_transfer_tree.jl
+[testset] depth=0 seconds=457.9 compile=358.4 name=HybridPlasmaPIC
+Test Summary:   |  Pass  Total     Time
+HybridPlasmaPIC | 59768  59768  7m37.9s
+>>> orbit
+(julia = v"1.13.5", threads = 1, cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell", driver = v"13.2.0", runtime = v"13.4.0", shared = true)
+(T = Float32, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 0.0f0)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 80, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 426612, used_high = 12634360, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0409032, cpu_bytes = 2088304, gpu_bytes = 512, step = 68, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0400486, cpu_bytes = 2088464, gpu_bytes = 512, step = 132, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0542304, cpu_bytes = 2088464, gpu_bytes = 512, step = 196, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0464737, cpu_bytes = 2088464, gpu_bytes = 512, step = 260, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0117025, cpu_bytes = 208599, gpu_bytes = 684668)
+(name = :diagnose, time = 0.0018366, cpu_bytes = 832391, gpu_bytes = 0)
+(name = :save, time = 0.0148845, cpu_bytes = 356290, gpu_bytes = 8)
+(name = :archive, time = 0.0576918, cpu_bytes = 1103291, gpu_bytes = 8)
+(name = :load, time = 0.0033572, cpu_bytes = 298043, gpu_bytes = 401416)
+(name = :resume, time = 0.0032258, cpu_bytes = 540306, gpu_bytes = 401416)
+(raw = 237571, archive = 238021)
+(T = Float32, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 8.388608f6)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 80, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 426612, used_high = 4966484, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0587649, cpu_bytes = 2132336, gpu_bytes = 512, step = 68, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0421743, cpu_bytes = 2132640, gpu_bytes = 512, step = 132, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0459258, cpu_bytes = 2132528, gpu_bytes = 512, step = 196, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0465795, cpu_bytes = 2132288, gpu_bytes = 512, step = 260, live = 426612, used_high = 427124, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0011572, cpu_bytes = 208295, gpu_bytes = 684668)
+(name = :diagnose, time = 0.0024432, cpu_bytes = 838359, gpu_bytes = 0)
+(name = :save, time = 0.0142667, cpu_bytes = 354891, gpu_bytes = 8)
+(name = :archive, time = 0.0555561, cpu_bytes = 1106130, gpu_bytes = 8)
+(name = :load, time = 0.002228, cpu_bytes = 298843, gpu_bytes = 401416)
+(name = :resume, time = 0.0033706, cpu_bytes = 540978, gpu_bytes = 401416)
+(raw = 237571, archive = 238021)
+(T = Float32, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 0.0f0)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 80, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 1706164, used_high = 7020268, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0665286, cpu_bytes = 2228112, gpu_bytes = 1536, step = 68, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0487781, cpu_bytes = 2227440, gpu_bytes = 1536, step = 132, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0576097, cpu_bytes = 2227360, gpu_bytes = 1536, step = 196, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0470603, cpu_bytes = 2227840, gpu_bytes = 1536, step = 260, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0137144, cpu_bytes = 641767, gpu_bytes = 2738380)
+(name = :diagnose, time = 0.003352, cpu_bytes = 3218490, gpu_bytes = 0)
+(name = :save, time = 0.0169244, cpu_bytes = 1081292, gpu_bytes = 24)
+(name = :archive, time = 0.052142, cpu_bytes = 3601468, gpu_bytes = 24)
+(name = :load, time = 0.0026348, cpu_bytes = 1025340, gpu_bytes = 1605656)
+(name = :resume, time = 0.0050189, cpu_bytes = 1977043, gpu_bytes = 1605656)
+(raw = 947203, archive = 947653)
+(T = Float32, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 8.388608f6)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 80, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 1706164, used_high = 19858804, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0439258, cpu_bytes = 2272784, gpu_bytes = 1536, step = 68, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0599382, cpu_bytes = 2272608, gpu_bytes = 1536, step = 132, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.048545, cpu_bytes = 2272864, gpu_bytes = 1536, step = 196, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0485798, cpu_bytes = 2272720, gpu_bytes = 1536, step = 260, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0014556, cpu_bytes = 641543, gpu_bytes = 2738380)
+(name = :diagnose, time = 0.0036605, cpu_bytes = 3242954, gpu_bytes = 0)
+(name = :save, time = 0.0108358, cpu_bytes = 1082060, gpu_bytes = 24)
+(name = :archive, time = 0.0515483, cpu_bytes = 3601884, gpu_bytes = 24)
+(name = :load, time = 0.0025947, cpu_bytes = 1026076, gpu_bytes = 1605656)
+(name = :resume, time = 0.0042447, cpu_bytes = 1977955, gpu_bytes = 1605656)
+(raw = 947203, archive = 947653)
+(T = Float64, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 0.0)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 88, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 462544, used_high = 17754992, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0469783, cpu_bytes = 1822224, gpu_bytes = 1024, step = 68, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0477921, cpu_bytes = 1822256, gpu_bytes = 1024, step = 132, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0607591, cpu_bytes = 1822672, gpu_bytes = 1024, step = 196, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0531483, cpu_bytes = 1821920, gpu_bytes = 1024, step = 260, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.006989, cpu_bytes = 296951, gpu_bytes = 634592)
+(name = :diagnose, time = 0.0035244, cpu_bytes = 854742, gpu_bytes = 0)
+(name = :save, time = 0.0092506, cpu_bytes = 376631, gpu_bytes = 16)
+(name = :archive, time = 0.0467974, cpu_bytes = 1072279, gpu_bytes = 16)
+(name = :load, time = 0.0027382, cpu_bytes = 316711, gpu_bytes = 415760)
+(name = :resume, time = 0.0021784, cpu_bytes = 580494, gpu_bytes = 415760)
+(raw = 259075, archive = 259525)
+(T = Float64, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 4.503599627370496e15)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 88, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 462544, used_high = 5002980, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0471173, cpu_bytes = 1872720, gpu_bytes = 1024, step = 68, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0546647, cpu_bytes = 1872160, gpu_bytes = 1024, step = 132, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0502214, cpu_bytes = 1872384, gpu_bytes = 1024, step = 196, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0493202, cpu_bytes = 1872320, gpu_bytes = 1024, step = 260, live = 462544, used_high = 463568, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.0015907, cpu_bytes = 296711, gpu_bytes = 634592)
+(name = :diagnose, time = 0.001575, cpu_bytes = 860790, gpu_bytes = 0)
+(name = :save, time = 0.0114194, cpu_bytes = 377383, gpu_bytes = 16)
+(name = :archive, time = 0.0663314, cpu_bytes = 1072951, gpu_bytes = 16)
+(name = :load, time = 0.0018041, cpu_bytes = 317479, gpu_bytes = 415760)
+(name = :resume, time = 0.0029527, cpu_bytes = 581230, gpu_bytes = 415760)
+(raw = 259075, archive = 259525)
+(T = Float64, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 0.0)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 88, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 1849680, used_high = 6906372, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0598176, cpu_bytes = 1961392, gpu_bytes = 3072, step = 68, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0640149, cpu_bytes = 1961392, gpu_bytes = 3072, step = 132, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0505802, cpu_bytes = 1961328, gpu_bytes = 3072, step = 196, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0502017, cpu_bytes = 1961440, gpu_bytes = 3072, step = 260, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.0050611, cpu_bytes = 1031175, gpu_bytes = 2537856)
+(name = :diagnose, time = 0.0033501, cpu_bytes = 3329062, gpu_bytes = 0)
+(name = :save, time = 0.0117381, cpu_bytes = 1186183, gpu_bytes = 48)
+(name = :archive, time = 0.0568771, cpu_bytes = 3752407, gpu_bytes = 48)
+(name = :load, time = 0.0025061, cpu_bytes = 1126087, gpu_bytes = 1663024)
+(name = :resume, time = 0.0050927, cpu_bytes = 2164110, gpu_bytes = 1663024)
+(raw = 1033219, archive = 1033669)
+(T = Float64, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 4.503599627370496e15)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 88, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 1849680, used_high = 20003652, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0622127, cpu_bytes = 2006224, gpu_bytes = 3072, step = 68, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0624231, cpu_bytes = 2006096, gpu_bytes = 3072, step = 132, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0660439, cpu_bytes = 2007200, gpu_bytes = 3072, step = 196, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0482248, cpu_bytes = 2006544, gpu_bytes = 3072, step = 260, live = 1849680, used_high = 1852752, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.0017478, cpu_bytes = 1031063, gpu_bytes = 2537856)
+(name = :diagnose, time = 0.0038108, cpu_bytes = 3353558, gpu_bytes = 0)
+(name = :save, time = 0.0122863, cpu_bytes = 1186887, gpu_bytes = 48)
+(name = :archive, time = 0.0513546, cpu_bytes = 3753031, gpu_bytes = 48)
+(name = :load, time = 0.0026142, cpu_bytes = 1126759, gpu_bytes = 1663024)
+(name = :resume, time = 0.0045285, cpu_bytes = 2164814, gpu_bytes = 1663024)
+(raw = 1033219, archive = 1033669)
+Test Summary:                    | Pass  Total   Time
+Mobile probes of a charged sheet |  160    160  30.5s
+>>> lowering
+(julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, name = :deposit, entries = 4, f32 = 5, f64 = 14, ftz = 0, instructions = SubString{String}[], round = 2, time = 0.000205, cpu_bytes = 4752, gpu_bytes = 384, downloaded = 24, calls = 1, uploaded = 0, internal = 120)
+(T = Float32, name = :gather, entries = 2, f32 = 12, f64 = 6, ftz = 0, instructions = SubString{String}[], round = 3, time = 0.0003906, cpu_bytes = 7488, gpu_bytes = 3108, downloaded = 24, calls = 1, uploaded = 0, internal = 3084)
+(T = Float32, name = :push, entries = 3, f32 = 148, f64 = 0, ftz = 0, instructions = SubString{String}[], round = 102, time = 0.0003498, cpu_bytes = 18864, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+(T = Float32, name = :wrap, entries = 3, f32 = 240, f64 = 0, ftz = 4, instructions = SubString{String}["rcp.approx.ftz.f32"], round = 58, time = 0.0002945, cpu_bytes = 7968, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+(T = Float64, name = :deposit, entries = 4, f32 = 0, f64 = 13, ftz = 0, instructions = SubString{String}[], round = 1, time = 0.0002338, cpu_bytes = 4400, gpu_bytes = 264, downloaded = 24, calls = 1, uploaded = 0, internal = 240)
+(T = Float64, name = :gather, entries = 2, f32 = 0, f64 = 6, ftz = 0, instructions = SubString{String}[], round = 0, time = 0.0004051, cpu_bytes = 7552, gpu_bytes = 6192, downloaded = 24, calls = 1, uploaded = 0, internal = 6168)
+(T = Float64, name = :push, entries = 3, f32 = 0, f64 = 186, ftz = 0, instructions = SubString{String}[], round = 100, time = 0.0001798, cpu_bytes = 18944, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+(T = Float64, name = :wrap, entries = 3, f32 = 0, f64 = 120, ftz = 0, instructions = SubString{String}[], round = 34, time = 0.0001535, cpu_bytes = 8528, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+Test Summary:                         | Pass  Total   Time
+PTX and copies for the public D3 path |   28     28  11.3s
+(T = Float32, operation = :normalize, downloaded = 1, calls = 1, uploaded = 0, internal = 0)
+Test Summary:                       | Pass  Total   Time
+Pressure conversion on CUDA Float32 |   98     98  10.6s
+(T = Float64, operation = :normalize, downloaded = 1, calls = 1, uploaded = 0, internal = 0)
+Test Summary:                       | Pass  Total  Time
+Pressure conversion on CUDA Float64 |   98     98  7.9s
+(T = Float32, seed = 95, images = 32158, mismatches = 0)
+Test Summary:                                   | Pass  Total  Time
+Device periodic images across exponents Float32 |    7      7  1.6s
+(T = Float64, seed = 95, images = 32242, mismatches = 0)
+Test Summary:                                   | Pass  Total  Time
+Device periodic images across exponents Float64 |    7      7  0.9s

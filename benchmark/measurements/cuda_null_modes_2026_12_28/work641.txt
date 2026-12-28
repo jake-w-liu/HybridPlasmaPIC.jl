@@ -1,0 +1,44 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.4.0"
+(v = 1.125, w = 5.301437602932778, h = 2.6666666666666656, M = 1.0, Ex = [-1.6875000000000009, 0.0, 1.6875000000000009, 0.0], x = [1.0, 1.0, 1.0], u = [-1.1250000000000004, 1.1250000000000004, 0.0], work = 9.992007221626409e-16, exact = 9.99200722162641e-16, delta = -1.9721522630525295e-31)
+(v = 1.125, w = 5.301437602932778, h = 2.6666666666666656, M = 4.503599627370496e15, Ex = [-1.6875000000000009, 0.0, 1.6875000000000009, 0.0], x = [1.0, 1.0, 1.0], u = [-1.1250000000000004, 1.1250000000000004, 0.0], work = 4.5, exact = 4.500000000000001, delta = -8.881784197001252e-16)
+(v = 1.25, w = 6.544984694978739, h = 2.399999999999999, M = 1.0, Ex = [-2.0833333333333344, 0.0, 2.0833333333333344, 0.0], x = [1.0, 1.0, 1.0], u = [-1.2500000000000004, 1.2500000000000004, 0.0], work = 1.1102230246251567e-15, exact = 1.1102230246251567e-15, delta = 0.0)
+(v = 1.25, w = 6.544984694978739, h = 2.399999999999999, M = 4.503599627370496e15, Ex = [-2.0833333333333344, 0.0, 2.0833333333333344, 0.0], x = [1.0, 1.0, 1.0], u = [-1.2500000000000004, 1.2500000000000004, 0.0], work = 5.000000000000001, exact = 5.000000000000001, delta = 0.0)
+(v = 1.5, w = 9.424777960769383, h = 1.9999999999999993, M = 1.0, Ex = [-3.0000000000000013, 0.0, 3.0000000000000013, 0.0], x = [1.0, 1.0, 1.0], u = [-1.5000000000000004, 1.5000000000000004, 0.0], work = 1.332267629550188e-15, exact = 1.332267629550188e-15, delta = 0.0)
+(v = 1.5, w = 9.424777960769383, h = 1.9999999999999993, M = 4.503599627370496e15, Ex = [-3.0000000000000013, 0.0, 3.0000000000000013, 0.0], x = [1.0, 1.0, 1.0], u = [-1.5000000000000004, 1.5000000000000004, 0.0], work = 6.000000000000001, exact = 6.000000000000001, delta = 0.0)
+(v = 1.625, w = 11.061024134514067, h = 1.8461538461538456, M = 1.0, Ex = [-3.520833333333335, 0.0, 3.520833333333335, 0.0], x = [1.0, 1.0, 1.0], u = [-1.6250000000000004, 1.6250000000000004, 0.0], work = 1.4432899320127035e-15, exact = 1.4432899320127037e-15, delta = -1.9721522630525295e-31)
+(v = 1.625, w = 11.061024134514067, h = 1.8461538461538456, M = 4.503599627370496e15, Ex = [-3.520833333333335, 0.0, 3.520833333333335, 0.0], x = [1.0, 1.0, 1.0], u = [-1.6250000000000004, 1.6250000000000004, 0.0], work = 6.5, exact = 6.500000000000001, delta = -8.881784197001252e-16)
+(v = 1.75, w = 12.828170002158325, h = 1.714285714285714, M = 1.0, Ex = [-4.083333333333335, 0.0, 4.083333333333335, 0.0], x = [1.0, 1.0, 1.0], u = [-1.7500000000000004, 1.7500000000000004, 0.0], work = 1.5543122344752194e-15, exact = 1.5543122344752194e-15, delta = 0.0)
+(v = 1.75, w = 12.828170002158325, h = 1.714285714285714, M = 4.503599627370496e15, Ex = [-4.083333333333335, 0.0, 4.083333333333335, 0.0], x = [1.0, 1.0, 1.0], u = [-1.7500000000000004, 1.7500000000000004, 0.0], work = 7.000000000000001, exact = 7.000000000000001, delta = 0.0)
+Test Summary:            | Pass  Total   Time
+Reversal work and replay |   50     50  22.5s
+[testset] depth=2 seconds=8.2 compile=7.3 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=2.5 compile=1.8 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=4.0 compile=2.7 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=1.5 compile=1.1 name=No force from a uniform background, proper motion false
+[testset] depth=2 seconds=1.2 compile=1.2 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=3.7 compile=3.1 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=5.7 compile=4.1 name=Collision counts respect the bound species
+[testset] depth=2 seconds=6.1 compile=4.6 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=2.7 compile=2.1 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=2.2 compile=1.8 name=Stochastic cross collisions with unequal weights
+[testset] depth=2 seconds=4.8 compile=4.3 name=An earlier pair_supply batch exceeds the restart limit
+[testset] depth=2 seconds=5.6 compile=4.3 name=An earlier photoionization batch exceeds the restart limit
+[testset] depth=2 seconds=3.9 compile=3.1 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=1.0 compile=0.7 name=Photoionization recoil, inventory and latest endpoint
+[testset] depth=2 seconds=1.4 compile=0.7 name=Population growth across a 32-bit ID boundary
+[testset] depth=2 seconds=10.7 compile=9.1 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=12.3 compile=10.7 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=82.2 compile=66.5 name=device/cuda_electrostatic.jl
+[testset] depth=2 seconds=2.5 compile=0.8 name=Proper electric kick work near reversal
+[testset] depth=1 seconds=2.8 compile=1.0 name=device/cuda_electrostatic_work.jl
+[testset] depth=0 seconds=85.3 compile=67.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  864    864  1m25.3s
+(n = (7,), T = Float64, shape = CIC(), proper = true, write = false, m = 3)
+Test Summary:                  | Pass  Total  Time
+Historical proper continuation |    4      4  0.4s

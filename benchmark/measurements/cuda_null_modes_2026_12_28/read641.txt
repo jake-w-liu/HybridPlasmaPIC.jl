@@ -1,0 +1,63 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.4.0"
+seam Float32 NGP() result=Float32[1.0, 0.0, 0.0, 0.0] expected=Float32[1.0, 0.0, 0.0, 0.0]
+seam Float32 CIC() result=Float32[0.50000006, 0.5, 0.49999997, 1.4901161f-8] expected=Float32[0.50000006, 0.5, 0.49999997, 1.4901161f-8]
+constant n=(5,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(7,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(9,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(13,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(17,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(19,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(23,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(29,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(31,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(37,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(43,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(53,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(71,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(103,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 4) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 3, 3) Float32 shape=NGP() maxE=0.0 v=0.0
+seam Float64 NGP() result=[1.0, 0.0, 0.0, 0.0] expected=[1.0, 0.0, 0.0, 0.0]
+seam Float64 CIC() result=[0.5000000000000001, 0.5, 0.49999999999999994, 2.7755575615628914e-17] expected=[0.5000000000000001, 0.5, 0.49999999999999994, 2.7755575615628914e-17]
+constant n=(5,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(7,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(9,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(13,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(17,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(19,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(23,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(29,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(31,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(37,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(43,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(53,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(71,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(103,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 4) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 3, 3) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(17,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(23,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(31,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(71,) Float64 shape=CIC() maxE=0.0 v=0.0
+(n = (7,), T = Float32, shape = CIC(), proper = false, write = false, m = 1)
+(n = (7,), T = Float32, shape = CIC(), proper = true, write = false, m = 1)
+(n = (7, 4), T = Float32, shape = TSC(), proper = false, write = false, m = 1)
+(n = (7, 4), T = Float32, shape = TSC(), proper = true, write = false, m = 1)
+(n = (7, 4, 3), T = Float32, shape = PCS(), proper = false, write = false, m = 1)
+(n = (7, 4, 3), T = Float32, shape = PCS(), proper = true, write = false, m = 1)
+(n = (7,), T = Float64, shape = CIC(), proper = false, write = false, m = 1)
+(n = (7,), T = Float64, shape = CIC(), proper = true, write = false, m = 3)
+(n = (7, 4), T = Float64, shape = TSC(), proper = false, write = false, m = 1)
+(n = (7, 4), T = Float64, shape = TSC(), proper = true, write = false, m = 1)
+(n = (7, 4, 3), T = Float64, shape = PCS(), proper = false, write = false, m = 1)
+(n = (7, 4, 3), T = Float64, shape = PCS(), proper = true, write = false, m = 1)
+Test Summary:                 | Pass  Total   Time
+Pre-projection CUDA histories |   48     48  54.5s

@@ -112,6 +112,12 @@ end
     r0, r1 =
         _cesr_scaled_shell((before, y, z), c, scale), _cesr_scaled_shell((after, y, z), c, scale)
     sum_axial = CUDA.add_rn(CUDA.div_rn(before, axial), CUDA.div_rn(after, axial))
+    if abs(sum_axial) <= sqrt(eps(Float64))
+        # Near reversal, dividing first can lose over half the bits
+        # of the work. The opposite velocities are within a factor of
+        # two, so adding them before scaling is exact by Sterbenz.
+        sum_axial = CUDA.div_rn(CUDA.add_rn(before, after), axial)
+    end
     factor = CUDA.div_rn(sum_axial, CUDA.add_rn(r0, r1))
     difference = CUDA.sub_rn(after, before)
     return _cesr_product((mass, weight, difference, c, axial, factor), scale)

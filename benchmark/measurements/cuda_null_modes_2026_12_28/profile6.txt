@@ -1,0 +1,216 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.5.0"
+[testset] depth=2 seconds=11.5 compile=8.3 name=Public periodic CUDA coupling Float32 (5,)
+[testset] depth=2 seconds=8.3 compile=4.9 name=Public periodic CUDA coupling Float32 (2, 5)
+[testset] depth=2 seconds=9.0 compile=5.9 name=Public periodic CUDA coupling Float32 (3, 2, 4)
+[testset] depth=2 seconds=7.5 compile=4.8 name=Public periodic CUDA coupling Float64 (5,)
+[testset] depth=2 seconds=7.7 compile=4.8 name=Public periodic CUDA coupling Float64 (2, 5)
+[testset] depth=2 seconds=8.4 compile=5.2 name=Public periodic CUDA coupling Float64 (3, 2, 4)
+[testset] depth=1 seconds=57.0 compile=38.2 name=device/cuda_coupling.jl
+[testset] depth=0 seconds=57.8 compile=38.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1888   1888  57.8s
+>>> orbit
+(julia = v"1.13.5", threads = 1, cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", driver = v"13.2.0", runtime = v"13.5.0", shared = true)
+(T = Float32, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 0.0f0)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 84, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 426612, used_high = 684756, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0833741, cpu_bytes = 1326192, gpu_bytes = 1536, step = 68, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0436129, cpu_bytes = 1283216, gpu_bytes = 1536, step = 132, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0416259, cpu_bytes = 1281504, gpu_bytes = 1536, step = 196, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0404257, cpu_bytes = 1280208, gpu_bytes = 1536, step = 260, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0161193, cpu_bytes = 203335, gpu_bytes = 684684)
+(name = :diagnose, time = 0.0034756, cpu_bytes = 830471, gpu_bytes = 0)
+(name = :save, time = 0.0210256, cpu_bytes = 350370, gpu_bytes = 24)
+(name = :archive, time = 0.0829238, cpu_bytes = 1096523, gpu_bytes = 24)
+(name = :load, time = 0.003449, cpu_bytes = 292155, gpu_bytes = 401432)
+(name = :resume, time = 0.004403, cpu_bytes = 534226, gpu_bytes = 401432)
+(raw = 237571, archive = 238021)
+(T = Float32, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 8.388608f6)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 84, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 426612, used_high = 2485140, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0465676, cpu_bytes = 1304864, gpu_bytes = 1536, step = 68, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(time = 0.052087, cpu_bytes = 1299552, gpu_bytes = 1536, step = 132, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0439239, cpu_bytes = 1306064, gpu_bytes = 1536, step = 196, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0437504, cpu_bytes = 1300864, gpu_bytes = 1536, step = 260, live = 426612, used_high = 428148, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0016512, cpu_bytes = 202807, gpu_bytes = 684684)
+(name = :diagnose, time = 0.0018558, cpu_bytes = 836007, gpu_bytes = 0)
+(name = :save, time = 0.0231835, cpu_bytes = 347675, gpu_bytes = 24)
+(name = :archive, time = 0.0806631, cpu_bytes = 1098930, gpu_bytes = 24)
+(name = :load, time = 0.0031689, cpu_bytes = 292395, gpu_bytes = 401432)
+(name = :resume, time = 0.0037359, cpu_bytes = 534482, gpu_bytes = 401432)
+(raw = 237571, archive = 238021)
+(T = Float32, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 0.0f0)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 84, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 4263320, used_high = 7020556, reserved = 33554432, reserved_high = 33554432)
+(time = 0.058823, cpu_bytes = 1312768, gpu_bytes = 1536, step = 68, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0343675, cpu_bytes = 1299792, gpu_bytes = 1536, step = 132, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0439605, cpu_bytes = 1299376, gpu_bytes = 1536, step = 196, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0470697, cpu_bytes = 1300592, gpu_bytes = 1536, step = 260, live = 1706164, used_high = 1707700, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0112037, cpu_bytes = 634903, gpu_bytes = 2738380)
+(name = :diagnose, time = 0.0040105, cpu_bytes = 3216442, gpu_bytes = 0)
+(name = :save, time = 0.0212873, cpu_bytes = 1073388, gpu_bytes = 24)
+(name = :archive, time = 0.0860696, cpu_bytes = 3595251, gpu_bytes = 24)
+(name = :load, time = 0.004772, cpu_bytes = 1018124, gpu_bytes = 1605656)
+(name = :resume, time = 0.0055498, cpu_bytes = 1969443, gpu_bytes = 1605656)
+(raw = 947203, archive = 947653)
+(T = Float32, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 8.388608f6)
+(step = 3, e = 2.3351587608022584e-8, x = 2.0259665856059428e-7, v = 8.893158431888537e-11)
+(downloaded = 84, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 10524472, used_high = 19858828, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0482042, cpu_bytes = 1315776, gpu_bytes = 1536, step = 68, live = 1706164, used_high = 10524472, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0520374, cpu_bytes = 1315888, gpu_bytes = 1536, step = 132, live = 1706164, used_high = 10524472, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0421357, cpu_bytes = 1316976, gpu_bytes = 1536, step = 196, live = 1706164, used_high = 10524472, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0464063, cpu_bytes = 1320976, gpu_bytes = 1536, step = 260, live = 1706164, used_high = 10524472, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 2.3351587608022584e-8, x = 2.6378455242337395e-7, v = 8.364292749529767e-7)
+(name = :setup, time = 0.0014147, cpu_bytes = 633543, gpu_bytes = 2738380)
+(name = :diagnose, time = 0.005301, cpu_bytes = 3240874, gpu_bytes = 0)
+(name = :save, time = 0.0267236, cpu_bytes = 1073244, gpu_bytes = 24)
+(name = :archive, time = 0.0934777, cpu_bytes = 3593068, gpu_bytes = 24)
+(name = :load, time = 0.0043499, cpu_bytes = 1017580, gpu_bytes = 1605656)
+(name = :resume, time = 0.0060701, cpu_bytes = 1969427, gpu_bytes = 1605656)
+(raw = 947203, archive = 947653)
+(T = Float64, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 0.0)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 96, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 462544, used_high = 17120352, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0478241, cpu_bytes = 1099712, gpu_bytes = 3072, step = 68, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0486813, cpu_bytes = 1099504, gpu_bytes = 3072, step = 132, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0448819, cpu_bytes = 1103504, gpu_bytes = 3072, step = 196, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0551472, cpu_bytes = 1110368, gpu_bytes = 3072, step = 260, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.0136592, cpu_bytes = 293623, gpu_bytes = 634624)
+(name = :diagnose, time = 0.0027568, cpu_bytes = 853334, gpu_bytes = 0)
+(name = :save, time = 0.0263966, cpu_bytes = 370695, gpu_bytes = 48)
+(name = :archive, time = 0.0691703, cpu_bytes = 1065719, gpu_bytes = 48)
+(name = :load, time = 0.0035063, cpu_bytes = 311799, gpu_bytes = 415792)
+(name = :resume, time = 0.004551, cpu_bytes = 574910, gpu_bytes = 415792)
+(raw = 259075, archive = 259525)
+(T = Float64, n = (7, 8, 8), count = 3584, dt = 0.0009765625, background = 4.503599627370496e15)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 96, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 462544, used_high = 4368900, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0480821, cpu_bytes = 1124416, gpu_bytes = 3072, step = 68, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0484376, cpu_bytes = 1128000, gpu_bytes = 3072, step = 132, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0493398, cpu_bytes = 1123200, gpu_bytes = 3072, step = 196, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0465781, cpu_bytes = 1119216, gpu_bytes = 3072, step = 260, live = 462544, used_high = 465616, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.0009163, cpu_bytes = 292263, gpu_bytes = 634624)
+(name = :diagnose, time = 0.0020605, cpu_bytes = 859478, gpu_bytes = 0)
+(name = :save, time = 0.0167605, cpu_bytes = 370935, gpu_bytes = 48)
+(name = :archive, time = 0.0756753, cpu_bytes = 1068318, gpu_bytes = 48)
+(name = :load, time = 0.0027503, cpu_bytes = 311527, gpu_bytes = 415792)
+(name = :resume, time = 0.0036683, cpu_bytes = 575742, gpu_bytes = 415792)
+(raw = 259075, archive = 259525)
+(T = Float64, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 0.0)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 96, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 3851060, used_high = 6907068, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0523456, cpu_bytes = 1209024, gpu_bytes = 4608, step = 68, live = 1849824, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0658988, cpu_bytes = 1208112, gpu_bytes = 4608, step = 132, live = 1849680, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0546545, cpu_bytes = 1197840, gpu_bytes = 4608, step = 196, live = 1849680, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0391969, cpu_bytes = 1194752, gpu_bytes = 4608, step = 260, live = 1849680, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.0100444, cpu_bytes = 1027143, gpu_bytes = 2537880)
+(name = :diagnose, time = 0.0036911, cpu_bytes = 3327430, gpu_bytes = 0)
+(name = :save, time = 0.0272215, cpu_bytes = 1178679, gpu_bytes = 72)
+(name = :archive, time = 0.0920602, cpu_bytes = 3746878, gpu_bytes = 72)
+(name = :load, time = 0.0038285, cpu_bytes = 1120039, gpu_bytes = 1663048)
+(name = :resume, time = 0.0061629, cpu_bytes = 2157902, gpu_bytes = 1663048)
+(raw = 1033219, archive = 1033669)
+(T = Float64, n = (7, 16, 16), count = 14336, dt = 0.0009765625, background = 4.503599627370496e15)
+(step = 3, e = 1.1102230246251565e-16, x = 8.881784197001252e-16, v = 3.7947076036992655e-19)
+(downloaded = 96, calls = 4, uploaded = 0, internal = 0)
+(step = 4, live = 1849680, used_high = 17466036, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0367218, cpu_bytes = 1205792, gpu_bytes = 4608, step = 68, live = 1849752, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0397701, cpu_bytes = 1201776, gpu_bytes = 4608, step = 132, live = 1849680, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0393234, cpu_bytes = 1202992, gpu_bytes = 4608, step = 196, live = 1849680, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(time = 0.0417024, cpu_bytes = 1203472, gpu_bytes = 4608, step = 260, live = 1849680, used_high = 1854288, reserved = 33554432, reserved_high = 33554432)
+(step = 260, e = 1.1102230246251565e-16, x = 1.7763568394002505e-15, v = 2.983724378680108e-16)
+(name = :setup, time = 0.0011239, cpu_bytes = 1026039, gpu_bytes = 2537880)
+(name = :diagnose, time = 0.0032796, cpu_bytes = 3351718, gpu_bytes = 0)
+(name = :save, time = 0.0304555, cpu_bytes = 1178679, gpu_bytes = 72)
+(name = :archive, time = 0.1019911, cpu_bytes = 3747182, gpu_bytes = 72)
+(name = :load, time = 0.0039846, cpu_bytes = 1120199, gpu_bytes = 1663048)
+(name = :resume, time = 0.0061244, cpu_bytes = 2158286, gpu_bytes = 1663048)
+(raw = 1033219, archive = 1033669)
+Test Summary:                    | Pass  Total   Time
+Mobile probes of a charged sheet |  160    160  56.9s
+>>> lowering
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, name = :deposit, entries = 4, f32 = 5, f64 = 14, ftz = 0, round = 2, time = 0.0002806, cpu_bytes = 3856, gpu_bytes = 384, downloaded = 24, calls = 1, uploaded = 0, internal = 120)
+(T = Float32, name = :gather, entries = 2, f32 = 12, f64 = 6, ftz = 0, round = 3, time = 0.0004376, cpu_bytes = 6672, gpu_bytes = 3108, downloaded = 24, calls = 1, uploaded = 0, internal = 3084)
+(T = Float32, name = :push, entries = 3, f32 = 148, f64 = 0, ftz = 0, round = 102, time = 0.000238, cpu_bytes = 14880, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+(T = Float32, name = :wrap, entries = 3, f32 = 240, f64 = 0, ftz = 4, round = 58, time = 0.0001524, cpu_bytes = 6480, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+(T = Float64, name = :deposit, entries = 4, f32 = 0, f64 = 13, ftz = 0, round = 1, time = 0.0003462, cpu_bytes = 3312, gpu_bytes = 264, downloaded = 24, calls = 1, uploaded = 0, internal = 240)
+(T = Float64, name = :gather, entries = 2, f32 = 0, f64 = 6, ftz = 0, round = 0, time = 0.0004405, cpu_bytes = 6832, gpu_bytes = 6192, downloaded = 24, calls = 1, uploaded = 0, internal = 6168)
+(T = Float64, name = :push, entries = 3, f32 = 0, f64 = 186, ftz = 0, round = 100, time = 0.0001394, cpu_bytes = 14464, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+(T = Float64, name = :wrap, entries = 3, f32 = 0, f64 = 120, ftz = 0, round = 34, time = 0.0001301, cpu_bytes = 7120, gpu_bytes = 24, downloaded = 24, calls = 1, uploaded = 0, internal = 0)
+Test Summary:                         | Pass  Total  Time
+PTX and copies for the public D3 path |   28     28  6.1s
+(T = Float32, operation = :normalize, downloaded = 1, calls = 1, uploaded = 0, internal = 0)
+Test Summary:                       | Pass  Total  Time
+Pressure conversion on CUDA Float32 |   98     98  6.8s
+(T = Float64, operation = :normalize, downloaded = 1, calls = 1, uploaded = 0, internal = 0)
+Test Summary:                       | Pass  Total  Time
+Pressure conversion on CUDA Float64 |   98     98  6.2s
+>>> controls
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.5.0"
+seam Float32 NGP() result=Float32[1.0, 0.0, 0.0, 0.0] expected=Float32[1.0, 0.0, 0.0, 0.0]
+seam Float32 CIC() result=Float32[0.50000006, 0.5, 0.49999997, 1.4901161f-8] expected=Float32[0.50000006, 0.5, 0.49999997, 1.4901161f-8]
+constant n=(5,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(7,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(9,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(13,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(17,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(19,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(23,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(29,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(31,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(37,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(43,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(53,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(71,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(103,) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 4) Float32 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 3, 3) Float32 shape=NGP() maxE=0.0 v=0.0
+seam Float64 NGP() result=[1.0, 0.0, 0.0, 0.0] expected=[1.0, 0.0, 0.0, 0.0]
+seam Float64 CIC() result=[0.5000000000000001, 0.5, 0.49999999999999994, 2.7755575615628914e-17] expected=[0.5000000000000001, 0.5, 0.49999999999999994, 2.7755575615628914e-17]
+constant n=(5,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(7,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(9,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(13,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(17,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(19,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(23,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(29,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(31,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(37,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(43,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(53,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(71,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(103,) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 4) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(31, 3, 3) Float64 shape=NGP() maxE=0.0 v=0.0
+constant n=(11,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(17,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(23,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(31,) Float64 shape=CIC() maxE=0.0 v=0.0
+constant n=(71,) Float64 shape=CIC() maxE=0.0 v=0.0
