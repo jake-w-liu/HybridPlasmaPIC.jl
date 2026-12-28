@@ -801,6 +801,13 @@ periodic images in `49dcf672` and charge projection in `dd576ad8`.
 Ordinary D3 solves transferred 8–16 additional bytes on 6.6.0.
 Elapsed times increased under shared load.
 
+**Physical and MPI repeats.** Both standalone device tests at
+[`0c6d31f0`](NVIDIA_HANDOFF.md#december-26-workstation) passed 81,753
+checks each. CUDA.jl 6.4.1 also passed the [66 explicit bias
+and 4,051 neighboring checks](../benchmark/measurements/yee_prescribed_mean_2026_12_28/README.md).
+Every rank in the [2, 4 and 8-rank repeats](../benchmark/measurements/dense_reaction_2026_12_28/README.md#integrated-cpu-results)
+passed 147 checks on serial-source transport and ownership.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

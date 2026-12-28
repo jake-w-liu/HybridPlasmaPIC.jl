@@ -1,0 +1,21 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing ../benchmark/measurements/ionization_history_2026_12_27/migration
+Test Summary:                                                     | Pass  Total   Time
+../benchmark/measurements/ionization_history_2026_12_27/migration |  147    147  11.6s
+peak=1216049152
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing ../benchmark/measurements/ionization_history_2026_12_27/migration
+Test Summary:                                                     | Pass  Total   Time
+../benchmark/measurements/ionization_history_2026_12_27/migration |  147    147  11.6s
+peak=1223417856
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing ../benchmark/measurements/ionization_history_2026_12_27/migration
+Test Summary:                                                     | Pass  Total   Time
+../benchmark/measurements/ionization_history_2026_12_27/migration |  147    147  11.5s
+peak=1234898944
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing ../benchmark/measurements/ionization_history_2026_12_27/migration
+Test Summary:                                                     | Pass  Total   Time
+../benchmark/measurements/ionization_history_2026_12_27/migration |  147    147  11.6s
+peak=1231192064
+exit = 0

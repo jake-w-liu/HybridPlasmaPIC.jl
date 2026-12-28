@@ -147,3 +147,11 @@ julia --startup-file=no -O1 --check-bounds=yes --heap-size-hint=1300M test/runte
 
 Use the [earlier 18-case inputs](../ionization_history_2026_12_27/README.md)
 for `benchmark/ionizing_electrostatic.jl replay` with -O2.
+
+The second checkout also repeated the [migration exercise](../ionization_history_2026_12_27/migration.jl)
+with MPI.jl 0.20.29 and Microsoft MPI on a single workstation.
+[Two](mig92r2.txt), [four](mig92r4.txt) and [eight](mig92r8.txt)
+ranks each passed all 147 local assertions. Serial reactions generated
+the populations. MPI moved the particles and each receiver checked
+identities and phase space. These runs cover transport of the result.
+They do not distribute the reaction step.

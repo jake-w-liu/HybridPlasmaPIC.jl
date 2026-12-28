@@ -1,0 +1,21 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(amp = 1.048576e6, bias = -1.0, shape = CIC(), n = 8, mean = -1.0, peak = 524289.0)
+(amp = 1.152921504606847e18, bias = -1.0, shape = CIC(), n = 8, message = "ArgumentError: CUDA Yee EM initial mean Ex is unresolved")
+(amp = 1.048576e6, bias = 1.0, shape = CIC(), n = 8, mean = 1.0, peak = 524289.0)
+(amp = 1.152921504606847e18, bias = 1.0, shape = CIC(), n = 8, message = "ArgumentError: CUDA Yee EM initial mean Ex is unresolved")
+(amp = 1.048576e6, bias = -1.0, shape = TSC(), n = 8, mean = -1.0, peak = 262145.0)
+(amp = 1.152921504606847e18, bias = -1.0, shape = TSC(), n = 8, message = "ArgumentError: CUDA Yee EM initial mean Ex is unresolved")
+(amp = 1.048576e6, bias = 1.0, shape = TSC(), n = 8, mean = 1.0, peak = 262145.0)
+(amp = 1.152921504606847e18, bias = 1.0, shape = TSC(), n = 8, message = "ArgumentError: CUDA Yee EM initial mean Ex is unresolved")
+(amp = 1.048576e6, bias = -1.0, shape = PCS(), n = 8, mean = -1.0, peak = 174763.6666666667)
+(amp = 1.152921504606847e18, bias = -1.0, shape = PCS(), n = 8, message = "ArgumentError: CUDA Yee EM initial mean Ex is unresolved")
+(amp = 1.048576e6, bias = 1.0, shape = PCS(), n = 8, mean = 1.0, peak = 174763.6666666667)
+(amp = 1.152921504606847e18, bias = 1.0, shape = PCS(), n = 8, message = "ArgumentError: CUDA Yee EM initial mean Ex is unresolved")
+Test Summary:                            | Pass  Total   Time
+Resolve the prescribed longitudinal mean |   66     66  26.1s
+exit = 0

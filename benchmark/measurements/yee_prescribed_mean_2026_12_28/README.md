@@ -37,3 +37,8 @@ device/cuda_implicit_yee_em` with the local package, CUDA and MPI
 in the project. The first checkout used the explicit owner from
 `0f09d301`. The corrected test checkout used `d6979877` with the
 implicit changes in `42126acd`, `7f342ca8` and the explicit fix here.
+
+The same checkout on CUDA.jl 6.4.1 passed the [66 bias checks](em96fix641.txt)
+and [4,051 adjacent checks](em96all641.txt). Both versions used the
+same physical GPU. The later implicit sign test from `a9498813` is
+outside these runs.

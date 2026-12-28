@@ -32,6 +32,12 @@ at `7b3efdc9` recorded 74,052 passes per CUDA version. These counts
 cover one physical GPU. The failed CPU MPI reference on that revision
 and the subsequent CI correction are recorded in the [audit log](DEEP_DEBUG_TRACKER.md).
 
+At `0c6d31f0`, [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/0c6d31f0-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/0c6d31f0-6.txt)
+passed 81,753 checks each outside MPI. Both processes used one Julia
+thread and one OpenBLAS thread. The two runs shared the workstation.
+Their test times of 35 min 05 s and 33 min 24 s include compilation.
+
 ## First device run
 
 Use Julia 1.13 or later on the NVIDIA PC. Run from the checkout root
