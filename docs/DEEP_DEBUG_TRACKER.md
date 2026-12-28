@@ -1694,6 +1694,14 @@ include 21 previously missed refusals, 108 independent launch checks,
 1,150 ray and heating assertions and 416 simultaneous-channel checks
 across both precisions. The resource and full workflow checks are separate.
 
+**P30, A176.** The [physical-space Case 50 implementation](../benchmark/measurements/coupled_empic_history_2026_12_28/orders/README.md)
+reproduced all 32 fit decisions. The largest component difference at
+40 fixed-proposal endpoints was 1.67 × 10⁻¹⁴. The original three
+plane orders and the line NGP order remain outside [1.75, 2.25].
+Six fresh continuations and six mismatched policies behaved as required
+on the historical source. The new calculation ran again with the same
+160 rows.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

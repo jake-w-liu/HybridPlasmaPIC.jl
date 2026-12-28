@@ -1,0 +1,7 @@
+(v"1.13.5", 1, "<audit>\\src\\src\\HybridPlasmaPIC.jl", 1, 1, 0x000000001a614000)
+(name = :plane_cic, trial = 1, schema = 4, raw_bytes = 717778, archive_bytes = 718227)
+(name = :plane_cic, trial = 2, schema = 4, raw_bytes = 717786, archive_bytes = 718227)
+(name = :box_pcs, trial = 1, schema = 8, raw_bytes = 351007, archive_bytes = 351464)
+(name = :box_pcs, trial = 2, schema = 8, raw_bytes = 351007, archive_bytes = 351456)
+(name = :line_ngp, trial = 1, schema = 2, raw_bytes = 37229, archive_bytes = 37678)
+(name = :line_ngp, trial = 2, schema = 2, raw_bytes = 37229, archive_bytes = 37678)
