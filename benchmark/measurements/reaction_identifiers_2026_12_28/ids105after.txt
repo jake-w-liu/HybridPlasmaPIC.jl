@@ -1,0 +1,10 @@
+equal_pairs             13.9 ms      3.04 MB      0 created    540 removed
+(name = :equal_pairs, setup = (ms = 8.4155, bytes = 8749992), steps = [(ms = 13.8675, bytes = 3163509), (ms = 13.436399999999999, bytes = 3265413), (ms = 47.7413, bytes = 3050398), (ms = 16.4296, bytes = 3037958), (ms = 12.203000000000001, bytes = 3457749)], diagnostics = (ms = 2.2551, bytes = 72919))
+(name = :equal_pairs, save = (ms = 23.3676, bytes = 632916), load = (ms = 12.1373, bytes = 14755046), file_bytes = 6709113, peak_bytes = 0x000000003933c000)
+unequal_pairs           17.0 ms      5.23 MB      0 created    285 removed
+(name = :unequal_pairs, setup = (ms = 11.2295, bytes = 12385478), steps = [(ms = 16.9752, bytes = 5507400), (ms = 16.4845, bytes = 5692384), (ms = 17.4828, bytes = 5284401), (ms = 21.2276, bytes = 6078032), (ms = 16.223000000000003, bytes = 5232097)], diagnostics = (ms = 3.3238, bytes = 55192))
+(name = :unequal_pairs, save = (ms = 77.4956, bytes = 22566255), load = (ms = 46.7842, bytes = 40383582), file_bytes = 9220983, peak_bytes = 0x000000003ac71000)
+gas                     22.5 ms      0.74 MB   1588 created      0 removed
+(name = :gas, setup = (ms = 7.995, bytes = 7665972), steps = [(ms = 24.7342, bytes = 3715988), (ms = 18.1504, bytes = 756327), (ms = 20.522100000000002, bytes = 741879), (ms = 22.4949, bytes = 765743), (ms = 33.7603, bytes = 763055)], diagnostics = (ms = 1.8291, bytes = 62464))
+(name = :gas, save = (ms = 20.6017, bytes = 342951), load = (ms = 24.6093, bytes = 28774445), file_bytes = 7842582, peak_bytes = 0x000000003d070000)
+exit = 0

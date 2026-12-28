@@ -1142,3 +1142,14 @@ history length. Over the five measured steps at `c5173975`, allocation
 for this model rose from 31.96 to 98.38 MB. Several recombination and
 reuse step medians rose in this run. These short samples do not establish
 long-run performance or an improvement for every model.
+
+### Common-weight identifier validation
+
+A dense bitmap checks uniqueness when the highest possible identifier
+fits in 32 bits of storage per entry of the longest checked population.
+Sparse identifiers use a set. Both paths check the full identifier range
+and the applicable surviving and retired populations. In the
+[65,536-marker comparison](../benchmark/measurements/reaction_identifiers_2026_12_28/README.md)
+against `93308e46`, minimum step allocation fell from 6.17 to 3.04 MB.
+The median of 31 diagnostic calls fell from 4.89 to 2.05 ms. The raw
+files, diagnostics and continuation still matched exactly.

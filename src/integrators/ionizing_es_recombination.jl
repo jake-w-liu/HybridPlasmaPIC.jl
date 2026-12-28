@@ -282,6 +282,28 @@ function _ionizing_es_recombination_products(st)
     return (; stock..., transport = _ionizing_es_ballistic_snapshot(st, transport))
 end
 
+# Contiguous birth IDs and ordinary seed populations fit a dense bitmap.
+# Sparse user-assigned IDs must never size an allocation by their value.
+function _ionizing_es_id_table(next, extent)
+    if 1 <= next <= typemax(Int) && Int128(next) - 1 <= 32 * Int128(extent)
+        return falses(Int(next) - 1)
+    end
+    return Set{UInt64}()
+end
+
+# The caller checks 0 < id < next before converting to a host index.
+@inline function _ionizing_es_new_id!(seen::BitVector, id)
+    i = Int(id)
+    seen[i] && return false
+    seen[i] = true
+    return true
+end
+@inline function _ionizing_es_new_id!(seen::Set{UInt64}, id)
+    id in seen && return false
+    push!(seen, id)
+    return true
+end
+
 function _ionizing_es_removed_history(
     st,
     e,
@@ -325,16 +347,16 @@ function _ionizing_es_removed_history(
     end
 
     # A file must establish the exact partition of surviving and retired IDs.
-    seen = Set{UInt64}()
+    extent = max(length(e.id), length(i.id), full ? length_removed : 0)
+    seen = _ionizing_es_id_table(next, extent)
     seeds = [0, 0]
     high = zero(UInt64)
     function record_id(id, population, highest_seed)
-        0 < id < next && !(id in seen) || throw(
+        0 < id < next && _ionizing_es_new_id!(seen, id) || throw(
             ArgumentError(
                 "recombination IDs must be globally unique and precede the high-water mark",
             ),
         )
-        push!(seen, id)
         if id < first
             seeds[population] += 1
             return max(highest_seed, id)

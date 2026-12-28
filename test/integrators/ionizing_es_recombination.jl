@@ -410,6 +410,48 @@ end
     end
 end
 
+@testset "Dense and sparse common-weight IDs use the same partition rules" begin
+    # The last represented ID lies on either side of a word boundary.
+    for last in (63, 64, 65, 96, 97)
+        ids = H._ionizing_es_id_table(UInt64(last + 1), 3)
+        @test (ids isa BitVector) == (last <= 96)
+        for i in (last, 1, last - 1, 2)
+            @test H._ionizing_es_new_id!(ids, UInt64(i))
+            @test !H._ionizing_es_new_id!(ids, UInt64(i))
+        end
+    end
+    @test isempty(H._ionizing_es_id_table(UInt64(1), 0))
+    @test H._ionizing_es_id_table(typemax(UInt64), 1) isa Set{UInt64}
+    for high in (UInt64(4), typemax(UInt64) - UInt64(8))
+        function compact()
+            seed(x) = (x, (0, 0, 0), 1)
+            ps = rows([seed(1 / 8), seed(3 / 8)], [seed(1 / 8), seed(5 / 8)])
+            ps[2].id[2] = high
+            run = started(
+                UNIT,
+                ps;
+                neutral_inventory = 0,
+                cross_section = 0,
+                E_iz = 0,
+                recombination = (rate = CERTAIN, weight = 1, rng = Xoshiro(8)),
+            )
+            step!(run..., 1 / 128)
+            @test run[2][2].id == [high]
+            @test run[1].nextid == high + UInt64(1)
+            return run
+        end
+        function reuse(record)
+            record.source.inner.species[1].id[1] = only(record.events).ids[1]
+            return record
+        end
+        check_restart(
+            compact,
+            (st, ps) -> step!(st, ps, 1 / 128);
+            refused = ["globally unique" => reuse],
+        )
+    end
+end
+
 @testset "Common-weight survivors keep seed rows ahead of ordered births" begin
     function born()
         species = together(UNIT, spread(2); speed = 0)
