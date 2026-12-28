@@ -70,7 +70,9 @@ A successful advance replaces all position and velocity arrays.
 Reacquire references after a step, initialization or restore. Float32
 stores the low part of each new coordinate as a Float64 displacement.
 Only the next drift adds it back. Checkpoints carry this displacement
-and check its rounding interval, including the periodic seam.
+and check its rounding interval, including the periodic seam. The
+[short-flight tests](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/README.md#a-short-flight-through-the-seam)
+include a signed gap of 2⁻⁷⁰ lost by direct addition in Float64.
 
 For displacements at least one period in magnitude, reduce the rounded
 product and its fused residual before adding the position. This keeps

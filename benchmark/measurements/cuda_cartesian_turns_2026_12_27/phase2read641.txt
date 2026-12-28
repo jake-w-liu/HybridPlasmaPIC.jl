@@ -1,0 +1,4 @@
+GPU NVIDIA RTX PRO 4000 Blackwell Julia 1.13.5 CUDA.jl 6.4.1 T 1 blas 1
+Test Summary:                          | Pass  Total  Time
+Ordinary Float32 proper-velocity steps |    5      5  1.9s
+exit = 0

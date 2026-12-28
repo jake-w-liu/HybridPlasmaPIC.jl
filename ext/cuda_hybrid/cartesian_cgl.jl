@@ -279,12 +279,13 @@ end
 @inline function _cx_compensated_drift(x, tail, v, h, L)
     increment = CUDA.mul_rn(Float64(v), Float64(h))
     width = Float64(L)
-    # A product of two Float32 values is exact in Float64. Keep the
-    # accumulated displacement as its low part across complete turns.
-    position = if abs(increment) >= width
-        _ch_long_drift(Float64(x), increment, tail, width)
-    else
-        CUDA.add_rn(Float64(x), CUDA.add_rn(tail, increment))
+    # A Float32 product is exact in Float64. A short flight can still
+    # round onto the seam when the exact periodic displacement is a
+    # normal Float32. Recenter there and preserve the existing low
+    # parts of ordinary steps for exact proper-velocity replay.
+    position = CUDA.add_rn(Float64(x), CUDA.add_rn(tail, increment))
+    if abs(increment) >= width || abs(position) == width || (iszero(position) && !iszero(tail))
+        position = _ch_long_drift(Float64(x), increment, tail, width)
     end
     if position < 0 && Float32(CUDA.add_rn(width, position)) == L
         return 0.0f0, position

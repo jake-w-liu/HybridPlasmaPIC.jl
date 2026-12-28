@@ -11,7 +11,8 @@ retained the original positions in all these cases.
 
 In each periodic CUDA electrostatic or hybrid drift the device compares the
 magnitude of the rounded displacement with the period of that axis.
-Shorter moves keep the original multiply and add. At and above one
+Shorter moves retain the original operations except at a rounded seam
+in the compensated Float32 path. At and above one
 period, the device reduces the displacement before adding the opening
 coordinate. A fused multiply-add recovers the residual of the rounded
 product where that residual is representable. The two parts are reduced
@@ -54,6 +55,47 @@ forms. Both [6.4.1](final641.txt) and [6.6.0](final6.txt) restored
 all 48 files and reproduced the original state and next step. A historical proper-velocity record containing an
 incorrect long-flight endpoint can now fail the existing replay check.
 The reader always validates the saved position against the current rule.
+
+## A short flight through the seam
+
+Starting at `prevfloat(1f0)`, an exact displacement of 2⁻²⁴ ± 2⁻⁷⁰
+puts the endpoint just above or below one. The direct sum rounds to
+one in Float64. The positive case must store the Float32 coordinate
+2⁻⁷⁰, the negative case zero with a Float64 remainder of −2⁻⁷⁰.
+The compensated path now centers the operands when the sum rounds
+onto a seam. Applying this operation to every step changed 31 of
+512 ordinary low parts in a separate experiment, so the change
+is restricted to the affected sums and complete turns.
+
+The [flight tests](../../../test/device/cuda_periodic_drift.jl) cover
+both electrostatic movers and CGL. They passed with the primitive,
+coupling and motion groups on [6.4.1](phase2dev641.txt) and
+[6.6.0](phase2dev6.txt), 50,754 checks per run.
+
+[Independent profiles](profiles.jl) use a three-dimensional
+relativistic orbit with oblique and mixed Nyquist modes, and a
+two-dimensional counterstream gyration with zero ion current.
+With 4, 8 and 16 steps, position orders were 2.0035–2.0145
+and signed velocity orders 1.9868–1.9951. Both precisions passed
+on [6.4.1](phase2prof641.txt) and [6.6.0](phase2prof6.txt),
+114 assertions per run including changed-count raw and archive
+continuation, corruption refusal and CUPTI copy sizes.
+
+The 512-marker writer uses a fixed seed and a step of 0.03f0 on the
+long-drift revision. The two same-version readers matched all five
+snapshots including runtime metadata ([6.4.1 writer](phase2write.txt),
+[reader](phase2read641.txt), [6.6.0 writer](phase2write6.txt),
+[reader](phase2read6.txt)). The [first cross-version comparison](phase2read-initial.txt)
+expected the reader to identify itself as the writer and failed all five
+comparisons. The [explicit cross-version check](phase2cross6.txt)
+requires the recorded 6.4.1 writer, the actual CUDA and cuFFT reader
+versions and exact equality of every other value. All eight checks
+passed. A saved endpoint affected by the old rounding can fail replay.
+
+Run `profiles.jl` with no arguments for the two profiles. For each
+pair use a fresh directory. Use `write DIR` with the package at
+`9432cb4f`, then `read DIR` with the corrected package and the same
+CUDA version. Use `cross DIR` on 6.6.0 for the 6.4.1 files.
 
 ## The original fourteen misses
 

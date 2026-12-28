@@ -150,3 +150,51 @@ end
         @test only(cuda_electrostatic_host_snapshot(step!(st)).species).x == p.x
     end
 end
+
+# The full step is 2^-24 ± 2^-70. Adding it to prevfloat(1f0)
+# rounds to one in Float64 before the periodic image is taken.
+@testset "Short Float32 flights on either side of the seam" begin
+    x = prevfloat(1.0f0)
+    for (v, h) in (
+        (ldexp(8_392_705.0f0, -35), ldexp(16_769_026.0f0, -36)),
+        (ldexp(nextfloat(1.0f0), -12), ldexp(1.0f0 - eps(1.0f0), -12)),
+    )
+        Q = Rational{BigInt}
+        gap = Q(x) + Q(v) * Q(h) - 1
+        @test abs(gap) == 2.0^-70
+        endpoint = Float32(max(gap, 0))
+        tail = Float64(min(gap, 0))
+        for proper in (false, true)
+            ps = ParticleSet{1,Float32}(2; q = 0)
+            ps.x[1] .= x
+            ps.v[1] .= v
+            make_es() = cuda_electrostatic_stepper(
+                (8,),
+                (1.0f0,),
+                device(ps);
+                dt = h,
+                shape = NGP(),
+                charge_sum = :signed_bins,
+                relativistic_c = proper ? 16.0f0 : nothing,
+            )
+            es = step!(init!(make_es()))
+            a = cuda_electrostatic_host_snapshot(es)
+            @test only(a.species).v[1][1] == v
+            @test only(a.species).x[1][1] == endpoint
+            @test only(a.offsets)[1][1] == tail
+            proper && continue_from_files(es, make_es, cuda_electrostatic_host_snapshot, gap > 0)
+        end
+
+        p = ParticleSet{1,Float32}(8)
+        p.x[1] .= Float32.(0:7) ./ 8
+        p.x[1][1] = x
+        p.v[1] .= v
+        B = map(device, (ones(Float32, 8), zeros(Float32, 8), zeros(Float32, 8)))
+        model = HybridModel(CGLElectrons(0.0f0, 0.0f0, 1.0f0, 1.0f0))
+        st = cuda_hybrid_stepper((8,), (1.0f0,), model, device(p); dt = h, B, shape = NGP())
+        b = cuda_hybrid_host_snapshot(step!(init!(st)))
+        @test only(b.species).v[1][1] == v
+        @test only(b.species).x[1][1] == endpoint
+        @test only(b.gyrotropic.offsets)[1][1] == tail
+    end
+end

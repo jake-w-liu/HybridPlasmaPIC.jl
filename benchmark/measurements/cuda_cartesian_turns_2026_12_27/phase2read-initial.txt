@@ -1,0 +1,16 @@
+Initial comparison of writer and reader snapshots, selected log lines
+GPU NVIDIA RTX PRO 4000 Blackwell Julia 1.13.5 CUDA.jl 6.6.0 T 1 blas 1
+Ordinary Float32 proper-velocity steps: Test Failed at <checkout>\profiles.jl:35
+  Expression: isequal(before, state)
+Ordinary Float32 proper-velocity steps: Test Failed at <checkout>\profiles.jl:38
+  Expression: isequal(before, cuda_electrostatic_host_snapshot(target))
+Ordinary Float32 proper-velocity steps: Test Failed at <checkout>\profiles.jl:39
+  Expression: isequal(after, cuda_electrostatic_host_snapshot(step!(target)))
+Ordinary Float32 proper-velocity steps: Test Failed at <checkout>\profiles.jl:38
+  Expression: isequal(before, cuda_electrostatic_host_snapshot(target))
+Ordinary Float32 proper-velocity steps: Test Failed at <checkout>\profiles.jl:39
+  Expression: isequal(after, cuda_electrostatic_host_snapshot(step!(target)))
+Test Summary:                          | Fail  Total  Time
+Ordinary Float32 proper-velocity steps |    5      5  3.4s
+ERROR: LoadError: Some tests did not pass: 0 passed, 5 failed, 0 errored, 0 broken.
+exit = 1

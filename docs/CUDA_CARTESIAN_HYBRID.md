@@ -117,7 +117,9 @@ integrator ID and schemas 13 and 14.
 Float32 drift keeps a Float64 position remainder for each marker
 coordinate. It adds the remainder to the next increment before
 rounding and wrapping. A position just below the upper boundary can
-round to zero with a negative remainder. Gather, deposition and the
+round to zero with a negative remainder. If a short flight rounds
+onto the seam in Float64, the drift [centers the displacement](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/README.md#a-short-flight-through-the-seam)
+to retain the sign of the crossing. Gather, deposition and the
 public positions all use the same rounded Float32 coordinates.
 The remainders in `gyrotropic.offsets` start at zero and must round
 back to the saved coordinates. Separate proposed and accepted vectors

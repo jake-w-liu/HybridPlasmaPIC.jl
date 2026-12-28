@@ -1,0 +1,30 @@
+GPU NVIDIA RTX PRO 4000 Blackwell Julia 1.13.5 CUDA.jl 6.4.1 T 1 blas 1
+(T = Float32, N = 4, xerr = 0.00022701880668307695, verr = 1.5816187772660362e-8, gauss = 7.519653687874475e-8)
+(T = Float32, N = 8, xerr = 5.6311104046358196e-5, verr = 1.947925038631171e-8, gauss = 7.519653687874475e-8)
+(d = :ES, T = Float32, n = (8, 5, 6), copies = Dict(("[copy device to pageable memory]", 24) => 3, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 1), cpu_bytes = (42112, 42080), gpu_bytes = (4, 4), ms = 0.6930000000000001)
+(T = Float32, N = 16, xerr = 1.3991806255608807e-5, verr = 2.752965874708302e-8, gauss = 7.519653687874475e-8)
+(f = Main.es_analytic, T = Float32, orders = [2.0113204761160186, 2.008837219396492])
+Test Summary:                | Pass  Total   Time
+Analytic es_analytic Float32 |   29     29  24.0s
+(T = Float64, N = 4, xerr = 0.00022686426613471866, verr = 1.0408340855860843e-16, gauss = 2.1279274638648835e-16)
+(T = Float64, N = 8, xerr = 5.615159911687151e-5, verr = 1.0408340855860843e-16, gauss = 2.1279274638648835e-16)
+(d = :ES, T = Float64, n = (8, 5, 6), copies = Dict(("[copy device to pageable memory]", 24) => 3, ("[copy device to pageable memory]", 8) => 1, ("[copy pageable to device memory]", 8) => 1), cpu_bytes = (33456, 33440), gpu_bytes = (8, 8), ms = 0.8817)
+(T = Float64, N = 16, xerr = 1.4003671823914488e-5, verr = 1.0234868508263162e-16, gauss = 2.1279274638648835e-16)
+(f = Main.es_analytic, T = Float64, orders = [2.014430370784613, 2.003521951379821])
+Test Summary:                | Pass  Total   Time
+Analytic es_analytic Float64 |   29     29  11.3s
+(T = Float32, N = 4, xerr = 0.0012881422798722841, verr = 0.0010592807477156074)
+(T = Float32, N = 8, xerr = 0.0003227854530902796, verr = 0.00026722569225196)
+(d = :hybrid, T = Float32, n = (8, 8), copies = Dict(("[copy device to pageable memory]", 24) => 51, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 21, ("[copy device to device memory]", 256) => 3), cpu_bytes = (235872, 235872), gpu_bytes = (84, 84), ms = 10.8531)
+(T = Float32, N = 16, xerr = 8.126743245995272e-5, verr = 6.704008420585494e-5)
+(f = Main.rot_analytic, T = Float32, orders = [1.9869543797503555, 1.9949628552677223])
+Test Summary:                 | Pass  Total   Time
+Analytic rot_analytic Float32 |   28     28  18.9s
+(T = Float64, N = 4, xerr = 0.0012881341816712855, verr = 0.0010592798483827076)
+(T = Float64, N = 8, xerr = 0.0003227084283714543, verr = 0.0002672380189046031)
+(d = :hybrid, T = Float64, n = (8, 8), copies = Dict(("[copy device to pageable memory]", 24) => 51, ("[copy device to pageable memory]", 8) => 21, ("[copy device to device memory]", 512) => 3, ("[copy pageable to device memory]", 8) => 1), cpu_bytes = (241600, 241616), gpu_bytes = (168, 168), ms = 11.239799999999999)
+(T = Float64, N = 16, xerr = 8.071951332144778e-5, verr = 6.703883627265372e-5)
+(f = Main.rot_analytic, T = Float64, orders = [1.9868866074390796, 1.9950562583570703])
+Test Summary:                 | Pass  Total   Time
+Analytic rot_analytic Float64 |   28     28  16.7s
+exit = 0
