@@ -754,20 +754,42 @@ end
     map(rounded, _implicit_em_separate_block(B, E, t, scale, scale, -scale / ratio))
 end
 
+# A large field ratio can restore a cross product that underflowed
+# while multiplying a small wave number by the other field.
+@inline function _implicit_em_cross_preserved(u, other, gain)
+    gain <= one(gain) && return true
+    for i = 1:3, j = 1:3
+        (i == j || iszero(u[i])) && continue
+        for x in reim(other[j])
+            _spectral_product_lost_range(u[i], x, u[i] * x) && return false
+        end
+    end
+    return true
+end
+
 @inline function _implicit_em_separate_mode!(waves, t::NTuple{3,T}, I, N) where {T}
     e = ntuple(c -> waves[c][I], 3)
     b = ntuple(c -> waves[c+3][I], 3)
     all(iszero, e) && all(iszero, b) && return nothing
     s = inv(hypot(one(T), t...))
     a, d = s * N.ratio, s / N.ratio
-    preserved = all(j -> I[j] == 1 || abs(t[j]) >= floatmin(T), 1:length(N.t))
-    E, B = if preserved && floatmin(T) <= a <= floatmax(T) && floatmin(T) <= d <= floatmax(T)
-        u = map(x -> s * x, t)
-        _implicit_em_separate_block(e, b, u, s^2, one(T), a),
-        _implicit_em_separate_block(b, e, u, s^2, one(T), -d)
-    else
-        _implicit_em_wide_blocks(e, b, I, N)
-    end
+    # The direct coefficient may underflow before multiplying a large
+    # input. Normal wave numbers can also lose range when scaled by s.
+    direct = s^2
+    u = map(x -> s * x, t)
+    preserved = all(j -> I[j] == 1 || abs(u[j]) >= floatmin(T), 1:length(N.t))
+    E, B =
+        if preserved &&
+           direct >= floatmin(T) &&
+           floatmin(T) <= a <= floatmax(T) &&
+           floatmin(T) <= d <= floatmax(T) &&
+           _implicit_em_cross_preserved(u, b, a) &&
+           _implicit_em_cross_preserved(u, e, d)
+            _implicit_em_separate_block(e, b, u, direct, one(T), a),
+            _implicit_em_separate_block(b, e, u, direct, one(T), -d)
+        else
+            _implicit_em_wide_blocks(e, b, I, N)
+        end
     for c = 1:3
         waves[c][I] = E[c]
         waves[c+3][I] = B[c]

@@ -215,12 +215,15 @@ velocity perturbation of `sqrt(eps(T))`. The step can increase to at
 most `eps(T)^(-1/4)` times the usual step. The Arnoldi directions keep
 the original probe rule.
 
-A verified field correction can leave an unresolved or reversed
-velocity increment. If the predicted rows pass and a streaming
-component at its opening value would stay fixed or move against
-its nonzero Boris kick, the solver can spend remaining iterations
-on that kick and up to three field refinements. It retains the
-previous direction if the linear residual worsens. [A 1,440-case
+A converged line trial can leave a streaming velocity unchanged,
+reverse its impulse or overshoot by at least the full impulse. The
+solver can spend remaining iterations on a Boris kick rounded once
+and up to three field refinements. It also tries this correction
+when both native half kicks round away but the trial velocity moves.
+A replacement must pass the factor of two linear test, the original
+nonlinear tolerance and the endpoint gates. Its maximum velocity
+residual cannot increase. The original Boris map still determines
+that residual. [An earlier 1,440-case
 comparison](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/README.md)
 removed eight reversed responses without changing the 74 refusals.
 At high weight contrast, even correct signs and a small equation
@@ -232,7 +235,11 @@ is at least the size of that impulse, the solver may propose a
 single-rounded kick and correct the field rows with the vacuum
 inverse. The alternate needs the same verified linear reduction,
 raw and projected residuals, exact boundary checks and physical
-constraints. It uses the remaining linear budget.
+constraints. It uses the remaining linear budget. If both half kicks
+round away but the trial moves, the solver also checks this proposal.
+[The three-cell test](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/acceptance/README.md)
+still has a wrong sign of the Float32 kinetic change with linear
+budgets of one and two.
 
 On a Float32 line with nonzero initial axial field, a current impulse
 of at least 64 opening electric scales triggers a double-precision
@@ -458,9 +465,10 @@ covers this model too.
 
 Packing the two right-hand sides into one complex signal can erase
 the smaller Fourier mode. The [vacuum inverse](../benchmark/measurements/pencil_independent_2026_12_28/vacuum/README.md)
-separates the spectra at extreme scales. The most sensitive cross
-terms use the original represented factors if the wave parameter
-or field ratio falls outside the working range. This costs three
-extra local spectra for that solve. The [exact homogeneous reference](../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/README.md)
+separates the spectra at extreme scales. The solver returns to the
+represented factors when the wave parameter, field ratio or direct
+coefficient loses range. It also checks intermediate cross products
+before a large ratio can amplify rounding loss. The split solve needs
+three extra local spectra. The [exact homogeneous reference](../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/README.md)
 checks both velocity blocks, the fields and currents, followed by
 an independent simultaneous solve of all substep endpoints.

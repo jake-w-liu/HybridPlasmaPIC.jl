@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\wk288-src\\src\\HybridPlasmaPIC.jl"
+name = "<scratch>/wk300after.txt"
+count = Dict(:ok => 949, :transverse => 472, :linear_residual => 19)
+exit = 0

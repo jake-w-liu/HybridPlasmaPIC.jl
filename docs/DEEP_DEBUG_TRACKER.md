@@ -1650,6 +1650,17 @@ passed 92,813 assertions in 46m39.2s and
 passed 92,813 in 46m23.3s. These concurrent runs establish regression
 coverage at the named commit. Timing includes compilation.
 
+**P18, A169, line acceptance, streaming work and separated modes.**
+[The independent tests](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/acceptance/README.md) passed
+402 of 402 checks, up from 389. Exact comparison rejects a line trial
+just above the Armijo bound. Extreme Fourier coefficients now retain
+eight representable responses. The default-budget Float32 control
+now has a kinetic change of −0.005859375 instead of +0.023437503.
+Budgets one and two still allow the wrong sign. The serial group passed
+3,962 assertions and the two- and four-rank pencil tests passed
+1,759 and 3,315. Three previously successful shifted streams fail the
+linear gate after the axial curl change. They also fail without A169.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

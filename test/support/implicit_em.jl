@@ -412,6 +412,38 @@ function check_vacuum_scales(T, build, root)
         @test maximum(abs, output[2n+1:3n] - want) <= 64eps(T)
     end
 
+    # On a three-node line [0, A, -A] is a pure sine. Its derivative
+    # is k*A/sqrt(3) times [2, -1, -1]. The direct coefficient or a
+    # product before multiplication by the scale ratio can underflow
+    # even though the entire corresponding solution block is normal.
+    for direct in (true, false), electric in (true, false)
+        power = T == Float32 ? (80, 85, 70, 120) : (560, 550, 540, 1000)
+        h = T(2)^(direct ? power[1] : -power[2])
+        strength = direct ? h : T(2)^(-power[3])
+        ratio = direct ? far : T(2)^power[4]
+        st = build(ParticleSet{3,T}[]; c = 1)
+        st.work.h = h
+        st.work.electric_scale = electric ? ratio : one(T)
+        st.work.magnetic_scale = electric ? one(T) : ratio
+        inverse = hpic._implicit_pic_right_preconditioner(st)
+        n = length(parent(st.fields.rho_n))
+        input = zeros(T, 6n)
+        t = BigFloat(h) * st.g.kvec[1][2] / 2
+        scale = BigFloat(strength) / (1 + t^2)
+        cross = (electric ? -1 : 1) * scale * t * ratio / sqrt(big(3))
+        source = electric ? n : 4n
+        target = direct ? source : (electric ? 5n : 2n)
+        want = zeros(T, n)
+        for i = 1:n
+            k = mod1(i, 3)
+            input[source+i] = strength * (0, 1, -1)[k]
+            want[i] = direct ? scale * (0, 1, -1)[k] : cross * (2, -1, -1)[k]
+        end
+        output = hpic.mul!(similar(input), inverse, input)
+        @test maximum(abs, want) >= floatmin(T)
+        @test maximum(abs, output[target+1:target+n] - want) <= 64eps(T) * maximum(abs, want)
+    end
+
     # With zero weight the tracer cannot source either field. The rotation
     # is a unit Boris step for every c, even when c*maxabs(B) overflows.
     p = ParticleSet{3,T}(Int(root); q = 1, m = 1)

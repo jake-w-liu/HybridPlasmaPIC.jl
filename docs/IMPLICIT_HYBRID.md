@@ -314,8 +314,10 @@ tolerance.
 
 After GMRES, a fresh application must satisfy `norm2(A(delta)+Gbase) <= norm2(Gbase)/2`; Krylov
 status alone is not acceptance. Backtracking tries `alpha = 1, 1/2, ...` and
-requires `rho_trial <= (1-alpha/4)*rho_base` or `rho_trial <= tau`. After
-apparent convergence the residual is rebuilt from the old state and final
+requires `rho_trial <= (1-alpha/4)*rho_base` or `rho_trial <= tau`.
+The solver compares the represented residuals against the exact
+Armijo bound so that rounding cannot admit a larger trial.
+After apparent convergence the residual is rebuilt from the old state and final
 unknowns before endpoint moments and the report are formed. There is no
 hidden timestep retry.
 

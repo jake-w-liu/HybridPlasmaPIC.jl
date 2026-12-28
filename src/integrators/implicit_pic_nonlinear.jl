@@ -264,7 +264,7 @@ end
 # Compare the represented trial defect with the defect of leaving the
 # streaming velocity fixed. This includes a reversed impulse, a missed
 # one and an overshoot at least as large as the entire impulse.
-function _implicit_em_missed_response(w, trial, residual)
+function _implicit_em_missed_response(w, trial, residual, retry = false)
     i = 0
     for (s, ps) in enumerate(w.old_species)
         w.mobile[s] || continue
@@ -273,7 +273,14 @@ function _implicit_em_missed_response(w, trial, residual)
             iszero(v) && continue
             t = trial[i]
             goal = fma(-w.velocity_scale, residual[i], t)
-            goal != v && abs(t - goal) >= abs(v - goal) && return true
+            if goal == v
+                # Both native half kicks can round away even when the full
+                # impulse is representable. Retry a moving line trial with
+                # the once-rounded kick. That proposal may itself move.
+                retry && t != v && return true
+            elseif abs(t - goal) >= abs(v - goal)
+                return true
+            end
         end
     end
     return false
@@ -383,7 +390,8 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
         end
     else
         iszero(metrics[1]) && return
-        _implicit_pic_any(st, _implicit_em_missed_response(w, w.trial, w.trial_residual)) || return
+        _implicit_pic_any(st, _implicit_em_missed_response(w, w.trial, w.trial_residual, true)) ||
+            return
     end
     T = eltype(delta)
     nearest = _boris_accuracy_mode()
@@ -472,6 +480,13 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
     return
 end
 
+# Rounding the permitted residual upward can admit a trial outside
+# the Armijo bound, including an unchanged residual after many halvings.
+function _implicit_pic_armijo(trial, rho, alpha)
+    Q = _exact_rational
+    return Q(trial) <= (1 - Q(alpha) / 4) * Q(rho)
+end
+
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,_AbstractImplicitEM,ImplicitYeeEMPICStepper},
     ::Type{T},
@@ -542,8 +557,7 @@ function _implicit_pic_solve!(
                     throw(_implicit_pic_failure(st, :unresolved_line_search))
                 metrics = _implicit_pic_residual!(w.trial_residual, st, w.trial)
                 trial_rho = _implicit_pic_set_metrics!(st, metrics)
-                armijo = _from_exact(T, (1 - Q(alpha) / 4) * Q(rho))
-                if trial_rho <= w.tolerance || trial_rho <= armijo
+                if trial_rho <= w.tolerance || _implicit_pic_armijo(trial_rho, rho, alpha)
                     if st isa _AbstractImplicitEM && (trial_rho <= w.tolerance || isone(alpha))
                         candidate = _implicit_em_correct_response!(
                             st,

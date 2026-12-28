@@ -168,6 +168,61 @@ end
           2 + report.linear_iterations + 2report.newton_iterations + report.backtracks
 end
 
+@testset "The Armijo bound in $T" for T in (Float32, Float64)
+    Q = Rational{BigInt}
+    rho = prevfloat(one(T), 6)
+    limit = 3Q(rho) / 4
+    trial = T(limit)
+    @test Q(trial) > limit
+    @test !H._implicit_pic_armijo(trial, rho, one(T))
+    @test H._implicit_pic_armijo(prevfloat(trial), rho, one(T))
+    @test H._implicit_pic_armijo(T(3 / 4), one(T), one(T))
+    @test !H._implicit_pic_armijo(rho, rho, eps(T) / 2)
+end
+
+@testset "A uniform field reverses while two Boris half kicks round away" begin
+    T = Float32
+    h, m = T(1 / 8), T(2)^15
+    e0 = 3h / 8
+    # Unit density, charge and opening speed give E1 = E0 - h*(1+v1)/2
+    # and v1 = 1 + h*(E0+E1)/(2m). The exact impulse is negative.
+    Q = Rational{BigInt}
+    change = Q(h) * (Q(e0) - Q(h) / 2) / (Q(m) + Q(h)^2 / 4)
+    expected = T(1 + change)
+    @test expected == prevfloat(one(T))
+    for c in (1, 2), forcing in (false, true)
+        ps = [ParticleSet{1,T}(3; q, m) for q in (1, -1)]
+        for p in ps
+            p.x[1] .= (0, 1, 2)
+            fill!(p.weight, one(T))
+        end
+        fill!(ps[1].v[c], one(T))
+        st = ImplicitEMPICStepper(
+            FourierGrid((3,), (T(3),)),
+            CIC(),
+            ps;
+            mobile = [true, false],
+            c = 2,
+            reduce_turns = true,
+            nonlinear_rtol = 0,
+            nonlinear_atol = 128eps(T),
+            component_forcing = forcing,
+            max_jv_shrink = 0,
+        )
+        fill!(st.fields.E[c], e0)
+        init!(st, ps)
+        step!(st, ps, h)
+        r = implicit_em_diagnostics(st).last_report
+        @test all(==(expected), ps[1].v[c])
+        @test all(e -> T(1 + Q(h) * (Q(e0) + Q(e)) / (2Q(m))) == expected, st.fields.E[c])
+        @test r.delta_kinetic < 0 && r.particle_work < 0
+        @test r.energy_change == sum(r.defects)
+        @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <= r.tolerance
+        @test r.residual_evaluations ==
+              2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
+    end
+end
+
 @testset "A raw Maxwell step can round outside tolerance after projection" begin
     T = Float32
     function build()

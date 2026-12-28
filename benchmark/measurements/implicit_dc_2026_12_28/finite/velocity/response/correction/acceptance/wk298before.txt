@@ -1,0 +1,292 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\wk288-src\\src\\HybridPlasmaPIC.jl"
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:58
+  Expression: err.reason === :backtrack_limit && (err.newton_iterations == 0 && (err.linear_iterations == 1 && (err.residual_evaluations == 4 && (err.backtracks == 0 && (st.step[] == 0 && !(st.busy))))))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] armijotrial(T::Type{Float32}, g::FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, n::Int64, m::Float32, w::Float32)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:58
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:100 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0f0 <= 4.7683716f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vacuum(T::Type{Float32})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:101 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0f0 <= 4.7683716f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vacuum(T::Type{Float32})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:101 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0f0 <= 4.7683716f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vac_cross(T::Type{Float32})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:102 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0f0 <= 4.7683716f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vac_cross(T::Type{Float32})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:102 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:58
+  Expression: err.reason === :backtrack_limit && (err.newton_iterations == 0 && (err.linear_iterations == 1 && (err.residual_evaluations == 4 && (err.backtracks == 0 && (st.step[] == 0 && !(st.busy))))))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] armijotrial(T::Type{Float64}, g::FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, n::Int64, m::Float64, w::Float64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:58
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:100 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0 <= 8.881784197001252e-16
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vacuum(T::Type{Float64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:101 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0 <= 8.881784197001252e-16
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vacuum(T::Type{Float64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:25
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:101 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0 <= 8.881784197001252e-16
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vac_cross(T::Type{Float64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:102 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+
+Upper roundoff ties and restored vacuum blocks: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+  Expression: err <= 4 * eps(T)
+   Evaluated: 1.0 <= 8.881784197001252e-16
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] vac_cross(T::Type{Float64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:91
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:102 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:96
+T = Float32
+budget = 1
+r.linear_iterations = 1
+r.newton_iterations = 1
+r.residual_evaluations = 5
+Float64(energy) = 0.023437502793967724
+Float64(pwork) = -0.005859339376907191
+T = Float32
+budget = 2
+r.linear_iterations = 1
+r.newton_iterations = 1
+r.residual_evaluations = 5
+Float64(energy) = 0.023437502793967724
+Float64(pwork) = -0.005859339376907191
+T = Float32
+budget = 3
+r.linear_iterations = 1
+r.newton_iterations = 1
+r.residual_evaluations = 5
+Float64(energy) = 0.023437502793967724
+Float64(pwork) = -0.005859339376907191
+T = Float32
+budget = 4
+r.linear_iterations = 1
+r.newton_iterations = 1
+r.residual_evaluations = 5
+Float64(energy) = 0.023437502793967724
+Float64(pwork) = -0.005859339376907191
+T = Float32
+budget = 200
+r.linear_iterations = 1
+r.newton_iterations = 1
+r.residual_evaluations = 5
+Float64(energy) = 0.023437502793967724
+Float64(pwork) = -0.005859339376907191
+
+Independent work, controls, restart and vacuum phases: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:156
+  Expression: all((==)(prevfloat(one(T))), (ps[1]).v[2])
+   Evaluated: all(Base.Fix2{typeof(==), Float32}(==, 0.99999994f0), Float32[1.0000002, 1.0000002, 1.0000002])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_state(T::Type{Float32}, budget::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:156
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:223 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:221
+
+Independent work, controls, restart and vacuum phases: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:157
+  Expression: r.delta_kinetic < 0 && r.particle_work < 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_state(T::Type{Float32}, budget::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:157
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:223 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:221
+T = Float32
+warm = 13082
+after = 13082
+extrema(size) = (257124, 257252)
+(sort(time))[16] = 0.0006281
+Sys.maxrss() = 0x000000002a4c6000
+T = Float64
+budget = 1
+r.linear_iterations = 2
+r.newton_iterations = 2
+r.residual_evaluations = 8
+Float64(energy) = -0.011718749999999998
+Float64(pwork) = -0.0058593749999999965
+T = Float64
+budget = 2
+r.linear_iterations = 2
+r.newton_iterations = 2
+r.residual_evaluations = 8
+Float64(energy) = -0.011718749999999998
+Float64(pwork) = -0.0058593749999999965
+T = Float64
+budget = 3
+r.linear_iterations = 2
+r.newton_iterations = 2
+r.residual_evaluations = 8
+Float64(energy) = -0.011718749999999998
+Float64(pwork) = -0.0058593749999999965
+T = Float64
+budget = 4
+r.linear_iterations = 2
+r.newton_iterations = 2
+r.residual_evaluations = 8
+Float64(energy) = -0.011718749999999998
+Float64(pwork) = -0.0058593749999999965
+T = Float64
+budget = 200
+r.linear_iterations = 2
+r.newton_iterations = 2
+r.residual_evaluations = 8
+Float64(energy) = -0.011718749999999998
+Float64(pwork) = -0.0058593749999999965
+
+Independent work, controls, restart and vacuum phases: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:156
+  Expression: all((==)(prevfloat(one(T))), (ps[1]).v[2])
+   Evaluated: all(Base.Fix2{typeof(==), Float64}(==, 0.9999999999999999), [0.9999999999999998, 0.9999999999999998, 0.9999999999999998])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_state(T::Type{Float64}, budget::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:156
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:223 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_dc_2026_12_28\finite\velocity\response\correction\acceptance\check.jl:221
+T = Float64
+warm = 18754
+after = 18754
+extrema(size) = (304072, 304072)
+(sort(time))[16] = 0.0005207
+Sys.maxrss() = 0x000000002c1d0000
+Test Summary:                                                           | Pass  Fail  Total     Time
+Energy, rounding and Fourier action                                     |  389    13    402  1m07.0s
+  Upper roundoff ties and restored vacuum blocks                        |    2    10     12    18.8s
+  Independent work, controls, restart and vacuum phases                 |  131     3    134     9.9s
+  Represented continuity and divergences against direct rational maxima |  256          256     0.3s
+RNG of the outermost testset: Random.Xoshiro(0x50d2c420b303cc4e, 0x5fcc6d44ee449951, 0xa4a2fbafcab50c83, 0xdcfd8c7aac0a0f8c, 0xb255cdb927a143a4)
+ERROR: LoadError: Some tests did not pass: 389 passed, 13 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\wk298compare.jl:2
+exit = 1
