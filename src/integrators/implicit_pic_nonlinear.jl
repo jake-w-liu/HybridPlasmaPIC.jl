@@ -242,13 +242,21 @@ function _implicit_em_refine!(st, A, N, delta, nv, start, residual, limit)
         _implicit_hybrid_linear_tick!(st)
         residual = _implicit_pic_linear_residual!(st, A, delta, pass >= 2)
     end
+    if isfinite(residual) &&
+       residual > limit &&
+       w.linear_iterations - start < st.controls.max_linear
+        fixed = _implicit_em_fixed_velocity!(st, A, N, delta, nv, limit)
+        fixed === nothing || return fixed
+    end
     return residual
 end
 
 # Even a one-ulp velocity change can move the deposited charge by more
-# than the field residual. If the particle rows already pass, try the
-# vacuum update with those velocities fixed on the next halved trial.
-function _implicit_em_backtrack!(st, A, N, delta, nv, limit)
+# than the field residual. If the particle rows already pass, try a
+# vacuum update at fixed velocities before rejecting a linear solve
+# or halving a rejected full step. The full coupled probe still has
+# to satisfy the original linear bound.
+function _implicit_em_fixed_velocity!(st, A, N, delta, nv, limit)
     w = st.work
     _implicit_pic_all(st, all(x -> abs(x) <= w.tolerance, view(w.residual, 1:nv))) || return
     _implicit_pic_any(st, !all(iszero, view(delta, 1:nv))) || return
@@ -257,8 +265,9 @@ function _implicit_em_backtrack!(st, A, N, delta, nv, limit)
     _implicit_pic_any(st, !all(iszero, w.trial)) || return
     _implicit_hybrid_linear_tick!(st)
     residual = _implicit_pic_linear_residual!(st, A, w.trial)
-    isfinite(residual) && residual <= limit && copyto!(delta, w.trial)
-    return nothing
+    isfinite(residual) && residual <= limit || return
+    copyto!(delta, w.trial)
+    return residual
 end
 
 # Compare the represented trial defect with the defect of leaving the
@@ -586,7 +595,7 @@ function _implicit_pic_solve!(
             if st isa _AbstractImplicitEM &&
                alpha == one(T) &&
                w.linear_iterations - start < controls.max_linear
-                _implicit_em_backtrack!(st, A, N, delta, nv, rhsnorm / 2)
+                _implicit_em_fixed_velocity!(st, A, N, delta, nv, rhsnorm / 2)
             end
             w.backtracks = Base.checked_add(w.backtracks, 1)
             alpha /= 2

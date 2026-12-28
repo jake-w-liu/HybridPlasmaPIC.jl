@@ -1,0 +1,66 @@
+[testset] depth=2 seconds=1.2 compile=1.2 name=GMRES finds a chosen solution, Float32
+[testset] depth=1 seconds=4.4 compile=4.3 name=utils/krylov_solvers.jl
+[testset] depth=2 seconds=12.8 compile=12.6 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=9.9 compile=9.7 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=5.1 compile=5.1 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=1.9 compile=1.8 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=4.6 compile=4.3 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=5.9 compile=5.9 name=Transverse work on (3, 5) in Float32
+[testset] depth=2 seconds=4.2 compile=4.2 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=5.2 compile=5.2 name=Transverse work on (3, 5) in Float64
+[testset] depth=2 seconds=4.2 compile=4.1 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.1 compile=3.1 name=Tied final residuals in Float64
+[testset] depth=2 seconds=3.9 compile=3.8 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=8.4 compile=4.3 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=2.0 compile=2.0 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=8.2 compile=8.0 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.2 compile=2.2 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.8 compile=1.8 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=3.1 compile=0.5 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=2.8 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=100.0 compile=86.4 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.4 compile=1.8 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=9.7 compile=8.9 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.4 compile=3.6 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=18.7 compile=14.8 name=models/implicit_em_moments.jl
+[testset] depth=3 seconds=11.3 compile=11.2 name=isothermal electrons
+[testset] depth=3 seconds=5.2 compile=5.2 name=heated electrons
+[testset] depth=3 seconds=4.4 compile=4.4 name=resistive electrons with limited heat conduction
+[testset] depth=3 seconds=3.1 compile=3.1 name=gyrotropic electrons
+[testset] depth=2 seconds=24.1 compile=23.9 name=One step solves the midpoint equations and conserves energy and momentum
+[testset] depth=2 seconds=2.1 compile=1.9 name=The number of a file format names the electrons, the shape and the solver
+[testset] depth=1 seconds=28.6 compile=27.8 name=models/implicit_hybrid.jl
+[testset] depth=2 seconds=1.6 compile=1.5 name=Each preconditioner inverts its part of the equations
+[testset] depth=2 seconds=2.6 compile=2.6 name=The inverses hold for each wave in three dimensions
+[testset] depth=2 seconds=2.5 compile=0.9 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=8.5 compile=2.5 name=Restarts continue heated electrons, and damaged files are refused
+[testset] depth=2 seconds=2.0 compile=0.3 name=Unheated scalar restarts check the thermal budget
+[testset] depth=2 seconds=2.2 compile=0.7 name=Restarts continue gyrotropic electrons, and damaged files are refused
+[testset] depth=2 seconds=3.1 compile=2.5 name=Damaged models are refused
+[testset] depth=1 seconds=25.8 compile=13.2 name=models/implicit_hybrid_solver.jl
+[testset] depth=2 seconds=3.4 compile=3.1 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=6.5 compile=6.5 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=7.0 compile=7.0 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=10.5 compile=10.2 name=Live fields match the conditioned subcycle solution
+[testset] depth=2 seconds=7.3 compile=6.9 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=6.0 compile=5.4 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=4.0 compile=3.9 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=1.1 compile=0.4 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=4.4 compile=3.2 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=5.8 compile=2.0 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=6.4 compile=2.1 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=1.6 compile=0.8 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=67.1 compile=53.4 name=models/implicit_yee_em.jl
+[testset] depth=2 seconds=9.5 compile=9.5 name=A transverse plate field must match the accepted interval
+[testset] depth=2 seconds=5.4 compile=5.1 name=Orbits between the plates solve the midpoint equations
+[testset] depth=2 seconds=8.0 compile=7.4 name=Orbits that turn back at the plates solve the midpoint equations
+[testset] depth=2 seconds=1.4 compile=1.0 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=3.3 compile=3.2 name=An invisible change to a starting position cannot suppress a plate contact
+[testset] depth=2 seconds=2.5 compile=0.8 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=3.9 compile=1.4 name=Restarts continue orbits with contacts, and damaged files are refused
+[testset] depth=2 seconds=4.0 compile=3.6 name=A subcycle remainder must lie on the displacement lattice
+[testset] depth=1 seconds=39.8 compile=33.0 name=models/implicit_yee_em_pec.jl
+[testset] depth=0 seconds=284.8 compile=233.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4034   4034  4m44.8s
+exit = 0

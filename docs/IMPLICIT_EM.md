@@ -250,8 +250,10 @@ longitudinal projection. The transform scratch and plans are reused.
 If even the nearest axial field cannot meet the Ampère row at fixed
 velocity, a first full trial can move a resolved streaming kick by
 one velocity spacing. The [three-step history comparison](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md)
-found 380 completions among 496 histories, up from 318. The
-remaining 116 histories still failed the original gates.
+found 380 completions among 496 histories, up from 318.
+A [fixed-velocity retry](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/fixed/README.md)
+raised the count to 408. All 496 first steps now succeed. The
+remaining 88 histories still fail the original line search.
 
 A nonfinite charge or current deposited by a serial trial is a
 [trial range failure](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range).
@@ -259,8 +261,9 @@ An initial failure rejects the solve without changing the accepted
 state. A finite-difference probe can shrink within the configured
 `max_jv_shrink` limit. Both probes count as residual evaluations.
 
-After a rejected full line trial with converged velocity rows, the next
-halved trial may use a vacuum correction at fixed velocity. Each extra
+When velocity rows have converged, the solver may try a vacuum
+correction at fixed velocity before rejecting a linear solve or
+halving a rejected full line trial. Each extra
 action counts against `max_linear` and appears in `linear_iterations`.
 The full forward difference must pass the same factor of two check for
 any direction entering line search. The Armijo, backtracking and physical

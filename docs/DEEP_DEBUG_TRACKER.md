@@ -1669,6 +1669,14 @@ allocations per curl from 1,904 and 2,080 bytes to zero. The wider
 stream sweep still has 19 linear refusals. The earlier curl repair
 at `71893a2c` passed [all 11 jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52315726585).
 
+**P18, stalled linear reduction.** The [fixed-velocity retry](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/fixed/README.md)
+recovered all 19 linear failures on the three-plane sweep, including
+the three regressions from changing the midpoint curl. All other
+1,421 rows matched. Three-step completions increased from 380 to
+408 out of 496. The extra field direction spends a linear iteration
+and still needs the full coupled reduction. The 88 incomplete
+histories fail the line search at their second interval.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

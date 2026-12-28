@@ -149,6 +149,51 @@ end
     end
 end
 
+@testset "A vacuum correction resolves a stalled linear solve at a CIC knot" begin
+    T = Float32
+    for width in (5, 7), (weight, sign) in ((4096, -1), (8192, 1)), forcing in (false, true)
+        n = (width, width, 3)
+        cells = CartesianIndices(n)
+        g = FourierGrid(n, T.(n))
+        ps = [ParticleSet{3,T}(length(cells); q, m = 4096weight) for q in (1, -1)]
+        for (i, I) in enumerate(cells)
+            for p in ps
+                p.weight[i] = I[3] == 1 ? 3 : weight
+                for d = 1:3
+                    p.x[d][i] = I[d] - 1
+                end
+            end
+            ps[1].v[3][i] = I[3] == 2 ? -sign : sign
+        end
+        opening = copy(ps[1].v[3])
+        st = ImplicitEMPICStepper(
+            g,
+            CIC(),
+            ps;
+            c = 2,
+            mobile = [true, false],
+            reduce_turns = true,
+            max_jv_shrink = 0,
+            nonlinear_rtol = 0,
+            nonlinear_atol = 128eps(T),
+            component_forcing = forcing,
+        )
+        init!(st, ps)
+        step!(st, ps, T(6))
+        r = st.last_report
+        @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <=
+              r.tolerance ==
+              128eps(T)
+        @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps(T)
+        @test r.residual_evaluations ==
+              2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
+        @test r.energy_change == sum(r.defects)
+        @test all(x -> sign * x < 0, st.fields.E[3])
+        @test all(x -> sign * x < 0, ps[1].v[3] .- opening)
+        @test !all(iszero, st.fields.rho_np1)
+    end
+end
+
 @testset "A first Maxwell update can mask both mobile responses" begin
     # Both streams are uniform, with a stationary compensating population.
     # The first line trial used to leave all 18 components unchanged.

@@ -1,0 +1,57 @@
+619
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 0, forcing = false), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 0, forcing = false), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = 5.990705966949463, rv = 2.0, re = 6.0f0, amp = 6.0, ledger = 2712.696135958036, back = 6, it = 10)
+620
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 0, forcing = true), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 0, forcing = true), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = 5.990705966949463, rv = 2.0, re = 6.0f0, amp = 6.0, ledger = 2712.696135958036, back = 6, it = 10)
+621
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = false), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = false), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = 5.99070930480957, rv = 2.0, re = 6.0f0, amp = 6.0, ledger = 2712.696135958036, back = 6, it = 10)
+622
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = true), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = true), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = 5.99070930480957, rv = 2.0, re = 6.0f0, amp = 6.0, ledger = 2712.696135958036, back = 6, it = 10)
+623
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = false), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = false), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = 5.99070930480957, rv = 2.0, re = 2.0f0, amp = 2.0, ledger = 2712.696135958036, back = 6, it = 10)
+624
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = true), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = true), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = 5.99070930480957, rv = 2.0, re = 2.0f0, amp = 2.0, ledger = 2712.696135958036, back = 6, it = 10)
+661
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 0, forcing = false), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 0, forcing = false), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = -5.991203784942627, rv = 1.0, re = 2.0f0, amp = 2.0, ledger = -10942.63996799787, back = 6, it = 10)
+663
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 1, forcing = false), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 1, forcing = false), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = -5.991202354431152, rv = 1.0, re = 6.0f0, amp = 6.0, ledger = -10942.63996799787, back = 6, it = 10)
+664
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 1, forcing = true), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 1, forcing = true), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = -5.991202354431152, rv = 1.0, re = 6.0f0, amp = 6.0, ledger = -10942.63996799787, back = 6, it = 10)
+665
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = false), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = false), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = -5.9911980628967285, rv = 1.0, re = 2.0f0, amp = 2.0, ledger = -10942.63996799787, back = 6, it = 10)
+666
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = true), status = :linear_residual)
+(vals = (n = (5, 5, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = true), status = :ok, stationary = 0, opposite = 0, resolved = 75, mean = -5.9911980628967285, rv = 1.0, re = 2.0f0, amp = 2.0, ledger = -10942.63996799787, back = 6, it = 10)
+1099
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 0, forcing = false), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 0, forcing = false), status = :transverse, maxB = 1.4175127f-9, Ez = (5.9830422f0, 5.9951487f0), vrange = (-10.0f0, -9.0f0), still = 0, wrong = 0, rv = 2.0f0, re = 5.996517f0, rb = 22.229063f0, n = 10, l = 21)
+1101
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = false), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = false), status = :transverse, maxB = 7.2296436f-9, Ez = (5.982908f0, 5.995014f0), vrange = (-10.0f0, -9.0f0), still = 0, wrong = 0, rv = 2.0f0, re = 5.957004f0, rb = 21.32614f0, n = 10, l = 21)
+1102
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = true), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 1, forcing = true), status = :transverse, maxB = 7.2296436f-9, Ez = (5.982908f0, 5.995014f0), vrange = (-10.0f0, -9.0f0), still = 0, wrong = 0, rv = 2.0f0, re = 5.957004f0, rb = 21.32614f0, n = 10, l = 21)
+1103
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = false), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = false), status = :transverse, maxB = 8.2522185f-9, Ez = (5.9830427f0, 5.995148f0), vrange = (-10.0f0, -9.0f0), still = 0, wrong = 0, rv = 2.0f0, re = 5.6707177f0, rb = 23.782341f0, n = 10, l = 21)
+1104
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = true), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 4096.0f0, middle = 3.0f0, positive = -1, turns = 1, shift = 2, forcing = true), status = :transverse, maxB = 8.2522185f-9, Ez = (5.9830427f0, 5.995148f0), vrange = (-10.0f0, -9.0f0), still = 0, wrong = 0, rv = 2.0f0, re = 5.6707177f0, rb = 23.782341f0, n = 10, l = 21)
+1143
+(vals = (n = (7, 7, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 1, forcing = false), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 1, forcing = false), status = :transverse, maxB = 1.1073548f-8, Ez = (-5.9960475f0, -5.9839373f0), vrange = (-5.0f0, -4.0f0), still = 0, wrong = 0, rv = 1.0f0, re = 9.96302f0, rb = 24.951202f0, n = 10, l = 21)
+1145
+(vals = (n = (7, 7, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = false), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = false), status = :transverse, maxB = 7.3992905f-9, Ez = (-5.996047f0, -5.9839373f0), vrange = (-5.0f0, -4.0f0), still = 0, wrong = 0, rv = 1.0f0, re = 5.9495945f0, rb = 14.2207985f0, n = 10, l = 21)
+1146
+(vals = (n = (7, 7, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = true), status = :linear_residual)
+(vals = (n = (7, 7, 3), W = 8192.0f0, middle = 3.0f0, positive = 1, turns = 1, shift = 2, forcing = true), status = :transverse, maxB = 7.3992905f-9, Ez = (-5.996047f0, -5.9839373f0), vrange = (-5.0f0, -4.0f0), still = 0, wrong = 0, rv = 1.0f0, re = 5.9495945f0, rb = 14.2207985f0, n = 10, l = 21)
