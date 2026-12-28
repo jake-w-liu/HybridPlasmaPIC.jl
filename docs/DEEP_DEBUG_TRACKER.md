@@ -1472,6 +1472,13 @@ restart checks. The implicit suite passed 1,727, 3,251 and 6,299
 assertions on two, four and eight local ranks. The four-rank
 explicit suite passed 1,309.
 
+**P26 oblique repeat.** [Both repeated jobs](../benchmark/measurements/oblique_pressure_2026_12_28/repeat2104/README.md)
+now give the same downstream base field, 2.835711942216044. The
+original exact equality test and all 72 decimal decision checks
+passed. The physical thresholds still failed in six of 24 Case 42
+and three of 12 Case 46 comparisons. The peak, profile and mesh
+discrepancies remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

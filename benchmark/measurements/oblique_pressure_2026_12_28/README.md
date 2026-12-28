@@ -201,3 +201,8 @@ The base field behind the front is 2.8357119422160433 in Case 42
 and 2.8357119422160437 in Case 46. These are adjacent Float64 values.
 The saved profiles omit most nodes used to compute that separate mean.
 The original identity check remains in force.
+
+The [independent repeat after changing scalar reduction](repeat2104/README.md)
+passed the exact identity check. Both base averages are now
+2.835711942216044. All archived profile entries and all 36 enthalpy
+decisions stayed unchanged, including nine failed comparisons.
