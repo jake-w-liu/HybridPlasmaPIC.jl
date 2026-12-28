@@ -92,6 +92,11 @@ end
             s = snapshot(step!(st))
             @test s.impulse == reference.impulse
             @test s.fields == reference.fields
+            # The single residual stream drives nonzero electric work.
+            # Its signed contribution used to disappear in the reduction
+            # within one species, although the impulse already survived.
+            @test !iszero(reference.latest.work[2])
+            @test s.latest.work == reference.latest.work
             @test s.latest.ampere_residual <= 1.01e-11
             mktempdir() do dir
                 raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")

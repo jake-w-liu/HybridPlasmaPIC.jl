@@ -692,6 +692,16 @@ exact equality neighbor distinguish the decisions. A physical
 CUDA.jl 6.6.0 probe rejected both erased biases and eight damaged
 files. The 6.4.1 combined run with signed work passed 5,351 checks.
 
+**Signed work in the periodic implicit CUDA solver.** Opposite
+streams with weights 2⁶⁰ could erase the residual particle and path
+work −0.0011642677684233977 inside one population. Five signed bin
+reductions recover it in all three particle orders and retain resolved
+previous receipts. The new scratch is 3,600 persistent device bytes.
+A 65,536-marker run held 22,394,016 live bytes before and after.
+Older CUDA.jl 6.6.0 states at steps zero, one and two replayed and
+continued on corrected 6.4.1. Earlier intervals with inconsistent
+saved work can fail the existing replay check.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

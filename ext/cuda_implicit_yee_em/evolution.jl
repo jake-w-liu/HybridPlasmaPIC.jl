@@ -81,6 +81,7 @@ mutable struct _ResidentCUDAImplicitYee{C,F,M} <: _CH.CUDAImplicitYeeEMPICSteppe
     const mid_E::NTuple{3,_CHF}
     const mid_B::NTuple{3,_CHF}
     const field_work::NTuple{2,_CHF}
+    const work_digits::_CHStatus
     const inverse::_CHF
     const fourier::F
     const status::_CHStatus
@@ -290,6 +291,7 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
         _ch_vector3(n),
         _ch_vector3(n),
         (_ch_float(n), _ch_float(n)),
+        _CHStatus(undef, 5 * _CYP_BINS),
         _ch_device_vector(inverse),
         _ch_fourier(n),
         _CHStatus(undef, 7),
@@ -488,7 +490,8 @@ function _ciy_storage(st, species)
             throw(ArgumentError("CUDA implicit Yee FFT plan binding changed"))
     end
     _ch_leaf(st.status, 7, st.context, st.device)
-    push!(arrays, st.status)
+    _ch_leaf(st.work_digits, 5 * _CYP_BINS, st.context, st.device)
+    push!(arrays, st.status, st.work_digits)
     for (s, ps) in enumerate(species)
         ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) ||
             throw(ArgumentError("CUDA implicit Yee population ownership or factors changed"))
@@ -964,6 +967,37 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
     return _ciy_norms(st, "implicit Yee field solve and particle residual")
 end
 
+# The velocity and field kernels already checked all five per-row values.
+# Opposing populations can cancel inside a single species, before the
+# rational host sum. Retain historical receipts only for resolved sums.
+function _ciy_work(st)
+    digits = st.work_digits
+    fill!(digits, Int64(0))
+    fill!(st.status, Int64(0))
+    label = "implicit Yee signed work"
+    budget = 1 << 38
+    for w in st.motion
+        count = length(w.work[1])
+        budget -= count
+        budget >= 0 || throw(ArgumentError("implicit Yee work bin capacity exceeded"))
+        _ch_enqueue!(st, label, _ciy_sum_digits!, count, digits, w.work, 0, 5)
+    end
+    _ch_enqueue!(st, label, _ciy_sum_digits!, st.configuration.n, digits, st.field_work, 3, 5)
+    _ch_status!(st.status, st.stream, label)
+    raw = Array(digits)
+    previous = _cie_work(st)
+    rate = _CH._exact_rational(min(16eps(Float64), _ciy_endpoint_limit(st.configuration)))
+    return ntuple(5) do d
+        exact = _ciy_digit_sum(raw, d, 5)
+        prior = previous[d]
+        prior == exact && return prior
+        sign(prior) == sign(exact) &&
+            abs(prior - exact) <= rate * max(1, abs(exact)) &&
+            return prior
+        return exact
+    end
+end
+
 function _ciy_report(st, iteration, velocity, factors)
     (; n, dx, c2) = st.configuration
     limit = _ciy_endpoint_limit(st.configuration)
@@ -1001,7 +1035,7 @@ function _ciy_report(st, iteration, velocity, factors)
         faraday_residual = faraday,
         gauss,
         continuity,
-        work = _cie_work(st),
+        work = _ciy_work(st),
     )
 end
 

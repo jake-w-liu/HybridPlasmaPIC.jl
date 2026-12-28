@@ -212,7 +212,8 @@ with directed rounding. It retains the low parts of sums, products
 and endpoint means. The inputs to this check are the represented
 coefficients, gathered fields, deposited impulse and, when applicable,
 the proper-velocity discrete gradient. It rounds the tolerance downward
-so that a rounded-up sum of the two tolerances cannot admit a larger defect. This catches loss of a small field between a large
+so that a rounded-up sum of the two tolerances cannot admit a larger
+defect. This catches loss of a small field between a large
 curl and an opposing impulse as well as cancellation between rounded
 magnetic force products. See the [tests and timings](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#endpoint-cancellation).
 
@@ -286,9 +287,15 @@ midpoint, including the magnetic factor c². Particle work uses the
 velocity drift, path work uses the represented longitudinal sweep, and
 grid work is `dx * sum(I ⋅ Ē)`. Their differences separate particle,
 coordinate, assembly and field defects. The four defects telescope to
-the total energy change of the rounded device reductions. The reported
-rationals preserve these reduced values. They do not recover rounding
-inside products or device sums.
+the total energy change of the accepted reductions. Five signed integer
+accumulators also sum the represented particle and grid rows on the GPU.
+The solver retains the previous reduction when its sign matches and the
+difference is at most `min(16eps(Float64), atol + rtol) * max(1, abs(sum))`.
+Otherwise it reports the exact sum of those rows. The reduction uses
+3,600 bytes of persistent device storage and supports up to 2³⁸ markers.
+The rationals do not recover rounding within individual rows. A historical
+interval whose work was lost during reduction fails replay if its receipt
+differs from the corrected result.
 
 The state owns the bound arrays and rotates their storage after a
 successful step. Do not mutate those leaves or retain them for later
