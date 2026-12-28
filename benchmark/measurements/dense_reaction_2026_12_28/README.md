@@ -155,3 +155,9 @@ ranks each passed all 147 local assertions. Serial reactions generated
 the populations. MPI moved the particles and each receiver checked
 identities and phase space. These runs cover transport of the result.
 They do not distribute the reaction step.
+
+The [hosted Case 49 run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52216387657/job/161479945614)
+at `d6979877` passed all 64 reaction statistics checks. The
+[artifact](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52216387657/artifacts/18019387760)
+has ZIP SHA-256 `ede638ba0168d8d72809669d2e556e656a8be0d9f67229a1174da72ee61c8723`.
+The metrics CSV has SHA-256 `86e1aa85ae0b84130216be798e44627dc57a57089e199f0a1fcefaef8ca097d0`.

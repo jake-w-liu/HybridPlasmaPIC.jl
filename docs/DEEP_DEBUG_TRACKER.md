@@ -838,6 +838,19 @@ behind the front already exceeds the magnetic profile tolerance.
 The independent calculation recovered all 60 decisions across
 the earlier two cases and the new four histories.
 
+**P18 periodic and reflecting controls.** The [independent CUDA
+suite](../benchmark/measurements/implicit_polarization_2026_12_28/README.md)
+reconstructed 18 periodic intervals from cardinal antiderivatives
+and tested 240 reflecting substeps. The sign-corrected solver
+passed 5,479 checks on CUDA.jl 6.6.0 and 495 follow-up checks
+on 6.4.1. Both file formats continued across runtimes. The signed
+work check adds 3,600 live bytes. At 65,536 markers the oscillator
+median rose from 6.73 to 7.07 ms. The ordering of strongly opposed
+increments still matters within individual rounded rows.
+All 11 [CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52217603746)
+passed at `010dbf0c` and the [Case 49 job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52216387657/job/161479945614)
+passed 64 checks at `d6979877`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

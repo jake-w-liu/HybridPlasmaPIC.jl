@@ -1,0 +1,22 @@
+physical KiB 16861536, NVIDIA MiB 23604, started 2026-12-28T11:06:11.1215336+08:00, project cuda6, script suite.jl, extra
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+cuda_implicit_yee_em
+144.431868 seconds (273.11 M allocations: 14.156 GiB, 3.05% gc time, 78.21% compilation time: <1% of which was recompilation)
+cuda_implicit_yee_em_turns
+ 26.464832 seconds (55.69 M allocations: 2.927 GiB, 5.54% gc time, 87.61% compilation time: <1% of which was recompilation)
+cuda_implicit_fixed_charge
+ 37.733149 seconds (71.76 M allocations: 3.777 GiB, 2.24% gc time, 89.74% compilation time: <1% of which was recompilation)
+cuda_implicit_origin
+ 35.222548 seconds (60.99 M allocations: 3.216 GiB, 2.81% gc time, 82.14% compilation time: <1% of which was recompilation)
+cuda_pec_midpoint
+ 72.968634 seconds (101.50 M allocations: 5.297 GiB, 2.59% gc time, 84.81% compilation time: <1% of which was recompilation)
+cuda_pec_origin
+ 14.644456 seconds (23.50 M allocations: 1.240 GiB, 2.27% gc time, 89.90% compilation time)
+Test Summary:  | Pass  Total     Time
+P18 D1 on CUDA | 4148   4148  5m31.5s
+finished 2026-12-28T11:12:21.7437990+08:00, exit 0

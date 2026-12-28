@@ -1,0 +1,812 @@
+physical KiB 11668136, NVIDIA MiB 22535, started 2026-12-28T11:30:01.5462714+08:00, project cuda6, script integrated.jl, extra
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+[ Info: Error in formatting file <scratch>\formatted\test\device\cuda_implicit_fixed_charge.jl
+ERROR: LoadError: TaskFailedException
+
+    nested task error: TaskFailedException
+
+        nested task error: TaskFailedException
+
+            nested task error: Error while PARSING formatted text:
+
+            1   using HybridPlasmaPIC, Test, Serialization
+            2   import CUDA
+            3
+            4   CUDA.functional() && CUDA.cuFFT.functional() || error("Physical NVIDIA device and cuFFT required")
+            5   CUDA.allowscalar(false)
+            6
+            7   include("support/cuda_implicit_yee_em.jl")
+            8   const PROFILE = [0.125, -0.125, 0.25, 0, -0.25, 0.0625, 0, -0.0625, 0]
+            9   const EMPTY = [ParticleSet{1,Float64}(0; q = p.q, m = p.m) for p in signed_case()]
+            10
+            11  # Cardinal cubic from distances, independent of the solver's chart bins.
+            12  function physical_density(state)
+            13      rho = copy(state.fixed_charge)
+            14      for p in state.species, j in eachindex(p.weight), i in eachindex(rho)
+            15          d = abs(p.x[1][j] - (i - 1) * L / N)
+            16          r = min(d, L - d) * N / L
+            17          shape = r <= 1 ? (4 - 6r^2 + 3r^3) / 6 : r <= 2 ? (2 - r)^3 / 6 : 0.0
+            18          rho[i] += p.q * p.weight[j] * shape * (N / L)
+            19      end
+            20      return rho
+            21  end
+            22
+            23  function static_field(density)
+            24      a = cumsum(density) .* (L / N)
+            25      return a .+ (1 / 8 - sum(a) / N)
+            26  end
+            27
+            28  @testset "Stationary nodal charge drives only the longitudinal constraint" begin
+            29      a = device(PROFILE)
+            30      st = coupled(EMPTY; background_charge = a)
+            31      fill!(a, NaN)
+            32      CUDA.synchronize()
+            33      init!(st)
+            34      expected = static_field(PROFILE)
+            35      for i = 0:3
+            36          i == 0 || step!(st)
+            37          s = snapshot(st)
+            38          @test s.step == i
+            39          @test s.fixed_charge == PROFILE
+            40          @test s.fields.rho == PROFILE
+            41          @test maximum(abs, s.fields.E[1] - expected) < 1e-13
+            42          @test all(v -> all(iszero, v), s.impulse)
+            43      end
+            44      @test_throws ArgumentError init!(coupled(EMPTY; background_charge = device(ones(N))))
+            45      @test_throws ArgumentError coupled(; background_charge = copy(PROFILE))
+            46      @test_throws ArgumentError coupled(; background_charge = device(Float32.(PROFILE)))
+            47      @test_throws DimensionMismatch coupled(; background_charge = device(ones(N - 1)))
+            48      for value in (NaN, Inf, nextfloat(0.0))
+            49          bad = copy(PROFILE)
+            50          bad[3] = value
+            51          @test_throws ArgumentError coupled(; background_charge = device(bad))
+            52      end
+            53      p = resident(ParticleSet{1,Float64}(N))
+            54      @test_throws ArgumentError cuda_implicit_yee_em_stepper(
+            55          (N,),
+            56          (L,),
+            57          p;
+            58          dt = H,
+            59          background_charge = p.weight,
+            60      )
+            61  end
+            62
+            63  @testset "Two charged signs and fixed nodes, schema $schema" for schema = 9:16
+            64      varying = iseven(schema)
+            65      long = schema in (11, 12, 15, 16)
+            66      options = (;
+            67          variable_dt = varying,
+            68          max_crossings = long ? N : 0,
+            69          kinematics = schema > 12 ? :relativistic : :nonrelativistic,
+            70      )
+            71      profile(rows) = coupled(rows; background_charge = device(PROFILE), options...)
+            72      st = init!(profile(long ? fast_case() : signed_case()))
+            73      start = snapshot(st)
+            74      @test start.schema == schema
+            75      @test start.fixed_charge == PROFILE
+            76      @test maximum(abs, start.fields.rho - physical_density(start)) < 1e-13
+            77      @test maximum(abs, start.fields.E[1] - static_field(physical_density(start))) < 1e-13
+            78      h = varying ? H / 2 : H
+            79      step!(st; dt = h)
+            80      saved = snapshot(st)
+            81      @test maximum(abs, saved.fields.rho - physical_density(saved)) < 1e-13
+            82      r = cuda_implicit_yee_em_host_diagnostics(st).latest
+            83      @test max(r.gauss, r.continuity) < 1e-13
+            84      @test max(r.velocity_residual, r.faraday_residual, r.ampere_residual) <= 1.1e-12
+            85      @test abs(r.work.assembly_defect) < 1e-14
+            86      @test abs(r.work.energy_defect) < 1e-11
+            87      mktempdir() do dir
+            88          raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+            89          save_checkpoint(raw, st)
+            90          archive_run(arc, st; rng_seed = 12)
+            91          expected = snapshot(step!(st))
+            92          for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            93              dest = profile(EMPTY)
+            94              restore!(dest, path)
+            95              @test isequal(snapshot(dest), saved)
+            96              @test isequal(snapshot(step!(dest)), expected)
+            97              other =
+            98                  init!(coupled(EMPTY; background_charge = device(circshift(PROFILE, 1)), options...))
+            99              before = snapshot(other)
+            100             @test_throws "fixed nodal charge differs" restore!(other, path)
+            101             @test isequal(snapshot(other), before)
+            102         end
+            103         for damaged in (
+            104             (; saved..., schema = schema - 8),
+            105             (; saved..., fixed_charge = saved.fields.rho),
+            106             (; saved..., fixed_charge = circshift(PROFILE, 1)),
+            107         )
+            108             serialize(raw, damaged)
+            109             save_run(arc, damaged, load_run(arc).meta)
+            110             @test_throws ArgumentError load_checkpoint!(st, raw)
+            111             @test_throws ArgumentError load_archive!(st, arc)
+            112             @test isequal(snapshot(st), expected)
+            113         end
+            114     end
+            115 end
+            116
+            117 # A marker at an integer coordinate contributes exactly the represented
+            118 # 1/6, 4/6, 1/6 times its weight. Matching opposite loads cancel term by term.
+            119 @testset "Fixed charge survives cancellation across populations" begin
+            120     n = 8
+            121     function sheet(q, power, empty = false)
+            122         p = ParticleSet{1,Float64}(empty ? 0 : n; q, m = 1)
+            123         if !empty
+            124             p.x[1] .= 0:(n-1)
+            125             p.weight .= 3 * exp2(Float64(power))
+            126         end
+            127         return resident(p)
+            128     end
+            129     function stack(q, fixed, empty = false)
+            130         ps = [
+            131             sheet(q, 120, empty),
+            132             sheet(q, 56, empty),
+            133             sheet(1, 0, true),
+            134             sheet(-q, 120, empty),
+            135             sheet(-q, 56, empty),
+            136             sheet(1, 0, true),
+            137         ]
+            138         return cuda_implicit_yee_em_stepper(
+            139             (n,),
+            140             (Float64(n),),
+            141             ps;
+            142             dt = 0.25,
+            143             background_charge = fixed isa Vector ? device(fixed) : fixed,
+            144         )
+            145     end
+            146     for q in (-1, 1)
+            147         for uniform in (1.0, -ones(n))
+            148             @test_throws "neutral periodic charge" init!(stack(q, uniform))
+            149         end
+            150         background = (-1.0) .^ (0:(n-1))
+            151         st = init!(stack(q, background))
+            152         s = snapshot(st)
+            153         @test s.fields.rho == background
+            154         @test maximum(abs, s.fields.E[1] - background ./ 2) < 1e-14
+            155         mktempdir() do dir
+            156             path = joinpath(dir, "opening")
+            157             save_checkpoint(path, st)
+            158             dest = stack(q, background, true)
+            159             load_checkpoint!(dest, path)
+            160             @test isequal(snapshot(dest), s)
+            161             serialize(path, (; s..., fields = (; s.fields..., rho = zeros(n))))
+            162             @test_throws ArgumentError load_checkpoint!(dest, path)
+            163             @test isequal(snapshot(dest), s)
+            164         end
+            165         neutral = init!(stack(q, 0.0))
+            166         step!(neutral)
+            167         @test all(iszero, snapshot(neutral).fields.rho)
+            168     end
+            169 end
+            170
+            171 @testset "Gauss admission agrees with the normalized restart receipt" begin
+            172     # The Nyquist profile gives Ex = mean ± density/2. Its rounded
+            173     # difference has an error exactly at the rounded local threshold.
+            174     mean, density, atol = 0x1p20, 1.01541, 1e-30
+            175     divergence = (mean + density / 2) - (mean - density / 2)
+            176     residual = abs(divergence - density)
+            177     scale = max(density, divergence)
+            178     ratio = residual / scale
+            179     strict = prevfloat(ratio)
+            180     @test residual == atol + strict * scale
+            181     @test residual > BigFloat(atol) + BigFloat(strict) * scale
+            182     @test ratio > atol + strict
+            183     function model(rtol)
+            184         ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            185         return cuda_implicit_yee_em_stepper(
+            186             (8,),
+            187             (8.0,),
+            188             ps;
+            189             dt = 0.125,
+            190             background_charge = device(density .* (-1.0) .^ (0:7)),
+            191             mean_electric_x = mean,
+            192             atol,
+            193             rtol,
+            194         )
+            195     end
+            196     rejected = model(strict)
+            197     @test_throws "normalized Gauss" init!(rejected)
+            198     @test !rejected.initialized
+            199     accepted = step!(init!(model(ratio)))
+            200     saved = snapshot(accepted)
+            201     @test saved.latest.gauss == ratio
+            202     mktempdir() do dir
+            203         path = joinpath(dir, "gauss")
+            204         save_checkpoint(path, accepted)
+            205         dest = model(ratio)
+            206         load_checkpoint!(dest, path)
+            207         @test isequal(snapshot(dest), saved)
+            208     end
+            209 end
+            210
+            211 @testset "Gauss admission includes the discarded charge product" begin
+            212     for (dx, density, bias, atol, rtol) in
+            213         ((0.625, 1.1, 0.0, 1e-23, 1e-23), (0.8125, 1.2307692307816616, 0x1p17, 1e-13, 1e-11))
+            214         # The staggered Nyquist mode has face values bias ± dx*density/2.
+            215         half = dx * density / 2
+            216         div = (bias + half) - (bias - half)
+            217         enclosed = BigFloat(dx) * density
+            218         @test abs(div - dx * density) <= atol + rtol * max(1.0, div, dx * density)
+            219         @test abs(div - enclosed) > BigFloat(atol) + rtol * max(1.0, div, enclosed)
+            220         function build(relative)
+            221             ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            222             return cuda_implicit_yee_em_stepper(
+            223                 (8,),
+            224                 (8dx,),
+            225                 ps;
+            226                 dt = 0.125,
+            227                 background_charge = device(density .* (-1.0) .^ (0:7)),
+            228                 mean_electric_x = bias,
+            229                 atol,
+            230                 rtol = relative,
+            231             )
+            232         end
+            233         st = build(rtol)
+            234         @test_throws "normalized Gauss" init!(st)
+            235         @test !st.initialized
+            236         passed = step!(init!(build(2e-11)))
+            237         @test snapshot(passed).step == 1
+            238     end
+            239 end
+            240
+            241 @testset "Signed charge retry across scales and tile boundaries" begin
+            242     for n in (8, 8194)
+            243         function model(fixed)
+            244             ps = map(((1, 200), (1, 140), (1, 80), (-1, 200), (-1, 140), (-1, 80))) do (q, k)
+            245                 p = ParticleSet{1,Float64}(n; q = 2q, m = 1)
+            246                 p.x[1] .= 0:(n-1)
+            247                 p.weight .= 1.5 * exp2(Float64(k))
+            248                 return resident(p)
+            249             end
+            250             return cuda_implicit_yee_em_stepper(
+            251                 (n,),
+            252                 (Float64(n),),
+            253                 collect(ps);
+            254                 dt = 0.25,
+            255                 background_charge = fixed,
+            256             )
+            257         end
+            258         @test_throws "neutral periodic charge" init!(model(1.0))
+            259         bg = (-1.0) .^ (0:(n-1))
+            260         st = init!(model(device(bg)))
+            261         s = snapshot(st)
+            262         @test s.fields.rho == bg
+            263         @test maximum(abs, s.fields.E[1] - bg ./ 2) < 1e-12
+            264         if n == 8
+            265             mktempdir() do dir
+            266                 path = joinpath(dir, "balanced")
+            267                 archive_run(path, st; rng_seed = 50)
+            268                 dest = model(device(bg))
+            269                 load_archive!(dest, path)
+            270                 @test isequal(snapshot(dest), s)
+            271             end
+            272             # The second population fails after an earlier valid one.
+            273             # A third population must see defined scratch and cannot
+            274             # publish. Repairing the input recovers the original state.
+            275             original = Array(st.species[2].weight)
+            276             fill!(st.species[2].weight, 0x1p140)
+            277             @test_throws "neutral periodic charge" step!(st)
+            278             # With q = 2 this marker has an unrepresentable amplitude.
+            279             fill!(st.species[2].weight, floatmax())
+            280             @test_throws "implicit Yee charge" step!(st)
+            281             copyto!(st.species[2].weight, original)
+            282             @test isequal(snapshot(st), s)
+            283         end
+            284     end
+            285 end
+            286
+            287 @testset "Gauss alone cannot certify the prescribed initial mean" begin
+            288     for (density, bias) in ((0x1p60, 1.0), (0x1p20, 0x1p-36))
+            289         function state(mean)
+            290             ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            291             return cuda_implicit_yee_em_stepper(
+            292                 (8,),
+            293                 (8.0,),
+            294                 ps;
+            295                 dt = 0.125,
+            296                 background_charge = device(density .* (-1.0) .^ (0:7)),
+            297                 mean_electric_x = mean,
+            298             )
+            299         end
+            300         @test bias > 1.01e-11
+            301         @test density / 2 + bias == density / 2
+            302         rejected = state(bias)
+            303         @test_throws "initial mean Ex" init!(rejected)
+            304         @test !rejected.initialized
+            305         # Even a bias below the absolute tolerance must retain its sign.
+            306         for tiny in (-0x1p-45.0, 0x1p-45)
+            307             @test_throws "initial mean Ex" init!(state(tiny))
+            308         end
+            309         resolved = eps(density)
+            310         good = snapshot(init!(state(resolved)))
+            311         @test sum(BigFloat, good.fields.E[1]) / 8 == resolved
+            312         valid = init!(state(0.0))
+            313         for stage = 0:1
+            314             stage == 0 || step!(valid)
+            315             a = snapshot(valid)
+            316             @test sum(BigFloat, a.fields.E[1]) == 0
+            317             bad = (; a..., configuration = (; a.configuration..., mean_electric_x = bias))
+            318             mktempdir() do dir
+            319                 raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+            320                 serialize(raw, bad)
+            321                 archive_run(arc, valid; rng_seed = 93)
+            322                 save_run(arc, bad, load_run(arc).meta)
+            323                 for (reader, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            324                     @test_throws "initial mean Ex" reader(rejected, path)
+            325                     @test !rejected.initialized
+            326                 end
+            327             end
+            328         end
+            329     end
+
+            ...
+
+            Error occurred on line 329, offset 5 of formatted text.
+
+            The error might not be precisely on this line but it should be in the region of the code block. Try commenting the region out and see if that removes the error.
+            Stacktrace:
+              [1] error(s::String)
+                @ Base .\error.jl:44
+              [2] format_text(cst::CSTParser.EXPR, style::JuliaFormatter.DefaultStyle, s::JuliaFormatter.State)
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:326
+              [3] format_text(text::String, style::JuliaFormatter.DefaultStyle, opts::JuliaFormatter.Options)
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:255
+              [4] format_text(text::String, style::JuliaFormatter.DefaultStyle; kwargs::@Kwargs{margin::Int64, config_applied::Bool})
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:227
+              [5] format_text
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:224 [inlined]
+              [6] #format_text#218
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:221 [inlined]
+              [7] format_text
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:220 [inlined]
+              [8] _format_file(filename::String; overwrite::Bool, verbose::Bool, format_markdown::Bool, format_options::@Kwargs{margin::Int64, config_applied::Bool, style::JuliaFormatter.DefaultStyle})
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:350
+              [9] format(path::String, options::JuliaFormatter.Configuration)
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:481
+             [10] macro expansion
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:465 [inlined]
+             [11] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64; onethread::Bool)
+                @ JuliaFormatter .\threadingconstructs.jl:291
+             [12] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64)
+                @ JuliaFormatter .\threadingconstructs.jl:258
+             [13] _threads_call(tfun::Base.Threads._ThreadsFun, i::Int64)
+                @ Base.Threads .\threadingconstructs.jl:180
+             [14] (::Base.Threads.var"#threading_run##0#threading_run##1"{Base.Threads._ThreadsFun, Int64})()
+                @ Base.Threads .\threadingconstructs.jl:190
+
+            caused by: Error while PARSING formatted text:
+
+            1   using HybridPlasmaPIC, Test, Serialization
+            2   import CUDA
+            3
+            4   CUDA.functional() && CUDA.cuFFT.functional() || error("Physical NVIDIA device and cuFFT required")
+            5   CUDA.allowscalar(false)
+            6
+            7   include("support/cuda_implicit_yee_em.jl")
+            8   const PROFILE = [0.125, -0.125, 0.25, 0, -0.25, 0.0625, 0, -0.0625, 0]
+            9   const EMPTY = [ParticleSet{1,Float64}(0; q = p.q, m = p.m) for p in signed_case()]
+            10
+            11  # Cardinal cubic from distances, independent of the solver's chart bins.
+            12  function physical_density(state)
+            13      rho = copy(state.fixed_charge)
+            14      for p in state.species, j in eachindex(p.weight), i in eachindex(rho)
+            15          d = abs(p.x[1][j] - (i - 1) * L / N)
+            16          r = min(d, L - d) * N / L
+            17          shape = r <= 1 ? (4 - 6r^2 + 3r^3) / 6 : r <= 2 ? (2 - r)^3 / 6 : 0.0
+            18          rho[i] += p.q * p.weight[j] * shape * (N / L)
+            19      end
+            20      return rho
+            21  end
+            22
+            23  function static_field(density)
+            24      a = cumsum(density) .* (L / N)
+            25      return a .+ (1 / 8 - sum(a) / N)
+            26  end
+            27
+            28  @testset "Stationary nodal charge drives only the longitudinal constraint" begin
+            29      a = device(PROFILE)
+            30      st = coupled(EMPTY; background_charge = a)
+            31      fill!(a, NaN)
+            32      CUDA.synchronize()
+            33      init!(st)
+            34      expected = static_field(PROFILE)
+            35      for i = 0:3
+            36          i == 0 || step!(st)
+            37          s = snapshot(st)
+            38          @test s.step == i
+            39          @test s.fixed_charge == PROFILE
+            40          @test s.fields.rho == PROFILE
+            41          @test maximum(abs, s.fields.E[1] - expected) < 1e-13
+            42          @test all(v -> all(iszero, v), s.impulse)
+            43      end
+            44      @test_throws ArgumentError init!(coupled(EMPTY; background_charge = device(ones(N))))
+            45      @test_throws ArgumentError coupled(; background_charge = copy(PROFILE))
+            46      @test_throws ArgumentError coupled(; background_charge = device(Float32.(PROFILE)))
+            47      @test_throws DimensionMismatch coupled(; background_charge = device(ones(N - 1)))
+            48      for value in (NaN, Inf, nextfloat(0.0))
+            49          bad = copy(PROFILE)
+            50          bad[3] = value
+            51          @test_throws ArgumentError coupled(; background_charge = device(bad))
+            52      end
+            53      p = resident(ParticleSet{1,Float64}(N))
+            54      @test_throws ArgumentError cuda_implicit_yee_em_stepper(
+            55          (N,),
+            56          (L,),
+            57          p;
+            58          dt = H,
+            59          background_charge = p.weight,
+            60      )
+            61  end
+            62
+            63  @testset "Two charged signs and fixed nodes, schema $schema" for schema = 9:16
+            64      varying = iseven(schema)
+            65      long = schema in (11, 12, 15, 16)
+            66      options = (;
+            67          variable_dt = varying,
+            68          max_crossings = long ? N : 0,
+            69          kinematics = schema > 12 ? :relativistic : :nonrelativistic,
+            70      )
+            71      profile(rows) = coupled(rows; background_charge = device(PROFILE), options...)
+            72      st = init!(profile(long ? fast_case() : signed_case()))
+            73      start = snapshot(st)
+            74      @test start.schema == schema
+            75      @test start.fixed_charge == PROFILE
+            76      @test maximum(abs, start.fields.rho - physical_density(start)) < 1e-13
+            77      @test maximum(abs, start.fields.E[1] - static_field(physical_density(start))) < 1e-13
+            78      h = varying ? H / 2 : H
+            79      step!(st; dt = h)
+            80      saved = snapshot(st)
+            81      @test maximum(abs, saved.fields.rho - physical_density(saved)) < 1e-13
+            82      r = cuda_implicit_yee_em_host_diagnostics(st).latest
+            83      @test max(r.gauss, r.continuity) < 1e-13
+            84      @test max(r.velocity_residual, r.faraday_residual, r.ampere_residual) <= 1.1e-12
+            85      @test abs(r.work.assembly_defect) < 1e-14
+            86      @test abs(r.work.energy_defect) < 1e-11
+            87      mktempdir() do dir
+            88          raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+            89          save_checkpoint(raw, st)
+            90          archive_run(arc, st; rng_seed = 12)
+            91          expected = snapshot(step!(st))
+            92          for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            93              dest = profile(EMPTY)
+            94              restore!(dest, path)
+            95              @test isequal(snapshot(dest), saved)
+            96              @test isequal(snapshot(step!(dest)), expected)
+            97              other =
+            98                  init!(coupled(EMPTY; background_charge = device(circshift(PROFILE, 1)), options...))
+            99              before = snapshot(other)
+            100             @test_throws "fixed nodal charge differs" restore!(other, path)
+            101             @test isequal(snapshot(other), before)
+            102         end
+            103         for damaged in (
+            104             (; saved..., schema = schema - 8),
+            105             (; saved..., fixed_charge = saved.fields.rho),
+            106             (; saved..., fixed_charge = circshift(PROFILE, 1)),
+            107         )
+            108             serialize(raw, damaged)
+            109             save_run(arc, damaged, load_run(arc).meta)
+            110             @test_throws ArgumentError load_checkpoint!(st, raw)
+            111             @test_throws ArgumentError load_archive!(st, arc)
+            112             @test isequal(snapshot(st), expected)
+            113         end
+            114     end
+            115 end
+            116
+            117 # A marker at an integer coordinate contributes exactly the represented
+            118 # 1/6, 4/6, 1/6 times its weight. Matching opposite loads cancel term by term.
+            119 @testset "Fixed charge survives cancellation across populations" begin
+            120     n = 8
+            121     function sheet(q, power, empty = false)
+            122         p = ParticleSet{1,Float64}(empty ? 0 : n; q, m = 1)
+            123         if !empty
+            124             p.x[1] .= 0:(n-1)
+            125             p.weight .= 3 * exp2(Float64(power))
+            126         end
+            127         return resident(p)
+            128     end
+            129     function stack(q, fixed, empty = false)
+            130         ps = [
+            131             sheet(q, 120, empty),
+            132             sheet(q, 56, empty),
+            133             sheet(1, 0, true),
+            134             sheet(-q, 120, empty),
+            135             sheet(-q, 56, empty),
+            136             sheet(1, 0, true),
+            137         ]
+            138         return cuda_implicit_yee_em_stepper(
+            139             (n,),
+            140             (Float64(n),),
+            141             ps;
+            142             dt = 0.25,
+            143             background_charge = fixed isa Vector ? device(fixed) : fixed,
+            144         )
+            145     end
+            146     for q in (-1, 1)
+            147         for uniform in (1.0, -ones(n))
+            148             @test_throws "neutral periodic charge" init!(stack(q, uniform))
+            149         end
+            150         background = (-1.0) .^ (0:(n-1))
+            151         st = init!(stack(q, background))
+            152         s = snapshot(st)
+            153         @test s.fields.rho == background
+            154         @test maximum(abs, s.fields.E[1] - background ./ 2) < 1e-14
+            155         mktempdir() do dir
+            156             path = joinpath(dir, "opening")
+            157             save_checkpoint(path, st)
+            158             dest = stack(q, background, true)
+            159             load_checkpoint!(dest, path)
+            160             @test isequal(snapshot(dest), s)
+            161             serialize(path, (; s..., fields = (; s.fields..., rho = zeros(n))))
+            162             @test_throws ArgumentError load_checkpoint!(dest, path)
+            163             @test isequal(snapshot(dest), s)
+            164         end
+            165         neutral = init!(stack(q, 0.0))
+            166         step!(neutral)
+            167         @test all(iszero, snapshot(neutral).fields.rho)
+            168     end
+            169 end
+            170
+            171 @testset "Gauss admission agrees with the normalized restart receipt" begin
+            172     # The Nyquist profile gives Ex = mean ± density/2. Its rounded
+            173     # difference has an error exactly at the rounded local threshold.
+            174     mean, density, atol = 0x1p20, 1.01541, 1e-30
+            175     divergence = (mean + density / 2) - (mean - density / 2)
+            176     residual = abs(divergence - density)
+            177     scale = max(density, divergence)
+            178     ratio = residual / scale
+            179     strict = prevfloat(ratio)
+            180     @test residual == atol + strict * scale
+            181     @test residual > BigFloat(atol) + BigFloat(strict) * scale
+            182     @test ratio > atol + strict
+            183     function model(rtol)
+            184         ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            185         return cuda_implicit_yee_em_stepper(
+            186             (8,),
+            187             (8.0,),
+            188             ps;
+            189             dt = 0.125,
+            190             background_charge = device(density .* (-1.0) .^ (0:7)),
+            191             mean_electric_x = mean,
+            192             atol,
+            193             rtol,
+            194         )
+            195     end
+            196     rejected = model(strict)
+            197     @test_throws "normalized Gauss" init!(rejected)
+            198     @test !rejected.initialized
+            199     accepted = step!(init!(model(ratio)))
+            200     saved = snapshot(accepted)
+            201     @test saved.latest.gauss == ratio
+            202     mktempdir() do dir
+            203         path = joinpath(dir, "gauss")
+            204         save_checkpoint(path, accepted)
+            205         dest = model(ratio)
+            206         load_checkpoint!(dest, path)
+            207         @test isequal(snapshot(dest), saved)
+            208     end
+            209 end
+            210
+            211 @testset "Gauss admission includes the discarded charge product" begin
+            212     for (dx, density, bias, atol, rtol) in
+            213         ((0.625, 1.1, 0.0, 1e-23, 1e-23), (0.8125, 1.2307692307816616, 0x1p17, 1e-13, 1e-11))
+            214         # The staggered Nyquist mode has face values bias ± dx*density/2.
+            215         half = dx * density / 2
+            216         div = (bias + half) - (bias - half)
+            217         enclosed = BigFloat(dx) * density
+            218         @test abs(div - dx * density) <= atol + rtol * max(1.0, div, dx * density)
+            219         @test abs(div - enclosed) > BigFloat(atol) + rtol * max(1.0, div, enclosed)
+            220         function build(relative)
+            221             ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            222             return cuda_implicit_yee_em_stepper(
+            223                 (8,),
+            224                 (8dx,),
+            225                 ps;
+            226                 dt = 0.125,
+            227                 background_charge = device(density .* (-1.0) .^ (0:7)),
+            228                 mean_electric_x = bias,
+            229                 atol,
+            230                 rtol = relative,
+            231             )
+            232         end
+            233         st = build(rtol)
+            234         @test_throws "normalized Gauss" init!(st)
+            235         @test !st.initialized
+            236         passed = step!(init!(build(2e-11)))
+            237         @test snapshot(passed).step == 1
+            238     end
+            239 end
+            240
+            241 @testset "Signed charge retry across scales and tile boundaries" begin
+            242     for n in (8, 8194)
+            243         function model(fixed)
+            244             ps = map(((1, 200), (1, 140), (1, 80), (-1, 200), (-1, 140), (-1, 80))) do (q, k)
+            245                 p = ParticleSet{1,Float64}(n; q = 2q, m = 1)
+            246                 p.x[1] .= 0:(n-1)
+            247                 p.weight .= 1.5 * exp2(Float64(k))
+            248                 return resident(p)
+            249             end
+            250             return cuda_implicit_yee_em_stepper(
+            251                 (n,),
+            252                 (Float64(n),),
+            253                 collect(ps);
+            254                 dt = 0.25,
+            255                 background_charge = fixed,
+            256             )
+            257         end
+            258         @test_throws "neutral periodic charge" init!(model(1.0))
+            259         bg = (-1.0) .^ (0:(n-1))
+            260         st = init!(model(device(bg)))
+            261         s = snapshot(st)
+            262         @test s.fields.rho == bg
+            263         @test maximum(abs, s.fields.E[1] - bg ./ 2) < 1e-12
+            264         if n == 8
+            265             mktempdir() do dir
+            266                 path = joinpath(dir, "balanced")
+            267                 archive_run(path, st; rng_seed = 50)
+            268                 dest = model(device(bg))
+            269                 load_archive!(dest, path)
+            270                 @test isequal(snapshot(dest), s)
+            271             end
+            272             # The second population fails after an earlier valid one.
+            273             # A third population must see defined scratch and cannot
+            274             # publish. Repairing the input recovers the original state.
+            275             original = Array(st.species[2].weight)
+            276             fill!(st.species[2].weight, 0x1p140)
+            277             @test_throws "neutral periodic charge" step!(st)
+            278             # With q = 2 this marker has an unrepresentable amplitude.
+            279             fill!(st.species[2].weight, floatmax())
+            280             @test_throws "implicit Yee charge" step!(st)
+            281             copyto!(st.species[2].weight, original)
+            282             @test isequal(snapshot(st), s)
+            283         end
+            284     end
+            285 end
+            286
+            287 @testset "Gauss alone cannot certify the prescribed initial mean" begin
+            288     for (density, bias) in ((0x1p60, 1.0), (0x1p20, 0x1p-36))
+            289         function state(mean)
+            290             ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            291             return cuda_implicit_yee_em_stepper(
+            292                 (8,),
+            293                 (8.0,),
+            294                 ps;
+            295                 dt = 0.125,
+            296                 background_charge = device(density .* (-1.0) .^ (0:7)),
+            297                 mean_electric_x = mean,
+            298             )
+            299         end
+            300         @test bias > 1.01e-11
+            301         @test density / 2 + bias == density / 2
+            302         rejected = state(bias)
+            303         @test_throws "initial mean Ex" init!(rejected)
+            304         @test !rejected.initialized
+            305         # Even a bias below the absolute tolerance must retain its sign.
+            306         for tiny in (-0x1p-45.0, 0x1p-45)
+            307             @test_throws "initial mean Ex" init!(state(tiny))
+            308         end
+            309         resolved = eps(density)
+            310         good = snapshot(init!(state(resolved)))
+            311         @test sum(BigFloat, good.fields.E[1]) / 8 == resolved
+            312         valid = init!(state(0.0))
+            313         for stage = 0:1
+            314             stage == 0 || step!(valid)
+            315             a = snapshot(valid)
+            316             @test sum(BigFloat, a.fields.E[1]) == 0
+            317             bad = (; a..., configuration = (; a.configuration..., mean_electric_x = bias))
+            318             mktempdir() do dir
+            319                 raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+            320                 serialize(raw, bad)
+            321                 archive_run(arc, valid; rng_seed = 93)
+            322                 save_run(arc, bad, load_run(arc).meta)
+            323                 for (reader, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            324                     @test_throws "initial mean Ex" reader(rejected, path)
+            325                     @test !rejected.initialized
+            326                 end
+            327             end
+            328         end
+            329     end
+
+            ...
+
+            Error occurred on line 329, offset 5 of formatted text.
+
+            The error might not be precisely on this line but it should be in the region of the code block. Try commenting the region out and see if that removes the error.
+            Stacktrace:
+              [1] error(s::String)
+                @ Base .\error.jl:44
+              [2] format_text(cst::CSTParser.EXPR, style::JuliaFormatter.DefaultStyle, s::JuliaFormatter.State)
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:326
+              [3] format_text(text::String, style::JuliaFormatter.DefaultStyle, opts::JuliaFormatter.Options)
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:255
+              [4] format_text(text::String, style::JuliaFormatter.DefaultStyle; kwargs::@Kwargs{margin::Int64, config_applied::Bool})
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:227
+              [5] format_text
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:224 [inlined]
+              [6] #format_text#218
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:221 [inlined]
+              [7] format_text
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:220 [inlined]
+              [8] _format_file(filename::String; overwrite::Bool, verbose::Bool, format_markdown::Bool, format_options::@Kwargs{margin::Int64, config_applied::Bool, style::JuliaFormatter.DefaultStyle})
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:350
+              [9] format(path::String, options::JuliaFormatter.Configuration)
+                @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:476
+             [10] macro expansion
+                @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:465 [inlined]
+             [11] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64; onethread::Bool)
+                @ JuliaFormatter .\threadingconstructs.jl:291
+             [12] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64)
+                @ JuliaFormatter .\threadingconstructs.jl:258
+             [13] _threads_call(tfun::Base.Threads._ThreadsFun, i::Int64)
+                @ Base.Threads .\threadingconstructs.jl:180
+             [14] (::Base.Threads.var"#threading_run##0#threading_run##1"{Base.Threads._ThreadsFun, Int64})()
+                @ Base.Threads .\threadingconstructs.jl:190
+        Stacktrace:
+         [1] threading_run(fun::Any, static::Bool)
+           @ Base.Threads .\threadingconstructs.jl:211
+         [2] macro expansion
+           @ .\threadingconstructs.jl:228 [inlined]
+         [3] format(path::String, options::JuliaFormatter.Configuration)
+           @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:462
+         [4] macro expansion
+           @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:465 [inlined]
+         [5] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64; onethread::Bool)
+           @ JuliaFormatter .\threadingconstructs.jl:291
+         [6] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64)
+           @ JuliaFormatter .\threadingconstructs.jl:258
+         [7] _threads_call(tfun::Base.Threads._ThreadsFun, i::Int64)
+           @ Base.Threads .\threadingconstructs.jl:180
+         [8] (::Base.Threads.var"#threading_run##0#threading_run##1"{Base.Threads._ThreadsFun, Int64})()
+           @ Base.Threads .\threadingconstructs.jl:190
+    Stacktrace:
+     [1] threading_run(fun::Any, static::Bool)
+       @ Base.Threads .\threadingconstructs.jl:211
+     [2] macro expansion
+       @ .\threadingconstructs.jl:228 [inlined]
+     [3] format(path::String, options::JuliaFormatter.Configuration)
+       @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:462
+     [4] macro expansion
+       @ <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:465 [inlined]
+     [5] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64; onethread::Bool)
+       @ JuliaFormatter .\threadingconstructs.jl:291
+     [6] (::JuliaFormatter.var"#format##0#format##1"{JuliaFormatter.var"#format##2#format##3"{String, Vector{String}}})(tid::Int64)
+       @ JuliaFormatter .\threadingconstructs.jl:258
+     [7] _threads_call(tfun::Base.Threads._ThreadsFun, i::Int64)
+       @ Base.Threads .\threadingconstructs.jl:180
+     [8] (::Base.Threads.var"#threading_run##0#threading_run##1"{Base.Threads._ThreadsFun, Int64})()
+       @ Base.Threads .\threadingconstructs.jl:190
+Stacktrace:
+  [1] threading_run(fun::Any, static::Bool)
+    @ Base.Threads .\threadingconstructs.jl:211
+  [2] macro expansion
+    @ .\threadingconstructs.jl:228 [inlined]
+  [3] format(path::String, options::JuliaFormatter.Configuration)
+    @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:462
+  [4] format(path::String; verbose::Bool, options::@Kwargs{})
+    @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:441
+  [5] format(path::String)
+    @ JuliaFormatter <home>\.julia\packages\JuliaFormatter\qSCF8\src\JuliaFormatter.jl:438
+  [6] top-level scope
+    @ <scratch>\fmt.jl:5
+  [7] include(mapexpr::Function, mod::Module, _path::String)
+    @ Base .\Base.jl:310
+  [8] top-level scope
+    @ <scratch>\integrated.jl:1
+  [9] include(mapexpr::Function, mod::Module, _path::String)
+    @ Base .\Base.jl:310
+ [10] top-level scope
+    @ <scratch>\prolog.jl:10
+ [11] include(mod::Module, _path::String)
+    @ Base .\Base.jl:309
+ [12] exec_options(opts::Base.JLOptions)
+    @ Base .\client.jl:344
+ [13] _start()
+    @ Base .\client.jl:577
+in expression starting at <scratch>\fmt.jl:5
+in expression starting at <scratch>\integrated.jl:1
+in expression starting at <scratch>\prolog.jl:10
+finished 2026-12-28T11:30:44.0346123+08:00, exit 1

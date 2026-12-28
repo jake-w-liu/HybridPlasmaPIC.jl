@@ -1,0 +1,56 @@
+physical KiB 16042392, NVIDIA MiB 22360, started 2026-12-28T11:52:43.6920037+08:00, project cuda641, script final641.jl, extra
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+(version = v"1.0.62", already_formatted = true)
+(mean = 0.0, result = 0.0)
+(mean = 2.842170943040401e-14, result = "ArgumentError: CUDA implicit Yee initial mean Ex exceeds tolerance")
+(mean = -2.842170943040401e-14, result = "ArgumentError: CUDA implicit Yee initial mean Ex exceeds tolerance")
+(mean = 1.862645149230957e-9, result = 1.86264514923095703125e-9)
+(mean = -1.862645149230957e-9, result = -1.86264514923095703125e-9)
+ 15.102949 seconds (40.08 M allocations: 2.117 GiB, 4.93% gc time, 1 lock conflict, 86.31% compilation time: 2% of which was recompilation)
+ 66.043045 seconds (130.79 M allocations: 6.956 GiB, 3.08% gc time, 10 lock conflicts, 70.14% compilation time: <1% of which was recompilation)
+(values = ((count = 2, sign = -1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 7949//18432, err = 0.00048518105497374897), (count = 4, sign = -1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 169759//393216, err = 2.6569672593845794e-5), (count = 8, sign = -1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 32595613//75497472, err = 1.6019491855256973e-6), (count = 16, sign = -1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 2086126493//4831838208, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (4.190671036529426, 4.051883037084773, 4.013267632226369))
+(values = ((count = 2, sign = 1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 7949//18432, err = 0.00048518105497374897), (count = 4, sign = 1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 169759//393216, err = 2.6569672593845794e-5), (count = 8, sign = 1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 32595613//75497472, err = 1.6019491855256973e-6), (count = 16, sign = 1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 2086126493//4831838208, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (4.190671036529426, 4.051883037084773, 4.013267632226369))
+  2.516310 seconds (5.81 M allocations: 317.980 MiB, 3.95% gc time, 90.75% compilation time)
+(rel = false, time = 40.0, x = 4.0, v = 0.5, contacts = (4, 2), wall_impulse = (-2.0, 1.0), kinetic = 0.125)
+(rel = false, time = 80.0, x = 8.0, v = -0.5, contacts = (2, 4), wall_impulse = (-1.0, 2.0), kinetic = 0.125)
+(rel = false, time = 120.0, x = 4.0, v = -0.5, contacts = (2, 2), wall_impulse = (-1.0, 1.0), kinetic = 0.125)
+(rel = true, time = 40.0, x = 4.0, v = 0.5, contacts = (4, 2), wall_impulse = (-2.3094010767585034, 1.1547005383792517), kinetic = 0.15470053837925157)
+(rel = true, time = 80.0, x = 8.0, v = -0.5, contacts = (2, 4), wall_impulse = (-1.1547005383792517, 2.3094010767585034), kinetic = 0.15470053837925157)
+(rel = true, time = 120.0, x = 4.0, v = -0.5, contacts = (2, 2), wall_impulse = (-1.1547005383792517, 1.1547005383792517), kinetic = 0.15470053837925157)
+ 15.164381 seconds (31.60 M allocations: 1.664 GiB, 2.32% gc time, 1 lock conflict, 59.69% compilation time: <1% of which was recompilation)
+(order = [1, 2, 3], truth = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313), legacy = (-0.5, -1.0, -1.0, -0.7421875000000313, 0.7421875000000313), observed = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313))
+(order = [1, 3, 2], truth = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313), legacy = (-0.5, -1.0, -1.0, -0.7421875000000313, 0.7421875000000313), observed = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313))
+(order = [2, 3, 1], truth = (1.0078125, 0.5078124999999997, 0.5078124999999997, 0.7578124999999674, -0.7578124999999674), legacy = (1.0, 0.5, 0.5, 0.7578124999999674, -0.7578124999999674), observed = (1.0078125, 0.5078124999999997, 0.5078124999999997, 0.7578124999999674, -0.7578124999999674))
+  4.446923 seconds (10.59 M allocations: 574.653 MiB, 8.60% gc time, 1 lock conflict, 66.51% compilation time: <1% of which was recompilation)
+(sensitivity = [1, 2, 3], r = (velocity = 2.203166313458482e-16, normalized_e = 8.438040581867027e-14, ideal_I = 2.8990585980248372e-11, from_endpoints = -9.462237358093262e-7, deposited = -7.078051567077637e-7, kinetic = -0.9921874999999998, reported_K = -0.4921875, field = 0.7421875000000313, relative_energy_error = 4.437425359937615e-17))
+(sensitivity = [1, 3, 2], r = (velocity = 2.203166313458482e-16, normalized_e = 8.438040581867027e-14, ideal_I = 2.8990585980248372e-11, from_endpoints = -9.462237358093262e-7, deposited = -7.078051567077637e-7, kinetic = -0.9921874999999998, reported_K = -0.4921875, field = 0.7421875000000313, relative_energy_error = 4.437425359937615e-17))
+(sensitivity = [2, 3, 1], r = (velocity = 2.2377257850421442e-16, normalized_e = 8.614985076375378e-14, ideal_I = 2.8990585980248372e-11, from_endpoints = 9.611248970031738e-7, deposited = 7.227063179016113e-7, kinetic = 1.0078125000000002, reported_K = 1.0078125, field = -0.7578124999999674, relative_energy_error = 4.437425359938758e-17))
+  0.946742 seconds (2.21 M allocations: 117.475 MiB, 5.94% gc time, 92.42% compilation time)
+(n = 4096, ppc = 16, steps = 16, live = 21073488, vr = 2.0816681711721685e-17, er = 2.7755575615628914e-17)
+(n = 4096, ppc = 16, steps = 32, live = 21073488, vr = 2.7755575615628914e-17, er = 2.7755575615628914e-17)
+(n = 4096, ppc = 16, steps = 48, live = 21073488, vr = 1.3877787807814457e-17, er = 3.469446951953614e-17)
+(n = 4096, ppc = 16, steps = 64, live = 21073488, vr = 3.8163916471489756e-17, er = 0.0)
+(n = 4096, ppc = 16, steps = 80, live = 21073488, vr = 5.551115123125783e-17, er = 8.326672684688674e-17)
+(n = 4096, ppc = 16, steps = 96, live = 21073488, vr = 4.163336342344337e-17, er = 4.163336342344337e-17)
+(n = 4096, ppc = 16, median_ms = 7.947649999999999, host = 286263.0, samples = 80)
+  8.605850 seconds (6.23 M allocations: 387.880 MiB, 63.96% gc time, 1 lock conflict, 24.92% compilation time)
+(case = :periodic, action = "read")
+(case = :winding, action = "read")
+(case = :pec, action = "read")
+  9.196380 seconds (26.54 M allocations: 1.417 GiB, 2.69% gc time, 1 lock conflict, 93.68% compilation time)
+Test Summary:                                  | Pass  Total     Time
+Follow-up sign and numerical controls on 6.4.1 |  495    495  2m02.1s
+  Mean                                         |           0    15.1s
+  FixedCharge                                  |  313    313  1m06.1s
+  Loading                                      |   26     26     2.5s
+  Pressure                                     |   60     60    15.2s
+  Signed                                       |   24     24     4.5s
+  Sensitivity                                  |   12     12     1.0s
+  Monitor                                      |    6      6     8.6s
+  Fresh                                        |   54     54     9.2s
+finished 2026-12-28T11:55:25.7223630+08:00, exit 0

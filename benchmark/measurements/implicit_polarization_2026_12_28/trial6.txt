@@ -1,0 +1,129 @@
+physical KiB 16940636, NVIDIA MiB 22835, started 2026-12-28T11:46:03.3000725+08:00, project cuda6, script integrated.jl, extra
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+(version = v"1.0.62", already_formatted = false)
+(mean = 0.0, result = 0.0)
+(mean = 2.842170943040401e-14, result = "ArgumentError: CUDA implicit Yee initial mean Ex exceeds tolerance")
+(mean = -2.842170943040401e-14, result = "ArgumentError: CUDA implicit Yee initial mean Ex exceeds tolerance")
+(mean = 1.862645149230957e-9, result = 1.86264514923095703125e-9)
+(mean = -1.862645149230957e-9, result = -1.86264514923095703125e-9)
+(VERSION = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 256, variable = false, setup = (ms = 3.3478000000000003, bytes = 126792), diagnostics = (ms = 0.5045, bytes = 34936), trials = 5, median_ms = 4.4505, median_host_bytes = 109207, status_words = 7, times = [4.7608, 4.9119, 5.4168, 4.982600000000001, 5.0100999999999996, 5.3499, 4.8854, 4.9604, 4.8576, 4.6663, 4.5717, 4.422899999999999, 4.3673, 4.189, 3.9426, 3.7052, 4.7256, 4.6176, 6.1561, 4.4409, 4.0308, 3.8998, 4.1494, 4.2455, 4.1741, 4.096299999999999, 4.3951, 4.1535, 4.141, 4.4505, 5.4726], sizes = [109215, 109135, 107783, 108023, 107695, 109991, 111015, 109943, 109967, 109623, 109215, 109207, 107839, 106919, 98951, 99375, 108471, 108047, 111879, 110367, 111119, 110751, 110255, 109639, 110471, 108871, 108159, 107575, 108759, 106951, 109215])
+(save = (ms = 26.9135, bytes = 363488), load = (ms = 7.6439, bytes = 261681), file = 58177, peak = 0x0000000065f66000)
+(n = 256, variable = true, setup = (ms = 3.2664, bytes = 126328), diagnostics = (ms = 0.5189, bytes = 34976), trials = 4, median_ms = 4.6251, median_host_bytes = 101599, status_words = 7, times = [4.7378, 4.652, 4.2040999999999995, 4.657299999999999, 4.4682, 4.6016, 4.2165, 5.622, 4.269399999999999, 4.921799999999999, 3.9462000000000006, 4.7505999999999995, 4.2522, 4.9081, 4.2958, 5.3469, 4.1986, 5.1177, 4.5026, 4.6251, 4.0476, 4.5833, 4.4031, 4.309699999999999, 4.7008, 4.892600000000001, 4.6829, 5.0688, 4.5078000000000005, 4.6445, 5.5379000000000005], sizes = [100527, 110175, 101095, 108951, 100735, 107919, 99919, 109455, 100671, 109007, 101959, 111447, 101343, 109783, 101079, 111031, 99455, 110167, 100399, 110535, 101599, 107479, 99615, 100791, 100615, 110207, 100335, 110215, 99879, 112175, 100271])
+(save = (ms = 17.6309, bytes = 357344), load = (ms = 5.3145, bytes = 258129), file = 58288, peak = 0x0000000065f66000)
+(n = 4096, variable = false, setup = (ms = 3.0054000000000003, bytes = 423519), diagnostics = (ms = 0.8179, bytes = 39000), trials = 5, median_ms = 6.635000000000001, median_host_bytes = 123295, status_words = 7, times = [7.822300000000001, 6.635000000000001, 7.291899999999999, 7.047000000000001, 6.3035, 8.850200000000001, 8.6238, 7.8279000000000005, 7.6506, 7.0515, 5.7014, 5.2699, 5.6908, 5.6953000000000005, 5.0951, 6.4887, 6.5484, 5.0292, 6.166300000000001, 7.866, 7.4189, 8.6632, 7.5985000000000005, 7.6624, 7.8823, 5.6285, 7.2767, 6.0317, 5.4609000000000005, 5.3557, 5.070200000000001], sizes = [123575, 122759, 123231, 123287, 122327, 125239, 125175, 125615, 124823, 124423, 123759, 122511, 124319, 121183, 112327, 114863, 121791, 121431, 125863, 126431, 127135, 127719, 125935, 125191, 126351, 121087, 123295, 123143, 120975, 121175, 122895])
+(save = (ms = 28.3631, bytes = 1322695), load = (ms = 8.5819, bytes = 1210976), file = 902956, peak = 0x0000000065f66000)
+(n = 4096, variable = true, setup = (ms = 1.7193, bytes = 422767), diagnostics = (ms = 1.05, bytes = 39416), trials = 4, median_ms = 5.0213, median_host_bytes = 114631, status_words = 7, times = [5.640499999999999, 5.6717, 4.5359, 4.8715, 4.8091, 5.3317, 4.654100000000001, 5.4326, 4.1236, 5.036, 4.5255, 5.2471000000000005, 4.1617, 4.994, 4.3042, 5.6789, 5.4031, 6.0535, 6.268, 5.1539, 5.728300000000001, 4.9128, 4.6095, 4.8409, 4.306, 5.278, 4.3046, 5.4752, 5.0213, 5.2543, 4.6821], sizes = [115543, 124695, 113727, 123839, 113335, 121759, 113047, 121639, 113095, 121911, 113647, 123279, 113615, 124319, 112839, 123279, 113303, 124279, 113567, 123471, 114631, 121903, 113239, 113247, 113639, 122215, 113999, 123735, 113223, 125335, 113207])
+(save = (ms = 22.2254, bytes = 1312607), load = (ms = 7.2811, bytes = 1207040), file = 903096, peak = 0x0000000065f66000)
+(n = 4096, ppc = 16, steps = 16, live = 21073488, vr = 2.0816681711721685e-17, er = 2.7755575615628914e-17)
+(n = 4096, ppc = 16, steps = 32, live = 21073488, vr = 2.7755575615628914e-17, er = 2.7755575615628914e-17)
+(n = 4096, ppc = 16, steps = 48, live = 21073488, vr = 1.3877787807814457e-17, er = 3.469446951953614e-17)
+(n = 4096, ppc = 16, steps = 64, live = 21073488, vr = 3.8163916471489756e-17, er = 0.0)
+(n = 4096, ppc = 16, steps = 80, live = 21073488, vr = 5.551115123125783e-17, er = 8.326672684688674e-17)
+(n = 4096, ppc = 16, steps = 96, live = 21073488, vr = 4.163336342344337e-17, er = 4.163336342344337e-17)
+(n = 4096, ppc = 16, median_ms = 7.06565, host = 96407.0, samples = 80)
+(values = ((count = 2, sign = -1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 7949//18432, err = 0.00048518105497374897), (count = 4, sign = -1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 169759//393216, err = 2.6569672593845794e-5), (count = 8, sign = -1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 32595613//75497472, err = 1.6019491855256973e-6), (count = 16, sign = -1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 2086126493//4831838208, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (4.190671036529426, 4.051883037084773, 4.013267632226369))
+(values = ((count = 2, sign = 1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 7949//18432, err = 0.00048518105497374897), (count = 4, sign = 1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 169759//393216, err = 2.6569672593845794e-5), (count = 8, sign = 1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 32595613//75497472, err = 1.6019491855256973e-6), (count = 16, sign = 1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 2086126493//4831838208, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (4.190671036529426, 4.051883037084773, 4.013267632226369))
+(rel = false, time = 40.0, x = 4.0, v = 0.5, contacts = (4, 2), wall_impulse = (-2.0, 1.0), kinetic = 0.125)
+(rel = false, time = 80.0, x = 8.0, v = -0.5, contacts = (2, 4), wall_impulse = (-1.0, 2.0), kinetic = 0.125)
+(rel = false, time = 120.0, x = 4.0, v = -0.5, contacts = (2, 2), wall_impulse = (-1.0, 1.0), kinetic = 0.125)
+(rel = true, time = 40.0, x = 4.0, v = 0.5, contacts = (4, 2), wall_impulse = (-2.3094010767585034, 1.1547005383792517), kinetic = 0.15470053837925157)
+(rel = true, time = 80.0, x = 8.0, v = -0.5, contacts = (2, 4), wall_impulse = (-1.1547005383792517, 2.3094010767585034), kinetic = 0.15470053837925157)
+(rel = true, time = 120.0, x = 4.0, v = -0.5, contacts = (2, 2), wall_impulse = (-1.1547005383792517, 1.1547005383792517), kinetic = 0.15470053837925157)
+(order = [1, 2, 3], truth = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313), legacy = (-0.5, -1.0, -1.0, -0.7421875000000313, 0.7421875000000313), observed = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313))
+(order = [1, 3, 2], truth = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313), legacy = (-0.5, -1.0, -1.0, -0.7421875000000313, 0.7421875000000313), observed = (-0.4921875, -0.9921874999999997, -0.9921874999999997, -0.7421875000000313, 0.7421875000000313))
+(order = [2, 3, 1], truth = (1.0078125, 0.5078124999999997, 0.5078124999999997, 0.7578124999999674, -0.7578124999999674), legacy = (1.0, 0.5, 0.5, 0.7578124999999674, -0.7578124999999674), observed = (1.0078125, 0.5078124999999997, 0.5078124999999997, 0.7578124999999674, -0.7578124999999674))
+starting Probe
+(mean = 1.0, charge = 1.152921504606847e18, failure = "ArgumentError: CUDA implicit Yee initial mean Ex exceeds tolerance", initialized = false)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(mean = 1.4551915228366852e-11, charge = 1.048576e6, failure = "ArgumentError: CUDA implicit Yee initial mean Ex exceeds tolerance", initialized = false)
+(mean = 1.4551915228366852e-11, stage = 0, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.4551915228366852e-11, stage = 0, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(mean = 1.4551915228366852e-11, stage = 1, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.4551915228366852e-11, stage = 1, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(mean = 1.0, charge = 1.048576e6, failure = "ArgumentError: CUDA hybrid implicit Yee field solve (orbits, current and transverse RHS) rejected category 4 at index 1, component 1", initialized = true)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(case = :PEC, τ = 0.125, delta = 6.938893903907228377647697925567626953125e-18, result = "ArgumentError: CUDA PEC Yee electromagnetic PIC midpoint iteration did not converge")
+(case = :periodic, τ = 0.125, delta = 6.938893903907228377647697925567626953125e-18, result = "ArgumentError: CUDA implicit Yee exhausted its midpoint iteration budget")
+(case = :PEC, τ = 0.125, delta = 0.0, result = (v = 0.5, res = (iterations = 1, velocity_residual = 0.125, ampere_residual = 0.0, scaled_residual = 1.0)))
+(case = :periodic, τ = 0.125, delta = 0.0, result = (v = 0.5, res = 0.12499999999999999))
+(case = :PEC, τ = 7.275957614183426e-12, delta = 4.038967834731580443708050254247865495926816947758197784423828125e-28, result = "ArgumentError: CUDA PEC Yee electromagnetic PIC midpoint iteration did not converge")
+(case = :periodic, τ = 7.275957614183426e-12, delta = 4.038967834731580443708050254247865495926816947758197784423828125e-28, result = "ArgumentError: CUDA implicit Yee exhausted its midpoint iteration budget")
+(case = :PEC, τ = 7.275957614183426e-12, delta = 0.0, result = (v = 0.5, res = (iterations = 1, velocity_residual = 7.275957614183426e-12, ampere_residual = 0.0, scaled_residual = 1.0)))
+(case = :periodic, τ = 7.275957614183426e-12, delta = 0.0, result = (v = 0.5, res = 7.275957614183425e-12))
+(w = [1.0], exact_rows = -0.0011642677684233977, terms = [-0.0011642677684233977], particle = -0.0011642677684233977, path = -0.0011642677684233977, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+(w = [1.0, 1.152921504606847e18, -1.152921504606847e18], exact_rows = -0.0011642677684233977, terms = [-0.0011642677684233977, -1.3423093473359598e15, 1.3423093473359598e15], particle = -0.0011642677684233977, path = -0.0011642677684233977, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+(w = [1.152921504606847e18, 1.0, -1.152921504606847e18], exact_rows = -0.0011642677684233977, terms = [-1.3423093473359598e15, -0.0011642677684233977, 1.3423093473359598e15], particle = -0.0011642677684233977, path = -0.0011642677684233977, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+(w = [1.152921504606847e18, -1.152921504606847e18, 1.0], exact_rows = -0.0011642677684233977, terms = [-1.3423093473359598e15, 1.3423093473359598e15, -0.0011642677684233977], particle = -0.0011642677684233977, path = -0.0011642677684233977, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+  7.325418 seconds (17.83 M allocations: 964.150 MiB, 2.99% gc time, 85.41% compilation time: <1% of which was recompilation)
+starting Refined
+(case = :analytic, exact = (0.03463016790927222, 0.009391400526082283, 0.0023996075877407985, 0.0006032423381127875, 0.0001510210733162888), orders = (1.8826171565867542, 1.968541822425106, 1.9919889067926217, 1.997987810939784))
+(case = :magnetized, errs = (0.009391400526082108, 0.0023996075877408185, 0.0006032423381129198, 0.00015102107331615327), rates = (1.968541822425067, 1.9919889067923175, 1.9979878109413949))
+(case = :tolerances, vals = ((tol = 1.0e-6, err = 6.893028352520887e-7, it = 10, vr = 5.934711426042183e-7), (tol = 1.0e-9, err = 6.797402477734407e-10, it = 15, vr = 5.638961034226675e-10), (tol = 1.0e-12, err = 6.702663342496583e-13, it = 20, vr = 6.603051438958119e-13)))
+(case = :pec_time, errs = (0.0001088058002111092, 2.723683550842626e-5, 6.811424109076647e-6, 1.702994686825221e-6), orders = (1.9981244659692012, 1.9995307260376112, 1.9998825295229874))
+(case = :pec_space, errs = (0.0037862377648487655, 0.0009607861826245179, 0.0002410941137944711, 6.032975836145482e-5), orders = (1.9784777025447353, 1.994618974717963, 1.9986547195449906))
+(n = 256, markers = 4096, before = 23343076, after = 2898328, host = 86807.0, device = 65736.0, seconds = 0.0049575, peak = 0x000000006c711000, norm = 1.61006264013088e-15)
+(n = 4096, markers = 65536, before = 22394016, after = 48633856, host = 96039.0, device = 1.04956e6, seconds = 0.0075507, peak = 0x000000006c711000, norm = 1.61006264013088e-15)
+  7.907816 seconds (13.59 M allocations: 739.248 MiB, 18.70% gc time, 66.74% compilation time: <1% of which was recompilation)
+starting Oracle
+(policy = :short, proper = false, h = 0.25, err = (drift = 2.914335439641036e-16, ierr = 5.149248109083775e-18, qerr = 6.284404478288779e-17, lorentz = 2.6026461645653785e-14, amp = 5.2909066017292616e-17, far = 1.3574211199518516e-16, gauss = 2.7755575615628914e-17, cont = 1.3877787807814457e-17, werr = 1.193308853350783e-17, energy = 2.7666696291373513e-16))
+(policy = :short, proper = false, h = 0.125, err = (drift = 2.0643209364124004e-16, ierr = 3.2431931099613813e-18, qerr = 3.23061474934363e-17, lorentz = 4.960855454233675e-14, amp = 5.0306980803327406e-17, far = 2.2551405187698492e-17, gauss = 5.551115123125783e-17, cont = 2.7755575615628914e-17, werr = 1.091015763482973e-18, energy = 2.351452839715237e-15))
+(policy = :short, proper = false, h = 0.03125, err = (drift = 1.8865117801247777e-16, ierr = 6.578230287850171e-19, qerr = 2.7967515048686966e-17, lorentz = 1.2138204855395652e-13, amp = 5.1662233518934286e-17, far = 9.107298248878237e-18, gauss = 5.551115123125783e-17, cont = 2.7430314963883262e-17, werr = 2.190979895210352e-18, energy = 1.2624643791019634e-14))
+(policy = :short, proper = true, h = 0.25, err = (drift = 1.074255189462925e-16, ierr = 1.1461775166624117e-17, qerr = 6.284404478288779e-17, lorentz = 2.3812165487259934e-14, amp = 6.331740687315346e-17, far = 1.1102230246251565e-16, gauss = 3.469446951953614e-17, cont = 2.7755575615628914e-17, werr = 6.8092846177911545e-18, energy = 2.1434926159662736e-16))
+(policy = :short, proper = true, h = 0.125, err = (drift = 3.804537348934952e-16, ierr = 3.1826779386197883e-18, qerr = 6.145763897530619e-17, lorentz = 4.56996527295126e-14, amp = 4.0115480381963664e-17, far = 3.881443777498106e-17, gauss = 5.551115123125783e-17, cont = 3.469446951953614e-17, werr = 1.1413820706341618e-17, energy = 2.29317941256923e-15))
+(policy = :short, proper = true, h = 0.03125, err = (drift = 1.568048492200544e-16, ierr = 5.6773708708982015e-19, qerr = 6.145763897530619e-17, lorentz = 1.3003604158822535e-13, amp = 3.946495907847236e-17, far = 6.938893903907228e-18, gauss = 3.8163916471489756e-17, cont = 3.9898639947466563e-17, werr = 2.21359355372829e-18, energy = 1.2222202789135767e-14))
+(policy = :multicell, proper = false, h = 0.25, err = (drift = 6.938893903907228e-17, ierr = 4.720209618883901e-17, qerr = 6.284404478288779e-17, lorentz = 7.364075998808542e-14, amp = 6.505213034913027e-17, far = 1.9081958235744878e-16, gauss = 8.326672684688674e-17, cont = 8.673617379884035e-17, werr = 2.244844342107242e-17, energy = 2.3709801828525464e-14))
+(policy = :multicell, proper = false, h = 0.125, err = (drift = 3.885780586188048e-16, ierr = 3.668912519089575e-17, qerr = 3.5822664919759105e-17, lorentz = 1.3417368770239793e-13, amp = 3.2959746043559335e-17, far = 5.898059818321144e-17, gauss = 8.326672684688674e-17, cont = 4.163336342344337e-17, werr = 2.70020384674759e-17, energy = 5.611457820188168e-14))
+(policy = :multicell, proper = false, h = 0.03125, err = (drift = 1.8041124150158794e-16, ierr = 6.314678930588039e-18, qerr = 5.46667763538793e-17, lorentz = 3.5697017619558455e-13, amp = 2.943682124461871e-17, far = 1.1275702593849246e-17, gauss = 5.551115123125783e-17, cont = 2.7755575615628914e-17, werr = 3.3053954182476354e-18, energy = 3.0227164757721275e-13))
+(policy = :multicell, proper = true, h = 0.25, err = (drift = 3.0604991525183727e-16, ierr = 4.7424477764091437e-17, qerr = 6.284404478288779e-17, lorentz = 1.0541946113232696e-12, amp = 5.551115123125783e-17, far = 1.1796119636642288e-16, gauss = 2.7755575615628914e-17, cont = 2.0816681711721685e-17, werr = 1.1806622729246731e-17, energy = 1.3603085374141764e-14))
+(policy = :multicell, proper = true, h = 0.125, err = (drift = 1.2706127195811003e-16, ierr = 1.3033209072144648e-17, qerr = 1.0353115463980047e-16, lorentz = 3.861040448326178e-14, amp = 4.456070928915423e-17, far = 2.7321894746634712e-17, gauss = 4.85722573273506e-17, cont = 6.938893903907228e-17, werr = 5.251426978453371e-18, energy = 1.6848769181313252e-15))
+(policy = :multicell, proper = true, h = 0.03125, err = (drift = 2.0217415024210297e-16, ierr = 6.545518582825179e-18, qerr = 1.0353115463980047e-16, lorentz = 3.831489357133167e-13, amp = 4.3151246464923076e-17, far = 6.179952383167375e-18, gauss = 4.85722573273506e-17, cont = 4.85722573273506e-17, werr = 2.9131215713174657e-18, energy = 1.1432468937974576e-14))
+(policy = :turns, proper = false, h = 0.25, err = (drift = 8.881784197001252e-16, ierr = 1.0840281030564789e-16, qerr = 8.799730150034832e-17, lorentz = 2.7310894907266933e-13, amp = 1.1102230246251565e-16, far = 1.1796119636642288e-16, gauss = 3.608224830031759e-16, cont = 2.0469737016526324e-16, werr = 7.363267110285182e-16, energy = 1.134401507699465e-14))
+(policy = :turns, proper = false, h = 0.125, err = (drift = 4.440892098500626e-16, ierr = 9.633471202671679e-17, qerr = 9.300397027295441e-17, lorentz = 7.162228312569316e-14, amp = 8.458403697433286e-17, far = 3.5561831257524545e-17, gauss = 2.498001805406602e-16, cont = 1.2685165418080402e-16, werr = 1.403190196456622e-15, energy = 2.3136528584191304e-13))
+(policy = :turns, proper = false, h = 0.03125, err = (drift = 1.1102230246251565e-16, ierr = 7.709108462356249e-17, qerr = 9.300397027295441e-17, lorentz = 8.009695286988398e-14, amp = 1.3259443908700598e-16, far = 1.5178830414797062e-17, gauss = 2.3592239273284576e-16, cont = 1.5959455978986625e-16, werr = 2.6859882190047536e-16, energy = 2.0548048920267715e-13))
+(policy = :turns, proper = true, h = 0.25, err = (drift = 8.90179382443113e-16, ierr = 3.259651923325277e-16, qerr = 6.284404478288779e-17, lorentz = 2.1784296196567859e-13, amp = 8.04879166788064e-15, far = 1.4367153300387514e-13, gauss = 3.885780586188048e-16, cont = 3.608224830031759e-16, werr = 6.960385939556589e-15, energy = 4.5404961300848695e-14))
+(policy = :turns, proper = true, h = 0.125, err = (drift = 9.961257120456485e-16, ierr = 4.490011782546928e-17, qerr = 3.928098812037672e-17, lorentz = 4.525201347857779e-14, amp = 2.9719209206049854e-16, far = 5.0681681074138396e-14, gauss = 4.0245584642661925e-16, cont = 4.163336342344337e-17, werr = 1.6229365364642353e-14, energy = 3.2124760564657457e-13))
+(policy = :turns, proper = true, h = 0.03125, err = (drift = 2.217436282336206e-16, ierr = 4.072810599352799e-17, qerr = 6.023131741988027e-17, lorentz = 8.796939730923104e-14, amp = 7.052688168138034e-16, far = 1.6826817716975029e-15, gauss = 3.608224830031759e-16, cont = 5.551115123125783e-17, werr = 3.052648228395281e-16, energy = 2.5308927993707e-13))
+ 27.578837 seconds (48.49 M allocations: 2.453 GiB, 2.12% gc time, 67.81% compilation time: <1% of which was recompilation)
+starting History
+(case = :periodic, action = "read")
+(case = :winding, action = "read")
+(case = :pec, action = "read")
+  4.912663 seconds (14.23 M allocations: 772.157 MiB, 3.72% gc time, 87.62% compilation time)
+starting Writer
+(case = :periodic, action = "write")
+(case = :winding, action = "write")
+(case = :pec, action = "write")
+  1.978106 seconds (2.86 M allocations: 150.042 MiB, 2.61% gc time, 47.75% compilation time)
+starting Device
+cuda_implicit_yee_em
+ 76.232680 seconds (179.49 M allocations: 9.457 GiB, 4.32% gc time, 86.60% compilation time: <1% of which was recompilation)
+cuda_implicit_yee_em_turns
+ 21.749222 seconds (50.91 M allocations: 2.697 GiB, 7.39% gc time, 82.90% compilation time)
+cuda_implicit_fixed_charge
+ 37.662205 seconds (71.69 M allocations: 3.807 GiB, 4.36% gc time, 85.77% compilation time: <1% of which was recompilation)
+cuda_implicit_origin
+ 27.870101 seconds (49.61 M allocations: 2.634 GiB, 2.67% gc time, 84.29% compilation time: <1% of which was recompilation)
+cuda_pec_midpoint
+ 56.090950 seconds (82.93 M allocations: 4.356 GiB, 2.16% gc time, 87.41% compilation time: <1% of which was recompilation)
+cuda_pec_origin
+ 12.673577 seconds (23.66 M allocations: 1.249 GiB, 2.85% gc time, 87.64% compilation time)
+232.460632 seconds (458.29 M allocations: 24.200 GiB, 3.81% gc time, 86.10% compilation time: <1% of which was recompilation)
+Test Summary:                                   | Pass  Total     Time
+Paired, sustained and independent qualification | 5479   5479  5m37.5s
+  Paired                                        |   40     40    39.2s
+  Reflected ballistic pair                      |   60     60    10.6s
+  Extra signed currents                         |   24     24     5.3s
+  Independent                                   | 5355   5355  4m42.4s
+finished 2026-12-28T11:52:20.5983311+08:00, exit 0

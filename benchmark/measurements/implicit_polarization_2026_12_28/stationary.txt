@@ -1,0 +1,34 @@
+physical KiB 15311612, NVIDIA MiB 23118, started 2026-12-28T11:14:23.9801669+08:00, project cuda6, script stationary.jl, extra
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+(τ = 0.125, atol = 0.06249999999999999, result = (v = 0.0, actual = 0.125, excess = 6.938893903907228377647697925567626953125e-18))
+(τ = 0.125, atol = 0.0625, result = (v = 0.0, actual = 0.125, excess = 0.0))
+(τ = 7.275957614183426e-12, atol = 3.6379788070917125e-12, result = (v = 0.0, actual = 7.2759576141834259033203125e-12, excess = 4.038967834731580443708050254247865495926816947758197784423828125e-28))
+(τ = 7.275957614183426e-12, atol = 3.637978807091713e-12, result = (v = 0.0, actual = 7.2759576141834259033203125e-12, excess = 0.0))
+(case = :magnetized, errs = (0.03463016790927227, 0.009391400526082108, 0.0023996075877408185, 0.0006032423381129198), rates = (1.882617156586783, 1.968541822425067, 1.9919889067923175))
+
+Uniform magnetized mode, exact matrix reference and tolerance control: Test Failed at <scratch>\controls.jl:47
+  Expression: all(1.9 .< rates .< 2.1)
+   Evaluated: all((false, true, true))
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\controls.jl:31
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\controls.jl:47 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(case = :tolerances, vals = ((tol = 1.0e-6, err = 6.893028352520887e-7, it = 10, vr = 5.934711426042183e-7), (tol = 1.0e-9, err = 6.797402477734407e-10, it = 15, vr = 5.638961034226675e-10), (tol = 1.0e-12, err = 6.702663342496583e-13, it = 20, vr = 6.603051438958119e-13)))
+Test Summary:                                                         | Pass  Fail  Total   Time
+Uniform magnetized mode, exact matrix reference and tolerance control |   49     1     50  11.8s
+RNG of the outermost testset: Random.Xoshiro(0x4225e49220073d17, 0xf490674934a01805, 0x1e03656044fb3089, 0x98edae69e5855632, 0xe467da345d74d331)
+ERROR: LoadError: Some tests did not pass: 49 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\controls.jl:30
+in expression starting at <scratch>\stationary.jl:20
+in expression starting at <scratch>\prolog.jl:10
+finished 2026-12-28T11:15:34.2019945+08:00, exit 1

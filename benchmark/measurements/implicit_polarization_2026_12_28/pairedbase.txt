@@ -1,0 +1,279 @@
+physical KiB 11915060, NVIDIA MiB 22773, started 2026-12-28T11:24:50.1967818+08:00, project cuda6baseline, script pair.jl, extra before
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\baseline\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+(mean = 0.0, result = 0.0)
+(mean = 2.842170943040401e-14, result = 0.0)
+(mean = -2.842170943040401e-14, result = 0.0)
+(mean = 1.862645149230957e-9, result = 1.86264514923095703125e-9)
+(mean = -1.862645149230957e-9, result = -1.86264514923095703125e-9)
+(version = v"1.0.62", already_formatted = false)
+(VERSION = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 256, variable = false, setup = (ms = 2.4221999999999997, bytes = 122288), diagnostics = (ms = 1.5494, bytes = 36872), trials = 5, median_ms = 4.4289000000000005, median_host_bytes = 88808, status_words = 7, times = [4.2466, 4.9262999999999995, 4.3526, 4.3732, 5.3997, 4.4168, 4.4289000000000005, 4.2975, 4.4755, 4.6394, 4.3879, 4.6926, 4.4595, 5.516, 4.2835, 3.7834000000000003, 4.3824, 4.335699999999999, 4.7066, 4.6373, 4.683, 4.612500000000001, 4.3167, 4.422599999999999, 4.1724, 4.4208, 4.2688, 5.1662, 7.428, 5.556, 4.676900000000001], sizes = [87224, 87648, 88848, 87624, 90304, 88408, 89608, 90008, 89096, 88808, 89208, 87608, 89896, 88024, 80184, 79408, 88040, 87616, 88696, 87608, 87208, 90808, 89096, 89208, 90008, 89512, 88824, 90808, 92256, 88400, 88392])
+(save = (ms = 21.94, bytes = 341673), load = (ms = 6.7399000000000004, bytes = 240122), file = 58177, peak = 0x00000000645af000)
+(n = 256, variable = true, setup = (ms = 2.0347, bytes = 120736), diagnostics = (ms = 0.448, bytes = 34944), trials = 4, median_ms = 5.249499999999999, median_host_bytes = 84936, status_words = 7, times = [5.166300000000001, 4.7057, 4.1827000000000005, 4.8639, 5.249499999999999, 4.9593, 4.407900000000001, 4.9825, 6.9722, 5.5542, 4.5931, 6.1414, 5.7161, 4.7911, 4.4151, 5.419099999999999, 4.1362, 5.1954, 4.5381, 4.556100000000001, 3.8194000000000004, 5.6619, 6.8968, 6.6388, 7.5118, 8.4557, 8.988299999999999, 7.725499999999999, 6.9172, 8.877899999999999, 7.2794], sizes = [80696, 88648, 80312, 89360, 80336, 89488, 80336, 88672, 83384, 89464, 81104, 90232, 80760, 89048, 80704, 89048, 81128, 89336, 80712, 87848, 81896, 92112, 86656, 83008, 83472, 92520, 84272, 92488, 84936, 93800, 83760])
+(save = (ms = 27.275299999999998, bytes = 340609), load = (ms = 9.0513, bytes = 236130), file = 58288, peak = 0x00000000645af000)
+(n = 4096, variable = false, setup = (ms = 3.139, bytes = 418935), diagnostics = (ms = 0.8026, bytes = 38968), trials = 5, median_ms = 5.226299999999999, median_host_bytes = 100056, status_words = 7, times = [5.2988, 5.1538, 5.198300000000001, 5.4439, 5.2637, 5.2492, 5.3533, 4.8897, 5.2276, 5.0474, 5.0885, 5.4415000000000004, 5.5471, 5.109, 4.759099999999999, 4.4628000000000005, 5.6567, 5.3015, 5.3732, 5.1139, 5.0267, 5.226299999999999, 4.7492, 5.168200000000001, 5.825699999999999, 5.7857, 5.3223, 5.2819, 4.9954, 5.1079, 5.0197], sizes = [99560, 100168, 100864, 100168, 99768, 100168, 100456, 99768, 99768, 99768, 100056, 99768, 99560, 100168, 90984, 92280, 100568, 100568, 99768, 100456, 99768, 99768, 99768, 100056, 100168, 100168, 100568, 100056, 99768, 100952, 99768])
+(save = (ms = 22.7213, bytes = 1294352), load = (ms = 9.315, bytes = 1187369), file = 902956, peak = 0x00000000645af000)
+(n = 4096, variable = true, setup = (ms = 2.9419, bytes = 422078), diagnostics = (ms = 0.8519000000000001, bytes = 39000), trials = 4, median_ms = 4.4618, median_host_bytes = 93192, status_words = 7, times = [4.9445, 5.0722, 4.274, 4.7075, 4.1037, 5.1483, 4.408600000000001, 4.5995, 3.8577, 4.9432, 4.062600000000001, 4.3604, 4.0936, 5.0327, 4.2145, 4.9105, 4.7114, 4.649, 4.060099999999999, 4.5719, 4.3967, 5.2657, 3.9262, 4.3562, 4.588100000000001, 4.8008, 4.0041, 4.4618, 3.6004, 4.662999999999999, 4.3911999999999995], sizes = [92184, 100408, 92104, 100408, 92792, 100408, 91704, 101208, 93192, 101208, 92104, 100808, 93192, 100408, 92696, 100408, 92584, 100200, 92104, 101208, 91896, 101496, 92504, 91704, 91704, 101496, 92504, 101400, 92904, 102696, 92104])
+(save = (ms = 20.9476, bytes = 1292064), load = (ms = 35.8513, bytes = 1382497), file = 903096, peak = 0x00000000645af000)
+Test Summary:           | Pass  Total   Time
+Cross-build wave replay |    8      8  15.9s
+(n = 4096, ppc = 16, steps = 16, live = 21069888, vr = 2.0816681711721685e-17, er = 2.7755575615628914e-17)
+(n = 4096, ppc = 16, steps = 32, live = 21069888, vr = 2.7755575615628914e-17, er = 2.7755575615628914e-17)
+(n = 4096, ppc = 16, steps = 48, live = 21069888, vr = 1.3877787807814457e-17, er = 3.469446951953614e-17)
+(n = 4096, ppc = 16, steps = 64, live = 21069888, vr = 3.8163916471489756e-17, er = 0.0)
+(n = 4096, ppc = 16, steps = 80, live = 21069888, vr = 5.551115123125783e-17, er = 8.326672684688674e-17)
+(n = 4096, ppc = 16, steps = 96, live = 21069888, vr = 4.163336342344337e-17, er = 4.163336342344337e-17)
+(n = 4096, ppc = 16, median_ms = 6.7271, host = 78248.0, samples = 80)
+Test Summary:                 | Pass  Total  Time
+Sustained resident oscillator |    6      6  8.5s
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.2156215127937573 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [6] top-level scope
+     @ <scratch>\loading.jl:27
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [8] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.21584695080577587 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map
+     @ .\tuple.jl:356 [inlined]
+   [6] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [7] top-level scope
+     @ <scratch>\loading.jl:27
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.2158583435713366 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map
+     @ .\tuple.jl:356 [inlined]
+   [6] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [7] top-level scope
+     @ <scratch>\loading.jl:27
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.21585880323076356 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map
+     @ .\tuple.jl:356 [inlined]
+   [6] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [7] top-level scope
+     @ <scratch>\loading.jl:27
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+(values = ((count = 2, sign = -1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 0.21563934f0, err = 0.00048518105497374897), (count = 4, sign = -1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 0.21587251f0, err = 2.6569672593845794e-5), (count = 8, sign = -1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 0.21588609f0, err = 1.6019491855256973e-6), (count = 16, sign = -1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 0.21588713f0, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (0.0015574938f0, 9.080398f-5, 7.0512715f-6))
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:34
+  Expression: all(abs.(orders .- predicted) .< 0.05)
+   Evaluated: all((false, false, false))
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\loading.jl:27
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\loading.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.21585880323077777 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] top-level scope
+     @ <scratch>\loading.jl:27
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\loading.jl:36 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.2156215127937573 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [6] top-level scope
+     @ <scratch>\loading.jl:27
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [8] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.21584695080577587 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map
+     @ .\tuple.jl:356 [inlined]
+   [6] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [7] top-level scope
+     @ <scratch>\loading.jl:27
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.2158583435713366 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map
+     @ .\tuple.jl:356 [inlined]
+   [6] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [7] top-level scope
+     @ <scratch>\loading.jl:27
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.21585880323076356 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] ensemble
+     @ <scratch>\loading.jl:8 [inlined]
+   [4] #16
+     @ <scratch>\loading.jl:28 [inlined]
+   [5] map
+     @ .\tuple.jl:356 [inlined]
+   [6] map(f::Main.Quadrature.var"#16#17"{Int64}, t::NTuple{4, Int64})
+     @ Base .\tuple.jl:357
+   [7] top-level scope
+     @ <scratch>\loading.jl:27
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] macro expansion
+     @ <scratch>\loading.jl:28 [inlined]
+(values = ((count = 2, sign = 1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 0.21563934f0, err = 0.00048518105497374897), (count = 4, sign = 1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 0.21587251f0, err = 2.6569672593845794e-5), (count = 8, sign = 1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 0.21588609f0, err = 1.6019491855256973e-6), (count = 16, sign = 1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 0.21588713f0, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (0.0015574938f0, 9.080398f-5, 7.0512715f-6))
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:34
+  Expression: all(abs.(orders .- predicted) .< 0.05)
+   Evaluated: all((false, false, false))
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\loading.jl:27
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\loading.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Subcell loading with fixed grid and time: Test Failed at <scratch>\loading.jl:23
+  Expression: abs(measured - exact) < 1.0e-8
+   Evaluated: 0.21585880323077777 < 1.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ensemble(count::Int64, sign::Int64; amplitude::Float64)
+     @ Main.Quadrature <scratch>\loading.jl:23
+   [3] top-level scope
+     @ <scratch>\loading.jl:27
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\loading.jl:36 [inlined]
+Test Summary:                            | Pass  Fail  Total  Time
+Subcell loading with fixed grid and time |   14    12     26  2.8s
+RNG of the outermost testset: Random.Xoshiro(0x2f966241ae76d693, 0xa563a63e71dae601, 0x717670300cb060c9, 0x421ea65ed00cedae, 0x25e81284f3d3ec45)
+ERROR: LoadError: Some tests did not pass: 14 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\loading.jl:26
+in expression starting at <scratch>\pair.jl:17
+in expression starting at <scratch>\prologbase.jl:10
+finished 2026-12-28T11:26:17.0409606+08:00, exit 1

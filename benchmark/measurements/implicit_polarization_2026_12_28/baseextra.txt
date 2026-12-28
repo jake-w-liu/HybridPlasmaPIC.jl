@@ -1,0 +1,19 @@
+physical KiB 20315524, NVIDIA MiB 22434, started 2026-12-28T11:55:26.2151867+08:00, project cuda6baseline, script baseextra.jl, extra
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\baseline\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+(values = ((count = 2, sign = -1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 7949//18432, err = 0.00048518105497374897), (count = 4, sign = -1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 169759//393216, err = 2.6569672593845794e-5), (count = 8, sign = -1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 32595613//75497472, err = 1.6019491855256973e-6), (count = 16, sign = -1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 2086126493//4831838208, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (4.190671036529426, 4.051883037084773, 4.013267632226369))
+(values = ((count = 2, sign = 1, amplitude = 0.000244140625, measured = 0.431260850691058, exact = 7949//18432, err = 0.00048518105497374897), (count = 4, sign = 1, amplitude = 0.000244140625, measured = 0.4317194620734379, exact = 169759//393216, err = 2.6569672593845794e-5), (count = 8, sign = 1, amplitude = 0.000244140625, measured = 0.43174442979684624, exact = 32595613//75497472, err = 1.6019491855256973e-6), (count = 16, sign = 1, amplitude = 0.000244140625, measured = 0.4317459325375568, exact = 2086126493//4831838208, err = 9.92084749906752e-8)), orders = (4.1906708627975515, 4.051880159537812, 4.013221205726482), predicted = (4.190671036529426, 4.051883037084773, 4.013267632226369))
+ 22.162949 seconds (49.59 M allocations: 2.547 GiB, 3.74% gc time, 75.67% compilation time: 2% of which was recompilation)
+(sensitivity = [1, 2, 3], r = (velocity = 2.203166313458482e-16, normalized_e = 8.438040581867027e-14, ideal_I = 2.8990585980248372e-11, from_endpoints = -9.462237358093262e-7, deposited = -7.078051567077637e-7, kinetic = -0.9921874999999998, reported_K = -0.5, field = 0.7421875000000313, relative_energy_error = 4.437425359937615e-17))
+(sensitivity = [1, 3, 2], r = (velocity = 2.203166313458482e-16, normalized_e = 8.438040581867027e-14, ideal_I = 2.8990585980248372e-11, from_endpoints = -9.462237358093262e-7, deposited = -7.078051567077637e-7, kinetic = -0.9921874999999998, reported_K = -0.5, field = 0.7421875000000313, relative_energy_error = 4.437425359937615e-17))
+(sensitivity = [2, 3, 1], r = (velocity = 2.2377257850421442e-16, normalized_e = 8.614985076375378e-14, ideal_I = 2.8990585980248372e-11, from_endpoints = 9.611248970031738e-7, deposited = 7.227063179016113e-7, kinetic = 1.0078125000000002, reported_K = 1.0, field = -0.7578124999999674, relative_energy_error = 4.437425359938758e-17))
+  3.503037 seconds (8.08 M allocations: 426.192 MiB, 3.27% gc time, 73.98% compilation time: <1% of which was recompilation)
+Test Summary:                                    | Pass  Total   Time
+Independent loading and conditioning on baseline |   38     38  25.7s
+  Loading                                        |   26     26  22.2s
+  Sensitivity                                    |   12     12   3.5s
+finished 2026-12-28T11:56:23.8516797+08:00, exit 0

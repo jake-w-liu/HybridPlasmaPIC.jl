@@ -1,0 +1,40 @@
+physical KiB 21437216, NVIDIA MiB 23865, started 2026-12-28T11:12:23.1689721+08:00, project cuda6, script probe.jl, extra
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+MPI.Initialized() = false
+Threads.nthreads() = 1
+(mean = 1.0, charge = 1.152921504606847e18, stored = 0.0, Ex = [5.764607523034235e17, -5.764607523034235e17], gauss = 0.0, velocity = 0.0)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = true)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = true)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = true)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = true)
+(mean = 1.4551915228366852e-11, charge = 1.048576e6, stored = 0.0, Ex = [524288.0, -524288.0], gauss = 0.0, velocity = 0.0)
+(mean = 1.4551915228366852e-11, stage = 0, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = true)
+(mean = 1.4551915228366852e-11, stage = 0, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = true)
+(mean = 1.4551915228366852e-11, stage = 1, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = true)
+(mean = 1.4551915228366852e-11, stage = 1, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = true)
+(mean = 1.0, charge = 1.048576e6, failure = "ArgumentError: CUDA hybrid implicit Yee field solve (orbits, current and transverse RHS) rejected category 4 at index 1, component 1", initialized = true)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 0, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_checkpoint!, accepts_wrong_mean = false)
+(mean = 1.0, stage = 1, reader = HybridPlasmaPIC.load_archive!, accepts_wrong_mean = false)
+(case = :PEC, τ = 0.125, delta = 6.938893903907228377647697925567626953125e-18, result = (v = 0.5, res = (iterations = 1, velocity_residual = 0.125, ampere_residual = 0.0, scaled_residual = 1.0)))
+(case = :periodic, τ = 0.125, delta = 6.938893903907228377647697925567626953125e-18, result = (v = 0.5, res = 0.12499999999999999))
+(case = :PEC, τ = 0.125, delta = 0.0, result = (v = 0.5, res = (iterations = 1, velocity_residual = 0.125, ampere_residual = 0.0, scaled_residual = 1.0)))
+(case = :periodic, τ = 0.125, delta = 0.0, result = (v = 0.5, res = 0.12499999999999999))
+(case = :PEC, τ = 7.275957614183426e-12, delta = 4.038967834731580443708050254247865495926816947758197784423828125e-28, result = (v = 0.5, res = (iterations = 1, velocity_residual = 7.275957614183426e-12, ampere_residual = 0.0, scaled_residual = 1.0)))
+(case = :periodic, τ = 7.275957614183426e-12, delta = 4.038967834731580443708050254247865495926816947758197784423828125e-28, result = (v = 0.5, res = 7.275957614183425e-12))
+(case = :PEC, τ = 7.275957614183426e-12, delta = 0.0, result = (v = 0.5, res = (iterations = 1, velocity_residual = 7.275957614183426e-12, ampere_residual = 0.0, scaled_residual = 1.0)))
+(case = :periodic, τ = 7.275957614183426e-12, delta = 0.0, result = (v = 0.5, res = 7.275957614183425e-12))
+(w = [1.0], exact_rows = -0.0011642677684233977, terms = [-0.0011642677684233977], particle = -0.0011642677684233977, path = -0.0011642677684233977, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+(w = [1.0, 1.152921504606847e18, -1.152921504606847e18], exact_rows = -0.0011642677684233977, terms = [-0.0011642677684233977, -1.3423093473359598e15, 1.3423093473359598e15], particle = 0.0, path = 0.0, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+(w = [1.152921504606847e18, 1.0, -1.152921504606847e18], exact_rows = -0.0011642677684233977, terms = [-1.3423093473359598e15, -0.0011642677684233977, 1.3423093473359598e15], particle = 0.0, path = 0.0, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+(w = [1.152921504606847e18, -1.152921504606847e18, 1.0], exact_rows = -0.0011642677684233977, terms = [-1.3423093473359598e15, 1.3423093473359598e15, -0.0011642677684233977], particle = -0.0011642677684233977, path = -0.0011642677684233977, grid = -0.0011642677684233977, kinetic = 0.0, field = 0.001164267768423398)
+(case = :periodic, action = "write")
+(case = :winding, action = "write")
+(case = :pec, action = "write")
+Test Summary:                                    | Total   Time
+fresh cross-version raw and archive continuation |     0  15.5s
+finished 2026-12-28T11:13:52.9246753+08:00, exit 0
