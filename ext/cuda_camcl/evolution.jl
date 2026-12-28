@@ -273,7 +273,7 @@ function _cc_push_particles!(c, species, h)
         c.primed || _ch_euler_stage!(c, w, w.v, w.v, factors, Val(:prime), h)
         hk = factors.qm * kick / 2
         scales = _ch_scales(c, w, w.v, hk, Val(:boris))
-        admitted, vbound = _CH._boris_batch_admission(hk, factors, kick, scales...)
+        admitted, vbound = _ch_boris_admission(c, w, w.v, hk, factors, kick, scales)
         xmax = isempty(ps.x[1]) ? 0.0 : maximum(abs, ps.x[1])
         admitted && _CH._coordinate_batch_certified(xmax, h, vbound) ||
             throw(ArgumentError("resident CUDA CAM-CL Boris/drift requires unsupported arithmetic"))
