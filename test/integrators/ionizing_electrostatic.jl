@@ -149,6 +149,40 @@ end
     end
 end
 
+@testset "A cold elastic encounter preserves a resolved common drift" begin
+    for T in (Float32, Float64)
+        # Each transverse kick is at most 2/3 of eps(T)/16. Rounding
+        # the two terms of the centre separately moves the drift by one ulp.
+        g = FourierGrid((4,), (one(T),))
+        u, speed = T(385 / 256), eps(T) / 16
+        velocity = (zero(T), u, zero(T))
+        rate = T(64) / speed
+        for source in
+            ((; nσ = rate), (; inventory = 128, cross_section = rate / 128, thermal_energy = 0))
+            ps = together(g, [(T(1 / 8),)]; speed = 0)
+            ps[1].v[2][1], ps[1].v[3][1] = u, speed
+            plain = deepcopy(ps[1])
+            rng = Xoshiro(42)
+            collide_neutral_mcc!(plain, 1; nσ = rate, T_n = 0, m_n = 2, u_n = velocity, rng)
+            @test only(plain.v[2]) == u
+            @test only(plain.v[3]) != speed
+            gas = (; source..., mass = 2, velocity, rng = Xoshiro(42))
+            st, _ = started(
+                g,
+                ps;
+                neutral_inventory = 0,
+                cross_section = 0,
+                E_iz = 0,
+                elastic_neutral = gas,
+            )
+            step!(st, ps, 1)
+            @test ps[1].v == plain.v
+            @test iszero(st.elastic.last.bath_momentum[2])
+            @test st.elastic.rng == rng
+        end
+    end
+end
+
 @testset "Elastic collisions precede ionization, $kind" for kind in (:prescribed, :recoiling)
     dt, species = 1 / 32, plasma(LINE, 40)
     drift, thermal = (0.5, 0.25, -0.125), kind === :recoiling ? 0.25 : 0.0

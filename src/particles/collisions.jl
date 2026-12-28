@@ -890,6 +890,14 @@ end
     return _finite_muldiv(mass, v, other)
 end
 
+# For nearly comoving particles the roundoff of the lab-frame centre
+# can exceed the whole impulse. Work relative to the particle in those
+# components. The speed bound keeps the subtraction safely in range.
+@inline function _neutral_drift_component(v::T, g, speed, direction, μn, mn, mp, ordinary) where {T}
+    speed <= sqrt(eps(T)) * abs(v) || return ordinary
+    return v + _neutral_mass_product(μn, speed * direction - g, mn, mp)
+end
+
 # A subnormal relative speed can round the centre and scattering radius
 # individually to zero. Scale the impulse μn (|g| n̂ − g) and add it before
 # rounding back. If scaling a common drift overflows it cannot move by one ulp.
@@ -1026,9 +1034,37 @@ function _neutral_mcc_apply!(
             _neutral_mass_product(μp, vz[p], mp, neutral_mass) +
             _neutral_mass_product(μn, vnz, neutral_mass, mp)
         radius = _neutral_mass_product(μn, gmag, neutral_mass, mp)
-        outx = Vx + radius * sinχ * cos(φ)
-        outy = Vy + radius * sinχ * sin(φ)
-        outz = Vz + radius * cosχ
+        cx, sy = cos(φ), sin(φ)
+        outx = _neutral_drift_component(
+            vx[p],
+            gx,
+            gmag,
+            sinχ * cx,
+            μn,
+            neutral_mass,
+            mp,
+            Vx + radius * sinχ * cx,
+        )
+        outy = _neutral_drift_component(
+            vy[p],
+            gy,
+            gmag,
+            sinχ * sy,
+            μn,
+            neutral_mass,
+            mp,
+            Vy + radius * sinχ * sy,
+        )
+        outz = _neutral_drift_component(
+            vz[p],
+            gz,
+            gmag,
+            cosχ,
+            μn,
+            neutral_mass,
+            mp,
+            Vz + radius * cosχ,
+        )
         (isfinite(outx) && isfinite(outy) && isfinite(outz)) ||
             throw(ArgumentError("collide_neutral_mcc!: scattered velocity must be finite"))
         nvx[p] = outx
