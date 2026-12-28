@@ -1429,6 +1429,16 @@ from 59.70 to 19.55 MB for sparse full replay on 65³ cells and
 from 20.83 to 13.72 MB for 8,192 pairs per rank on 33³. These are
 deposit measurements. Multi-node scaling remains open.
 
+**Physical CUDA regression at `ca6fb380`.** Both complete suites ran
+outside MPI with Julia 1.13.5 on the RTX PRO 4000 Blackwell.
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/ca6fb380-6.4.1.txt)
+passed 88,737 checks in 35m17.3s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/ca6fb380-6.txt)
+passed 88,737 in 33m58.1s. These runs include the two bath and
+collision orders. They precede the new Cartesian implicit EM solver.
+[All 11 hosted checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52287713282)
+passed at `0a625c80`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
