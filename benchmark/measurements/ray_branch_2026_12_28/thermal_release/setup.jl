@@ -24,27 +24,27 @@ function pair()
     markers.id .= 101:102
     return markers
 end
-    function first_kick(heat, dt)
-        mesh, entering = ring(), pair()
-        ions = ParticleSet{3,Float64}(4; q = 3, m = 5)
-        for d = 1:3
-            ions.x[d][1:2] .= entering.x[d]
-            ions.v[d][1:2] .= entering.v[d]
-            ions.x[d][3:4] .= mesh.op.coordinates[d][(2, 2, 1)[d]]
-            ions.v[d][3:4] .= 0
-        end
-        ions.weight[1:2] .= entering.weight
-        ions.weight[3:4] .= 1 / 128
-        ions.id .= 101:104
-        edge = (ions.x[1][4] + mesh.dx[1] / 2, ions.x[2][4], ions.x[3][4])
-        reach = mesh.dx[1] / 1024
-        chord = to_cartesian(mesh, edge .+ (reach, 0, 0)) .- to_cartesian(mesh, edge)
-        speed = 1 / 4
-        ions.x[1][4] = edge[1] - 1.5 * STEP * speed * reach / hypot(chord...)
-        for d = 1:3
-            ions.v[d][4] = speed * chord[d] / hypot(chord...)
-        end
-        run = annulus(; others = [ions], ion_rf_heating = heat)
-        step!(run..., dt)
-        return run
+function first_kick(heat, dt)
+    mesh, entering = ring(), pair()
+    ions = ParticleSet{3,Float64}(4; q = 3, m = 5)
+    for d = 1:3
+        ions.x[d][1:2] .= entering.x[d]
+        ions.v[d][1:2] .= entering.v[d]
+        ions.x[d][3:4] .= mesh.op.coordinates[d][(2, 2, 1)[d]]
+        ions.v[d][3:4] .= 0
     end
+    ions.weight[1:2] .= entering.weight
+    ions.weight[3:4] .= 1 / 128
+    ions.id .= 101:104
+    edge = (ions.x[1][4] + mesh.dx[1] / 2, ions.x[2][4], ions.x[3][4])
+    reach = mesh.dx[1] / 1024
+    chord = to_cartesian(mesh, edge .+ (reach, 0, 0)) .- to_cartesian(mesh, edge)
+    speed = 1 / 4
+    ions.x[1][4] = edge[1] - 1.5 * STEP * speed * reach / hypot(chord...)
+    for d = 1:3
+        ions.v[d][4] = speed * chord[d] / hypot(chord...)
+    end
+    run = annulus(; others = [ions], ion_rf_heating = heat)
+    step!(run..., dt)
+    return run
+end
