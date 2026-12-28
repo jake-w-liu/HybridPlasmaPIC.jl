@@ -1,7 +1,7 @@
-# Synchronized velocity Verlet with an optional endpoint bath. Only the proposed particles and
+# Synchronized velocity Verlet with an optional endpoint source. Only the proposed particles and
 # fields are written before the last status check. Accepted and proposed roles
 # swap together, including the compensating Float32 displacement.
-mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B} <: _CH.CUDAElectrostaticStepper
+mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B,R} <: _CH.CUDAElectrostaticStepper
     const g::G
     const configuration::C
     const dt::T
@@ -13,6 +13,7 @@ mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B} <: _CH.CUDAElectrostaticStepper
     candidate::F
     motion::Vector{W}
     bath::B
+    coulomb::R
     const raw::A
     const fourier::H
     const status::_CHStatus
@@ -27,12 +28,14 @@ end
 
 _cex_fields(T, n) = (; rho = _cx_array(T, n), E = _cx_vectors(T, n))
 include("cartesian_relativistic.jl")
+include("cartesian_coulomb.jl")
 function _cex_motion(::Val{D}, T, k, cfg, s) where {D}
     w = (
         x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
         v = _cx_vectors(T, (k,)),
         offsets = T === Float32 ? _cx_offset_buffers(Val(D), k) : nothing,
         bath = _cex_bath_motion(T, k, _ces_bath(cfg), s),
+        coulomb = _cex_coulomb_motion(T, k, cfg, s),
     )
     return _cexr(cfg) ? _cexr_motion(w, T, k) : w
 end
@@ -70,6 +73,7 @@ function _cex_stepper(
     background_charge,
     shape,
     velocity_bath,
+    coulomb,
     charge_sum,
     relativistic_c,
 )
@@ -133,6 +137,17 @@ function _cex_stepper(
     end
     bath = _ces_bath_configuration(velocity_bath, h, rows)
     bath === nothing || (cfg = merge(cfg, (; velocity_bath = bath)))
+    collision = _ces_coulomb_configuration(coulomb, Float64(h), rows, m.dx)
+    if collision !== nothing
+        collision = merge(
+            collision,
+            (;
+                cell_policy = :cartesian_closing_column_major_v1,
+                endpoint_policy = :native_pair_and_reuse_endpoint_v1,
+            ),
+        )
+        cfg = merge(cfg, (; coulomb = collision))
+    end
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA electrostatic requires CUDA and cuFFT"))
     CUDA.context()
@@ -164,6 +179,7 @@ function _cex_stepper(
                 _cex_fields(T, n),
                 motion,
                 bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
+                collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64), collision),
                 _cex_signed(cfg) ? _CHStatus(undef, _cex_bins(T) * prod(n)) : _cx_array(Float64, n),
                 fft,
                 _CHStatus(undef, 3),
@@ -188,6 +204,13 @@ function _cex_storage(st, species; rebind = false)
         throw(ArgumentError("CUDA electrostatic population layout changed"))
     settings = _ces_bath(st.configuration)
     _ces_bath_phase(st, st.bath, st.step)
+    rebind || _ces_validate_coulomb(
+        _ces_coulomb(st.configuration),
+        st.coulomb,
+        st.step,
+        species,
+        prod(st.g.n),
+    )
     ctx, dev, n = st.context, st.device, st.g.n
     arrays = Any[]
     for (i, ps) in enumerate(species)
@@ -200,6 +223,7 @@ function _cex_storage(st, species; rebind = false)
             throw(ArgumentError("CUDA electrostatic particle leaves changed"))
         append!(arrays, leaves)
         w = st.motion[i]
+        _cex_coulomb_storage!(arrays, st, w.coulomb, ps, i, rebind)
         if w.bath !== nothing
             k = _cex_bath_active(settings, i) ? length(ps.weight) : 0
             for a in (w.bath.before..., w.bath.spare..., w.bath.transfer)
@@ -276,6 +300,8 @@ function _cex_values(st, rows, motion, primed, f = nothing; seed = false)
     f === nothing ||
         _ch_enqueue!(st, label, _cex_field_values!, length(f.rho), f.rho, f.E, length(st.g.n))
     _ch_status!(st.status, st.stream, label)
+    st.coulomb === nothing || _ces_coulomb_admit_weights(st, rows, motion)
+    return nothing
 end
 
 function _cex_clock(st, time, step)
@@ -370,10 +396,10 @@ function _cex_poisson_solve!(st::_CartesianES{T}, f; finish = true) where {T}
     return nothing
 end
 
-function _cex_prepare(st, rows, motion, time, step, bath)
+function _cex_prepare(st, rows, motion, time, step, bath, coulomb = nothing)
     bindings = Tuple[_cx_binding(ps) for ps in rows]
     CUDA.synchronize(st.stream)
-    return (; rows, motion, bindings, time, step, bath)
+    return (; rows, motion, bindings, time, step, bath, coulomb)
 end
 
 function _cex_publish!(st, prepared)
@@ -384,6 +410,7 @@ function _cex_publish!(st, prepared)
     st.fields, st.candidate = st.candidate, st.fields
     st.bindings, st.motion = prepared.bindings, prepared.motion
     st.time, st.step, st.bath = prepared.time, prepared.step, prepared.bath
+    st.coulomb = prepared.coulomb
     st.initialized = true
     return st
 end
@@ -401,9 +428,22 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
             ]
             _cex_values(st, rows, motion, false; seed = true)
             _cexr(cfg) && (rows = _cexr_initialize!(st, rows, motion))
+            if st.coulomb !== nothing
+                for (w, ps) in zip(motion, rows)
+                    w.coulomb === nothing || foreach(copyto!, w.coulomb.before, ps.v)
+                end
+            end
             _cex_scatter!(st, st.candidate, rows, map(ps -> ps.x, rows))
             _cex_poisson_solve!(st, st.candidate)
-            _cex_prepare(st, rows, motion, zero(T), 0, _ces_bath_reinitialize(st))
+            _cex_prepare(
+                st,
+                rows,
+                motion,
+                zero(T),
+                0,
+                _ces_bath_reinitialize(st),
+                _ces_coulomb_reinitialize(st),
+            )
         end
         return _cex_publish!(st, prepared)
     finally
@@ -461,6 +501,9 @@ function _CH.step!(
             counter =
                 settings === nothing ? nothing :
                 _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
+            collision_step =
+                st.coulomb === nothing ? nothing :
+                _CH._counter_cell_word("Cartesian CUDA Coulomb step", step, 1)
             _cex_kick!(st, st.fields, true)
             _cex_scatter!(st, st.candidate, st.species, map(w -> w.x, st.motion))
             _cex_poisson_solve!(st, st.candidate; finish = false)
@@ -469,17 +512,20 @@ function _CH.step!(
                 total = _cex_bath_transfer!(st, st.species, st.motion, st.bath.epoch, counter)
                 _ces_bath_update(st, total, counter)
             end
+            coulomb = _ces_apply_coulomb!(st, st.species, collision_step)
             rows = Vector{P}(undef, length(st.species))
             recycled = similar(st.motion)
             for (i, (w, ps)) in enumerate(zip(st.motion, st.species))
                 active = _cex_bath_active(settings, i)
-                velocity = active ? w.bath.spare : w.v
+                velocity = w.coulomb !== nothing ? w.coulomb.after : active ? w.bath.spare : w.v
                 rows[i] =
                     _CH.ParticleSet{D,T}(w.x, velocity, ps.weight, ps.id, ps.tag, ps.q, ps.m)
                 m = merge(w, (; x = ps.x, offsets = _cx_recycle_offsets(w.offsets)))
-                recycled[i] = _cex_bath_recycle(m, ps.v, active)
+                recycled[i] =
+                    w.coulomb === nothing ? _cex_bath_recycle(m, ps.v, active) :
+                    _cex_coulomb_recycle(m, ps.v)
             end
-            _cex_prepare(st, rows, recycled, time, step, bath)
+            _cex_prepare(st, rows, recycled, time, step, bath, coulomb)
         end
         return _cex_publish!(st, prepared)
     finally

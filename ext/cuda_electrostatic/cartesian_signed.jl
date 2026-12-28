@@ -2,7 +2,11 @@
 # to grid precision. The integer digits are shared with the plate solver.
 _cex_signed(c) = haskey(c, :charge_sum)
 _cex_phase(c) = _cexr(c) ? :synchronized_proper_integer : :synchronized_integer
-_cex_schema(c) = _cexr(c) ? 5 : 1 + Int(_ces_bath(c) !== nothing) + 2Int(_cex_signed(c))
+function _cex_schema(c)
+    _cexr(c) && return 5
+    _ces_coulomb(c) === nothing || return 6 + Int(_cex_signed(c))
+    return 1 + Int(_ces_bath(c) !== nothing) + 2Int(_cex_signed(c))
+end
 _cex_bins(::Type{Float64}) = _CYP_BINS
 _cex_bins(::Type{Float32}) = 56
 

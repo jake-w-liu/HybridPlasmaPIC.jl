@@ -13,6 +13,9 @@ The electron pressure can be isothermal, quadratic or evolved with the
 magnetic field. Evolving pressure supports adiabatic flow or
 [isotropic and field-aligned spectral conduction](docs/CUDA_CARTESIAN_HYBRID.md#spectral-heat-transport)
 with optional [harmonic saturation](docs/CUDA_CARTESIAN_HYBRID.md#harmonic-heat-flux).
+[CUDA electrostatic PIC](docs/CUDA_ELECTROSTATIC.md#cartesian-coulomb-scattering)
+supports self and cross-species Coulomb scattering in one to three
+dimensions with Float32 or Float64 particles.
 [Conducting plates](docs/CUDA_YEE_PEC_PARTICLES.md) on a line support
 classical or relativistic particles, synchronized subcycles and
 [prescribed step durations](docs/CUDA_YEE_PEC_PARTICLES.md#prescribed-intervals).

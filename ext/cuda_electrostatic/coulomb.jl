@@ -153,6 +153,13 @@ function _ces_zero_coulomb(epoch::UInt64, cfg)
     return merge(phase, (cross = _ces_zero_cross_coulomb(epoch),))
 end
 
+function _ces_coulomb_reinitialize(st)
+    st.coulomb === nothing && return nothing
+    previous = st.coulomb.transfer.epoch
+    epoch = st.initialized ? Base.checked_add(previous, one(UInt64)) : previous
+    return _ces_zero_coulomb(epoch, _ces_coulomb(st.configuration))
+end
+
 function _ces_validate_coulomb(cfg, phase, step, species, cells)
     if cfg === nothing
         phase === nothing || throw(ArgumentError("unexpected CUDA electrostatic Coulomb phase"))
@@ -311,7 +318,8 @@ end
     variance = ldexp(mantissa, exponent)
     # The CPU can resolve the discontinuous switch with exact rational
     # bounds on π. Refuse the uncertainty interval on a resident device.
-    if amount isa _CESLocalRate && abs(variance - 1.0) <= 68eps(Float64)
+    if amount isa _CESPhysicalRate &&
+       abs(variance - 1.0) <= (64 + 4 * _ces_rate_dimension(amount)) * eps(Float64)
         return 0.0, 0.0, 0.0, false
     end
     # Each pair owns two fixed blocks. No rejection draw in another cell or
@@ -380,6 +388,15 @@ end
     return speed, change, true
 end
 
+# The rotation uses binary64. Store a represented endpoint at each
+# publication, including each of the three successive self events.
+@inline _ces_coulomb_endpoint(::Type{Float64}, v) = v, all(_ch_supported, v)
+@inline function _ces_coulomb_endpoint(::Type{Float32}, v)
+    u = map(Float32, v)
+    ok = all(_ch_supported, u) && all(d -> !_ch_zero(u[d]) || _ch_zero(v[d]), 1:3)
+    return u, ok
+end
+
 @inline function _ces_coulomb_pair!(
     out,
     weights,
@@ -397,9 +414,10 @@ end
     event,
 )
     @inbounds begin
-        a = ntuple(d -> out[d][i], Val(3))
-        b = ntuple(d -> out[d][j], Val(3))
-        rate = _ces_self_amount(amount, total, weights[i], weights[j])
+        T = eltype(weights)
+        a = ntuple(d -> Float64(out[d][i]), Val(3))
+        b = ntuple(d -> Float64(out[d][j]), Val(3))
+        rate = _ces_self_amount(amount, total, Float64(weights[i]), Float64(weights[j]))
         speed, change, valid =
             _ces_coulomb_rotation(a, b, rate, floor_speed, half, key, channel, cell, step, event)
         valid || return false
@@ -421,10 +439,12 @@ end
         end
         newa = keep_a ? map(CUDA.add_rn, a, kick) : a
         newb = keep_b ? map(CUDA.sub_rn, b, kick) : b
-        all(_ch_supported, (kick..., newa..., newb...)) || return false
+        final_a, valid_a = _ces_coulomb_endpoint(T, newa)
+        final_b, valid_b = _ces_coulomb_endpoint(T, newb)
+        all(_ch_supported, kick) && valid_a && valid_b || return false
         for d = 1:3
-            keep_a && (out[d][i] = newa[d])
-            keep_b && (out[d][j] = newb[d])
+            keep_a && (out[d][i] = final_a[d])
+            keep_b && (out[d][j] = final_b[d])
         end
     end
     return true
@@ -511,7 +531,12 @@ function _ces_coulomb_transfer!(status, transfer, before, after, weight, mass, r
         @inbounds begin
             a = ntuple(d -> before[d][p], Val(3))
             b = ntuple(d -> after[d][p], Val(3))
-            delta = _ces_bath_particle_transfer(a, b, mass, weight[p])
+            delta = _ces_bath_particle_transfer(
+                map(Float64, a),
+                map(Float64, b),
+                Float64(mass),
+                Float64(weight[p]),
+            )
             all(isfinite, delta) || _ch_flag!(status, 6, p, 4)
             transfer[p] = delta
         end
@@ -520,8 +545,30 @@ function _ces_coulomb_transfer!(status, transfer, before, after, weight, mass, r
 end
 
 function _ces_coulomb_order!(st, work, x, count)
-    cells, dx = only(st.g.n), only(st.g.dx)
-    _ch_launch!(st, "Coulomb closing cells", _ces_coulomb_keys!, count, work.keys, x, dx, cells)
+    cells = prod(st.g.n)
+    if x isa Tuple
+        _ch_launch!(
+            st,
+            "Cartesian Coulomb closing cells",
+            _cex_coulomb_keys!,
+            count,
+            work.keys,
+            x,
+            st.g.dx,
+            st.g.n,
+        )
+    else
+        _ch_launch!(
+            st,
+            "Coulomb closing cells",
+            _ces_coulomb_keys!,
+            count,
+            work.keys,
+            x,
+            only(st.g.dx),
+            cells,
+        )
+    end
     sort!(work.keys)
     _ch_launch!(
         st,
@@ -539,7 +586,7 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
     cfg = _ces_coulomb(st.configuration)
     shuffle = _CH._counter_cell_key(cfg.seed, _CES_COULOMB_SHUFFLE, epoch)
     scatter = _CH._counter_cell_key(cfg.seed, _CES_COULOMB_SCATTER, epoch)
-    cells = only(st.g.n)
+    cells = prod(st.g.n)
     delta = (0.0, 0.0, 0.0, 0.0)
     pairs, triplets = 0, 0
     receipt = Vector{_CESBathTransfer}(undef, 1)
@@ -548,11 +595,11 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
         w === nothing && continue
         n = length(ps.weight)
         iszero(n) && continue
-        before = replay ? w.before : (candidate.vx, ps.v[2], ps.v[3])
+        before = replay ? w.before : _ces_coulomb_opening(candidate, ps)
         foreach(copyto!, w.after, before)
         if n > 1 && _ces_coulomb_self_active(cfg, s)
             channel = (UInt32(s) << 16) | UInt32(s)
-            _ces_coulomb_order!(st, w, replay ? only(ps.x) : candidate.x, n)
+            _ces_coulomb_order!(st, w, _ces_coulomb_positions(candidate, ps, replay), n)
             fill!(w.receipt, Int64(0))
             _ch_launch!(
                 st,
@@ -637,8 +684,7 @@ function _ces_coulomb_check!(status, stored, replayed, n)
     p = _ch_index()
     if p <= n
         @inbounds for d = 1:3
-            reinterpret(UInt64, stored[d][p]) == reinterpret(UInt64, replayed[d][p]) ||
-                _ch_flag!(status, 6, p, d)
+            isequal(stored[d][p], replayed[d][p]) || _ch_flag!(status, 6, p, d)
         end
     end
     return nothing
@@ -680,7 +726,7 @@ function _ces_apply_coulomb!(st, species, counter_step::UInt32)
         phase = merge(phase, (; cross))
     end
     cfg = _ces_coulomb(st.configuration)
-    _ces_validate_coulomb(cfg, phase, Int(counter_step), species, only(st.g.n))
+    _ces_validate_coulomb(cfg, phase, Int(counter_step), species, prod(st.g.n))
     return phase
 end
 

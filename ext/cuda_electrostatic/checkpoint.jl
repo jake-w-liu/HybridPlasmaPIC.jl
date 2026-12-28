@@ -387,25 +387,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
         electric_mean = _CH._exact_float_sum(Ex) / n,
         projected_gauss_error = error,
     )
-    if haskey(s, :coulomb_source)
-        source = s.coulomb_source
-        # The field step precedes scattering. Only velocities change in
-        # this interval, so inactive populations cancel in the exact sums.
-        opening = map(s.species, source.before) do ps, before
-            (; ps.m, ps.weight, v = something(before, ps.v))
-        end
-        work = kinetic - _CH._kinetic_energy_rational(opening)
-        momentum = map(-, _CH._momentum_rational(populations), _CH._momentum_rational(opening))
-        exact = (last_exact_work = work, last_exact_momentum = momentum)
-        receipts = merge(source.phase, exact)
-        if haskey(source.phase, :cross)
-            policy = s.configuration.coulomb.cross
-            cross = merge((species = policy.species,), source.phase.cross)
-            _des_cross_reuse(policy) && (cross = merge(cross, (pairing = :reuse,)))
-            receipts = merge(receipts, (; cross))
-        end
-        return merge(report, (coulomb_source = receipts,))
-    end
+    haskey(s, :coulomb_source) && return _ces_coulomb_report(s, report, kinetic)
     if haskey(s, :photo_source)
         source, policy = s.photo_source, s.configuration.photoionization
         phase = source.phase
@@ -733,4 +715,24 @@ function _CH.load_archive!(
     finally
         _ces_release(st)
     end
+end
+
+function _ces_coulomb_report(s, report, kinetic)
+    source = s.coulomb_source
+    # The field step precedes scattering. Only velocities change in
+    # this interval, so inactive populations cancel in the exact sums.
+    opening = map(s.species, source.before) do ps, before
+        (; ps.m, ps.weight, v = something(before, ps.v))
+    end
+    work = kinetic - _CH._kinetic_energy_rational(opening)
+    momentum = map(-, _CH._momentum_rational(s.species), _CH._momentum_rational(opening))
+    exact = (last_exact_work = work, last_exact_momentum = momentum)
+    receipts = merge(source.phase, exact)
+    if haskey(source.phase, :cross)
+        policy = s.configuration.coulomb.cross
+        cross = merge((species = policy.species,), source.phase.cross)
+        _des_cross_reuse(policy) && (cross = merge(cross, (pairing = :reuse,)))
+        receipts = merge(receipts, (; cross))
+    end
+    return merge(report, (coulomb_source = receipts,))
 end

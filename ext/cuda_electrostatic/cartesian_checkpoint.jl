@@ -19,6 +19,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     )
     settings === nothing || (inventory = (inventory..., :bath_source, :bath_opening))
     _cexr(c) && (inventory = (inventory..., :proper, :previous))
+    _ces_coulomb(c) === nothing || (inventory = (inventory..., :coulomb_source))
     _ch_keys(s, inventory)
     s.integrator === :cuda_electrostatic_cartesian &&
         s.schema === _cex_schema(c) &&
@@ -35,6 +36,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     _cex_signed(c) && _cex_bin_layout(s.species, c, st.shape)
     _cexr(c) && _cexr_host!(arrays, s, c, T, Val(D))
     settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
+    _ces_coulomb(c) === nothing || _cex_coulomb_host!(arrays, s, T)
     if T === Float32
         _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.step != 0, Val(D))
     else
@@ -66,6 +68,9 @@ function _cex_metadata(st)
 end
 
 function _cex_replay!(st, rows, motion, s)
+    if haskey(s, :coulomb_source)
+        _ces_replay_coulomb!(st, s, rows, motion, s.coulomb_source.phase)
+    end
     if haskey(s, :bath_source) && !iszero(s.step)
         b = s.bath_source
         step = _CH._counter_cell_word("CUDA electrostatic bath step", s.step, 1)
@@ -105,6 +110,12 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
         if st.bath !== nothing
             opening = iszero(st.step) ? nothing : map(w -> map(Array, w.bath.before), st.motion)
             saved = merge(saved, (; bath_source = st.bath, bath_opening = opening))
+        end
+        if st.coulomb !== nothing
+            before = map(st.motion) do w
+                w.coulomb === nothing ? nothing : map(Array, w.coulomb.before)
+            end
+            saved = merge(saved, (; coulomb_source = (; phase = st.coulomb, before)))
         end
         _cexr(st.configuration) && (saved = merge(saved, _cexr_snapshot(st)))
         _cex_host_state(saved, st)
@@ -173,6 +184,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
         electric_mean = map(a -> _CH._exact_float_sum(a) / length(a), E),
         projected_gauss_error = error,
     )
+    haskey(s, :coulomb_source) && return _ces_coulomb_report(s, report, kinetic)
     if proper !== nothing
         return merge(
             report,
@@ -215,10 +227,16 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
                 foreach(copyto!, w.offsets.accepted, offsets)
             end
         end
+        coulomb = if haskey(s, :coulomb_source)
+            for (w, u) in zip(motion, s.coulomb_source.before)
+                u === nothing || foreach(copyto!, w.coulomb.before, u)
+            end
+            s.coulomb_source.phase
+        end
         _cexr(st.configuration) && _cexr_restore!(motion, s)
         _cex_values(st, rows, motion, s.step != 0)
         _cex_replay!(st, rows, motion, s)
-        _cex_prepare(st, rows, motion, s.time, s.step, get(s, :bath_source, nothing))
+        _cex_prepare(st, rows, motion, s.time, s.step, get(s, :bath_source, nothing), coulomb)
     end
     return _cex_publish!(st, prepared)
 end

@@ -13,6 +13,9 @@ struct _CUDAESMotion
     coulomb::Union{Nothing,_CUDAESCoulombMotion}
 end
 
+_ces_coulomb_opening(w::_CUDAESMotion, ps) = (w.vx, ps.v[2], ps.v[3])
+_ces_coulomb_positions(w::_CUDAESMotion, ps, replay) = replay ? only(ps.x) : w.x
+
 struct _CUDAESGrid
     n::Tuple{Int}
     L::Tuple{Float64}
@@ -179,10 +182,11 @@ end
 
 Create a periodic resident single-device D1–D3/3V electrostatic solver
 with Float32 or Float64 storage and matched NGP, CIC, TSC or PCS charge
-deposition and electric force gathering. A homogeneous velocity bath is available on
-each Cartesian grid. Proper velocity in D1–D3 requires signed bins, except
-for the specialized D1 Float64 CIC or TSC solver. Other sources require
-the specialized solver.
+deposition and electric force gathering. Each Cartesian grid admits
+a homogeneous velocity bath or cell-local Coulomb scattering after the
+classical kick. Proper velocity in D1–D3 requires signed bins, except
+for the specialized D1 Float64 CIC or TSC solver. Pair supply and
+photoionization require the specialized solver.
 Every positive step advances synchronized positions, velocities and fields
 with velocity Verlet and an actual resident cuFFT Poisson solve. The electric
 operator projects modes with no resolved derivative on any axis.
@@ -209,7 +213,7 @@ source of colocated opposite-charge pairs at the synchronized endpoint.
 with a constant hazard and an explicitly prescribed photon and binding energy.
 Use `charge_sum=:signed_bins` to accumulate signed Float64 stencil products
 on the device and round their sum directly to field precision. This selects
-Cartesian storage and supports collisionless or velocity-bath intervals.
+Cartesian storage and supports collisionless, velocity-bath or Coulomb intervals.
 Pass `relativistic_c` for collisionless relativistic proper-velocity evolution.
 """
 function _CH.cuda_electrostatic_stepper(
@@ -234,14 +238,16 @@ function _CH.cuda_electrostatic_stepper(
        length(n) != 1 ||
        shape isa Union{_CH.NGP,_CH.PCS} ||
        (!isempty(L) && first(L) isa Float32)
-        all(isnothing, (coulomb, pair_supply, photoionization)) || throw(
+        all(isnothing, (pair_supply, photoionization)) || throw(
             ArgumentError(
-                "CUDA Coulomb and pair sources require D1 Float64 CIC or TSC with the original charge policy",
+                "CUDA pair sources require D1 Float64 CIC or TSC with the original charge policy",
             ),
         )
         relativistic_c === nothing ||
             (charge_sum === :signed_bins && velocity_bath === nothing) ||
             throw(ArgumentError("Cartesian relativistic motion requires signed bins and no source"))
+        (isnothing(coulomb) || (isnothing(velocity_bath) && isnothing(relativistic_c))) ||
+            throw(ArgumentError("CUDA Coulomb scattering requires classical motion and no bath"))
         return _cex_stepper(
             n,
             L,
@@ -250,6 +256,7 @@ function _CH.cuda_electrostatic_stepper(
             background_charge,
             shape,
             velocity_bath,
+            coulomb,
             charge_sum,
             relativistic_c,
         )
@@ -676,13 +683,7 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
             )
             _ces_particle_values(st, species)
             bath = _ces_bath_reinitialize(st)
-            coulomb = if st.coulomb === nothing
-                nothing
-            else
-                previous = st.coulomb.transfer.epoch
-                epoch = st.initialized ? Base.checked_add(previous, one(UInt64)) : previous
-                _ces_zero_coulomb(epoch, _ces_coulomb(st.configuration))
-            end
+            coulomb = _ces_coulomb_reinitialize(st)
             counts = Int[length(ps.weight) for ps in species]
             pair_supply, pair_prefix = _ces_pair_seed(st, species, counts)
             photo_stock = _ces_photo_new_stock(st, _ces_photo_config(st.configuration))

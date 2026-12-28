@@ -2,12 +2,21 @@
 # All configuration is host data. Only the bounded significand and exponent
 # enter device arithmetic. Occupancies and weights come from the closing cells.
 const _CESLocalRate = @NamedTuple{rate_mantissa::Float64, rate_exponent::Int32}
-@inline _ch_zero(a::_CESLocalRate) = _ch_zero(a.rate_mantissa)
-@inline _ces_coulomb_rate_parts(a::_CESLocalRate) = Tuple(a)
+const _CESCartesianRate =
+    @NamedTuple{rate_mantissa::Float64, rate_exponent::Int32, dimensions::Int32}
+const _CESPhysicalRate = Union{_CESLocalRate,_CESCartesianRate}
+@inline _ch_zero(a::_CESPhysicalRate) = _ch_zero(a.rate_mantissa)
+@inline _ces_coulomb_rate_parts(a::_CESPhysicalRate) = (a.rate_mantissa, a.rate_exponent)
+@inline _ces_rate_dimension(::_CESLocalRate) = Int32(1)
+@inline _ces_rate_dimension(a::_CESCartesianRate) = a.dimensions
+@inline _ces_rate_like(::_CESLocalRate, parts) = _CESLocalRate(parts)
+@inline _ces_rate_like(a::_CESCartesianRate, parts) = _CESCartesianRate((parts..., a.dimensions))
+_ces_rate_tag(dx, f, e) = _CESLocalRate((f, Int32(e)))
+_ces_rate_tag(dx::Tuple, f, e) = _CESCartesianRate((f, Int32(e), Int32(length(dx))))
 
 function _ces_local_rate(left, right, dx, dt, log_value, epsilon, number_scale)
     if iszero(log_value) || iszero(left.q) || iszero(right.q)
-        return _CESLocalRate((0.0, Int32(0)))
+        return _ces_rate_tag(dx, 0.0, 0)
     end
     f, e = _CH._coulomb_scaled_channel(
         dt,
@@ -18,9 +27,9 @@ function _ces_local_rate(left, right, dx, dt, log_value, epsilon, number_scale)
         left.m,
         right.m,
         epsilon,
-        (dx,),
+        dx isa Tuple ? dx : (dx,),
     )
-    return _CESLocalRate((f, Int32(e)))
+    return _ces_rate_tag(dx, f, e)
 end
 
 function _ces_physical_coulomb(settings, dt, species, dx, seed, u_floor, weight_policy)
@@ -80,13 +89,13 @@ end
 
 # Preserve the physical-rate tag until the angle test. The previously
 # prescribed self and cross rates retain their original arithmetic.
-@inline _ces_cross_reuse_base(a::_CESLocalRate, larger, repeats) =
-    _CESLocalRate(_ces_cross_reuse_base(Tuple(a), larger, repeats))
-@inline _ces_cross_reuse_amount(a::_CESLocalRate, weight) =
-    _CESLocalRate(_ces_cross_reuse_amount(Tuple(a), weight))
+@inline _ces_cross_reuse_base(a::_CESPhysicalRate, larger, repeats) =
+    _ces_rate_like(a, _ces_cross_reuse_base(_ces_coulomb_rate_parts(a), larger, repeats))
+@inline _ces_cross_reuse_amount(a::_CESPhysicalRate, weight) =
+    _ces_rate_like(a, _ces_cross_reuse_amount(_ces_coulomb_rate_parts(a), weight))
 
 @inline _ces_self_amount(a::Float64, total, wi, wj) = a
-@inline function _ces_self_amount(a::_CESLocalRate, total, wi, wj)
+@inline function _ces_self_amount(a::_CESPhysicalRate, total, wi, wj)
     base = _ces_cross_reuse_base(a, total - 1, 1)
     return _ces_cross_reuse_amount(base, max(wi, wj))
 end

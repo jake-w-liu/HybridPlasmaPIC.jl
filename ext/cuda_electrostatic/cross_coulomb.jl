@@ -161,8 +161,8 @@ function _ces_cross_scatter!(
             slot < pairs || return nothing
             iszero(slot) && CUDA.atomic_add!(pointer(receipt, 1), pairs)
             i, j = _ces_coulomb_row(ka[first_a+slot]), _ces_coulomb_row(kb[first_b+slot])
-            a = ntuple(d -> va[d][i], Val(3))
-            b = ntuple(d -> vb[d][j], Val(3))
+            a = ntuple(d -> Float64(va[d][i]), Val(3))
+            b = ntuple(d -> Float64(vb[d][j]), Val(3))
             speed, change, valid = _ces_coulomb_rotation(
                 a,
                 b,
@@ -198,14 +198,20 @@ function _ces_cross_scatter!(
                 _ch_flag!(status, 6, p, 3)
                 return nothing
             end
-            da = _ces_bath_particle_transfer(a, na, ma, wa[i])
-            db = _ces_bath_particle_transfer(b, nb, mb, wb[j])
+            final_a, valid_a = _ces_coulomb_endpoint(eltype(wa), na)
+            final_b, valid_b = _ces_coulomb_endpoint(eltype(wb), nb)
+            if !(valid_a && valid_b)
+                _ch_flag!(status, 6, p, 3)
+                return nothing
+            end
+            da = _ces_bath_particle_transfer(a, map(Float64, final_a), ma, Float64(wa[i]))
+            db = _ces_bath_particle_transfer(b, map(Float64, final_b), mb, Float64(wb[j]))
             if !(all(isfinite, da) && all(isfinite, db))
                 _ch_flag!(status, 6, p, 4)
                 return nothing
             end
             for d = 1:3
-                va[d][i], vb[d][j] = na[d], nb[d]
+                va[d][i], vb[d][j] = final_a[d], final_b[d]
             end
             ta[i], tb[j] = da, db
         end
@@ -250,11 +256,13 @@ end
 end
 
 @inline function _ces_cross_reuse_publish!(v, transfer, row, before, after, mass, weight)
-    delta = _ces_bath_particle_transfer(before, after, mass, weight)
+    endpoint, valid = _ces_coulomb_endpoint(typeof(weight), after)
+    valid || return false
+    delta = _ces_bath_particle_transfer(before, map(Float64, endpoint), mass, Float64(weight))
     all(isfinite, delta) || return false
     @inbounds begin
         for d = 1:3
-            v[d][row] = after[d]
+            v[d][row] = endpoint[d]
         end
         transfer[row] = delta
     end
@@ -297,18 +305,18 @@ function _ces_cross_reuse_scatter!(
             first_s, first_l = small_left ? (first_a, first_b) : (first_b, first_a)
             small = _ces_coulomb_row(ks[first_s+slot])
             small_weight = ws[small]
-            opening = ntuple(d -> vs[d][small], Val(3))
+            opening = ntuple(d -> Float64(vs[d][small]), Val(3))
             held = opening
             repeats = _des_cross_repeats(slot, smaller, larger)
             base = _ces_cross_reuse_base(amount, larger, repeats)
             device_cell = cell % UInt32
             for ordinal = slot:smaller:(larger-1)
                 row = _ces_coulomb_row(kl[first_l+ordinal])
-                old = ntuple(d -> vl[d][row], Val(3))
+                old = ntuple(d -> Float64(vl[d][row]), Val(3))
                 large_weight = wl[row]
                 a, b = small_left ? (held, old) : (old, held)
                 wa, wb = small_left ? (small_weight, large_weight) : (large_weight, small_weight)
-                rate = _ces_cross_reuse_amount(base, max(wa, wb))
+                rate = _ces_cross_reuse_amount(base, Float64(max(wa, wb)))
                 next_a, next_b, valid = _ces_cross_reuse_event(
                     a,
                     b,
@@ -372,14 +380,14 @@ function _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, step, epoc
             # Restore canonical row order after self shuffle. Cell offsets are unchanged.
             sort!(work.keys)
         else
-            x = replay ? only(species[s].x) : candidate.x
+            x = _ces_coulomb_positions(candidate, species[s], replay)
             _ces_coulomb_order!(st, work, x, count)
         end
         _ch_launch!(
             st,
             "cross Coulomb cell shuffle",
             _ces_cross_shuffle!,
-            only(st.g.n),
+            prod(st.g.n),
             work.keys,
             work.offsets,
             shuffle,
@@ -389,8 +397,8 @@ function _ces_cross_coulomb_changes!(st, species, motion, cfg, cross, step, epoc
         fill!(work.transfer, zeros_delta)
     end
     wa, wb = motion[a].coulomb, motion[b].coulomb
-    left = (wa.after, wa.keys, wa.offsets, wa.transfer, pa.weight, pa.m)
-    right = (wb.after, wb.keys, wb.offsets, wb.transfer, pb.weight, pb.m)
+    left = (wa.after, wa.keys, wa.offsets, wa.transfer, pa.weight, Float64(pa.m))
+    right = (wb.after, wb.keys, wb.offsets, wb.transfer, pb.weight, Float64(pb.m))
     fill!(wa.receipt, Int64(0))
     scan_left = counts[1] <= counts[2]
     kernel, label =

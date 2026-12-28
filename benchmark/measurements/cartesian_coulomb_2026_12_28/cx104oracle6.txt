@@ -1,0 +1,10 @@
+CUDA.jl 6.6.0 NVIDIA RTX PRO 4000 Blackwell <checkout>\src\HybridPlasmaPIC.jl
+(T = Float32, D = 1, shape = NGP(), policy = :equal, channel = :self, signed = false, err = 0.0, nself = 26, ntrip = 5, ncross = 0)
+(T = Float64, D = 1, shape = PCS(), policy = :stochastic, channel = :reuse, signed = true, err = 6.661338147750939e-16, nself = 26, ntrip = 5, ncross = 24)
+(T = Float32, D = 2, shape = CIC(), policy = :stochastic, channel = :physical, signed = true, err = 0.0, nself = 26, ntrip = 5, ncross = 24)
+(T = Float64, D = 2, shape = TSC(), policy = :equal, channel = :matched, signed = false, err = 6.938893903907228e-16, nself = 26, ntrip = 5, ncross = 13)
+(T = Float32, D = 3, shape = PCS(), policy = :stochastic, channel = :self, signed = true, err = 0.0, nself = 26, ntrip = 5, ncross = 0)
+(T = Float64, D = 3, shape = NGP(), policy = :equal, channel = :physical, signed = false, err = 3.3306690738754696e-16, nself = 26, ntrip = 5, ncross = 24)
+Test Summary:                          | Pass  Total     Time
+Independent Cartesian Coulomb endpoint |  253    253  1m26.0s
+exit = 0

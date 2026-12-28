@@ -6,8 +6,9 @@ can move in one, two or three periodic dimensions, with three velocity
 components, Float32 or Float64 storage, and matched NGP, CIC, TSC or
 PCS scatter and gather. The solver accepts a uniform fixed background
 charge and ordered positive, negative and neutral mobile species.
-All four shapes support a homogeneous velocity bath for classical
-particles or collisionless proper velocity with signed charge bins.
+All four shapes support a homogeneous velocity bath or cell-local
+Coulomb scattering for classical particles. Collisionless proper
+velocity is available with signed charge bins.
 The D1 Float64 CIC and TSC solver also supports other sources,
 including a finite pair supply, and its own proper-velocity path.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
@@ -61,7 +62,8 @@ s = cuda_electrostatic_host_snapshot(st)
 By default D1 Float64 CIC and TSC retain their existing schema family and
 `fields.Ex` interface. Other default cases use
 `:cuda_electrostatic_cartesian` schema 1 without a source or schema 2
-with a velocity bath. Device fields and detached
+with a velocity bath. [Cartesian Coulomb scattering](#cartesian-coulomb-scattering)
+uses schema 6 with the default sum. Device fields and detached
 snapshots have `fields.rho` and a three-tuple `fields.E`. Inactive
 components are zero. Velocity Verlet first gathers the electric field,
 kicks for half the fixed interval and drifts. After depositing the
@@ -139,7 +141,8 @@ and 720 B in Float64 in place of the default 8 B. The bin array must
 fit the device index range. Marker count times the maximum stencil
 visits per node, plus one, must be at most 2³⁸.
 
-With signed bins the classical Cartesian family uses schema 3 without a bath and 4 with a bath.
+With signed bins the classical Cartesian family uses schema 3 without
+a source, 4 with a bath and 7 with Coulomb scattering.
 Restore requires the same policy. Charge and electric fields replay
 bit for bit. [Tests and cost](../benchmark/measurements/cuda_signed_charge_2026_12_27/README.md)
 include a neutral cell that otherwise accelerated a tracer, direct
@@ -221,7 +224,69 @@ The production update is first order when the source is present. A
 separate experiment with half-drag corrections at the ends of the
 measurement interval tests a symmetric composition for zero temperature.
 
+## Cartesian Coulomb scattering
+
+Select exactly one of the [prescribed](#resident-cell-local-coulomb-scattering)
+or [physical](#physical-rates-from-the-closing-cell) Coulomb laws.
+The Cartesian solver accepts both precisions, one to three periodic
+axes, three velocity components and all four shapes. A nonzero self
+rate activates its population. Optionally add one cross channel with
+disjoint matches or cyclic reuse. The physical law uses cyclic reuse.
+The velocity bath, growth and proper-velocity policies cannot be
+combined with these random kicks.
+
+```julia
+# Use a population of resident ParticleSet{2,Float32} rows.
+st = cuda_electrostatic_stepper((64,32), (8f0,4f0), rows;
+    dt=1f0/128, shape=TSC(), charge_sum=:signed_bins,
+    coulomb=(gcoeff=0.25, u_floor=1/32, seed=427, weight_policy=:stochastic))
+init!(st)
+step!(st)
+scattering = cuda_electrostatic_host_diagnostics(st).coulomb_source
+```
+
+The second electric kick precedes the collision. Each represented
+closing coordinate divided by its stored width in grid precision
+selects a zero-based cell by flooring. A rounded upper face selects
+the last cell. The Float32 drift remainder stays with the next drift.
+Cell numbers start at one and run fastest in the first coordinate.
+Sorting a cell and row key restores the same order before each
+Philox shuffle. Step, initialization epoch, species and cell address
+the draws. Changing row order changes the stream. A zero step does
+not consume it. A new initialization starts the next epoch.
+
+The physical rate divides by every cell width with separate
+mantissas and exponents. The variance switch excludes the uncertainty
+interval (64 + 4D) ε₆₄ around one. Rotations use Float64 and the
+stochastic weight decision uses the stored weight precision. A self
+pair publishes to the proposed velocity in marker precision after
+each event, including within the three half-rate events of a triplet.
+In a reused cross pair the smaller population's row stays in Float64
+through its sequence of partners and rounds once at the end.
+The larger rows each round after their single visit. Transfer sums
+use the stored velocities at each stage boundary, including this
+rounding. The host diagnostic independently differences exact
+represented momenta and energies across the entire collision stage.
+A failed conversion or transfer leaves the accepted state unchanged.
+
+The Cartesian integrator writes schema 6 with ordinary deposition and
+7 with signed bins. A separate vector triplet preserves the last
+pre-scatter velocities of each active population. Inactive populations
+store `nothing`. A save or restore regenerates the permutations,
+velocities and latest stage receipts on the device. A fresh destination
+can start empty. The configuration must match, including the precision,
+cell rule, weight policy and all source coefficients. Other Cartesian
+schemas and the original D1 family keep their prior layouts.
+
+[The independent comparisons](../benchmark/measurements/cartesian_coulomb_2026_12_28/README.md)
+cover the grid selection, Philox draws, self and cross laws, moments,
+angular diffusion and sampling. The isolated-cell experiment measures
+the angular law. It does not establish convergence of a collisional
+shock or a multi-device decomposition.
+
 The rest of this guide describes the specialized D1 Float64 paths.
+The Cartesian implementation shares its collision laws with the
+changes to geometry and rounding described above.
 
 ## Device map and periodic charge
 

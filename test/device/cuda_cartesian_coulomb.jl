@@ -1,0 +1,239 @@
+using HybridPlasmaPIC, Test
+using Serialization: serialize
+import CUDA
+CUDA.functional() && CUDA.cuFFT.functional() || error("NVIDIA GPU and cuFFT required")
+CUDA.allowscalar(false)
+
+resident(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+resident(ps::ParticleSet{D,T}) where {D,T} = ParticleSet{D,T}(
+    map(resident, ps.x),
+    map(resident, ps.v),
+    resident(ps.weight),
+    resident(ps.id),
+    resident(ps.tag),
+    ps.q,
+    ps.m,
+)
+snapshot(st) = cuda_electrostatic_host_snapshot(st)
+
+const H = 1 / 32
+const SELF = (gcoeff = (0.5, 0.0), u_floor = 1 / 8, seed = 4242)
+const CROSS = (species = (1, 2), gcoeff = 0.125)
+const PHYSICAL = (
+    coulomb_log = [1.5 2.0; 2.0 0.5],
+    epsilon0 = 1,
+    weight_to_number = 1,
+    u_floor = 1 / 8,
+    seed = 4242,
+)
+
+function populations(D, T; empty = false, unequal = false, weighted = false)
+    rows = [
+        ParticleSet{D,T}(empty ? 0 : unequal && s == 2 ? 4 : 7; q = T(2s - 3), m = T(s)) for s = 1:2
+    ]
+    # Three, two, one and one. The last row differs from the first
+    # only in the last spatial coordinate. No row crosses a face.
+    for (i, ps) in enumerate(rows), p in eachindex(ps.weight)
+        ps.weight[p] = weighted ? T(1 + mod(p + i, 3)) / 8 : T(1 / 8)
+        ps.id[p] = 100i + p
+        for d = 1:D
+            offset = p == 7 ? (d == D) : d == 1 ? (p <= 3 ? 0 : p < 6 ? 2 : 3) : 0
+            ps.x[d][p] = T(offset) + T(0.375)
+        end
+        for d = 1:3
+            ps.v[d][p] = T(mod(3p + 2d + i, 7) - 3) / 8
+        end
+    end
+    return map(resident, rows)
+end
+
+function model(
+    D,
+    T,
+    shape,
+    coulomb;
+    empty = false,
+    unequal = false,
+    signed = true,
+    weighted = false,
+    kwargs...,
+)
+    rows = populations(D, T; empty, unequal, weighted)
+    n = ntuple(d -> 5 - d, D)
+    return cuda_electrostatic_stepper(
+        n,
+        map(T, n),
+        rows;
+        dt = H,
+        shape,
+        coulomb,
+        charge_sum = signed ? :signed_bins : nothing,
+        kwargs...,
+    )
+end
+
+function exact_transfer(s)
+    Q = Rational{BigInt}
+    k = zero(Q)
+    momentum = ntuple(_ -> zero(Q), 3)
+    for (ps, old) in zip(s.species, s.coulomb_source.before)
+        old === nothing && continue
+        for j in eachindex(ps.weight), d = 1:3
+            mass = Q(ps.m) * Q(ps.weight[j])
+            a, b = Q(old[d][j]), Q(ps.v[d][j])
+            k += mass * (b^2 - a^2) / 2
+            momentum = Base.setindex(momentum, momentum[d] + mass * (b - a), d)
+        end
+    end
+    return k, momentum
+end
+
+function check_source(D, T, shape, cfg; signed = true, weighted = false, unequal = false)
+    make(c = cfg; kwargs...) = model(D, T, shape, c; signed, weighted, unequal, kwargs...)
+    st = init!(make())
+    initial = snapshot(st)
+    @test initial.schema === (signed ? 7 : 6)
+    @test initial.coulomb_source.phase.transfer.epoch === UInt64(0)
+    @test isequal(snapshot(step!(st; dt = 0)), initial)
+    s = snapshot(step!(st))
+    a, b = s.species
+    opening, phase = s.coulomb_source.before, s.coulomb_source.phase
+    @test opening[1] != a.v
+    @test phase.triplets == (haskey(cfg, :coulomb_log) ? 2 : 1)
+    @test phase.pair_events == (haskey(cfg, :coulomb_log) ? (unequal ? 7 : 8) : 4)
+    if signed
+        twin = snapshot(step!(init!(make(nothing))))
+        @test isequal(s.fields, twin.fields)
+        @test isequal(s.offsets, twin.offsets)
+        for (u, v, before) in zip(s.species, twin.species, opening)
+            @test isequal(u.x, v.x)
+            @test isequal((u.id, u.tag, u.weight), (v.id, v.tag, v.weight))
+            @test isequal(something(before, u.v), v.v)
+        end
+    end
+    if haskey(phase, :cross)
+        reuse = haskey(cfg, :coulomb_log) || get(cfg.cross, :pairing, :matched) === :reuse
+        # For the unequal case only the first two cells have both species,
+        # with (3,3) and (2,1) particles. Matched selects four, reuse five.
+        @test phase.cross.pair_events == (!unequal ? 7 : reuse ? 5 : 4)
+        @test opening[2] != b.v
+    else
+        @test opening[2] === nothing
+        @test all(v -> v[1][6:7] == v[2][6:7], zip(a.v, opening[1]))
+    end
+    k, momentum = exact_transfer(s)
+    report = cuda_electrostatic_host_diagnostics(st).coulomb_source
+    @test k == report.last_exact_work
+    @test momentum == report.last_exact_momentum
+    ledgers = haskey(phase, :cross) ? (phase.transfer, phase.cross.transfer...) : (phase.transfer,)
+    @test abs(sum(t -> t.last_work, ledgers) - k) <= 128eps(Float64)
+    for d = 1:3
+        @test abs(sum(t -> t.last_momentum[d], ledgers) - momentum[d]) <= 128eps(Float64)
+    end
+    if !weighted
+        @test abs(k) <= 32eps(T)
+        @test maximum(abs, momentum) <= 32eps(T)
+    end
+    mktempdir() do dir
+        file, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(file, st)
+        archive_run(archive, st; rng_seed = cfg.seed)
+        expected = snapshot(step!(st))
+        for (loader, path) in ((load_checkpoint!, file), (load_archive!, archive))
+            reader = make(; empty = true)
+            @test loader(reader, path) === reader
+            @test isequal(snapshot(reader), s)
+            next = snapshot(step!(reader))
+            if signed
+                @test isequal(next, expected)
+            else
+                @test next.step == expected.step && next.time == expected.time
+                @test next.coulomb_source.phase.total_pair_events ==
+                      expected.coulomb_source.phase.total_pair_events
+            end
+        end
+    end
+    reset = snapshot(init!(st))
+    @test reset.coulomb_source.phase.transfer.epoch === UInt64(1)
+    @test reset.coulomb_source.phase.total_pair_events == 0
+end
+
+@testset "Cartesian cell scattering and restart" begin
+    check_source(2, Float32, CIC(), SELF)
+    check_source(3, Float64, TSC(), PHYSICAL; unequal = true)
+    check_source(2, Float32, CIC(), merge(SELF, (; cross = CROSS)); unequal = true)
+    check_source(
+        2,
+        Float32,
+        CIC(),
+        merge(PHYSICAL, (; weight_policy = :stochastic));
+        unequal = true,
+        weighted = true,
+    )
+end
+
+@testset "Closing cells in all dimensions and precisions" begin
+    for (D, T, shape) in
+        ((1, Float32, PCS()), (1, Float64, NGP()), (2, Float64, PCS()), (3, Float32, TSC()))
+        check_source(D, T, shape, SELF)
+        stochastic =
+            merge(SELF, (; weight_policy = :stochastic, cross = merge(CROSS, (; pairing = :reuse))))
+        check_source(D, T, shape, stochastic; signed = false, unequal = true, weighted = true)
+    end
+    check_source(2, Float32, CIC(), PHYSICAL; unequal = true)
+    check_source(3, Float64, TSC(), merge(SELF, (; cross = CROSS)); unequal = true, signed = false)
+end
+
+@testset "Closing cells, staged refusal and configuration" for T in (Float32, Float64)
+    build(cfg = SELF; kwargs...) = model(2, T, CIC(), cfg; kwargs...)
+    @test_throws ArgumentError build(; relativistic_c = 8)
+    @test_throws ArgumentError build(; velocity_bath = (; frequency = 1, temperature = 0, seed = 3))
+    @test_throws ArgumentError build(; weighted = true)
+    @test_throws ArgumentError build(merge(SELF, (; weight_policy = :random)))
+    @test_throws ArgumentError build(merge(SELF, (; gcoeff = (1.0,))))
+    st = init!(build())
+    initial = snapshot(st)
+    mktempdir() do dir
+        file, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(file, st)
+        @test isequal(snapshot(load_checkpoint!(build(; empty = true), file)), initial)
+        s = snapshot(step!(st))
+        save_checkpoint(file, st)
+        archive_run(archive, st; rng_seed = SELF.seed)
+        prior = read(file), read(archive)
+        copyto!(st.species[1].v[2], s.species[1].v[2] .+ T(1 / 16))
+        changed = snapshot(st)
+        @test_throws "Coulomb velocity replay" save_checkpoint(file, st)
+        @test_throws "Coulomb velocity replay" archive_run(archive, st; rng_seed = SELF.seed)
+        @test isequal(snapshot(st), changed)
+        @test (read(file), read(archive)) == prior
+        copyto!(st.species[1].v[2], s.species[1].v[2])
+        for mutation in (:before, :velocity, :alias, :weight, :receipt, :epoch, :mask)
+            altered = deepcopy(s)
+            src = altered.coulomb_source
+            if mutation === :before
+                src.before[1][1][1] += T(1 / 16)
+            elseif mutation === :velocity
+                altered.species[1].v[1][1] += T(1 / 16)
+            elseif mutation === :alias
+                src.before[1] = altered.species[1].v
+            elseif mutation === :weight
+                altered.species[1].weight[2] *= T(2)
+            elseif mutation === :mask
+                before = Any[src.before[1], deepcopy(altered.species[2].v)]
+                altered = merge(altered, (; coulomb_source = merge(src, (; before))))
+            else
+                old = src.phase.transfer
+                change =
+                    mutation === :epoch ? (; epoch = old.epoch + UInt64(1)) :
+                    (; last_work = 1.0, total_work = 1.0)
+                phase = merge(src.phase, (; transfer = merge(old, change)))
+                altered = merge(altered, (; coulomb_source = merge(src, (; phase))))
+            end
+            serialize(file, altered)
+            @test_throws ArgumentError load_checkpoint!(st, file)
+            @test isequal(snapshot(st), s)
+        end
+        @test isequal(snapshot(step!(load_archive!(build(), archive))), snapshot(step!(st)))
+    end
+end
