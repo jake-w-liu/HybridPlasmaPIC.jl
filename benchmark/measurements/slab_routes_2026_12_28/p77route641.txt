@@ -1,0 +1,5 @@
+1.13.5 6.4.1 NVIDIA RTX PRO 4000 Blackwell
+Test Summary:                                      |  Pass  Total  Time
+Unambiguous side at periodic edge and packed order | 30980  30980  7.1s
+Sys.maxrss() = 0x0000000051671000
+exit = 0

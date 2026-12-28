@@ -1,0 +1,19 @@
+Test Summary:                 | Pass  Total  Time
+Two-cell CUDA slab with CIC() |   35     35  9.8s
+Test Summary:                 | Pass  Total  Time
+Two-cell CUDA slab with TSC() |   35     35  1.6s
+Test Summary:                                     | Pass  Total  Time
+CIC exits through both faces into one remote cell |   12     12  0.1s
+Test Summary:                                 | Pass  Total  Time
+Device prefix sum and periodic Gauss residual |   18     18  1.9s
+Test Summary:                                             | Pass  Total  Time
+Arbitrary slab motion divides the original binary product |  126    126  0.7s
+Test Summary:                                     | Pass  Total  Time
+Arbitrary motion at a seam or slab cut with CIC() |   32     32  0.8s
+Test Summary:                                     | Pass  Total  Time
+Arbitrary motion at a seam or slab cut with TSC() |   32     32  0.5s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with CIC() |   21     21  1.2s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with TSC() |   21     21  0.0s
+exit = 0

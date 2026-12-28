@@ -1,0 +1,5 @@
+1.13.5 6.6.0 exact host replay
+Test Summary:                 | Pass  Total  Time
+independent exact host clocks | 9147   9147  3.6s
+Sys.maxrss() = 0x0000000048883000
+exit = 0

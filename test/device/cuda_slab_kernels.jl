@@ -85,6 +85,21 @@ end
           [4, 1, 2]
 end
 
+@testset "CIC exits through both faces into one remote cell" begin
+    for (n, lo, hi) in ((2, 1, 1), (2, 2, 2), (3, 1, 2), (3, 2, 3))
+        # Put the left departure first so that preserving source row order
+        # across both directions would reverse the required arrival order.
+        x = dev([lo - 7 / 8, hi - 1 / 8, lo - 1 / 2])
+        v = dev([-0.25, 0.25, 0.0])
+        xn, vn = similar(x), similar(v)
+        masks = ntuple(_ -> dev(zeros(Int32, 3)), 3)
+        mesh = (dev(zeros(hi - lo + 1)), 0.0, 1.0, Float64(n), 1.0, n, lo, hi, CIC(), (0.0, 0.0))
+        @test all(iszero, launch!(K._dcp_drift!, xn, vn, masks, x, v, mesh..., 3))
+        @test Array(xn) == mod.(Array(x) + Array(v), n)
+        @test map(Array, masks) == ([0, 0, 1], [1, 0, 0], [0, 1, 0])
+    end
+end
+
 @testset "Device prefix sum and periodic Gauss residual" begin
     ρ = [1.0, 2.0, -3.0, 0.0, 1.5, 3.0, -0.5, 4.0]
     field = Float64[]
@@ -147,12 +162,21 @@ end
     end
 end
 
+module SlabReference
+using HybridPlasmaPIC
+include("../../benchmark/cuda_mpi_electrostatic/reference.jl")
+end
+
 @testset "Arbitrary motion at a seam or slab cut with $shape" for shape in (CIC(), TSC())
     # Unit period and timestep make the displacement exactly the input
     # velocity. Round the wrapped coordinate only after exact division.
     Q = Rational{BigInt}
     cuts = [2, 6, 12, 16]
+    extent, start, endpoint = SlabReference.neutral_path()
+    @test endpoint == Float64(mod(Q(start) + Q(extent) / 2, Q(extent)))
+    @test endpoint != mod(start + extent / 2, extent)
     for (x, v) in (
+        (start / extent, 0.5),
         (0.0, -0x1.0p-54),
         (3 * 0x1.0p-108, -nextfloat(0x1.0p-54)),
         (prevfloat(0.25), 0.875),

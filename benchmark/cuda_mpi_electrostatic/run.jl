@@ -123,18 +123,15 @@ end
 # A single pair travels half a period. Its finite individual charges divided
 # by dx overflow, so the neutral pair must cancel before atomic deposition.
 function neutral_migration(case)
-    extent = 1 / 8
+    extent, x, endpoint = neutral_path()
     pair_supply = (; PAIRS..., weight = 0x1p1016, capacity = 1, velocity = (2.0, 0.0, 0.0))
     options = (; case.options..., pair_supply)
-    a, b, _, _ = draw(UInt64(1), 1, 0x50414952)
-    x = unit(a, b) * extent
     with_solver((; case..., options), Marker[]; extent) do st
         step!(st)
         step!(st)
         state = cuda_mpi_electrostatic_host_snapshot(st)
         d = cuda_mpi_electrostatic_diagnostics(st)
         checked() do
-            endpoint = mod(x + extent / 2, extent)
             from = floor(Int, x * st.size / extent)
             to = floor(Int, endpoint * st.size / extent)
             @assert from != to

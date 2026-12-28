@@ -373,6 +373,13 @@ three further seeds. The new serial enthalpy gradient removes the
 opening source to roundoff on these inputs. It costs more per field
 evaluation. Both published profile gates and mesh convergence remain open.
 
+**P15 neighbor arrivals and schema 16.** One remote cell could receive
+both exits in the same packet. The signed displacement now separates the
+lanes. An independent half-period calculation also found a 16-ulp error
+in the qualification worker. The [reproduction](../benchmark/measurements/slab_routes_2026_12_28/README.md)
+records 332 slab and 30,980 routing checks on physical CUDA, plus 9,147
+host clock checks per runtime. No MPI transport ran in those tests.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

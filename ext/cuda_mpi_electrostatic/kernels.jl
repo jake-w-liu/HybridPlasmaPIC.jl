@@ -13,10 +13,12 @@ end
 # floor-owned cell, including the nearest-even choice at a half-cell tie.
 @inline _dcp_tsc_center(i, offset) = i + Int(offset < 0)
 
-@inline function _dcp_owner(cell, lower, upper, n)
+@inline function _dcp_owner(cell, lower, upper, n, distance)
     lower <= cell <= upper && return 1
-    cell == (lower == 1 ? n : lower - 1) && return 2
-    cell == (upper == n ? 1 : upper + 1) && return 3
+    # With just one remote cell, both exits reach the same cell. Preserve
+    # the crossing direction so the receiver appends its left arrivals first.
+    distance < 0 && cell == (lower == 1 ? n : lower - 1) && return 2
+    distance > 0 && cell == (upper == n ? 1 : upper + 1) && return 3
     return 0
 end
 
@@ -207,7 +209,7 @@ function _dcp_drift!(
                 return nothing
             end
             new_cell, _, located = _dcp_cell(wrapped, L, dx, n)
-            role = _dcp_owner(new_cell, lower, upper, n)
+            role = _dcp_owner(new_cell, lower, upper, n, distance)
             local_travel = min(abs(new_cell - cell), n - abs(new_cell - cell))
             if !(located && role != 0 && local_travel <= 1)
                 _ch_flag!(status, 4, p, 4)

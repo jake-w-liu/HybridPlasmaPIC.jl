@@ -141,6 +141,16 @@ function optical_depth(slot)
     return -log((Float64(word(a, b) >> 12) + 0.5) * 0x1p-52)
 end
 
+# At half a period the signed offset is exact for this 53-bit draw.
+# Adding half a period before taking the residue can lose a coordinate bit.
+function neutral_path()
+    extent = 1 / 8
+    a, b, _, _ = draw(UInt64(1), 1, 0x50414952)
+    x = unit(a, b) * extent
+    half = extent / 2
+    return extent, x, x >= half ? x - half : x + half
+end
+
 function photo_velocity(slot, s)
     # Photon excess 5/8 and reduced mass 4/5 give unit recoil momentum.
     for attempt = 0:typemax(UInt32)

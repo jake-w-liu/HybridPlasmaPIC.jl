@@ -107,7 +107,9 @@ The step copies no complete particle or field arrays to the host.
 half a cell of represented displacement and at most one checked logical
 cell crossing. Particles can enter the immediate left or right slab. At
 the destination, local stayers precede arrivals from the left and then
-arrivals from the right.
+arrivals from the right. If both exits lead to the same remote cell,
+the sign of the drift selects the packet. [Single-device checks](../benchmark/measurements/slab_routes_2026_12_28/README.md)
+verify the packet order and the half-period qualification reference.
 
 Fixed step size, native normal-or-zero Float64, shape/ownership,
 resident numeric range, packet lengths and species counts are checked.
