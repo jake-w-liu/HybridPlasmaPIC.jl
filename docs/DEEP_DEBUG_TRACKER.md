@@ -774,6 +774,15 @@ the transverse probe. `de3d956b` applied it, and the
 [formatter job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52217603746/job/161475982721)
 passed at `010dbf0c`.
 
+**Dense deposition cost.** Halving visit storage on Float32 grids
+saved 16,384–16,400 bytes per charged deposit on 4,096 nodes.
+Counters saturate only where the existing bound forces exact replay.
+The [four-process comparison](../benchmark/measurements/visit_counts_2026_12_28/README.md)
+retained bitwise results and all ten resource screens. The three-cell
+stress charge time increased by 28%. The adjacent
+[10,398 package checks](../benchmark/measurements/visit_counts_2026_12_28/visit97tests.txt)
+passed with bounds enabled.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

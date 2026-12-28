@@ -267,6 +267,21 @@ end
     @test isempty(differences(contents(arrays...), before))
 end
 
+@testset "Dense visit counters preserve the exact replay decision" begin
+    cap = Int32(1) << 22
+    g = FourierGrid((2,), (2.0f0,))
+    ps = ParticleSet{1,Float32}(2048)
+    visits = H._signed_sum_visits(g, PCS(), [ps])
+    @test eltype(visits) == Int32
+    @test H._signed_visit_next(cap - Int32(1)) === cap
+    @test H._signed_visit_next(cap) === cap
+    for T in (Float16, Float32)
+        @test H._signed_sum_unresolved(one(T), one(T), Int(cap))
+        @test H._signed_sum_unresolved(one(T), one(T), Int(cap) + 1)
+    end
+    @test H._signed_visit_next(Int64(cap)) == cap + 1
+end
+
 @testset "Small signed sources at a common position" begin
     for T in (Float32, Float64), D = 1:3
         large = ldexp(one(T), precision(T))

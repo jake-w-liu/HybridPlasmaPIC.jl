@@ -856,7 +856,8 @@ end
 function _signed_sum_visits(g::FourierGrid{D,T}, shape, species) where {D,T}
     images = prod(cells -> cld(width(shape), cells), g.n)
     limit = images * sum(nparticles, species; init = 0) + length(species) + 16
-    return limit * eps(T) < sqrt(eps(T)) / 3 ? nothing : zeros(Int, g.n)
+    C = T <: Union{Float16,Float32} ? Int32 : Int64
+    return limit * eps(T) < sqrt(eps(T)) / 3 ? nothing : zeros(C, g.n)
 end
 
 # For k operations and u = eps/2, the usual k*u/(1-k*u) error in the

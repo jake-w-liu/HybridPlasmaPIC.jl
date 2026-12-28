@@ -1,3 +1,9 @@
+# At 2^22 visits the Float32 error bound already requires exact replay,
+# independent of the row value. Float16 reaches the same decision sooner.
+# Saturate there so even repeated images cannot wrap the smaller counters.
+@inline _signed_visit_next(k::Int32) = min(k, Int32(4194303)) + Int32(1)
+@inline _signed_visit_next(k::Int64) = k + Int64(1)
+
 # Deposit.jl — scalar deposition (from deposit.jl)
 
 function _validate_deposition_inputs(
@@ -153,7 +159,7 @@ function _deposit_moments_kernel!(
             idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
             sfactors = ntuple(d -> st[d][2][o[d]], D)
             checked && (all(_deposition_exact_operand, sfactors) || (emask = zero(UInt64)))
-            visits === nothing || (visits[idx...] += 1)
+            visits === nothing || (visits[idx...] = _signed_visit_next(visits[idx...]))
             for k = 1:K
                 w = _moment_stencil_value(vals[k], sfactors)
                 outs[k][idx...] += w
@@ -237,7 +243,7 @@ function _deposit_scalar_kernel!(
             end
             idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
             out[idx...] += w
-            visits === nothing || (visits[idx...] += 1)
+            visits === nothing || (visits[idx...] = _signed_visit_next(visits[idx...]))
         end
     end
     if checked
