@@ -9,7 +9,8 @@ const _PENCIL_IMPLICIT_POLICY = (
 const _PENCIL_IMPLICIT_PHASE = (:initialized, :time, :step, :last_dt, :last_report)
 function _implicit_checkpoint_config(st)
     return (
-        schema = HPIC._implicit_em_reduce_turns(st) ? 2 : 1,
+        schema = (HPIC._implicit_em_reduce_turns(st) ? 2 : 1) +
+                 (HPIC._implicit_em_component_forcing(st) ? 2 : 0),
         model = :distributed_implicit_empic,
         configuration = st._configuration,
         layout_policy = :physical_pencil_cic_anchor_v1,

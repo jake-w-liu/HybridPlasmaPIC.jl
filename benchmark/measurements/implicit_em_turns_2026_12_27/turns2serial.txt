@@ -1,0 +1,14 @@
+[testset] depth=2 seconds=9.6 compile=9.5 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=5.5 compile=5.3 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=6.4 compile=6.3 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=7.6 compile=3.5 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=12.4 compile=12.2 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=1.1 compile=1.1 name=Periodic endpoint and current keep the subcell phase in Float32
+[testset] depth=2 seconds=1.2 compile=1.2 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=2.6 compile=0.4 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=2.2 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=53.9 compile=43.5 name=models/implicit_em.jl
+[testset] depth=0 seconds=54.3 compile=43.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  709    709  54.3s
+exit = 0

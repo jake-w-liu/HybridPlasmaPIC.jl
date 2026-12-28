@@ -56,7 +56,7 @@ end
 # A transverse cold mode carries identical pairs per cell through
 # 65536 periods. The quarter-cell offset is exactly representable in
 # both lift policies, ensuring the two measurements solve the same case.
-function coupled_step(T, reduced, copies)
+function coupled_step(T, reduced, copies; component_forcing = false)
     h = T(5 * 65536)
     ps = [ParticleSet{1,T}(5copies; q, m = h^2) for q in (-1, 1)]
     x = T[mod(i, 5) + 1 / 4 for i = 0:(5copies-1)]
@@ -72,6 +72,7 @@ function coupled_step(T, reduced, copies)
         ps;
         c = 2,
         reduce_turns = reduced,
+        component_forcing,
         nonlinear_atol = tol,
         nonlinear_rtol = 0,
     )
@@ -113,4 +114,30 @@ function campaign(T)
 end
 
 println((; VERSION, Sys.CPU_NAME, fftw = pkgversion(H.FFTW), SAMPLES))
-foreach(campaign, (Float32, Float64))
+# Change only the number of representatives of each physical marker.
+# Report all failures in the original solver and require every capped
+# solve to meet the same velocity, field and work error gates.
+function forcing_study(T)
+    for policy in (false, true), reduced in (false, true)
+        coupled_step(T, reduced, 1; component_forcing = policy)
+    end
+    for copies in (1, 2, 4, 8, 15, 16, 17, 32, 64, 256), reduced in (false, true)
+        for policy in (false, true)
+            try
+                result = coupled_step(T, reduced, copies; component_forcing = policy)
+                println((; T, reduced, copies, policy, result...))
+            catch err
+                (policy || !(err isa ImplicitEMConvergenceError)) && rethrow()
+                println((; T, reduced, copies, policy, failure = err.reason, err.newton_iterations))
+            end
+        end
+    end
+end
+
+if isempty(ARGS)
+    foreach(campaign, (Float32, Float64))
+elseif ARGS == ["--forcing"]
+    foreach(forcing_study, (Float32, Float64))
+else
+    error("expected no arguments or --forcing")
+end

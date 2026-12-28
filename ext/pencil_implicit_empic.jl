@@ -82,7 +82,7 @@ function HPIC._implicit_em_particles(st::DistributedImplicitEMPIC{T}, species) w
 end
 
 """
-    distributed_implicit_empic(grid, species; c=5, mobile=nothing, reduce_turns=false, ...)
+    distributed_implicit_empic(grid, species; c=5, mobile=nothing, reduce_turns=false, component_forcing=false, ...)
 
 Construct the synchronous implicit midpoint Vlasov–Maxwell model on a periodic
 three-dimensional CPU pencil grid with odd lengths. Each rank supplies every
@@ -90,7 +90,9 @@ species, possibly empty. CIC, exact neutrality, charge-only rows at rest and
 nonrelativistic motion follow `ImplicitEMPICStepper`, including its solver and
 constraint keywords. With `reduce_turns=true`, reduce both periodic
 positions before rounding and selecting their owners. The default
-wraps the native floating-point lifts. All ranks must agree on the policy.
+wraps the native floating-point lifts. With `component_forcing=true`
+the GMRES target also depends on the largest normalized component
+defect across all ranks. Both policies must agree across ranks.
 Seed `fields.E` and `fields.B` on the owned cells, then
 call `init!`, `step!` and `implicit_em_diagnostics` collectively. The caller
 retains the grid and communicator. See docs/DISTRIBUTED_IMPLICIT_EM.md.
@@ -101,6 +103,7 @@ function HPIC.distributed_implicit_empic(
     c = 5,
     mobile = nothing,
     reduce_turns = false,
+    component_forcing = false,
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),
     max_newton = 20,
@@ -146,6 +149,7 @@ function HPIC.distributed_implicit_empic(
             tolerances,
             mobility,
             reduce_turns,
+            component_forcing,
         )
         return (config, controls, tolerances, Tuple(mobility), Tuple(layout.by_rank))
     end

@@ -1,0 +1,6 @@
+(VERSION = v"1.13.5", policy = "capped_reduced")
+(action = "write", T = Float32, schema = 7, iterations = 2)
+(action = "write", T = Float32, schema = 8, iterations = 2)
+(action = "write", T = Float64, schema = 7, iterations = 2)
+(action = "write", T = Float64, schema = 8, iterations = 2)
+exit = 0

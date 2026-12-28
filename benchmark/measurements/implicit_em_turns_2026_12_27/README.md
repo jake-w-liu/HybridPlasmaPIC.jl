@@ -92,6 +92,10 @@ after two Newton updates. The driver reports these four failures
 separately. The phase calculation alone provides no guarantee of
 nonlinear convergence or time resolution.
 
+The [component forcing study](forcing.md) reproduces those failures
+and resolves them with an optional tighter inner tolerance. The
+original solver policy and these measurements remain available.
+
 ## Replay in fresh processes
 
 The [writer and reader](history.jl) use the one-pair cold plasma with

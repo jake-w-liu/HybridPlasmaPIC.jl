@@ -41,7 +41,9 @@ function _implicit_em_checkpoint_physical!(
     return nothing
 end
 _implicit_em_checkpoint_schema(st) =
-    (all(st.work.mobile) ? 1 : 2) + (_implicit_em_reduce_turns(st) ? 2 : 0)
+    (all(st.work.mobile) ? 1 : 2) +
+    (_implicit_em_reduce_turns(st) ? 2 : 0) +
+    (_implicit_em_component_forcing(st) ? 4 : 0)
 
 function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D,T}
     _implicit_em_binding(st, st.owners; values = false, counts = false, sources = false)
@@ -140,7 +142,7 @@ Atomically save synchronous implicit EM fields, current and charge snapshots,
 ordered particles, fixed policy, clock and complete solve/work report.
 Schemas 1 and 2 use native lifts with all-mobile populations or a mobility
 mask. Schemas 3 and 4 use the corresponding period-reduced trajectories.
-The destination must match the policy. Nonlinear iterates are omitted.
+Component forcing adds four. The destination must match both policies. Nonlinear iterates are omitted.
 Initialized completed boundaries only. The raw checkpoint has no independent checksum.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitEMPICStepper, species::AbstractVector)

@@ -191,6 +191,12 @@ function _implicit_pic_solve!(
         end
         rhsnorm = _gmres_norm(A, w.rhs)
         target = _implicit_pic_linear_target(rest, rhsnorm, w.tolerance)
+        # The line search compares component maxima. A large number of
+        # similar particle residuals can make the Euclidean forcing term
+        # larger than the largest row, leaving the field block unresolved.
+        if st isa _AbstractImplicitEM && _implicit_em_component_forcing(st)
+            target = min(target, T(_IMPLICIT_PIC_LARGEST_REST) * rho)
+        end
         isfinite(rhsnorm) && target > zero(T) ||
             throw(_implicit_pic_failure(st, :linear_tolerance_range))
         if iteration == 0 || _implicit_pic_refresh_preconditioner(st)

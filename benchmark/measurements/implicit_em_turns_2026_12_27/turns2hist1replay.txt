@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", policy = "reduced")
+(action = "replay", T = Float32, schema = 3, format = :load_checkpoint!, identical = true)
+(action = "replay", T = Float32, schema = 3, format = :load_archive!, identical = true)
+(action = "replay", T = Float32, schema = 4, format = :load_checkpoint!, identical = true)
+(action = "replay", T = Float32, schema = 4, format = :load_archive!, identical = true)
+(action = "replay", T = Float64, schema = 3, format = :load_checkpoint!, identical = true)
+(action = "replay", T = Float64, schema = 3, format = :load_archive!, identical = true)
+(action = "replay", T = Float64, schema = 4, format = :load_checkpoint!, identical = true)
+(action = "replay", T = Float64, schema = 4, format = :load_archive!, identical = true)
+exit = 0

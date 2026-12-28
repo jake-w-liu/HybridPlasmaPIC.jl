@@ -500,3 +500,64 @@ end
         @test state(same) == state(model)
     end
 end
+
+@testset "Pencil component forcing with 16 coincident pairs per cell" begin
+    for T in (Float32, Float64), reduced in (false, true)
+        g = distributed_fourier_grid(SIZE, T.(SIZE); process_grid = (RANKS, 1))
+        tol = max(T(1e-11), 128eps(T))
+        function make(policy; empty = false)
+            cells = CartesianIndices(SIZE)
+            mine = RANK+1:RANKS:(empty ? 0 : 16length(cells))
+            ps = [ParticleSet{3,T}(length(mine); q, m = 1) for q in (-1, 1)]
+            for p in ps
+                for (j, i) in enumerate(mine), d = 1:3
+                    p.x[d][j] = cells[mod1(i, length(cells))][d] - 1
+                end
+                p.id .= mine
+                p.weight .= T(1 / 16)
+            end
+            model = distributed_implicit_empic(
+                g,
+                ps;
+                c = C,
+                reduce_turns = reduced,
+                component_forcing = policy,
+                nonlinear_atol = tol,
+                nonlinear_rtol = 0,
+            )
+            fill!(parent(model.fields.E[2]), 1)
+            return init!(model, ps)
+        end
+        @test_throws message(1, "configuration differs") make(RANK == 1; empty = true)
+        @test_throws message(1, "must be Boolean") make(RANK == 1 ? 1 : false; empty = true)
+        model = make(true)
+        step!(model, model.owners, one(T))
+        r = model.last_report
+        @test r.newton_iterations > 0
+        @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <=
+              r.tolerance ==
+              tol
+        @test maximum(abs, parent(model.fields.E[2]) .- 1 / 3) <= 4tol
+        @test maximum(abs, parent(model.fields.J[2]) .- 2 / 3) <= 4tol
+        for p in model.owners
+            @test maximum(abs, p.v[2] .- 2p.q / 3; init = zero(T)) <= 4tol
+            @test MPI.Allreduce(length(p.weight), +, COMM) == 16prod(SIZE)
+        end
+        for work in (r.delta_kinetic, -r.delta_field, r.particle_work, r.raw_work, r.current_work)
+            @test abs(Float64(work) / prod(SIZE) - 4 / 9) <= 32tol
+        end
+        shared_directory() do dir
+            before = state(model)
+            path = save_mpi_checkpoint(dir, model)
+            @test saved_manifest(path).schema == 3 + reduced
+            old = make(false; empty = true)
+            @test_throws "checkpoint schema" load_mpi_checkpoint!(old, dir)
+            same = make(true; empty = true)
+            load_mpi_checkpoint!(same, dir)
+            @test state(same) == before
+            step!(model, model.owners, T(1 / 8))
+            step!(same, same.owners, T(1 / 8))
+            @test state(model) == state(same)
+        end
+    end
+end

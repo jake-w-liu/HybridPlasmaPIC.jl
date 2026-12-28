@@ -166,6 +166,8 @@ function _implicit_em_constraint_controls(::Type{T}, rtol, atol) where {T}
     )
     return r, a
 end
+const _COMPONENT_EM_SOLVER = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_component_v3
+_implicit_em_component_forcing(st) = st._configuration.solver === _COMPONENT_EM_SOLVER
 const _REDUCED_EM_TURNS = :period_reduced_single_midpoint_v2
 _implicit_em_reduce_turns(st) = st._configuration.quadrature === _REDUCED_EM_TURNS
 _implicit_em_configuration(st::_AbstractImplicitEM) = _implicit_em_configuration(
@@ -176,9 +178,21 @@ _implicit_em_configuration(st::_AbstractImplicitEM) = _implicit_em_configuration
     st.constraint_tolerances,
     st.work.mobile,
     _implicit_em_reduce_turns(st),
+    _implicit_em_component_forcing(st),
 )
 
-function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile, reduce_turns)
+function _implicit_em_configuration(
+    g,
+    c,
+    scalars,
+    controls,
+    constraints,
+    mobile,
+    reduce_turns,
+    component_forcing,
+)
+    component_forcing isa Bool ||
+        throw(ArgumentError("implicit EM component_forcing must be Boolean"))
     reduce_turns isa Bool || throw(ArgumentError("implicit EM reduce_turns must be Boolean"))
     return (
         family = :implicit_empic_midpoint,
@@ -201,7 +215,8 @@ function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile
         current = :raw_midpoint_spectral_continuity_v1,
         derivative = :represented_fourier_odd_v1,
         norm = :fixed_reference_block_infinity_v1,
-        solver = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v2,
+        solver = component_forcing ? _COMPONENT_EM_SOLVER :
+                 :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v2,
         nonlinear_rtol = controls.rtol,
         nonlinear_atol = controls.atol,
         max_newton = controls.max_newton,
@@ -966,7 +981,7 @@ end
 
 """
     ImplicitEMPICStepper(g, CIC(), species; c=5, mobile=trues(length(species)),
-        reduce_turns=false,
+        reduce_turns=false, component_forcing=false,
         nonlinear_rtol=sqrt(eps(T)),
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
         max_backtrack=12, max_jv_shrink=8, constraint_rtol=256eps(T), constraint_atol=0)
@@ -979,6 +994,9 @@ Set `reduce_turns=true` to reduce the exact half and full displacements
 of the represented midpoint velocity modulo each period before rounding
 the positions. The default wraps the native floating-point lifts. Both
 policies use a single midpoint for current and force.
+Set `component_forcing=true` to cap the inner GMRES tolerance at one
+quarter of the largest current normalized component defect. This can
+help when many particle rows outweigh a few field equations.
 Seed `fields.E/B`, then initialize full-time particles. The linear solver starts from
 the exact inverse of the equations without particles. No exact conservation,
 nonlinear stability, native-bit compatibility or speed guarantee is implied.
@@ -990,6 +1008,7 @@ function ImplicitEMPICStepper(
     species;
     c = 5,
     reduce_turns = false,
+    component_forcing = false,
     mobile::AbstractVector{Bool} = trues(length(species)),
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),
@@ -1028,8 +1047,16 @@ function ImplicitEMPICStepper(
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners, mobile)
-    config =
-        _implicit_em_configuration(g, speed, scalars, controls, constraints, mobile, reduce_turns)
+    config = _implicit_em_configuration(
+        g,
+        speed,
+        scalars,
+        controls,
+        constraints,
+        mobile,
+        reduce_turns,
+        component_forcing,
+    )
     st = ImplicitEMPICStepper(
         g,
         shape,

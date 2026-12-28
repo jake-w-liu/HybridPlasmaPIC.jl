@@ -181,7 +181,9 @@ that guarantee.
 
 The pencil manifest `pencil_implicit_empic_manifest.ser` names checksummed
 rank records. Schema 1 uses native lifts and schema 2 uses
-`reduce_turns=true`. The saved policy must match the destination,
+`reduce_turns=true`. The [component forcing option](../benchmark/measurements/implicit_em_turns_2026_12_27/forcing.md)
+adds two to either schema. It uses the maximum equation defect across
+all ranks to cap the inner GMRES tolerance. The saved policies must match the destination,
 including when repartitioning. The files store the full synchronous clock, the last
 solver and work report, E, B, raw and corrected midpoint J, the opening and
 closing densities and all local particles. Restore validates policy, report,

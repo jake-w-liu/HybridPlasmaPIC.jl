@@ -160,7 +160,17 @@ Armijo algorithm shared with the synchronous implicit hybrid stepper, with the s
 [rule for the linear tolerance](IMPLICIT_HYBRID.md#bounded-newton-and-gmres-policy). GMRES
 always starts from the exact inverse of the midpoint equations without particles, one block
 for each Fourier mode. Light that crosses many cells in a step then needs no iterations of
-its own. Keyword defaults:
+its own.
+
+Set `component_forcing=true` to cap the absolute GMRES target at one
+quarter of the largest normalized equation defect at each Newton step.
+At high particle counts the Euclidean norm can be dominated by many
+similar particle equations. The field defect can still be too large
+for the line search. The [cold plasma sweep](../benchmark/measurements/implicit_em_turns_2026_12_27/forcing.md)
+passed at all ten occupancies with this option. The original control
+missed six. The cap can require additional Krylov iterations.
+
+The default settings follow.
 
 | Keyword | Default |
 | --- | --- |
@@ -210,7 +220,8 @@ particles, bindings, clock and report unchanged.
 Checkpoints use integrator `:implicit_empic_midpoint`. The default policy
 uses schema 1 with all mobile populations and schema 2 with a charge-only
 population. The corresponding schemas for `reduce_turns=true` are 3 and 4.
-Choose the same policy on restore, including for archives. They save E,
+Component forcing adds four to the schema. Choose the same policies
+on restore, including for archives. They save E,
 B, J, Jraw, `rho_n`, `rho_np1`, ordered particles with provenance, the fixed
 configuration and solver policy, the clock and the last report. Solver plans,
 iterates and warm starts are not saved. At step 0 the currents and history

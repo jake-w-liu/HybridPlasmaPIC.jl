@@ -4,7 +4,7 @@ const H = HybridPlasmaPIC
 BLAS.set_num_threads(1)
 @assert Threads.nthreads() == 1
 
-function build(T, fixed, reduced)
+function build(T, fixed, reduced, forced)
     g = FourierGrid((5,), (T(5),))
     h = T(5 * 65536)
     ps = [ParticleSet{1,T}(5; q, m = h^2) for q in (-1, 1)]
@@ -16,6 +16,7 @@ function build(T, fixed, reduced)
     fixed && push!(ps, ParticleSet{1,T}(1; q = 0, m = 1))
     mobile = fixed ? [true, true, false] : [true, true]
     options = reduced ? (; reduce_turns = true) : (;)
+    forced && (options = (; options..., component_forcing = true))
     st = ImplicitEMPICStepper(
         g,
         CIC(),
@@ -38,12 +39,12 @@ function record(state)
     return merge(state, (; last_report = report))
 end
 
-function run_trial(action, directory, T, fixed, reduced)
-    schema = 1 + fixed + 2reduced
+function run_trial(action, directory, T, fixed, reduced, forced)
+    schema = 1 + fixed + 2reduced + 4forced
     prefix = joinpath(directory, "$T-$schema")
     raw, archive, next = prefix * ".chk", prefix * ".run", prefix * "-next.chk"
     if action == "write"
-        st, ps, h = build(T, fixed, reduced)
+        st, ps, h = build(T, fixed, reduced, forced)
         step!(st, ps, h)
         @assert st.last_report.newton_iterations > 0
         @assert ps[1].x[1][1] == (reduced ? 16eps(T) : zero(T))
@@ -56,7 +57,7 @@ function run_trial(action, directory, T, fixed, reduced)
     else
         @assert action == "replay"
         for (reader, path) in ((load_checkpoint!, raw), (load_archive!, archive))
-            st, ps, h = build(T, fixed, reduced)
+            st, ps, h = build(T, fixed, reduced, forced)
             reader(st, ps, path)
             @assert isequal(record(H._checkpoint_state(st, ps)), record(deserialize(raw)))
             step!(st, ps, h)
@@ -67,9 +68,16 @@ function run_trial(action, directory, T, fixed, reduced)
 end
 
 action, policy, directory = ARGS
-@assert policy in ("default", "reduced")
+@assert policy in ("default", "reduced", "capped", "capped_reduced")
 action == "write" && mkpath(directory)
 println((; VERSION, policy))
 for T in (Float32, Float64), fixed in (false, true)
-    run_trial(action, directory, T, fixed, policy == "reduced")
+    run_trial(
+        action,
+        directory,
+        T,
+        fixed,
+        endswith(policy, "reduced"),
+        startswith(policy, "capped"),
+    )
 end

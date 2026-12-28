@@ -787,7 +787,7 @@ end
     end
 end
 
-function turn_run(reduce_turns, fixed)
+function turn_run(reduce_turns, fixed; component_forcing = false)
     T = Float32
     g = FourierGrid((5,), (T(5),))
     ps = [ParticleSet{1,T}(1; q, m = 1) for q in (-1, 1)]
@@ -798,7 +798,7 @@ function turn_run(reduce_turns, fixed)
     end
     fixed && push!(ps, ParticleSet{1,T}(1; q = 0, m = 1))
     mobile = fixed ? [true, true, false] : [true, true]
-    st = ImplicitEMPICStepper(g, CIC(), ps; mobile, reduce_turns)
+    st = ImplicitEMPICStepper(g, CIC(), ps; mobile, reduce_turns, component_forcing)
     return init!(st, ps), ps
 end
 
@@ -844,6 +844,68 @@ end
             @test ps[1].x[1][1] == Float32(77 / 256)
         else
             check_rejected(() -> step!(st, ps, floatmax(Float32)), "lift_range", st, ps)
+        end
+    end
+end
+
+@testset "Many identical markers cannot mask the field residual" begin
+    # The current in one cell is independent of the number of markers
+    # representing each charge. The plasma has omega^2 h^2 = 2.
+    for T in (Float32, Float64), reduced in (false, true), copies in (16, 64)
+        h = T(5 * 65536)
+        tol = max(T(1e-11), 128eps(T))
+        x = T[mod(i, 5) + 1 / 4 for i = 0:(5copies-1)]
+        ps = [ParticleSet{1,T}(length(x); q, m = h^2) for q in (-1, 1)]
+        for p in ps
+            p.x[1] .= x
+            p.weight .= T(1 / copies)
+            p.v[1] .= one(T)
+        end
+        st = ImplicitEMPICStepper(
+            FourierGrid((5,), (T(5),)),
+            CIC(),
+            ps;
+            c = 2,
+            reduce_turns = reduced,
+            component_forcing = true,
+            nonlinear_atol = tol,
+            nonlinear_rtol = 0,
+        )
+        fill!(st.fields.E[2], h)
+        init!(st, ps)
+        step!(st, ps, h)
+        r = st.last_report
+        @test r.newton_iterations > 0
+        @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <=
+              r.tolerance ==
+              tol
+        @test all(p -> p.x[1] == x, ps)
+        @test all(p -> maximum(abs, p.v[2] .- 2p.q / 3) <= 4tol, ps)
+        @test maximum(abs, st.fields.E[2] ./ h .- 1 / 3) <= 4tol
+        @test maximum(abs, st.fields.J[2] .- 2 / 3) <= 4tol
+        for gain in (r.delta_kinetic, -r.delta_field, r.particle_work, r.raw_work, r.current_work)
+            @test abs(Float64(gain) / h^2 - 20 / 9) <= 32tol
+        end
+    end
+end
+
+@testset "Component forcing is part of the spectral restart policy" begin
+    @test_throws "component_forcing must be Boolean" turn_run(false, false; component_forcing = 1)
+    for reduced in (false, true), fixed in (false, true)
+        build() = turn_run(reduced, fixed; component_forcing = true)
+        advance!(st, ps) = step!(st, ps, 1 / 8)
+        check_restart(build, advance!)
+        model = build()
+        advance!(model...)
+        @test H._checkpoint_state(model...).schema == 5 + fixed + 2reduced
+        mktempdir() do dir
+            file, archive = joinpath(dir, "raw"), joinpath(dir, "arc")
+            save_checkpoint(file, model...)
+            archive_run(archive, model...; rng_seed = 44)
+            old = turn_run(reduced, fixed)
+            for (load!, path) in ((load_checkpoint!, file), (load_archive!, archive))
+                check_rejected(() -> load!(old..., path), "family/schema/phase", old...)
+            end
         end
     end
 end
