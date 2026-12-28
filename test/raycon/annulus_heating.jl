@@ -251,6 +251,66 @@ end
     end
 end
 
+@testset "A supplied split keeps the transmitted ray and its own absorption" begin
+    # With cold ions the transmitted branch still has power to deposit.
+    problem = H.Raycon.cmod_parameters(; model = :cld3x3)
+    problem.t0 .= (1.1, 0.0, 0.0)
+    di = inertial_length(UNITS)
+    shape = (R0 = 0.67 / di, r_inner = 0.04 / di, r_outer = 0.14 / di)
+    mesh = ToroidalAnnulusGrid((3, 5, 3); shape..., T = Float64)
+    data = H.Raycon.trace_rays(
+        UNITS,
+        problem;
+        s = 0.4,
+        theta = 0.001,
+        kr = -31.5di,
+        kz = 0.0,
+        amplitude = true,
+        sigma_span = 0.02,
+        max_conversions = 1,
+    )
+    @test length(data.rays) == 2 && only(data.conversions).ray == 1
+    @test data.amplitude[2].dep[1, end] > 0
+    # Removing both histories passes a check of their lengths alone.
+    lost = (; data..., rays = data.rays[1:1], amplitude = data.amplitude[1:1])
+    reversed = (; data..., amplitude = reverse(data.amplitude))
+    orphan = deepcopy(data)
+    orphan.rays[2] = (; orphan.rays[2]..., parent = 2)
+    displaced = deepcopy(data)
+    displaced.rays[2].y[1, 1] += 1
+    displaced.amplitude[2].y[1, 1] += 1
+    changed = deepcopy(data)
+    incident = first(changed.rays)
+    event = searchsortedfirst(incident.sigma, only(changed.conversions).sigma)
+    incident.y[1, event] += 1
+    source(t) = raycon_annulus_heating(mesh, problem, t; electron_species = 1, electron_power = 1)
+    target = (ion_species = 2, population = 1, ion_power = 1, deposition_scale = 1)
+    receiver(t) = raycon_annulus_ion_heating(mesh, UNITS, problem, t; target...)
+    pair(t) = H._tah_joint_ion_ray_maps(mesh, problem, t, JOINT)
+    @test 0 < source(data).annulus_power < 1
+    for prepare in (source, receiver, pair)
+        @test prepare(data) !== nothing
+        @test_throws "one transmitted ray per conversion" prepare(lost)
+        @test_throws "amplitude launch" prepare(reversed)
+        @test_throws "parent index" prepare(orphan)
+        @test_throws "transmitted ray differs" prepare(displaced)
+        @test_throws "incident ray differs" prepare(changed)
+    end
+end
+
+@testset "An extinct tube can neither recover nor deposit more energy" begin
+    wave = path(PLACES, TAKEN)
+    held = copy(TAKEN)
+    held[:, end] .= held[:, 2]
+    zero_tail = (; wave..., lnP = [0.0, -Inf, -Inf], dep = held)
+    recovering = (; zero_tail..., lnP = [0.0, -Inf, 0.0])
+    for prepare in (t -> electrons(MESH, t), t -> ions(MESH, t), joint)
+        @test prepare(trace(zero_tail)) !== nothing
+        @test_throws "zero-power Raycon wave" prepare(trace(recovering))
+        @test_throws "zero-power Raycon wave" prepare(trace((; zero_tail..., dep = TAKEN)))
+    end
+end
+
 @testset "A supplied trace must be complete even on an unheated branch" begin
     history = path(PLACES, TAKEN)
     ray = (; status = :end_of_span, history.sigma, history.y)
@@ -263,6 +323,10 @@ end
     backwards[3, end] = 0.0
     for prepare in (t -> electrons(MESH, t), t -> ions(MESH, t), joint)
         @test prepare(pair(child, root)) !== nothing
+        late = (; child..., sigma = history.sigma .+ 3)
+        wave = (; history..., sigma = late.sigma)
+        born_late = (rays = [ray, late], amplitude = [root, wave])
+        @test_throws "after parent absorption" prepare(born_late)
         @test_throws "complete geometric ray" prepare(missing)
         @test_throws "parent that was not absorbed" prepare(pair(child, history))
         @test_throws "representation flags" prepare(trace((; history..., inkspace = [false])))

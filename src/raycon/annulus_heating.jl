@@ -111,6 +111,65 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, species, deposition =
     return power, total, mapped
 end
 
+# trace_rays queues one transmitted child per conversion, in the same
+# order. Losing a child and its matching amplitude leaves the two arrays
+# equally long but changes both the deposited power and its calibration.
+function _tah_ray_conversion_tree(rays, conversions)
+    conversions isa AbstractVector && length(conversions) == length(rays) - 1 ||
+        throw(ArgumentError("Raycon heating requires one transmitted ray per conversion"))
+    Base.require_one_based_indexing(conversions)
+    previous, time = 0, 0.0
+    for (j, event) in enumerate(conversions)
+        child = rays[j+1]
+        hasproperty(event, :ray) &&
+            event.ray isa Int &&
+            1 <= event.ray <= j &&
+            hasproperty(child, :parent) &&
+            child.parent == event.ray &&
+            hasproperty(event, :sigma) &&
+            event.sigma isa Float64 &&
+            hasproperty(event, :conversion) &&
+            event.conversion isa Raycon.RayconConversion &&
+            Raycon.is_valid(event.conversion) ||
+            throw(ArgumentError("invalid Raycon conversion or transmitted parent"))
+        p, t, split = event.ray, event.sigma, event.conversion
+        parent = rays[p]
+        hasproperty(parent, :sigma) &&
+            hasproperty(child, :sigma) &&
+            (p > previous || (p == previous && t > time)) &&
+            first(parent.sigma) < t == first(child.sigma) &&
+            ntuple(d -> child.y[d, 1], Val(4)) == split.transmitted ||
+            throw(ArgumentError("Raycon transmitted ray differs from its conversion"))
+        k = searchsortedfirst(parent.sigma, t)
+        k <= length(parent.sigma) &&
+            parent.sigma[k] == t &&
+            ntuple(d -> parent.y[d, k], Val(4)) == split.incoming ||
+            throw(ArgumentError("Raycon incident ray differs from its conversion"))
+        previous, time = p, t
+    end
+    return nothing
+end
+
+function _tah_ray_powered_parent(ray, i, amplitude)
+    hasproperty(ray, :parent) || return nothing
+    parent = ray.parent
+    parent isa Integer && !(parent isa Bool) && (i == 1 ? iszero(parent) : 1 <= parent < i) ||
+        throw(ArgumentError("invalid Raycon parent index"))
+    i == 1 && return nothing
+    origin = amplitude[parent]
+    hasproperty(origin, :status) && origin.status !== :parent_absorbed ||
+        throw(ArgumentError("Raycon ray carries power after parent absorption"))
+    # A parent may have spawned a powered child before being absorbed.
+    if origin.status === :absorbed && hasproperty(ray, :sigma)
+        hasproperty(origin, :sigma) &&
+            origin.sigma isa Vector{Float64} &&
+            !isempty(origin.sigma) &&
+            first(ray.sigma) <= last(origin.sigma) ||
+            throw(ArgumentError("Raycon ray carries power after parent absorption"))
+    end
+    return nothing
+end
+
 function _tah_ray_absorption_paths(normalized_trace)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
@@ -142,6 +201,7 @@ function _tah_ray_absorption_paths(normalized_trace)
                 all(isfinite, ray.y) || throw(ArgumentError("invalid Raycon geometric samples"))
         end
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
+            _tah_ray_powered_parent(ray, i, amplitude)
             continue
         end
         hasproperty(ray, :parent) &&
@@ -167,12 +227,15 @@ function _tah_ray_absorption_paths(normalized_trace)
         if hasproperty(ray, :parent)
             parent = ray.parent
             parent isa Integer &&
+                !(parent isa Bool) &&
                 1 <= parent < i &&
                 hasproperty(amplitude[parent], :status) &&
                 amplitude[parent].status in (:absorbed, :parent_absorbed) ||
                 throw(ArgumentError("a Raycon ray names a parent that was not absorbed"))
         end
     end
+    hasproperty(normalized_trace, :conversions) &&
+        _tah_ray_conversion_tree(rays, normalized_trace.conversions)
     return Iterators.filter(zip(rays, amplitude)) do (_, transport)
         !hasproperty(transport, :status) || transport.status !== :parent_absorbed
     end
@@ -195,6 +258,12 @@ function _tah_ray_absorption_history(ray, transport, species_count)
         all(isfinite, y) &&
         all(isfinite, dep) ||
         throw(ArgumentError("invalid Raycon trajectory or deposition history"))
+    # The two adaptive grids coincide at launch, including a transmitted
+    # ray's birth. A reordered amplitude array can otherwise pass unnoticed.
+    if hasproperty(ray, :parent) && hasproperty(ray, :sigma)
+        first(sigma) == first(ray.sigma) && view(y, :, 1) == view(ray.y, :, 1) ||
+            throw(ArgumentError("Raycon amplitude launch differs from its geometric ray"))
+    end
     # Prescribed profiles can supply just the deposition history. When
     # given a full transport record, only the logs of a zero wave may
     # have a nonfinite value.
@@ -207,6 +276,16 @@ function _tah_ray_absorption_history(ray, transport, species_count)
             size(values) == shape &&
             all(x -> isfinite(x) || (logarithm && x == -Inf), values) ||
             throw(ArgumentError("invalid Raycon amplitude samples"))
+    end
+    if hasproperty(transport, :lnP)
+        extinct = false
+        for (j, power) in enumerate(transport.lnP)
+            if extinct
+                power == -Inf && view(dep, :, j) == view(dep, :, j - 1) ||
+                    throw(ArgumentError("a zero-power Raycon wave cannot regain or deposit power"))
+            end
+            extinct = power == -Inf
+        end
     end
     flags = nothing
     if hasproperty(transport, :inkspace)

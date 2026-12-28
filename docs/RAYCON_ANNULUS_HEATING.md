@@ -27,11 +27,17 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
 - Each ray must end with status `:end_of_span` or `:left_domain`, in both the
   ray and the amplitude result, with finite samples. The geometric and
   amplitude trajectories have independent sample grids. Only the log
-  amplitude and log power admit `-Inf` for a zero wave. The amplitude may also end
+  amplitude and log power admit `-Inf` for a zero wave. Once a ray has
+  zero tube power (`lnP = -Inf`), its power must stay zero and its cumulative
+  absorption must stay constant. The amplitude may also end
   as `:absorbed`, and a ray born after that point (`:parent_absorbed`) carries
   no power. Its amplitude history must be empty. If a parent index
   is present it must name an earlier absorbed ray or one of its unpowered
-  descendants. The launch ray cannot have that status. A supplied geometric
+  descendants. The launch ray cannot have that status. A powered child
+  must start before its parent has lost its power. For a complete
+  `trace_rays` result, each conversion must match its incident sample and
+  one transmitted ray in queue order. Its geometric and amplitude
+  histories share a launch point. A supplied geometric
   trajectory must still have completed. The check rejects a decreasing
   absorption history in any species or a nonpositive major radius on an
   absorbing segment. When provided, the wave representation needs one

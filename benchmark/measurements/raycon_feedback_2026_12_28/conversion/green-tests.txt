@@ -1,0 +1,10 @@
+[testset] depth=2 seconds=1.3 compile=1.3 name=Each species takes its part of the launch
+[testset] depth=2 seconds=1.2 compile=1.2 name=The nodes around a segment share its power, circular
+[testset] depth=2 seconds=36.7 compile=36.0 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.5 compile=1.5 name=Ray and mesh errors in the radial heat moments, Float32
+[testset] depth=2 seconds=12.8 compile=12.7 name=A supplied split keeps the transmitted ray and its own absorption
+[testset] depth=2 seconds=2.1 compile=2.1 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=60.8 compile=59.6 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=61.4 compile=60.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  270    270  1m01.4s

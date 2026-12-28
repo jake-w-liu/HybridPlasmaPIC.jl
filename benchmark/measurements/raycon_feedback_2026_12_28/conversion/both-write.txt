@@ -1,0 +1,8 @@
+(Julia = v"1.13.5", threads = 1, blas = 1, pkg = "<audit>\\src\\src\\HybridPlasmaPIC.jl")
+(T = Float32, kick = 2.288818359375e-5, residual = -1.4251233838347234e-13, momentum = (5.698545770230022e-11, 2.6906250477869743e-11, 3.3787677430106535e-11))
+Test Summary:             | Pass  Total   Time
+A177 two channels Float32 |   86     86  33.1s
+(T = Float64, kick = 2.288818359375e-5, residual = -1.6060521510027867e-22, momentum = (2.754196218210274e-20, 5.840193676282206e-20, 4.137526828303577e-21))
+Test Summary:             | Pass  Total   Time
+A177 two channels Float64 |   86     86  28.7s
+(peak_bytes = 0x0000000043e25000,)

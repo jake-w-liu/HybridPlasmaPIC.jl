@@ -1686,6 +1686,14 @@ cover 3,527 focused assertions and 200 previous-file checks. Median
 allocations fell by 45.6–46.6% on saves and 18.1–19.1% on restores.
 Raw restore elapsed medians rose by 2.3–23.9% in the final comparison.
 
+**P38, A177.** A missing or duplicated transmitted branch changed
+a calibrated launch even when ray and amplitude array lengths agreed.
+The annulus reader now checks the recorded split, matching launches,
+parent and extinction history. [Converted rays and two-channel continuation](../benchmark/measurements/raycon_feedback_2026_12_28/conversion/README.md)
+include 21 previously missed refusals, 108 independent launch checks,
+1,150 ray and heating assertions and 416 simultaneous-channel checks
+across both precisions. The resource and full workflow checks are separate.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

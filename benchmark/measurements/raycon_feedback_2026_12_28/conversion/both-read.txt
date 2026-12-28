@@ -1,0 +1,6 @@
+(Julia = v"1.13.5", threads = 1, blas = 1, pkg = "<audit>\\src\\src\\HybridPlasmaPIC.jl")
+Test Summary:             | Pass  Total   Time
+A177 two channels Float32 |  122    122  25.7s
+Test Summary:             | Pass  Total   Time
+A177 two channels Float64 |  122    122  21.1s
+(peak_bytes = 0x0000000042043000,)

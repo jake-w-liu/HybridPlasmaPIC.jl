@@ -1,0 +1,28 @@
+Julia 1.13.5 <audit>\src\src\HybridPlasmaPIC.jl di=0.022770595411669838
+T=(1.1, 0.0, 0.0)
+ray 1 parent 0 geom end_of_span amp end_of_span span (0.0, 0.02) amp (0.0, 0.02) dep [0.008983729066076451, 0.0, 0.0]
+ray 2 parent 1 geom end_of_span amp end_of_span span (0.013969822258604884, 0.02) amp (0.013969822258604884, 0.02) dep [0.00018979229911264648, 0.0, 0.0]
+electron full accepted 0.28734871349039354 missing accepted 0.27229308067495345 duplicate accepted 0.30179399760470393 orphan accepted 0.28734871349039354 swapped accepted 0.28734871349039354 badtime accepted 0.28734871349039354
+ion full accepted 0.0 missing accepted 0.0 duplicate accepted 0.0 orphan accepted 0.0 swapped accepted 0.0 badtime accepted 0.0
+joint full accepted 0.004586760682594549 missing accepted 0.0044918645330382255 duplicate accepted 0.004681656832150872 orphan accepted 0.004586760682594549 swapped accepted 0.004586760682594549 badtime accepted 0.004586760682594549
+T=(1.1, 0.001, 0.001)
+ray 1 parent 0 geom end_of_span amp end_of_span span (0.0, 0.02) amp (0.0, 0.02) dep [0.0030988420866000866, 0.0, 0.9969011579133982]
+ray 2 parent 1 geom end_of_span amp end_of_span span (0.013969822258604884, 0.02) amp (0.013969822258604884, 0.02) dep [0.0, 0.0, 0.0]
+electron full accepted 0.09269877202128689 missing accepted 0.09269877202128689 duplicate accepted 0.09269877202128689 orphan accepted 0.09269877202128689 swapped accepted 0.09269877202128689 badtime accepted 0.09269877202128689
+ion full accepted 0.0 missing accepted 0.0 duplicate accepted 0.0 orphan accepted 0.0 swapped accepted 0.0 badtime accepted 0.0
+joint full accepted 0.0015494210433000433 missing accepted 0.0015494210433000433 duplicate accepted 0.0015494210433000433 orphan accepted 0.0015494210433000433 swapped accepted 0.0015494210433000433 badtime accepted 0.0015494210433000433
+T=(1.1, 0.1, 0.1)
+ray 1 parent 0 geom end_of_span amp end_of_span span (0.0, 0.02) amp (0.0, 0.02) dep [0.002822856818134558, 0.0, 0.9971771431818637]
+ray 2 parent 1 geom end_of_span amp end_of_span span (0.013969822258604884, 0.02) amp (0.013969822258604884, 0.02) dep [0.0, 0.0, 0.0]
+electron full accepted 0.1017617522328111 missing accepted 0.1017617522328111 duplicate accepted 0.1017617522328111 orphan accepted 0.1017617522328111 swapped accepted 0.1017617522328111 badtime accepted 0.1017617522328111
+ion full accepted 0.0 missing accepted 0.0 duplicate accepted 0.0 orphan accepted 0.0 swapped accepted 0.0 badtime accepted 0.0
+joint full accepted 0.001411428409067279 missing accepted 0.001411428409067279 duplicate accepted 0.001411428409067279 orphan accepted 0.001411428409067279 swapped accepted 0.001411428409067279 badtime accepted 0.001411428409067279
+T=(3.0, 3.0, 3.0)
+ray 1 parent 0 geom end_of_span amp end_of_span span (0.0, 0.02) amp (0.0, 0.02) dep [0.25791131963669617, 2.0983355902377062e-278, 0.7420886803633021]
+ray 2 parent 1 geom end_of_span amp end_of_span span (0.013969822258604884, 0.02) amp (0.013969822258604884, 0.02) dep [0.0, 0.0, 0.0]
+electron full accepted 0.4176096523250058 missing accepted 0.4176096523250058 duplicate accepted 0.4176096523250058 orphan accepted 0.4176096523250058 swapped accepted 0.4176096523250058 badtime accepted 0.4176096523250058
+ion full accepted 1.0491677951188531e-278 missing accepted 1.0491677951188531e-278 duplicate accepted 1.0491677951188531e-278 orphan accepted 1.0491677951188531e-278 swapped accepted 1.0491677951188531e-278 badtime accepted 1.0491677951188531e-278
+joint full accepted 0.12895565981834808 missing accepted 0.12895565981834808 duplicate accepted 0.12895565981834808 orphan accepted 0.12895565981834808 swapped accepted 0.12895565981834808 badtime accepted 0.12895565981834808
+zero wave electron accepted 1.0
+zero wave ion accepted 0.0625
+zero wave joint accepted 0.125

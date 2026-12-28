@@ -1,0 +1,323 @@
+[testset] depth=2 seconds=1.2 compile=1.2 name=Each species takes its part of the launch
+[testset] depth=2 seconds=1.0 compile=1.0 name=The nodes around a segment share its power, circular
+[testset] depth=2 seconds=35.8 compile=35.1 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.5 compile=1.5 name=Ray and mesh errors in the radial heat moments, Float32
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:289
+  Expression: prepare(lost)
+    Expected: one transmitted ray per conversion
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:289 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:290
+  Expression: prepare(reversed)
+    Expected: amplitude launch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:290 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:291
+  Expression: prepare(orphan)
+    Expected: parent index
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:291 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:292
+  Expression: prepare(displaced)
+    Expected: transmitted ray differs
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:292 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:289
+  Expression: prepare(lost)
+    Expected: one transmitted ray per conversion
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:289 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:290
+  Expression: prepare(reversed)
+    Expected: amplitude launch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:290 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:291
+  Expression: prepare(orphan)
+    Expected: parent index
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:291 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:292
+  Expression: prepare(displaced)
+    Expected: transmitted ray differs
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:292 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:289
+  Expression: prepare(lost)
+    Expected: one transmitted ray per conversion
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:289 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:290
+  Expression: prepare(reversed)
+    Expected: amplitude launch
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:290 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:291
+  Expression: prepare(orphan)
+    Expected: parent index
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:291 [inlined]
+
+A supplied split keeps the transmitted ray and its own absorption: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:292
+  Expression: prepare(displaced)
+    Expected: transmitted ray differs
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:256
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:292 [inlined]
+[testset] depth=2 seconds=12.8 compile=12.6 name=A supplied split keeps the transmitted ray and its own absorption
+
+An extinct tube can neither recover nor deposit more energy: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:304
+  Expression: prepare(trace(recovering))
+    Expected: zero-power Raycon wave
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:297
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:304 [inlined]
+
+An extinct tube can neither recover nor deposit more energy: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:305
+  Expression: prepare(trace((; zero_tail..., dep = TAKEN)))
+    Expected: zero-power Raycon wave
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:297
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:305 [inlined]
+
+An extinct tube can neither recover nor deposit more energy: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:304
+  Expression: prepare(trace(recovering))
+    Expected: zero-power Raycon wave
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:297
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:304 [inlined]
+
+An extinct tube can neither recover nor deposit more energy: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:305
+  Expression: prepare(trace((; zero_tail..., dep = TAKEN)))
+    Expected: zero-power Raycon wave
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:297
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:305 [inlined]
+
+An extinct tube can neither recover nor deposit more energy: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:304
+  Expression: prepare(trace(recovering))
+    Expected: zero-power Raycon wave
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:297
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:304 [inlined]
+
+An extinct tube can neither recover nor deposit more energy: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:305
+  Expression: prepare(trace((; zero_tail..., dep = TAKEN)))
+    Expected: zero-power Raycon wave
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:297
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:305 [inlined]
+
+A supplied trace must be complete even on an unheated branch: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:323
+  Expression: prepare((rays = [ray, late], amplitude = [root, wave]))
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:310
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:323 [inlined]
+
+A supplied trace must be complete even on an unheated branch: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:323
+  Expression: prepare((rays = [ray, late], amplitude = [root, wave]))
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:310
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:323 [inlined]
+
+A supplied trace must be complete even on an unheated branch: Test Failed at <audit>\src\test\raycon\annulus_heating.jl:323
+  Expression: prepare((rays = [ray, late], amplitude = [root, wave]))
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <audit>\src\test\raycon\annulus_heating.jl:310
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <audit>\src\test\raycon\annulus_heating.jl:323 [inlined]
+[testset] depth=2 seconds=2.3 compile=1.9 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=59.3 compile=57.7 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=59.8 compile=58.1 name=HybridPlasmaPIC
+Test Summary:                                                         | Pass  Fail  Total   Time
+HybridPlasmaPIC                                                       |  249    21    270  59.8s
+  raycon/annulus_heating.jl                                           |  249    21    270  59.3s
+    Each species takes its part of the launch                         |    7            7   1.2s
+    The nodes around a segment share its power, circular              |    2            2   1.0s
+    The nodes around a segment share its power, elongated             |    2            2   0.1s
+    The nodes around a segment share its power, shifted               |    2            2   0.1s
+    The nodes around a segment share its power, triangular            |    2            2   0.1s
+    The plasma takes the power of the rays                            |   33           33  35.8s
+    Ray and mesh errors in the radial heat moments, Float32           |   30           30   1.5s
+    Ray and mesh errors in the radial heat moments, Float64           |   30           30   0.1s
+    Resolved chords integrate both sides of the hole                  |   27           27   0.5s
+    Resolved absorption in Float32                                    |   11           11   0.4s
+    Resolved absorption in Float64                                    |   11           11   0.1s
+    Check both sampling grids of a supplied trace                     |   20           20   0.5s
+    A supplied split keeps the transmitted ray and its own absorption |    6    12     18  12.8s
+    An extinct tube can neither recover nor deposit more energy       |    3     6      9   0.4s
+    A supplied trace must be complete even on an unheated branch      |   38     3     41   2.3s
+    Refused traces and options                                        |   25           25   0.4s
+ERROR: LoadError: Some tests did not pass: 249 passed, 21 failed, 0 errored, 0 broken.
+in expression starting at <audit>\src\test\runtests.jl:120
