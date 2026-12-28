@@ -682,6 +682,16 @@ passed the new event and RNG tests. The post-fix controls passed
 first-passage checks. These measurements include dense accumulation
 `9515a2dd` and scalar drift `531e0ca5`.
 
+**Implicit CUDA Yee admission.** An alternating density ±2⁶⁰
+could erase a unit prescribed Ex while Gauss and both persistence
+paths accepted it. Compare the mean by signed integer reduction
+during initialization and replay. Periodic and PEC Lorentz bounds
+now use the lower representable tolerance when rounding upward
+would admit an excess. The stationary 2⁻³⁷ counterexample and its
+exact equality neighbor distinguish the decisions. A physical
+CUDA.jl 6.6.0 probe rejected both erased biases and eight damaged
+files. The 6.4.1 combined run with signed work passed 5,351 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

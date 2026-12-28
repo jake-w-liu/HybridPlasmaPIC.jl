@@ -241,3 +241,32 @@ end
         @test opposed.fields == reference.fields
     end
 end
+
+@testset "Periodic Lorentz admission uses the unrounded tolerance" begin
+    for defect in (0.125, 0x1p-37)
+        function trial(atol)
+            p = ParticleSet{1,Float64}(1; q = 1, m = 1)
+            p.x[1][1], p.weight[1] = 2.0, 0.0
+            return init!(
+                cuda_implicit_yee_em_stepper(
+                    (8,),
+                    (8.0,),
+                    resident(p);
+                    dt = 0.125,
+                    mean_electric_x = -8defect,
+                    atol,
+                    rtol = defect / 2,
+                    max_iterations = 1,
+                ),
+            )
+        end
+        strict = prevfloat(defect / 2)
+        @test strict + defect / 2 == defect
+        @test BigFloat(strict) + defect / 2 < defect
+        st = trial(strict)
+        before = snapshot(st)
+        @test_throws "iteration budget" step!(st)
+        @test isequal(snapshot(st), before)
+        @test snapshot(step!(trial(defect / 2))).latest.velocity_residual == defect
+    end
+end

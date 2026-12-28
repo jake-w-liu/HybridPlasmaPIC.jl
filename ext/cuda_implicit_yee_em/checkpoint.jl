@@ -208,7 +208,7 @@ function _ciy_prepare(st, species, saved)
             if saved.step == 1
                 # The opening charge in candidate.rho was just recomputed.
                 # Gauss alone cannot distinguish a different initial mean.
-                _cye_bootstrap!(trial, trial.candidate)
+                _ciy_bootstrap!(trial, trial.candidate)
                 _ch_launch!(
                     trial,
                     "implicit Yee initial Gauss field",

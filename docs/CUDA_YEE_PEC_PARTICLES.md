@@ -149,7 +149,9 @@ Float64 relative tolerance in [0,1) and a positive Int iteration limit.
 `scaled_residual` is the largest ratio from the rounded Picard equations.
 An overflowing ratio on an early trial permits another iteration.
 A separate check uses directed rounding to bound the Lorentz equation
-and both Maxwell equations on the stored endpoints. It includes
+and both Maxwell equations on the stored endpoints. This check rounds
+the scaled tolerance downward before comparing it to the upper bound
+on the magnitude of each defect. It includes
 longitudinal Ampère and the two Faraday components. The check retains
 the represented trajectory durations, CIC coordinates, coefficients,
 Lorentz factors and relativistic orbit velocity. It also checks the

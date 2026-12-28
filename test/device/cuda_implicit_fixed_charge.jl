@@ -283,3 +283,44 @@ end
         end
     end
 end
+
+@testset "Gauss alone cannot certify the prescribed initial mean" begin
+    for (density, bias) in ((0x1p60, 1.0), (0x1p20, 0x1p-36))
+        function state(mean)
+            ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+            return cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                ps;
+                dt = 0.125,
+                background_charge = device(density .* (-1.0) .^ (0:7)),
+                mean_electric_x = mean,
+            )
+        end
+        @test bias > 1.01e-11
+        @test density / 2 + bias == density / 2
+        rejected = state(bias)
+        @test_throws "initial mean Ex" init!(rejected)
+        @test !rejected.initialized
+        resolved = eps(density)
+        good = snapshot(init!(state(resolved)))
+        @test sum(BigFloat, good.fields.E[1]) / 8 == resolved
+        valid = init!(state(0.0))
+        for stage = 0:1
+            stage == 0 || step!(valid)
+            a = snapshot(valid)
+            @test sum(BigFloat, a.fields.E[1]) == 0
+            bad = (; a..., configuration = (; a.configuration..., mean_electric_x = bias))
+            mktempdir() do dir
+                raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+                serialize(raw, bad)
+                archive_run(arc, valid; rng_seed = 93)
+                save_run(arc, bad, load_run(arc).meta)
+                for (reader, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+                    @test_throws "initial mean Ex" reader(rejected, path)
+                    @test !rejected.initialized
+                end
+            end
+        end
+    end
+end

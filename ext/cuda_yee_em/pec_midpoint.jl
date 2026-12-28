@@ -60,12 +60,19 @@ end
     return CUDA.fma_rn(solve.rtol, scale, solve.atol)
 end
 
+# Compare the outward defect bound with the lower rounded tolerance.
+# A nearest-rounded product plus sum can admit a residual above the limit.
+@inline function _cyp_bound_limit(opening, trial, target, solve)
+    scale = max(abs(opening), abs(trial), abs(target))
+    return CUDA.fma_rm(solve.rtol, scale, solve.atol)
+end
+
 # Preserve the original rounded receipt on a passing trial. Independently
 # enclose each equation with the directed operations of the periodic Yee
 # solver. A failed bound keeps the iteration open, even for a rounded
 # fixed point. Only failing rows need to update the shared maximum.
 @inline function _cyp_check_bound!(norms, opening, trial, target, solve, defect)
-    limit = _cyp_limit(opening, trial, target, solve)
+    limit = _cyp_bound_limit(opening, trial, target, solve)
     bound = _ciy_abs_bound(defect)
     if bound > limit
         ratio = CUDA.div_rp(bound, limit)
@@ -218,7 +225,7 @@ end
     # cannot mask a reversed impact or a lost plate impulse.
     impact = _ciy_compensated_add(start, _ciy_scale(qm, leg))
     error = _ciy_difference(_ciy_exact(incoming), impact)
-    if _ciy_abs_bound(error) > _cyp_limit(p0, incoming, incoming, solve)
+    if _ciy_abs_bound(error) > _cyp_bound_limit(p0, incoming, incoming, solve)
         tail = CUDA.add_rn(CUDA.mul_rn(0.5, impact[2]), CUDA.mul_rn(0.5, impact[3]))
         incoming = CUDA.add_rn(impact[1], tail)
         _ch_supported(incoming) || return false

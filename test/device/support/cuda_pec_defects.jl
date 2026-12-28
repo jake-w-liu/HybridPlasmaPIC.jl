@@ -156,3 +156,27 @@ end
         @test isequal(snapshot(st), opening)
     end
 end
+
+@testset "PEC Lorentz admission uses the unrounded scaled tolerance" begin
+    for defect in (0.125, 0x1p-37)
+        function trial(atol)
+            p = population(1.0, 1.0, [2.0], (0.5, 0.0, 0.0), 0.0)
+            return cuda_yee_pec_em_stepper(
+                (8,),
+                (8.0,),
+                p;
+                dt = 0.125,
+                left_electric = -8defect,
+                implicit = (; atol, rtol = defect, max_iterations = 1),
+            )
+        end
+        strict = prevfloat(defect / 2)
+        @test fma(defect, 0.5, strict) == defect
+        @test BigFloat(strict) + defect / 2 < defect
+        st = trial(strict)
+        before = snapshot(st)
+        @test_throws "did not converge" step!(st)
+        @test isequal(snapshot(st), before)
+        @test snapshot(step!(trial(defect / 2))).ledger.nonlinear.velocity_residual == defect
+    end
+end

@@ -663,12 +663,44 @@ function _ciy_constraints!(st, opening, closing, impulse)
     return norms
 end
 
+# The signed base-2^24 digits start at the least Float64 subnormal bit.
+# Keep the sum exact even when an intermediate exceeds the Float64 range.
+function _ciy_digit_sum(digits, slot = 1, stride = 1)
+    total = BigInt(0)
+    for k = 0:(_CYP_BINS-1)
+        word = digits[slot+k*stride]
+        iszero(word) || (total += BigInt(word) << (k * _CYP_DIGIT))
+    end
+    return total // (BigInt(1) << 1074)
+end
+
+# Gauss fixes only differences. A large alternating field can swallow
+# the entire prescribed bias while satisfying every local equation.
+function _ciy_bootstrap!(st, f)
+    _cye_bootstrap!(st, f)
+    (; n, mean_electric_x, atol, rtol) = st.configuration
+    digits = _CHStatus(undef, _CYP_BINS)
+    total = try
+        fill!(digits, Int64(0))
+        _ch_launch!(st, "implicit Yee initial mean", _ciy_sum_digits!, n, digits, (f.E[1],), 0, 1)
+        _ciy_digit_sum(Array(digits))
+    finally
+        CUDA.unsafe_free!(digits)
+    end
+    Q = _CH._exact_rational
+    target = Q(mean_electric_x)
+    limit = Q(atol) + Q(rtol) * max(1, abs(target))
+    abs(total - n * target) <= n * limit ||
+        throw(ArgumentError("CUDA implicit Yee initial mean Ex exceeds tolerance"))
+    return nothing
+end
+
 function _ciy_seed!(st)
     f = st.candidate
     foreach(copyto!, f.E, st.fields.E)
     foreach(copyto!, f.B, st.fields.B)
     _ciy_charge!(st, f.rho, _ciy_public(st.species))
-    _cye_bootstrap!(st, f)
+    _ciy_bootstrap!(st, f)
     foreach(a -> fill!(a, 0.0), st.candidate_impulse)
     _ciy_constraints!(st, f, f, st.candidate_impulse)
     return nothing
@@ -830,6 +862,14 @@ function _ciy_fields!(st, factors)
     return nothing
 end
 
+# The endpoint upper bounds must pass the unrounded sum of tolerances.
+# For positive a <= b, subtraction of b from their rounded sum is exact.
+@inline function _ciy_endpoint_limit(cfg)
+    a, b = minmax(cfg.atol, cfg.rtol)
+    s = a + b
+    return s - b > a ? prevfloat(s) : s
+end
+
 function _ciy_trial!(st, openings, factors, first_trial, response)
     (; n, L, dx) = st.configuration
     (; dt, kicks) = factors
@@ -918,14 +958,15 @@ function _ciy_trial!(st, openings, factors, first_trial, response)
             n,
             _ciy_rel(st.configuration),
             response,
-            st.configuration.atol + st.configuration.rtol,
+            _ciy_endpoint_limit(st.configuration),
         )
     end
     return _ciy_norms(st, "implicit Yee field solve and particle residual")
 end
 
 function _ciy_report(st, iteration, velocity, factors)
-    (; n, dx, c2, atol, rtol) = st.configuration
+    (; n, dx, c2) = st.configuration
+    limit = _ciy_endpoint_limit(st.configuration)
     (; electric, magnetic) = factors
     f, trial, I = st.fields, st.candidate, st.candidate_impulse
     fill!(st.status, Int64(0))
@@ -946,10 +987,10 @@ function _ciy_report(st, iteration, velocity, factors)
         magnetic,
         c2,
         dx,
-        atol + rtol,
+        limit,
     )
     ampere, faraday = _ciy_norms(st, "implicit Yee endpoint Maxwell residual")
-    max(ampere, faraday) <= atol + rtol ||
+    max(ampere, faraday) <= limit ||
         throw(ArgumentError("CUDA implicit Yee endpoint Maxwell rows failed tolerance"))
     _ciy_charge!(st, trial.rho, [w.orbit for w in st.motion])
     gauss, continuity = _ciy_constraints!(st, f, trial, I)
@@ -969,11 +1010,12 @@ end
 function _ciy_solve!(st, openings, h)
     factors = _ciy_factors(st.configuration, h, st.reference_courant)
     response = _ciy_response_at(st.configuration, h)
-    (; atol, rtol, max_iterations) = st.configuration
+    (; max_iterations) = st.configuration
+    limit = _ciy_endpoint_limit(st.configuration)
     for iteration = 1:max_iterations
         first_trial = iteration == 1
         velocity, bound = _ciy_trial!(st, openings, factors, first_trial, response)
-        if max(velocity, bound) <= atol + rtol
+        if max(velocity, bound) <= limit
             # The first trial reads the immutable opening velocities directly.
             # Only a first-trial acceptance needs a distinct endpoint copy.
             # Every later trial already owns its predicted velocity vectors.

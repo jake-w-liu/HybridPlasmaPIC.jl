@@ -29,6 +29,23 @@ function _ciy_endpoint_constraints!(status, rho0, rho1, E, I, dx, atol, rtol, n)
     return nothing
 end
 
+# One normal Float64 contributes at most one signed 24-bit digit per bin.
+# A grid has fewer than 2^31 cells, so no bin needs more than 55 magnitude bits.
+function _ciy_sum_digits!(status, digits, rows, offset, stride, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds for d = 1:length(rows)
+            value = rows[d][i]
+            if _ch_supported(value)
+                _cyp_bin_add!(digits, stride, offset + d, value)
+            else
+                _ch_flag!(status, 5, i, d)
+            end
+        end
+    end
+    return nothing
+end
+
 # Openings and endpoints are sorted separately, since charge must be a
 # deterministic function of the public coordinates, even after a crossing.
 function _ciy_keys!(status, keys, x, L, dx, n, count)

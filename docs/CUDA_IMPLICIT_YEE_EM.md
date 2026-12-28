@@ -33,7 +33,11 @@ Populations may be empty. The grid requires at least six cells with
 Longitudinal B must be spatially constant. Initialization keeps the
 transverse seeds and B. It reconstructs longitudinal E from charge by the
 staggered Gauss inverse with prescribed `mean_electric_x`. The mean charge
-and full Gauss residual must pass before publication. Normal or zero
+and full Gauss residual must pass before publication. Initialization and
+first-step replay also sum the stored longitudinal field in signed
+integer bins. Its mean must agree with the prescribed bias within
+`atol + rtol * max(1, abs(mean_electric_x))`. A large alternating field
+can otherwise erase a uniform bias while passing Gauss. Normal or zero
 Float64 is required for physical storage and checked products.
 
 ## Fixed nodal charge
@@ -207,8 +211,8 @@ receipt. A second check on the GPU bounds both sides of each defect
 with directed rounding. It retains the low parts of sums, products
 and endpoint means. The inputs to this check are the represented
 coefficients, gathered fields, deposited impulse and, when applicable,
-the proper-velocity discrete gradient. It uses the same tolerance as
-the first check. This catches loss of a small field between a large
+the proper-velocity discrete gradient. It rounds the tolerance downward
+so that a rounded-up sum of the two tolerances cannot admit a larger defect. This catches loss of a small field between a large
 curl and an opposing impulse as well as cancellation between rounded
 magnetic force products. See the [tests and timings](../benchmark/measurements/cuda_implicit_response_2026_12_27/README.md#endpoint-cancellation).
 
