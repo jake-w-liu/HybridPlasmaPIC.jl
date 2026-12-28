@@ -1237,6 +1237,12 @@ also covers 216 rectangular cases, independent velocity and field checks,
 3,626 package assertions and two, four and eight ranks. Four of 18
 serial trials at W = 4096 still stop without publication.
 
+**P14 long collision histories.** The resident count checks now use the
+per-cell capacity of the two populations and the parity of matched visits
+for two rows on each side in two cells. [Exhaustive controls](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/joint/overlap/README.md)
+excluded 11,310 previously admitted impossible totals through 24 intervals.
+Both CUDA versions passed 5,045 combined host and physical checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

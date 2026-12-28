@@ -401,7 +401,11 @@ exercise both precisions. A [joint count table](../benchmark/measurements/cartes
 checks the two cross populations together up to eight rows per side
 and four earlier intervals. For longer histories a bounded sum test
 excludes impossible numbers of visits. Additional active populations
-are constrained by the remaining self counts. Larger populations use
+are constrained by the remaining self counts. The
+[minimum occupied cell count](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/ordered/joint/overlap/README.md)
+also limits lost overlaps. In two cells with two rows per population
+and both self channels active, matched visits and their self pairs have
+the same parity across any number of intervals. Larger populations use
 algebraic bounds. The receipts cannot recover unique cell
 membership in earlier intervals. [Charged cells and restart
 controls](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/README.md)

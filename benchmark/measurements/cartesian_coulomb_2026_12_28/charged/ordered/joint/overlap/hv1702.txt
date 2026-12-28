@@ -1,0 +1,4 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+(small = 33334, mixed = 33333, large = 33333, largest_k = 4294967294)
+  0.739316 seconds (11.61 M allocations: 526.392 MiB, 11.61% gc time, 56.49% compilation time)
+exit = 0

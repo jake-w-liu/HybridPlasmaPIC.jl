@@ -1,0 +1,7 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+Test Summary:                                                   | Pass  Total  Time
+Actual inventory, k accumulated histories and one last interval |   77     77  0.1s
+(checked = 1813640, valid = 1413514, outer = 348122)
+  2.667248 seconds (9.60 M allocations: 776.696 MiB, 5.00% gc time, 12.48% compilation time)
+(large_grids = 9696,)
+exit = 0

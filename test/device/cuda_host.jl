@@ -161,6 +161,43 @@ end
     end
 end
 
+@testset "Long two-cell histories retain the self-pair cost of a missing visit" begin
+    rows = [(q = q, m = 1.0, weight = ones(2)) for q in (1.0, -1.0)]
+    for pairing in (:matched, :reuse)
+        cross = (; species = (1, 2), gcoeff = 1, pairing)
+        law = (; seed = 7, u_floor = 1 / 8, gcoeff = 1, cross)
+        cfg = E._ces_coulomb_configuration(law, DT, rows, 0.5)
+        empty = E._ces_zero_coulomb(zero(UInt64), cfg)
+        # Exhaust all assignments of two rows per species to two cells.
+        # The closing interval splits both populations between the cells.
+        choices = Set{Tuple{Int,Int}}()
+        for a = 0:2, b = 0:2
+            count(x, y) = iszero(x * y) ? 0 : pairing === :matched ? min(x, y) : max(x, y)
+            push!(choices, ((a != 1) + (b != 1), count(a, b) + count(2 - a, 2 - b)))
+        end
+        histories = Set([(0, 0)])
+        for k = 1:8
+            histories = Set(x .+ y for x in histories for y in choices)
+            k in (5, 8) || continue
+            for events = 0:2k, visits = 0:2k
+                counts = (; empty.cross..., pair_events = 2, total_pair_events = visits + 2)
+                phase = (; empty..., total_pair_events = events, cross = counts)
+                if (events, visits) in histories
+                    @test E._ces_validate_coulomb(cfg, phase, k + 1, rows, 2) === nothing
+                else
+                    @test_throws "cross Coulomb counts" E._ces_validate_coulomb(
+                        cfg,
+                        phase,
+                        k + 1,
+                        rows,
+                        2,
+                    )
+                end
+            end
+        end
+    end
+end
+
 const MODEL = HybridModel(IsothermalElectrons(1 / 16))
 @testset "Resident fixed steps use the accumulated clock" begin
     dt = 0.1

@@ -93,10 +93,15 @@ function _des_cross_events_fit(bounds, pairs, events, triplets, intervals)
     end
     self_a || self_b || return true
 
-    # Count rows beyond the first in each occupied cell of a self-active
-    # population. Non-singleton cells use 2P - 3T rows, and at least T
-    # cells (one if P > 0). Other active species can only loosen this bound.
-    extra = 2 * Int128(events) - 3 * Int128(triplets) - max(triplets, !iszero(events))
+    # A cell holding r >= 2 rows contributes floor(r/2) units of
+    # P - 2T and one triplet if r is odd. At most floor(n/2) units
+    # fit in any one cell of a population of size n. Subtract at least
+    # that many occupied cells from the 2U + T participating rows.
+    # The resulting bound is nondecreasing in both U and T, so adding
+    # unrelated species to the observed totals can only loosen it.
+    units = Int128(events) - 2 * Int128(triplets)
+    per_cell = div(max(self_a ? a : 0, self_b ? b : 0), 2)
+    extra = iszero(per_cell) ? Int128(0) : 2units + triplets - max(triplets, cld(units, per_cell))
     # Each common cell contributes an event. Without a self channel a
     # nonempty population guarantees only one occupied cell per interval.
     occupied = (self_a ? a : min(a, 1)) + (self_b ? b : min(b, 1))
@@ -383,6 +388,14 @@ function _des_coulomb_inventory(active, owner, phase, step, species, cells, cros
                 (i, ps) in enumerate(species) if !(i in cross.species) && active(i)
             )
             other = _des_self_bounds(others, cells)
+            if !reuse && self_a && self_b && cells == a == b == 2 && iszero(other.pair_limit)
+                # Splitting one population between the two cells gives
+                # exactly one match if and only if the other stays
+                # together. Thus prior self and matched totals have the
+                # same parity, even across arbitrarily many intervals.
+                isodd(earlier) == isodd(prior_events) ||
+                    throw(ArgumentError("$owner cross Coulomb counts contradict self parity"))
+            end
             grid = _des_visit_grid(bounds)
             _des_visit_history_fit(grid, other, last, pair_events, triplets, Int(step > 0)) &&
                 _des_visit_history_fit(

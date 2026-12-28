@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+reuse = false
+checked = 20824
+valid = 5524
+extra = 9160
+reuse = true
+checked = 20824
+valid = 5524
+extra = 2150
+exit = 0
