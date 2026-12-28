@@ -1540,6 +1540,17 @@ passed the 2,060 focused checks and 72 restores across the two runtime
 directions. Transfers and kernel launches fell. Elapsed time increased
 in some cases, including the 33³ Float32 case on CUDA.jl 6.6.0.
 
+**Physical CUDA regression at `3adfe480`.** Both suites ran outside
+MPI on the RTX PRO 4000 Blackwell with Julia 1.13.5 and driver 596.36.
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/3adfe480-6.4.1.txt)
+passed 90,671 checks in 38m37.8s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/3adfe480-6.txt)
+passed 90,671 in 38m07.9s. The same revision passed
+[all 11 CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52297737044).
+The suites include the first coupled spectral implicit EM tests
+and the slab endpoint controls. The subsequent opening checks, FFT
+reductions, new source order and shared status read postdate these runs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
