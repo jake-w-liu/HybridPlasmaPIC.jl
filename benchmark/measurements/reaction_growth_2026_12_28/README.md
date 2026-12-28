@@ -95,3 +95,12 @@ to recompute the references from the [recorded table](case49/49_reaction_statist
 [The largest absolute discrepancy](case49_crosscheck.txt) was
 6.96 × 10⁻¹⁴. These runs preceded the light-target correction.
 The broader reaction, migration and resource gates remain open.
+
+## Migration after growth
+
+On the `e3eb3195` reaction sources, [two](mig98r2.txt),
+[four](mig98r4.txt) and [eight](mig98r8.txt) Microsoft MPI ranks
+passed 147 assertions per rank. Run the [same migration test](../ionization_history_2026_12_27/migration.jl)
+with the MPI harness on one node, bounds checks and one Julia and BLAS
+thread per process. The source step remains serial. The test moves the
+resulting populations between ranks and verifies every received row.

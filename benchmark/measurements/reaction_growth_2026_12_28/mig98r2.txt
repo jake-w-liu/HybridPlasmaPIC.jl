@@ -1,0 +1,11 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 2
+Testing ../benchmark/measurements/ionization_history_2026_12_27/migration
+Test Summary:                                                     | Pass  Total   Time
+../benchmark/measurements/ionization_history_2026_12_27/migration |  147    147  16.2s
+peak=1170538496
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 2
+Testing ../benchmark/measurements/ionization_history_2026_12_27/migration
+Test Summary:                                                     | Pass  Total   Time
+../benchmark/measurements/ionization_history_2026_12_27/migration |  147    147  16.2s
+peak=1160220672
+exit = 0
