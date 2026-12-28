@@ -64,3 +64,27 @@ Its [warmed batches](warm.jl) include 32,768-marker neutral MCC
 with a supplied workspace. After the direction fixes, median time
 per call was 1.829 ms in Float32 and 1.583 ms in Float64 with zero
 allocated bytes in both precisions. These are absolute measurements.
+
+## Rounding mode and memory of the internal BigFloat helper
+
+An affine root has magnitude |s ± √(N/D)| / d after clearing
+the rational addend's denominator. If the two terms nearly
+cancel and the result is nonzero, |s²D − N| ≥ 1. Multiplication
+by the conjugate therefore gives a lower bound for the residual.
+The total bit width of the four integers bounds both the upper
+and lower exponents. This permits most of a binary search across
+MPFR's exponent range to compare widths before shifting integers.
+
+[The original probe](bounds_pre.txt) used 65,000 bytes at exponent
+limit 256 and 7,424,984 at 4,194,304 for a 90-bit evaluation of
+1 + 1/√2. [The revised search](bounds_post.txt) used 63,120 and
+63,680 bytes. [The driver](bounds_post.jl) includes 105 independent
+checks at 24, 90 and 255 bits against 6,700-bit arithmetic.
+[Four directed cases](modes_pre.txt) also disagreed on the last
+rounding increment when the rational addend was zero. The pure
+radical now uses the caller's active rounding mode.
+
+[closeout.jl](closeout.jl) repeated all these cases and the
+[30 mode comparisons, 7,190 package arithmetic checks and
+independent physics checks](closeout.txt). These internal BigFloat
+results do not extend the particle models' advertised precisions.

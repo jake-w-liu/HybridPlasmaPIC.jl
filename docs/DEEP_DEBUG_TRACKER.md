@@ -1797,6 +1797,16 @@ hazard checks covered 1,920 records. Case 49 matched the control's
 from an older archive, backend scope and remaining G7–G10 checks
 are recorded separately.
 
+**A186, stored weights, neutral scattering and exact arithmetic.**
+[The independent audit](../benchmark/measurements/affine_receipts_2026_12_29/README.md) passed 155,218
+IEEE root checks. Flushing subnormals could hide a half-unit charge
+from periodic neutrality. Scripted collision draws reversed a
+transverse sign or changed the next ionization decision. The corrected
+kernels passed the independent and package controls. Narrow MPFR
+ranges and directed BigFloat rounding are covered separately.
+At the largest tested exponent limit the internal 90-bit root sum
+went from 7,424,984 to 63,680 allocated bytes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

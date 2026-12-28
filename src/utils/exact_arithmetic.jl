@@ -245,7 +245,8 @@ function _round_inverse_root_sum(
         return result
     end
     if iszero(a)
-        result = _sqrt_from_exact(T, b^2 / norm2, Int128(0), RoundNearest, b < 0)
+        mode = T === BigFloat ? rounding(BigFloat) : RoundNearest
+        result = _sqrt_from_exact(T, b^2 / norm2, Int128(0), mode, b < 0)
         isfinite(result) || throw(ArgumentError("$context is outside its materialized range"))
         return result
     end
@@ -281,6 +282,23 @@ function _round_inverse_root_sum(
             direction < 0,
             context,
         )
+    elseif T === BigFloat
+        # MPFR's exponent range can dwarf the operands. For
+        # x = |s ± sqrt(N/D)| / d, the sum of the four integer widths
+        # bounds |log2(x)|. For cancellation use |s²D - N| >= 1 and
+        # divide by D*d*(|s| + sqrt(N/D)). Exact zero was handled above.
+        bound = sum(
+            z -> ndigits(z; base = 2),
+            (signed, den, numerator(square), denominator(square)),
+        )
+        function bounded_compare(n, e)
+            iszero(n) && return 1
+            width = ndigits(n; base = 2) + e
+            width > bound && return -1
+            width <= -bound && return 1
+            return compare(n, e)
+        end
+        return _round_finite_component(T, bounded_compare, direction < 0, context)
     end
     return _round_finite_component(T, compare, direction < 0, context)
 end

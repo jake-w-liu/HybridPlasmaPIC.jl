@@ -1,0 +1,29 @@
+Starting bounds_pre with 14.3315963745117 GiB free at 2026-12-29T00:44:25.4686895+08:00
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+native exponent limits=(-1073741823, 1073741823)
+(width = 256, bytes = 65000, seconds = 8.26e-5, value = 1.7071067811865475244008443615)
+(width = 16384, bytes = 79304, seconds = 0.0001422, value = 1.7071067811865475244008443615)
+(width = 262144, bytes = 299600, seconds = 0.0004004, value = 1.7071067811865475244008443615)
+(width = 4194304, bytes = 7424984, seconds = 0.0069194, value = 1.7071067811865475244008443615)
+
+BigFloat bracket respects actual operand widths: Test Failed at <audit>\bounds_pre.jl:28
+  Expression: (rows[var"end"]).bytes < 4 * (rows[1]).bytes
+   Evaluated: 7424984 < 260000
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <audit>\bounds_pre.jl:28 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] (::var"#probe##2#probe##3"{BigFloat, Vector{Any}, Tuple{Int32, Int32}})()
+     @ Main <audit>\bounds_pre.jl:27
+Test Summary:                                   | Pass  Fail  Total  Time
+BigFloat bracket respects actual operand widths |    1     1      2  0.8s
+RNG of the outermost testset: Xoshiro(0x2cf2fb3ed9152912, 0x636b7ee77245d1d5, 0x5d6f74e9815ec549, 0x2ef2de51d3e33be5, 0x7306d4c181f71c41)
+ERROR: LoadError: Some tests did not pass: 1 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <audit>\bounds_pre.jl:32
+Exit 1 2026-12-29T00:44:51.4773933+08:00

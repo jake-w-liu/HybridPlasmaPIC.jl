@@ -133,6 +133,33 @@ end
     )
 end
 
+@testset "Small root sums stay small as the MPFR exponent range grows" begin
+    limits = Base.MPFR.get_emin(), Base.MPFR.get_emax()
+    try
+        setprecision(BigFloat, 90) do
+            args = (BigFloat, Q(1), Q(1), Q(2), "root")
+            target = rounded(BigFloat, wide(() -> 1 + inv(sqrt(BigFloat(2)))))
+            bytes = map((256, 1 << 22)) do width
+                Base.MPFR.set_emin!(-width)
+                Base.MPFR.set_emax!(width)
+                @test H._round_inverse_root_sum(args...) == target
+                allocations(H._round_inverse_root_sum, args...)
+            end
+            @test last(bytes) <= 4first(bytes)
+            for mode in MODES, s in (-1, 1)
+                setrounding(BigFloat, mode) do
+                    target = BigFloat(s) / 3
+                    root(a, b) = H._round_inverse_root_sum(BigFloat, Q(a), Q(b), Q(9), "root")
+                    @test root(0, s) == root(s, -2s) == target
+                end
+            end
+        end
+    finally
+        Base.MPFR.set_emin!(limits[1])
+        Base.MPFR.set_emax!(limits[2])
+    end
+end
+
 @testset "Root sum floors across cancellation and IEEE midpoints" begin
     for T in (Float16, Float32, Float64), x in hard_cases(T), direction in (-1, 1)
         # Make the exact sum x with either sign of the radical, including

@@ -1,0 +1,117 @@
+Starting closeout with 13.8113670349121 GiB free at 2026-12-29T00:46:55.4192274+08:00
+RoundingMode{:Nearest}() -1/3 via rational=-0.33333333333333333333333333347 pure radical=-0.33333333333333333333333333347 affine=-0.33333333333333333333333333347 expected=-0.33333333333333333333333333347
+RoundingMode{:Nearest}() 1/3 via rational=0.33333333333333333333333333347 pure radical=0.33333333333333333333333333347 affine=0.33333333333333333333333333347 expected=0.33333333333333333333333333347
+RoundingMode{:Down}() -1/3 via rational=-0.33333333333333333333333333347 pure radical=-0.33333333333333333333333333347 affine=-0.33333333333333333333333333347 expected=-0.33333333333333333333333333347
+RoundingMode{:Down}() 1/3 via rational=0.33333333333333333333333333306 pure radical=0.33333333333333333333333333306 affine=0.33333333333333333333333333306 expected=0.33333333333333333333333333306
+RoundingMode{:Up}() -1/3 via rational=-0.33333333333333333333333333306 pure radical=-0.33333333333333333333333333306 affine=-0.33333333333333333333333333306 expected=-0.33333333333333333333333333306
+RoundingMode{:Up}() 1/3 via rational=0.33333333333333333333333333347 pure radical=0.33333333333333333333333333347 affine=0.33333333333333333333333333347 expected=0.33333333333333333333333333347
+RoundingMode{:FromZero}() -1/3 via rational=-0.33333333333333333333333333347 pure radical=-0.33333333333333333333333333347 affine=-0.33333333333333333333333333347 expected=-0.33333333333333333333333333347
+RoundingMode{:FromZero}() 1/3 via rational=0.33333333333333333333333333347 pure radical=0.33333333333333333333333333347 affine=0.33333333333333333333333333347 expected=0.33333333333333333333333333347
+RoundingMode{:ToZero}() -1/3 via rational=-0.33333333333333333333333333306 pure radical=-0.33333333333333333333333333306 affine=-0.33333333333333333333333333306 expected=-0.33333333333333333333333333306
+RoundingMode{:ToZero}() 1/3 via rational=0.33333333333333333333333333306 pure radical=0.33333333333333333333333333306 affine=0.33333333333333333333333333306 expected=0.33333333333333333333333333306
+Test Summary:                               | Pass  Total  Time
+Equivalent BigFloat representations of ±1/3 |   30     30  2.0s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+native exponent limits=(-1073741823, 1073741823)
+(width = 256, bytes = 63120, seconds = 5.54e-5, value = 1.7071067811865475244008443615)
+(width = 16384, bytes = 63360, seconds = 5.73e-5, value = 1.7071067811865475244008443615)
+(width = 262144, bytes = 63520, seconds = 6.35e-5, value = 1.7071067811865475244008443615)
+(width = 4194304, bytes = 63680, seconds = 7.57e-5, value = 1.7071067811865475244008443615)
+Test Summary:                                   | Pass  Total  Time
+BigFloat bracket respects actual operand widths |    2      2  0.0s
+Test Summary:                         | Pass  Total  Time
+MPFR against independent wide radical |  105    105  0.2s
+Test Summary:          | Pass  Total  Time
+Final exact primitives | 7190   7190  6.6s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+(mode = RoundingMode{:Nearest}(), mult = -1, expected = -1.0, raw = -1.0, scaled = -1.0, root = -1.0, ledger = -1//1)
+(mode = RoundingMode{:Nearest}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 1//1)
+(mode = RoundingMode{:Up}(), mult = -1, expected = -1.0, raw = -1.0, scaled = -1.0, root = -1.0, ledger = -1//1)
+(mode = RoundingMode{:Up}(), mult = 1, expected = 1.0000000000000000000000000016, raw = 1.0000000000000000000000000016, scaled = 1.0000000000000000000000000016, root = 1.0000000000000000000000000016, ledger = 618970019642690137449562113//618970019642690137449562112)
+(mode = RoundingMode{:Down}(), mult = -1, expected = -1.0000000000000000000000000016, raw = -1.0000000000000000000000000016, scaled = -1.0000000000000000000000000016, root = -1.0000000000000000000000000016, ledger = -618970019642690137449562113//618970019642690137449562112)
+(mode = RoundingMode{:Down}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 1//1)
+(mode = RoundingMode{:ToZero}(), mult = -1, expected = -1.0, raw = -1.0, scaled = -1.0, root = -1.0, ledger = -1//1)
+(mode = RoundingMode{:ToZero}(), mult = 1, expected = 1.0, raw = 1.0, scaled = 1.0, root = 1.0, ledger = 1//1)
+(mode = RoundingMode{:FromZero}(), mult = -1, expected = -1.0000000000000000000000000016, raw = -1.0000000000000000000000000016, scaled = -1.0000000000000000000000000016, root = -1.0000000000000000000000000016, ledger = -618970019642690137449562113//618970019642690137449562112)
+(mode = RoundingMode{:FromZero}(), mult = 1, expected = 1.0000000000000000000000000016, raw = 1.0000000000000000000000000016, scaled = 1.0000000000000000000000000016, root = 1.0000000000000000000000000016, ledger = 618970019642690137449562113//618970019642690137449562112)
+Test Summary:                                                      | Pass  Total  Time
+Unscaled conversion with compact MPFR and analytic rounding target |   40     40  0.0s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Independent IEEE checks for Float16 = 128416
+  4.761110 seconds (74.86 M allocations: 1.876 GiB, 32.45% gc time, 2.75% compilation time)
+Independent IEEE checks for Float32 = 7938
+  0.726179 seconds (5.62 M allocations: 222.365 MiB, 25.87% gc time, 17.32% compilation time)
+Independent IEEE checks for Float64 = 18864
+  1.374823 seconds (13.56 M allocations: 596.573 MiB, 20.42% gc time, 7.53% compilation time)
+T=Float32 k=60 h=10 received=(-7.6032664f-33, 2.7902949f-15, 0.0f0) expected=(-7.6032664f-33, 2.7902949f-15, 0.0f0)
+T=Float32 k=85 h=80 received=(-7.972603f-27, 0.09817477f0, 0.0f0) expected=(-7.972603f-27, 0.09817477f0, 0.0f0)
+T=Float32 k=100 h=100 received=(-7.785745f-30, 3.1415927f0, 0.0f0) expected=(-7.785745f-30, 3.1415927f0, 0.0f0)
+T=Float32 k=120 h=119 received=(-3.7125324f-36, 1.5707964f0, 0.0f0) expected=(-3.7125324f-36, 1.5707964f0, 0.0f0)
+T=Float64 k=40 h=0 received=(-8.163945414149153e-24, 2.857261873568671e-12, 0.0) expected=(-8.163945414149153e-24, 2.857261873568671e-12, 0.0)
+T=Float64 k=72 h=0 received=(-4.4256836770367914e-43, 6.652581211106552e-22, 0.0) expected=(-4.4256836770367914e-43, 6.652581211106552e-22, 0.0)
+T=Float64 k=100 h=0 received=(-6.141869897442464e-60, 2.4782796245465248e-30, 0.0) expected=(-6.141869897442464e-60, 2.4782796245465248e-30, 0.0)
+T=Float64 k=140 h=128 received=(-1.7287826863424967e-45, 0.0007669903939428206, 0.0) expected=(-1.7287826863424967e-45, 0.0007669903939428206, 0.0)
+T=Float64 k=400 h=600 received=(-6.141869897442464e-60, 5.048344754617994e60, 0.0) expected=(-6.141869897442464e-60, 5.048344754617994e60, 0.0)
+T=Float64 k=600 h=800 received=(-3.8220950206419896e-120, 5.048344754617994e60, 0.0) expected=(-3.8220950206419896e-120, 5.048344754617994e60, 0.0)
+T=Float64 k=900 h=1000 received=(-1.4801414274724007e-240, 3.982441812995697e30, 0.0) expected=(-1.4801414274724007e-240, 3.982441812995697e30, 0.0)
+Test Summary:                     | Pass  Total  Time
+Independent equal-mass scattering |   22     22  1.7s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                            | Pass  Total  Time
+RF heating, cancellation, signed underflow, pending work | 1444   1444  0.8s
+Test Summary:                                                       | Pass  Total  Time
+Electron ion cell heat, pivot order, zero weight, and exact budgets |  576    576  2.9s
+Test Summary:                                    | Pass  Total  Time
+Elliptic annulus, rotating diffuse thermal walls |  360    360  2.2s
+Test Summary:                                                    | Pass  Total  Time
+Relativistic capture uses physical gamma and cancels rest energy |   44     44  0.3s
+Peak working set bytes from Sys.maxrss() = 814678016
+Signed transverse check T=Float32 t=1.0e-45 got=(1.9816712f28, 8.5153035f-20, 1.9807038f28) target=(1.9816712f28, 8.5153035f-20, 1.9807038f28)
+Signed transverse check T=Float64 t=5.0e-324 got=(4.226356338149121e270, 2.764812840190811e-60, 4.226356249085321e270) target=(4.226356338149121e270, 2.764812840190811e-60, 4.226356249085321e270)
+Two-step T=Float64 k=100 v=(-1.0, -4.9565592490930495e-30, 0.0) u=(0.0, -1.9321519651027914e-46, 0.0) got=(-9.576825693283551e-76, -2.3624568230229667e-63, 0.0) target=(-9.576825693283551e-76, -2.3624568230229667e-63, 0.0)
+Threshold 3.8725919148493183e-121 expected=0 actual=0
+Two-step T=Float64 k=101 v=(-1.0, -2.4782796245465248e-30, 0.0) u=(0.0, -9.660759825513957e-47, 0.0) got=(-2.3942064233208878e-76, -1.1812284115114834e-63, 0.0) target=(-2.3942064233208878e-76, -1.1812284115114834e-63, 0.0)
+Threshold 2.420369946780824e-122 expected=0 actual=0
+Two-step T=Float64 k=102 v=(-1.0, -1.2391398122732624e-30, 0.0) u=(0.0, -4.830379912756978e-47, 0.0) got=(-5.9855160583022194e-77, -5.906142057557417e-64, 0.0) target=(-5.9855160583022194e-77, -5.906142057557417e-64, 0.0)
+Threshold 1.512731216738015e-123 expected=0 actual=0
+Two-step T=Float64 k=103 v=(-1.0, -6.195699061366312e-31, 0.0) u=(0.0, -2.415189956378489e-47, 0.0) got=(-1.4963790145755549e-77, -2.9530710287787084e-64, 0.0) target=(-1.4963790145755549e-77, -2.9530710287787084e-64, 0.0)
+Threshold 9.454570104612593e-125 expected=0 actual=0
+Two-step T=Float64 k=104 v=(-1.0, -3.097849530683156e-31, 0.0) u=(0.0, -1.2075949781892446e-47, 0.0) got=(-3.740947536438887e-78, -1.4765355143893542e-64, 0.0) target=(-3.740947536438887e-78, -1.4765355143893542e-64, 0.0)
+Threshold 5.909106315382871e-126 expected=0 actual=0
+Test Summary:           | Pass  Total  Time
+Direction and secondary |   24     24  1.3s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Float32 Float32[1.0f-45] sum / expected = 1//1
+Float32 Float32[0.0, 1.0f-45] sum / expected = 1//1
+Float32 Float32[1.0f-45, 1.0f-45, -1.0f-45] sum / expected = 1//1
+Float32 Float32[1.0, -1.0, 1.0f-45] sum / expected = 1//1
+Float32 Float32[5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39] sum / expected = 1//1
+Float32 Float32[3.4028235f38, 5.877472f-39, -3.4028235f38, -1.0f-45] sum / expected = 1//1
+T=Float32 q=8.507059e37 w=5.877472e-39 expected charge=1//2 background=0.0 normal=rejected flushed=rejected
+T=Float32 q=8.507059e37 w=5.877472e-39 expected charge=1//2 background=-0.5 normal=accepted flushed=accepted
+Float64 [5.0e-324] sum / expected = 1//1
+Float64 [0.0, 5.0e-324] sum / expected = 1//1
+Float64 [5.0e-324, 5.0e-324, -5.0e-324] sum / expected = 1//1
+Float64 [1.0, -1.0, 5.0e-324] sum / expected = 1//1
+Float64 [1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308] sum / expected = 1//1
+Float64 [1.7976931348623157e308, 1.1125369292536007e-308, -1.7976931348623157e308, -5.0e-324] sum / expected = 1//1
+T=Float64 q=4.49423283715579e307 w=1.1125369292536007e-308 expected charge=1//2 background=0.0 normal=rejected flushed=rejected
+T=Float64 q=4.49423283715579e307 w=1.1125369292536007e-308 expected charge=1//2 background=-0.5 normal=accepted flushed=accepted
+Test Summary:                                       | Pass  Total  Time
+Exact inventories and neutrality in a flushing mode |   22     22  0.7s
+Exit 0 2026-12-29T00:47:47.9783204+08:00
