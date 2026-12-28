@@ -510,6 +510,14 @@ replays the latest kick before publishing. Live receivers lack the earlier
 maps. For each receiver, the largest balance across toroidal sectors
 at each radial and poloidal node gives a lower bound on the common dose.
 Their sum cannot exceed the cumulative mapped energy per sector.
+Since each kick takes either the full balance or zero, the remaining
+energy at a node must be a sum of consecutive doses ending at the
+latest delivery. With one previous step every positive balance on
+the same ring must therefore be equal. With more steps, the number
+of distinct positive balances on that ring cannot exceed the number
+of previous steps. For a prescribed map, dividing a partial balance
+by the local power also identifies how much exposure followed the
+last release. These checks cannot reconstruct the full earlier history.
 The test file below checks one endpoint kick at warm, cold,
 sparse, wall and unresolved sites against the formulas above. It also follows
 energy that waits at a sparse site until after the launch is spent, with raw and

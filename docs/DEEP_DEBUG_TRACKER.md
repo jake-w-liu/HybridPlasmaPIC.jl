@@ -728,6 +728,15 @@ remain visible alongside the clean repeat. The separate 847 checks
 covered independent rays, spatial and marker refinement and coupling
 time. This run predates the next review of saved dose and ray power.
 
+**Annular ion heat retained across steps.** Redistributing half
+a previous dose within the same ring changed the next ideal work
+from 3/32768 to 1/16384 without changing the total energy balance.
+The reader now bounds the number of distinct unreleased balances
+by the available intervals. Fixed maps also share release times
+and check the time grid for constant envelopes. The first corrected
+selection passed 1,454 assertions including unchanged raw and
+archive continuation. This is a necessary history check.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

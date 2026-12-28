@@ -650,12 +650,34 @@ end
 # receives the same dose at a given (r, theta), even when retracing changes
 # the map. Its largest remaining balance therefore bounds the common dose
 # from below. For a prescribed map we know the dose at each site exactly.
-function _tah_ion_rf_pending_bounds(pending, heat::_TAHIonRFHeating, exposure)
+function _tah_ion_rf_pending_bounds(pending, heat::_TAHIonRFHeating{T}, exposure, steps) where {T}
+    # A kick empties a site or leaves the entire dose. A strict partial
+    # balance must start after one of the earlier step boundaries. For
+    # a fixed map the exposure at that boundary is common to all sites.
+    releases = Set{_CompositeQ}()
+    limit = _step_time_denominator(T)
     for I in CartesianIndices(heat.node_power)
-        waiting = maximum(view(pending, I, :))
-        iszero(waiting) ||
-            waiting <= exposure * heat.node_power[I] ||
-            throw(ArgumentError("annular ion RF pending heat exceeds the site's supply"))
+        balances = view(pending, I, :)
+        all(iszero, balances) && continue
+        power = heat.node_power[I]
+        supply = exposure * power
+        for waiting in balances
+            (iszero(waiting) || waiting == supply) && continue
+            waiting <= supply ||
+                throw(ArgumentError("annular ion RF pending heat exceeds the site's supply"))
+            released = exposure - waiting / power
+            # A positive balance after release rules out an already
+            # depleted launch, even if the final exposure hit its cap.
+            if heat.envelope === nothing
+                _step_time_on_grid(released, limit) ||
+                    throw(ArgumentError("annular ion RF pending heat is off the timestep grid"))
+            end
+            if steps <= length(pending)
+                push!(releases, released)
+                length(releases) < steps ||
+                    throw(ArgumentError("annular ion RF pending heat needs more release intervals"))
+            end
+        end
     end
     return nothing
 end
@@ -667,11 +689,29 @@ function _tah_ion_rf_pending_bounds(pending, mapped)
     return nothing
 end
 
-function _tah_ion_rf_replay(st, history, time, h, species)
+function _tah_ion_rf_pending_bounds(pending, mapped, steps)
+    _tah_ion_rf_pending_bounds(pending, mapped)
+    steps >= size(pending, 3) && return nothing
+    # A live map changes between steps. Within one ring the positive
+    # balances must still be suffix sums of the same sequence of doses.
+    balances = Set{_CompositeQ}()
+    for ring in eachslice(pending; dims = (1, 2))
+        empty!(balances)
+        for waiting in ring
+            iszero(waiting) && continue
+            push!(balances, waiting)
+            length(balances) <= steps ||
+                throw(ArgumentError("annular ion RF pending heat needs more release intervals"))
+        end
+    end
+    return nothing
+end
+
+function _tah_ion_rf_replay(st, history, time, count, h, species)
     heat = st.ion_rf_heating
     heat === nothing && return nothing
     heat isa _TAHJointIonRFHeating &&
-        return _tah_joint_ion_rf_replay(st, heat, history, time, h, species)
+        return _tah_joint_ion_rf_replay(st, heat, history, time, count, h, species)
     if heat isa _TAHIonRFFeedback && _tah_ion_rf_multi(heat)
         ray = heat.ray
         _tah_multi_ion_rf_bind_populations(
@@ -686,9 +726,9 @@ function _tah_ion_rf_replay(st, history, time, h, species)
     exposure = _tah_rf_interval_exposure(heat, time, h, phase.elapsed, phase.opening)
     if heat isa _TAHIonRFHeating
         prior = _tah_rf_delivered_exposure(heat, phase.opening, phase.elapsed - _exact_rational(h))
-        _tah_ion_rf_pending_bounds(phase.opening_pending, heat, prior)
+        _tah_ion_rf_pending_bounds(phase.opening_pending, heat, prior, max(0, count - 1))
     else
-        _tah_ion_rf_pending_bounds(phase.opening_pending, history.opening[1])
+        _tah_ion_rf_pending_bounds(phase.opening_pending, history.opening[1], max(0, count - 1))
     end
     node_power = _tah_ion_rf_replay_power(st.mesh, heat, history)
     return _tah_ion_rf_replay_receiver(

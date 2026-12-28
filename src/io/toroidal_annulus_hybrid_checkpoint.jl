@@ -267,7 +267,7 @@ function _tah_validate_checkpoint_locked(
             populations,
         )
     end
-    _tah_ion_rf_replay(st, ion_rf_phase, saved.time, saved.last_dt, populations)
+    _tah_ion_rf_replay(st, ion_rf_phase, saved.time, saved.step, saved.last_dt, populations)
     stage = _tah_make_stage(populations, saved.beta, saved.fields.pe, T)
     _tah_checkpoint_stage_graph(stage, saved, populations, st)
     refreshed = _tah_rhs!(

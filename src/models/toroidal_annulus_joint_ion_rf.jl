@@ -158,7 +158,7 @@ function _tah_joint_ion_rf_validate(st, heat, history::_TAHJointIonRFPhase, time
     return nothing
 end
 
-function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, h, species)
+function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, count, h, species)
     ray = heat.ray
     _tah_joint_ion_rf_bind_populations(
         typeof(time),
@@ -183,6 +183,7 @@ function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, 
         _tah_ion_rf_pending_bounds(
             history.receivers[i].opening_pending,
             first(history.opening.receivers[i]),
+            max(0, count - 1),
         )
         _tah_ion_rf_replay_receiver(
             st.mesh,

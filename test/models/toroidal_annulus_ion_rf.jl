@@ -218,6 +218,68 @@ end
     @test_throws "toroidal sector supply" H._tah_ion_rf_pending_bounds(grid, Q(8))
 end
 
+@testset "Pending ion heat can only survive whole releases" begin
+    # In sector 1 two markers take the first dose, then the fourth
+    # marker crosses a radial cell boundary. The original pair first
+    # takes heat in sector 2 at the end of the third step.
+    function first_kick()
+        mesh, entering = ring(), pair()
+        ions = ParticleSet{3,Float64}(4; q = 3, m = 5)
+        for d = 1:3
+            ions.x[d][1:2] .= entering.x[d]
+            ions.v[d][1:2] .= entering.v[d]
+            ions.x[d][3:4] .= mesh.op.coordinates[d][(2, 2, 1)[d]]
+            ions.v[d][3:4] .= 0
+        end
+        ions.weight[1:2] .= entering.weight
+        ions.weight[3:4] .= 1 / 128
+        ions.id .= 101:104
+        edge = (ions.x[1][4] + mesh.dx[1] / 2, ions.x[2][4], ions.x[3][4])
+        reach = mesh.dx[1] / 1024
+        chord = to_cartesian(mesh, edge .+ (reach, 0, 0)) .- to_cartesian(mesh, edge)
+        speed = 1 / 4
+        ions.x[1][4] = edge[1] - 1.5 * STEP * speed * reach / hypot(chord...)
+        for d = 1:3
+            ions.v[d][4] = speed * chord[d] / hypot(chord...)
+        end
+        run = annulus(; others = [ions], ion_rf_heating = source())
+        step!(run..., STEP)
+        return run
+    end
+    function split_dose(saved)
+        changed = deepcopy(saved)
+        phase = changed.ion_rf_phase
+        dose = RATE * Q(STEP)
+        @test phase.opening_pending[2, 2, :] == [0, dose, dose]
+        @test iszero(phase.last_work.ideal)
+        for grid in (phase.opening_pending, phase.pending)
+            grid[2, 2, 1] += dose / 2
+            grid[2, 2, 2] -= dose / 2
+        end
+        return changed
+    end
+    message = "pending heat needs more release intervals"
+    check_restart(
+        first_kick,
+        (st, species) -> step!(st, species, STEP);
+        refused = [message => split_dose],
+    )
+    run = first_kick()
+    step!(run..., STEP)
+    step!(run..., STEP)
+    @test report(run).last_work.ideal == RATE * LIMIT
+
+    # Three unequal positive balances cannot arise in two live doses.
+    grid = zeros(Q, 3, 5, 3)
+    grid[2, 2, :] = RATE * Q(STEP) .* [1 // 4, 1 // 2, 1]
+    @test_throws message H._tah_ion_rf_pending_bounds(grid, 3RATE * Q(STEP), 2)
+    @test H._tah_ion_rf_pending_bounds(grid, 3RATE * Q(STEP), 3) === nothing
+    @test_throws message H._tah_ion_rf_pending_bounds(grid, source(), Q(STEP), 2)
+    @test H._tah_ion_rf_pending_bounds(grid, source(), Q(STEP), 3) === nothing
+    grid[2, 2, 1] /= 3
+    @test_throws "off the timestep grid" H._tah_ion_rf_pending_bounds(grid, source(), Q(STEP), 3)
+end
+
 @testset "A restart keeps the waiting energy" begin
     advance!(st, species) = step!(st, species, STEP)
     phase(new, path...) = put(new, :ion_rf_phase, path...)
