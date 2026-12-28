@@ -80,9 +80,10 @@ end
 function _fixed_step_replayed_time(
     dt::T,
     steps::Integer,
-    time::T;
+    time::Union{Float32,Float64};
     saturate = false,
 ) where {T<:Union{Float32,Float64}}
+    time isa T || throw(ArgumentError("fixed timestep replay requires the clock's precision"))
     fraction_bits = precision(T) - 1
     while steps > 0
         previous = _fixed_clock_bits(time)

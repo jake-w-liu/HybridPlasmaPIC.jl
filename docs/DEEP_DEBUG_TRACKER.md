@@ -322,6 +322,19 @@ cover both releases and include the initial incorrect overflow stimulus.
 [CI at 54e29700](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52076998387)
 passed all eleven jobs.
 
+The [full 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/54e29700-6.4.1.txt)
+and [full 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/54e29700-6.txt)
+suites at `54e29700` each passed 80,260 checks on the RTX PRO 4000
+outside MPI. Elapsed times were 35m01s and 27m07s.
+
+[Tests 1/8 at 683c2dfb](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52078465562/job/161029715535)
+and [3e7e4def](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52079547791/job/161033872064)
+reported two possible mixed-precision calls through the keyword wrapper
+for fixed-clock replay. The function now checks the clock type on
+entry. The [clock and EMPIC tests](../benchmark/measurements/cuda_workstation_2026_12_27/jtcserial.txt)
+passed 783 assertions under bounds checking. The [whole-package JET run](../benchmark/measurements/cuda_workstation_2026_12_27/jetclockrun.txt)
+found no package reports and 84 in Base and dependencies.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

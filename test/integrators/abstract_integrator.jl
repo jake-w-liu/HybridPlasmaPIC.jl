@@ -192,6 +192,10 @@ end
     end
     @test replay(one(T), 2^bits) === T(2)^bits
     @test replay(one(T), 0) === zero(T)
+    other = T === Float32 ? 0.0 : 0.0f0
+    @test_throws "requires the clock's precision" replay(one(T), 1, other)
+    @test_throws "requires the clock's precision" replay(one(T), 1, other; saturate = true)
+    @test (@inferred replay(one(T), 1, zero(T); saturate = true)) === one(T)
     message = "fixed timestep clock cannot reach the saved step"
     check_inputs(
         message => () -> replay(one(T), 2^bits + 1),

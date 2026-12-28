@@ -1,0 +1,19 @@
+[testset] depth=1 seconds=4.1 compile=4.0 name=integrators/abstract_integrator.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=Persistent collision kicks round the signed interval only at output
+[testset] depth=2 seconds=6.3 compile=6.3 name=Every step follows the documented stages, carried
+[testset] depth=2 seconds=5.7 compile=5.7 name=Every step follows the documented stages, subcycled
+[testset] depth=2 seconds=1.8 compile=1.7 name=Every step follows the documented stages, integer
+[testset] depth=2 seconds=3.1 compile=2.9 name=Every step follows the documented stages, events
+[testset] depth=2 seconds=13.9 compile=13.6 name=Every step follows the documented stages, coupled
+[testset] depth=2 seconds=3.7 compile=3.4 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=5.1 compile=3.8 name=Without collisions the electromagnetic model remains, two_sided
+[testset] depth=2 seconds=1.1 compile=0.8 name=Retry after the opening half collision, two_sided
+[testset] depth=2 seconds=10.6 compile=3.5 name=Restart
+[testset] depth=2 seconds=16.5 compile=15.0 name=Full-time Coulomb replays the recorded weight policy
+[testset] depth=2 seconds=1.2 compile=1.2 name=Refused models
+[testset] depth=2 seconds=1.4 compile=0.1 name=Refused steps
+[testset] depth=1 seconds=75.7 compile=62.2 name=integrators/collisional_empic.jl
+[testset] depth=0 seconds=80.1 compile=66.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  783    783  1m20.1s
+exit = 0
