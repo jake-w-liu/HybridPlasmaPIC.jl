@@ -1,0 +1,30 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+(n = 3, p = 1, t = 0, dx = -1, prior = true, allowed = false)
+(n = 3, p = 1, t = 0, dx = -1, prior = false, allowed = false)
+(n = 3, p = 1, t = 0, dx = 1, prior = true, allowed = false)
+(n = 3, p = 1, t = 0, dx = 1, prior = false, allowed = false)
+(n = 3, p = 3, t = 1, dx = 1, prior = true, allowed = false)
+(n = 3, p = 3, t = 1, dx = 1, prior = false, allowed = false)
+(n = 4, p = 1, t = 0, dx = -1, prior = true, allowed = false)
+(n = 4, p = 1, t = 0, dx = -1, prior = false, allowed = false)
+(n = 4, p = 1, t = 0, dx = 1, prior = true, allowed = false)
+(n = 4, p = 1, t = 0, dx = 1, prior = false, allowed = false)
+(n = 4, p = 3, t = 1, dx = 1, prior = true, allowed = false)
+(n = 4, p = 3, t = 1, dx = 1, prior = false, allowed = false)
+(n = 13, p = 1, t = 0, dx = -1, prior = true, allowed = false)
+(n = 13, p = 1, t = 0, dx = -1, prior = false, allowed = false)
+(n = 13, p = 1, t = 0, dx = 1, prior = true, allowed = false)
+(n = 13, p = 1, t = 0, dx = 1, prior = false, allowed = false)
+(n = 13, p = 3, t = 1, dx = 1, prior = true, allowed = false)
+(n = 13, p = 3, t = 1, dx = 1, prior = false, allowed = false)
+("valid occupancies", 996768, "mixed interval/extra species cases", 1409404)
+Test Summary:                                       | Pass  Total  Time
+Exhaustive occupancy proof on small Cartesian cells |   12     12  0.5s
+Test Summary:                                          | Pass  Total  Time
+Two-cell reuse at the full range of valid combinations |  256    256  0.1s
+(checked = 295230, occupied = 13670)
+Test Summary:            | Pass  Total  Time
+Matched occupancy parity |   34     34  0.3s
+Test Summary:                        | Pass  Total  Time
+Extra self populations and intervals |    2      2  0.3s
+exit = 0

@@ -1,0 +1,3 @@
+(VERSION = v"1.13.5", project = "<scratch>\\proj\\Project.toml", julia_threads = 1, blas = 1, package = "<scratch>\\srcbase\\src\\HybridPlasmaPIC.jl", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, original = 6, accepted = 7, overwritten = true, next = 10)
+(T = Float64, original = 6, accepted = 7, overwritten = true, next = 10)

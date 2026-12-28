@@ -397,3 +397,75 @@ end
         end
     end
 end
+
+@testset "Cyclic visits share the self counts" for (T, triplet) in
+                                                   ((Float32, false), (Float64, true))
+    # The first species has the only pair or triplet. The second
+    # therefore fills every cell with one row. Three visits are
+    # mandatory. The same argument holds with the species exchanged.
+    function cyclic(; split = false, both = true)
+        rows = map(1:2) do i
+            ps = ParticleSet{1,T}(3; q = 2i - 3, m = i)
+            ps.x[1] .= T[0.25, 1.25, 2.25]
+            if i == 1
+                ps.x[1][2] = T(0.25)
+                split && (ps.x[1][3] = T(1.25))
+                triplet && !split && (ps.x[1][3] = T(0.25))
+            elseif split
+                ps.x[1][3] = T(1.25)
+            end
+            ps.v[3] .= T((2i - 3) / 4) .* (1:3)
+            resident(ps)
+        end
+        coulomb = (;
+            epsilon0 = 1,
+            weight_to_number = 1,
+            seed = 707,
+            u_floor = 0.125,
+            coulomb_log = [0.0625 0.5; 0.5 (both ? 0.25 : 0)],
+        )
+        model = cuda_electrostatic_stepper((3,), (T(3),), rows; dt = 1 / 64, shape = NGP(), coulomb)
+        return step!(step!(init!(model)))
+    end
+    st = cyclic()
+    s = snapshot(st)
+    source = s.coulomb_source
+    phase = source.phase
+    @test (phase.pair_events, phase.triplets) == (triplet ? (3, 1) : (1, 0))
+    @test (phase.cross.pair_events, phase.cross.total_pair_events) == (3, 6)
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        saved = joinpath(dir, "saved")
+        save_checkpoint(saved, st)
+        archive_run(archive, st; rng_seed = 707)
+        prior = read(archive), read(saved)
+        for total in (5, 7)
+            bad = (; phase..., cross = (; phase.cross..., total_pair_events = total))
+            serialize(raw, (; s..., coulomb_source = (; source..., phase = bad)))
+            @test_throws "cross Coulomb counts" load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), s)
+            st.coulomb = bad
+            try
+                @test_throws "cross Coulomb counts" step!(st)
+                @test_throws "cross Coulomb counts" save_checkpoint(saved, st)
+                @test_throws "cross Coulomb counts" archive_run(archive, st; rng_seed = 707)
+            finally
+                st.coulomb = phase
+            end
+            @test (read(archive), read(saved)) == prior
+            @test isequal(snapshot(st), s)
+        end
+        reader = load_archive!(cyclic(), archive)
+        @test reader !== st
+        @test isequal(snapshot(step!(reader)), snapshot(step!(st)))
+        # With (2,1,0) against (1,2,0) four visits are valid. They
+        # still are if one diagonal is zero and reports no self pair.
+        for both in (true, false)
+            control = cyclic(; split = true, both)
+            other = snapshot(control)
+            @test other.coulomb_source.phase.cross.total_pair_events == 8
+            save_checkpoint(raw, control)
+            @test isequal(snapshot(load_checkpoint!(control, raw)), other)
+        end
+    end
+end

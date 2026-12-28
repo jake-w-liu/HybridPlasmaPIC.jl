@@ -105,6 +105,22 @@ function _des_cross_events_fit(bounds, pairs, events, triplets, intervals)
             full = k * (n - cells + 1) - extra
             full * m <= pairs <= k * m + extra || return false
         end
+        if self_a && self_b && !iszero(capacity)
+            # Extra visits beyond k*m require surplus n rows in shared
+            # cells. Conversely, an interval with n in every cell uses
+            # at least m visits. Each missing full interval requires a
+            # hole, raising the surplus above k*(n - cells).
+            surplus(n, m) = max(0, pairs - k * m, k * (n - cells) + max(0, k - div(pairs, m)))
+            x, y = surplus(a, b), surplus(b, a)
+            # A cell containing r rows supplies floor(r/2) units of
+            # events - 2*triplets. Its surplus is r-1, at most twice
+            # those units. A positive even demand needs an extra unit
+            # unless that species has a triplet. The two species cannot
+            # claim the same unit or triplet, even over many intervals.
+            needs = (x > 0 && iseven(x)) + (y > 0 && iseven(y))
+            required = cld(x, 2) + cld(y, 2) + max(0, needs - triplets)
+            required <= Int128(events) - 2 * Int128(triplets) || return false
+        end
     end
     return true
 end

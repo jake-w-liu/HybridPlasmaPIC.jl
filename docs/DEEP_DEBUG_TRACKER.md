@@ -1157,6 +1157,8 @@ also resumed with positive heating after rejection of the false pole.
 
 **P36 elastic velocity relative to a moving target.** The independent axial and oblique controls found 20 wrong birth decisions in 30 coupled cases. Joint rounding now also handles one small velocity component. [The repeated sweeps](../benchmark/measurements/subnormal_reaction_2026_12_28/moving/README.md) resolved all 3,638 axial and 3,072 oblique trials, 6,244 package checks and all 64 Case 49 criteria. A warm Float32 control now invokes the fallback and allocates 82,008 bytes. [Hosted Case 49](../benchmark/measurements/subnormal_reaction_2026_12_28/relative/README.md#hosted-case-49-repeats) also passed on the two earlier samplers.
 
+**P14 cyclic cross-species histories.** Both species now have to supply their additional visits from the same self-pair and triplet budget. The old path accepted seven visits in a six-visit history. [Independent controls](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/reuse_angles.md) include 3,891,972 valid count comparisons, 356 CPU assertions and 1,825 checks on each physical CUDA version. The angle and moving-wave rows agreed. Metal remains unverified.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

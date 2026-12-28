@@ -1,0 +1,6 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+(prior = 13240, checked = 3891972)
+(guard_bytes = 0,)
+Test Summary:                       | Pass  Total  Time
+Joint cyclic visits and self events |   52     52  1.6s
+exit = 0
