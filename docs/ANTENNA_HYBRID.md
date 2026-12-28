@@ -197,6 +197,10 @@ active step. Without the opening field, the reader checks whether the
 saved opening energy is consistent with rounding the prescribed update.
 It uses the [same bound as the distributed reader](DISTRIBUTED_HYBRID_ANTENNA.md#opening-energy-bound).
 Earlier active steps cannot be reconstructed from their cumulative work.
+Every represented magnetic energy is a multiple of half the cell volume
+times the square of the smallest positive field value. Restore checks this
+condition for the signed work as well, including on a silent interval.
+The reservoir capacity and supplied energy can still be rational.
 
 ## Tests and open items
 

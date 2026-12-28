@@ -392,6 +392,38 @@ end
     @test !isempty(saved_state(st, ions))
 end
 
+@testset "A silent interval cannot credit an impossible earlier magnetic exchange" begin
+    pulse = (times = (0, 1, 2, 3), gains = (1, 0, 0, 1))
+    reservoir = (energy = 1 // 8, polarity = 1)
+    function after_drive()
+        run = driven(; field = 1 / 8, envelope = pulse, reservoir)
+        step!(run..., 1)
+        return run
+    end
+    # The second step does nothing. Altering both cumulative entries
+    # leaves its fields, work, signed impulse and polarity unchanged,
+    # but changes the reservoir that will drive the third interval.
+    credits = (1 // 3, 1 // 4, Q(DX) * Q(nextfloat(0.0))^2 / 4)
+    function credited(amount)
+        return change(
+            w -> merge(w, (previous = w.previous - amount, total = w.total - amount)),
+            :work,
+        )
+    end
+    check_restart(
+        after_drive,
+        (st, ions) -> step!(st, ions, 1);
+        refused = ["magnetic energy grid" => credited(q) for q in credits],
+    )
+    for T in (Float32, Float64)
+        grid = FourierGrid((4,), (T(2pi),))
+        quantum = Q(grid.dx[1]) * Q(nextfloat(zero(T)))^2 / 2
+        valid = (energy_before = quantum, energy_after = 0, previous = -quantum, total = -2quantum)
+        @test H._validate_antenna_magnetic_grid(grid, valid) === nothing
+        @test_throws "magnetic energy grid" H._validate_antenna_magnetic_grid(grid, (quantum / 2,))
+    end
+end
+
 @testset "Shared storage, a foreign clock and a second operation are rejected" begin
     mktempdir() do directory
         st, ions = driven(; envelope = PULSE)

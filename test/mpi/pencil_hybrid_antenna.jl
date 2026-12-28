@@ -6,7 +6,8 @@ include("../support/pencil_hybrid.jl")
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 function driven(antenna)
-    model = divided(share(ions()), IsothermalElectrons(0.3); antenna, nfloor = 0.05)
+    local_ions = share(ions(), MPI.Comm_size(MPI.COMM_WORLD))
+    model = divided(local_ions, IsothermalElectrons(0.3); antenna, nfloor = 0.05)
     return init!(model, model.owners)
 end
 advance!(model) = step!(model, model.owners, 1 / 16; NB = 3)
@@ -31,6 +32,22 @@ advance!(model) = step!(model, model.owners, 1 / 16; NB = 3)
     work = merge(w, (energy_before = w.energy_before + 1, total = w.total - 1))
     source.history[] = merge(h, (; work))
     @test_throws message antenna_work(model)
+end
+
+@testset "All ranks reject a credit off the magnetic energy grid" begin
+    pulse = (times = (0, 1 / 16, 2 / 16, 3 / 16), gains = (1, 0, 0, 1))
+    model = driven((; envelope = pulse, reservoir = (energy = 1 / 8, polarity = 1)))
+    advance!(model)
+    advance!(model)
+    source = model._antenna
+    h = source.history[]
+    w = h.work
+    work = merge(w, (previous = w.previous - 1 // 3, total = w.total - 1 // 3))
+    source.history[] = merge(h, (; work))
+    @test_throws "magnetic energy grid" antenna_work(model)
+    source.history[] = h
+    advance!(model)
+    @test antenna_work(model).steps == 3
 end
 
 @testset "All ranks must agree on the reservoir before the next exchange" begin

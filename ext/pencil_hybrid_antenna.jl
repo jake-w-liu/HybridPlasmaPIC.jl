@@ -525,6 +525,7 @@ function _pencil_validate_saved_antenna(model, magnetic, h, time, step, dt, cont
         overlap,
         norm_squared,
     ) || throw(ArgumentError("distributed antenna opening energy disagrees with the drive"))
+    HybridPlasmaPIC._validate_antenna_magnetic_grid(model.g, history.work)
     return nothing
 end
 
@@ -567,6 +568,7 @@ function _pencil_validate_saved_antenna_reservoir(
             all(isequal(a, b) for (a, b) in zip(out, magnetic)) || throw(
             ArgumentError("saved antenna reservoir disagrees with its represented field update"),
         )
+        HybridPlasmaPIC._validate_antenna_magnetic_grid(model.g, h.work)
         nothing
     end
 end

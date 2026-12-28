@@ -117,6 +117,11 @@ diagnostics or checkpoint publication. In particular, the opening work
 and polarity determine whether the reservoir has enough energy to accept
 the nearest-rounded field. Every rank must take the same rounding branch.
 On restore the reader checks the saved curl on the receiving pencils.
+Every recorded magnetic energy and accumulated work must be an
+integer multiple of half the cell volume times the square of the
+smallest positive field value. This holds for both drive laws even
+after a step of zero work. It does not constrain the supplied energy
+to this grid or reconstruct the entire earlier field history.
 
 Each rank also checks the drive and supply knots and their cached
 integrals during collective configuration agreement. A change on one

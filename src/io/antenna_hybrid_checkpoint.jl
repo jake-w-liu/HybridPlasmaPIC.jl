@@ -298,6 +298,18 @@ function _validate_antenna_transport_checkpoint(
     return nothing
 end
 
+# Every stored B component is an integer multiple of the smallest
+# positive T. Magnetic energies and all their signed differences are
+# therefore multiples of volume * tiny^2 / 2, even for a rational
+# supply or gain. A zero latest pulse cannot check earlier work by replay.
+function _validate_antenna_magnetic_grid(g, work)
+    volume = prod(_exact_rational, g.dx)
+    limit = _step_time_denominator(typeof(first(g.dx)))^2
+    all(w -> _step_time_on_grid(2w / volume, limit), values(work)) ||
+        throw(ArgumentError("antenna work is off the represented magnetic energy grid"))
+    return nothing
+end
+
 function _validate_checkpoint_state(@nospecialize(s), st::AntennaHybridStepper{D,T}) where {D,T}
     pulse = st._envelope
     reservoir = st._reservoir
@@ -380,6 +392,7 @@ function _validate_checkpoint_state(@nospecialize(s), st::AntennaHybridStepper{D
                 throw(ArgumentError("idle antenna changed the reservoir polarity"))
         end
     end
+    _validate_antenna_magnetic_grid(st.inner.g, w)
     return nothing
 end
 
