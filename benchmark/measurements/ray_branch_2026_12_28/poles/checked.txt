@@ -1,0 +1,52 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\fixed\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+mi = 1.6726e-27
+p.amass = [0.0005446623093681918, 2.0, 3.0]
+actual = (1.0, 2.0)
+rate ./ reference = [1.0, 1.0, 1.0]
+result = [0.7528744744030887, -8.287450202792454e-5, -25.70733464527974, 0.025707343214391883]
+expected = [0.7528744744030887, -8.287450202792454e-5, -25.707334645279737, 0.025707343214391883]
+mi = 3.3452e-27
+p.amass = [0.0005446623093681918, 2.0, 3.0]
+actual = (1.0, 1.0)
+rate ./ reference = [1.0, 1.0, 1.0]
+result = [0.7528744744030887, -8.287450202792454e-5, -25.707334645279737, 0.025707343214391883]
+expected = [0.7528744744030887, -8.287450202792454e-5, -25.707334645279737, 0.025707343214391883]
+mi = 6.6904e-27
+p.amass = [0.0005446623093681918, 2.0, 3.0]
+actual = (1.0, 0.5)
+rate ./ reference = [1.0, 1.0, 1.0]
+result = [0.7528744744030887, -8.287450202792454e-5, -25.70733464527974, 0.025707343214391883]
+expected = [0.7528744744030887, -8.287450202792454e-5, -25.707334645279737, 0.025707343214391883]
+Test Summary:                                                | Pass  Total  Time
+Explicit upstream constants keep the normalized species mass |   12     12  4.4s
+[testset] depth=2 seconds=2.9 compile=2.8 name=A sample is the average over the volume of a flux surface
+[testset] depth=2 seconds=7.4 compile=7.0 name=The earlier launch search is confined to complete historical maps
+[testset] depth=2 seconds=2.0 compile=0.9 name=A saved transmission uses the launch and damping rules of its own solver
+[testset] depth=2 seconds=3.1 compile=1.9 name=Feedback across a deuterium resonance
+[testset] depth=2 seconds=2.5 compile=0.5 name=Both maps can replay a receipt from the original inverse phase
+[testset] depth=2 seconds=1.8 compile=1.6 name=Unchanged profiles repeat the prescribed source
+[testset] depth=2 seconds=27.1 compile=26.5 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=2.3 compile=1.9 name=Empty feedback reservoirs reproduce the unheated trajectory
+[testset] depth=2 seconds=3.0 compile=2.6 name=An edited opening sample cannot replace a readable checkpoint
+[testset] depth=2 seconds=9.3 compile=6.5 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=9.4 compile=3.8 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=4.1 compile=1.1 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=4.5 compile=1.4 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=16.3 compile=2.7 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=23.8 compile=21.4 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=2 seconds=3.7 compile=1.5 name=Resolved launch policies, release and continuation
+[testset] depth=2 seconds=1.1 compile=1.0 name=Refused sources
+[testset] depth=1 seconds=125.7 compile=85.8 name=raycon/annulus_feedback.jl
+[testset] depth=2 seconds=1.1 compile=0.8 name=The finite eigenvalue on both sides of ion cyclotron resonance
+[testset] depth=2 seconds=1.8 compile=1.6 name=A wave converts into another one
+[testset] depth=2 seconds=1.6 compile=0.4 name=The wave front bends as the neighbouring rays do
+[testset] depth=2 seconds=1.1 compile=0.9 name=Normalized units
+[testset] depth=2 seconds=2.4 compile=2.4 name=Refused inputs
+[testset] depth=1 seconds=15.1 compile=11.0 name=raycon/raycon.jl
+[testset] depth=0 seconds=141.2 compile=97.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  909    909  2m21.2s
+exit = 0

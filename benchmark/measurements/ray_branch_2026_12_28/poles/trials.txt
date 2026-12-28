@@ -1,0 +1,36 @@
+e a 3 writers
+total_s median 18.53027 min 18.03465 max 19.21268
+total_B median 12060558946 min 12060554756 max 12060622779
+total_GC_s median 1.62033 min 1.55169 max 1.80984
+4/4_t median 0.95274 min 0.8226 max 1.09812
+8/4_t median 1.83029 min 1.77565 max 2.06621
+8/4_B median 2.02354 min 2.0235 max 2.02354
+raw_last/first median 1.02922 min 1.02922 max 1.02922
+last/first_advance_B median 1.0227 min 1.02269 max 1.0227
+e b 3 writers
+total_s median 18.93135 min 17.89824 max 20.80481
+total_B median 12060671857 min 12060661618 max 12060849961
+total_GC_s median 1.68934 min 1.55898 max 1.86395
+4/4_t median 1.01922 min 0.6229 max 1.04912
+8/4_t median 2.0699 min 1.26337 max 2.08846
+8/4_B median 2.02353 min 2.02352 max 2.02356
+raw_last/first median 1.02922 min 1.02922 max 1.02922
+last/first_advance_B median 1.02269 min 1.02269 max 1.02269
+i a 3 writers
+total_s median 19.62311 min 17.06376 max 20.86643
+total_B median 12569142271 min 12569102776 max 12569146737
+total_GC_s median 2.20217 min 1.96618 max 2.23018
+4/4_t median 0.95355 min 0.85222 max 0.96845
+8/4_t median 1.90767 min 1.73741 max 1.92192
+8/4_B median 1.99909 min 1.99895 max 1.99909
+raw_last/first median 1.00361 min 1.00361 max 1.00361
+last/first_advance_B median 1.00248 min 1.00247 max 1.00248
+i b 3 writers
+total_s median 19.87958 min 19.07331 max 25.17976
+total_B median 12569050986 min 12568983978 max 12569188184
+total_GC_s median 2.27516 min 2.10246 max 2.56463
+4/4_t median 0.97279 min 0.9347 max 1.09811
+8/4_t median 1.95914 min 1.90462 max 2.06676
+8/4_B median 1.99904 min 1.99895 max 1.99904
+raw_last/first median 1.00361 min 1.00361 max 1.00361
+last/first_advance_B median 1.00248 min 1.00247 max 1.00248

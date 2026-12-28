@@ -730,20 +730,24 @@ function _conversion_coefficients(
         core.U
     end
     transmitted = y0
-    transmitted_ok = true
-    fact = 2.0
+    transmitted_ok = false
     try
         fact = _fzero_near(ftrs, 2.0)
-        # The incoming branch is itself a root near fact = 0. A wide
-        # bracket can find it instead of crossing the saddle at fact = 1.
-        # Historical feedback maps replay the original root selection.
-        transmitted_ok = fact > 1 || _legacy_transmission_replay[] || _legacy_branches()
+        # A wide bracket can return to the incoming branch near fact = 0.
+        # Beyond the saddle a sign change can also be a cyclotron pole of
+        # the determinant. Check the finite eigenvalue against the same
+        # dimensionless dispersion bound as the case 33 transmission test.
+        replay = _legacy_transmission_replay[] || _legacy_branches()
+        if replay || fact > 1
+            ptrans = collect(y0) .+ fact .* dirvec
+            point = (ptrans[1], ptrans[2], ptrans[3], ptrans[4])
+            if replay || _legacy_saddle_replay[] || abs(_disp_core(prob, point...).U) <= 1e-8
+                transmitted = point
+                transmitted_ok = true
+            end
+        end
     catch
         transmitted_ok = false
-    end
-    if transmitted_ok
-        ptrans = collect(y0) .+ fact .* dirvec
-        transmitted = (ptrans[1], ptrans[2], ptrans[3], ptrans[4])
     end
     return (;
         hyperbola_ok,

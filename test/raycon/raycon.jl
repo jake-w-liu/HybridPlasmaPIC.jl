@@ -798,6 +798,36 @@ end
     end
 end
 
+@testset "Transmission requires a finite eigenvalue root near a cyclotron pole" begin
+    # The determinant changes sign at the helium pole beyond the saddle.
+    # Its finite eigenvalue there is larger than 160 in both models.
+    for model in (:cld2x2, :cld3x3)
+        fraction = 0.0156
+        problem = changed(;
+            model,
+            kphi = -3.41,
+            freq = 78.2e6,
+            n0 = 1e20 .* [1.0, 1 - fraction, fraction / 2],
+        )
+        args = (; s = 0.225, theta = 4.32, kr = -16.6, kz = 0.0)
+        start = launch_ray(problem; args...)
+        ray = integrate_ray(problem, start, 0, 0.025)
+        @test ray.status === :conversion_event
+        analyze() = analyze_conversion(problem, ray.y[:, end], ray.zdot, ray.zddot)
+        old = Base.ScopedValues.with(analyze, R._legacy_transmission_replay => true)
+        saddle = Base.ScopedValues.with(analyze, R._legacy_saddle_replay => true)
+        @test is_valid(saddle) && saddle.transmitted == old.transmitted
+        @test !R._legacy_saddle_replay[]
+        @test is_valid(old) && old.tau^2 > 0.8
+        @test (old.transmitted[3] - old.incoming[3]) / (old.saddle[3] - old.incoming[3]) > 1
+        point = collect(old.transmitted)
+        @test abs(stix_elements(problem, point[1], point[2]).omc[3] / problem.omega - 1) < 1e-10
+        @test abs(dispersion_U(problem, point)) > 100
+        @test !analyze().transmitted_ok
+        @test !R._legacy_transmission_replay[]
+    end
+end
+
 @testset "A vanishing transmission leaves the converted power intact" begin
     # The original ratio sqrt(2π exp(−πx))/(η Γ(−ix)) at x = |η|²,
     # evaluated independently with mpmath at 70 decimal digits.
@@ -860,6 +890,35 @@ end
         agree(getfield(given, name), getfield(CMOD, name); rtol = 1e-12)
     end
     agree((problem.eq.r0, problem.eq.b0, problem.eq.psin), (eq.r0, eq.b0, eq.psin); rtol = 1e-12)
+
+    # The same three species expressed in deuteron units. Specifying the
+    # SI constants must preserve both cyclotron frequencies and the mass
+    # assigned to the annulus receiver.
+    c = CMOD.cnst
+    deuteron = PlasmaUnits(units.n0, units.B0, 2c.mp, c.e, units.mu0, c.c)
+    length_scale = inertial_length(deuteron)
+    cold = RayconProblem(
+        deuteron;
+        r0 = eq.r0 / length_scale,
+        b0 = eq.b0 / deuteron.B0,
+        eq.iaspr,
+        eq.elong,
+        eq.q0,
+        amass = CMOD.amass ./ 2,
+        n0 = CMOD.n0 ./ deuteron.n0,
+        t0 = CMOD.t0 .* (1000c.e / (deuteron.mi * alfven_speed(deuteron)^2)),
+        CMOD.acharge,
+        CMOD.na,
+        CMOD.nb,
+        CMOD.ta,
+        CMOD.tb,
+        omega = CMOD.omega / gyrofrequency(deuteron),
+        kphi = CMOD.kphi * length_scale,
+        cnst = c,
+    )
+    @test cold.amass == CMOD.amass
+    @test stix_elements(cold, 0.75, 0.0).omc ≈ stix_elements(CMOD, 0.75, 0.0).omc
+    @test HybridPlasmaPIC._tah_raycon_ion_species(Float64, deuteron, cold, 2) == (1.0, 1.0)
 
     # A place in units of di and a wave number in units of 1/di.
     scale = [1 / di, 1 / di, di, di]

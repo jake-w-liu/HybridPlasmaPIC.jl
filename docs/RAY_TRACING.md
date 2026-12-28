@@ -129,8 +129,10 @@ conversion records a `RayconConversion` with `eta2`, `tau = exp(−π·eta2)` an
 `beta`. At a conversion the transmitted ray is queued as a new ray and the
 incident ray continues as the converted one. The transmitted point
 must lie beyond the saddle on the line from the incoming point through
-the saddle. If the root search returns to the incident branch the ray
-continues without splitting. Conversion analysis runs for
+the saddle. A sign change in the determinant can mark a cyclotron
+pole. The dimensionless eigenvalue at the transmitted point must
+satisfy `|U| ≤ 1e-8`, as in the case 33 check. If either condition
+fails the ray continues without splitting. Conversion analysis runs for
 `:cld2x2` and `:cld3x3`.
 The conversion amplitude has squared magnitude `−expm1(−2π·eta2)`.
 The phase uses the imaginary part of the complex log gamma function.
@@ -159,7 +161,9 @@ Units: the methods that take `PlasmaUnits` first (`RayconProblem`,
 the SI engine (m, T, rad/s, keV) with the upstream constants
 `RayconConstants()`. The normalized layer is an exact rescaling of the SI one;
 pass `cnst = RayconConstants()` for upstream-constant parity (about `1e-5`
-relative shift).
+relative shift). Normalized species masses are multiples of `units.mi`
+even with explicit constants. For example, a unit-mass ion with
+`units.mi = 2cnst.mp` has mass number 2 in the SI engine.
 For an event returned by `integrate_ray(units, ...)`, `zdot` and `zddot`
 are the first and second derivatives of that normalized state with respect
 to the same ray parameter σ. Earlier versions left these vectors in SI

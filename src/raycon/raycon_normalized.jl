@@ -63,6 +63,14 @@ function RayconProblem(
     (isfinite(omega) && omega > 0) ||
         throw(ArgumentError("omega must be finite and positive [Ω_ci]"))
     temp_scale = units.mi * vA^2 / (units.e * 1000)   # m_i·v_A² [J] → [keV]
+    # Species masses here are in units.mi. An explicit set of constants
+    # can use a different mass unit in the SI engine.
+    masses = collect(amass)
+    if cnst !== nothing && cnstv.mp != units.mi
+        isfinite(cnstv.mp) && cnstv.mp > 0 ||
+            throw(ArgumentError("the Raycon reference mass must be finite and positive"))
+        masses = masses .* (units.mi / cnstv.mp)
+    end
     eq = SolovevEquilibrium(;
         b0 = b0 * units.B0,
         r0 = r0 * di,
@@ -72,7 +80,7 @@ function RayconProblem(
     )
     return RayconProblem(;
         eq,
-        amass = collect(amass),
+        amass = masses,
         acharge = collect(acharge),
         n0 = collect(n0) .* units.n0,
         na = collect(na),

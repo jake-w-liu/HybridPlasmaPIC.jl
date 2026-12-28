@@ -1119,6 +1119,13 @@ a wide multiplier. On the 9³ charged wave the median paired allocation
 reduction was 17.9–27.2% and time fell by 12.5–32.9%. Four ranks gave
 the best median. Larger distributed cases remain open.
 
+**P38 transmission poles and mass units.** [The varied launch scan](../benchmark/measurements/ray_branch_2026_12_28/poles/README.md)
+found six sign changes at poles among 700 accepted transmissions.
+The existing Case 33 bound retained 694 finite roots. Explicit SI
+constants now preserve the supplied reference-ion mass, including
+the D and He cases. All 12 mass, 30 pole, 29 Case 33 and 1,314
+package checks passed. Long failed caustic traces remain ineligible.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

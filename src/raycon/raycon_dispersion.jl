@@ -955,6 +955,9 @@ _legacy_branches() = _legacy_branch_replay[] || _legacy_launch_replay[]
 # The following solver checked the incident launch and resolved narrow
 # damping layers, but could return to the incident root at a conversion.
 const _legacy_transmission_replay = Base.ScopedValues.ScopedValue(false)
+# The next solver enforced the side of the saddle, but did not check
+# for a finite eigenvalue zero at the proposed transmission.
+const _legacy_saddle_replay = Base.ScopedValues.ScopedValue(false)
 
 # The nearest eigenvalue can jump from +λ to −λ where two branches
 # exchange order in magnitude. Only accept a zero to the precision of
