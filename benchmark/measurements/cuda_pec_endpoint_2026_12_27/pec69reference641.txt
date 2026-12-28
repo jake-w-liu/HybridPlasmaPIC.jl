@@ -1,0 +1,5 @@
+(v"1.13.5", v"6.4.1", "NVIDIA RTX PRO 4000 Blackwell")
+(max_wall_current_force_maxwell = [9.682537204103194e-17, 2.3512916884944084e-16, 1.6224717428119807e-14, 7.755601716397109e-14], cases = 32)
+Test Summary:                                                          | Pass  Total   Time
+Mixed incident and two-cell orbits with high-precision endpoint checks |  608    608  26.6s
+exit = 0

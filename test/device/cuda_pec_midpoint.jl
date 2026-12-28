@@ -391,3 +391,5 @@ end
         end
     end
 end
+
+include("support/cuda_pec_defects.jl")

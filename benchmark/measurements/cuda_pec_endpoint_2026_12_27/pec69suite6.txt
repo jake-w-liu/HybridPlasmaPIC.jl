@@ -1,0 +1,26 @@
+[testset] depth=2 seconds=23.9 compile=14.7 name=A rounded coordinate preserves the side of a PEC cell plane
+[testset] depth=1 seconds=48.6 compile=18.0 name=device/cuda_pec_boris.jl
+[testset] depth=2 seconds=13.5 compile=13.0 name=Maxwell and reflected Lorentz equations, relativistic=false
+[testset] depth=2 seconds=7.2 compile=6.7 name=Maxwell and reflected Lorentz equations, relativistic=true
+[testset] depth=2 seconds=3.4 compile=3.1 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=false
+[testset] depth=2 seconds=5.8 compile=5.4 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=true
+[testset] depth=2 seconds=3.8 compile=3.5 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=false
+[testset] depth=2 seconds=3.5 compile=3.0 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=true
+[testset] depth=2 seconds=3.2 compile=2.9 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=false
+[testset] depth=2 seconds=5.4 compile=4.9 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=true
+[testset] depth=2 seconds=4.3 compile=3.9 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=false
+[testset] depth=2 seconds=3.5 compile=2.9 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=true
+[testset] depth=2 seconds=3.2 compile=3.1 name=Clock bounds include exactly representable fine intervals
+[testset] depth=1 seconds=59.1 compile=54.2 name=device/cuda_pec_midpoint.jl
+[testset] depth=2 seconds=1.0 compile=0.8 name=The initial PEC trace binds the first opening, schema 1
+[testset] depth=2 seconds=1.0 compile=0.8 name=The initial PEC trace binds the first opening, schema 2
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial PEC trace binds the first opening, schema 3
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial PEC trace binds the first opening, schema 4
+[testset] depth=2 seconds=1.0 compile=0.8 name=The initial PEC trace binds the first opening, schema 6
+[testset] depth=2 seconds=2.1 compile=1.9 name=The initial PEC trace binds the first opening, schema 7
+[testset] depth=2 seconds=2.1 compile=1.9 name=The initial PEC trace binds the first opening, schema 8
+[testset] depth=1 seconds=12.3 compile=10.6 name=device/cuda_pec_origin.jl
+[testset] depth=0 seconds=120.7 compile=83.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1345   1345  2m00.7s
+exit = 0

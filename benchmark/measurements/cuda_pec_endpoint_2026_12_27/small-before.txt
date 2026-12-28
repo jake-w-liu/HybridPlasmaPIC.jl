@@ -1,0 +1,3 @@
+(v"1.13.5", "<checkout>\\src\\HybridPlasmaPIC.jl", v"6.6.0", "NVIDIA RTX PRO 4000 Blackwell")
+(name = "ratio", status = :rejected, reason = ArgumentError("CUDA hybrid PEC midpoint orbit and Maxwell iteration rejected category 6 at index 1, component 4"))
+(name = "axial", status = :accepted, defect = 0.125, report = (iterations = 1, velocity_residual = 3.552713678800501e-15, ampere_residual = 0.0, scaled_residual = 0.03552713678800501), x = [1.125], vx = [1.0])

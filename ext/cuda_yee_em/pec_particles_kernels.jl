@@ -211,7 +211,7 @@ end
         _ch_supported(last) &&
         _ch_supported(overrun) &&
         0 <= y <= L &&
-        first >= 0 &&
+        (gap == 0.0 || first > 0.0) &&
         last >= 0 &&
         (overrun == 0.0 ? travel == gap : last > 0.0 && y != wall)
     return y, -vx, wall, first, last, left ? 1 : 2, valid
@@ -253,11 +253,11 @@ end
     edge = Float64(i - 1)
     a = max(lo, edge)
     b = min(hi, Float64(i))
-    if first < last && (lo == Float64(first) || hi == Float64(last - 1))
-        # Either or both endpoints can divide to the plane. Resolve the
-        # crossing time from the physical gaps even if lo == hi. A piece
-        # compressed onto the plane still carries its share of the force
-        # and transverse current, all at the common node.
+    if first < last
+        # Subtracting rounded quotients can move a crossing by a large
+        # fraction of a short leg, even when neither quotient is integral.
+        # Use the physical gaps for time and the represented CIC weights
+        # for the common nodal value of a piece compressed onto a plane.
         x0, x1, dx = physical
         left, right = minmax(x0, x1)
         # A drift just short of dx can round its end beyond a second
@@ -272,9 +272,7 @@ end
         fraction = CUDA.div_rn(gap, CUDA.sub_rn(right, left))
     else
         lo == hi && return duration, CUDA.sub_rn(lo, edge), true
-        b <= a && return 0.0, 0.0, true
-        distance = CUDA.sub_rn(hi, lo)
-        fraction = CUDA.div_rn(CUDA.sub_rn(b, a), distance)
+        fraction = 1.0
     end
     span, valid = _cye_product(duration, fraction)
     fa, fb = CUDA.sub_rn(a, edge), CUDA.sub_rn(b, edge)
@@ -375,7 +373,7 @@ function _cyp_drift!(
         if trial === nothing
             drift, kick_ok = _cyp_kick(E, B, u, i, fi, qm, h / 2, mover)
         else
-            drift, _, _, kick_ok = _cyp_mid_velocity(u, trial, p, mover)
+            drift, _, _, kick_ok, _, _ = _cyp_mid_velocity(u, trial, p, mover)
         end
         y, vx, hit, first, last, side, flight_ok = _cyp_flight(at, drift[1], h, L, dx)
         finish, j, fj, end_ok = _cyp_coordinate(y, L, dx, layout.n)

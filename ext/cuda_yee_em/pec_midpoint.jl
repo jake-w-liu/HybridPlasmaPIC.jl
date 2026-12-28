@@ -23,7 +23,7 @@ end
     @inbounds b = (trial[1][p], trial[2][p], trial[3][p])
     if mover === nothing
         u = map(_cyp_mean, a, b)
-        return u, a, b, all(_ch_supported, u) && all(_ch_supported, b)
+        return u, a, b, all(_ch_supported, u) && all(_ch_supported, b), 1.0, 1.0
     end
     # The public PEC representation is physical velocity. Use proper
     # momentum for the force and its discrete energy gradient for drift.
@@ -38,7 +38,8 @@ end
     uz, okz = _cye_rel_div(sum[3], den)
     u = a == b ? a : (ux, uy, uz)
     _, _, admitted = _cye_rel_beta(u, mover.c)
-    return u, pa, pb, oka && okb && valid_a && valid_b && valid_sum && okx && oky && okz && admitted
+    valid = oka && okb && valid_a && valid_b && valid_sum && okx && oky && okz && admitted
+    return u, pa, pb, valid, ga, gb
 end
 
 @inline function _cyp_physical(p, mover)
@@ -54,54 +55,121 @@ end
     return (x, y, z), ok1 && ok2 && ok3 && okx && oky && okz && _ch_supported(gamma) && admitted
 end
 
+@inline function _cyp_limit(opening, trial, target, solve)
+    scale = max(abs(opening), abs(trial), abs(target))
+    return CUDA.fma_rn(solve.rtol, scale, solve.atol)
+end
+
+# Preserve the original rounded receipt on a passing trial. Independently
+# enclose each equation with the directed operations of the periodic Yee
+# solver. A failed bound keeps the iteration open, even for a rounded
+# fixed point. Only failing rows need to update the shared maximum.
+@inline function _cyp_check_bound!(norms, opening, trial, target, solve, defect)
+    limit = _cyp_limit(opening, trial, target, solve)
+    bound = _ciy_abs_bound(defect)
+    if bound > limit
+        ratio = CUDA.div_rp(bound, limit)
+        CUDA.atomic_max!(pointer(norms, 6), reinterpret(Int64, ratio))
+    end
+    return nothing
+end
+
 # Positive finite Float64 values have the same order as their Int64
 # representations. A component must pass its own absolute/relative bound.
 @inline function _cyp_defect!(norms, slot, opening, trial, target, solve)
     err = abs(CUDA.sub_rn(trial, target))
-    scale = max(abs(opening), abs(trial), abs(target))
-    limit = CUDA.fma_rn(solve.rtol, scale, solve.atol)
+    limit = _cyp_limit(opening, trial, target, solve)
     isfinite(err) && isfinite(limit) && limit > 0.0 || return false
+    # A finite error divided by a small positive tolerance may overflow.
+    # Positive infinity still orders above one and forces another trial.
     ratio = CUDA.div_rn(err, limit)
-    isfinite(ratio) || return false
     CUDA.atomic_max!(pointer(norms, 3 + slot), reinterpret(Int64, err))
     CUDA.atomic_max!(pointer(norms, 6), reinterpret(Int64, ratio))
     return true
 end
 
-function _cyp_mid_ampere!(status, target, E0, E, B0, B, I, factor, solve, nodes)
+function _cyp_mid_ampere!(status, target, E0, E, B0, B, I, factor, half, solve, nodes)
     i = _ch_index()
     if i <= nodes
-        @inbounds if i == 1 || i == nodes
-            target[1][i], target[2][i] = E0[1][i], E0[2][i]
-        else
+        @inbounds if i < nodes
+            # Longitudinal Ampere and both Faraday rows are evaluated
+            # directly. A small update can disappear into a large field.
+            de = _ciy_difference(_ciy_exact(E[1][i]), _ciy_exact(E0[1][i]))
+            axial = _ciy_compensated_add(de, _ciy_exact(I[1][i]))
+            _cyp_check_bound!(status, E0[1][i], E[1][i], E[1][i], solve, axial)
             for d = 1:2
-                j = 3 - d
+                j = 4 - d
+                db = _ciy_difference(_ciy_exact(B[d][i]), _ciy_exact(B0[d][i]))
+                curl = _ciy_curl_bound(E0[j], E[j], i + 1, i, d == 1 ? half : -half)
+                defect = _ciy_difference(db, _ciy_scale(2.0, curl))
+                _cyp_check_bound!(status, B0[d][i], B[d][i], B[d][i], solve, defect)
+            end
+        end
+        @inbounds if i == 1 || i == nodes
+            target[1][i], target[2][i] = E0[2][i], E0[3][i]
+        else
+            for d = 2:3
+                j = 4 - d
                 right = _cyp_mean(B0[j][i], B[j][i])
                 left = _cyp_mean(B0[j][i-1], B[j][i-1])
                 curl, ok = _cye_curl_increment(right, left, factor)
-                field, oke = _cye_sum(E0[d][i], d == 1 ? -curl : curl)
+                field, oke = _cye_sum(E0[d][i], d == 2 ? -curl : curl)
                 value, oki = _cye_sum(field, -I[d][i])
                 ok && oke && oki && _cyp_defect!(status, 2, E0[d][i], E[d][i], value, solve) ||
                     _ch_flag!(status, 6, i, d)
-                target[d][i] = value
+                de = _ciy_difference(_ciy_exact(E[d][i]), _ciy_exact(E0[d][i]))
+                ce = _ciy_curl_bound(B0[j], B[j], i, i - 1, d == 2 ? -factor : factor)
+                defect = _ciy_compensated_add(_ciy_difference(de, ce), _ciy_exact(I[d][i]))
+                _cyp_check_bound!(status, E0[d][i], E[d][i], value, solve, defect)
+                target[d-1][i] = value
             end
         end
     end
     return nothing
 end
 
+@inline function _cyp_nodal_bound(old, new, i, f)
+    @inbounds a = _ciy_mean(old[i], new[i])
+    @inbounds b = _ciy_mean(old[i+1], new[i+1])
+    return _ciy_compensated_add(a, _ciy_scale(f, _ciy_difference(b, a)))
+end
+
+@inline function _cyp_rotation_bound(a, b, field)
+    a == b && return _ciy_scale(a, field)
+    return _ciy_compensated_add(_ciy_scale(0.5a, field), _ciy_scale(0.5b, field))
+end
+
+@inline function _cyp_force_bound(E0, E, B0, B, velocities, i, f, parity)
+    a, b = velocities
+    @inbounds ex = _ciy_mean(E0[1][i], E[1][i])
+    ey = _cyp_nodal_bound(E0[2], E[2], i, f)
+    ez = _cyp_nodal_bound(E0[3], E[3], i, f)
+    @inbounds by = _ciy_mean(B0[1][i], B[1][i])
+    @inbounds bz = _ciy_mean(B0[2][i], B[2][i])
+    xy = _cyp_rotation_bound(a[2], b[2], bz)
+    xz = _cyp_rotation_bound(a[3], b[3], by)
+    y = _cyp_rotation_bound(a[1], b[1], bz)
+    z = _cyp_rotation_bound(a[1], b[1], by)
+    return (
+        _ciy_scale(parity, _ciy_compensated_add(ex, _ciy_difference(xy, xz))),
+        _ciy_difference(ey, _ciy_scale(parity, y)),
+        _ciy_compensated_add(ez, _ciy_scale(parity, z)),
+    )
+end
+
 # Time integral of the chart force on one straight leg. Its CIC pieces
 # use exactly the same endpoints, durations and first moments as the
 # transverse current. Reflection reverses Ex, By and Bz in this chart.
-@inline function _cyp_integral(E0, E, B0, B, u, x0, x1, i0, i1, h, parity, physical)
+@inline function _cyp_integral(E0, E, B0, B, u, velocities, x0, x1, i0, i1, h, parity, physical)
     sum = (0.0, 0.0, 0.0)
-    iszero(h) && return sum, true
+    bound = map(_ciy_exact, sum)
+    iszero(h) && return sum, bound, true
     lo, hi = minmax(x0, x1)
     first, last = minmax(i0, i1)
-    last - first <= 2 || return sum, false
+    last - first <= 2 || return sum, bound, false
     @inbounds for i = first:last
         span, f, valid = _cyp_path_piece(lo, hi, i, h, first, last, physical)
-        valid || return sum, false
+        valid || return sum, bound, false
         iszero(span) && continue
         ey0, a = _cye_node_gather(E0[2], i, i + 1, f)
         ez0, b = _cye_node_gather(E0[3], i, i + 1, f)
@@ -114,12 +182,30 @@ end
         force, okf = _cye_rel_add((axial, _cyp_mean(ey0, ey), _cyp_mean(ez0, ez)), mag)
         scaled, oks = _cye_rel_scale(span, force)
         sum, okt = _cye_rel_add(sum, scaled)
-        a && b && c && d && okm && okf && oks && okt || return sum, false
+        a && b && c && d && okm && okf && oks && okt || return sum, bound, false
+        piece = _cyp_force_bound(E0, E, B0, B, velocities, i, f, parity)
+        bound = map((x, y) -> _ciy_compensated_add(x, _ciy_scale(span, y)), bound, piece)
     end
-    return sum, true
+    return sum, bound, true
 end
 
-@inline function _cyp_incident!(bins, layout, norms, at, y, L, side, p0, p1, first, mass, qm)
+@inline function _cyp_incident!(
+    bins,
+    layout,
+    norms,
+    at,
+    y,
+    L,
+    side,
+    p0,
+    p1,
+    first,
+    mass,
+    qm,
+    start,
+    leg,
+    solve,
+)
     immediate = (at == 0.0 && p0 < 0.0) || (at == L && p0 > 0.0)
     if side == 0
         immediate && CUDA.atomic_max!(pointer(norms, 7), Int64(1))
@@ -127,9 +213,24 @@ end
     end
     change, ok1 = _cye_product(qm, first)
     incoming, ok2 = _cye_sum(p0, change)
+    # The two normal force integrals can cancel exactly on a symmetric
+    # bounce. Check the incoming leg separately so that such cancellation
+    # cannot mask a reversed impact or a lost plate impulse.
+    impact = _ciy_compensated_add(start, _ciy_scale(qm, leg))
+    error = _ciy_difference(_ciy_exact(incoming), impact)
+    if _ciy_abs_bound(error) > _cyp_limit(p0, incoming, incoming, solve)
+        tail = CUDA.add_rn(CUDA.mul_rn(0.5, impact[2]), CUDA.mul_rn(0.5, impact[3]))
+        incoming = CUDA.add_rn(impact[1], tail)
+        _ch_supported(incoming) || return false
+        error = _ciy_difference(_ciy_exact(incoming), impact)
+        _cyp_check_bound!(norms, p0, incoming, incoming, solve, error)
+    end
+    outward =
+        side == 1 ? CUDA.add_rp(impact[1], impact[3]) < 0.0 :
+        CUDA.add_rm(impact[1], impact[2]) > 0.0
     normal = side == 1 ? -1.0 : 1.0
     wall = side == 1 ? 0.0 : L
-    if normal * incoming <= 0.0 || (y == wall && normal * p1 <= 0.0)
+    if !outward || normal * incoming <= 0.0 || (y == wall && normal * p1 <= 0.0)
         CUDA.atomic_max!(pointer(norms, 7), Int64(1))
     end
     momentum, ok3 = _cye_product(mass, incoming)
@@ -171,7 +272,7 @@ function _cyp_mid_force!(
             b = (trial[1][p], trial[2][p], trial[3][p])
             mass, valid = _cye_product(m, w[p])
         end
-        u, pa, pb, oku = _cyp_mid_velocity(a, trial, p, mover)
+        u, pa, pb, oku, ga, gb = _cyp_mid_velocity(a, trial, p, mover)
         y, _, hit, first, last, side, ok = _cyp_flight(at, u[1], h, L, dx)
         start, i, _, oki = _cyp_coordinate(at, L, dx, layout.n)
         finish, j, _, okj = _cyp_coordinate(y, L, dx, layout.n)
@@ -180,10 +281,39 @@ function _cyp_mid_force!(
             _ch_flag!(status, 6, p, 3)
             return nothing
         end
-        incoming, ok1 =
-            _cyp_integral(E0, E, B0, B, u, start, contact, i, k, first, 1.0, (at, hit, dx))
-        outgoing, ok2 =
-            _cyp_integral(E0, E, B0, B, u, contact, finish, k, j, last, -1.0, (hit, y, dx))
+        # Keep the exact classical mean or the represented relativistic
+        # discrete gradient on the same pieces that generated the current.
+        velocities = mover === nothing ? (a, b) : (u, u)
+        incoming, before, ok1 = _cyp_integral(
+            E0,
+            E,
+            B0,
+            B,
+            u,
+            velocities,
+            start,
+            contact,
+            i,
+            k,
+            first,
+            1.0,
+            (at, hit, dx),
+        )
+        outgoing, after, ok2 = _cyp_integral(
+            E0,
+            E,
+            B0,
+            B,
+            u,
+            velocities,
+            contact,
+            finish,
+            k,
+            j,
+            last,
+            -1.0,
+            (hit, y, dx),
+        )
         integrated, ok3 = _cye_rel_add(incoming, outgoing)
         impulse, ok4 = _cye_rel_scale(qm, integrated)
         target, ok5 = _cye_rel_add(pa, impulse)
@@ -192,6 +322,11 @@ function _cyp_mid_force!(
         valid = ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && ok7
         @inbounds for d = 1:3
             valid &= _cyp_defect!(status, 1, pa[d], pb[d], target[d], solve)
+            p0 = _ciy_scale(ga, _ciy_exact(a[d]))
+            p1 = _ciy_scale(gb, _ciy_exact(b[d]))
+            rhs = _ciy_scale(qm, _ciy_compensated_add(before[d], after[d]))
+            defect = _ciy_difference(_ciy_difference(p1, p0), rhs)
+            _cyp_check_bound!(status, pa[d], pb[d], target[d], solve, defect)
             # The published velocity is the very trial whose trajectory
             # supplied the current. The new iterate stays private.
             vout[d][p] = d == 1 && side != 0 ? -b[d] : b[d]
@@ -211,6 +346,9 @@ function _cyp_mid_force!(
                 incoming[1],
                 mass,
                 qm,
+                _ciy_scale(ga, _ciy_exact(a[1])),
+                before[1],
+                solve,
             )
         )
             _ch_flag!(status, 6, p, 4)
@@ -263,12 +401,13 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
             _cyp_mid_ampere!,
             n + 1,
             target,
-            E0,
-            E,
+            old.E,
+            (next.E[1], E...),
             old.B,
             next.B,
-            Base.tail(impulse),
+            impulse,
             cfg.electric_factor,
+            cfg.magnetic_factor,
             solve,
         )
         for (index, (ps, (_, v), (_, m, qm))) in enumerate(zip(species, motions, cfg.factors))

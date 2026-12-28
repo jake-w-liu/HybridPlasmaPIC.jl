@@ -341,6 +341,13 @@ pencil and periodic Yee histories. The [regressions and independent mode checks]
 cover both precisions and physical CPU pencils at two, four and eight
 ranks. A rank-local velocity mutation now fails collectively.
 
+Independent conducting-wall tests reproduced a one-third time split
+on a symmetric crossing and missed magnetic, Ampère and Faraday terms.
+The [physical GPU runs](../benchmark/measurements/cuda_pec_endpoint_2026_12_27/README.md)
+passed 7,041 checks on each release, including the incoming momentum
+at both plates, 48 ordinary files and refusal of 15 incompatible files.
+The measured classical median rose on the shared GPU.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

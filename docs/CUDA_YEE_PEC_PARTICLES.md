@@ -72,16 +72,19 @@ opening drift speed obeys `abs(vx)*fine_dt < dx`, so it can hit at most one plat
 in the interval. At contact, the plate reverses only the drift's normal
 velocity. An outward particle at a plate reflects immediately. A contact
 exactly at the closing time also reverses the drift velocity. An ambiguous
-or unrepresentable contact or remainder rejects the proposal.
+or unrepresentable contact or remainder rejects the proposal. In particular,
+a positive opening gap requires a positive represented time to contact.
 
 The nodal CIC cloud stores extensive charge `Q` per unit transverse area.
 An exact interior plane belongs to the cell on its right. If `x/dx`
 rounds to an integer, the sign of the fused difference `x − k·dx`
 selects the physical cell for the discontinuous longitudinal electric
 and transverse magnetic fields. The linear nodal weights still use the
-represented quotient. A crossing whose endpoint rounds to the plane
-uses the physical distance on each side to split the time. This also
-covers two distinct positions that both divide to the same integer.
+represented quotient. Every crossing uses physical distances on the
+two sides of the plane to split the time. For example, points one
+Float64 spacing below and above 1.5 each occupy half of a straight
+leg. Dividing by a cell width of 0.75 first would assign just one
+third of the leg to the left cell.
 
 The normal impulse `Ix` is `q*w` times the signed overlap in cell units.
 Reflected normal legs telescope to the endpoint incidence. The transverse
@@ -143,7 +146,17 @@ pass `abs(trial-target) ≤ atol + rtol*max(abs(open),abs(trial),abs(target))`.
 Use a positive normal Float64 absolute tolerance, a normal or zero
 Float64 relative tolerance in [0,1) and a positive Int iteration limit.
 `velocity_residual` is in proper velocity units for relativistic motion.
-`scaled_residual` is the largest component error divided by its limit.
+`scaled_residual` is the largest ratio from the rounded Picard equations.
+An overflowing ratio on an early trial permits another iteration.
+A separate check uses directed rounding to bound the Lorentz equation
+and both Maxwell equations on the stored endpoints. It includes
+longitudinal Ampère and the two Faraday components. The check retains
+the represented trajectory durations, CIC coordinates, coefficients,
+Lorentz factors and relativistic orbit velocity. It also checks the
+incoming leg independently, since a reflected orbit can have zero net
+normal force and a nonzero impulse before contact. The plate impulse
+uses the compensated incident momentum when the rounded value misses
+the component tolerance. An unresolved sign rejects the proposal.
 A macro step sums iteration counts and takes the maximum residuals over
 its fine intervals. If the solver exhausts the limit, the committed
 state remains unchanged. The explicit CFL and travel bounds still apply,
@@ -276,6 +289,14 @@ that interval. Replay checks only the last saved interval. A
 [historical test](../benchmark/measurements/cuda_pec_plane_2026_12_27/README.md)
 exercised all eight schemas. Both CUDA versions accepted 80 compatible
 files and rejected 16 with the old, incorrect force.
+
+The additional [crossing, contact and midpoint checks](../test/device/support/cuda_pec_defects.jl)
+retain schemas 1–16 and the rounded nonlinear receipt. A history whose
+latest interval fails the tighter checks or gives different stored
+quantities during replay requires recomputation from an earlier state.
+The [physical device measurements](../benchmark/measurements/cuda_pec_endpoint_2026_12_27/README.md)
+cover 48 compatible files, 15 refusals, a separate 256-bit reference
+and the added cost on a shared GPU.
 
 This constructor covers CIC, fixed or prescribed intervals, a single CUDA device and
 elastic normal reflection at both plates. Other shape orders,

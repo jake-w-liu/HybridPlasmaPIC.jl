@@ -1,0 +1,28 @@
+(v"1.13.5", "<checkout>\\src\\HybridPlasmaPIC.jl", v"6.4.1", "NVIDIA RTX PRO 4000 Blackwell")
+(julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary: | Total   Time
+PEC histories |     0  37.5s
+(rel = false, n = 8, markers = 8, ms = 1.9197000000000002, host = 140576.0, device = 24.0, peak = 0x0000000061ce7000)
+(n = 8, markers = 8, rel = false, step = 30, dv = 2.593142720552777e-7, de = 3.655862390677944e-6, dx = 1.827931195547139e-6, error = 3.655862390677944e-6, continuity_residual = 5.551115123125783e-17, gauss_residual = 0.0, energy_error = 6.661338147750939e-16)
+Test Summary:     | Pass  Total  Time
+PEC endpoint cost |   11     11  2.3s
+(rel = false, n = 256, markers = 8, ms = 2.1454999999999997, host = 141920.0, device = 24.0, peak = 0x0000000062dc1000)
+(n = 256, markers = 8, rel = false, step = 30, dv = 2.5931428015990576e-7, de = 3.6558624448568278e-6, dx = 1.8279312226365807e-6, error = 3.6558624448568278e-6, continuity_residual = 5.551115123125783e-17, gauss_residual = 0.0, energy_error = 4.218847493575595e-15)
+Test Summary:     | Pass  Total  Time
+PEC endpoint cost |   11     11  0.3s
+(rel = false, n = 256, markers = 256, ms = 4.6591000000000005, host = 141952.0, device = 24.0, peak = 0x0000000062dc1000)
+(n = 256, markers = 256, rel = false, step = 30, dv = 2.5931428015990576e-7, de = 3.6558624448568278e-6, dx = 1.8279312226365807e-6, error = 3.6558624448568278e-6, continuity_residual = 5.551115123125783e-17, gauss_residual = 0.0, energy_error = 4.218847493575595e-15)
+Test Summary:     | Pass  Total  Time
+PEC endpoint cost |   11     11  0.4s
+(rel = true, n = 8, markers = 8, ms = 2.0319000000000003, host = 142336.0, device = 24.0, peak = 0x0000000062dc1000)
+(n = 8, markers = 8, rel = true, step = 30, dv = 1.9710293397423584e-8, de = 1.0179739582671932e-6, dx = 5.08986978842163e-7, error = 1.0179739582671932e-6, continuity_residual = 1.1102230246251565e-16, gauss_residual = 0.0, energy_error = 5.995204332975845e-15)
+Test Summary:     | Pass  Total  Time
+PEC endpoint cost |   11     11  1.0s
+(rel = true, n = 256, markers = 8, ms = 3.1479, host = 143744.0, device = 24.0, peak = 0x0000000062dc1000)
+(n = 256, markers = 8, rel = true, step = 30, dv = 1.9710296061958843e-8, de = 1.0179740111138091e-6, dx = 5.08987005265471e-7, error = 1.0179740111138091e-6, continuity_residual = 1.1102230246251565e-16, gauss_residual = 0.0, energy_error = 9.103828801926284e-15)
+Test Summary:     | Pass  Total  Time
+PEC endpoint cost |   11     11  0.3s
+(rel = true, n = 256, markers = 256, ms = 9.4938, host = 143728.0, device = 24.0, peak = 0x0000000062dc1000)
+(n = 256, markers = 256, rel = true, step = 30, dv = 1.9710296061958843e-8, de = 1.0179740111138091e-6, dx = 5.08987005265471e-7, error = 1.0179740111138091e-6, continuity_residual = 1.1102230246251565e-16, gauss_residual = 0.0, energy_error = 9.103828801926284e-15)
+Test Summary:     | Pass  Total  Time
+PEC endpoint cost |   11     11  0.5s
