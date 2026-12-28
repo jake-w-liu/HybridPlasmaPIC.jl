@@ -20,6 +20,9 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     settings === nothing || (inventory = (inventory..., :bath_source, :bath_opening))
     _cexr(c) && (inventory = (inventory..., :proper, :previous))
     _ces_coulomb(c) === nothing || (inventory = (inventory..., :coulomb_source))
+    supply, photo = _ces_pair_supply(c), _ces_photo_config(c)
+    supply === nothing || (inventory = (inventory..., :pair_source))
+    photo === nothing || (inventory = (inventory..., :photo_source))
     _ch_keys(s, inventory)
     s.integrator === :cuda_electrostatic_cartesian &&
         s.schema === _cex_schema(c) &&
@@ -37,6 +40,12 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     _cexr(c) && _cexr_host!(arrays, s, c, T, Val(D))
     settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
     _ces_coulomb(c) === nothing || _cex_coulomb_host!(arrays, s, T)
+    if photo !== nothing
+        _ces_photo_host_source(s, st, photo)
+        push!(arrays, s.photo_source.lifetimes)
+    elseif supply !== nothing
+        _ces_pair_host_inventory(st, s, supply, s.pair_source)
+    end
     if T === Float32
         _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.step != 0, Val(D))
     else
@@ -80,7 +89,8 @@ function _cex_replay!(st, rows, motion, s)
     end
     f = st.candidate
     copyto!(f.rho, s.fields.rho)
-    _cex_scatter!(st, f, rows, map(ps -> ps.x, rows); replay = true)
+    source = haskey(s, :photo_source) ? s.photo_source.phase : get(s, :pair_source, nothing)
+    _cex_scatter!(st, f, rows, map(ps -> ps.x, rows); replay = true, source)
     _cex_poisson_solve!(st, f)
     isequal(map(Array, f.E), s.fields.E) ||
         throw(ArgumentError("CUDA electrostatic field disagrees with saved charge"))
@@ -116,6 +126,12 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
                 w.coulomb === nothing ? nothing : map(Array, w.coulomb.before)
             end
             saved = merge(saved, (; coulomb_source = (; phase = st.coulomb, before)))
+        end
+        if st.photo_stock !== nothing
+            photo_source = (; phase = st.pair_supply, lifetimes = Array(st.photo_stock.lifetimes))
+            saved = merge(saved, (; photo_source))
+        elseif st.pair_supply !== nothing
+            saved = merge(saved, (; pair_source = st.pair_supply))
         end
         _cexr(st.configuration) && (saved = merge(saved, _cexr_snapshot(st)))
         _cex_host_state(saved, st)
@@ -192,7 +208,7 @@ function _CH.cuda_electrostatic_host_diagnostics(
             (; total_energy_bounds = proper.kinetic_energy_bounds .+ electric),
         )
     end
-    return haskey(s, :bath_source) ? merge(report, (; bath_source = s.bath_source)) : report
+    return _ces_source_report(s, report)
 end
 
 function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
@@ -235,8 +251,27 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
         end
         _cexr(st.configuration) && _cexr_restore!(motion, s)
         _cex_values(st, rows, motion, s.step != 0)
+        photo = get(s, :photo_source, nothing)
+        stock = photo === nothing ? nothing : _ces_restore_photo_stock(st, photo, s)
+        phase = photo === nothing ? get(s, :pair_source, nothing) : photo.phase
+        prefix = if phase !== nothing
+            before = _ces_pair_prefix(rows, phase.initial_counts)
+            _cex_check_growth(st, rows, motion, phase, before, stock, s.time, s.step)
+            before
+        end
         _cex_replay!(st, rows, motion, s)
-        _cex_prepare(st, rows, motion, s.time, s.step, get(s, :bath_source, nothing), coulomb)
+        _cex_prepare(
+            st,
+            rows,
+            motion,
+            s.time,
+            s.step,
+            get(s, :bath_source, nothing),
+            coulomb,
+            phase,
+            prefix,
+            stock,
+        )
     end
     return _cex_publish!(st, prepared)
 end

@@ -970,6 +970,15 @@ periodic implicit, explicit plate and implicit plate runs. A
 now rules out all six histories while preserving legal neighbors.
 Both physical CUDA versions passed 6,469 targeted checks.
 
+**P14 and P39 Cartesian finite sources.** During development the
+D3 Float64 photoionization continuation differed after either restore
+with atomic deposition. Signed bins now apply to both growth models.
+A separate [corruption test](../benchmark/measurements/cartesian_growth_2026_12_28/prototypes.txt)
+changed the live ID origin before the first batch. This allowed duplicate
+or skipped IDs. The stepper now checks the admitted maximum separately
+before moving any particles. [Physical checks](../benchmark/measurements/cartesian_growth_2026_12_28/README.md)
+include legal first births after a changed-prefix restart.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

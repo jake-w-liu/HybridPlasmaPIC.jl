@@ -1,0 +1,36 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+n = (4, 4)
+T = Float32
+key = :pair
+(snap(st)).schema = 8
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 5, last_born = 5, last_opening = 0.0)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 10, last_born = 5, last_opening = 0.10000000149011612)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 15, last_born = 5, last_opening = 0.20000000298023224)
+(cuda_electrostatic_host_diagnostics(st)).step = 3
+n = (4, 4, 4)
+T = Float64
+key = :pair
+(snap(st)).schema = 8
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 5, last_born = 5, last_opening = 0.0)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 10, last_born = 5, last_opening = 0.1)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 15, last_born = 5, last_opening = 0.2)
+(cuda_electrostatic_host_diagnostics(st)).step = 3
+n = (4, 4)
+T = Float32
+key = :photo
+(snap(st)).schema = 9
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 21, last_born = 21, last_opening = 0.0)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 38, last_born = 17, last_opening = 0.10000000149011612)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 56, last_born = 18, last_opening = 0.20000000298023224)
+(cuda_electrostatic_host_diagnostics(st)).step = 3
+n = (4, 4, 4)
+T = Float64
+key = :photo
+(snap(st)).schema = 9
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 21, last_born = 21, last_opening = 0.0)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 38, last_born = 17, last_opening = 0.1)
+st.pair_supply = (initial_counts = (1, 1), initial_max_id = 0x0000000000000002, born = 56, last_born = 18, last_opening = 0.2)
+(cuda_electrostatic_host_diagnostics(st)).step = 3
+Test Summary: | Pass  Total   Time
+growth        |   16     16  38.4s
+exit = 0

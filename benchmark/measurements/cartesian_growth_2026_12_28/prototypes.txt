@@ -1,0 +1,13 @@
+Earlier atomic D3 PCS Float64 photoionization continuation, failure excerpt
+growth: Test Failed at <work>\gp110b.jl:44
+  Expression: isequal(snap(step!(r)), nxt)
+growth: Test Failed at <work>\gp110b.jl:44
+  Expression: isequal(snap(step!(r)), nxt)
+growth        |   14     2     16  41.2s
+ERROR: LoadError: Some tests did not pass: 14 passed, 2 failed, 0 errored, 0 broken.
+
+Unprotected ID origin before first birth, before adding the guard
+(law = :pair_supply, mode = :decrease, caught = nothing, validation = ArgumentError("CUDA electrostatic incoming original pair IDs are invalid"), ids = UInt64[0x0000000000000001, 0x0000000000000001, 0x0000000000000002, 0x0000000000000002], unique = false, step = 1)
+(law = :pair_supply, mode = :increase, caught = nothing, validation = ArgumentError("CUDA electrostatic incoming pair namespace starts at the wrong ID"), ids = UInt64[0x0000000000000001, 0x0000000000000004, 0x0000000000000002, 0x0000000000000005], unique = true, step = 1)
+(law = :photoionization, mode = :decrease, caught = nothing, validation = ArgumentError("CUDA electrostatic incoming original pair IDs are invalid"), ids = UInt64[0x0000000000000001, 0x0000000000000003, 0x0000000000000001, 0x0000000000000005, 0x0000000000000002, 0x0000000000000004, 0x0000000000000002, 0x0000000000000006], unique = false, step = 1)
+(law = :photoionization, mode = :increase, caught = nothing, validation = ArgumentError("CUDA electrostatic incoming pair namespace starts at the wrong ID"), ids = UInt64[0x0000000000000001, 0x0000000000000006, 0x0000000000000004, 0x0000000000000008, 0x0000000000000002, 0x0000000000000007, 0x0000000000000005, 0x0000000000000009], unique = true, step = 1)

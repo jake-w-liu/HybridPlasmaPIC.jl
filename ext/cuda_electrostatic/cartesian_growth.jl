@@ -1,0 +1,295 @@
+# Classical sources create a pair at the represented closing time, after
+# both kicks. Positions share a draw between species, with one Philox
+# domain per axis. The original marker prefix never participates in the
+# analytical cancellation of coincident pairs.
+function _cex_growth_config(cfg, rows, shape, supply, photo)
+    supply === nothing && photo === nothing && return cfg
+    T = typeof(cfg.dt)
+    counts = map(ps -> length(ps.weight), rows)
+    policy =
+        photo === nothing ? _ces_pair_configuration(supply, rows, counts) :
+        _ces_photo_configuration(photo, rows, counts)
+    _cex_bin_layout(rows, cfg, shape, policy.capacity)
+    weight = _cex_scalar(T, policy.weight, "source marker weight")
+    policy = merge(policy, (; weight, positions = :philox_pair_per_axis_v1))
+    if photo === nothing
+        velocity = map(x -> _cex_scalar(T, x, "source drift"), policy.velocity)
+        return merge(cfg, (; pair_supply = merge(policy, (; velocity))))
+    end
+    # The D1 binary64 policy already rounds toward the energy budget.
+    # A second downward rounding preserves that inequality in Float32.
+    speeds = map(policy.speeds) do u
+        v = _cex_scalar(T, u, "photoionization recoil")
+        v > u && (v = prevfloat(v))
+        _ch_supported(v) && (iszero(u) || v > 0) ||
+            throw(ArgumentError("Cartesian photoionization recoil cannot stay normal"))
+        Float64(v)
+    end
+    return merge(
+        cfg,
+        (;
+            photoionization = merge(
+                policy,
+                (; speeds, deposition = :omit_exactly_coincident_source_pairs),
+            )
+        ),
+    )
+end
+
+function _cex_growth_storage!(arrays, st)
+    cfg = _ces_growth_config(st.configuration)
+    photo = _ces_photo_config(st.configuration)
+    ready = cfg !== nothing && st.initialized
+    ready == (st.pair_supply !== nothing) == (st.pair_prefix !== nothing) &&
+        (st.initialized && photo !== nothing) == (st.photo_stock !== nothing) ||
+        throw(ArgumentError("Cartesian source binding differs from its configuration"))
+    ready || return nothing
+    for (n, leaves) in zip(st.pair_supply.initial_counts, st.pair_prefix)
+        for a in leaves
+            _ch_vector_binding(a, n, st.context, st.device)
+            push!(arrays, a)
+        end
+    end
+    if st.photo_stock !== nothing
+        stock = st.photo_stock
+        _ch_vector_binding(stock.lifetimes, photo.capacity, st.context, st.device)
+        _ch_vector_binding(stock.counts, 2, st.context, st.device)
+        push!(arrays, stock.lifetimes, stock.counts)
+    end
+    return nothing
+end
+
+function _cex_partner(positions, source, s)
+    (source === nothing || iszero(source.born)) && return nothing
+    return (positions[3-s], source.initial_counts[s], source.initial_counts[3-s])
+end
+@inline _cex_coincident(x, p, ::Nothing) = false
+@inline function _cex_coincident(x, p, partner)
+    other, before, offset = partner
+    p > before || return false
+    @inbounds for d in eachindex(x)
+        x[d][p] == other[d][offset+(p-before)] || return false
+    end
+    return true
+end
+
+# Checking the optical depth at its own ordinal, plus strict order and
+# length, establishes the whole permutation without a second sorted copy.
+function _cex_lifetimes!(status, lifetimes, key, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            record = lifetimes[p]
+            depth, id = record
+            1 <= id <= count &&
+                isequal(depth, _ces_photo_optical_depth(id, key)) &&
+                (p == 1 || _ces_photo_order(lifetimes[p-1], record)) || _ch_flag!(status, 4, p, 2)
+        end
+    end
+    return nothing
+end
+
+@inline function _cex_birth_position(slot, key, L::NTuple{D,T}, dx, n) where {D,T}
+    coordinates = ntuple(Val(D)) do d
+        x, ok = _ces_pair_position(slot, key, Float64(L[d]), UInt32(d))
+        y = T(x)
+        y == L[d] && (y = zero(T))
+        s = CUDA.div_rn(y, dx[d])
+        good =
+            ok &&
+            _ch_supported(y) &&
+            (iszero(x) || !iszero(T(x))) &&
+            0 <= y < L[d] &&
+            isfinite(s) &&
+            0 <= floor(s) <= n[d]
+        return y, good
+    end
+    return map(first, coordinates), all(last, coordinates)
+end
+
+@inline function _cex_birth_row!(row, i, x, v, w, id, tag, ::Val{write}) where {write}
+    pos, vel, weights, ids, tags, offsets = row
+    T = eltype(weights)
+    @inbounds begin
+        for d in eachindex(x)
+            if write
+                pos[d][i] = x[d]
+                offsets === nothing || (offsets[d][i] = 0.0)
+            else
+                isequal(pos[d][i], x[d]) && (offsets === nothing || isequal(offsets[d][i], 0.0)) ||
+                    return false
+            end
+        end
+        for d = 1:3
+            if write
+                vel[d][i] = T(v[d])
+            else
+                isequal(vel[d][i], T(v[d])) || return false
+            end
+        end
+        if write
+            weights[i], ids[i], tags[i] = w, id, tag
+        else
+            isequal(weights[i], w) && ids[i] == id && tags[i] == tag || return false
+        end
+    end
+    return true
+end
+
+function _cex_births!(
+    status,
+    rows,
+    before,
+    origin,
+    prior,
+    schedule,
+    key,
+    weight,
+    tag,
+    velocity,
+    L,
+    dx,
+    n,
+    mode,
+    count,
+)
+    p = _ch_index()
+    if p <= count
+        if schedule === nothing
+            slot = UInt64(prior + p)
+            id = _ces_pair_id(origin, slot, 1)
+            draw = id
+            va, vb, ok = velocity, velocity, true
+        else
+            @inbounds slot = schedule[prior+p][2]
+            id = _ces_pair_id(origin, slot, 1)
+            draw = slot
+            va, vb, ok = _ces_photo_recoil(slot, key, velocity)
+        end
+        x, valid = _cex_birth_position(draw, key, L, dx, n)
+        ok &&
+            valid &&
+            _cex_birth_row!(rows[1], before[1] + p, x, va, weight, id, tag, mode) &&
+            _cex_birth_row!(rows[2], before[2] + p, x, vb, weight, id + one(UInt64), tag, mode) ||
+            _ch_flag!(status, 4, p, 3)
+    end
+    return nothing
+end
+
+function _cex_births(st, rows, motion, phase, stock, mode)
+    iszero(phase.last_born) && return nothing
+    cfg = _ces_growth_config(st.configuration)
+    prior = phase.born - phase.last_born
+    before = map(k -> k + prior, phase.initial_counts)
+    leaves = ntuple(2) do s
+        ps, w = rows[s], motion[s]
+        offsets = w.offsets === nothing ? nothing : w.offsets.accepted
+        (ps.x, ps.v, ps.weight, ps.id, ps.tag, offsets)
+    end
+    _ch_launch!(
+        st,
+        "Cartesian source endpoint",
+        _cex_births!,
+        phase.last_born,
+        leaves,
+        before,
+        phase.initial_max_id,
+        prior,
+        stock === nothing ? nothing : stock.lifetimes,
+        _ces_photo_key(cfg),
+        cfg.weight,
+        cfg.tag,
+        stock === nothing ? cfg.velocity : cfg.speeds,
+        st.g.L,
+        st.g.dx,
+        st.g.n,
+        mode,
+    )
+    return nothing
+end
+
+function _cex_check_growth(st, rows, motion, phase, prefix, stock, time, step)
+    cfg = _ces_growth_config(st.configuration)
+    counts = map(ps -> length(ps.weight), rows)
+    if stock === nothing
+        _ces_pair_phase(cfg, phase, time, step, st.dt, counts)
+    else
+        _ces_photo_phase(cfg, phase, time, step, st.dt, counts)
+    end
+    label = "Cartesian source inventory"
+    fill!(st.status, Int64(0))
+    if stock !== nothing
+        _ch_enqueue!(st, label, _cex_lifetimes!, cfg.capacity, stock.lifetimes, _ces_photo_key(cfg))
+        _ch_enqueue!(
+            st,
+            label,
+            _ces_photo_counts!,
+            1,
+            stock.counts,
+            stock.lifetimes,
+            cfg.hazard,
+            phase.last_opening,
+            Float64(time),
+        )
+    end
+    for (s, ps) in enumerate(rows)
+        _ch_enqueue!(
+            st,
+            label,
+            _ces_pair_metadata!,
+            counts[s],
+            ps.weight,
+            ps.id,
+            ps.tag,
+            prefix[s],
+            phase.initial_max_id,
+            cfg.weight,
+            cfg.tag,
+            s,
+            phase.initial_counts[s],
+            stock === nothing ? nothing : stock.lifetimes,
+        )
+    end
+    _ch_status!(st.status, st.stream, label)
+    if stock !== nothing
+        previous, current = Tuple(Array(stock.counts))
+        previous == phase.born - phase.last_born && current == phase.born ||
+            throw(ArgumentError("Cartesian photoionization phase disagrees with optical clock"))
+    end
+    _cex_births(st, rows, motion, phase, stock, Val(false))
+    return nothing
+end
+
+function _cex_grow!(st::_CartesianES{T}, rows, motion, phase) where {T}
+    D = length(st.g.n)
+    added = phase.last_born
+    cfg = st.configuration
+    _cex_bin_layout(rows, cfg, st.shape, added)
+    for s = 1:2
+        ps, w = rows[s], motion[s]
+        n = length(ps.weight)
+        grow = function (leaf)
+            out = similar(leaf, n + added)
+            n > 0 && copyto!(out, 1, leaf, 1, n)
+            return out
+        end
+        rows[s] = _CH.ParticleSet{D,T}(
+            map(grow, ps.x),
+            map(grow, ps.v),
+            grow(ps.weight),
+            grow(ps.id),
+            grow(ps.tag),
+            ps.q,
+            ps.m,
+        )
+        next = _cex_motion(Val(D), T, n + added, cfg, s)
+        if T === Float32 && n > 0
+            for d = 1:D
+                copyto!(next.offsets.accepted[d], 1, w.offsets.accepted[d], 1, n)
+            end
+        end
+        motion[s] = next
+    end
+    _cex_births(st, rows, motion, phase, st.photo_stock, Val(true))
+    return nothing
+end

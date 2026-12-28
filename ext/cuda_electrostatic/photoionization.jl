@@ -198,8 +198,8 @@ function _ces_photo_counts(st, stock, cfg, opening, closing)
         stock.counts,
         stock.lifetimes,
         cfg.hazard,
-        opening,
-        closing,
+        Float64(opening),
+        Float64(closing),
     )
     return Tuple(Array(stock.counts))
 end
@@ -218,9 +218,9 @@ function _ces_photo_phase(cfg, phase, time, step, dt, counts)
             ArgumentError("CUDA electrostatic initial neutral reservoir contains ionizations"),
         )
     else
-        isequal(phase.last_opening, _CH._fixed_step_replayed_time(dt, step - 1)) &&
+        isequal(phase.last_opening, Float64(_CH._fixed_step_replayed_time(dt, step - 1))) &&
             phase.last_opening < time &&
-            isequal(phase.last_opening + dt, time) || throw(
+            isequal(typeof(dt)(phase.last_opening) + dt, time) || throw(
             ArgumentError(
                 "CUDA electrostatic photoionization interval differs from the accepted clock",
             ),
@@ -239,7 +239,7 @@ function _ces_photo_proposal(st, time)
             "CUDA electrostatic photoionization prefix or closing batch violates admission",
         ),
     )
-    return merge(phase, (born = born, last_born = added, last_opening = st.time))
+    return merge(phase, (born = born, last_born = added, last_opening = Float64(st.time)))
 end
 
 @inline function _ces_photo_direction(slot::UInt64, key)

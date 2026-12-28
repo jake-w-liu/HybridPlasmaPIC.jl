@@ -4,13 +4,15 @@ _cex_signed(c) = haskey(c, :charge_sum)
 _cex_phase(c) = _cexr(c) ? :synchronized_proper_integer : :synchronized_integer
 function _cex_schema(c)
     _cexr(c) && return 5
+    _ces_pair_supply(c) === nothing || return 8
+    _ces_photo_config(c) === nothing || return 9
     _ces_coulomb(c) === nothing || return 6 + Int(_cex_signed(c))
     return 1 + Int(_ces_bath(c) !== nothing) + 2Int(_cex_signed(c))
 end
 _cex_bins(::Type{Float64}) = _CYP_BINS
 _cex_bins(::Type{Float32}) = 56
 
-function _cex_bin_layout(rows, cfg, shape)
+function _cex_bin_layout(rows, cfg, shape, added = 0)
     prod(cfg.n) <= fld(_CH_INDEX_LIMIT, _cex_bins(typeof(cfg.dt))) ||
         throw(ArgumentError("CUDA signed electrostatic grid exceeds the bin index limit"))
     # A wide cloud can revisit a node on several axes. Even if every marker
@@ -19,7 +21,7 @@ function _cex_bin_layout(rows, cfg, shape)
     images = prod(m -> cld(_CH.width(shape), m), cfg.n)
     budget = fld((1 << 38) - 1, images)
     for ps in rows
-        budget -= length(ps.weight)
+        budget -= length(ps.weight) + added
         budget >= 0 || throw(ArgumentError("CUDA signed electrostatic marker budget exceeded"))
     end
     return nothing
@@ -95,10 +97,12 @@ function _cex_bin_deposit!(
     dx,
     n,
     shape,
+    partner,
     count,
 ) where {D}
     p = _ch_index()
     if p <= count
+        _cex_coincident(x, p, partner) && return nothing
         stencil = _cx_stencil(status, shape, x, p, dx, n)
         stamp = CartesianIndices(ntuple(d -> length(stencil[d][2]), Val(D)))
         @inbounds for cell in stamp
@@ -130,7 +134,7 @@ function _cex_bin_finish!(status, rho, bins, replay, count)
     return nothing
 end
 
-function _cex_signed_scatter!(st, f, rows, positions, replay)
+function _cex_signed_scatter!(st, f, rows, positions, replay, source)
     g, bins, c = st.g, st.raw, st.configuration
     label = "signed electrostatic scatter"
     count = length(f.rho)
@@ -139,7 +143,7 @@ function _cex_signed_scatter!(st, f, rows, positions, replay)
     if !iszero(c.background_charge)
         _ch_enqueue!(st, label, _cex_bin_background!, count, bins, c.background_charge)
     end
-    for (ps, x) in zip(rows, positions)
+    for (s, (ps, x)) in enumerate(zip(rows, positions))
         (iszero(ps.q) || isempty(ps.weight)) && continue
         _ch_enqueue!(
             st,
@@ -154,6 +158,7 @@ function _cex_signed_scatter!(st, f, rows, positions, replay)
             g.dx,
             g.n,
             st.shape,
+            _cex_partner(positions, source, s),
         )
     end
     _ch_enqueue!(st, label, _cex_bin_finish!, count, f.rho, bins, replay)

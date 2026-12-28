@@ -98,9 +98,9 @@ function _ces_pair_phase(cfg, source, time, step, dt, counts)
             throw(ArgumentError("CUDA electrostatic initial pair phase contains births"))
         return nothing
     end
-    isequal(opened, _CH._fixed_step_replayed_time(dt, step - 1)) &&
+    isequal(opened, Float64(_CH._fixed_step_replayed_time(dt, step - 1))) &&
         opened < time &&
-        isequal(opened + dt, time) &&
+        isequal(typeof(dt)(opened) + dt, time) &&
         source.last_born == source.born - _ces_pair_due(cfg, opened) <= cfg.birth_limit || throw(
         ArgumentError("CUDA electrostatic last pair batch differs from its accepted boundary"),
     )
@@ -124,7 +124,7 @@ function _ces_pair_prefix(species, counts)
     return ntuple(2) do s
         ps = species[s]
         n = counts[s]
-        weight, ids, tag = _ch_float(n), _CHI(undef, n), _CHT(undef, n)
+        weight, ids, tag = similar(ps.weight, n), _CHI(undef, n), _CHT(undef, n)
         if n > 0
             copyto!(weight, 1, ps.weight, 1, n)
             copyto!(ids, 1, ps.id, 1, n)
@@ -182,6 +182,36 @@ function _ces_pair_inventory!(
     count,
 )
     _ch_particle_values!(status, x, v, weights, L, count)
+    return _ces_pair_metadata!(
+        status,
+        weights,
+        ids,
+        tags,
+        prefix,
+        initial_max_id,
+        weight,
+        tag,
+        species,
+        before,
+        schedule,
+        count,
+    )
+end
+
+function _ces_pair_metadata!(
+    status,
+    weights,
+    ids,
+    tags,
+    prefix,
+    initial_max_id,
+    weight,
+    tag,
+    species,
+    before,
+    schedule,
+    count,
+)
     p = _ch_index()
     if p <= count
         @inbounds if p <= before
@@ -238,14 +268,12 @@ function _ces_pair_proposal(st, time)
     count = born - source.born
     0 <= count <= cfg.birth_limit ||
         throw(ArgumentError("CUDA electrostatic pair batch exceeds its per-step birth limit"))
-    return merge(source, (born = born, last_born = count, last_opening = st.time))
+    return merge(source, (born = born, last_born = count, last_opening = Float64(st.time)))
 end
 
-@inline function _ces_pair_position(first_id, key, L)
-    words = _CH._philox4x32_10(
-        (first_id % UInt32, (first_id >> 32) % UInt32, 0x00000001, 0x50414952),
-        key,
-    )
+@inline function _ces_pair_position(first_id, key, L, axis = UInt32(1))
+    words =
+        _CH._philox4x32_10((first_id % UInt32, (first_id >> 32) % UInt32, axis, 0x50414952), key)
     unit = _CH._counter_unit((UInt64(words[1]) << 32) | UInt64(words[2]), Float64)
     raw = CUDA.mul_rn(unit, L)
     valid = _ch_supported(raw) && !_CH._deposition_product_lost(unit, L, raw)

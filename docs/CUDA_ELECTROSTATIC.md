@@ -6,11 +6,11 @@ can move in one, two or three periodic dimensions, with three velocity
 components, Float32 or Float64 storage, and matched NGP, CIC, TSC or
 PCS scatter and gather. The solver accepts a uniform fixed background
 charge and ordered positive, negative and neutral mobile species.
-All four shapes support a homogeneous velocity bath or cell-local
-Coulomb scattering for classical particles. Collisionless proper
-velocity is available with signed charge bins.
-The D1 Float64 CIC and TSC solver also supports other sources,
-including a finite pair supply, and its own proper-velocity path.
+For classical particles choose one of four optional sources on any shape.
+The choices are a homogeneous velocity bath, cell-local Coulomb scattering,
+finite pair supply and cold neutral photoionization. Collisionless proper
+velocity is available with signed charge bins. The D1 Float64 CIC and TSC
+solver retains its own proper-velocity path.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
 storage.
 
@@ -142,12 +142,67 @@ fit the device index range. Marker count times the maximum stencil
 visits per node, plus one, must be at most 2³⁸.
 
 With signed bins the classical Cartesian family uses schema 3 without
-a source, 4 with a bath and 7 with Coulomb scattering.
+a source, 4 with a bath, 7 with Coulomb scattering, 8 with finite
+pair supply and 9 with photoionization. Schemas 8 and 9 always use
+signed bins, including when the keyword is omitted.
 Restore requires the same policy. Charge and electric fields replay
 bit for bit. [Tests and cost](../benchmark/measurements/cuda_signed_charge_2026_12_27/README.md)
 include a neutral cell that otherwise accelerated a tracer, direct
 Fourier comparisons, 48 cross-version restores and measured copies.
 The signed method was slower on one of the eight timing rows.
+
+## Cartesian finite sources
+
+Use the [pair supply](#finite-charge-neutral-pair-supply) or
+[photoionization](#finite-neutral-photoionization) options with a
+negative and a positive population of equal and opposite charge in
+D1, D2 or D3. Set `charge_sum=:signed_bins` explicitly to select
+Cartesian storage for D1 Float64 CIC and TSC. Omitting that keyword
+there keeps the specialized D1 solver and schemas 21–24.
+
+For example, start two empty populations on the same device.
+
+```julia
+T = Float32
+mesh = (32, 16)
+rows = map(1:2) do i
+    p = ParticleSet{2,T}(0; q=2i-3, m=2i-1)
+    device(a) = CUDA.CuArray{eltype(a),1,CUDA.DeviceMemory}(a)
+    ParticleSet{2,T}(map(device, p.x), map(device, p.v),
+        device(p.weight), device(p.id), device(p.tag), p.q, p.m)
+end
+st = cuda_electrostatic_stepper(mesh, (4f0, 2f0), rows; dt=1/64, shape=PCS(),
+    photoionization=(hazard=2, capacity=2048, weight=1/256,
+                     photon_energy=1.25, binding_energy=1, seed=729))
+init!(st)
+step!(st)
+events = cuda_electrostatic_host_diagnostics(st).photoionization
+```
+
+The reservoir reserves space in the marker index and charge bin limits
+for all future pairs. At each closing time the optical clock uses the
+exact Float64 value of that represented time. Each axis has a separate
+Philox counter. The two members receive the same position, with zero
+initial Float32 displacement remainder. A coordinate rounded up to the
+period wraps to zero. Prescribed velocities use marker precision.
+Recoil speeds round down to keep within the photon energy budget.
+
+Only the old population receives the two kicks. Paired source rows
+with identical represented coordinates cancel exactly during scatter.
+Pairs that have separated and all original rows use signed deposition.
+A growing step publishes the fields, phase and enlarged arrays together.
+Reacquire all particle arrays after a birth. Starting another reservoir
+requires a fresh solver.
+
+Cartesian schema 8 saves `pair_source`. Schema 9 saves `photo_source`
+with the phase and ordered lifetimes. Both readers check the reserved ID
+range, initial prefix, represented clock, earlier batch caps and latest
+births before replaying charge and fields. The live device inventory
+also checks the ordered depths against their original neutral ordinals.
+See the [physical GPU study](../benchmark/measurements/cartesian_growth_2026_12_28/README.md)
+for growth at two scales, timing and sampling orders, rejection tests
+and continuation across CUDA versions. Full coupled field convergence
+with finite sources remains open.
 
 ## Cartesian proper velocity
 

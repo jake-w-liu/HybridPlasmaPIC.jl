@@ -396,6 +396,10 @@ function _CH.cuda_electrostatic_host_diagnostics(
         projected_gauss_error = error,
     )
     haskey(s, :coulomb_source) && return _ces_coulomb_report(s, report, kinetic)
+    return _ces_source_report(s, report)
+end
+
+function _ces_source_report(s, report)
     if haskey(s, :photo_source)
         source, policy = s.photo_source, s.configuration.photoionization
         phase = source.phase
