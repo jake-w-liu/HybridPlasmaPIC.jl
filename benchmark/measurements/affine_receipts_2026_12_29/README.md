@@ -21,3 +21,28 @@ exact accumulator, so subnormals are read from their bits. The
 ordinary reduction is unchanged. [The new run](inventory_post.txt)
 passed all 22 checks, 7,167 arithmetic assertions and 295 periodic
 electrostatic tests with [inventory_post.jl](inventory_post.jl).
+
+## Two rare collision directions
+
+The [independent comparator](oracle.jl) compares the represented
+velocity with the exact midpoints on both sides, including ties,
+signed zero and overflow. [The initial run](primitive.txt) passed
+128,416 Float16, 7,938 Float32 and 18,864 Float64 root checks.
+The subsequent [component checks](primitive.jl) failed 7 of 22.
+A nearly axial azimuth had rounded its larger trigonometric factor
+to one. The radius and center then cancelled incorrectly. Computing
+the smaller squared factor and subtracting it from the exact radial
+square retains that term.
+
+A [second probe](scatter_pre.jl) failed [12 of 24 checks](scatter_pre.txt).
+A positive transverse component could round to positive zero
+before multiplication by a large speed. Testing its sign bit
+preserves direction. The checks also verify a following ionization
+decision for five threshold choices. These inputs use scripted
+uniform draws. No frequency for the default generator is inferred.
+
+[The repeat](scatter_post.txt) passed all component and secondary
+checks, 776 collision, 134 cell drag and 827 annular wall checks
+with [scatter_post.jl](scatter_post.jl). The independent
+[physics driver](physics.jl) passed [2,424 checks](physics.txt)
+on RF work, drag, rotating boundaries and relativistic capture.

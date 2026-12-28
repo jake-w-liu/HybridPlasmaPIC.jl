@@ -1,0 +1,175 @@
+Starting scatter_pre with 13.6487770080566 GiB free at 2026-12-29T00:34:12.2658748+08:00
+Signed transverse check T=Float32 t=1.0e-45 got=(1.9816712f28, -8.5153035f-20, 1.9807038f28) target=(1.9816712f28, 8.5153035f-20, 1.9807038f28)
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:30
+  Expression: got === target
+   Evaluated: (1.9816712f28, -8.5153035f-20, 1.9807038f28) === (1.9816712f28, 8.5153035f-20, 1.9807038f28)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:30 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Signed transverse check T=Float64 t=5.0e-324 got=(4.226356338149121e270, -2.764812840190811e-60, 4.226356249085321e270) target=(4.226356338149121e270, 2.764812840190811e-60, 4.226356249085321e270)
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:30
+  Expression: got === target
+   Evaluated: (4.226356338149121e270, -2.764812840190811e-60, 4.226356249085321e270) === (4.226356338149121e270, 2.764812840190811e-60, 4.226356249085321e270)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:30 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Two-step T=Float64 k=100 v=(-1.0, -4.9565592490930495e-30, 0.0) u=(0.0, -1.9321519651027914e-46, 0.0) got=(6.141869897442463e-60, -2.3624568230229667e-63, 0.0) target=(-9.576825693283551e-76, -2.3624568230229667e-63, 0.0)
+Threshold 3.8725919148493183e-121 expected=0 actual=1
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:46
+  Expression: got === target
+   Evaluated: (6.141869897442463e-60, -2.3624568230229667e-63, 0.0) === (-9.576825693283551e-76, -2.3624568230229667e-63, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:46 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:48
+  Expression: actual == Int(expected)
+   Evaluated: 1 == 0
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:48 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Two-step T=Float64 k=101 v=(-1.0, -2.4782796245465248e-30, 0.0) u=(0.0, -9.660759825513957e-47, 0.0) got=(1.5354674743606157e-60, -1.1812284115114834e-63, 0.0) target=(-2.3942064233208878e-76, -1.1812284115114834e-63, 0.0)
+Threshold 2.420369946780824e-122 expected=0 actual=1
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:46
+  Expression: got === target
+   Evaluated: (1.5354674743606157e-60, -1.1812284115114834e-63, 0.0) === (-2.3942064233208878e-76, -1.1812284115114834e-63, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:46 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:48
+  Expression: actual == Int(expected)
+   Evaluated: 1 == 0
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:48 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Two-step T=Float64 k=102 v=(-1.0, -1.2391398122732624e-30, 0.0) u=(0.0, -4.830379912756978e-47, 0.0) got=(3.838668685901539e-61, -5.906142057557417e-64, 0.0) target=(-5.9855160583022194e-77, -5.906142057557417e-64, 0.0)
+Threshold 1.512731216738015e-123 expected=0 actual=1
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:46
+  Expression: got === target
+   Evaluated: (3.838668685901539e-61, -5.906142057557417e-64, 0.0) === (-5.9855160583022194e-77, -5.906142057557417e-64, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:46 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:48
+  Expression: actual == Int(expected)
+   Evaluated: 1 == 0
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:48 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Two-step T=Float64 k=103 v=(-1.0, -6.195699061366312e-31, 0.0) u=(0.0, -2.415189956378489e-47, 0.0) got=(9.596671714753848e-62, -2.9530710287787084e-64, 0.0) target=(-1.4963790145755549e-77, -2.9530710287787084e-64, 0.0)
+Threshold 9.454570104612593e-125 expected=0 actual=1
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:46
+  Expression: got === target
+   Evaluated: (9.596671714753848e-62, -2.9530710287787084e-64, 0.0) === (-1.4963790145755549e-77, -2.9530710287787084e-64, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:46 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:48
+  Expression: actual == Int(expected)
+   Evaluated: 1 == 0
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:48 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Two-step T=Float64 k=104 v=(-1.0, -3.097849530683156e-31, 0.0) u=(0.0, -1.2075949781892446e-47, 0.0) got=(2.399167928688462e-62, -1.4765355143893542e-64, 0.0) target=(-3.740947536438887e-78, -1.4765355143893542e-64, 0.0)
+Threshold 5.909106315382871e-126 expected=0 actual=1
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:46
+  Expression: got === target
+   Evaluated: (2.399167928688462e-62, -1.4765355143893542e-64, 0.0) === (-3.740947536438887e-78, -1.4765355143893542e-64, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:46 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Direction and secondary: Test Failed at <audit>\scatter_pre.jl:48
+  Expression: actual == Int(expected)
+   Evaluated: 1 == 0
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\scatter_pre.jl:21
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\scatter_pre.jl:48 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:           | Pass  Fail  Total  Time
+Direction and secondary |   12    12     24  4.0s
+RNG of the outermost testset: Xoshiro(0x635065a059dfe62d, 0x251f8e2e5885e27d, 0xa22dec5a2a4bcc69, 0xdf00b0972ac213a9, 0x16998210623b1550)
+ERROR: LoadError: Some tests did not pass: 12 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <audit>\scatter_pre.jl:20
+Exit 1 2026-12-29T00:34:40.9952718+08:00

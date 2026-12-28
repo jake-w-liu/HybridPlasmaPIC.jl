@@ -1,0 +1,119 @@
+Starting primitive with 18.738826751709 GiB free at 2026-12-29T00:32:36.6099773+08:00
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Independent IEEE checks for Float16 = 128416
+  5.075845 seconds (75.76 M allocations: 1.925 GiB, 31.60% gc time, 14.18% compilation time)
+Independent IEEE checks for Float32 = 7938
+  0.613020 seconds (5.73 M allocations: 228.190 MiB, 12.36% gc time, 22.02% compilation time)
+Independent IEEE checks for Float64 = 18864
+  1.405142 seconds (13.67 M allocations: 601.962 MiB, 19.43% gc time, 10.41% compilation time)
+T=Float32 k=60 h=10 received=(-7.6032664f-33, 2.7902949f-15, 0.0f0) expected=(-7.6032664f-33, 2.7902949f-15, 0.0f0)
+T=Float32 k=85 h=80 received=(-7.972603f-27, 0.09817477f0, 0.0f0) expected=(-7.972603f-27, 0.09817477f0, 0.0f0)
+T=Float32 k=100 h=100 received=(0.0f0, 3.1415927f0, 0.0f0) expected=(-7.785745f-30, 3.1415927f0, 0.0f0)
+
+Independent equal-mass scattering: Test Failed at <audit>\primitive.jl:113
+  Expression: got === target
+   Evaluated: (0.0f0, 3.1415927f0, 0.0f0) === (-7.785745f-30, 3.1415927f0, 0.0f0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\primitive.jl:99
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\primitive.jl:113 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float32 k=120 h=119 received=(0.0f0, 1.5707964f0, 0.0f0) expected=(-3.7125324f-36, 1.5707964f0, 0.0f0)
+
+Independent equal-mass scattering: Test Failed at <audit>\primitive.jl:113
+  Expression: got === target
+   Evaluated: (0.0f0, 1.5707964f0, 0.0f0) === (-3.7125324f-36, 1.5707964f0, 0.0f0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\primitive.jl:99
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\primitive.jl:113 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float64 k=40 h=0 received=(-8.163945414149153e-24, 2.857261873568671e-12, 0.0) expected=(-8.163945414149153e-24, 2.857261873568671e-12, 0.0)
+T=Float64 k=72 h=0 received=(-4.4256836770367914e-43, 6.652581211106552e-22, 0.0) expected=(-4.4256836770367914e-43, 6.652581211106552e-22, 0.0)
+T=Float64 k=100 h=0 received=(0.0, 2.4782796245465248e-30, 0.0) expected=(-6.141869897442464e-60, 2.4782796245465248e-30, 0.0)
+
+Independent equal-mass scattering: Test Failed at <audit>\primitive.jl:113
+  Expression: got === target
+   Evaluated: (0.0, 2.4782796245465248e-30, 0.0) === (-6.141869897442464e-60, 2.4782796245465248e-30, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\primitive.jl:99
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\primitive.jl:113 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float64 k=140 h=128 received=(0.0, 0.0007669903939428206, 0.0) expected=(-1.7287826863424967e-45, 0.0007669903939428206, 0.0)
+
+Independent equal-mass scattering: Test Failed at <audit>\primitive.jl:113
+  Expression: got === target
+   Evaluated: (0.0, 0.0007669903939428206, 0.0) === (-1.7287826863424967e-45, 0.0007669903939428206, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\primitive.jl:99
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\primitive.jl:113 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float64 k=400 h=600 received=(0.0, 5.048344754617994e60, 0.0) expected=(-6.141869897442464e-60, 5.048344754617994e60, 0.0)
+
+Independent equal-mass scattering: Test Failed at <audit>\primitive.jl:113
+  Expression: got === target
+   Evaluated: (0.0, 5.048344754617994e60, 0.0) === (-6.141869897442464e-60, 5.048344754617994e60, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\primitive.jl:99
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\primitive.jl:113 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float64 k=600 h=800 received=(0.0, 5.048344754617994e60, 0.0) expected=(-3.8220950206419896e-120, 5.048344754617994e60, 0.0)
+
+Independent equal-mass scattering: Test Failed at <audit>\primitive.jl:113
+  Expression: got === target
+   Evaluated: (0.0, 5.048344754617994e60, 0.0) === (-3.8220950206419896e-120, 5.048344754617994e60, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\primitive.jl:99
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\primitive.jl:113 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float64 k=900 h=1000 received=(0.0, 3.982441812995697e30, 0.0) expected=(-1.4801414274724007e-240, 3.982441812995697e30, 0.0)
+
+Independent equal-mass scattering: Test Failed at <audit>\primitive.jl:113
+  Expression: got === target
+   Evaluated: (0.0, 3.982441812995697e30, 0.0) === (-1.4801414274724007e-240, 3.982441812995697e30, 0.0)
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\primitive.jl:99
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\primitive.jl:113 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                     | Pass  Fail  Total  Time
+Independent equal-mass scattering |   15     7     22  2.3s
+RNG of the outermost testset: Xoshiro(0x5f6432102c040579, 0xa9e88b73d8625623, 0xe9d52ad9f2d22bf5, 0xc908a98f65445b1d, 0x6d844d9938246176)
+ERROR: LoadError: Some tests did not pass: 15 passed, 7 failed, 0 errored, 0 broken.
+in expression starting at <audit>\primitive.jl:95
+Exit 1 2026-12-29T00:33:10.1180135+08:00

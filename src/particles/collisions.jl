@@ -969,7 +969,15 @@ function _neutral_direction_squares(direction, turn)
     sine, cosine = setprecision(BigFloat, 192) do
         sincospi(2BigFloat(turn))
     end
-    return (radial * Q(cosine)^2, radial * Q(sine)^2, axial)
+    # Near an axis the larger factor can round to one, erasing a deflection
+    # that survives cancellation with the centre. Retain the smaller square
+    # and form the complement exactly.
+    if abs(sine) < abs(cosine)
+        y = radial * Q(sine)^2
+        return (radial - y, y, axial)
+    end
+    x = radial * Q(cosine)^2
+    return (x, radial - x, axial)
 end
 
 # The rare oblique correction may involve a single small component.
@@ -1046,7 +1054,9 @@ end
             center = Q(v[c]) - fraction * relative[c]
             square = radius2 * squares[c]
             iszero(square) && return _from_exact(T, center)
-            signed = direction[c] > 0 ? square : -square
+            # The rounded direction can be a signed zero even when the
+            # radius restores a nonzero component.
+            signed = signbit(direction[c]) ? -square : square
             # signed / sqrt(square) gives the signed radial component.
             _round_inverse_root_sum(T, center, signed, square, "scattered velocity")
         end

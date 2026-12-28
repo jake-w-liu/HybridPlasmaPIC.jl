@@ -186,6 +186,36 @@ end
     end
 end
 
+@testset "A small azimuth retains the direction of the impulse, $T" for T in (Float32, Float64)
+    turn, draw = nextfloat(zero(T)), prevfloat(one(T))
+    speed = ldexp(one(T), T === Float32 ? 95 : 900)
+    ps = particles(T, T[speed, 0, 0])
+    rng = Draws(fill(:normal => 0, 3)..., :uniform => 0, :uniform => draw, :uniform => turn)
+    collide_neutral_mcc!(ps, 1; nσ = 1, T_n = 0, rng)
+    expected = wide() do
+        z = 2BigFloat(draw) - 1
+        T(BigFloat(speed) * sqrt(1 - z^2) * sinpi(2BigFloat(turn)) / 2)
+    end
+    @test only(ps.v[2]) === expected && expected > 0
+end
+
+@testset "A small azimuth can decide a subsequent ionization" begin
+    turn = 0x1p-100
+    # The two transverse velocities cancel the first-order deflection.
+    v = [-1.0, -2pi * turn, 0.0]
+    u = (0.0, Float64(-2big(pi) * turn - v[2]), 0.0)
+    gas = (; nσ = 1.0, T_n = 0.0, m_n = 1.0, u_n = u)
+    ps = particles(Float64, v; q = -1)
+    before = deepcopy(ps)
+    rng = Draws(fill(:normal => 0, 3)..., :uniform => 0, :uniform => 0.5, :uniform => turn)
+    collide_neutral_mcc!(ps, 1; gas..., rng)
+    expected = wide(() -> only(scattered(before, 1.0, gas, rng)))
+    @test map(only, ps.v) === Tuple(Float64.(expected))
+    @test sum(abs2, expected) / 2 < 0x1p-400
+    ions = ParticleSet{1,Float64}(0; q = 1, m = 2)
+    @test ionize_mcc!(ps, ions, 1; nσ_iz = 0x1p200, E_iz = 0x1p-400, rng = Draws()) == 0
+end
+
 @testset "Small mass fractions can transfer a resolved velocity, $T" for T in (Float32, Float64)
     high, low = T == Float32 ? (100, -60) : (900, -190)
     m = ldexp(one(T), high)

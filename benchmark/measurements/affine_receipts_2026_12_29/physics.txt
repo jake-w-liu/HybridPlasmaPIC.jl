@@ -1,0 +1,15 @@
+Starting physics with 13.7649612426758 GiB free at 2026-12-29T00:38:13.5589279+08:00
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                            | Pass  Total  Time
+RF heating, cancellation, signed underflow, pending work | 1444   1444  1.1s
+Test Summary:                                                       | Pass  Total  Time
+Electron ion cell heat, pivot order, zero weight, and exact budgets |  576    576  3.1s
+Test Summary:                                    | Pass  Total  Time
+Elliptic annulus, rotating diffuse thermal walls |  360    360  2.2s
+Test Summary:                                                    | Pass  Total  Time
+Relativistic capture uses physical gamma and cancels rest energy |   44     44  0.3s
+Peak working set bytes from Sys.maxrss() = 576081920
+Exit 0 2026-12-29T00:38:45.7632015+08:00
