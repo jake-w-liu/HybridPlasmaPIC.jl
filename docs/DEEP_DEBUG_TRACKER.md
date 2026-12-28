@@ -1776,6 +1776,19 @@ Time orders were 1.938–1.984 on unequal steps. Transfers stayed at
 4,040 bytes in the two-trial study. Host allocation and several
 elapsed costs rose. This covers a single device outside MPI.
 
+**A185, Raycon conversion and replay.** In the [62 MHz controls](../benchmark/measurements/raycon_feedback_2026_12_28/transport/split/README.md)
+a one-spacing difference between two representations of the same
+event rejected two valid trajectories carrying positive ion heat.
+The aligned time passed 256 launches and 216 additional checks.
+A previous resolved map still replays exactly, including four nodes
+whose newly computed values change. A second [older writer](../benchmark/measurements/raycon_feedback_2026_12_28/transport/split/r349old.txt)
+from `c12fad74` and [combined reader](../benchmark/measurements/raycon_feedback_2026_12_28/transport/split/r349reload.txt)
+passed 15 read checks. The combined local tree with the A183
+restart checks and `1feb9596` passed [8,200 assertions](../benchmark/measurements/raycon_feedback_2026_12_28/transport/split/jet346test.txt)
+and [whole-package JET](../benchmark/measurements/raycon_feedback_2026_12_28/transport/split/jet346.txt) with zero package
+reports and 86 external reports. These serial results leave the
+remaining standalone history checks and CI open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

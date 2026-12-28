@@ -1,0 +1,24 @@
+(T = Float32, n = 4, dep = :midpoint, time = 0.5728991, bytes = 38265961, retained = 1456, rss = 0x000000002ae1b000)
+(T = Float32, n = 16, dep = :midpoint, time = 0.0003165, bytes = 222960, retained = 1456, rss = 0x000000002ae1b000)
+(T = Float32, n = 128, dep = :midpoint, time = 0.0015967, bytes = 1532720, retained = 1456, rss = 0x000000002ae1b000)
+(T = Float32, n = 1024, dep = :midpoint, time = 0.009599, bytes = 12008752, retained = 1456, rss = 0x000000002ae1b000)
+(T = Float32, n = 4, dep = :resolved, time = 0.0004743, bytes = 409120, retained = 1464, rss = 0x000000002ae1b000)
+(T = Float32, n = 16, dep = :resolved, time = 0.0013434, bytes = 1513664, retained = 1464, rss = 0x000000002ae1b000)
+(T = Float32, n = 128, dep = :resolved, time = 0.0120298, bytes = 11822400, retained = 1464, rss = 0x000000002ae1b000)
+(T = Float32, n = 1024, dep = :resolved, time = 0.2583693, bytes = 94304576, retained = 1464, rss = 0x000000002ae1b000)
+(T = Float64, n = 4, dep = :midpoint, time = 0.3190317, bytes = 24567660, retained = 1488, rss = 0x000000002ae1b000)
+(T = Float64, n = 16, dep = :midpoint, time = 0.0002297, bytes = 223440, retained = 1488, rss = 0x000000002ae1b000)
+(T = Float64, n = 128, dep = :midpoint, time = 0.0012549, bytes = 1534736, retained = 1488, rss = 0x000000002ae1b000)
+(T = Float64, n = 1024, dep = :midpoint, time = 0.011243, bytes = 12049680, retained = 1488, rss = 0x000000002ae1b000)
+(T = Float64, n = 4, dep = :resolved, time = 0.0004472, bytes = 409840, retained = 1496, rss = 0x000000002ae1b000)
+(T = Float64, n = 16, dep = :resolved, time = 0.0012895, bytes = 1515664, retained = 1496, rss = 0x000000002ae1b000)
+(T = Float64, n = 128, dep = :resolved, time = 0.0830999, bytes = 11848976, retained = 1496, rss = 0x000000002ae1b000)
+(T = Float64, n = 1024, dep = :resolved, time = 0.0821053, bytes = 94617872, retained = 1496, rss = 0x000000002ae1b000)
+Test Summary:                      |  Pass  Total  Time
+A185 numerical and resource checks | 18416  18416  5.4s
+  representable Float32 clocks     |  9180   9180  0.4s
+  signed moments Float32           |     4      4  0.3s
+  power moments Float32            |    24     24  3.1s
+  representable Float64 clocks     |  9180   9180  0.3s
+  signed moments Float64           |     4      4  0.4s
+  power moments Float64            |    24     24  0.8s

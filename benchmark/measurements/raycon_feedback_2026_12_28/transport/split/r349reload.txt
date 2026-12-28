@@ -1,0 +1,15 @@
+pathof(H) = "<scratch>\\r347-src\\src\\HybridPlasmaPIC.jl"
+mode = "read"
+(split = 2.2224739445462487e-8, sigma = [2.2224739445462487e-8, 2.2224739445462487e-8], flags = Bool[0, 0], loss = 2.8282591292729445e-77)
+(changed = 4, power_in_mesh = 0.3393910955127533, maxerror = 9.629509419328016e-18)
+  3.188894 seconds (6.71 M allocations: 281.351 MiB, 1.89% gc time, 96.40% compilation time)
+file = "<scratch>\\r349data\\split.raw"
+Float64(d.rf_heating.cumulative_work) = 4.1429577088959145e-5
+Sys.maxrss() = 0x0000000058ca4000
+  0.283504 seconds (2.72 M allocations: 74.953 MiB, 20.00% gc time, 34.96% compilation time)
+file = "<scratch>\\r349data\\split.arc"
+Float64(d.rf_heating.cumulative_work) = 4.1429577088959145e-5
+Sys.maxrss() = 0x0000000058ca4000
+Test Summary:                  | Pass  Total   Time
+A185 historical resolved split |   15     15  42.7s
+exit = 0

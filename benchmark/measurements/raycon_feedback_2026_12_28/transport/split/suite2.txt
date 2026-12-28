@@ -1,0 +1,24 @@
+A185 run 1.13.5 <audit>\source\src\HybridPlasmaPIC.jl
+BEGIN raycon/annulus_heating peak RSS 481337344
+END raycon/annulus_heating elapsed 73.3527347 allocation 7769933444 peak RSS 1011884032
+BEGIN raycon/raycon peak RSS 1011884032
+END raycon/raycon elapsed 30.7535411 allocation 7481830803 peak RSS 1011884032
+BEGIN utils/exact_arithmetic peak RSS 1011884032
+END utils/exact_arithmetic elapsed 4.8772024 allocation 653591618 peak RSS 1011884032
+BEGIN electrons/annulus_rf_heating peak RSS 1011884032
+END electrons/annulus_rf_heating elapsed 24.2071022 allocation 2995915798 peak RSS 1064140800
+BEGIN models/toroidal_annulus_ion_rf peak RSS 1064140800
+END models/toroidal_annulus_ion_rf elapsed 14.7976438 allocation 1835187795 peak RSS 1064140800
+BEGIN models/toroidal_annulus_hybrid_restart peak RSS 1064140800
+END models/toroidal_annulus_hybrid_restart elapsed 11.5462914 allocation 1374266527 peak RSS 1064140800
+BEGIN raycon/annulus_feedback peak RSS 1064140800
+END raycon/annulus_feedback elapsed 293.0147163 allocation 135815657012 peak RSS 1175818240
+Test Summary:                            | Pass  Total     Time
+serial annular coupling                  | 9232   9232  7m32.9s
+  raycon/annulus_heating                 |  300    300  1m13.5s
+  raycon/raycon                          |  877    877    30.8s
+  utils/exact_arithmetic                 | 7152   7152     4.9s
+  electrons/annulus_rf_heating           |  165    165    24.3s
+  models/toroidal_annulus_ion_rf         |  182    182    14.8s
+  models/toroidal_annulus_hybrid_restart |  212    212    11.6s
+  raycon/annulus_feedback                |  344    344  4m53.0s

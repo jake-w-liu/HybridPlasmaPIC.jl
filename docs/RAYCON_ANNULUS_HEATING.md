@@ -53,7 +53,9 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   Boolean flag per sample, starting in position space. The switch count
   must agree with the changes in representation on positive-length steps.
   Restarting in position space at a repeated conversion time counts as
-  zero switches. An unpowered child also has zero switches.
+  zero switches. After a completed advance to a split, the incoming
+  amplitude endpoint uses the recorded conversion time. An unpowered
+  child also has zero switches.
 - By default, each positive increment of cumulative absorption between accepted
   samples is placed at the segment midpoint `(R, Z)`. The annulus inverse uses the
   meridional components `Yz = (Z − Z0 − vertical_shift*r)/kappa` and
@@ -138,7 +140,8 @@ replays live sources with that rule. Midpoint configurations and records
 keep their existing layout. The older Stix replay compatibility path
 applies only to midpoint records.
 Both policies also replay earlier traces that integrated absolute
-log power. Restore requires an exact match of the entire saved map
+log power. Resolved replay also recognizes the earlier interpolation
+across a rounding gap at a conversion. Restore requires an exact match of the entire saved map
 and launch partition to one solver version. New intervals always
 integrate the power fraction from the start of each ray segment.
 

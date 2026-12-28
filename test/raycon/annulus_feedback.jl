@@ -166,6 +166,10 @@ end
 @testset "A failed historical retrace can neither validate a map nor block its replay" begin
     saved = ([1, 2], (3, 4, 5))
     failed() = throw(H.Raycon._RayHessianError(0.1))
+    before_split() = H.Raycon._legacy_split_replay[] ? saved : failed()
+    @test H._tah_rf_replay_map(before_split, saved, "bad map", :resolved) == first(saved)
+    @test_throws "bad map" H._tah_rf_replay_map(before_split, saved, "bad map", :midpoint)
+    @test !H.Raycon._legacy_split_replay[]
     first_monitor() = H.Raycon._rounded_monitor_replay[] ? saved : failed()
     @test H._tah_rf_replay_map(first_monitor, saved, "bad map", :resolved) == first(saved)
     @test !H.Raycon._rounded_monitor_replay[]

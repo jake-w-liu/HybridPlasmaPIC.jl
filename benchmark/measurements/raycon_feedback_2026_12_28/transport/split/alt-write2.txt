@@ -1,0 +1,110 @@
+(VERSION = v"1.13.5", location = "<audit>\\orig\\src\\HybridPlasmaPIC.jl", mode = "write", label = "d4c")
+(coarse = (electron = 0.00010067698859916023, ion = 1.197167672210733, mapped_electron = 0.00010067698859916023, mapped_ion = 1.197167672210733, left = 0.0, R = 0.6113394453704113, Z = 0.0041281905527322214, kr = -19.357065780053556, kz = 1.7230312965612509, residual = 3.853206794948034e-12), fine = (electron = 8.583052397224996e-5, ion = 1.0209239294352974, mapped_electron = 8.583052397224996e-5, mapped_ion = 1.0209239294352974, left = 0.0, R = 0.6113394453704051, Z = 0.004128190552732716, kr = -19.357065780052974, kz = 1.723031296561221, residual = 2.9241727455732743e-12), tube = [8.40597390373428e-5, 0.999915940260961], powerleft = 0.0)
+
+A185 55.5MHz: Test Failed at <audit>\alt.jl:44
+  Expression: abs((fine.electron + fine.ion + fine.left) - 1) < 2.0e-8
+   Evaluated: 0.02100975995926957 < 2.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] checkcase(c::@NamedTuple{p::HybridPlasmaPIC.Raycon.RayconProblem, u::PlasmaUnits{Float64}, m::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, trace::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}}}, opts::@NamedTuple{s::Float64, theta::Float64, kr::Float64, kz::Float64, sigma_span::Float64, max_conversions::Int64, lnE20::Float64, rtol::Float64, atol::Float64}}, src::@NamedTuple{rf_heating::HybridPlasmaPIC._AnnulusRFHeat{Float64}, ion_rf_heating::HybridPlasmaPIC._TAHIonRFHeating{Float64}})
+     @ Main <audit>\alt.jl:44
+   [3] run(mode::String, label::String)
+     @ Main <audit>\alt.jl:127
+   [4] top-level scope
+     @ <audit>\alt.jl:166
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <audit>\alt.jl:166 [inlined]
+
+A185 55.5MHz: Test Failed at <audit>\alt.jl:45
+  Expression: maximum((k->begin
+                #= <audit>\alt.jl:45 =#
+                abs(getproperty(fine, k) - getproperty(coarse, k))
+            end), (:electron, :ion, :mapped_electron, :mapped_ion)) <= 2.0e-8
+   Evaluated: 0.17624374277543553 <= 2.0e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] checkcase(c::@NamedTuple{p::HybridPlasmaPIC.Raycon.RayconProblem, u::PlasmaUnits{Float64}, m::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, trace::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}}}, opts::@NamedTuple{s::Float64, theta::Float64, kr::Float64, kz::Float64, sigma_span::Float64, max_conversions::Int64, lnE20::Float64, rtol::Float64, atol::Float64}}, src::@NamedTuple{rf_heating::HybridPlasmaPIC._AnnulusRFHeat{Float64}, ion_rf_heating::HybridPlasmaPIC._TAHIonRFHeating{Float64}})
+     @ Main <audit>\alt.jl:45
+   [3] run(mode::String, label::String)
+     @ Main <audit>\alt.jl:127
+   [4] top-level scope
+     @ <audit>\alt.jl:166
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <audit>\alt.jl:166 [inlined]
+
+A185 55.5MHz: Test Failed at <audit>\alt.jl:46
+  Expression: abs(a.dep[1, var"end"] / exp(amplitude_log) - fine.electron) <= 2.0e-7
+   Evaluated: 1.7707849349071569e-6 <= 2.0e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] checkcase(c::@NamedTuple{p::HybridPlasmaPIC.Raycon.RayconProblem, u::PlasmaUnits{Float64}, m::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, trace::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}}}, opts::@NamedTuple{s::Float64, theta::Float64, kr::Float64, kz::Float64, sigma_span::Float64, max_conversions::Int64, lnE20::Float64, rtol::Float64, atol::Float64}}, src::@NamedTuple{rf_heating::HybridPlasmaPIC._AnnulusRFHeat{Float64}, ion_rf_heating::HybridPlasmaPIC._TAHIonRFHeating{Float64}})
+     @ Main <audit>\alt.jl:46
+   [3] run(mode::String, label::String)
+     @ Main <audit>\alt.jl:127
+   [4] top-level scope
+     @ <audit>\alt.jl:166
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <audit>\alt.jl:166 [inlined]
+
+A185 55.5MHz: Test Failed at <audit>\alt.jl:47
+  Expression: abs(a.dep[2, var"end"] / exp(amplitude_log) - fine.ion) <= 2.0e-7
+   Evaluated: 0.02100798917433644 <= 2.0e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] checkcase(c::@NamedTuple{p::HybridPlasmaPIC.Raycon.RayconProblem, u::PlasmaUnits{Float64}, m::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, trace::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}}}, opts::@NamedTuple{s::Float64, theta::Float64, kr::Float64, kz::Float64, sigma_span::Float64, max_conversions::Int64, lnE20::Float64, rtol::Float64, atol::Float64}}, src::@NamedTuple{rf_heating::HybridPlasmaPIC._AnnulusRFHeat{Float64}, ion_rf_heating::HybridPlasmaPIC._TAHIonRFHeating{Float64}})
+     @ Main <audit>\alt.jl:47
+   [3] run(mode::String, label::String)
+     @ Main <audit>\alt.jl:127
+   [4] top-level scope
+     @ <audit>\alt.jl:166
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <audit>\alt.jl:166 [inlined]
+(policy = :midpoint, em = 8.583052397224996e-5, im = 0.9999159402609611, err = (0.0, -0.021007989174336328), time = 0.0014823, bytes = 1314072, peak = 0x0000000043c6a000)
+(policy = :resolved, em = 8.583052397224996e-5, im = 0.9999159402609611, err = (0.0, -0.021007989174336328), time = 0.0082096, bytes = 7426848, peak = 0x0000000043c6a000)
+
+A185 55.5MHz: Test Failed at <audit>\alt.jl:58
+  Expression: max(abs(em - fine.mapped_electron), abs(im - fine.mapped_ion)) <= if policy == :resolved
+        7.0e-5
+    else
+        0.04
+    end
+   Evaluated: 0.021007989174336328 <= 7.0e-5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] checkcase(c::@NamedTuple{p::HybridPlasmaPIC.Raycon.RayconProblem, u::PlasmaUnits{Float64}, m::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, trace::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}}}, opts::@NamedTuple{s::Float64, theta::Float64, kr::Float64, kz::Float64, sigma_span::Float64, max_conversions::Int64, lnE20::Float64, rtol::Float64, atol::Float64}}, src::@NamedTuple{rf_heating::HybridPlasmaPIC._AnnulusRFHeat{Float64}, ion_rf_heating::HybridPlasmaPIC._TAHIonRFHeating{Float64}})
+     @ Main <audit>\alt.jl:58
+   [3] run(mode::String, label::String)
+     @ Main <audit>\alt.jl:127
+   [4] top-level scope
+     @ <audit>\alt.jl:166
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <audit>\alt.jl:166 [inlined]
+(first_pressure_error = 9.109590859424088e-11, current_errors = [1.3322676295501878e-15, 1.3552527156068805e-19, 1.3552527156068805e-19, 1.5585406229479126e-19])
+(step = 1, work = 0.00018310546875, released = 0.0002441201026027737, pending = 0.0, balance = 0.0, peak = 0x0000000044922000)
+(step = 2, work = 0.000732421875, released = 0.0009764804104110948, pending = 0.0, balance = 0.0, peak = 0x0000000044922000)
+(n = 2, seconds = 0.1123266, bytes = 34181073)
+(raw = 71193, arc = 71749)
+(step = 3, work = 0.00091552734375, released = 0.0012206005130138687, pending = 0.0, balance = 0.0, peak = 0x0000000044922000)
+(n = 3, seconds = 0.0435658, bytes = 33469378)
+(step = 4, work = 0.00091552734375, released = 0.0012206005130138687, pending = 0.0, balance = 0.0, peak = 0x0000000044922000)
+(n = 4, seconds = 0.086358, bytes = 19508321)
+Test Summary: | Pass  Fail  Total   Time
+A185 55.5MHz  |   69     5     74  59.4s
+RNG of the outermost testset: Random.Xoshiro(0x7b3460ec9a44e986, 0xa541c8bf6a90e051, 0x264306e235d32fb4, 0x8e2a6a1d353bf357, 0x0d71c4625bbb205e)
+ERROR: LoadError: Some tests did not pass: 69 passed, 5 failed, 0 errored, 0 broken.
+in expression starting at <audit>\alt.jl:165

@@ -1,0 +1,13 @@
+model = :cld2x2
+hi = 0
+lo = 0
+exact = 128
+unc = 0
+Sys.maxrss() = 0x00000000356dc000
+model = :cld3x3
+hi = 0
+lo = 0
+exact = 128
+unc = 0
+Sys.maxrss() = 0x00000000356dc000
+exit = 0

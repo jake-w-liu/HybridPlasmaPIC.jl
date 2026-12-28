@@ -358,6 +358,70 @@ end
     end
 end
 
+@testset "The incident and converted waves meet at the same parameter" begin
+    record = H._tah_rf_ray_record(PROBLEM)
+    problem = H._tah_rf_ray_problem((; record..., freq = 62e6, kphi = 0.0))
+    problem.t0[1] = 10.0
+    di = inertial_length(UNITS)
+    mesh = ToroidalAnnulusGrid(
+        (3, 5, 3);
+        R0 = 0.67 / di,
+        r_inner = 0.005 / di,
+        r_outer = 0.18 / di,
+        T = Float64,
+    )
+    # The short first segment finishes in wavevector space. Rounding
+    # the final interval and then adding it used to miss the conversion
+    # by one spacing below and above, respectively.
+    for s in (0.48983856024558947, 0.4898407602455894)
+        data = H.Raycon.trace_rays(
+            UNITS,
+            problem;
+            s,
+            theta = 0.0,
+            kr = -31.5di,
+            kz = 0.0,
+            m = 0.5,
+            W0 = di^2 .* [5000.0 0.0; 0.0 5000.0],
+            amplitude = true,
+            sigma_span = 0.016,
+            max_conversions = 1,
+        )
+        split = only(data.conversions).sigma
+        parent = first(data.amplitude)
+        @test issorted(parent.sigma) && count(==(split), parent.sigma) == 2
+        k = searchsortedlast(parent.sigma, split)
+        @test parent.inkspace[k-1] && !parent.inkspace[k]
+        @test parent.dep[:, k-1] == parent.dep[:, k]
+        absorbed = sum(a -> Q(a.dep[2, end]), data.amplitude)
+        @test 0.23 < absorbed < 0.25
+        @test sum(a -> exp(last(a.lnP)) + sum(a.dep[:, end]), data.amplitude) ≈ 1 atol = 1e-12
+        for deposition in (:midpoint, :resolved)
+            heat = raycon_annulus_ion_heating(
+                mesh,
+                UNITS,
+                problem,
+                data;
+                ion_species = 2,
+                population = 1,
+                ion_power = 1 / 4,
+                deposition_scale = 1,
+                deposition,
+            )
+            @test heat.annulus_power + heat.outside_power == absorbed / 4
+            @test 3 * sum(heat.node_power) == heat.annulus_power > 0
+            @test raycon_annulus_heating(
+                mesh,
+                problem,
+                data;
+                electron_species = 1,
+                electron_power = 1,
+                deposition,
+            ).annulus_power > 0
+        end
+    end
+end
+
 @testset "An extinct tube can neither recover nor deposit more energy" begin
     wave = path(PLACES, TAKEN)
     held = copy(TAKEN)

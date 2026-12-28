@@ -357,6 +357,12 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     end
     result = attempt()
     result == expected && return first(result)
+    # Only resolved interpolation used the gap between incident and
+    # converted samples to form derivatives on the two adjacent chords.
+    if deposition === :resolved
+        split = Base.ScopedValues.with(attempt, Raycon._legacy_split_replay => true)
+        split == expected && return first(split)
+    end
     # The first slope-based monitor could reject a narrow minimum
     # when the absolute ordinates rounded out of order.
     rounded = Base.ScopedValues.with(attempt, Raycon._rounded_monitor_replay => true)

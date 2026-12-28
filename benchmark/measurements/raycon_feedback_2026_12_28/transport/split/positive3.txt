@@ -1,0 +1,38 @@
+model = :cld2x2
+m = 0.5
+b = 0.48983776024558945
+ev.sigma = 1.852117549099369e-9
+loss = [8.00070635259991e-77, 0.23979525923165362, 0.0]
+ev.conversion.tau = 0.4896889413001421
+model = :cld2x2
+m = 0.5
+s = 0.48983856024558947
+i = 8
+ev.sigma = 1.4816654603412617e-8
+j = 13
+dt = 1
+loss = [8.002068468090578e-77, 0.2397952702213734, 0.0]
+e = ArgumentError("invalid Raycon Maslov switch count")
+w.sigma[j - 1:j] = [1.4816654603412615e-8, 1.4816654603412617e-8]
+w.inkspace[j - 1:j] = Bool[1, 0]
+w.nmaslov = 5
+sum((a->begin
+            #= <audit>\positive3.jl:57 =#
+            exp(last(a.lnP)) + sum(a.dep[:, var"end"])
+        end), result.amplitude) = 0.9999999999999997
+model = :cld2x2
+m = 0.5
+s = 0.4898407602455894
+i = 30
+ev.sigma = 5.555912351459048e-8
+j = 13
+dt = -1
+loss = [8.006350163481181e-77, 0.23979530475933072, 0.0]
+e = ArgumentError("invalid Raycon Maslov switch count")
+w.sigma[j - 1:j] = [5.5559123514590486e-8, 5.555912351459048e-8]
+w.inkspace[j - 1:j] = Bool[1, 0]
+w.nmaslov = 5
+sum((a->begin
+            #= <audit>\positive3.jl:57 =#
+            exp(last(a.lnP)) + sum(a.dep[:, var"end"])
+        end), result.amplitude) = 0.9999999999999997

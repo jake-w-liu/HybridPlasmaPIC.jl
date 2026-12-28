@@ -1,0 +1,9 @@
+pathof(H) = "<scratch>\\r323a-src\\src\\HybridPlasmaPIC.jl"
+mode = "write"
+(split = 2.2224739445462487e-8, sigma = [2.2224739445462484e-8, 2.2224739445462487e-8], flags = Bool[0, 0], loss = 2.8282591292729445e-77)
+(power = 0.3393910955127533, peak = 0x00000000569f6000)
+  3.454054 seconds (5.39 M allocations: 275.695 MiB, 1.99% gc time, 96.40% compilation time)
+  0.870252 seconds (2.21 M allocations: 114.054 MiB, 90.71% compilation time)
+Test Summary:                  | Pass  Total   Time
+A185 historical resolved split |    1      1  42.2s
+exit = 0

@@ -160,6 +160,10 @@ function trace_rays(
     return (; rays, conversions, amplitude = amp)
 end
 
+# Earlier resolved maps used the rounded endpoint of each amplitude
+# integration even when it missed the split by a floating-point spacing.
+const _legacy_split_replay = Base.ScopedValues.ScopedValue(false)
+
 # Amplitude reconstruction along an already-traced ray tree: re-integrate the
 # amplitude transport over each ray's σ range, applying the conversion
 # bookkeeping at every split (transmitted child: lnE² − 2πη², deposition
@@ -262,6 +266,13 @@ function _amplitude_pass(
                 status = tr.status
                 ok = false
                 break
+            end
+            # Adding the rounded final interval can land one spacing on
+            # either side of the split. The incident endpoint and the
+            # converted launch describe the same event. Keep the actual
+            # launch time if the whole segment was below the step floor.
+            if length(tr.sigma) > 1 && !_old_ray_intervals() && !_legacy_split_replay[]
+                tr.sigma[end] = ev.sigma
             end
             uend = vcat(tr.y[:, end], tr.W[:, end], tr.lnE2[end], tr.phase[end], tr.dep[:, end])
             if tr.inkspace[end]

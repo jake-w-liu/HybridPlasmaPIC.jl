@@ -47,3 +47,8 @@ The published scripts use this location for output.
 
 The supplied-trace errors require edited inputs. They have not been
 observed in the self-generated histories in this study.
+
+The [independent repeat](verify.txt) passed 119 historical-policy
+and resonance checks, 245 spatial checks and all 1,620 independent
+assertions. [verify.jl](verify.jl) locates the end of the historical
+tests by name so that added cases in the section also run.
