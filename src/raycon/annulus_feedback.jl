@@ -357,6 +357,10 @@ function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
     end
     result = attempt()
     result == expected && return first(result)
+    # The first slope-based monitor could reject a narrow minimum
+    # when the absolute ordinates rounded out of order.
+    rounded = Base.ScopedValues.with(attempt, Raycon._rounded_monitor_replay => true)
+    rounded == expected && return first(rounded)
     # Earlier trajectories could miss a minimum during warmup or
     # repeatedly change representation near an anisotropic focus.
     monitors = Base.ScopedValues.with(attempt, Raycon._legacy_monitor_replay => true)

@@ -14,6 +14,21 @@
 const _legacy_monitor_replay = Base.ScopedValues.ScopedValue(false)
 _legacy_monitors() = _legacy_monitor_replay[] || _legacy_conversion_basis()
 
+# Preserve the first slope-based monitor and its restart convention
+# when replaying a complete deposited feedback record.
+const _rounded_monitor_replay = Base.ScopedValues.ScopedValue(false)
+_old_ray_intervals() = _rounded_monitor_replay[] || _legacy_monitors()
+
+# A short tail after a conversion can contain millions of representable
+# σ values even if 1e-7 of that tail is below the integrator's step floor.
+# Preserve explicit initial steps and successful historical step sequences.
+function _ray_initial_step(sigma0, sigma_end)
+    a, b = Float64(sigma0), Float64(sigma_end)
+    h = 1e-7 * (b - a)
+    hmin = 16 * eps(max(abs(a), abs(b)))
+    return h <= hmin && !_old_ray_intervals() ? min(b - a, 2hmin) : h
+end
+
 # Dormand–Prince 4(5) coefficients
 const _DP_A = (
     (1 / 5,),
@@ -93,6 +108,29 @@ function _monitored_rhs(prob, y, sample)
     return v
 end
 
+# Very close to the minimum, the change of the monitor is quadratic in
+# the distance and can disappear in roundoff of the absolute ordinates.
+# Integrate the change itself from the stationary point to the endpoint.
+# Require an outward rise at every stage and in both embedded formulas.
+function _monitor_rises(point, v, slope, h, f, sample, rtol, atol)
+    iszero(h) && return false
+    stages = Vector{Vector{Float64}}(undef, 7)
+    stages[1] = v
+    changes = Float64[h*slope]
+    function rate(y)
+        velocity = f(y)
+        push!(changes, h * sample[][2])
+        return velocity
+    end
+    endpoint = _dp_step!(stages, rate, point, h)
+    endpoint === nothing && return false
+    _dp_error(stages, point, endpoint, h, rtol, atol) <= 1 || return false
+    all(x -> isfinite(x) && x > 0, @view changes[2:end]) || return false
+    rise = sum(i -> _DP_A[6][i] * changes[i], 1:6)
+    error = sum(i -> _DP_E[i] * changes[i], 1:7)
+    return isfinite(rise) && rise > abs(error)
+end
+
 function _bracketed_event(prob, y, k1, h, f, sample, left, right, rtol, atol)
     stages = Vector{Vector{Float64}}(undef, 7)
     stages[1] = k1
@@ -112,12 +150,19 @@ function _bracketed_event(prob, y, k1, h, f, sample, left, right, rtol, atol)
     dt = h * fraction
     point = _dp_step!(stages, f, y, dt)
     point === nothing && return nothing
-    m = sample[][1]
-    m <= min(left[1], right[1]) || return nothing
+    m, slope_at_point = sample[]
+    isfinite(m) && isfinite(slope_at_point) || return nothing
     _dp_error(stages, y, point, dt, rtol, atol) <= 1 || return nothing
     # The bracket can be very narrow. Hamilton's equations give the
     # acceleration J∇²U·v without subtracting nearby coordinates.
     v = stages[7]
+    if m > min(left[1], right[1])
+        _rounded_monitor_replay[] && return nothing
+        for offset in (-dt, h - dt)
+            _monitor_rises(point, v, slope_at_point, offset, f, sample, rtol, atol) ||
+                return nothing
+        end
+    end
     H = _disp_core(prob, point...; need1st = true, need2nd = true).dU_mat
     b = H * v
     all(isfinite, b) || return nothing
@@ -161,14 +206,16 @@ end
 
 """
     integrate_ray(prob, y0, sigma0, sigma_end; rtol=1e-6, atol=1e-7,
-                  initial_step=1e-7*(sigma_end-sigma0), detect_conversion=true,
+                  initial_step=_ray_initial_step(sigma0, sigma_end), detect_conversion=true,
                   warmup=15, leaving_conversion=false, max_steps=200_000) -> RayconTrace
 
 Integrate one ray with adaptive DP4(5) from `sigma0` to `sigma_end`, recording
 the conversion monitor and stopping at a bracketed local minimum after
 `warmup` samples. For `kphi = 0` the solver subdivides an early bracket
-and locates the minimum using the monitor slope. A transmitted child
-sets `leaving_conversion` to wait for a rise before another descent.
+and locates the minimum using the monitor slope. Restarted branches
+set `leaving_conversion` to wait for a rise before another descent.
+The default initial step is `1e-7` of the span, raised above the step
+floor when that fraction is too small to resume after a conversion.
 A ray that reaches the edge of the plasma (`s = 1`) within the tolerance ends
 with `:left_domain`.
 """
@@ -179,7 +226,7 @@ function integrate_ray(
     sigma_end::Real;
     rtol::Real = 1e-6,
     atol::Real = 1e-7,
-    initial_step::Real = 1e-7 * (Float64(sigma_end) - Float64(sigma0)),
+    initial_step::Real = _ray_initial_step(sigma0, sigma_end),
     detect_conversion::Bool = true,
     warmup::Integer = 15,
     leaving_conversion::Bool = false,

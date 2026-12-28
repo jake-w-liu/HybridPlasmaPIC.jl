@@ -1,0 +1,14 @@
+[testset] depth=2 seconds=1.3 compile=1.1 name=The finite eigenvalue on both sides of ion cyclotron resonance
+[testset] depth=2 seconds=1.3 compile=1.3 name=The dispersion relation
+[testset] depth=2 seconds=3.1 compile=3.1 name=A change of the closest eigenvalue cannot launch a ray
+[testset] depth=2 seconds=2.2 compile=2.1 name=A wave converts into another one
+[testset] depth=2 seconds=1.1 compile=0.2 name=The first inward equatorial crossing, cld2x2
+[testset] depth=2 seconds=1.4 compile=0.0 name=The first inward equatorial crossing, cld3x3
+[testset] depth=2 seconds=1.4 compile=0.3 name=The wave front bends as the neighbouring rays do
+[testset] depth=2 seconds=1.7 compile=1.5 name=Normalized units
+[testset] depth=2 seconds=2.0 compile=2.0 name=Refused inputs
+[testset] depth=1 seconds=27.8 compile=20.4 name=raycon/raycon.jl
+[testset] depth=0 seconds=28.2 compile=20.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  877    877  28.2s
+exit = 0

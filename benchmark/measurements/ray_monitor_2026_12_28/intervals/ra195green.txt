@@ -1,0 +1,13 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\ra195-src\\src\\HybridPlasmaPIC.jl"
+(model = :cld2x2, tail = 2.0e-12, stop = 0.0008205764289921481, split = 0.0008205764269920878, status = [:end_of_span, :end_of_span], powers = [0.7617590147405395, 0.23824098525946055], total = 1.0)
+(model = :cld2x2, tail = 2.0e-11, stop = 0.0008205764469921481, split = 0.0008205764269920798, status = [:end_of_span, :end_of_span], powers = [0.7617590147405395, 0.23824098525946055], total = 1.0)
+(model = :cld2x2, tail = 2.0e-10, stop = 0.000820576626992148, split = 0.0008205764269920484, status = [:end_of_span, :end_of_span], powers = [0.7617590147405395, 0.23824098525946055], total = 1.0)
+(model = :cld2x2, tail = 2.0e-9, stop = 0.0008205784269921481, split = 0.0008205764269920509, status = [:end_of_span, :end_of_span], powers = [0.7617590147405395, 0.23824098525946055], total = 1.0)
+(model = :cld3x3, tail = 2.0e-12, stop = 0.0007938748460989552, split = 0.0007938748440992089, status = [:end_of_span, :end_of_span], powers = [0.7812406351526313, 0.2187593648473687], total = 1.0)
+(model = :cld3x3, tail = 2.0e-11, stop = 0.0007938748640989552, split = 0.0007938748440992257, status = [:end_of_span, :end_of_span], powers = [0.7812406351526323, 0.21875936484736766], total = 1.0)
+(model = :cld3x3, tail = 2.0e-10, stop = 0.0007938750440989552, split = 0.0007938748440991563, status = [:end_of_span, :end_of_span], powers = [0.7812406351526322, 0.21875936484736805], total = 1.0000000000000002)
+(model = :cld3x3, tail = 2.0e-9, stop = 0.0007938768440989552, split = 0.0007938748440992648, status = [:end_of_span, :end_of_span], powers = [0.7812406351526322, 0.21875936484736805], total = 1.0000000000000002)
+Test Summary:                                 | Pass  Total   Time
+Undamped conversion at the end of a short ray |   34     34  12.6s
+exit = 0

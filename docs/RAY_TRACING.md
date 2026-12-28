@@ -210,14 +210,26 @@ Differences from the MATLAB original:
   toroidal wave number the solver brackets a minimum using the slope
   of the conversion monitor. It subdivides early brackets to retain
   15 incoming samples. At the minimum the Hamiltonian gradient and
-  Hessian give the velocity and acceleration. A transmitted child
-  waits for its monitor to rise before a new descent can trigger a split.
+  Hessian give the velocity and acceleration. Within a few rounding
+  errors of the minimum, absolute monitor samples can reverse order.
+  Raycon then integrates the slope outward on both sides and requires
+  a rise at every subsequent stage and in both embedded formulas.
+  Each restarted branch waits for its monitor to rise before a new
+  descent can trigger a split. For a short interval after conversion,
+  the default first step can increase to clear the step floor at the
+  current σ. A split at the final sample carries both outgoing powers
+  even if the converted branch takes no further step. [Eight short
+  rays](../benchmark/measurements/ray_monitor_2026_12_28/intervals/README.md) test the two dispersion models and four
+  lengths of the final interval.
   For nonzero toroidal wave number the paper comparisons use the
   sampled minimum after the warmup and divided differences. The
   accepted step sequence can still affect which minimum they find.
   The magnetic geometry evaluates the sine at the inner midplane as
   zero. This keeps the parallel wave number zero on an exactly
   equatorial, perpendicular ray as it passes to smaller radii.
+  For `kφ = m = 0`, a launch angle equal to a whole multiple of the
+  Float64 value of π in [−2π, 2π] starts at exactly `Z = 0`. This avoids a
+  false Doppler width at the next cyclotron crossing.
 - analytic field-magnitude derivatives instead of finite differences;
 - a circular-basis evaluation of the finite cold-plasma eigenvalue and its
   derivatives close to a cyclotron pole, described below. Close to

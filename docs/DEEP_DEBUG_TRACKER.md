@@ -1389,6 +1389,16 @@ apiece. Increasing from 1,792 to 32,512 markers kept downloads at
 872–888 bytes per step and uploads at zero in the measured cases.
 Other source combinations and hardware remain open.
 
+**P38 power at a late split.** The earlier two-component ray
+stopped with combined power 1.2382409853. Two three-component rays
+missed their split. [The same eight rays](../benchmark/measurements/ray_monitor_2026_12_28/intervals/README.md)
+passed 34 checks after the fixes, including final time and unit power.
+The ray and feedback suites passed 877 and 344 checks. All 29 case 33
+metrics passed and the seven result tables matched byte for byte.
+[Main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52282298669)
+passed all 11 jobs on the preceding monitor implementation at `3213e206`.
+Oblique first-minimum selection remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

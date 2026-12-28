@@ -322,7 +322,7 @@ end
                             lnE20=0.0, lnP0=lnE20, phase0=0.0, damping=true,
                             wmax_x=3000.0, wmax_k=0.01, max_maslov=8,
                             rtol=1e-6, atol=1e-7,
-                            initial_step=1e-7*(sigma_end-sigma0),
+                            initial_step=_ray_initial_step(sigma0, sigma_end),
                             max_steps=200_000) -> AmplitudeTrace
 
 Integrate one ray WITH amplitude transport: focusing tensor `W0` (2×2
@@ -331,7 +331,8 @@ plane wavefront), log-amplitude², tube log-power and eikonal phase, per-species
 damping/deposition, and automatic Maslov switching to the k-space
 representation when `‖W‖ > wmax_x` (back when `‖W̃‖ > wmax_k`). If both
 limits are exceeded after the launch step, choose the representation
-with the smaller norm relative to its limit.
+with the smaller norm relative to its limit. The initial step follows
+the same rule as [`integrate_ray`](@ref).
 """
 function integrate_ray_amplitude(
     prob::RayconProblem,
@@ -348,7 +349,7 @@ function integrate_ray_amplitude(
     max_maslov::Integer = 8,
     rtol::Real = 1e-6,
     atol::Real = 1e-7,
-    initial_step::Real = 1e-7 * (Float64(sigma_end) - Float64(sigma0)),
+    initial_step::Real = _ray_initial_step(sigma0, sigma_end),
     max_steps::Integer = 200_000,
 )
     length(y0) == 4 || throw(ArgumentError("state must be (r, z, kr, kz)"))

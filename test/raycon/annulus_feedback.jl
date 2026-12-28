@@ -166,6 +166,9 @@ end
 @testset "A failed historical retrace can neither validate a map nor block its replay" begin
     saved = ([1, 2], (3, 4, 5))
     failed() = throw(H.Raycon._RayHessianError(0.1))
+    first_monitor() = H.Raycon._rounded_monitor_replay[] ? saved : failed()
+    @test H._tah_rf_replay_map(first_monitor, saved, "bad map", :resolved) == first(saved)
+    @test !H.Raycon._rounded_monitor_replay[]
     retrace() = H.Raycon._legacy_stix_replay[] ? saved : failed()
     @test H._tah_rf_replay_map(retrace, saved, "map mismatch") == first(saved)
     @test_throws "map mismatch" H._tah_rf_replay_map(failed, saved, "map mismatch")
@@ -217,6 +220,13 @@ end
         current = run()
         @test first(old) != first(current) && last(old) != last(current)
         @test H._tah_rf_replay_map(run, old, "monitor mismatch", deposition) == first(old)
+        mixed = (first(old), last(current))
+        @test_throws "monitor mismatch" H._tah_rf_replay_map(
+            run,
+            mixed,
+            "monitor mismatch",
+            deposition,
+        )
         @test !H.Raycon._legacy_monitor_replay[] && run() == current
     end
 end

@@ -645,6 +645,17 @@ end
         @test all(>(0), diff(ray.sigma)) && last(ray.mon2) < ray.mon2[end-1]
         agree((last(ray.sigma), ray.y[1, end], ray.y[3, end]), expected; rtol = 5tol)
     end
+    # Start just outside the same physical minimum. Its monitor differs
+    # from the antenna by less than the rounding of the Stix terms.
+    surface = (expected[2]^2 - plasma.eq.r0^2) / (2 * plasma.eq.r0 * 0.22)
+    for offset in (1e-9, 1e-10)
+        incoming = launch_ray(plasma; launch..., s = surface + offset)
+        event = integrate_ray(plasma, incoming, 0, 0.02)
+        @test event.status === :conversion_event && length(event.sigma) > 15
+        @test 0 < last(event.sigma) < 1e-9 && all(>(0), diff(event.sigma))
+        @test event.y[1, end] ≈ expected[2] rtol = 1e-12
+        @test event.y[3, end] ≈ expected[3] rtol = 1e-12
+    end
     # The accepted step in the old method could go past the minimum
     # in fewer than 15 samples and select the outward crossing instead.
     old = Base.ScopedValues.with(R._legacy_monitor_replay => true) do
@@ -681,6 +692,104 @@ end
     for (a, b) in zip(above.amplitude, below.amplitude)
         @test a.status === b.status === :end_of_span
         @test last(a.lnE2) ≈ last(b.lnE2) atol = 1e-5
+    end
+end
+
+@testset "A short interval after conversion still carries both waves" begin
+    for model in (:cld2x2, :cld3x3)
+        plasma = changed(; model, freq = 62e6, kphi = 0.0)
+        launch = (; LAUNCH..., s = 0.55, theta = 0.0)
+        start = launch_ray(plasma; launch...)
+        # Millions of floating-point steps fit in this interval, although
+        # one ten-millionth of it is smaller than the spacing at its start.
+        a, b = 0.01, 0.01 + 1e-11
+        for segment in (
+            integrate_ray(plasma, start, a, b),
+            integrate_ray_amplitude(plasma, start, zeros(2, 2), a, b),
+        )
+            @test segment.status === :end_of_span && last(segment.sigma) == b
+            @test all(>(0), diff(segment.sigma))
+            @test segment.y[:, end] ≈ start + (b - a) * trajectory_rhs(plasma, start) rtol = 1e-12
+        end
+
+        options = (; rtol = 1e-10, atol = 1e-11)
+        event = integrate_ray(plasma, start, 0, 0.00085; options...)
+        stop = last(event.sigma) + 2e-12
+        result = trace_rays(
+            plasma;
+            launch...,
+            options...,
+            sigma_span = stop,
+            max_conversions = 1,
+            amplitude = true,
+            W0 = zeros(2, 2),
+        )
+        @test length(result.conversions) == 1
+        reached(ray) = ray.status === :end_of_span && last(ray.sigma) == stop
+        @test all(reached, result.rays) && all(reached, result.amplitude)
+        @test sum(a -> exp(last(a.lnP)), result.amplitude) ≈ 1 atol = 2eps()
+
+        # End both geometric segments exactly at the split. Neither
+        # daughter has taken a step, but each has already received its share.
+        split = only(result.conversions)
+        at_split = map(result.rays) do ray
+            n = findfirst(==(split.sigma), ray.sigma)
+            (; ray..., sigma = ray.sigma[1:n], y = ray.y[:, 1:n])
+        end
+        packets = R._amplitude_pass(
+            plasma,
+            at_split,
+            result.conversions,
+            start;
+            W0 = zeros(2, 2),
+            lnE20 = 0.0,
+            phase0 = 0.0,
+            damping = true,
+            options...,
+        )
+        @test all(a -> last(a.sigma) == split.sigma, packets)
+        @test exp(last(first(packets).lnP)) ≈ abs2(split.conversion.beta) atol = 2eps()
+        @test sum(a -> exp(last(a.lnP)), packets) ≈ 1 atol = 2eps()
+    end
+end
+
+@testset "Perpendicular launch on either midplane, $model" for model in (:cld2x2, :cld3x3)
+    for (freq, theta) in ((62e6, π), (63e6, -π), (80e6, 2π))
+        plasma = changed(; model, freq, kphi = 0.0)
+        launch = (; LAUNCH..., s = 0.55, theta)
+        start = launch_ray(plasma; launch...)
+        @test iszero(start[2]) && iszero(start[4])
+        @test (start[1] - plasma.eq.r0) * start[3] < 0
+        front = [0.0 0.0; 0.0 -900.0]
+        wave = integrate_ray_amplitude(plasma, start, front, 0, 0.02)
+        @test wave.status === :end_of_span && last(wave.sigma) == 0.02
+        @test all(iszero, wave.y[[2, 4], :]) && all(iszero, wave.dep)
+        old = Base.ScopedValues.with(R._legacy_monitor_replay => true) do
+            launch_ray(plasma; launch...)
+        end
+        @test old[2] == map_flux(plasma.eq, launch.s, theta).z != 0
+        rounded = Base.ScopedValues.with(R._rounded_monitor_replay => true) do
+            launch_ray(plasma; launch...)
+        end
+        # The first slope-based monitor kept the original flux position
+        # but already evaluated the inner midplane field at zero sine.
+        pos = map_flux(plasma.eq, launch.s, theta)
+        @test rounded == adjust_to_dispersion(plasma, (pos.r, pos.z, launch.kr, launch.kz))
+        @test rounded[1:3] == old[1:3]
+        if abs(theta) == 2π
+            @test rounded == old
+        else
+            @test iszero(rounded[4]) && !iszero(old[4])
+        end
+        @test !R._rounded_monitor_replay[]
+        # A large binary multiple of the rounded value of π can be far
+        # from either equatorial plane when treated as radians.
+        large = ldexp(Float64(π), 50)
+        @test launch_ray(plasma; launch..., theta = large)[2] ==
+              map_flux(plasma.eq, launch.s, large).z !=
+              0
+        @test !R._legacy_monitor_replay[]
+        @test !iszero(launch_ray(plasma; launch..., theta = nextfloat(Float64(theta)))[2])
     end
 end
 

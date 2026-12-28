@@ -11,7 +11,19 @@ poloidal mode contribution `kθ = m/ρ` fixed ([`adjust_to_dispersion`](@ref)).
 """
 function launch_ray(prob::RayconProblem; s::Real, theta::Real, kr::Real, kz::Real, m::Real = 0.0)
     pos = map_flux(prob.eq, s, theta)
-    return adjust_to_dispersion(prob, (pos.r, pos.z, kr, kz); m)
+    # sin(Float64(π)) leaves a tiny Z at an exactly equatorial launch.
+    # On a perpendicular ray this can create a spurious Doppler width
+    # below the resolution of a cyclotron crossing. Keep the flux mesh
+    # and the stored surface quadrature unchanged.
+    z = pos.z
+    if iszero(prob.kphi) &&
+       iszero(m) &&
+       !_old_ray_intervals() &&
+       abs(Float64(theta)) <= 2π &&
+       iszero(rem(Float64(theta), Float64(π)))
+        z = copysign(0.0, z)
+    end
+    return adjust_to_dispersion(prob, (pos.r, z, kr, kz); m)
 end
 
 """
@@ -90,9 +102,10 @@ function trace_rays(
             # max_conversions = 0 the ray traces the full span); supported for
             # :cld2x2 (MATLAB-pinned) and :cld3x3 (corrected extension)
             det = prob.model in (:cld2x2, :cld3x3) && nconv < max_conversions
-            # A child can start on the falling side of the same avoided
-            # crossing. Arm the monitor again once it has risen.
-            leaving_conversion = nseg == 1 && item.parent != 0
+            # A child can start on the falling side of the same crossing.
+            # A continuation can also retain a tiny negative slope from
+            # the root solve. Arm each monitor once it has risen.
+            leaving_conversion = nseg == 1 ? item.parent != 0 : !_old_ray_intervals()
             tr = integrate_ray(
                 prob,
                 y,
@@ -297,13 +310,14 @@ function _amplitude_pass(
             push!(segs, tr)
             tr.status === :end_of_span || (status = tr.status)
         end
-        if isempty(segs)
-            # A stopped ray can have only its initial sample. Report the
-            # actual stop status and an empty deposition interval.
+        if isempty(segs) || (ok && σend == σa && !_old_ray_intervals())
+            # A stopped branch can have only its launch sample. At a split
+            # with no subsequent step, record the converted power before
+            # returning so the incoming power is not counted a second time.
             push!(
                 segs,
                 AmplitudeTrace(
-                    [σ0],
+                    [σa],
                     reshape(copy(ya), 4, 1),
                     reshape([Wcur[1, 1], Wcur[1, 2], Wcur[2, 2]], 3, 1),
                     [lncur],

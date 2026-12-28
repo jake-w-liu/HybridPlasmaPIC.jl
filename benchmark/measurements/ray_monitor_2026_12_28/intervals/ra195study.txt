@@ -1,0 +1,254 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+p.model = :cld2x2
+truth = (sigma = 0.0008205764270049994, R = 0.7702548308907825, k = -10.867058675887954)
+tol = 1.0e-6
+errs = [2.4326709469058017e-7, 7.65238161726245e-9, 1.3885332406093909e-6]
+tol = 1.0e-8
+errs = [5.885065545996326e-9, 4.111755380620252e-11, 7.460775552914356e-9]
+tol = 1.0e-10
+errs = [1.7505885629987006e-11, 5.014877402231832e-13, 9.093104047508405e-11]
+cases = 54
+tol = 1.0e-6
+length(old.conversions) = 1
+getproperty.(old.amplitude, :status) = [:caustic_failure, :end_of_span]
+j = 1
+x = (W = [-738.9178367780604 0.0; 0.0 7.901726990918962], ln = -2.9660032624470554, phase = -6.615217465109782)
+j = 2
+x = (W = [-544.2180184403613 0.0; 0.0 61.45190422704947], ln = -3.1288892499772953, phase = 4.292364488613249)
+tol = 1.0e-8
+length(old.conversions) = 1
+getproperty.(old.amplitude, :status) = [:caustic_failure, :caustic_failure]
+j = 1
+x = (W = [-739.6246812561518 0.0; 0.0 7.901375485149353], ln = -2.966093978190365, phase = -6.615226762105013)
+j = 2
+x = (W = [-544.1750000358542 0.0; 0.0 61.45124375320675], ln = -3.1290083178892845, phase = 4.292364857045728)
+tol = 1.0e-10
+length(old.conversions) = 1
+getproperty.(old.amplitude, :status) = [:caustic_failure, :caustic_failure]
+j = 1
+x = (W = [-739.6270417659512 0.0; 0.0 7.901374746579864], ln = -2.9661024103180917, phase = -6.6152267824469995)
+j = 2
+x = (W = [-544.1749057308114 0.0; 0.0 61.451240225593686], ln = -3.1290089952880873, phase = 4.292364860764065)
+p.model = :cld2x2
+j = 1
+steps = 1500
+dW = 1.666409200632443e-7
+dphase = 1.3658355557666368e-8
+dln = 6.925144463432176e-8
+dy = 8.408684006210772e-8
+ans.angle = -4.0
+p.model = :cld2x2
+j = 2
+steps = 1500
+dW = 9.30550295692678e-9
+dphase = 3.7128522478724335e-11
+dln = 7.345096086908143e-9
+dy = 2.289309911229928e-11
+ans.angle = -1.0
+p.model = :cld2x2
+j = 1
+steps = 3000
+dW = 2.551649412305307e-8
+dphase = 4.212339366205242e-10
+dln = 1.0849656989497802e-7
+dy = 2.536377541160839e-9
+ans.angle = -4.0
+p.model = :cld2x2
+j = 2
+steps = 3000
+dW = 1.0156561279409051e-8
+dphase = 3.133759918227952e-11
+dln = 8.171670895507077e-9
+dy = 2.545933774127176e-11
+ans.angle = -1.0
+Sys.maxrss() = 0x000000002dc19000
+Base.gc_live_bytes() = 35007643
+p.model = :cld3x3
+truth = (sigma = 0.0007938748441058898, R = 0.7705766941631147, k = -11.285172274879887)
+tol = 1.0e-6
+errs = [2.3012354444240657e-7, 8.185511490843567e-9, 1.2546301693117101e-6]
+tol = 1.0e-8
+errs = [5.511854639372871e-9, 4.3981929209735426e-11, 6.741316171954281e-9]
+tol = 1.0e-10
+errs = [9.4894092583786e-12, 5.581091144790662e-13, 8.555622876826874e-11]
+cases = 54
+tol = 1.0e-6
+length(old.conversions) = 1
+getproperty.(old.amplitude, :status) = [:caustic_failure, :end_of_span]
+j = 1
+x = (W = [-738.8738150455067 0.0; 0.0 7.901955159694784], ln = -2.940375003149566, phase = -6.622191134091835)
+j = 2
+x = (W = [-286.3166894520916 0.0; 0.0 62.20789521867331], ln = -3.7567305359773875, phase = 4.296128762398579)
+tol = 1.0e-8
+length(old.conversions) = 1
+getproperty.(old.amplitude, :status) = [:caustic_failure, :caustic_failure]
+j = 1
+x = (W = [-739.6247248747515 0.0; 0.0 7.901514777676669], ln = -2.940839283290332, phase = -6.622202551300682)
+j = 2
+x = (W = [-286.3041263207015 0.0; 0.0 62.206911535520234], ln = -3.756815713073458, phase = 4.296129235449251)
+tol = 1.0e-10
+length(old.conversions) = 1
+getproperty.(old.amplitude, :status) = [:caustic_failure, :caustic_failure]
+j = 1
+x = (W = [-739.6270420607375 0.0; 0.0 7.901514586471752], ln = -2.9408486114293195, phase = -6.622202558599096)
+j = 2
+x = (W = [-286.30402932250456 0.0; 0.0 62.206907237687844], ln = -3.756816523889586, phase = 4.296129238549564)
+p.model = :cld3x3
+j = 1
+steps = 1500
+dW = 1.6909404688117788e-7
+dphase = 1.3329887416091424e-8
+dln = 5.150802173670144e-9
+dy = 8.20719085939526e-8
+ans.angle = -4.0
+p.model = :cld3x3
+j = 2
+steps = 1500
+dW = 1.7297405884479102e-9
+dphase = 2.069810989269172e-11
+dln = 7.554086245420422e-10
+dy = 4.702903468330186e-12
+ans.angle = -1.0
+p.model = :cld3x3
+j = 1
+steps = 3000
+dW = 2.526102924180057e-8
+dphase = 3.1960922797225066e-10
+dln = 1.1896913826303646e-7
+dy = 1.9290176202217743e-9
+ans.angle = -4.0
+p.model = :cld3x3
+j = 2
+steps = 3000
+dW = 2.7029318223524207e-9
+dphase = 1.7217338665886928e-11
+dln = 6.468825475280937e-11
+dy = 7.2477826485192695e-12
+ans.angle = -1.0
+Sys.maxrss() = 0x000000002dc19000
+Base.gc_live_bytes() = 39809420
+Test Summary:                                    | Pass  Total   Time
+Equatorial crossing, timing, transport and phase |  364    364  15.4s
+(model = :cld2x2, freq = 62, tol = 1.0e-6, Δln = 3.847957952274328e-9, Δsigma = 2.0599841277224584e-17)
+(model = :cld2x2, freq = 62, tol = 1.0e-8, Δln = 4.075728199381956e-9, Δsigma = 5.421010862427522e-17)
+(model = :cld2x2, freq = 62, tol = 1.0e-10, Δln = 3.5449732038728143e-9, Δsigma = 2.1467203015212988e-17)
+(model = :cld2x2, freq = 63, tol = 1.0e-6, Δln = 9.624833374743957e-9, Δsigma = 9.974659986866641e-18)
+(model = :cld2x2, freq = 63, tol = 1.0e-8, Δln = 6.814573350055753e-9, Δsigma = 2.0599841277224584e-17)
+(model = :cld2x2, freq = 63, tol = 1.0e-10, Δln = 1.3305605950364452e-8, Δsigma = 3.903127820947816e-17)
+(model = :cld2x2, freq = 64, tol = 1.0e-6, Δln = 4.745871251543576e-9, Δsigma = 6.938893903907228e-18)
+(model = :cld2x2, freq = 64, tol = 1.0e-8, Δln = 1.4305623352584007e-10, Δsigma = 3.122502256758253e-17)
+(model = :cld2x2, freq = 64, tol = 1.0e-10, Δln = 3.673177673135797e-8, Δsigma = 2.3852447794681098e-17)
+(model = :cld2x2, n = 0, damping = false, status = [:end_of_span], times = Float64[])
+(model = :cld2x2, n = 0, damping = true, status = [:end_of_span], times = Float64[])
+(model = :cld2x2, n = 1, damping = false, status = [:end_of_span, :end_of_span], times = [0.0008205764184722561])
+(model = :cld2x2, n = 1, damping = true, status = [:end_of_span, :end_of_span], times = [0.0008205764184722561])
+(model = :cld2x2, n = 2, damping = false, status = [:end_of_span, :end_of_span, :end_of_span], times = [0.0008205764184722561, 0.0018441378965592347])
+(model = :cld2x2, n = 2, damping = true, status = [:end_of_span, :end_of_span, :end_of_span], times = [0.0008205764184722561, 0.0018441378965592347])
+(model = :cld2x2, n = 3, damping = false, status = [:end_of_span, :end_of_span, :end_of_span, :end_of_span], times = [0.0008205764184722561, 0.0018441378965592347, 0.015676979756478228])
+(model = :cld2x2, n = 3, damping = true, status = [:end_of_span, :end_of_span, :end_of_span, :end_of_span], times = [0.0008205764184722561, 0.0018441378965592347, 0.015676979756478228])
+(model = :cld3x3, freq = 62, tol = 1.0e-6, Δln = 8.169234386734558e-7, Δsigma = 2.5045070184415152e-17)
+(model = :cld3x3, freq = 62, tol = 1.0e-8, Δln = 5.1617059959596645e-8, Δsigma = 2.4069288229178198e-17)
+(model = :cld3x3, freq = 62, tol = 1.0e-10, Δln = 2.893785695512463e-7, Δsigma = 1.973247953923618e-17)
+(model = :cld3x3, freq = 63, tol = 1.0e-6, Δln = 1.637876296811669e-7, Δsigma = 4.2500725161431774e-17)
+(model = :cld3x3, freq = 63, tol = 1.0e-8, Δln = 4.419851866721558e-7, Δsigma = 1.1275702593849246e-17)
+(model = :cld3x3, freq = 63, tol = 1.0e-10, Δln = 4.3958222617490605e-7, Δsigma = 1.474514954580286e-17)
+(model = :cld3x3, freq = 64, tol = 1.0e-6, Δln = 3.146536320386417e-7, Δsigma = 5.637851296924623e-18)
+(model = :cld3x3, freq = 64, tol = 1.0e-8, Δln = 6.361362059337239e-7, Δsigma = 9.540979117872439e-18)
+(model = :cld3x3, freq = 64, tol = 1.0e-10, Δln = 6.333352358112165e-7, Δsigma = 5.941427905220564e-17)
+(model = :cld3x3, n = 0, damping = false, status = [:end_of_span], times = Float64[])
+(model = :cld3x3, n = 0, damping = true, status = [:end_of_span], times = Float64[])
+(model = :cld3x3, n = 1, damping = false, status = [:end_of_span, :end_of_span], times = [0.000793874903257154])
+(model = :cld3x3, n = 1, damping = true, status = [:end_of_span, :end_of_span], times = [0.000793874903257154])
+(model = :cld3x3, n = 2, damping = false, status = [:end_of_span, :end_of_span, :end_of_span], times = [0.000793874903257154, 0.0018708395690141416])
+(model = :cld3x3, n = 2, damping = true, status = [:end_of_span, :end_of_span, :end_of_span], times = [0.000793874903257154, 0.0018708395690141416])
+(model = :cld3x3, n = 3, damping = false, status = [:end_of_span, :end_of_span, :end_of_span, :end_of_span], times = [0.000793874903257154, 0.0018708395690141416, 0.01565029131728544])
+(model = :cld3x3, n = 3, damping = true, status = [:end_of_span, :end_of_span, :end_of_span, :end_of_span], times = [0.000793874903257154, 0.0018708395690141416, 0.01565029131728544])
+Test Summary:             | Pass  Total   Time
+Symmetry and split limits |  314    314  18.0s
+model = :cld2x2
+kphi = 0.0
+ratio = 1.0
+earlier = 4.051447730088714e-9
+norm(current.dU_mat - ref) / norm(ref) = 5.385915648372768e-16
+model = :cld2x2
+kphi = 0.0
+ratio = 0.01
+earlier = 0.00038055598185198825
+norm(current.dU_mat - ref) / norm(ref) = 7.573282229989282e-16
+model = :cld2x2
+kphi = 0.0
+ratio = 0.0001
+earlier = 1.447610028101773
+norm(current.dU_mat - ref) / norm(ref) = 3.312792328081472e-16
+model = :cld2x2
+kphi = 0.0
+ratio = 1.0e-6
+earlier = 8310.381209445368
+norm(current.dU_mat - ref) / norm(ref) = 4.0159920611566646e-16
+model = :cld2x2
+kphi = -10.0
+ratio = 1.0
+earlier = 1.4550701735966825e-8
+norm(current.dU_mat - ref) / norm(ref) = 4.0264345926477157e-16
+model = :cld2x2
+kphi = -10.0
+ratio = 0.01
+earlier = 0.0006293771523361719
+norm(current.dU_mat - ref) / norm(ref) = 5.800568031098887e-16
+model = :cld2x2
+kphi = -10.0
+ratio = 0.0001
+earlier = 2.888826295875926
+norm(current.dU_mat - ref) / norm(ref) = 3.3163837736823207e-16
+model = :cld2x2
+kphi = -10.0
+ratio = 1.0e-6
+earlier = 3164.1259362620913
+norm(current.dU_mat - ref) / norm(ref) = 4.552453083270609e-16
+model = :cld3x3
+kphi = 0.0
+ratio = 1.0
+earlier = "raycon dispersion Hessian lost symmetry (asymmetry 5.27691141249953e-6)"
+norm(current.dU_mat - ref) / norm(ref) = 6.859358271666201e-16
+y = [0.6700009146441269, -3.115490410706152e-5, -31.854261105475768, 0.02436525269888976]
+ref = [41777.79076567582 -1.9155953677473687 61.848195532784274 -0.0476546159855444; -1.9155953677473687 17564.115936239818 -0.0013941551613721537 1.1483088851939788e-5; 61.848195532784274 -0.0013941551613721537 0.4106893296634 8.281009665361677e-5; -0.0476546159855444 1.1483088851939788e-5 8.281009665361677e-5 0.518952213461118]
+model = :cld3x3
+kphi = 0.0
+ratio = 0.01
+earlier = 0.0004505794991778768
+norm(current.dU_mat - ref) / norm(ref) = 6.269914668481684e-16
+model = :cld3x3
+kphi = 0.0
+ratio = 0.0001
+earlier = 2.7121414100870735
+norm(current.dU_mat - ref) / norm(ref) = 3.31279271643113e-16
+model = :cld3x3
+kphi = 0.0
+ratio = 1.0e-6
+earlier = 6646.518625953976
+norm(current.dU_mat - ref) / norm(ref) = 4.0160001579982603e-16
+model = :cld3x3
+kphi = -10.0
+ratio = 1.0
+earlier = "raycon dispersion Hessian lost symmetry (asymmetry 5.2767363740713336e-6)"
+norm(current.dU_mat - ref) / norm(ref) = 4.0265513129597517e-16
+model = :cld3x3
+kphi = -10.0
+ratio = 0.01
+earlier = "raycon dispersion Hessian lost symmetry (asymmetry 0.08645654788404045)"
+norm(current.dU_mat - ref) / norm(ref) = 6.282432105414478e-16
+model = :cld3x3
+kphi = -10.0
+ratio = 0.0001
+earlier = "raycon dispersion Hessian lost symmetry (asymmetry 708.2085846653536)"
+norm(current.dU_mat - ref) / norm(ref) = 3.3174456165827546e-16
+model = :cld3x3
+kphi = -10.0
+ratio = 1.0e-6
+earlier = "raycon dispersion Hessian lost symmetry (asymmetry 1.7405996498584673e7)"
+norm(current.dU_mat - ref) / norm(ref) = 3.6007854752828445e-16
+Test Summary:     | Pass  Total  Time
+Near-axis Hessian |   48     48  0.4s
+exit = 0

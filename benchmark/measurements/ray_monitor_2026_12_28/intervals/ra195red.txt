@@ -1,0 +1,87 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\mc189-src\\src\\HybridPlasmaPIC.jl"
+(model = :cld2x2, tail = 2.0e-12, stop = 0.0008205764289921481, split = 0.0008205764269920878, status = [:step_underflow, :step_underflow], powers = [1.0, 0.23824098525946055], total = 1.2382409852594605)
+
+Undamped conversion at the end of a short ray: Test Failed at <scratch>\ra195power2.jl:35
+  Expression: all((a->begin
+            #= <scratch>\ra195power2.jl:35 =#
+            last(a.sigma) == stop && a.status === :end_of_span
+        end), tree.rays)
+   Evaluated: all(var"#12#13"{Float64}(0.0008205764289921481), [(parent = 0, sigma = [0.0, 8.20576428992148e-11, 4.923458573952888e-10, 2.543786929875659e-9, 1.280099229227751e-8, 6.408701910428678e-8, 3.205171531643331e-7, 1.6026678234645645e-6, 8.013421174965722e-6, 4.006718793247151e-5  …  0.0006606201587704578, 0.0006816669027061568, 0.0007022787002448372, 0.0007228205128607489, 0.0007437462697930695, 0.0007657926064042898, 0.0007908747755562167, 0.0008136341326323533, 0.0008205764269920878, 0.0008205764269920878], y = [0.781690475827869 0.7816904748570972 … 0.7702548308904443 0.7702548308904443; -0.0 0.0 … 0.0 0.0; -13.466706604419018 -13.466706763147103 … -10.867058676753333 -10.867058676753333; -0.0 0.0 … 0.0 0.0], status = :step_underflow), (parent = 1, sigma = [0.0008205764269920878], y = [0.7570625404900515; 0.0; -32.729853205354715; 0.0;;], status = :step_underflow)])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\ra195power2.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\ra195power2.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Undamped conversion at the end of a short ray: Test Failed at <scratch>\ra195power2.jl:36
+  Expression: all((a->begin
+            #= <scratch>\ra195power2.jl:36 =#
+            last(a.sigma) == stop && a.status === :end_of_span
+        end), tree.amplitude)
+   Evaluated: all(var"#14#15"{Float64}(0.0008205764289921481), @NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}[(sigma = [0.0, 8.205764269920877e-11, 4.923458561952526e-10, 2.543786923675472e-9, 1.2800992261076569e-8, 6.408701894808205e-8, 3.2051715238310946e-7, 1.6026678195582466e-6, 8.013421155433932e-6, 2.006883049580199e-5  …  0.0007490435330555661, 0.000758008946534266, 0.0007667034910927, 0.0007752978344346329, 0.0007839266080608699, 0.000792544098607208, 0.0008011013200381838, 0.000809552852880402, 0.0008178624473279257, 0.0008205764269920878], y = [0.781690475827869 0.7816904748570972 … 0.7702864981128913 0.7702548308909083; -0.0 0.0 … 0.0 0.0; -13.466706604419018 -13.466706763147103 … -10.911076947292264 -10.867058676058056; -0.0 0.0 … 0.0 0.0], W = [0.0 -1.533089022077957e-5 … -1571.7447789653677 -1596.0437884595626; 0.0 0.0 … 0.0 0.0; 0.0 -1.039629472638835e-6 … -10.003793940588999 -10.023827237185891], lnE2 = [0.0, -2.2981532481045704e-8, -1.3788922633282375e-7, -7.124284817559967e-7, -3.5851444130407023e-6, -1.794921543142144e-5, -8.9781855539023e-5, -0.00044925230194185853, -0.002254300501997741, -0.005683588780917474  …  -0.01663192442861217, 0.0015901495708080054, 0.020495183688874097, 0.04038914926971919, 0.06157772193575681, 0.0839563484797139, 0.10738059953151598, 0.13168482501261333, 0.15670354568659214, 0.16511382262895105], lnP = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0  …  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], phase = [0.0, 1.3073100604992246e-8, 7.843861390670145e-8, 4.052664373340949e-7, 2.039411977460133e-6, 1.0210300255054205e-5, 5.106875634677833e-5, 0.0002554614393468656, 0.001279939280284457, 0.0032178666859237377  …  0.14196034905161758, 0.14340539418727447, 0.14476982549856485, 0.14608163990367082, 0.1473608241656535, 0.1485996035303513, 0.14979072530486992, 0.1509284664510507, 0.1520092650277431, 0.15235409332634894], dep = [0.0 0.0 … 0.0 0.0; 0.0 0.0 … 0.0 0.0; 0.0 0.0 … 0.0 0.0], inkspace = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0  …  0, 0, 0, 0, 0, 0, 0, 0, 0, 0], nmaslov = 0, status = :step_underflow), (sigma = [0.0008205764269920878], y = [0.7570625404900515; 0.0; -32.729853205354715; 0.0;;], W = [-1596.0437884595626; 0.0; -10.023827237185891;;], lnE2 = [-1.269358751850734], lnP = [-1.4344725744796851], phase = [0.15235409332634894], dep = [0.0; 0.0; 0.0;;], inkspace = [0], nmaslov = 0, status = :step_underflow)])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\ra195power2.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\ra195power2.jl:36 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Undamped conversion at the end of a short ray: Test Failed at <scratch>\ra195power2.jl:37
+  Expression: ≈(sum(powers), 1, atol = 2 * eps())
+   Evaluated: 1.2382409852594605 ≈ 1 (atol=4.440892098500626e-16)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\ra195power2.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\ra195power2.jl:37 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(model = :cld2x2, tail = 2.0e-11, stop = 0.0008205764469921481, split = 0.0008205764269920798, status = [:end_of_span, :end_of_span], powers = [0.7617590147405395, 0.23824098525946055], total = 1.0)
+(model = :cld2x2, tail = 2.0e-10, stop = 0.000820576626992148, split = 0.0008205764269920484, status = [:end_of_span, :end_of_span], powers = [0.7617590147405395, 0.23824098525946055], total = 1.0)
+(model = :cld2x2, tail = 2.0e-9, stop = 0.0008205784269921481, split = 0.0008205764269920509, status = [:end_of_span, :end_of_span], powers = [0.7617590147405395, 0.23824098525946055], total = 1.0)
+
+Undamped conversion at the end of a short ray: Test Failed at <scratch>\ra195power2.jl:30
+  Expression: length(tree.conversions) == 1
+   Evaluated: 0 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\ra195power2.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\ra195power2.jl:30 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(model = :cld3x3, tail = 2.0e-12, stop = 0.0007938748460989552, split = nothing, status = [:end_of_span], powers = [1.0], total = 1.0)
+
+Undamped conversion at the end of a short ray: Test Failed at <scratch>\ra195power2.jl:30
+  Expression: length(tree.conversions) == 1
+   Evaluated: 0 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\ra195power2.jl:4
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\ra195power2.jl:30 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(model = :cld3x3, tail = 2.0e-11, stop = 0.0007938748640989552, split = nothing, status = [:end_of_span], powers = [1.0], total = 1.0)
+(model = :cld3x3, tail = 2.0e-10, stop = 0.0007938750440989552, split = 0.0007938748440991563, status = [:end_of_span, :end_of_span], powers = [0.7812406351526322, 0.21875936484736805], total = 1.0000000000000002)
+(model = :cld3x3, tail = 2.0e-9, stop = 0.0007938768440989552, split = 0.0007938748440992648, status = [:end_of_span, :end_of_span], powers = [0.7812406351526322, 0.21875936484736805], total = 1.0000000000000002)
+Test Summary:                                 | Pass  Fail  Total   Time
+Undamped conversion at the end of a short ray |   29     5     34  14.0s
+RNG of the outermost testset: Random.Xoshiro(0x06922cff95e32dfa, 0x9aae61e36e55c5b2, 0xd14f06175e6c6903, 0x42ae0e118dd4cc8b, 0xbfead39999d423ec)
+ERROR: LoadError: Some tests did not pass: 29 passed, 5 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\ra195power2.jl:3
+exit = 1
