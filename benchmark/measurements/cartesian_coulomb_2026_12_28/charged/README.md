@@ -252,3 +252,53 @@ uploads. For Float32 / Float64 the 6.4.1 traces downloaded 736 /
 the corresponding counts were 740 / 752 B and 1,769,472 /
 2,752,512 B. The two versions therefore require distinct cost
 records even with identical reported physical results.
+
+## Transport through a translating charge mode
+
+The [moving-cell experiment](transport.jl) uses the same three grids,
+two precisions, cell volumes, charges, rates and triplet and cross
+pair schedules. Run from the checkout root with the two CUDA projects
+as above. Both measurements used 2e242b8b with the same source and
+test overlays committed at 60e6b186. The tests ran directly on the
+RTX PRO 4000 outside MPI with scalar indexing disabled.
+
+Place all particles one eighth of a cell past their node. Add 64 to
+each active longitudinal velocity and set the heavy tracer velocity
+to 128. Across each of four intervals of 1/64 the two colliding
+populations move one cell and the charge wave moves two. Periodic
+wrap occurs on every step. In the moving frame the earlier energy
+bound still gives relative speeds below 8 and excursions below
+0.177 cell widths in exact arithmetic. Every measured excursion from
+the translating initial location stayed below 0.083 cell widths.
+The grouping of collision partners within a cohort therefore remains
+fixed. The nodal field and the field seen by a cohort both change.
+
+Let S(j) be the repeating sequence (0, 1, 0, −1) indexed from one.
+At step k the field at fixed node j is (16/π) S(j−2k). For the
+cohort initially on j, use the average of S(j−k+1) and S(j−k)
+in the two half kicks. The independent 56-component moment update
+applies this impulse before the three scattering maps. It follows
+all four starting phases, including the two different zero-field
+origins. Each mean uses 32,768 cells pooled across eight new seeds.
+The 96 means for each mesh and precision must lie within five
+cell-sample standard errors. Each wrong field convention must miss
+by over eight standard errors on at least one observation. The five
+controls freeze the original field, use only one of the two kicks
+at full amplitude, reverse the relative motion or omit the field.
+
+Both [6.4.1](motion134641.txt) and [6.6.0](motion1346.txt) passed
+1,002 assertions. All 576 mean and uncertainty pairs and their
+residuals were identical across versions. The largest residual
+was 2.798 standard errors. The smallest maximum miss among the
+wrong controls was 95.55. Charge error was zero. Maximum field
+errors were 2.06 × 10⁻⁷ in Float32 and zero in Float64. Component
+and energy checks subtract the common shift and account for the
+spacing at the stored velocity. Traces of the third step downloaded
+736–752 B and uploaded no data. The separate diagnostic snapshots
+are outside the transfer measurement.
+
+At up to 16 cells per axis, checkpoints and archives at the second
+step restored exactly and matched uninterrupted execution through
+the fourth step. The experiment covers moving charged cells,
+field timing and crossings with a binding speed floor. It leaves
+mixing between cohorts and velocity-dependent rates open.

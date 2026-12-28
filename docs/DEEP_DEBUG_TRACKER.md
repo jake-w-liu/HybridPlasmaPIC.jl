@@ -1134,6 +1134,13 @@ comparisons failed. Replay localized the differences to five
 near-pole vectors in each precision, each closer to a 256-bit
 reference. Tiny-speed batches improved by 18.1–20.9× in this run.
 
+**P14 charged transport.** [A translating mode](../benchmark/measurements/cartesian_coulomb_2026_12_28/charged/README.md#transport-through-a-translating-charge-mode)
+moves two cells while each colliding population moves one. Four
+phases, four steps and six moments matched the independent response
+within 2.798 standard errors. Both physical runtimes passed 1,002
+checks, including raw and archive continuation. The cohorts stay
+together and the relative-speed floor remains active.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
