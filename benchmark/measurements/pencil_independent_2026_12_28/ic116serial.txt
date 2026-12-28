@@ -1,0 +1,26 @@
+[testset] depth=2 seconds=15.1 compile=14.8 name=Tied final residuals in Float32
+[testset] depth=2 seconds=11.7 compile=11.7 name=Tied final residuals in Float64
+[testset] depth=2 seconds=7.0 compile=6.6 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=3.1 compile=2.8 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=10.5 compile=10.3 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=16.0 compile=6.7 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.5 compile=0.4 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=5.8 compile=5.8 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=1.2 compile=1.0 name=Invalid arguments and damaged models are refused
+[testset] depth=2 seconds=19.9 compile=18.8 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.1 compile=2.0 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.9 compile=1.9 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=6.7 compile=1.2 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=5.4 compile=0.3 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=111.7 compile=87.1 name=models/implicit_em.jl
+[testset] depth=2 seconds=4.6 compile=2.9 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=14.8 compile=13.2 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=7.3 compile=5.6 name=The closing field must account for the reported gain in relativistic
+[testset] depth=2 seconds=1.1 compile=0.2 name=An opening momentum must fit the available energy, spectral
+[testset] depth=2 seconds=1.5 compile=0.2 name=An opening momentum must fit the available energy, nonrelativistic
+[testset] depth=2 seconds=1.6 compile=0.2 name=An opening momentum must fit the available energy, relativistic
+[testset] depth=1 seconds=30.9 compile=22.2 name=models/implicit_em_moments.jl
+[testset] depth=0 seconds=143.4 compile=110.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  858    858  2m23.4s
+exit = 0

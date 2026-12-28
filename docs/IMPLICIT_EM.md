@@ -152,7 +152,12 @@ rB(F) = [F − B₀ + h curl Emid] / magnetic_scale
 The report's `electric_residual` and `magnetic_residual` each give the
 larger infinity norm of the two evaluations. Both must pass the original
 nonlinear tolerance. A projection can increase the largest component
-even when the unprojected rows pass. An excessive rounded norm raises
+even when the unprojected rows pass. At a line search trial with small
+enough local raw rows, the solver includes the projected rows in the
+maximum before deciding whether to stop Newton. If an accepted update
+still exceeds tolerance after projection, iteration continues. The
+opening guess and the finite difference probes retain their raw norms.
+At final verification an excessive rounded norm raises
 `ImplicitEMConvergenceError` with reason `:final_residual` before publication.
 For a row that rounds to the tolerance on the final pass, compare the
 exact numerator from the represented inputs with the exact product of

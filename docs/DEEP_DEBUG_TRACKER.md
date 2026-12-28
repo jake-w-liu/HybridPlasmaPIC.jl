@@ -993,6 +993,15 @@ The Metal implementation had the same missing check. Both now keep
 the original maximum separately. [The shared regression](../benchmark/measurements/cartesian_growth_2026_12_28/README.md#d1-source-namespace-follow-up)
 passed on both CUDA releases. Metal still requires physical testing.
 
+**P18 spectral current and field projection.** Matching the two current
+works against separate opening energy bounds missed impossible pairs.
+The [common midpoint test](../benchmark/measurements/implicit_common_work_2026_12_28/README.md)
+rejects all 48 reproduced inconsistencies. A separate [sampling study](../benchmark/measurements/pencil_independent_2026_12_28/README.md)
+found a step that stopped too early with both GMRES forcing rules.
+The line search now counts the projected rows before stopping. All
+288 steps per layout passed on two, four and eight ranks. Eight ranks
+used less local allocation with no overall time improvement.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

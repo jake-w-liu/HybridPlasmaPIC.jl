@@ -367,3 +367,20 @@ isolates sampling of the transverse response. Fully independent particle
 positions would also generate density fluctuations. The [CUDA Yee
 experiment](CUDA_IMPLICIT_YEE_EM.md#separating-particle-loading-from-time-and-mesh-errors)
 uses a staggered grid and a different distribution of offsets.
+
+### Independent particle positions
+
+For [the spatial sampling test](../benchmark/measurements/pencil_independent_2026_12_28/README.md)
+the positions are independent along all three axes. Each electron has
+a fixed positive partner at its initial position. At rest, the first
+kinetic energy curvature measures the average of |Gα|² directly.
+The normalized measurement is 2 K(h) / (V A² h²). Time orders were
+1.9981 to 1.9997 on the three layouts. For 256, 1,024 and 4,096
+pairs the RMS exponent was 0.446 with jackknife standard error 0.068.
+
+One two-rank solve stopped at a small raw Maxwell row before its
+projected counterpart passed. A line trial that could stop iteration
+now includes the projected fields in its local maximum. Ranks use the
+existing collective maximum. The final coupled check is unchanged.
+On the affected sample the maximum residual fell from 1.019e−11 to
+3.33e−14 against the original tolerance of 1e−11.

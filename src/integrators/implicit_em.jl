@@ -932,9 +932,12 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
         i += 3n
         offset += n
     end
-    # Newton needs the signed rows of the raw unknowns. On the final pass also
-    # bound the rows of the projected fields we will publish. The curls and
-    # current already use those fields, so only the endpoint term changes.
+    # Keep the signed Newton rows in raw coordinates. A line trial that
+    # would stop Newton must also meet the tolerance after projection.
+    # The endpoint is the only term that changes. Probes and the opening
+    # guess retain their original norm. The final pass rechecks every row.
+    trial = out === w.trial_residual && vmax <= w.tolerance
+    projected_e, projected_b = zero(T), zero(T)
     emax, bmax = zero(T), zero(T)
     for c = 1:3, I in eachindex(w.old.E[c])
         i += 1
@@ -953,10 +956,10 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
         emax = max(emax, abs(value))
-        if final && w.endpoint.E[c][I] != z[i]
+        if (final || (trial && emax <= w.tolerance)) && w.endpoint.E[c][I] != z[i]
             physical = _implicit_em_ampere_defect(w.endpoint.E[c][I], args...)
             isfinite(physical) || throw(_ImplicitEMTrialError(:residual_range))
-            emax = max(emax, abs(physical))
+            projected_e = max(projected_e, abs(physical))
         end
     end
     for c = 1:3, I in eachindex(w.old.B[c])
@@ -966,11 +969,15 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
         bmax = max(bmax, abs(value))
-        if final && w.endpoint.B[c][I] != z[i]
+        if (final || (trial && max(emax, bmax) <= w.tolerance)) && w.endpoint.B[c][I] != z[i]
             physical = _implicit_em_faraday_defect(w.endpoint.B[c][I], args...)
             isfinite(physical) || throw(_ImplicitEMTrialError(:residual_range))
-            bmax = max(bmax, abs(physical))
+            projected_b = max(projected_b, abs(physical))
         end
+    end
+    if final || (trial && max(emax, bmax) <= w.tolerance)
+        emax = max(emax, projected_e)
+        bmax = max(bmax, projected_b)
     end
     return vmax, emax, bmax
 end

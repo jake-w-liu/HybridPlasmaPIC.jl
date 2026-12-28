@@ -1,5 +1,6 @@
 # Synchronous Maxwell and particle rows are coupled across physical pencils.
 using HybridPlasmaPIC, Test, Main.TestSupport
+import Random
 include("../support/pencil_fields.jl")
 include("../support/implicit_em.jl")
 
@@ -52,6 +53,57 @@ end
         ps = row_plasma(T, mixed; empty = RANK != 0)
         st = distributed_implicit_empic(g, ps; c = 2, mobile = [true, false])
         check_maxwell_rows!(st, ps, mixed, set_by!, global_max, () -> state(st))
+    end
+end
+
+if RANKS in (2, 4, 8)
+    @testset "A small raw Maxwell row can still miss the projected tolerance" begin
+        # Preserve the nested sample and cyclic initial ownership used by
+        # the charged wave study. The second raw Newton update previously
+        # left an Ampere row above 1e-11 on the projected endpoint.
+        m = 1024
+        lengths = (1.5, 8.0, 2.5)
+        grid = distributed_fourier_grid((3, 9, 5), lengths; process_grid = (2, RANKS ÷ 2))
+        positions = rand(Random.Xoshiro(89105), 3, 4096)
+        for k = 1:3
+            positions[k, :] .*= lengths[k]
+        end
+        species = map([-1, 1]) do q
+            ids = (RANK+1):RANKS:m
+            ps = ParticleSet{3,Float64}(length(ids); q, m = 1)
+            for (i, id) in enumerate(ids)
+                ps.id[i] = id
+                ps.weight[i] = prod(lengths) / m
+                for k = 1:3
+                    ps.x[k][i] = positions[k, id]
+                end
+            end
+            ps
+        end
+        limit = 1e-11
+        st = distributed_implicit_empic(
+            grid,
+            species;
+            mobile = [true, false],
+            c = 2.0,
+            nonlinear_atol = limit,
+            nonlinear_rtol = 0,
+            memory = 5,
+        )
+        phase(cell) = cispi(-2cell[2] / 9) / 8
+        fill_cells!(cell -> imag(phase(cell)), st.fields.E[1])
+        fill_cells!(cell -> real(phase(cell)), st.fields.E[3])
+        init!(st, species)
+        h = 1 / 128
+        @test step!(st, st.owners, h) === st
+        d = implicit_em_diagnostics(st)
+        r = d.last_report
+        @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <= limit
+        @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps()
+        @test st.step[] == 1 && st.time[] == h && d.particle_charge == 0
+        a = mod.(positions[2, 1:m] .* (9 / lengths[2]), 1)
+        curvature = 1 - 4sinpi(1 / 9)^2 * sum(t -> t * (1 - t), a) / m
+        @test abs(2Float64(d.kinetic) / (prod(lengths) * (h / 8)^2) - curvature) < 2e-4
     end
 end
 
