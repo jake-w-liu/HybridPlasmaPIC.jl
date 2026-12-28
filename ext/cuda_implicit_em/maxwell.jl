@@ -313,7 +313,8 @@ function _cpem_solve!(s, w, opening, f, h, c2)
 end
 function _cpem_check!(s, w, opening, f, h, c2)
     count = length(f.rho)
-    _cpem_fft!(s, w, (w.mid.E..., w.mid.B..., f.E..., f.B..., f.J...), count)
+    mid = iszero(h) ? f : w.mid
+    _cpem_fft!(s, w, (mid.E..., mid.B..., f.E..., f.B..., f.J...), count)
     _ch_enqueue!(s, "Maxwell constraints", _cpem_derivatives!, count, w.output, w.input, s.g.k)
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(

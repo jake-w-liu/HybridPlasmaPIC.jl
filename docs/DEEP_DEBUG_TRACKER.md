@@ -1500,6 +1500,15 @@ reduction. [Physical checks](../benchmark/measurements/slab_routes_2026_12_28/se
 on both CUDA versions include an invalid final coordinate that must leave
 the candidate unchanged. Multi-device routing remains open.
 
+**P18 opening state and checkpoint integrity.** A fresh NVIDIA audit
+reproduced invalid longitudinal fields that advanced and then failed
+save, altered wave numbers and tracer inventories, nonfinite currents
+and aliased records. Device checks bind marker metadata and wave
+numbers, recompute the field residuals and check the previous report.
+The reader checks all arrays at both endpoints. [Reproduction and cost](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#validation-before-a-step)
+cover 2,052 checks on each CUDA version. The extra transform pair and
+inventory copies increase the resource cost.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

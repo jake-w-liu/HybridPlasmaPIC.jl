@@ -34,9 +34,9 @@ function _cpem_host_state(s, st::_CPEM{T}) where {T}
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("invalid CUDA implicit EM provenance"))
     function state_arrays(state, primed, history)
-        arrays = _cx_host_particles(state.species, cfg, Val(D), T)
+        leaves = _cx_host_particles(state.species, cfg, Val(D), T)
         _cex_bin_layout(state.species, cfg, st.shape)
-        _cx_host_offsets!(arrays, state.offsets, state.species, cfg.L, primed, Val(D))
+        _cx_host_offsets!(leaves, state.offsets, state.species, cfg.L, primed, Val(D))
         f = state.fields
         _ch_keys(f, history ? (:E, :B, :rho) : (:E, :B, :rho, :J, :Jraw))
         groups = history ? (f.E, f.B) : (f.E, f.B, f.J, f.Jraw)
@@ -46,8 +46,8 @@ function _cpem_host_state(s, st::_CPEM{T}) where {T}
         all(a -> size(a) == cfg.n, physical) ||
             throw(ArgumentError("CUDA implicit EM grid sizes differ"))
         _ch_host_supported(physical)
-        append!(arrays, physical)
-        return arrays
+        append!(leaves, physical)
+        return leaves
     end
     arrays = state_arrays(s, s.step > 0, false)
     if iszero(s.step)
@@ -82,7 +82,7 @@ function _cpem_snapshot(st, rows)
     offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
     opening = if st.step > 0
         previous = map(st.species, st.motion) do ps, w
-            _ch_host_particle((; w.opening.x, w.opening.v, ps.weight, ps.id, ps.tag, ps.q, ps.m))
+            _ch_host_particle((; w.opening.x, w.opening.v, w.inventory..., ps.q, ps.m))
         end
         before = map(m -> map(Array, m.offsets.opening), st.motion)
         (; species = previous, fields = _cpem_host_fields(st.opening), offsets = before)
@@ -151,14 +151,7 @@ function _cpem_replay(st::_CPEM{T,P}, s) where {T,P}
         end
         # The previous currents are not arguments of the midpoint map.
         # Validate its initial charge, particle chart and field constraints.
-        _cpem_particles(fresh, rows, fresh.motion, s.step > 1)
-        x = map((ps, m) -> _cx_chart(fresh, ps.x, m, :accepted), rows, fresh.motion)
-        _cex_signed_scatter!(fresh, f, rows, x, true, nothing)
-        mid = fresh.fourier.mid
-        foreach(copyto!, mid.E, f.E)
-        foreach(copyto!, mid.B, f.B)
-        _cpem_check!(fresh, fresh.fourier, f, f, 0.0, Float64(cfg.c)^2)
-        _cpem_constraints(fresh)
+        _cpem_opening!(fresh, rows, s.step <= 1)
         fresh.initialized = true
         if s.step > 0
             fresh.time = _CH._fixed_step_replayed_time(cfg.dt, s.step - 1)
@@ -225,7 +218,9 @@ end
 function _cpem_restore!(st, rows, read_state)
     _cpem_with_state(st) do
         _cpem_storage(st, rows; rebind = true)
-        _cex_metadata(st)
+        metadata = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
+        all(k -> isequal(map(Array, k), metadata.kvec), (st.g.k, st.g.k_reference)) ||
+            throw(ArgumentError("CUDA implicit EM wave numbers changed"))
         temp = _cpem_replay(st, read_state())
         CUDA.synchronize(temp.stream)
         for (ps, p) in zip(st.species, temp.species)

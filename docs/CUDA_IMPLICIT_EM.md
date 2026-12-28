@@ -112,6 +112,13 @@ position and velocity buffers after successful steps. Access the
 current leaves through the sets, without retaining earlier buffer
 references across steps. Keep the device state private to the solver.
 Wait for external device writes to finish before construction.
+Initialization and restore bind independent copies of marker weights,
+IDs and tags on the device. A step checks them and the wave numbers
+before using the operators. It deposits charge again and checks the
+opening constraints. From step one onward it also reconstructs the
+midpoint and compares the represented Maxwell residuals against the
+last report. This check requires an extra pair of batched transforms.
+A restart additionally replays the particle solve.
 
 The diagnostics return the iteration count, six residual maxima and
 five work sums in `latest`. In order these are kinetic energy change,

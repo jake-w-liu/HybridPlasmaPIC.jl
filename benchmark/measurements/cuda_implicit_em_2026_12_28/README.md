@@ -175,3 +175,29 @@ solver sources used for those experiments. The earlier passing
 the [coupled](cp2066.txt) and [wave](wave2086.txt) tests on 6.6.0
 predate the endpoint and oscillation controls. They are retained as
 development records and excluded from the final counts.
+
+## Validation before a step
+
+On three points in a box of length 3/64 an edit of [0, a, −a] to the
+longitudinal field with a = 32 machine epsilons was small enough for
+the Maxwell update to project it away. Its maximum derivative was
+about 19 times the opening constraint limit. A subsequent checkpoint
+failed when it tried to replay that opening. Other controls changed
+wave numbers in place, suppressed the induced field, or changed an
+uncharged marker's metadata on both sides of the saved interval.
+
+The solver now checks the opening constraints and last Maxwell residuals
+and keeps independent copies of wave numbers, marker IDs, weights and
+tags. Save and restore check for array aliasing across both endpoints.
+The new checks cost one extra pair of batched transforms per boundary
+check, one weight, one UInt64 and one UInt32 per marker, and one
+additional wave number per axis node. Charge replay and the field
+check share a status transfer.
+
+The [6.4.1](ac238641.txt) and [6.6.0](ac2386.txt) runs each passed
+136 Maxwell, 1,646 coupled, 180 wave and 90 oscillation and cost checks.
+At all three sizes the uniform step transferred 4,184 bytes and had
+no measured device allocations. At 33³ the Float32 median rose from
+8.372 to 11.570 ms on 6.4.1 and from 6.680 to 7.138 ms on 6.6.0.
+The checks add work and storage. The runs shared the device with
+other tests, so these samples cannot isolate that cost.

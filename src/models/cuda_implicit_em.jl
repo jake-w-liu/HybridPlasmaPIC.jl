@@ -18,7 +18,9 @@ particles and optional three-component device field seeds. A false
 entry in `mobile` includes only that population's stationary charge.
 The initial projection retains the mean electric and magnetic fields.
 
-Use `init!` before `step!`. Each iteration eliminates the Maxwell
+Use `init!` before `step!`. Initialization and restore bind marker weights,
+IDs and tags until the next initialization or restore.
+Each iteration eliminates the Maxwell
 unknowns in Fourier space and updates the velocity trial with a Boris
 kick at the orbit midpoint. The fixed point requires a sufficiently
 small positive interval. A failed solve leaves the previous state

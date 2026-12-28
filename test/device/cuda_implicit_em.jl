@@ -157,6 +157,105 @@ function restart(n, T)
     end
 end
 
+function opening_constraints(T)
+    n = (3,)
+    ps = resident(lattice(n, T; empty = true))
+    st = init!(cuda_implicit_empic(n, (T(3 / 64),), ps; dt = T(1 / 8)))
+    initial = snapshot(st)
+    for current in (st.fields.J[1], st.fields.Jraw[1])
+        fill!(current, one(T))
+        @test_throws ArgumentError step!(st)
+        fill!(current, zero(T))
+        @test isequal(snapshot(st), initial)
+    end
+    step!(st)
+    before = snapshot(st)
+    # The projection removes [0,a,-a]. Its update is within tolerance,
+    # but max |∂x| = 2 k a / √3 violates the opening constraint.
+    a = 32eps(T)
+    @test a < st.configuration.nonlinear_atol
+    @test 2a * (2π / only(st.g.L)) / sqrt(3) > st.configuration.constraint_atol
+    k = Array(st.g.k[1])
+    fill!(st.g.k[1], zero(T))
+    @test_throws ArgumentError step!(st)
+    @test_throws ArgumentError cuda_implicit_em_host_diagnostics(st)
+    copyto!(st.g.k[1], k)
+    @test isequal(snapshot(st), before)
+    for field in (:E, :B, :J, :Jraw)
+        leaf = getproperty(st.fields, field)[1]
+        copyto!(leaf, field in (:E, :B) ? T[0, a, -a] : fill(T(NaN), 3))
+        @test_throws ArgumentError step!(st; dt = 0)
+        @test_throws ArgumentError cuda_implicit_em_host_diagnostics(st)
+        @test_throws ArgumentError snapshot(st)
+        @test_throws ArgumentError step!(st)
+        copyto!(leaf, getproperty(before.fields, field)[1])
+        @test isequal(snapshot(st), before)
+    end
+    # This edit keeps both divergences zero and violates Ampère.
+    fill!(st.fields.J[2], one(T))
+    @test_throws ArgumentError step!(st)
+    fill!(st.fields.J[2], zero(T))
+    @test isequal(snapshot(st), before)
+    mktempdir() do dir
+        path = joinpath(dir, "accepted")
+        save_checkpoint(path, st)
+        continued = snapshot(step!(st))
+        load_checkpoint!(st, path)
+        @test isequal(snapshot(st), before)
+        @test isequal(snapshot(step!(st)), continued)
+    end
+end
+
+function inventory_binding(T)
+    # Neither the force nor the charge can expose an edit to this tracer.
+    p = resident(ParticleSet{1,T}(1; q = 0, m = 1))
+    st = init!(cuda_implicit_empic((3,), (T(3),), p; dt = T(1 / 8)))
+    start = snapshot(st)
+    accepted = snapshot(step!(st))
+    @test isequal(start.species, accepted.opening.species)
+    mktempdir() do dir
+        raw = joinpath(dir, "raw")
+        arc = joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 17)
+        # Equal values still require distinct arrays within the endpoint
+        # and across the two sides of the recorded interval.
+        meta = load_archive(arc).meta
+        for bad in (
+            (; accepted..., fields = (; accepted.fields..., J = accepted.fields.Jraw)),
+            (; accepted..., opening = (; accepted.opening..., offsets = accepted.offsets)),
+        )
+            @test isequal(bad, accepted)
+            serialize(raw, bad)
+            save_run(arc, bad, meta)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test_throws ArgumentError load_archive!(st, arc)
+            @test isequal(snapshot(st), accepted)
+        end
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 17)
+        for field in (:weight, :id, :tag)
+            a = getproperty(p, field)
+            fill!(a, eltype(a)(17))
+            @test_throws ArgumentError step!(st; dt = 0)
+            @test_throws ArgumentError step!(st)
+            @test_throws ArgumentError cuda_implicit_em_host_diagnostics(st)
+            @test_throws ArgumentError snapshot(st)
+            @test_throws ArgumentError save_checkpoint(raw, st)
+            @test_throws ArgumentError archive_run(arc, st; rng_seed = 17)
+            @test load_checkpoint!(st, raw) === st
+            @test isequal(snapshot(st), accepted)
+            @test load_archive!(st, arc) === st
+            @test isequal(snapshot(st), accepted)
+        end
+        fill!(p.id, UInt64(17))
+        init!(st)
+        @test only(snapshot(st).species).id == UInt64[17]
+        @test only(snapshot(step!(st)).opening.species).id == UInt64[17]
+        save_checkpoint(raw, st)
+    end
+end
+
 function rejection(T)
     n = (5,)
     L = T.(n)
@@ -330,6 +429,8 @@ end
         end
         @testset "Atomic rejection $T" begin
             rejection(T)
+            opening_constraints(T)
+            inventory_binding(T)
         end
     end
 end

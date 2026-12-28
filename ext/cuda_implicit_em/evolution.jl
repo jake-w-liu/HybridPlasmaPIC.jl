@@ -36,7 +36,8 @@ mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
     step::Int
     latest::Union{Nothing,_CPEMReport}
 end
-function _cpem_motion(::Val{D}, T, n) where {D}
+function _cpem_motion(::Val{D}, T, ps) where {D}
+    n = length(ps.weight)
     pos() = ntuple(_ -> _cx_array(T, (n,)), Val(D))
     vel() = _cx_vectors(T, (n,))
     pair = _cx_offset_buffers(Val(D), n)
@@ -49,6 +50,7 @@ function _cpem_motion(::Val{D}, T, n) where {D}
         vmid = vel(),
         next = vel(),
         opening = (; x = pos(), v = vel()),
+        inventory = (; weight = copy(ps.weight), id = copy(ps.id), tag = copy(ps.tag)),
         offsets,
     )
 end
@@ -80,6 +82,7 @@ function _cpem_storage(s, rows; rebind = false)
             m.next...,
             m.opening.x...,
             m.opening.v...,
+            values(m.inventory)...,
             tails...,
         )
             _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), ctx, dev)
@@ -100,7 +103,7 @@ function _cpem_storage(s, rows; rebind = false)
         _cx_check_array(a, n, ctx, dev)
         push!(arrays, a)
     end
-    for (a, m) in zip(s.g.k, n)
+    for waves in (s.g.k, s.g.k_reference), (a, m) in zip(waves, n)
         _cx_check_array(a, (m,), ctx, dev)
         push!(arrays, a)
     end
@@ -245,12 +248,13 @@ function _CH.cuda_implicit_empic(
     return CUDA.context!(ctx) do
         stream = CUDA.CuStream()
         _ch_scope(ctx, stream) do
-            g = (; n, L, dx = m.dx, volume, k = map(a -> _CXVector{T}(a), m.kvec))
+            k = map(a -> _CXVector{T}(a), m.kvec)
+            g = (; n, L, dx = m.dx, volume, k, k_reference = map(copy, k))
             f = _cpem_field_storage(T, n)
             foreach(a -> fill!(a, zero(T)), _cpem_arrays(f))
             E === nothing || foreach(copyto!, f.E, E)
             B === nothing || foreach(copyto!, f.B, B)
-            motion = [_cpem_motion(Val(D), T, length(p.weight)) for p in rows]
+            motion = [_cpem_motion(Val(D), T, p) for p in rows]
             st = _CPEM(
                 g,
                 cfg,
@@ -283,9 +287,28 @@ function _CH.cuda_implicit_empic(
     end
 end
 
+# A device array can retain its identity while a caller changes its
+# contents. The marker inventory is fixed until reinitialization or load.
+function _cpem_inventory!(status, live, bound, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            isequal(live.weight[p], bound.weight[p]) &&
+                live.id[p] == bound.id[p] &&
+                live.tag[p] == bound.tag[p] || _ch_flag!(status, 1, p, 8)
+        end
+    end
+    return nothing
+end
+
 function _cpem_particles(s, rows, motion, primed)
     label = "implicit EM opening particles"
     fill!(s.status, 0)
+    # Both the solve and its residual use k. Compare against the original
+    # grid on device before using those operators to certify a step.
+    for (a, b) in zip(s.g.k, s.g.k_reference)
+        _ch_enqueue!(s, label, _cye_replay_fields!, length(a), (a,), (b,))
+    end
     for (ps, w) in zip(rows, motion)
         off = w.offsets.accepted
         _ch_enqueue!(
@@ -299,6 +322,14 @@ function _cpem_particles(s, rows, motion, primed)
             s.g.L,
             off,
             primed,
+        )
+        _ch_enqueue!(
+            s,
+            label,
+            _cpem_inventory!,
+            length(ps.weight),
+            (; ps.weight, ps.id, ps.tag),
+            w.inventory,
         )
     end
     _ch_status!(s.status, s.stream, label)
@@ -317,16 +348,72 @@ function _cpem_constraints(s)
     return e, b, g, d, r
 end
 
+# A small longitudinal edit can satisfy the Maxwell update tolerance
+# after projection while its derivative exceeds the opening constraint.
+# Check the same integer-time state required for last-interval replay.
+function _cpem_opening_values!(status, rho, deposited, fields, initial, previous, mid, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            isequal(rho[i], deposited[i]) || _ch_flag!(status, 5, i, 3)
+            for d in eachindex(fields)
+                x = fields[d][i]
+                _ch_supported(x) && (!initial || d <= 6 || iszero(x)) || _ch_flag!(status, 8, i, d)
+                if previous !== nothing && d <= 6
+                    y = previous[d][i]
+                    _ch_supported(y) || _ch_flag!(status, 8, i, d)
+                    m = (Float64(x) + Float64(y)) / 2
+                    mid[d][i] = _cpem_store(status, m, typeof(x), i, d)
+                end
+            end
+        end
+    end
+    return nothing
+end
+
+function _cpem_opening!(s, rows, initial)
+    _cpem_particles(s, rows, s.motion, !initial)
+    positions = map((ps, m) -> _cx_chart(s, ps.x, m, :accepted), rows, s.motion)
+    # Deposit into scratch so the comparison and the field constraints
+    # share one status transfer. No accepted array is a kernel output.
+    _cex_signed_scatter!(s, s.candidate, rows, positions, false, nothing)
+    f = s.fields
+    # Rebuild the stored midpoint after any number of failed proposals.
+    # A fresh checkpoint replay has no preceding interval to validate.
+    report = s.latest
+    opening = report === nothing ? f : s.opening
+    previous = report === nothing ? nothing : (opening.E..., opening.B...)
+    mid = s.fourier.mid
+    _ch_enqueue!(
+        s,
+        "implicit EM opening",
+        _cpem_opening_values!,
+        length(f.rho),
+        f.rho,
+        s.candidate.rho,
+        (f.E..., f.B..., f.J..., f.Jraw...),
+        initial,
+        previous,
+        (mid.E..., mid.B...),
+    )
+    h = report === nothing ? 0.0 : Float64(s.dt)
+    _cpem_check!(s, s.fourier, opening, f, h, Float64(s.configuration.c)^2)
+    residuals = _cpem_constraints(s)
+    if report !== nothing
+        (; ampere, faraday, gauss, magnetic_divergence, continuity) = report
+        isequal(residuals, (ampere, faraday, gauss, magnetic_divergence, continuity)) ||
+            throw(ArgumentError("CUDA implicit EM field residuals differ from the solve report"))
+    end
+    return nothing
+end
+
 function _cpem_boundary(s, rows)
     s.initialized || throw(ArgumentError("CUDA implicit EM is not initialized"))
     _cex_clock(s, s.time, s.step)
     (s.latest === nothing) == iszero(s.step) ||
         throw(ArgumentError("CUDA implicit EM receipt differs from clock"))
     _cpem_storage(s, rows)
-    _cpem_particles(s, rows, s.motion, s.step > 0)
-    positions = map((ps, m) -> _cx_chart(s, ps.x, m, :accepted), rows, s.motion)
-    _cex_signed_scatter!(s, s.fields, rows, positions, true, nothing)
-    return nothing
+    return _cpem_opening!(s, rows, iszero(s.step))
 end
 
 function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
@@ -334,7 +421,7 @@ function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
     try
         motion, bindings = _ces_scope(s) do
             _cpem_storage(s, rows; rebind = true)
-            m = [_cpem_motion(Val(length(s.g.n)), T, length(ps.weight)) for ps in rows]
+            m = [_cpem_motion(Val(length(s.g.n)), T, ps) for ps in rows]
             _cpem_particles(s, rows, m, false)
             positions = map((ps, w) -> _cx_chart(s, ps.x, w, :accepted), rows, m)
             f = s.candidate
