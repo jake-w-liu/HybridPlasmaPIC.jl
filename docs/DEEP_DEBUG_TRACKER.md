@@ -380,6 +380,26 @@ in the qualification worker. The [reproduction](../benchmark/measurements/slab_r
 records 332 slab and 30,980 routing checks on physical CUDA, plus 9,147
 host clock checks per runtime. No MPI transport ran in those tests.
 
+**P26/P32 whole-field underflow.** Six cases with a resolved enthalpy
+but an unrepresentable derivative on x, y or z silently returned zero.
+The serial operator now checks the gradient's constant and transverse
+Nyquist modes before accepting an all-zero field for differentiation.
+The six cases reject without publishing the result. [3,384 operator,
+model and restart checks](../benchmark/measurements/oblique_pressure_2026_12_28/ent79suite.txt)
+and [154 independent checks](../benchmark/measurements/oblique_pressure_2026_12_28/ent79ind.txt)
+passed in Julia 1.13.5. An ideal initialization can store the rounded
+field before the first attempted field step rejects it.
+
+**Physical CUDA at `04188d21`.** Both complete suites ran outside MPI
+on the RTX PRO 4000 Blackwell, Julia 1.13.5 and driver 596.36.
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/04188d21-6.4.1.txt)
+passed 80,499 checks in 31m52.3s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/04188d21-6.txt)
+passed the same 80,499 in 30m34.3s. These runs precede the latest slab,
+clock and implicit changes. All eleven core CI jobs and their steps passed
+at [`0018bd6b`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52197736505)
+and [`69c9c69b`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52198247564).
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
