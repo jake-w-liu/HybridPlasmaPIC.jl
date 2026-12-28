@@ -302,6 +302,11 @@ end
         rejected = state(bias)
         @test_throws "initial mean Ex" init!(rejected)
         @test !rejected.initialized
+        # Even a bias below the absolute tolerance must retain its sign.
+        small = 0x1p-45
+        for tiny in (-small, small)
+            @test_throws "initial mean Ex" init!(state(tiny))
+        end
         resolved = eps(density)
         good = snapshot(init!(state(resolved)))
         @test sum(BigFloat, good.fields.E[1]) / 8 == resolved

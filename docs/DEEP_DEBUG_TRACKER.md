@@ -783,6 +783,12 @@ stress charge time increased by 28%. The adjacent
 [10,398 package checks](../benchmark/measurements/visit_counts_2026_12_28/visit97tests.txt)
 passed with bounds enabled.
 
+**Sub-tolerance prescribed field.** A mean of ±2⁻⁴⁵ on charge
+±2²⁰ also disappeared, even with the absolute mean check in
+`42126acd`. A nonzero prescribed bias must retain its sign.
+The physical CUDA 6.6.0 repeat refused both erased signs and kept
+the representable neighbor. The zero-bias rule is unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

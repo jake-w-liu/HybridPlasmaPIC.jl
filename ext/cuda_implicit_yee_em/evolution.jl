@@ -686,7 +686,8 @@ function _ciy_bootstrap!(st, f)
     Q = _CH._exact_rational
     target = Q(mean_electric_x)
     limit = Q(atol) + Q(rtol) * max(1, abs(target))
-    abs(total - n * target) <= n * limit ||
+    resolved = iszero(target) || sign(total) == sign(target)
+    resolved && abs(total - n * target) <= n * limit ||
         throw(ArgumentError("CUDA implicit Yee initial mean Ex exceeds tolerance"))
     return nothing
 end

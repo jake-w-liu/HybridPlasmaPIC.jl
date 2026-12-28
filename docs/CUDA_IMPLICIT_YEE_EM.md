@@ -35,7 +35,8 @@ transverse seeds and B. It reconstructs longitudinal E from charge by the
 staggered Gauss inverse with prescribed `mean_electric_x`. The mean charge
 and full Gauss residual must pass before publication. Initialization and
 first-step replay also sum the stored longitudinal field in signed
-integer bins. Its mean must agree with the prescribed bias within
+integer bins. The stored mean must retain the sign of a nonzero bias
+and agree with the prescribed value within
 `atol + rtol * max(1, abs(mean_electric_x))`. A large alternating field
 can otherwise erase a uniform bias while passing Gauss. Normal or zero
 Float64 is required for physical storage and checked products.
