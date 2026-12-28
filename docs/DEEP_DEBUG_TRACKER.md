@@ -1155,6 +1155,8 @@ also resumed with positive heating after rejection of the false pole.
 
 **P18 lost uniform current.** A periodic projection erased the mean and accepted a zero residual on 24 of 36 large-contrast currents. Summing the represented inputs before projection and restoring lost means passed 108 current and 108 field controls, a prior two-rank history, 7,184 serial checks and the 2/4/8-rank suites. [Evidence and costs](../benchmark/measurements/implicit_dc_2026_12_28/README.md) include the failed unconditional replacement. Finite-mass convergence and nonuniform transverse fields remain under investigation.
 
+**P36 elastic velocity relative to a moving target.** The independent axial and oblique controls found 20 wrong birth decisions in 30 coupled cases. Joint rounding now also handles one small velocity component. [The repeated sweeps](../benchmark/measurements/subnormal_reaction_2026_12_28/moving/README.md) resolved all 3,638 axial and 3,072 oblique trials, 6,244 package checks and all 64 Case 49 criteria. A warm Float32 control now invokes the fallback and allocates 82,008 bytes. [Hosted Case 49](../benchmark/measurements/subnormal_reaction_2026_12_28/relative/README.md#hosted-case-49-repeats) also passed on the two earlier samplers.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

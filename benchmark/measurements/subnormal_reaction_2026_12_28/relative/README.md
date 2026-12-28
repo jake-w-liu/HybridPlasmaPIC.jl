@@ -53,3 +53,21 @@ environment. The writers share a checkpoints directory next to the drivers.
 
 This experiment covers serial CPU Float32 and Float64. It does not
 qualify other backends or the complete P36 performance envelope.
+
+## Hosted Case 49 repeats
+
+Both GitHub jobs ran Julia 1.13.5 and passed 64 of 64 checks. In each
+artifact the case CSV and summary agreed on all numerical values.
+
+| Job | Artifact | Result table | Rows differing numerically from workstation |
+| --- | ---: | --- | ---: |
+| [fb7d0429](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52254439785/job/161600225540) | 18034432445 | [TSV](host49-fb7d0429.tsv) | 16 |
+| [9a3f622f](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52257731217/job/161610978290) | 18035122645 | [TSV](host49-9a3f622f.tsv) | 17 |
+
+The first table reproduced the earlier b7234019 CSV and the second
+reproduced 04d6362c after conversion to commas and LF. The same two
+numerical results occurred before both elastic repairs. Eleven rows
+differed between the hosted tables. Absolute differences reached
+1.12 × 10⁻¹⁵ for a measurement, 2.78 × 10⁻¹⁷ for an expectation and
+6.19 × 10⁻¹⁴ for an error. All tables agreed on metric names, error
+conventions, tolerances and decisions.

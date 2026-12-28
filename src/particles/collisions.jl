@@ -1181,9 +1181,14 @@ function _neutral_mcc_apply!(
             # Subtract before multiplying when the two directions agree.
             outz = fma(radius, cosχ - copysign(one(T), gz), vz[p])
         end
-        # A general direction can nearly cancel the entire centre velocity.
-        # Recover the residual before a subsequent ionization threshold test.
-        if T <: _IEEEFloat && max(abs(outx), abs(outy), abs(outz)) <= sqrt(eps(T)) * radius
+        # A moving ionization target can share two large components with
+        # the scattered particle. Even a single component lost to roundoff
+        # can then decide the reaction. Allow for the angular and centre
+        # errors at the scale of the radius, as well as a slow lab velocity.
+        if T <: _IEEEFloat && (
+            max(abs(outx), abs(outy), abs(outz)) <= sqrt(eps(T)) * radius ||
+            min(abs(outx), abs(outy), abs(outz)) <= 64eps(T) * radius
+        )
             direction = (sinχ * cx, sinχ * sy, cosχ)
             outx, outy, outz =
                 _neutral_precise_scatter(initial, partner, direction, turn, mp, neutral_mass)

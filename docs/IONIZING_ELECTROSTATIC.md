@@ -621,6 +621,11 @@ The same calculation resolves a nearly stationary outgoing particle
 when all three components are at most `sqrt(eps(T))` times the radius.
 At a general angle the centre and radial velocities can nearly cancel
 in every component. The residual can still exceed the binding threshold.
+A moving target can also share two large velocity components with
+the scattered particle. If any outgoing component has magnitude at
+most `64eps(T)` times the radius, the solver uses the same joint
+rounding. A small residual on one axis can then determine whether
+the primary ionizes that target.
 
 ### Recoiling elastic reservoir
 

@@ -291,6 +291,43 @@ end
     end
 end
 
+@testset "A moving target can match just two components after elastic scattering" begin
+    for (T, seed) in ((Float32, 25), (Float64, 4))
+        rng = Xoshiro(seed)
+        ntuple(_ -> randn(rng, T), 3)
+        rand(rng, T)
+        # The relative velocity points along +z. For m_n = 1 and m_e = -cosχ
+        # the outgoing z velocity is exactly the partner's, at any incident speed.
+        mass = one(T) - 2rand(rng, T)
+        @test mass > 0
+        sine, cosine = sincospi(2big(rand(rng, T)))
+        speed = ldexp(one(T), precision(T) + 5)
+        transverse = (big(speed) - 1) * sqrt((1 - big(mass)) / (1 + big(mass)))
+        x, y = T(transverse * cosine), T(transverse * sine)
+        for z in (zero(T), one(T))
+            g = FourierGrid((2,), (one(T),))
+            ps = together(g, [(T(1 / 4),)]; speed = 0)
+            ps[1].m = mass
+            ps[1].v[3][1] = speed
+            gas = (; nσ = 1, mass = 1, velocity = (0, 0, 1), rng = Xoshiro(seed))
+            st, _ = started(
+                g,
+                ps;
+                neutral_inventory = 1,
+                cross_section = 128,
+                E_iz = mass / 4,
+                neutral_velocity = (x, y, z),
+                elastic_neutral = gas,
+            )
+            step!(st, ps, 1)
+            @test st.elastic.rng == rng
+            @test st.elastic.last.bath_momentum[3] == Q(mass) * (Q(speed) - 1)
+            @test (st.last.events, st.nextid) == (iszero(z) ? (1, 5) : (0, 3))
+            H._validate_checkpoint_state(H._checkpoint_state(st, ps), st)
+        end
+    end
+end
+
 @testset "Elastic depth uses the difference of both stored velocities" begin
     for T in (Float32, Float64)
         g = FourierGrid((2,), (one(T),))
