@@ -58,6 +58,45 @@ const WARM = (Te = 0.36, γe = 2.0, Ti = 0.2, γi = 3.0)
     end
 end
 
+@testset "Separated and nearly coincident parallel branches" begin
+    # In a cold parallel plasma the two nonzero frequencies have product k²
+    # and difference k². At high k the smaller square is below one spacing
+    # of the larger. At low k their difference is small.
+    for k in (1e-9, 1e-3, 100.0, 1e4)
+        slow, left, right = hybrid_wave_frequencies((k, 0.0, 0.0), 1, ALONG)
+        expected = k * (hypot(1, k / 2) + k / 2)
+        @test iszero(slow)
+        @test right ≈ expected rtol = 1e-13
+        @test left ≈ k^2 / expected rtol = 1e-13
+        # Parallel sound decouples, so all three frequencies are known.
+        warm = hybrid_wave_frequencies((k, 0.0, 0.0), 1, ALONG; Te = 0.25)
+        @test all(isapprox.(warm, sort([left, right, k / 2]); rtol = 1e-13))
+        # For an oblique cold wave the product is |k| times |k_parallel|.
+        _, ion, fast = hybrid_wave_frequencies((k, k, 0.0), 1, ALONG)
+        @test ion * fast ≈ sqrt(2) * k^2 rtol = 1e-13
+        @test ion^2 + fast^2 ≈ 3k^2 + 2k^4 rtol = 1e-13
+    end
+    for ω in (1e-9, 0.5, 1e8)
+        expected = ω < 1 ? [ω / sqrt(1 + ω), ω / sqrt(1 - ω)] : [ω / sqrt(1 + ω)]
+        for scale in (1.0, 1e200, 1e-200)
+            waves = hybrid_wavenumbers(ω, scale .* ALONG, 1, ALONG)
+            @test first(waves).branch === :fast
+            @test [wave.kmag for wave in waves] ≈ expected rtol = 1e-13
+        end
+    end
+end
+
+@testset "Both low frequencies launch near perpendicular incidence" begin
+    for angle in (1e-5, 1e-9)
+        k = (angle, 1.0, 0.0)
+        ω = hybrid_wave_frequencies(k, 1, ALONG; Te = 0.25)
+        for j = 1:2
+            waves = hybrid_wavenumbers(ω[j], k, 1, ALONG; Te = 0.25)
+            @test any(w -> w.branch === BRANCHES[j] && w.kmag ≈ hypot(k...), waves)
+        end
+    end
+end
+
 # Trace the fast wave. The frequency at every place of the ray must be the one of the launch.
 function traced(medium::RayMedium, x, k; steps, dt, limit, options...)
     ray = trace_ray(medium, x, k; dt, nsteps = steps, options...)

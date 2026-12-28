@@ -120,25 +120,16 @@ function hybrid_wave_dispersion(
     return _hybrid_D(ωv, kk..., nn, BB..., TeV, γeV, TiV, γiV)
 end
 
-# Real roots of u³ + c2·u² + c1·u + c0 via the companion matrix. The physical
-# dispersion cubic has three real non-negative roots; a relative imaginary part
-# beyond 1e-6 (far above double-root rounding ~√eps) means non-physical input.
-function _cubic_roots_real(c2::Float64, c1::Float64, c0::Float64)
-    C = zeros(3, 3)
-    C[2, 1] = 1.0
-    C[3, 2] = 1.0
-    C[1, 3] = -c0
-    C[2, 3] = -c1
-    C[3, 3] = -c2
-    z = eigvals(C)
-    u1, u2, u3 = ntuple(3) do i
-        zi = z[i]
-        abs(imag(zi)) <= 1.0e-6 * max(1.0, abs(zi)) ||
-            error("dispersion cubic produced a non-real root ($(zi)); non-physical parameters")
-        max(real(zi), 0.0)
-    end
-    lo, mid, hi = min(u1, u2, u3), u1 + u2 + u3 - min(u1, u2, u3) - max(u1, u2, u3), max(u1, u2, u3)
-    return lo, mid, hi
+# Four frequencies with a² = A, a² + b² = P - S, c² = S, d² = R.
+# The cross product avoids subtracting two nearly equal squared norms.
+function _hybrid_wave_scales(k, n, B, Te, γe, Ti, γi)
+    kx, ky, kz = k
+    Bx, By, Bz = B
+    kmag = hypot(k...)
+    parallel = abs(kx * Bx + ky * By + kz * Bz)
+    transverse = hypot(ky * Bz - kz * By, kz * Bx - kx * Bz, kx * By - ky * Bx)
+    cs2 = γe * Te * n^(γe - 1) + γi * Ti * n^(γi - 1)
+    return parallel / sqrt(n), transverse / sqrt(n), kmag * sqrt(cs2), kmag * parallel / n
 end
 
 """
@@ -162,9 +153,48 @@ function hybrid_wave_frequencies(
 )
     kk, nn, BB = _validated_wave_point(k, n, B)
     TeV, γeV, TiV, γiV = _validated_cs_params(Te, γe, Ti, γi)
-    A, P, Q, R, S = _hybrid_apqrs(kk..., nn, BB..., TeV, γeV, TiV, γiV)
-    lo, mid, hi = _cubic_roots_real(-(A + P + R), Q + A * P + R * S, -A * Q)
-    return (sqrt(lo), sqrt(mid), sqrt(hi))
+    a, b, c, d = _hybrid_wave_scales(kk, nn, BB, TeV, γeV, TiV, γiV)
+    # det(ω² I - M'M) = D(ω). Solve directly for the singular values:
+    # subtracting the largest squared frequency from the sum can erase
+    # the entire ion-cyclotron branch of a short wave.
+    iszero(a) && return (0.0, 0.0, hypot(b, c))
+    if iszero(c)
+        # The two nonzero frequencies have product a * sqrt(P).
+        speed = hypot(a, b)
+        fast = (hypot(speed + a, d) + hypot(speed - a, d)) / 2
+        return (0.0, a * (speed / fast), fast)
+    end
+    M = [c 0.0 0.0; b a d; 0.0 0.0 a]
+    hi, mid, lo = svdvals!(M)
+    return lo, mid, hi
+end
+
+# With v = (ω/κ)² and g = ωd the dispersion divided by κ⁶ is
+# (v-a²)(v²-(a²+b²+c²)v+a²c²) - g²(v-c²).
+# Its roots are the squared phase speeds of a symmetric tridiagonal matrix.
+function _hybrid_wave_speed_squares(a, b, c, g)
+    A, B, C = a^2, b^2, c^2
+    iszero(a) && return (0.0, 0.0, B + C)
+    iszero(b) && return (C, A - g, A + g)
+    if iszero(c)
+        fast = A + (B + hypot(B, 2g)) / 2
+        cutoff = a * hypot(a, b)
+        return 0.0, (cutoff - g) * ((cutoff + g) / fast), fast
+    end
+    lo, mid, hi = eigvals!(SymTridiagonal([C, A + B, A], [b * c, g]))
+    # The eigensolver's absolute error can hide the two small speeds
+    # at nearly perpendicular incidence. Below this scale a root can
+    # lose a quarter of the significant digits. Use Vieta's relations
+    # to recover the product lo*mid and, if necessary, their sum.
+    threshold = sqrt(sqrt(eps(Float64))) * hi
+    min(abs(lo), mid) >= threshold && return (lo, mid, hi)
+    gap = (A - g) * (A + g)
+    product = gap * (C / hi)
+    mid >= threshold && return (product / mid, mid, hi)
+    total = (A * (B + 2C) + gap * ((hi - C) / hi)) / hi
+    separation = sqrt(max(0.0, total^2 - 4product))
+    larger = (total + copysign(separation, total)) / 2
+    return larger, product / larger, hi
 end
 
 """
@@ -192,44 +222,25 @@ function hybrid_wavenumbers(
 )
     ωv = _require_finite_positive_real("ω", ω, Float64)
     kh = _require_finite_point3("khat", khat, Float64)
-    khn = sqrt(kh[1]^2 + kh[2]^2 + kh[3]^2)
-    khn > 0.0 || throw(ArgumentError("khat must be a nonzero direction"))
-    u = (kh[1] / khn, kh[2] / khn, kh[3] / khn)
+    scale = maximum(abs, kh)
+    scale > 0.0 || throw(ArgumentError("khat must be a nonzero direction"))
+    direction = kh ./ scale
+    u = direction ./ hypot(direction...)
     _, nn, BB = _validated_wave_point(u, n, B)
     TeV, γeV, TiV, γiV = _validated_cs_params(Te, γe, Ti, γi)
-    a, p, q, r, s = _hybrid_apqrs(u..., nn, BB..., TeV, γeV, TiV, γiV)
-    uu = ωv * ωv
-    # D(w) = (rs·u − aq)·w³ + u(q + ap − ru)·w² − (p+a)u²·w + u³,  w = κ²
-    coeffs = (r * s * uu - a * q, uu * (q + a * p - r * uu), -(p + a) * uu * uu, uu^3)
-    scale = max(abs(coeffs[1]), abs(coeffs[2]), abs(coeffs[3]), abs(coeffs[4]))
-    lead = 1
-    # trim (near-)vanishing leading coefficients: exactly zero at symmetric
-    # geometries (e.g. perpendicular propagation), else the corresponding root is
-    # far outside WKB validity
-    while lead <= 3 && abs(coeffs[lead]) <= 1.0e-14 * scale
-        lead += 1
-    end
-    deg = 4 - lead
+    a, b, c, d = _hybrid_wave_scales(u, nn, BB, TeV, γeV, TiV, γiV)
+    speeds = _hybrid_wave_speed_squares(a, b, c, ωv * d)
     out = @NamedTuple{kmag::Float64, k::NTuple{3,Float64}, branch::Symbol}[]
-    deg == 0 && return out                    # constant u³ > 0: no propagating root
-    C = zeros(deg, deg)
-    for i = 1:deg-1
-        C[i+1, i] = 1.0
-    end
-    for i = 1:deg
-        C[i, deg] = -coeffs[4-i+1] / coeffs[lead]   # -c_{i-1}/c_deg (ascending index)
-    end
-    for z in eigvals(C)
-        abs(imag(z)) <= 1.0e-6 * max(1.0, abs(z)) || continue
-        w = real(z)
-        w > 0.0 || continue
-        κ = sqrt(w)
+    for v in speeds
+        v > 0.0 || continue
+        κ = ωv / sqrt(v)
+        isfinite(κ) && κ > 0.0 || continue
         kvec = (κ * u[1], κ * u[2], κ * u[3])
         freqs = hybrid_wave_frequencies(kvec, nn, BB; Te = TeV, γe = γeV, Ti = TiV, γi = γiV)
         db = (abs(freqs[1] - ωv), abs(freqs[2] - ωv), abs(freqs[3] - ωv))
         bi = db[1] <= db[2] && db[1] <= db[3] ? 1 : (db[2] <= db[3] ? 2 : 3)
-        # roots that fail to reproduce ω are numerical artifacts of the companion
-        # solve near degeneracies; keep only verified propagating solutions
+        # Keep only modes that reproduce the requested frequency, including
+        # near a degeneracy where a zero eigenvalue can round positive.
         db[bi] <= 1.0e-6 * ωv || continue
         push!(out, (; kmag = κ, k = kvec, branch = _RAY_BRANCHES[bi]))
     end

@@ -563,6 +563,15 @@ receiver separately. This necessary condition cannot identify a
 unique sequence of earlier maps. A changed balance is rejected
 before publication. The combined suite passed 7,663 checks.
 
+**P38 Hall-wave inversion.** The cold parallel root near
+0.99999999 at k = 10,000 disappeared in the polynomial solve.
+So did the inverse at ω = 10⁸ and two intermediate modes near
+perpendicular incidence. Singular values give the frequencies
+directly. A scaled direction and the small roots of the squared
+phase speed equation recover the missing modes. The independent
+sweep recovered 600 of 600 inverse targets, including separate
+checks with direction scales 10⁻²⁰⁰ and 10²⁰⁰.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

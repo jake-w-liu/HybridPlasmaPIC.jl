@@ -29,6 +29,13 @@ ion cyclotron) and fast (magnetosonic / whistler) branches at any angle,
 including the Hall term. Branch labels follow local frequency order, so they
 can swap physical identity at a degeneracy.
 
+The frequency solver obtains the three frequencies as singular values,
+with closed forms for cold and perpendicular waves. This keeps the
+ion-cyclotron frequency resolved even when the whistler frequency is
+much larger. At a specified frequency the inverse solver normalizes the
+direction and solves for squared phase speeds. It checks each positive
+candidate against the forward frequencies before returning a wavevector.
+
 Pointwise functions (sound-speed keywords `Te=0.0, γe=1.0, Ti=0.0, γi=5/3`):
 
 | Function | Returns |
