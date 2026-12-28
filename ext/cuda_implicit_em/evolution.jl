@@ -472,14 +472,14 @@ function _cpem_paths!(s, first, initial)
             s.g.L,
         )
     end
-    # A failed path may have returned without writing a coordinate.
-    _ch_status!(s.status, s.stream, label)
+    # Both compensated paths write a bounded coordinate even on
+    # failure. Keep the first error until the prediction is checked.
     return nothing
 end
 
 function _cpem_sources!(s, midpoints, positions)
     f, g, c = s.candidate, s.g, s.configuration
-    _cex_signed_scatter!(s, f, s.species, positions, false, nothing)
+    _cex_signed_scatter!(s, f, s.species, positions, false, nothing; reset_status = false)
     label = "implicit EM current"
     for d = 1:3
         fill!(s.raw, Int64(0))

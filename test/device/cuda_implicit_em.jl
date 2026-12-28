@@ -287,6 +287,18 @@ function rejection(T)
     vacuum = init!(cuda_implicit_empic(n, L, resident(lattice(n, T; empty = true)); dt = T(1 / 8)))
     step!(vacuum)
     @test iszero(sum(abs, vacuum.latest.work))
+
+    # The full path ends at floatmin, but its midpoint is subnormal.
+    # A later scatter must not clear this first status word.
+    marker = ParticleSet{1,T}(1; q = 0, m = 1)
+    marker.weight[1] = one(T)
+    marker.v[1][1] = 4floatmin(T)
+    rejected = init!(cuda_implicit_empic(n, L, resident(marker); dt = T(1 / 4)))
+    before = snapshot(rejected)
+    for _ = 1:2
+        @test_throws "category 4" step!(rejected)
+        @test isequal(snapshot(rejected), before)
+    end
 end
 
 # On this constant mode the Fourier derivatives vanish exactly. A tracer

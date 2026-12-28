@@ -65,6 +65,9 @@ function _cpem_current!(
 ) where {D}
     p = _ch_index()
     if p <= count
+        # Zero current gives no digits on any cell of the cloud.
+        # Position and velocity validity are checked by the drift.
+        @inbounds iszero(v[p]) && return nothing
         st = _cx_stencil(status, shape, x, p, dx, n)
         stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
         @inbounds for cell in stamp

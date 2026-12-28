@@ -120,10 +120,17 @@ end
             z = _CH._periodic_coordinate(point, zero(h), L[d], L[d])
         else
             z, tail = _cx_compensated_drift(x[d][p], offsets.accepted[d][p], velocity[d], h, L[d])
-            _cx_offset_valid(z, tail, L[d], true) || _ch_flag!(status, 4, p, 3 + d)
+            if !(_cx_offset_valid(z, tail, L[d], true) && _ch_supported(z) && 0 <= z < L[d])
+                _ch_flag!(status, 4, p, 3 + d)
+                # The implicit solver can consume the trial before the
+                # host checks status. Never expose an invalid stencil.
+                z, tail = zero(z), 0.0
+            end
             offsets.proposed[d][p] = tail
         end
-        _ch_supported(z) && 0 <= z < L[d] || _ch_flag!(status, 4, p, 3 + d)
+        offsets === nothing &&
+            !(_ch_supported(z) && 0 <= z < L[d]) &&
+            _ch_flag!(status, 4, p, 3 + d)
         out[d][p] = z
     end
 

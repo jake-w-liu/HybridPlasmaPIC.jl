@@ -128,7 +128,12 @@ telescope to the change in kinetic plus field energy. Integer bins
 sum rounded binary64 terms, including factored differences of squares.
 This identity accounts for defects in the discrete work balance.
 It does not guarantee energy conservation. Control words and work
-bins cross to the host during a step. A host snapshot additionally
+bins cross to the host during a step. Drift, deposition and the
+velocity prediction share one status read per nonlinear trial. A
+bad midpoint rejects the transaction even when its endpoint is
+representable. The [uniform oscillation traces](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#one-status-read-per-nonlinear-trial)
+recorded 4,040 bytes per two-trial step on three grid sizes.
+A host snapshot additionally
 copies the particle and field state.
 
 Use `save_checkpoint(path, st)` or `archive_run(path, st; rng_seed=17)`.

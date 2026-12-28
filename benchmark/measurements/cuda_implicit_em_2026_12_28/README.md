@@ -201,3 +201,39 @@ no measured device allocations. At 33³ the Float32 median rose from
 8.372 to 11.570 ms on 6.4.1 and from 6.680 to 7.138 ms on 6.6.0.
 The checks add work and storage. The runs shared the device with
 other tests, so these samples cannot isolate that cost.
+
+## One status read per nonlinear trial
+
+The midpoint and endpoint drifts carry the same status as charge,
+current and velocity prediction. Both compensated paths write bounded
+coordinates on failure. The first error survives the scatter, and the
+trial cannot publish. The regression reaches a normal endpoint through
+a subnormal midpoint twice. Both attempts must preserve the snapshot.
+An exactly zero velocity component skips its current stencil.
+
+[CUDA.jl 6.4.1](ac239641.txt) and [6.6.0](ac2396.txt) each passed
+136 Maxwell, 1,654 coupled, 180 wave and 90 cost checks. The uniform
+step still used two nonlinear trials. Across all six precision and
+mesh combinations on each version, the number of 72-byte reports fell
+from eight to six and the number of kernels from 95 to 93. Total
+transfers fell from 4,184 to 4,040 bytes. No measured step allocated
+device memory. Median host bytes fell in every row. Earlier and later
+timings overlap other GPU tests. The reduction in launches did not
+reduce elapsed time in every case.
+
+| CUDA.jl | 33³ storage | Earlier ms | Later ms | Host bytes before → after |
+| --- | --- | ---: | ---: | ---: |
+| 6.4.1 | Float32 | 11.5704 | 8.1562 | 157663 → 156719 |
+| 6.4.1 | Float64 | 13.4938 | 12.0851 | 155903 → 154895 |
+| 6.6.0 | Float32 | 7.1378 | 8.1141 | 79583 → 78047 |
+| 6.6.0 | Float64 | 10.9404 | 9.3965 | 77759 → 76511 |
+
+Fresh processes passed all 72 restorations again. The
+[6.4.1 writer](cpcr244write641.txt) and [6.6.0 reader](cpcr244read641.txt)
+passed 108 and 234 checks. The [6.6.0 writer](cpcr244write6.txt)
+and [6.4.1 reader](cpcr244read6.txt) passed the same counts.
+
+The [cost test](cost.jl) now limits status reports to four per step
+plus one per nonlinear iteration. The [6.4.1](ac250641.txt) and
+[6.6.0](ac2506.txt) reruns passed 90 checks each with the tighter
+bound and reproduced the six transfer and kernel counts per version.

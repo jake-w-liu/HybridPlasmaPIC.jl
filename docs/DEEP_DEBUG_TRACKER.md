@@ -1532,6 +1532,14 @@ independent cohort and cost studies. The review covers the new order
 on a single NVIDIA device. Earlier active intervals cannot be replayed
 from the one stored opening.
 
+**P18 implicit GPU trials.** A subnormal midpoint during a valid full
+drift verifies that deferring the status read still rejects the step
+and preserves the previous state. The drift writes bounded coordinates
+on failure and the following deposition keeps its error. [Both versions](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#one-status-read-per-nonlinear-trial)
+passed the 2,060 focused checks and 72 restores across the two runtime
+directions. Transfers and kernel launches fell. Elapsed time increased
+in some cases, including the 33³ Float32 case on CUDA.jl 6.6.0.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

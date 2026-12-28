@@ -60,7 +60,7 @@ function trace_step(st)
     )
     @test count(k -> k[2] == 3600, keys(external)) == 1
     reports = sum(k[2] * v for (k, v) in external if k[2] >= 72)
-    @test reports <= 3600 + 72 * (4 + 2st.latest.iterations)
+    @test reports <= 3600 + 72 * (4 + st.latest.iterations)
     @test bytes - reports <= 8
     return (;
         iterations = st.latest.iterations,

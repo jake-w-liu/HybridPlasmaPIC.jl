@@ -137,11 +137,11 @@ function _cex_bin_finish!(status, rho, bins, replay, count)
     return nothing
 end
 
-function _cex_signed_scatter!(st, f, rows, positions, replay, source)
+function _cex_signed_scatter!(st, f, rows, positions, replay, source; reset_status = true)
     g, bins, c = st.g, st.raw, st.configuration
     label = "signed electrostatic scatter"
     count = length(f.rho)
-    fill!(st.status, Int64(0))
+    reset_status && fill!(st.status, Int64(0))
     fill!(bins, Int64(0))
     if !iszero(c.background_charge)
         _ch_enqueue!(st, label, _cex_bin_background!, count, bins, c.background_charge)
