@@ -1,0 +1,76 @@
+running 49_reaction_statistics ... part 1 took 10.6 s
+part 2 took 39.2 s
+part 3 took 3.2 s
+part 4 took 5.6 s
+part 5 took 1.5 s
+part 6 took 18.7 s
+part 7 took 0.8 s
+part 8 took 8.1 s
+part 9 took 0.0 s
+pass (103.31s)
+Summary written to <scratch>\histpair\priorartifacts\validation_summary.csv
+[PASS] 49_reaction_statistics / recombination_0.5 error=0.0020675659179688055 tolerance=0.01
+[PASS] 49_reaction_statistics / recombination_1 error=0.00368499755859375 tolerance=0.01
+[PASS] 49_reaction_statistics / recombination_charge error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / recombination_ids error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / avalanche_0.25_level_0 error=0.002112690372691961 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_1 error=0.003292282331196106 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_2 error=0.0009223024248931622 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_3 error=0.0012699790681953427 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_level_4 error=0.0008319153152013051 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.25_stock error=0.0012986813860325584 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_0 error=0.0008003075305148682 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_1 error=0.001484009872396247 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_2 error=0.0006564213483514214 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_3 error=0.0009038040866716224 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_level_4 error=0.0004363196035591932 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_0.5_stock error=0.0018498842153074244 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_0 error=0.0005049134014059042 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_1 error=0.0002798033205773376 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_2 error=0.00012696970881986847 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_3 error=0.00041141529997440474 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_level_4 error=0.0003132749279621261 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_1_stock error=0.0013708202766838224 tolerance=0.01
+[PASS] 49_reaction_statistics / avalanche_neutrals error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / avalanche_ions error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / avalanche_ids error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / equilibrium_drift error=0.0008311883894545022 tolerance=0.01
+[PASS] 49_reaction_statistics / equilibrium_temperature error=0.0015232828879144355 tolerance=0.01
+[PASS] 49_reaction_statistics / equilibrium_shape error=0.0026954990668497823 tolerance=0.01
+[PASS] 49_reaction_statistics / cooling_1 error=0.0011268278704759105 tolerance=0.01
+[PASS] 49_reaction_statistics / cooling_2 error=0.0029234169347980288 tolerance=0.01
+[PASS] 49_reaction_statistics / cooling_4 error=0.002609077097930642 tolerance=0.01
+[PASS] 49_reaction_statistics / threshold_massive_0.75 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_massive_1.0 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_massive_1.0625 error=0.8371671555840522 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_1.25 error=0.7739097644579372 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_1.5 error=0.7102364323303283 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_2.0 error=1.9090552638143061 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_massive_3.0 error=0.3859912845166968 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_0.75 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_finite_1.0 error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / threshold_finite_1.0625 error=0.6635280256979369 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_1.25 error=0.12709611234641732 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_1.5 error=0.6838574175490225 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_2.0 error=0.5350314590032539 tolerance=4.5
+[PASS] 49_reaction_statistics / threshold_finite_3.0 error=0.13877171771710595 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_0.25 error=0.43290310809492305 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_0.25 error=1.0682824075483661 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_0.75 error=0.1923060893514237 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_0.75 error=0.526998196807171 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_1.0 error=1.5331378579591843 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_1.0 error=1.8216703193947759 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_1.5 error=0.6074167583127293 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_1.5 error=0.4519507376830011 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_events_3.0 error=0.16796924256463222 tolerance=4.5
+[PASS] 49_reaction_statistics / warm_targets_3.0 error=0.5664836029729692 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_events error=0.0 tolerance=0.0
+[PASS] 49_reaction_statistics / recoil_directions_electrons error=1.5636121919390067 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_directions_ion error=1.446589308423773 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_independence error=0.11326046192261434 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_energy_primary error=0.28914993469576133 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_energy_secondary error=1.032749124858224 tolerance=4.5
+[PASS] 49_reaction_statistics / recoil_energy_ion error=0.6454526652511476 tolerance=4.5
+[PASS] 49_reaction_statistics / elastic_events error=0.5804633918324275 tolerance=4.5
+[PASS] 49_reaction_statistics / elastic_directions error=2.0548730689572396 tolerance=4.5
+exit = 0

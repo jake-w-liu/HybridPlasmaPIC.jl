@@ -994,6 +994,13 @@ intact.
 
 ## Measured step and restart costs
 
+[Three builds](../benchmark/measurements/ionization_history_2026_12_27/README.md#ionization-history-exact-replay-and-migration)
+agreed on all 64 case 49 results, the 18 saved states and their
+continuations. After serial growth, restart and recombination, each
+population was exported over 2, 4 and 8 MPI ranks. Each owner received
+the expected IDs and physical marker data. The same test covers both
+namespaces of paired EMPIC.
+
 [The December 27 replay](../benchmark/measurements/reaction_history_2026_12_27/README.md)
 checks the additional history and field validation, including old files
 written with a different FFT plan, and reports the paired costs.

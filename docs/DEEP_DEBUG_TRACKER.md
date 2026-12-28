@@ -431,6 +431,15 @@ data and reproduction](../benchmark/measurements/charged_ionization_2026_12_28/R
 CSV files repeated byte for byte. The measured wave time and mesh
 powers were 1.052 and 1.958. These controls supplement case 49.
 
+**P36 identifier continuity and resources.** After serial reaction
+steps, raw and archive restores, 2, 4 and 8 MPI ranks checked 147
+conditions each, including exact ID, tag, weight and phase space after
+ownership changes. [The evidence](../benchmark/measurements/ionization_history_2026_12_27/README.md#ionization-history-exact-replay-and-migration)
+includes all elapsed ratios over 1.5× in the 18-case comparisons.
+The longest repeats implicated recombination history and GC timing.
+Core [CI at `5fbbaf52`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52200268009)
+passed all eleven jobs and their required steps.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

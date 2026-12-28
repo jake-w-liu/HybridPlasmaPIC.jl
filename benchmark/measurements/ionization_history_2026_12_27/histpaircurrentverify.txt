@@ -1,0 +1,40 @@
+(T = Float32, policy = "default after NO_SIMD", delta = 3.7252903f-9, ratio = 1.7364465f0, first_postload_step = 4, exact_restore = true, next_agrees = true)
+(T = Float64, policy = "default after NO_SIMD", delta = 6.938893903907228e-18, ratio = 1.3557557202908581, first_postload_step = 4, exact_restore = true, next_agrees = true)
+(checked = 3528, valid = 894, invalid = 2634)
+(name = "atoms", field_median_ms = 1.1850999999999998, field_min_bytes = 12624)
+atoms matched all saved values, diagnostics and next step across builds
+(name = "atoms_in_cells", field_median_ms = 1.0865, field_min_bytes = 12624)
+atoms_in_cells matched all saved values, diagnostics and next step across builds
+(name = "atoms_on_paths", field_median_ms = 1.0822, field_min_bytes = 12624)
+atoms_on_paths matched all saved values, diagnostics and next step across builds
+(name = "cells", field_median_ms = 1.3365, field_min_bytes = 12624)
+cells matched all saved values, diagnostics and next step across builds
+(name = "elastic", field_median_ms = 1.1583999999999999, field_min_bytes = 12624)
+elastic matched all saved values, diagnostics and next step across builds
+(name = "elastic_gas", field_median_ms = 1.1538, field_min_bytes = 12624)
+elastic_gas matched all saved values, diagnostics and next step across builds
+(name = "equal_pairs", field_median_ms = 1.0959999999999999, field_min_bytes = 12624)
+equal_pairs matched all saved values, diagnostics and next step across builds
+(name = "finite_mass", field_median_ms = 1.4273, field_min_bytes = 12624)
+finite_mass matched all saved values, diagnostics and next step across builds
+(name = "gas", field_median_ms = 1.3944999999999999, field_min_bytes = 12624)
+gas matched all saved values, diagnostics and next step across builds
+(name = "mixed_atoms", field_median_ms = 1.3584, field_min_bytes = 12624)
+mixed_atoms matched all saved values, diagnostics and next step across builds
+(name = "moving_cells", field_median_ms = 1.4037, field_min_bytes = 12624)
+moving_cells matched all saved values, diagnostics and next step across builds
+(name = "moving_warm_cells", field_median_ms = 1.3508, field_min_bytes = 12624)
+moving_warm_cells matched all saved values, diagnostics and next step across builds
+(name = "none", field_median_ms = 1.2303, field_min_bytes = 12624)
+none matched all saved values, diagnostics and next step across builds
+(name = "streams", field_median_ms = 1.3093, field_min_bytes = 12624)
+streams matched all saved values, diagnostics and next step across builds
+(name = "table", field_median_ms = 1.4659, field_min_bytes = 12624)
+table matched all saved values, diagnostics and next step across builds
+(name = "unequal_pairs", field_median_ms = 1.2804, field_min_bytes = 12624)
+unequal_pairs matched all saved values, diagnostics and next step across builds
+(name = "warm_cells", field_median_ms = 1.3161, field_min_bytes = 12624)
+warm_cells matched all saved values, diagnostics and next step across builds
+(name = "warm_gas", field_median_ms = 1.4368, field_min_bytes = 12624)
+warm_gas matched all saved values, diagnostics and next step across builds
+exit = 0
