@@ -1014,6 +1014,13 @@ intact.
 
 ## Measured step and restart costs
 
+After adding field reconstruction and the single-primary checks, all
+[18 ES workloads](../benchmark/measurements/recombination_replay_2026_12_28/README.md#integrated-costs-and-continuation)
+still matched the original saved values, diagnostics and following
+states. For `atoms`, reading the original checkpoint now allocates
+88.65 MB versus 191.27 MB at `1291924a`. The original timing outliers
+and paired repeats are in the same study.
+
 [Recombination measurements](../benchmark/measurements/recombination_moments_2026_12_28/README.md) cover six
 workloads. For batches of at least 16 events the code accumulates
 weighted velocity components and their three dot products exactly,
