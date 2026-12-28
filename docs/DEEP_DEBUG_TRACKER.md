@@ -454,6 +454,11 @@ check. Variable PEC admission also checks the fine interval before
 halving. [Both physical suites for the affected solvers](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#product-cancellation-and-conducting-intervals)
 passed 3,894 checks each.
 
+**P18 normalized Gauss admission.** An interval could pass the local
+absolute device check and fail the restart limit by one ulp. The solver
+now checks both before publication. [Physical CUDA trials](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#gauss-receipt-at-a-rounding-boundary)
+on both versions reject the lower bound and accept equality.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

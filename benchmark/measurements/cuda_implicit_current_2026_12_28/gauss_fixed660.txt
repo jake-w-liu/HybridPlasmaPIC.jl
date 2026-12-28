@@ -1,0 +1,5 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", threads = 1, blas = 1, src = "<checkout>\src\HybridPlasmaPIC.jl")
+Test Summary:                                              | Pass  Total   Time
+Gauss admission agrees with the normalized restart receipt |    7      7  18.1s
+Test Summary:                                    | Pass  Total  Time
+Coupled Lorentz products retain the gather error |   16     16  9.7s

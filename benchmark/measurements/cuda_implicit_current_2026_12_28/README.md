@@ -98,3 +98,15 @@ interval and preserve state on a failed restore.
 The [CUDA.jl 6.4.1](bounds82641.txt) and [6.6.0](bounds826.txt) runs on
 the first revision with both corrections each passed 3,894 checks.
 These focused runs preceded the separate normalized Gauss check.
+
+## Gauss receipt at a rounding boundary
+
+With an alternating background of amplitude 1.01541 and initial mean
+field 2²⁰, the absolute residual equaled the rounded local threshold.
+Its normalized value, 7.1906842987067345 × 10⁻¹², exceeded the restart
+bound by one ulp. The [earlier solver](gauss_before.txt) allowed a step
+but refused the resulting snapshot and save. The repair enforces both
+bounds at admission. Independent [CUDA.jl 6.4.1](gauss_fixed641.txt)
+and [6.6.0](gauss_fixed660.txt) tests rejected the smaller bound and
+continued exactly at equality. The test checks the unrounded inequality
+with BigFloat.

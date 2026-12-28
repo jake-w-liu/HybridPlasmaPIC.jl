@@ -176,6 +176,11 @@ checks, cancellation in the magnetic products can expose the remaining
 error. The solver also [propagates the field bounds through the force](../benchmark/measurements/cuda_implicit_current_2026_12_28/README.md#product-cancellation-and-conducting-intervals)
 and requires the original and bounded residuals to pass.
 
+For Gauss and continuity, a trial must satisfy both the local device
+test and the normalized limit used on restart. Rounding a scaled
+tolerance can otherwise admit a receipt one ulp above that limit.
+The solver checks both before publication, including at initialization.
+
 By default iterate velocities by bounded Picard substitution starting at v0.
 Accept the current trial only if its actual Lorentz, Ampère and Faraday
 defects divided by `max(1, abs(opening component))` are each at most

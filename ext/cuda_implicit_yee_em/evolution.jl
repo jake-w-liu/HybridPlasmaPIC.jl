@@ -656,7 +656,13 @@ function _ciy_constraints!(st, opening, closing, impulse)
         atol,
         rtol,
     )
-    return _ciy_norms(st, "implicit Yee Gauss and continuity")
+    # The device checks the local absolute residuals. Rounding the
+    # scaled tolerance can admit a quotient one ulp above the limit
+    # in the restart receipt. Check both before publishing any state.
+    norms = _ciy_norms(st, "implicit Yee Gauss and continuity")
+    max(norms...) <= atol + rtol ||
+        throw(ArgumentError("CUDA implicit Yee normalized Gauss or continuity exceeds tolerance"))
+    return norms
 end
 
 function _ciy_seed!(st)

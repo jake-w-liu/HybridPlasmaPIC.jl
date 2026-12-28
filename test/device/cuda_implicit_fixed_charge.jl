@@ -168,6 +168,46 @@ end
     end
 end
 
+@testset "Gauss admission agrees with the normalized restart receipt" begin
+    # The Nyquist profile gives Ex = mean ± density/2. Its rounded
+    # difference has an error exactly at the rounded local threshold.
+    mean, density, atol = 0x1p20, 1.01541, 1e-30
+    divergence = (mean + density / 2) - (mean - density / 2)
+    residual = abs(divergence - density)
+    scale = max(density, divergence)
+    ratio = residual / scale
+    strict = prevfloat(ratio)
+    @test residual == atol + strict * scale
+    @test residual > BigFloat(atol) + BigFloat(strict) * scale
+    @test ratio > atol + strict
+    function model(rtol)
+        ps = resident(ParticleSet{1,Float64}(0; q = 1, m = 1))
+        return cuda_implicit_yee_em_stepper(
+            (8,),
+            (8.0,),
+            ps;
+            dt = 0.125,
+            background_charge = device(density .* (-1.0) .^ (0:7)),
+            mean_electric_x = mean,
+            atol,
+            rtol,
+        )
+    end
+    rejected = model(strict)
+    @test_throws "normalized Gauss" init!(rejected)
+    @test !rejected.initialized
+    accepted = step!(init!(model(ratio)))
+    saved = snapshot(accepted)
+    @test saved.latest.gauss == ratio
+    mktempdir() do dir
+        path = joinpath(dir, "gauss")
+        save_checkpoint(path, accepted)
+        dest = model(ratio)
+        load_checkpoint!(dest, path)
+        @test isequal(snapshot(dest), saved)
+    end
+end
+
 @testset "Signed charge retry across scales and tile boundaries" begin
     for n in (8, 8194)
         function model(fixed)
