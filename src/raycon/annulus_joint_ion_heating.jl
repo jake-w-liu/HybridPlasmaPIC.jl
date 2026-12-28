@@ -131,8 +131,8 @@ function _tah_joint_ion_ray_maps(mesh, prob, traced, heat, deposition = :midpoin
     end
     total, mapped = zeros(_CompositeQ, length(receivers)), zeros(_CompositeQ, length(receivers))
     absorbed = zero(_CompositeQ)
-    for (ray, transport) in _tah_ray_absorption_paths(traced)
-        sigma, y, dep = _tah_ray_absorption_history(ray, transport, length(prob.acharge))
+    for transport in _tah_ray_absorption_paths(traced, length(prob.acharge))
+        sigma, y, dep = transport.sigma, transport.y, transport.dep
         all(iszero, view(dep, :, 1)) ||
             throw(ArgumentError("joint Raycon absorption must start at zero"))
         for k = 2:length(sigma)

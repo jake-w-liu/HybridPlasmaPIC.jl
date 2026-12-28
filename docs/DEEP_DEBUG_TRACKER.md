@@ -1726,6 +1726,14 @@ the charge. [The combined repair](../benchmark/measurements/cuda_cartesian_volum
 passed 264/264 checks on each CUDA release, including preserved errors
 for nonzero fields outside the admitted range.
 
+**P38, A180.** Three heating readers accepted a clipped amplitude
+on a completed geometric ray. In an unsplit case the in-mesh electron
+fraction rose from 0.299742 to one. [Span, restart, power and absorption
+checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/README.md)
+now reject the 15 malformed inputs across all readers. The 1,856
+package and 108 standalone checks passed. A separate three-population
+history passed 109 writer and 154 fresh reader checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

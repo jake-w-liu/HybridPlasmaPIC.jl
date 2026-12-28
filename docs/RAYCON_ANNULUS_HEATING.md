@@ -36,8 +36,12 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   descendants. The launch ray cannot have that status. A powered child
   must start before its parent has lost its power. For a complete
   `trace_rays` result, each conversion must match its incident sample and
-  one transmitted ray in queue order. Its geometric and amplitude
-  histories share a launch point. A supplied geometric
+  one transmitted ray in queue order. The amplitude restarts at the
+  converted point with the same cumulative absorption. Both outgoing
+  log powers must match the split when supplied. The two adaptive
+  histories share a launch point. Amplitude transport marked
+  `:end_of_span` must reach the geometric endpoint within the ray
+  integrator's final step floor. A supplied geometric
   trajectory must still have completed. The check rejects a decreasing
   absorption history in any species or a nonpositive major radius on an
   absorbing segment. When provided, the wave representation needs one

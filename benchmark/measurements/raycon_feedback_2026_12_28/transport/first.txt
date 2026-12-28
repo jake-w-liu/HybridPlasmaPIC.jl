@@ -1,0 +1,16 @@
+2026-12-28T23:34:02.4797217+08:00 waiting for memory
+2026-12-28T23:34:11.3387203+08:00 FreePhysicalMemory=10382944 KB OPENBLAS_NUM_THREADS=1 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 -O1 --heap-size-hint=1G --compiled-modules=existing --project=<audit>/dep <audit>/attempt.jl
+(v"1.13.5", 1, HybridPlasmaPIC, "<audit>\\dep\\Project.toml", "<audit>\\snapshot\\src\\HybridPlasmaPIC.jl")
+(0, :end_of_span, 46, (0.0, 0.02), :end_of_span, 60, (0.0, 0.02), 0.0, -0.8305387985190521, [0.008983729066076451, 0.0, 0.0])
+(1, :end_of_span, 15, (0.013969822258604884, 0.02), :end_of_span, 15, (0.013969822258604884, 0.02), -0.5884235123743109, -0.5887654145876496, [0.00018979229911264648, 0.0, 0.0])
+("clean", 0.28734871349039354, 0.0)
+("truncated", 0.27229308067495345, 0.0)
+(:incoming, (0.013964612231788949, 0.013969822258604884), [-0.007482093197332134, -0.007487367697273098, -0.8270472610886603], 0.09245885904609903)
+("lost split and event", 0.27229308067495345, 0.0)
+("child starts stronger", 0.28734871349039354, 0.0)
+("child after extinction", 0.2433362362981908, 0.0)
+("child dropped before parent absorption", 0.27229308067495345, 0.0)
+(0, :end_of_span, 38, (0.0, 0.02), :end_of_span, 47, (0.0, 0.02), 0.0, -0.010978853230690542, [0.01091880557393443, 0.0, 0.0])
+("clean", 0.29974209295624055, 0.0)
+("truncated", 1.0, 0.0)
+2026-12-28T23:34:51.2524722+08:00 exit code 0

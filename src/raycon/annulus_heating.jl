@@ -114,11 +114,12 @@ end
 # trace_rays queues one transmitted child per conversion, in the same
 # order. Losing a child and its matching amplitude leaves the two arrays
 # equally long but changes both the deposited power and its calibration.
-function _tah_ray_conversion_tree(rays, conversions)
+function _tah_ray_conversion_tree(rays, conversions, amplitude)
     conversions isa AbstractVector && length(conversions) == length(rays) - 1 ||
         throw(ArgumentError("Raycon heating requires one transmitted ray per conversion"))
     Base.require_one_based_indexing(conversions)
     previous, time = 0, 0.0
+    restarts = 0
     for (j, event) in enumerate(conversions)
         child = rays[j+1]
         hasproperty(event, :ray) &&
@@ -146,7 +147,42 @@ function _tah_ray_conversion_tree(rays, conversions)
             ntuple(d -> parent.y[d, k], Val(4)) == split.incoming ||
             throw(ArgumentError("Raycon incident ray differs from its conversion"))
         previous, time = p, t
+        origin, wave = amplitude[p], amplitude[j+1]
+        if wave.status === :parent_absorbed
+            origin.status === :parent_absorbed ||
+                last(origin.sigma) <= t ||
+                throw(ArgumentError("Raycon child was born before parent absorption"))
+            continue
+        end
+        # Earlier drivers stopped exactly at a final split without
+        # appending the converted sample. Only replay uses that policy.
+        Raycon._old_ray_intervals() && last(parent.sigma) == t && continue
+        # Amplitude transport uses its own adaptive grid up to the
+        # split, then restarts at the converted point with the old dose.
+        k = searchsortedlast(origin.sigma, t)
+        k >= 2 &&
+            origin.sigma[k] == t &&
+            t - origin.sigma[k-1] <= 16eps(t) &&
+            ntuple(d -> origin.y[d, k], Val(4)) == split.converted &&
+            view(origin.dep, :, k) == view(origin.dep, :, k - 1) ||
+            throw(ArgumentError("Raycon converted amplitude differs from its split"))
+        restarts += origin.sigma[k-1] == t
+        if hasproperty(origin, :lnP) && hasproperty(wave, :lnP)
+            incoming = origin.lnP[k-1]
+            origin.lnP[k] == incoming + log(abs2(split.beta)) &&
+                first(wave.lnP) == incoming - 2π * split.eta2 ||
+                throw(ArgumentError("Raycon split power differs from the incident wave"))
+        end
     end
+    # Even if a child and its conversion record both disappear, the
+    # incident transport still has a repeated sample at the split.
+    for wave in amplitude
+        wave.status === :parent_absorbed && continue
+        for k = 2:length(wave.sigma)
+            restarts -= wave.sigma[k-1] == wave.sigma[k]
+        end
+    end
+    iszero(restarts) || throw(ArgumentError("unmatched amplitude restart in Raycon trace"))
     return nothing
 end
 
@@ -170,7 +206,7 @@ function _tah_ray_powered_parent(ray, i, amplitude)
     return nothing
 end
 
-function _tah_ray_absorption_paths(normalized_trace)
+function _tah_ray_absorption_paths(normalized_trace, species_count)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
     rays = get(normalized_trace, :rays, nothing)
@@ -202,6 +238,7 @@ function _tah_ray_absorption_paths(normalized_trace)
         end
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
             _tah_ray_powered_parent(ray, i, amplitude)
+            _tah_ray_absorption_history(ray, transport, species_count)
             continue
         end
         hasproperty(ray, :parent) &&
@@ -235,10 +272,8 @@ function _tah_ray_absorption_paths(normalized_trace)
         end
     end
     hasproperty(normalized_trace, :conversions) &&
-        _tah_ray_conversion_tree(rays, normalized_trace.conversions)
-    return Iterators.filter(zip(rays, amplitude)) do (_, transport)
-        !hasproperty(transport, :status) || transport.status !== :parent_absorbed
-    end
+        _tah_ray_conversion_tree(rays, normalized_trace.conversions, amplitude)
+    return Iterators.filter(wave -> wave.status !== :parent_absorbed, amplitude)
 end
 
 function _tah_ray_absorption_history(ray, transport, species_count)
@@ -263,6 +298,14 @@ function _tah_ray_absorption_history(ray, transport, species_count)
     if hasproperty(ray, :parent) && hasproperty(ray, :sigma)
         first(sigma) == first(ray.sigma) && view(y, :, 1) == view(ray.y, :, 1) ||
             throw(ArgumentError("Raycon amplitude launch differs from its geometric ray"))
+        # The second pass targets the geometric endpoint. It may stop
+        # earlier at the plasma edge or on absorption. An end-of-span
+        # result must be within the integrator's final step floor.
+        target = last(ray.sigma)
+        gap = target - last(sigma)
+        floor = 16eps(target)
+        gap >= -floor && (transport.status !== :end_of_span || gap <= floor) ||
+            throw(ArgumentError("Raycon amplitude span differs from its geometric ray"))
     end
     # Prescribed profiles can supply just the deposition history. When
     # given a full transport record, only the logs of a zero wave may
@@ -314,7 +357,7 @@ function _tah_ray_absorption_history(ray, transport, species_count)
                 throw(ArgumentError("invalid Raycon Maslov switch count"))
         end
     end
-    return sigma, y, dep
+    return nothing
 end
 
 function _tah_ray_absorption_ledger(
@@ -328,8 +371,8 @@ function _tah_ray_absorption_ledger(
     Q = _exact_rational
     power = zeros(_CompositeQ, mesh.n[1], mesh.n[2])
     total = mapped = other = zero(_CompositeQ)
-    for (ray, transport) in _tah_ray_absorption_paths(normalized_trace)
-        sigma, y, dep = _tah_ray_absorption_history(ray, transport, length(prob.acharge))
+    for transport in _tah_ray_absorption_paths(normalized_trace, length(prob.acharge))
+        sigma, y, dep = transport.sigma, transport.y, transport.dep
         iszero(dep[species, 1]) ||
             throw(ArgumentError("invalid Raycon selected deposition history"))
         for k = 2:length(sigma)

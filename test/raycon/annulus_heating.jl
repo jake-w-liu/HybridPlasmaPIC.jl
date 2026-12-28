@@ -283,6 +283,46 @@ end
     incident = first(changed.rays)
     event = searchsortedfirst(incident.sigma, only(changed.conversions).sigma)
     incident.y[1, event] += 1
+    # Keep a complete geometric child and the matching launch, but lose
+    # every later amplitude sample. Every array still has the right shape.
+    short = deepcopy(data)
+    child = short.amplitude[2]
+    short.amplitude[2] = (;
+        child...,
+        sigma = child.sigma[1:1],
+        y = child.y[:, 1:1],
+        W = child.W[:, 1:1],
+        lnE2 = child.lnE2[1:1],
+        lnP = child.lnP[1:1],
+        phase = child.phase[1:1],
+        dep = child.dep[:, 1:1],
+        inkspace = [false],
+        nmaslov = 0,
+    )
+    # Losing the event as well leaves the parent's restart in the history.
+    erased = (; lost..., conversions = empty(data.conversions))
+    stronger = deepcopy(data)
+    stronger.amplitude[2].lnP[1] += 1
+    extinguished = deepcopy(data)
+    parent = first(extinguished.amplitude)
+    split = searchsortedfirst(parent.sigma, only(data.conversions).sigma)
+    parent.lnP[split:end] .= -Inf
+    parent.dep[:, split:end] .= parent.dep[:, split]
+    # An absorbed parent still supplied every earlier split.
+    late = deepcopy(data)
+    late.amplitude[1] = (; late.amplitude[1]..., status = :absorbed)
+    late.amplitude[2] = (;
+        sigma = Float64[],
+        y = zeros(4, 0),
+        W = zeros(3, 0),
+        lnE2 = Float64[],
+        lnP = Float64[],
+        phase = Float64[],
+        dep = zeros(3, 0),
+        inkspace = Bool[],
+        nmaslov = 0,
+        status = :parent_absorbed,
+    )
     source(t) = raycon_annulus_heating(mesh, problem, t; electron_species = 1, electron_power = 1)
     target = (ion_species = 2, population = 1, ion_power = 1, deposition_scale = 1)
     receiver(t) = raycon_annulus_ion_heating(mesh, UNITS, problem, t; target...)
@@ -295,6 +335,11 @@ end
         @test_throws "parent index" prepare(orphan)
         @test_throws "transmitted ray differs" prepare(displaced)
         @test_throws "incident ray differs" prepare(changed)
+        @test_throws "amplitude span" prepare(short)
+        @test_throws "unmatched amplitude restart" prepare(erased)
+        @test_throws "split power" prepare(stronger)
+        @test_throws "split power" prepare(extinguished)
+        @test_throws "before parent absorption" prepare(late)
     end
 end
 

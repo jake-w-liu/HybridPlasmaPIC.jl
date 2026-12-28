@@ -1,0 +1,34 @@
+2026-12-28T23:48:04.9009421+08:00 waiting for memory
+2026-12-28T23:48:13.7030642+08:00 FreePhysicalMemory=10673364 KB OPENBLAS_NUM_THREADS=1 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --threads=1,0 -O1 --heap-size-hint=1G --compiled-modules=existing --project=<audit>/dep <audit>/reader.jl read
+(version = v"1.13.5", threads = 1, blas = 1, pkg = "<audit>\\snapshot\\src\\HybridPlasmaPIC.jl")
+(label = "restore.raw", t = 15.4919804, bytes = 1439677820, gc = 0.377718)
+(k = 1, time = 0.00048828125, launch = 0.0001220703125, work = [2.4408148650395717e-13, 1.4484316268509489e-7], other = 5.16230736779418e-5)
+(k = 2, time = 0.000732421875, launch = 0.000152587890625, work = [3.0553473285022266e-13, 1.8105395235534627e-7], other = 6.452884236501058e-5)
+(k = 3, time = 0.001220703125, launch = 0.000152587890625, work = [3.0553473285022266e-13, 1.8105395235534627e-7], other = 6.452884236501058e-5)
+(k = 4, time = 0.002197265625, launch = 0.000152587890625, work = [3.0553473285022266e-13, 1.8105395235534627e-7], other = 6.452884236501058e-5)
+(label = "restore.arc", t = 0.7841691, bytes = 169568685, gc = 0.1174208)
+(k = 1, time = 0.00048828125, launch = 0.0001220703125, work = [2.4408148650395717e-13, 1.4484316268509489e-7], other = 5.16230736779418e-5)
+(k = 2, time = 0.000732421875, launch = 0.000152587890625, work = [3.0553473285022266e-13, 1.8105395235534627e-7], other = 6.452884236501058e-5)
+(k = 3, time = 0.001220703125, launch = 0.000152587890625, work = [3.0553473285022266e-13, 1.8105395235534627e-7], other = 6.452884236501058e-5)
+(k = 4, time = 0.002197265625, launch = 0.000152587890625, work = [3.0553473285022266e-13, 1.8105395235534627e-7], other = 6.452884236501058e-5)
+Test Summary:                                                              | Pass  Total   Time
+A180 joint launch subset, charge-weighted pressure, clocks and persistence |  154    154  31.9s
+(peak_bytes = 0x0000000045860000, raw = 183479, archive = 184054)
+reference scales: d_i = 2.277 cm, Ω_ci = 7.567e+08 rad/s (f_ci = 120.4 MHz)
+tokamak in d_i: R0 = 29.4, a = 9.7;  antenna ω = 0.664 Ω_ci, kφ = -0.228 d_i⁻¹
+ray 1 (parent 0):    70 points, status end_of_span     end R = 32.78 d_i  Z = +0.619 d_i
+ray 2 (parent 1):    38 points, status end_of_span     end R = 25.92 d_i  Z = -0.962 d_i
+ray 3 (parent 2):    19 points, status end_of_span     end R = 29.11 d_i  Z = -0.714 d_i
+conversion on ray 1 at σ=1.397e-02: η²=0.095  τ=0.742  |β|=0.670  arg β=-0.751 rad
+   saddle (R, Z, kR, kZ) = (25.92 d_i, -0.070 d_i, -0.468 d_i⁻¹, -0.018 d_i⁻¹)
+conversion on ray 2 at σ=4.438e-02: η²=0.092  τ=0.750  |β|=0.662  arg β=+0.619 rad
+   saddle (R, Z, kR, kZ) = (25.92 d_i, -0.810 d_i, 0.465 d_i⁻¹, 0.012 d_i⁻¹)
+
+amplitude (antenna ray): lnE² end = -170655.6, Maslov transforms = 2
+  deposited on e  : 0.258 of launch E²
+  deposited on D  : 0.000 of launch E²
+  deposited on He3: 0.742 of launch E²
+(file = "src/raycon/annulus_heating.jl", formatted = false)
+(file = "src/raycon/annulus_joint_ion_heating.jl", formatted = true)
+(file = "test/raycon/annulus_heating.jl", formatted = true)
+2026-12-28T23:49:45.0659143+08:00 exit code 0
