@@ -532,6 +532,16 @@ function _mixed_enthalpy_gradient!(op::MixedShockOperators{D,T}, n, pe, law) whe
     return ntuple(d -> op.stage[d], Val(D))
 end
 
+# The SBP derivative kills only constants. Each even periodic axis also
+# kills its Nyquist mode, so its odd and even rows may differ.
+function _mixed_gradient_null(h, op::MixedShockOperators{D}) where {D}
+    for I in CartesianIndices(h)
+        K = ntuple(d -> d > 1 && iseven(op.n[d]) && iseven(I[d]) ? 2 : 1, Val(D))
+        h[I] == h[K...] || return false
+    end
+    return true
+end
+
 function _mixed_hall_electric!(
     B,
     n,
@@ -639,6 +649,11 @@ function _mixed_hall_electric!(
     )
     _mixed_wall_electric!(work.E, gradient, work.ninv, scale, op, work.faces)
     foreach(a -> _mixed_finite(a, "mixed Hall electric field"), work.E)
+    # A whole gradient can round to zero before the Ohm products see it.
+    # The potential in op.weighted still distinguishes an exact zero.
+    if enthalpy && !risk && all(a -> all(iszero, a), gradient)
+        risk = !_mixed_gradient_null(op.weighted, op)
+    end
     # Report whether the field is too small to differentiate.
     return risk && !_ohm_field_resolved(work.E)
 end

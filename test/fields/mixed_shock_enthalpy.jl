@@ -89,3 +89,31 @@ end
     )
     @test all(a -> all(isone, a), out)
 end
+
+@testset "A resolved enthalpy can lose its entire gradient in $T" for T in (Float32, Float64)
+    dx = ldexp(one(T), precision(T) + 6)
+    op = MixedShockOperators((3, 4, 3), (2dx, 4dx, 3dx))
+    B, ui, out = ntuple(_ -> ntuple(_ -> zeros(T, op.n), 3), 3)
+    work = MixedHallWorkspace(op; pressure_force = :enthalpy_gradient)
+    model = HybridModel(IsothermalElectrons(4floatmin(T)))
+    n = fill(dx, op.n)
+    evaluate() = mixed_hall_rhs!(out, B, n, ui, model, op, work)
+    # A single doubled row gives a potential jump of 4floatmin(T) log(2).
+    # Its slope is log(2)/32 of the subnormal spacing before the stencil
+    # factor, which is less than two for all three of these grids.
+    for d = 1:3
+        fill!(n, dx)
+        selectdim(n, d, 2) .*= 2
+        foreach(a -> fill!(a, 1), out)
+        @test_throws "Ohm field underflows as a whole" evaluate()
+        @test all(a -> all(isone, a), out)
+    end
+    # A constant plus the even-axis Nyquist mode has exactly zero gradient.
+    fill!(n, dx)
+    selectdim(n, 2, 2:2:4) .*= 2
+    @test all(a -> all(iszero, a), evaluate().E)
+    # A normal motional field still resolves the whole field.
+    selectdim(n, 2, 4) .= dx
+    B[1] .= ui[3] .= one(T)
+    @test all(==(-one(T)), evaluate().E[2])
+end

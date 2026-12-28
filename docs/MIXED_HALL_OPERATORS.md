@@ -86,6 +86,10 @@ The code uses `log1p` and `expm1` for small differences, and rescales the
 polytropic power before rounding if the pressure is subnormal. A nonfinite
 potential or a nonconstant potential that underflows as a whole rejects
 the call. Uniform density and cold electrons both give zero potential.
+If a nonzero gradient rounds entirely to zero, the same whole-field
+underflow check applies before differentiating the electric field. A
+potential formed from the constant and Nyquist modes of the periodic
+axes has exactly zero gradient when it is uniform in x.
 
 This option is serial. It rejects explicit evolving pressure, which can
 produce a physical curl when its gradient is misaligned with density.

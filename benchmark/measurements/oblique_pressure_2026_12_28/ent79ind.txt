@@ -1,0 +1,13 @@
+(v"1.13.5", 1, 1, 1, "<checkout>\src\HybridPlasmaPIC.jl")
+(T = Float32, dims = (5, 1), bytes_raw = 13744, bytes_direct = 13328)
+(T = Float32, dims = (4, 5), bytes_raw = 13736, bytes_direct = 13320)
+(T = Float32, dims = (3, 2, 5), bytes_raw = 15672, bytes_direct = 15048)
+(T = Float32, dims = (4, 5, 6), bytes_raw = 15656, bytes_direct = 15032)
+(T = Float64, dims = (5, 1), bytes_raw = 13944, bytes_direct = 13528)
+(T = Float64, dims = (4, 5), bytes_raw = 14008, bytes_direct = 13592)
+(T = Float64, dims = (3, 2, 5), bytes_raw = 15904, bytes_direct = 15280)
+(T = Float64, dims = (4, 5, 6), bytes_raw = 15928, bytes_direct = 15304)
+Test Summary: | Pass  Total   Time
+independent   |  154    154  15.2s
+maxrss 697982976
+exit = 0
