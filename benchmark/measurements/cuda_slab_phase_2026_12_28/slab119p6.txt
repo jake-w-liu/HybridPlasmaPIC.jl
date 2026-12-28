@@ -1,0 +1,21 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\slab119-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  6.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.6s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  1.8s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.6s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.2s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.3s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+exit = 0

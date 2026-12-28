@@ -1013,6 +1013,13 @@ pass recovered eight old single-birth restarts, two lost ionizations
 at symmetric scattering directions and twelve impossible elastic
 exchanges. All 5,636 combined CPU checks passed.
 
+**P15 particle identity before growth.** The slab checks accepted a
+higher initial maximum ID or an edited population count on an empty
+device. The stepper now checks both against the accepted source phase.
+[The physical local test](../benchmark/measurements/cuda_slab_phase_2026_12_28/README.md)
+passed 40 assertions per CUDA version. The duplicate-GPU rejection
+passed 20 per rank. Collective growth still needs separate GPUs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

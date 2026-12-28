@@ -176,10 +176,40 @@ function late_rejection(st)
     end
 end
 
+function changed_origin(st)
+    opening = st.pair_supply
+    opening === nothing && return nothing
+    # All ranks report the same clock. The original empty and occupied
+    # slabs must agree on rejection of either edit.
+    count = opening.initial_counts
+    for edited in (
+        (; opening..., initial_max_id = opening.initial_max_id + one(UInt64)),
+        (; opening..., initial_counts = (count[1] + 1, count[2])),
+    )
+        for operation in (
+            () -> step!(st; dt = 0.0),
+            () -> step!(st),
+            () -> cuda_mpi_electrostatic_host_snapshot(st),
+            () -> cuda_mpi_electrostatic_rebalance!(st),
+        )
+            unchanged(st, "accepted source phase") do
+                st.pair_supply = edited
+                try
+                    operation()
+                finally
+                    st.pair_supply = opening
+                end
+            end
+        end
+    end
+    return nothing
+end
+
 function write_case(case, directory, layout)
     with_solver(case, initial_rows(case)) do st
         old = uniform(st.size)
         observe(st, case, 0, old)
+        changed_origin(st)
         unchanged(st, "fixed saved dt") do
             step!(st; dt = st.rank == 0 ? DT / 2 : DT)
         end

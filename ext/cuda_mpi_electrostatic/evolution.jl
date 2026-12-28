@@ -57,6 +57,7 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
     bath::Union{Nothing,_CESBathPhase}
     bath_rows::Union{Nothing,Vector{_DCPBathRows}}
     pair_supply::Union{Nothing,_DCPPairPhase}
+    accepted_pair::Union{Nothing,_DCPPairPhase}
     pair_rows::Union{Nothing,Vector{_DCPBathRows}}
     const photo_stock::Union{Nothing,_CESPhotoStock}
     closed::Bool
@@ -407,6 +408,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
                         bath === nothing ? nothing : _dcp_bath_bind(owners, nothing, bath),
                         supply,
+                        supply,
                         supply === nothing ? nothing : _dcp_bath_bind(owners, nothing, nothing),
                         photo_stock,
                         false,
@@ -556,7 +558,17 @@ function _dcp_validate_particles(st, species, slab = st.slab; marker_counts = no
     return nothing
 end
 
+# The accepted ID arrays only witness local rows. Before the first
+# batch an increased global maximum still classifies every row as an
+# original. Collective agreement cannot detect the same edit on all ranks.
+function _dcp_check_source(st)
+    isequal(st.pair_supply, st.accepted_pair) ||
+        throw(ArgumentError("MPI/CUDA slab differs from its accepted source phase"))
+    return nothing
+end
+
 function _dcp_ready(st; marker_counts = nothing)
+    _dcp_check_source(st)
     _dcp_storage(st)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
     _ces_bath_phase(st, st.bath, st.step)
@@ -1014,6 +1026,7 @@ function _dcp_commit!(
     st.winding = winding
     st.bath, st.bath_rows = bath, bath_rows
     st.pair_supply, st.pair_rows = pair_supply, pair_rows
+    st.accepted_pair = pair_supply
     st.initialized = true
     return st
 end
@@ -1021,6 +1034,7 @@ end
 function _CH.init!(st::_ResidentCUDAMPIES)
     return _dcp_operation(st, :initialize) do
         bath = _dcp_gpu(st, "initial ready particles") do
+            _dcp_check_source(st)
             _dcp_storage(st)
             (st.pair_supply === nothing || !st.initialized) ||
                 throw(ArgumentError("MPI/CUDA pair supply already has an accepted phase"))

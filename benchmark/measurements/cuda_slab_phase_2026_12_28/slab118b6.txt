@@ -1,0 +1,38 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\slab118-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+
+Accepted origin before slab growth: Test Failed at <scratch>\slab118.jl:53
+  Expression: K._dcp_ready((; st..., pair_supply = modified))
+    Expected: accepted source phase
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\slab118.jl:2072
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\slab118.jl:53 [inlined]
+
+Accepted origin before slab growth: Test Failed at <scratch>\slab118.jl:53
+  Expression: K._dcp_ready((; st..., pair_supply = modified))
+    Expected: accepted source phase
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\slab118.jl:2072
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\slab118.jl:53 [inlined]
+Test Summary:                      | Pass  Fail  Total  Time
+Accepted origin before slab growth |    3     2      5  6.4s
+RNG of the outermost testset: Random.Xoshiro(0x35d0e54bcf542161, 0xdcb40c726a58107e, 0x4346a65455a05d00, 0x2b287e95e8fd6793, 0x4a69c062196bf8e0)
+ERROR: LoadError: Some tests did not pass: 3 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\slab118.jl:48
+exit = 1

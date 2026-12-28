@@ -469,6 +469,12 @@ bath gave bitwise identical results after reassignment across five
 batches. The host test assembled destination lists on one device.
 Independent execution across ranks and GPUs remains open.
 
+The stepper retains the accepted source phase separately from the
+live phase. The original marker counts and the ID origin must match
+even on an empty slab before the first birth. [Forty local checks](../benchmark/measurements/cuda_slab_phase_2026_12_28/README.md)
+passed across both sources and shapes on each CUDA release. The
+two-rank duplicate-device test passed again after this change.
+
 The [duplicate-device control](../benchmark/cuda_mpi_topology.jl) runs
 on exactly two MPI ranks with one physical GPU visible to both. With
 MS-MPI, both ranks passed 20 checks each on both CUDA.jl versions.
