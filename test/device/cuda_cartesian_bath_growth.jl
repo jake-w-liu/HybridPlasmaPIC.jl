@@ -209,6 +209,12 @@ function delayed_bath(T, law)
     init!(st)
     @test step!(st).pair_supply.born == 0
     @test step!(st).pair_supply.born > 0
+    newborn = snap(st)
+    st.bath = (; newborn.bath_source..., last_work = -1.0, total_work = -1.0)
+    @test_throws "without active weight" step!(st; dt = 0)
+    @test_throws "without active weight" step!(st)
+    st.bath = newborn.bath_source
+    @test isequal(snap(st), newborn)
     s = snap(step!(st))
     b = s.bath_source
     @test iszero(b.previous_work) && all(iszero, b.previous_momentum)
@@ -229,9 +235,16 @@ function delayed_bath(T, law)
             @test isequal(snap(st), s)
             save_checkpoint(path, st)
             bytes = read(path)
-            st.bath = bad
-            @test_throws "first active weight" save_checkpoint(path, st)
-            st.bath = b
+            # A successful step would promote the fictitious total into
+            # an otherwise admissible opening receipt at the next boundary.
+            for state in (st, load_checkpoint!(init!(make(delayed)), path))
+                state.bath = bad
+                @test_throws "first active weight" save_checkpoint(path, state)
+                @test_throws "first active weight" step!(state; dt = 0)
+                @test_throws "first active weight" step!(state)
+                state.bath = b
+                @test isequal(snap(state), s)
+            end
             @test read(path) == bytes
         end
         # At the next step the first nonzero opening transfer is valid.

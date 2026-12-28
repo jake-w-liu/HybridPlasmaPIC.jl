@@ -13,6 +13,7 @@ mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B,R} <: _CH.CUDAElectrostaticStepp
     candidate::F
     motion::Vector{W}
     bath::B
+    bath_prior_weight::Bool
     coulomb::R
     pair_supply::Union{Nothing,_CESPairPhase}
     pair_origin::UInt64
@@ -190,6 +191,7 @@ function _cex_stepper(
                 _cex_fields(T, n),
                 motion,
                 bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
+                false,
                 collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64), collision),
                 nothing,
                 zero(UInt64),
@@ -338,6 +340,7 @@ function _cex_boundary(st, species)
     _cex_storage(st, species)
     _cex_values(st, species, st.motion, st.step != 0, st.fields)
     st.pair_supply === nothing && return nothing
+    st.bath === nothing || _cex_bath_history(st.bath, st.pair_supply, st.bath_prior_weight)
     # Before the first birth no issued ID can witness a changed origin.
     # Retain the maximum validated at initialization or restore.
     st.pair_supply.initial_max_id == st.pair_origin ||
@@ -473,7 +476,8 @@ function _cex_prepare(
     coulomb = nothing,
     pair_supply = nothing,
     pair_prefix = nothing,
-    photo_stock = nothing,
+    photo_stock = nothing;
+    bath_prior_weight = _cex_bath_next_prior(st),
 )
     bindings = Tuple[_cx_binding(ps) for ps in rows]
     CUDA.synchronize(st.stream)
@@ -484,6 +488,7 @@ function _cex_prepare(
         time,
         step,
         bath,
+        bath_prior_weight,
         coulomb,
         pair_supply,
         pair_prefix,
@@ -499,6 +504,7 @@ function _cex_publish!(st, prepared)
     st.fields, st.candidate = st.candidate, st.fields
     st.bindings, st.motion = prepared.bindings, prepared.motion
     st.time, st.step, st.bath = prepared.time, prepared.step, prepared.bath
+    st.bath_prior_weight = prepared.bath_prior_weight
     st.coulomb = prepared.coulomb
     st.pair_supply, st.pair_prefix, st.photo_stock =
         prepared.pair_supply, prepared.pair_prefix, prepared.photo_stock
@@ -529,6 +535,8 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
             end
             phase, prefix = _ces_pair_seed(st, rows, map(ps -> length(ps.weight), rows))
             stock = _ces_photo_new_stock(st, _ces_photo_config(cfg))
+            bath_prior_weight =
+                phase !== nothing && _cex_bath_initial_weight(_ces_bath(cfg), rows, phase)
             _cex_scatter!(st, st.candidate, rows, map(ps -> ps.x, rows))
             _cex_poisson_solve!(st, st.candidate)
             _cex_prepare(
@@ -541,7 +549,8 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
                 _ces_coulomb_reinitialize(st),
                 phase,
                 prefix,
-                stock,
+                stock;
+                bath_prior_weight,
             )
         end
         return _cex_publish!(st, prepared)

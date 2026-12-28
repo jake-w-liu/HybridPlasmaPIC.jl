@@ -157,19 +157,48 @@ function _cex_earlier_birth(s)
     return !isempty(records) && Q(first(records)[1]) <= Q(c.photoionization.hazard) * Q(t)
 end
 
+function _cex_bath_initial_weight(settings, species, growth)
+    settings === nothing && return false
+    return any(eachindex(species)) do i
+        _cex_bath_active(settings, i) || return false
+        weight = species[i].weight
+        n = growth === nothing ? length(weight) : growth.initial_counts[i]
+        return n > 0 && any(>(0), n == length(weight) ? weight : view(weight, 1:n))
+    end
+end
+
+# A finite source keeps its initial weights and only appends positive ones.
+# Once a transfer is possible it remains possible. Advance this flag with
+# the accepted phase so validating a live step needs no device readback.
+function _cex_bath_next_prior(st)
+    g = st.pair_supply
+    return st.bath_prior_weight || (st.bath !== nothing && g !== nothing && g.born > g.last_born)
+end
+
+function _cex_bath_history(b, growth, prior_weight)
+    prior_weight && return nothing
+    if growth === nothing || growth.born == growth.last_born
+        isequal(b, _ces_zero_bath(b.epoch)) || throw(
+            ArgumentError("Cartesian electrostatic bath without active weight has a transfer"),
+        )
+    else
+        isequal(b.previous_work, 0.0) && isequal(b.previous_momentum, (0.0, 0.0, 0.0)) ||
+            throw(ArgumentError("Cartesian bath history predates its first active weight"))
+    end
+    return nothing
+end
+
 function _cex_bath_host!(arrays, st, s, settings, ::Type{T}) where {T}
     _cex_bath_phase(st, s.bath_source, s.step)
     growth = _cex_saved_growth(s)
-    added = growth === nothing ? 0 : growth.last_born
     if iszero(s.step)
         s.bath_opening === nothing ||
             throw(ArgumentError("unexpected Cartesian electrostatic bath opening"))
-        return nothing
+        return growth !== nothing && _cex_bath_initial_weight(settings, s.species, growth)
     end
     opening = s.bath_opening
     opening isa Vector && length(opening) == length(s.species) ||
         throw(ArgumentError("invalid Cartesian electrostatic bath population count"))
-    has_weight = has_initial_weight = false
     for (i, (u, ps)) in enumerate(zip(opening, s.species))
         u isa NTuple{3,Vector{T}} ||
             throw(ArgumentError("invalid Cartesian electrostatic bath velocity"))
@@ -178,22 +207,10 @@ function _cex_bath_host!(arrays, st, s, settings, ::Type{T}) where {T}
         foreach(a -> _ch_host_vector(a, T, k), u)
         _ch_host_supported(u)
         append!(arrays, u)
-        if active
-            n = growth === nothing ? k : growth.initial_counts[i]
-            initial = any(>(0), view(ps.weight, 1:n))
-            has_initial_weight |= initial
-            # Source weights have already been checked against the positive policy.
-            has_weight |= initial || k - added > n
-        end
     end
-    if !has_weight
-        isequal(s.bath_source, _ces_zero_bath(s.bath_source.epoch)) || throw(
-            ArgumentError("Cartesian electrostatic bath without active weight has a transfer"),
-        )
-    elseif growth !== nothing && !has_initial_weight && !_cex_earlier_birth(s)
-        b = s.bath_source
-        isequal(b.previous_work, 0.0) && isequal(b.previous_momentum, (0.0, 0.0, 0.0)) ||
-            throw(ArgumentError("Cartesian bath history predates its first active weight"))
-    end
-    return nothing
+    prior_weight =
+        _cex_bath_initial_weight(settings, s.species, growth) ||
+        (growth !== nothing && _cex_earlier_birth(s))
+    _cex_bath_history(s.bath_source, growth, prior_weight)
+    return growth !== nothing && prior_weight
 end

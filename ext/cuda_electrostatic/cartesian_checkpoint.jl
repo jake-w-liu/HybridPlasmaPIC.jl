@@ -47,7 +47,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     elseif supply !== nothing
         _ces_pair_host_inventory(st, s, supply, s.pair_source)
     end
-    settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
+    bath_prior_weight = settings !== nothing && _cex_bath_host!(arrays, st, s, settings, T)
     _ces_coulomb(c) === nothing || _cex_coulomb_host!(arrays, s, T)
     if settings !== nothing && _ces_coulomb(c) !== nothing
         _cex_source_epochs(s.bath_source, s.coulomb_source.phase)
@@ -70,10 +70,13 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     append!(arrays, (f.rho, f.E...))
     _CH._particle_arrays_overlap(arrays) &&
         throw(ArgumentError("CUDA electrostatic checkpoint arrays overlap"))
-    return nothing
+    return bath_prior_weight
 end
 
-_CH._validate_checkpoint_state(s, st::_CartesianES) = _cex_host_state(s, st)
+function _CH._validate_checkpoint_state(s, st::_CartesianES)
+    _cex_host_state(s, st)
+    return nothing
+end
 
 function _cex_metadata(st)
     m = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
@@ -231,7 +234,7 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
     prepared = _ces_scope(st) do
         _cex_storage(st, species; rebind = true)
         _cex_metadata(st)
-        _cex_host_state(s, st)
+        bath_prior_weight = _cex_host_state(s, st)
         D = length(st.g.n)
         rows = P[
             _CH.ParticleSet{D,T}(
@@ -286,7 +289,8 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
             coulomb,
             phase,
             prefix,
-            stock,
+            stock;
+            bath_prior_weight,
         )
     end
     return _cex_publish!(st, prepared)

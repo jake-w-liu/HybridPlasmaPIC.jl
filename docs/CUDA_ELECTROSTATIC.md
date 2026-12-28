@@ -252,7 +252,10 @@ For active species, `bath_opening` saves the existing post-kick
 velocities followed by the unmodified birth velocities. Both file
 formats verify the tail against its source and replay the bath on
 the prefix. The reservoir fixes the bath epoch at zero. A first
-eligible interval requires zero previous work and momentum. The
+eligible interval requires zero previous work and momentum. Both
+zero and positive steps check the live history. The stepper tracks
+prior eligibility from the original weights and accepted births,
+and reconstructs it from the file on restore. The
 [exposure study](../benchmark/measurements/cuda_bath_birth_2026_12_28/README.md) checks the decay of
 each cohort, independent random draws, work, momentum, restart and
 device transfers. Both source kinds work in one through three

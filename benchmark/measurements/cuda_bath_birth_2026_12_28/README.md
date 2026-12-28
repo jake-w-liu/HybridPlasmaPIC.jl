@@ -139,3 +139,30 @@ zero weights, the two file formats, an altered live epoch and
 coordinated edits to previous and cumulative transfers. The method
 replays the latest interval. It cannot reconstruct the entire
 sequence of transfers once multiple intervals have been eligible.
+
+## Validate live transfers before advancing
+
+The file checks alone left a way to carry an invalid transfer forward.
+After the first pair appeared, changing both last and total work in
+the live state allowed the next step to turn that value into previous
+work. After another interval the saved record could pass replay.
+The stepper now tracks whether an active species could have had
+positive weight before the most recent interval. It computes the
+initial flag at initialization, advances it with each accepted phase
+and reconstructs it on restore. A zero step checks the same condition.
+This adds no new file field and no per-step weight scan.
+
+The [6.4.1](gb256641.txt) and [6.6.0](gb2566.txt) runs each passed
+1,422 composition, 19,716 exposure, 136 transfer and 842 isolated
+growth assertions. Each of the three revisions below also passed
+192 restorations in new processes, with 192 writer and 624 reader
+checks in each direction. The 48 raw files and 48 next-step reference
+files per writer were byte identical to the first implementation in
+each comparison. The archive checks compare decoded state and the
+next step.
+
+| Revision | 6.4.1 to 6.6.0 | 6.6.0 to 6.4.1 |
+| --- | --- | --- |
+| Resident FFT input scaling | [Write](gbr240write641.txt), [read](gbr240read641.txt) | [Write](gbr240write6.txt), [read](gbr240read6.txt) |
+| File history checks | [Write](gbr246write641.txt), [read](gbr246read641.txt) | [Write](gbr246write6.txt), [read](gbr246read6.txt) |
+| Live history checks | [Write](gbr259write641.txt), [read](gbr259read641.txt) | [Write](gbr259write6.txt), [read](gbr259read6.txt) |

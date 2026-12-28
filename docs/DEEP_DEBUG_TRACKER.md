@@ -1559,6 +1559,14 @@ byte for byte. The narrow run still misses the published magnetic,
 peak and proton criteria. The pressure operator, published profiles,
 selection of fronts and gates are unchanged.
 
+**P14 live bath transfers.** A second independent audit changed both
+last and cumulative work before any active weight had been exposed.
+Later intervals could carry that amount beyond the replay window.
+A staged eligibility flag now guards live steps and is reconstructed
+on load. [Both physical suites for the change](../benchmark/measurements/cuda_bath_birth_2026_12_28/README.md#validate-live-transfers-before-advancing)
+passed 22,116 checks each. All 192 restores across CUDA versions
+passed and the reference states stayed byte identical.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
