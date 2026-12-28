@@ -1,0 +1,11 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\bc190-src\\src\\HybridPlasmaPIC.jl"
+file = "cuda_cartesian_bath_coulomb"
+file = "cuda_cartesian_coulomb"
+file = "cuda_electrostatic_cartesian_bath"
+file = "cuda_electrostatic"
+Test Summary:                      | Pass  Total     Time
+Ordered Cartesian endpoint sources | 3396   3396  5m08.6s
+exit = 0

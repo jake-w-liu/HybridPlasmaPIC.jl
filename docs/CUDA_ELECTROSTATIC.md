@@ -8,8 +8,9 @@ PCS scatter and gather. The solver accepts a uniform fixed background
 charge and ordered positive, negative and neutral mobile species.
 For classical particles choose a homogeneous velocity bath, cell-local
 Coulomb scattering, finite pair supply or cold neutral photoionization.
-The [ordered bath and Coulomb map](#bath-followed-by-coulomb-scattering)
-also accepts both velocity sources together. Collisionless proper
+Both velocity sources can act together with the
+[bath first](#bath-followed-by-coulomb-scattering) or
+[scattering first](#coulomb-scattering-followed-by-a-bath). Collisionless proper
 velocity is available with signed charge bins. The D1 Float64 CIC and TSC
 solver retains its own proper-velocity path.
 The CUDA extension owns device fields, cuFFT plans and candidate particle
@@ -144,7 +145,8 @@ visits per node, plus one, must be at most 2³⁸.
 
 With signed bins the classical Cartesian family uses schema 3 without
 a source, 4 with a bath, 7 with Coulomb scattering, 8 with finite
-pair supply, 9 with photoionization and 11 with both velocity sources.
+pair supply, 9 with photoionization, 11 with a bath followed by scattering
+and 13 with scattering followed by a bath.
 Schemas 8 and 9 always use
 signed bins, including when the keyword is omitted.
 Restore requires the same policy. Charge and electric fields replay
@@ -335,6 +337,29 @@ checks the moment equations, reversed source order, field coupling,
 time refinement, transfer volume, late failure and restart. Its
 specific physical law uses the speed floor throughout the sample.
 
+## Coulomb scattering followed by a bath
+
+Set `source_order=:coulomb_then_bath` in the example above. Velocity
+Verlet again fixes the closing cells and fields. The self collisions
+and optional cross channel now use the velocities from the final electric
+kick. The bath acts on the rounded velocities after scattering. A species
+with only one active source receives that source directly after the kick.
+
+For a species active in both maps, `coulomb_source.before` stores the
+velocity after the field kick and `bath_opening` stores the velocity
+after scattering. The exact work and momentum in `report.coulomb_source`
+end at that intermediate velocity. The bath transfer starts there and
+ends at the public velocity. Neither update is published if either fails.
+
+Cartesian schema 12 uses the default deposition and 13 uses signed bins.
+A restart requires the same order and deposition policy. Save and restore
+replay both maps and check the latest transfers and velocities.
+
+[The two-order study](../benchmark/measurements/cuda_endpoint_order_2026_12_28/README.md)
+measures the angular relaxation at four step sizes, warm-bath energy,
+cross-version restart and synchronized transfer volumes. It covers
+D1–3 at both precisions on one NVIDIA GPU.
+
 ## Cartesian Coulomb scattering
 
 Select exactly one of the [prescribed](#resident-cell-local-coulomb-scattering)
@@ -343,7 +368,7 @@ The Cartesian solver accepts both precisions, one to three periodic
 axes, three velocity components and all four shapes. A nonzero self
 rate activates its population. Optionally add one cross channel with
 disjoint matches or cyclic reuse. The physical law uses cyclic reuse.
-A bath may precede scattering under the explicit source order above.
+A bath may precede or follow scattering under the explicit source orders above.
 Growth and proper-velocity policies exclude these random kicks.
 
 ```julia

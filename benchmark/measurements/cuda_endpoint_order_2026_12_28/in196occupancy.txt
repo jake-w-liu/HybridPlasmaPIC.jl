@@ -1,0 +1,3 @@
+checked 1319590 reachable self totals crossed with every possible matched/reuse count
+  1.239299 seconds (1.64 M allocations: 202.670 MiB, 2.98% gc time, 14.80% compilation time)
+exit = 0

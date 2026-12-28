@@ -1,0 +1,11 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\bc190-src\\src\\HybridPlasmaPIC.jl"
+steady steps T=Float32 coulomb_then_bath t=0.00290121 allocations=188294 stable indexed leaves=76
+steady steps T=Float32 bath_then_coulomb t=0.00304572 allocations=188533 stable indexed leaves=76
+steady steps T=Float64 coulomb_then_bath t=0.00312218 allocations=180131 stable indexed leaves=76
+steady steps T=Float64 bath_then_coulomb t=0.00340095 allocations=180350 stable indexed leaves=76
+Test Summary:      | Pass  Total   Time
+Additional oracles | 5925   5925  58.7s
+exit = 0

@@ -583,22 +583,29 @@ function _CH.step!(
                 return _cex_growing_step!(st, phase, time, step)
             end
             _cex_field_step!(st, st.motion)
+            collision_first = _cex_collision_first(st.configuration)
+            coulomb =
+                collision_first ? _ces_apply_coulomb!(st, st.species, collision_step) : nothing
             bath = if settings !== nothing
                 total = _cex_bath_transfer!(st, st.species, st.motion, st.bath.epoch, counter)
                 _ces_bath_update(st, total, counter)
             end
-            coulomb = _ces_apply_coulomb!(st, st.species, collision_step)
+            collision_first || (coulomb = _ces_apply_coulomb!(st, st.species, collision_step))
             rows = Vector{P}(undef, length(st.species))
             recycled = similar(st.motion)
             for (i, (w, ps)) in enumerate(zip(st.motion, st.species))
                 active = _cex_bath_active(settings, i)
-                velocity = w.coulomb !== nothing ? w.coulomb.after : active ? w.bath.spare : w.v
+                velocity = if active && (collision_first || w.coulomb === nothing)
+                    w.bath.spare
+                else
+                    w.coulomb === nothing ? w.v : w.coulomb.after
+                end
                 rows[i] =
                     _CH.ParticleSet{D,T}(w.x, velocity, ps.weight, ps.id, ps.tag, ps.q, ps.m)
                 m = merge(w, (; x = ps.x, offsets = _cx_recycle_offsets(w.offsets)))
                 recycled[i] =
                     w.coulomb === nothing ? _cex_bath_recycle(m, ps.v, active) :
-                    _cex_coulomb_recycle(m, ps.v, active)
+                    _cex_coulomb_recycle(m, ps.v, active, collision_first)
             end
             _cex_prepare(
                 st,

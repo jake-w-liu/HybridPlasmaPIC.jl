@@ -233,3 +233,149 @@ end
         @test isequal(snapshot(st), start)
     end
 end
+
+const COLLISION_FIRST = :coulomb_then_bath
+
+function reverse_control(D, T, bath, collision; weighted = false)
+    # With only DC and Nyquist modes, both isolated solves have zero
+    # field. The extra drift in the isolated bath cannot affect its RNG.
+    rows = packet(D, T; weighted)
+    first = snapshot(step!(init!(solver(rows; cells = 2, coulomb = collision))))
+    scattered = deepcopy(rows)
+    for (ps, after) in zip(scattered, first.species)
+        foreach(copyto!, ps.x, after.x)
+        foreach(copyto!, ps.v, after.v)
+    end
+    second = snapshot(step!(init!(solver(scattered; cells = 2, velocity_bath = bath))))
+    st = init!(
+        solver(
+            rows;
+            cells = 2,
+            velocity_bath = bath,
+            coulomb = collision,
+            source_order = COLLISION_FIRST,
+        ),
+    )
+    start = snapshot(st)
+    @test start.schema === 12 && start.configuration.source_order === COLLISION_FIRST
+    @test isequal(snapshot(step!(st; dt = 0)), start)
+    s = snapshot(step!(st))
+    @test all(a -> all(iszero, a), first.fields.E) && all(a -> all(iszero, a), second.fields.E)
+    @test isequal(s.coulomb_source, first.coulomb_source)
+    @test isequal(s.bath_source, second.bath_source)
+    @test isequal(s.bath_opening, second.bath_opening)
+    for (i, ps) in enumerate(s.species)
+        @test isequal(ps.x, first.species[i].x)
+        @test isequal(ps.v, second.species[i].v)
+        if iszero(bath.temperature)
+            @test ps.v == map(v -> T.(exp(-bath.frequency[i] * H) .* v), first.species[i].v)
+        end
+    end
+    report = cuda_electrostatic_host_diagnostics(st)
+    k = HybridPlasmaPIC._kinetic_energy_rational
+    p = HybridPlasmaPIC._momentum_rational
+    @test report.coulomb_source.last_exact_work == k(first.species) - k(rows)
+    @test report.coulomb_source.last_exact_momentum == map(-, p(first.species), p(rows))
+    @test report.bath_source.last_work ≈ Float64(k(s.species) - k(first.species)) atol =
+        16eps(Float64)
+    for (measured, expected) in
+        zip(report.bath_source.last_momentum, map(-, p(s.species), p(first.species)))
+        @test measured ≈ Float64(expected) atol = 16eps(Float64)
+    end
+    @test report.coulomb_source.pair_events > 0
+end
+
+function reverse_history(D, T, shape)
+    rows = packet(D, T)
+    make(order = COLLISION_FIRST) = solver(
+        rows;
+        shape,
+        signed = true,
+        velocity_bath = WARM,
+        coulomb = BOTH,
+        source_order = order,
+    )
+    st = init!(make())
+    isolated = init!(solver(rows; shape, signed = true, coulomb = BOTH))
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        @test isequal(snapshot(load_checkpoint!(make(), raw)), snapshot(st))
+        s = snapshot(step!(st))
+        first = snapshot(step!(isolated))
+        other = snapshot(step!(init!(make(ORDER))))
+        @test s.schema === 13
+        @test any(!iszero, s.fields.E[1])
+        @test isequal(s.fields, first.fields) && isequal(s.offsets, first.offsets)
+        @test isequal(s.coulomb_source, first.coulomb_source)
+        @test isequal(s.bath_opening[1], first.species[1].v)
+        @test isequal(s.species[2].v, first.species[2].v)
+        @test !isequal(s.species[1].v, other.species[1].v)
+        @test s.coulomb_source.phase.cross.pair_events > 0
+        s = snapshot(step!(st))
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 871)
+        @test_throws ArgumentError load_checkpoint!(make(ORDER), raw)
+        next = snapshot(step!(st))
+        for (restore!, file) in ((load_checkpoint!, raw), (load_archive!, arc))
+            branch = restore!(make(), file)
+            @test isequal(snapshot(branch), s)
+            @test isequal(snapshot(step!(branch; dt = 0)), s)
+            @test isequal(snapshot(step!(branch)), next)
+        end
+        bad = joinpath(dir, "altered")
+        for a in (s.coulomb_source.before[1], s.bath_opening[1], s.species[1].v, s.species[2].v)
+            saved = a[3][1]
+            a[3][1] += T(0.25)
+            serialize(bad, s)
+            a[3][1] = saved
+            @test_throws ArgumentError load_checkpoint!(st, bad)
+            @test isequal(snapshot(st), next)
+        end
+        bytes = read(arc)
+        prior = st.motion[1].bath.before[2]
+        original = Array(prior)
+        try
+            fill!(prior, T(7))
+            @test_throws ArgumentError archive_run(arc, st; rng_seed = 871)
+        finally
+            copyto!(prior, original)
+        end
+        @test read(arc) == bytes && isequal(snapshot(st), next)
+    end
+end
+
+@testset "Coulomb then bath D$D $T" for D = 1:3, T in (Float32, Float64)
+    reverse_control(D, T, COLD, SELF)
+    reverse_control(D, T, WARM, BOTH)
+    reverse_control(D, T, WARM, (; BOTH..., weight_policy = :stochastic); weighted = true)
+    reverse_control(D, T, (; WARM..., frequency = (0, 4)), SELF)
+    reverse_history(D, T, (CIC(), TSC(), PCS())[D])
+end
+
+@testset "A failed bath cannot publish the preceding Coulomb update" begin
+    rows = packet(1, Float32; charged = false)
+    rows[2].v[3][1] = 4floatmin(Float32)
+    st = init!(
+        solver(
+            rows;
+            velocity_bath = (; frequency = (0, 256), temperature = 0, seed = 1),
+            coulomb = SELF,
+            source_order = COLLISION_FIRST,
+        ),
+    )
+    before = snapshot(st)
+    for _ = 1:2
+        @test_throws "Cartesian electrostatic velocity bath" step!(st)
+        @test isequal(snapshot(st), before)
+    end
+    empty = init!(
+        solver(
+            packet(2, Float32; empty = true);
+            velocity_bath = COLD,
+            coulomb = BOTH,
+            source_order = COLLISION_FIRST,
+        ),
+    )
+    @test snapshot(step!(empty)).coulomb_source.phase.pair_events == 0
+end

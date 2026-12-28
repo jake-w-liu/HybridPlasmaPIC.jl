@@ -630,7 +630,7 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
         w === nothing && continue
         n = length(ps.weight)
         iszero(n) && continue
-        before = replay ? w.before : _ces_coulomb_opening(candidate, ps)
+        before = replay ? w.before : _ces_coulomb_opening(candidate, ps, st.configuration)
         foreach(copyto!, w.after, before)
         if n > 1 && _ces_coulomb_self_active(cfg, s)
             channel = (UInt32(s) << 16) | UInt32(s)
@@ -708,7 +708,7 @@ function _ces_coulomb_changes!(st, species, motion, counter_step, epoch; replay 
                 "Coulomb velocity replay",
                 _ces_coulomb_check!,
                 length(ps.weight),
-                ps.v,
+                _ces_coulomb_closing(candidate, ps, st.configuration),
                 w.after,
             )
         end

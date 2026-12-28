@@ -13,7 +13,8 @@ struct _CUDAESMotion
     coulomb::Union{Nothing,_CUDAESCoulombMotion}
 end
 
-_ces_coulomb_opening(w::_CUDAESMotion, ps) = (w.vx, ps.v[2], ps.v[3])
+_ces_coulomb_opening(w::_CUDAESMotion, ps, configuration) = (w.vx, ps.v[2], ps.v[3])
+_ces_coulomb_closing(::_CUDAESMotion, ps, configuration) = ps.v
 _ces_coulomb_positions(w::_CUDAESMotion, ps, replay) = replay ? only(ps.x) : w.x
 
 struct _CUDAESGrid
@@ -186,8 +187,9 @@ Create a periodic resident single-device D1–D3/3V electrostatic solver
 with Float32 or Float64 storage and matched NGP, CIC, TSC or PCS charge
 deposition and electric force gathering. After the classical kick choose
 a velocity bath, cell-local Coulomb scattering, pair supply or photoionization.
-To apply a velocity bath followed by Coulomb scattering in the same step,
-supply both and set `source_order=:bath_then_coulomb`. This selects the
+To combine a bath with Coulomb scattering supply both and set
+`source_order=:bath_then_coulomb` or `:coulomb_then_bath`. The second
+stage acts on the rounded output of the first. Both orders select the
 Cartesian solver even for D1 Float64 CIC and TSC. Collisionless proper
 velocity requires signed bins outside the specialized D1 Float64 CIC
 or TSC solver.
@@ -244,14 +246,14 @@ function _CH.cuda_electrostatic_stepper(
         charge_sum === :signed_bins ||
         throw(ArgumentError("CUDA electrostatic charge_sum requires :signed_bins"))
     if source_order !== nothing
-        source_order === :bath_then_coulomb &&
+        (source_order === :bath_then_coulomb || source_order === :coulomb_then_bath) &&
             velocity_bath !== nothing &&
             coulomb !== nothing &&
             pair_supply === nothing &&
             photoionization === nothing &&
             relativistic_c === nothing || throw(
             ArgumentError(
-                "source_order requires :bath_then_coulomb and exactly those two classical sources",
+                "source_order requires :bath_then_coulomb or :coulomb_then_bath and exactly those two classical sources",
             ),
         )
     end

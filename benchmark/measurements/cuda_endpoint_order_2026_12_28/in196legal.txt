@@ -1,0 +1,3 @@
+0.388472 seconds (5.81 M allocations: 343.976 MiB, 9.76% gc time)
+accepted 200000 constructed legal collision histories
+exit = 0

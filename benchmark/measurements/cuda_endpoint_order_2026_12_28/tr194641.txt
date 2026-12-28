@@ -1,0 +1,151 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\bc190-src\\src\\HybridPlasmaPIC.jl"
+n = (256,)
+T = Float32
+k = 4
+order = :bath_then_coulomb
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504)]
+(n = (256,), T = Float32, k = 4, order = :bath_then_coulomb, markers = 1792, median_ms = 3.76265, median_bytes = 172055.0, ms = [4.7247, 3.6521000000000003, 3.7134, 6.192900000000001, 3.7574, 3.8134, 3.7248, 3.9732, 3.6892, 4.096299999999999, 3.8215, 3.9255, 3.7337, 3.3581000000000003, 3.5227, 3.7679], bytes = [172135, 172071, 172055, 172071, 172023, 172055, 172055, 172023, 172055, 172039, 172023, 172023, 172087, 172071, 172071, 172055])
+n = (256,)
+T = Float32
+k = 4
+order = :coulomb_then_bath
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504)]
+(n = (256,), T = Float32, k = 4, order = :coulomb_then_bath, markers = 1792, median_ms = 4.221550000000001, median_bytes = 172071.0, ms = [6.4011, 3.7868, 3.6854, 3.6905, 4.5408, 4.325, 4.7623, 3.9309999999999996, 3.9991000000000003, 4.5219, 5.8618999999999994, 5.0136, 6.3067, 4.0699000000000005, 4.1181, 4.0919], bytes = [172119, 172055, 172055, 172103, 172183, 172103, 172119, 172071, 172071, 172007, 172039, 172007, 172103, 172071, 172087, 172039])
+n = (256,)
+T = Float32
+k = 64
+order = :bath_then_coulomb
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144)]
+(n = (256,), T = Float32, k = 64, order = :bath_then_coulomb, markers = 32512, median_ms = 4.78875, median_bytes = 277839.0, ms = [5.0322, 4.674099999999999, 4.6526, 4.4826, 8.4408, 4.8961, 4.8288, 4.0708, 4.1405, 4.668, 7.991099999999999, 5.6657, 4.4582, 4.7486999999999995, 7.865199999999999, 5.4646], bytes = [277847, 277847, 277815, 277799, 277911, 277783, 277863, 277799, 277831, 277863, 277911, 277815, 277783, 277863, 277975, 277831])
+n = (256,)
+T = Float32
+k = 64
+order = :coulomb_then_bath
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144)]
+(n = (256,), T = Float32, k = 64, order = :coulomb_then_bath, markers = 32512, median_ms = 3.7438000000000002, median_bytes = 277783.0, ms = [4.2303999999999995, 3.6624000000000003, 3.5909, 3.5234, 4.1769, 3.85, 4.679, 3.7983000000000002, 3.641, 3.7063, 4.3559, 3.5846, 3.7813, 3.6043, 3.565, 4.5478000000000005], bytes = [277799, 277767, 277783, 277767, 277783, 277799, 277751, 277783, 277783, 277799, 277799, 277815, 277767, 277783, 277751, 277799])
+n = (16, 16)
+T = Float32
+k = 4
+order = :bath_then_coulomb
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504)]
+(n = (16, 16), T = Float32, k = 4, order = :bath_then_coulomb, markers = 1792, median_ms = 4.0072, median_bytes = 178720.0, ms = [7.071, 4.2786, 6.6998, 5.8496, 5.7803, 5.4308000000000005, 3.6178, 3.5542, 3.6794000000000002, 3.3305000000000002, 3.4049, 3.5983, 3.7358000000000002, 6.9300999999999995, 8.3008, 3.6988], bytes = [178912, 178592, 178832, 178544, 178832, 178608, 178848, 178592, 178912, 178560, 178880, 178592, 178848, 178560, 178848, 178576])
+n = (16, 16)
+T = Float32
+k = 4
+order = :coulomb_then_bath
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504)]
+(n = (16, 16), T = Float32, k = 4, order = :coulomb_then_bath, markers = 1792, median_ms = 4.12665, median_bytes = 178544.0, ms = [4.4731, 3.8112, 3.8996, 3.9826, 4.0491, 3.9015, 3.884, 4.2042, 4.6778, 6.5743, 6.4351, 5.7936000000000005, 5.737, 5.8284, 3.7792, 3.8085], bytes = [178560, 178560, 178560, 178576, 178544, 178576, 178528, 178544, 178576, 178544, 178544, 178544, 178544, 178544, 178576, 178544])
+n = (16, 16)
+T = Float32
+k = 64
+order = :bath_then_coulomb
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144)]
+(n = (16, 16), T = Float32, k = 64, order = :bath_then_coulomb, markers = 32512, median_ms = 4.807650000000001, median_bytes = 284576.0, ms = [4.786300000000001, 4.7241, 4.9632000000000005, 4.7096, 4.7191, 4.7876, 4.8757, 4.7609, 6.6789, 8.4225, 8.1876, 5.1268, 4.8885, 4.42, 4.6442000000000005, 4.8277], bytes = [284640, 284656, 284576, 284576, 284544, 284576, 284560, 284576, 284624, 284624, 284544, 284560, 284560, 284576, 284624, 284608])
+n = (16, 16)
+T = Float32
+k = 64
+order = :coulomb_then_bath
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144)]
+(n = (16, 16), T = Float32, k = 64, order = :coulomb_then_bath, markers = 32512, median_ms = 4.6962, median_bytes = 284264.0, ms = [4.2404, 4.0363, 4.0935, 4.3807, 4.2043, 3.8852, 5.3191999999999995, 4.9033, 5.6594999999999995, 4.5906, 5.8256000000000006, 4.8018, 5.547, 6.9654, 6.6388, 3.8129], bytes = [284288, 284256, 284272, 284304, 284256, 284288, 284272, 284256, 284256, 284256, 284256, 284256, 284336, 284416, 284416, 284256])
+n = (8, 8, 4)
+T = Float32
+k = 4
+order = :bath_then_coulomb
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504)]
+(n = (8, 8, 4), T = Float32, k = 4, order = :bath_then_coulomb, markers = 1792, median_ms = 7.2971, median_bytes = 186944.0, ms = [9.5494, 5.4813, 10.9817, 8.424299999999999, 11.014700000000001, 7.7339, 5.5348999999999995, 5.8092, 6.7479000000000005, 6.8603, 5.7286, 5.7818000000000005, 10.0247, 9.0674, 6.4691, 8.098799999999999], bytes = [186960, 187008, 186928, 186928, 186928, 186864, 186880, 186880, 186880, 186960, 186992, 187008, 186976, 187008, 187072, 186928])
+n = (8, 8, 4)
+T = Float32
+k = 4
+order = :coulomb_then_bath
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504), (downloaded = 872, calls = 36, uploaded = 0, internal = 21504)]
+(n = (8, 8, 4), T = Float32, k = 4, order = :coulomb_then_bath, markers = 1792, median_ms = 4.3301, median_bytes = 187184.0, ms = [6.7696, 4.0311, 4.2695, 3.7033, 3.5685000000000002, 3.8095, 4.3907, 5.4514000000000005, 4.5557, 6.8228, 6.0958000000000006, 6.7571, 6.417, 4.0191, 3.8002000000000002, 3.9407], bytes = [187168, 187184, 187152, 187216, 187248, 187200, 187216, 187136, 187216, 187152, 187152, 187152, 187184, 187200, 187216, 187184])
+n = (8, 8, 4)
+T = Float32
+k = 64
+order = :bath_then_coulomb
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144)]
+(n = (8, 8, 4), T = Float32, k = 64, order = :bath_then_coulomb, markers = 32512, median_ms = 5.204549999999999, median_bytes = 292640.0, ms = [6.156499999999999, 4.6471, 8.507000000000001, 9.4559, 6.3483, 6.1337, 5.1765, 4.838, 4.5643, 4.8237000000000005, 4.4443, 4.8404, 5.2326, 5.453600000000001, 5.3258, 4.7444999999999995], bytes = [292704, 292624, 292688, 292704, 292720, 292720, 292640, 292640, 292624, 292656, 292640, 292656, 292640, 292640, 292624, 292640])
+n = (8, 8, 4)
+T = Float32
+k = 64
+order = :coulomb_then_bath
+copies = [(downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144), (downloaded = 872, calls = 36, uploaded = 0, internal = 390144)]
+(n = (8, 8, 4), T = Float32, k = 64, order = :coulomb_then_bath, markers = 32512, median_ms = 6.461399999999999, median_bytes = 292576.0, ms = [8.1034, 9.1855, 5.9831, 7.1561, 4.8636, 8.3857, 6.6979, 6.5652, 6.0382, 6.3238, 6.8677, 6.4594, 6.343299999999999, 6.4634, 4.865600000000001, 4.6996], bytes = [292688, 292704, 292688, 292576, 292608, 292608, 292576, 292576, 292576, 292592, 292576, 292576, 292576, 292576, 292576, 292576])
+n = (256,)
+T = Float64
+k = 4
+order = :bath_then_coulomb
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008)]
+(n = (256,), T = Float64, k = 4, order = :bath_then_coulomb, markers = 1792, median_ms = 3.89275, median_bytes = 168752.0, ms = [4.7184, 3.8785, 3.782, 4.8688, 3.8826, 3.9029, 3.8807, 3.8673, 3.3133, 3.4503, 3.6813000000000002, 4.4017, 3.9051, 5.8662, 5.9942, 5.2679], bytes = [168752, 168720, 168720, 168768, 168752, 168752, 168768, 168752, 168768, 168752, 168784, 168736, 168752, 168768, 168736, 168736])
+n = (256,)
+T = Float64
+k = 4
+order = :coulomb_then_bath
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008)]
+(n = (256,), T = Float64, k = 4, order = :coulomb_then_bath, markers = 1792, median_ms = 3.5787500000000003, median_bytes = 168752.0, ms = [4.4054, 3.3986, 3.1981, 3.4028, 3.1891, 4.6907, 3.4024, 3.5888, 3.5687, 3.3363, 3.9905, 3.7100000000000004, 3.9741999999999997, 3.8528, 3.7999, 3.4604000000000004], bytes = [168752, 168816, 168784, 168736, 168752, 168768, 168736, 168752, 168736, 168752, 168800, 168752, 168752, 168784, 168752, 168768])
+n = (256,)
+T = Float64
+k = 64
+order = :bath_then_coulomb
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288)]
+(n = (256,), T = Float64, k = 64, order = :bath_then_coulomb, markers = 32512, median_ms = 3.80275, median_bytes = 274480.0, ms = [4.606800000000001, 3.7115, 3.6039000000000003, 3.4039, 3.7406, 4.325500000000001, 3.8507, 3.8971, 3.7986, 4.0108, 3.7752, 3.8995, 3.6587, 3.5738, 3.8069, 4.0613], bytes = [274480, 274464, 274496, 274480, 274480, 274480, 274496, 274464, 274464, 274464, 274480, 274496, 274480, 274464, 274480, 274448])
+n = (256,)
+T = Float64
+k = 64
+order = :coulomb_then_bath
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288)]
+(n = (256,), T = Float64, k = 64, order = :coulomb_then_bath, markers = 32512, median_ms = 3.8603, median_bytes = 274472.0, ms = [4.1935, 3.9306, 3.6794000000000002, 3.9550999999999994, 4.33, 6.7701, 5.2245, 3.5606999999999998, 3.4065, 3.5359, 3.9708, 3.8982, 3.6827, 3.4621999999999997, 3.8224, 3.6058000000000003], bytes = [274496, 274448, 274496, 274480, 274464, 274448, 274480, 274448, 274528, 274480, 274464, 274448, 274480, 274480, 274464, 274464])
+n = (16, 16)
+T = Float64
+k = 4
+order = :bath_then_coulomb
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008)]
+(n = (16, 16), T = Float64, k = 4, order = :bath_then_coulomb, markers = 1792, median_ms = 3.9068500000000004, median_bytes = 175360.0, ms = [5.092099999999999, 3.7923, 3.915, 3.8963, 4.048, 5.1519, 3.9351000000000003, 4.3781, 6.6930000000000005, 5.8713999999999995, 3.7089, 3.6452, 3.6147, 3.8987000000000003, 3.7291, 3.4254], bytes = [175376, 175344, 175360, 175360, 175376, 175328, 175344, 175376, 175328, 175440, 175328, 175408, 175344, 175360, 175392, 175360])
+n = (16, 16)
+T = Float64
+k = 4
+order = :coulomb_then_bath
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008)]
+(n = (16, 16), T = Float64, k = 4, order = :coulomb_then_bath, markers = 1792, median_ms = 3.98815, median_bytes = 175360.0, ms = [3.9899, 3.496, 3.9926, 3.9864, 3.7767999999999997, 3.8461, 3.7204, 4.052700000000001, 3.782, 3.4729, 6.6136, 7.449800000000001, 4.0607999999999995, 4.0641, 3.8333, 6.0596], bytes = [175408, 175376, 175360, 175328, 175344, 175360, 175328, 175344, 175376, 175360, 175344, 175504, 175376, 175360, 175360, 175360])
+n = (16, 16)
+T = Float64
+k = 64
+order = :bath_then_coulomb
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288)]
+(n = (16, 16), T = Float64, k = 64, order = :bath_then_coulomb, markers = 32512, median_ms = 4.92555, median_bytes = 281080.0, ms = [9.0596, 4.6278, 5.8381, 7.3555, 4.9027, 5.1225000000000005, 4.5248, 8.0937, 7.2067, 4.9484, 5.9043, 4.6008000000000004, 4.5516000000000005, 4.5937, 4.6727, 4.4343], bytes = [281056, 281088, 281088, 281072, 281088, 281072, 281072, 281040, 281040, 281088, 281072, 281072, 281088, 281088, 281120, 281104])
+n = (16, 16)
+T = Float64
+k = 64
+order = :coulomb_then_bath
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288)]
+(n = (16, 16), T = Float64, k = 64, order = :coulomb_then_bath, markers = 32512, median_ms = 4.7782, median_bytes = 281096.0, ms = [4.7653, 4.555400000000001, 4.4933000000000005, 6.614, 4.6880999999999995, 4.5977, 4.7911, 4.472099999999999, 6.1951, 8.3322, 7.4393, 7.355, 6.8799, 4.8253, 4.600199999999999, 4.4624], bytes = [281136, 281120, 281120, 281056, 281120, 281104, 281088, 281136, 281072, 281056, 281056, 281056, 281040, 281104, 281088, 281120])
+n = (8, 8, 4)
+T = Float64
+k = 4
+order = :bath_then_coulomb
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008)]
+(n = (8, 8, 4), T = Float64, k = 4, order = :bath_then_coulomb, markers = 1792, median_ms = 4.27355, median_bytes = 180512.0, ms = [4.3664000000000005, 4.178, 3.7584, 4.5945, 4.0408, 3.8229, 4.2867, 5.024, 3.9090000000000003, 3.9778000000000002, 4.5252, 6.7436, 4.9449000000000005, 5.2242, 4.2604, 3.9189000000000003], bytes = [180528, 180512, 180528, 180560, 180496, 180528, 180560, 180592, 180496, 180512, 180528, 180480, 180496, 180480, 180480, 180496])
+n = (8, 8, 4)
+T = Float64
+k = 4
+order = :coulomb_then_bath
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008), (downloaded = 880, calls = 36, uploaded = 0, internal = 43008)]
+(n = (8, 8, 4), T = Float64, k = 4, order = :coulomb_then_bath, markers = 1792, median_ms = 4.161849999999999, median_bytes = 180496.0, ms = [3.9516999999999998, 3.5606, 3.3562000000000003, 3.1082, 3.0673, 4.372, 5.8111999999999995, 4.760999999999999, 3.8432000000000004, 3.5037, 3.3501999999999996, 5.6385000000000005, 5.9796, 5.33, 5.481599999999999, 5.5083], bytes = [180496, 180496, 180480, 180528, 180512, 180512, 180496, 180480, 180496, 180496, 180512, 180496, 180480, 180480, 180480, 180480])
+n = (8, 8, 4)
+T = Float64
+k = 64
+order = :bath_then_coulomb
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288)]
+(n = (8, 8, 4), T = Float64, k = 64, order = :bath_then_coulomb, markers = 32512, median_ms = 5.96915, median_bytes = 286240.0, ms = [10.1541, 4.7395, 5.0942, 5.3541, 7.6878, 5.7036, 5.107600000000001, 7.6266, 7.6711, 5.1994, 5.1781, 8.0603, 6.5794, 7.6847, 5.1512, 6.2347], bytes = [286208, 286288, 286304, 286288, 286192, 286224, 286240, 286240, 286208, 286272, 286304, 286224, 286208, 286224, 286240, 286240])
+n = (8, 8, 4)
+T = Float64
+k = 64
+order = :coulomb_then_bath
+copies = [(downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288), (downloaded = 880, calls = 36, uploaded = 0, internal = 780288)]
+(n = (8, 8, 4), T = Float64, k = 64, order = :coulomb_then_bath, markers = 32512, median_ms = 4.43935, median_bytes = 286224.0, ms = [4.559200000000001, 4.0995, 3.8171, 3.7781, 4.2309, 4.9835, 4.4578, 6.857399999999999, 3.9558, 7.0659, 5.2995, 3.9264, 6.6511000000000005, 4.4209000000000005, 4.0856, 6.4506], bytes = [286272, 286240, 286240, 286208, 286240, 286256, 286224, 286192, 286256, 286192, 286208, 286224, 286240, 286224, 286224, 286208])
+Test Summary:                     | Pass  Total     Time
+Ordered endpoint device transfers |  348    348  1m20.7s
+exit = 0

@@ -1,0 +1,19 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\bc190-src\\src\\HybridPlasmaPIC.jl"
+label = "Float32-1-bath_then_coulomb"
+label = "Float32-1-coulomb_then_bath"
+label = "Float32-2-bath_then_coulomb"
+label = "Float32-2-coulomb_then_bath"
+label = "Float32-3-bath_then_coulomb"
+label = "Float32-3-coulomb_then_bath"
+label = "Float64-1-bath_then_coulomb"
+label = "Float64-1-coulomb_then_bath"
+label = "Float64-2-bath_then_coulomb"
+label = "Float64-2-coulomb_then_bath"
+label = "Float64-3-bath_then_coulomb"
+label = "Float64-3-coulomb_then_bath"
+Test Summary:                                  | Pass  Total     Time
+Ordered stochastic endpoint continuation, read |  468    468  1m18.3s
+exit = 0

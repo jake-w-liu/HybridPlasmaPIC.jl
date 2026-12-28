@@ -1380,6 +1380,15 @@ with the continuity filter, the largest allocation per step decreased
 rank-local checks. The distributed suite passed 1,651, 3,099 and
 5,995 on the same three layouts. These are single-node results.
 
+**P14 scattering before thermal relaxation.** The reverse order
+uses Cartesian schemas 12 and 13. Each opening survives a failed
+proposal and replays on the GPU. [Two CUDA releases](../benchmark/measurements/cuda_endpoint_order_2026_12_28/README.md)
+each passed 3,396 solver, 5,925 independent, 2,028 relaxation and
+348 transfer checks. Both restart directions passed 72 restores
+apiece. Increasing from 1,792 to 32,512 markers kept downloads at
+872–888 bytes per step and uploads at zero in the measured cases.
+Other source combinations and hardware remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

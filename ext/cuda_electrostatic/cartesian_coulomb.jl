@@ -20,10 +20,13 @@ function _cex_coulomb_keys!(status, keys, x::NTuple{D}, dx, n, count) where {D}
     return nothing
 end
 
-# Active baths write the rounded endpoint into spare. Inactive species
-# have zero-length bath buffers and use the closing field kick directly.
-_ces_coulomb_opening(w::NamedTuple, ps) =
-    w.bath === nothing || isempty(w.bath.spare[1]) ? w.v : w.bath.spare
+# A bath stores velocities only for active rows. In reverse order its
+# opening is the collision endpoint, including during checkpoint replay.
+_cex_bathed(w) = w.bath !== nothing && !isempty(w.bath.spare[1])
+_ces_coulomb_opening(w::NamedTuple, ps, c) =
+    _cex_bathed(w) && !_cex_collision_first(c) ? w.bath.spare : w.v
+_ces_coulomb_closing(w::NamedTuple, ps, c) =
+    _cex_bathed(w) && _cex_collision_first(c) ? w.bath.before : ps.v
 _ces_coulomb_positions(w::NamedTuple, ps, replay) = replay ? ps.x : w.x
 
 function _cex_coulomb_motion(T, k, cfg, i)
@@ -57,8 +60,15 @@ end
 # Swap roles only when every species, the combined ledger and the
 # candidate fields have succeeded. A failed proposal or writer can
 # reuse after, keys, offsets, receipt and transfer without losing before.
-function _cex_coulomb_recycle(m, accepted, bath_active)
+function _cex_coulomb_recycle(m, accepted, bath_active, collision_first)
     w = m.coulomb
+    if collision_first && bath_active
+        # The closing field kick, scattered velocities and bath output
+        # occupy m.v, w.after and m.bath.spare respectively.
+        coulomb = merge(w, (; before = m.v, after = w.before))
+        bath = merge(m.bath, (; before = w.after, spare = m.bath.before))
+        return merge(m, (; v = accepted, bath, coulomb))
+    end
     # Keep both openings by rotating buffer roles. The two old witnesses
     # become scratch only when the whole proposal is published.
     before = bath_active ? m.bath.spare : m.v

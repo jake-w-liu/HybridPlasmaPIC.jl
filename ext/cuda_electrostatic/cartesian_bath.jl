@@ -89,6 +89,7 @@ end
 
 function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false)
     settings = _ces_bath(st.configuration)
+    collision_first = _cex_collision_first(st.configuration)
     key = _CH._counter_cell_key(settings.seed, _CES_BATH_FAMILY, epoch)
     receipt = Vector{_CESBathTransfer}(undef, 1)
     total = (0.0, 0.0, 0.0, 0.0)
@@ -97,14 +98,18 @@ function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false)
         k = length(ps.weight)
         iszero(k) && continue
         channel = (UInt32(s) << 16) | UInt32(s)
+        scattered = collision_first && w.coulomb !== nothing
+        opening = replay ? w.bath.before : scattered ? w.coulomb.after : w.v
+        closing =
+            !replay ? nothing : collision_first || w.coulomb === nothing ? ps.v : w.coulomb.before
         _ch_launch!(
             st,
             "Cartesian electrostatic velocity bath",
             _cex_bath_kick!,
             k,
             w.bath.spare,
-            replay ? w.bath.before : w.v,
-            replay ? (w.coulomb === nothing ? ps.v : w.coulomb.before) : nothing,
+            opening,
+            closing,
             w.bath.transfer,
             ps.weight,
             ps.m,

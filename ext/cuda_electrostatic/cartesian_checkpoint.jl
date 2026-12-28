@@ -202,7 +202,14 @@ function _CH.cuda_electrostatic_host_diagnostics(
         projected_gauss_error = error,
     )
     if haskey(s, :coulomb_source)
-        return _ces_coulomb_report(s, _ces_source_report(s, report), kinetic)
+        report = _ces_source_report(s, report)
+        if _cex_collision_first(s.configuration) && !iszero(s.step)
+            closing = map(s.species, s.bath_opening) do ps, velocities
+                (; ps.m, ps.weight, v = isempty(velocities[1]) ? ps.v : velocities)
+            end
+            return _ces_coulomb_report(s, report, _CH._kinetic_energy_rational(closing), closing)
+        end
+        return _ces_coulomb_report(s, report, kinetic)
     end
     if proper !== nothing
         return merge(
