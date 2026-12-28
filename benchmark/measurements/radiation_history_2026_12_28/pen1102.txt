@@ -1,0 +1,11 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 2
+Testing mpi/pencil_hybrid_antenna
+Test Summary:             | Pass  Total   Time
+mpi/pencil_hybrid_antenna |   16     16  25.3s
+peak=1007738880
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 2
+Testing mpi/pencil_hybrid_antenna
+Test Summary:             | Pass  Total   Time
+mpi/pencil_hybrid_antenna |   16     16  25.3s
+peak=1083625472
+exit = 0

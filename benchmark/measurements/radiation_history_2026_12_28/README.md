@@ -47,3 +47,21 @@ Partial capture multiplies each step's momentum by an exact energy
 ratio. Its denominator can contribute new factors to the sum on
 every step. The clock fix preserves that exact law. Long-run memory
 and throughput qualification for this receiver remain open.
+
+## Distributed antenna pulse
+
+At the third accepted interval, the earliest valid opening must
+allow two previous steps of at least twice the smallest normal
+duration each. The same final time can result from a shorter,
+unattainable opening. That change would credit a previous unit of
+reservoir power again. The distributed reader and live ledger now
+apply the same lower bound as the serial solver.
+
+Run `test/mpi/pencil_hybrid_antenna.jl` under Microsoft MPI with one
+Julia and BLAS thread per rank and bounds checking enabled. All 16
+checks passed per rank on [two](pen1102.txt), [four](pen1104.txt)
+and [eight](pen1108.txt) ranks. The new test checks the unit supply
+and recovered state before and after refusing the impossible opening.
+One launcher invoked before creation of the temporary MPI project
+exited without running the tests. The linked runs used the completed
+project. All ranks were on one Windows workstation.

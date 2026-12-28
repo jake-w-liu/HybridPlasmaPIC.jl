@@ -221,10 +221,11 @@ function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, st
         return nothing
     end
     start, work = h.time_before, h.work
+    minimum_start = HybridPlasmaPIC._resolved_clock_lower_bound(T, step - 1)
     isfinite(start) &&
         zero(T) <= start < time &&
         isequal(start + dt, time) &&
-        (step == 1 ? isequal(start, zero(T)) : start >= 2 * floatmin(T)) ||
+        (step == 1 ? isequal(start, zero(T)) : start >= minimum_start) ||
         throw(ArgumentError("distributed hybrid antenna interval differs from the main clock"))
     factor = _pencil_antenna_factor(source, start, time, dt)
     h.integral == _pencil_exact_antenna_factor(factor) &&

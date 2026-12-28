@@ -12,6 +12,27 @@ function driven(antenna)
 end
 advance!(model) = step!(model, model.owners, 1 / 16; NB = 3)
 
+@testset "The opening permits every earlier antenna interval" begin
+    h = 2floatmin()
+    pulse = (times = (0, 1), gains = (0, 0))
+    power = (times = (h, 2h), powers = (1 / h, 1 / h))
+    reservoir = (energy = 0, polarity = 1)
+    model = driven((; envelope = pulse, reservoir, reservoir_power = power))
+    step!(model, model.owners, h)
+    step!(model, model.owners, h)
+    advance!(model)
+    source = model._antenna
+    saved = source.history[]
+    @test saved.time_before == 2h
+    @test antenna_work(model).last_reservoir_supply == 0
+    # The large final addition hides both openings. Counting the interval
+    # from h instead of 2h would assign the earlier unit pulse to it again.
+    source.history[] = merge(saved, (time_before = h,))
+    @test_throws "differs from the main clock" antenna_work(model)
+    source.history[] = saved
+    @test antenna_work(model).cumulative_reservoir_supply == 1
+end
+
 @testset "A prescribed antenna checks the saved curl against its work" begin
     pulse = (times = (0, 1), gains = (-1, -1 / 2))
     fresh() = driven((; envelope = pulse))

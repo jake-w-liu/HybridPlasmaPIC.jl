@@ -112,6 +112,8 @@ magnetic endpoint energy, and for a reservoir replay the last midpoint update
 (work, polarity, impulse, rounding branch, power supply and every carried B
 value) before publishing.
 
+At step `n` the opening time must allow all `n − 1` earlier resolved
+intervals, even when the last addition rounds away the opening.
 The ranks compare the complete source receipt before a new exchange,
 diagnostics or checkpoint publication. In particular, the opening work
 and polarity determine whether the reservoir has enough energy to accept

@@ -947,6 +947,13 @@ also distinguishes corrected and unbracketed waves. The reader
 requires one complete historical map and energy partition. The
 companion checks cover passive neutral rows and reflected radii.
 
+**P38 distributed antenna opening.** Rounding of a large final
+interval could conceal a previous clock too short to hold all
+accepted steps. A single unit pulse could then appear in the
+latest receipt a second time. After checking the earliest possible
+opening, the [MPI tests](../benchmark/measurements/radiation_history_2026_12_28/README.md#distributed-antenna-pulse)
+passed on two, four and eight local ranks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
