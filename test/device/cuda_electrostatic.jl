@@ -198,6 +198,15 @@ end
     end
     @test a.bath_source.last_work ≈ Float64(diagnose(st).kinetic_energy) atol = 1e-12
     replay(st, build)
+    original = snapshot(st)
+    b = original.bath_source
+    delta = b.last_work + 1.0
+    st.bath = (; b..., last_work = delta, total_work = b.previous_work + delta)
+    @test_throws "bath receipt" step!(st)
+    @test_throws "bath receipt" step!(st; dt = 0)
+    @test_throws "bath receipt" init!(st)
+    st.bath = b
+    @test isequal(snapshot(st), original)
     cold = model(
         population([0.25, 0.25], (1, 2, -1); q = 0, weight = [1, 0]);
         velocity_bath = (frequency = 8, temperature = 0, seed = 7),

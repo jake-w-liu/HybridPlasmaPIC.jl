@@ -10,10 +10,15 @@ function _cex_growth_config(cfg, rows, shape, supply, photo)
         photo === nothing ? _ces_pair_configuration(supply, rows, counts) :
         _ces_photo_configuration(photo, rows, counts)
     _cex_bin_layout(rows, cfg, shape, policy.capacity)
-    weight = _cex_scalar(T, policy.weight, "source marker weight")
+    # The shared policy validates Float64 inputs. Narrow directly from the
+    # supplied values so that a Float64 midpoint cannot hide a subnormal
+    # Float32 weight or change the prescribed velocity by an ulp.
+    inputs = photo === nothing ? supply : photo
+    weight = _cex_scalar(T, inputs.weight, "source marker weight")
     policy = merge(policy, (; weight, positions = :philox_pair_per_axis_v1))
     if photo === nothing
-        velocity = map(x -> _cex_scalar(T, x, "source drift"), policy.velocity)
+        drift = get(supply, :velocity, policy.velocity)
+        velocity = map(x -> _cex_scalar(T, x, "source drift"), drift)
         return merge(cfg, (; pair_supply = merge(policy, (; velocity))))
     end
     # The D1 binary64 policy already rounds toward the energy budget.

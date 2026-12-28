@@ -307,3 +307,30 @@ source_history((; settings...) -> build((4, 5), Float32, CIC(), true; dt = 1 / 1
     @test isequal(snapshot(photo), s)
     @test step!(photo).step == 2
 end
+
+@testset "Cartesian source inputs round directly to marker precision" begin
+    n = (5, 4)
+    make(; kwargs...) = build(n, Float32, CIC(), true; dt = 1 / 8, kwargs...)
+    above = BigFloat(1) + 0x1p-24 + 0x1p-70
+    drift = (above, -above, above)
+    law = (; SUPPLY..., capacity = 1, weight = above, velocity = drift)
+    light = (; PHOTO..., capacity = 1, weight = above, hazard = 1024)
+    s = snapshot(step!(make(; pair_supply = law)))
+    @test all(p -> only(p.weight) == nextfloat(1.0f0), s.species)
+    @test all(p -> map(only, p.v) == Float32.(drift), s.species)
+    p = snapshot(step!(make(; photoionization = light)))
+    @test all(r -> only(r.weight) == nextfloat(1.0f0), p.species)
+
+    # The Float64 midpoint would round up to the least normal, but
+    # the exact inputs just below it must be refused as subnormals.
+    midpoint = BigFloat(0x1p-126) - 0x1p-150
+    lower, upper = midpoint - 0x1p-190, midpoint + 0x1p-190
+    @test Float32(lower) == prevfloat(floatmin(Float32))
+    @test Float32(upper) == floatmin(Float32)
+    @test_throws ArgumentError make(; pair_supply = (; law..., weight = lower))
+    @test_throws ArgumentError make(; photoionization = (; light..., weight = lower))
+    @test_throws ArgumentError make(; pair_supply = (; law..., velocity = (lower, 0, 0)))
+    safe = make(; pair_supply = (; law..., weight = upper, velocity = (0, upper, 0)))
+    @test safe.configuration.pair_supply.weight == floatmin(Float32)
+    @test safe.configuration.pair_supply.velocity[2] == floatmin(Float32)
+end

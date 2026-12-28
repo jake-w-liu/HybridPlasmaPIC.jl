@@ -52,8 +52,16 @@ function _ces_bath_coefficients(frequency, temperature, mass, dt)
     _ch_supported(attenuation) && attenuation > 0 ||
         throw(ArgumentError("CUDA electrostatic bath attenuation must be positive normal Float64"))
     _ch_zero(temperature) && return (; attenuation, noise = 0.0)
-    thermal_speed = sqrt(temperature) / sqrt(mass)
-    noise = sqrt(-expm1(-2 * interval)) * thermal_speed
+    # A subnormal exposure can lose an order-one fraction before the
+    # square root, even when the final noise is normal. Here the relative
+    # correction to 2νh from expm1 is below floatmin(Float64). Use the
+    # original factors and round only their square root.
+    noise = if issubnormal(interval)
+        Q = _CH._exact_rational
+        _CH._sqrt_from_exact(Float64, 2 * Q(frequency) * Q(dt) * Q(temperature) / Q(mass))
+    else
+        sqrt(-expm1(-2 * interval)) * (sqrt(temperature) / sqrt(mass))
+    end
     _ch_supported(noise) && noise > 0 ||
         throw(ArgumentError("CUDA electrostatic bath noise scale must be positive normal Float64"))
     return (; attenuation, noise)
@@ -123,6 +131,14 @@ function _ces_bath_phase(st, phase, step)
         all(<=(0.0), (previous_work, last_work, total_work)) ||
             throw(ArgumentError("a zero-temperature CUDA bath cannot heat particles"))
     end
+    return nothing
+end
+
+# A new draw retires the old witness. Reinitialization also carries
+# its epoch forward. Both require the last published receipt.
+function _ces_bound_bath(st)
+    st.bath === st.bath_binding ||
+        throw(ArgumentError("CUDA electrostatic bath receipt changed after publication"))
     return nothing
 end
 

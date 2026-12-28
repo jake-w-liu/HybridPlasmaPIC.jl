@@ -168,3 +168,38 @@ end
     @test_throws ArgumentError build(Float32, 0, -1, 1)
     @test_throws ArgumentError build(Float64, 4, (1, 2), 1)
 end
+
+@testset "Resolved OU noise from a subnormal exposure" begin
+    # The exact product is 1.5 minimum Float64 subnormals. Rounding it
+    # before taking the square root would raise the variance by one third.
+    h = 3 * 0x1p-53
+    bath = (frequency = 0x1p-1022, temperature = 0x1p1022, seed = 1023)
+    variance = Float64(-expm1(-2 * BigFloat(h) * bath.frequency) * bath.temperature)
+    extension = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    for ratio in (0.75, 1.0, 1.5, 127.5, 256.25), mass in (1.0, 3.0, 1e100)
+        duration = ratio * eps()
+        c = extension._ces_bath_coefficients(bath.frequency, bath.temperature, mass, duration)
+        expected = sqrt(-expm1(-2 * BigFloat(duration) * bath.frequency) * bath.temperature / mass)
+        @test c.noise === Float64(expected)
+        @test c.attenuation === 1.0
+    end
+    count = 16384
+    for T in (Float32, Float64)
+        ps = ParticleSet{1,T}(count; q = zero(T), m = one(T))
+        fill!(ps.weight, one(T))
+        st = cuda_electrostatic_stepper(
+            (5,),
+            (T(5),),
+            resident(ps);
+            dt = h,
+            charge_sum = :signed_bins,
+            velocity_bath = bath,
+        )
+        c = only(st.configuration.velocity_bath.coefficients)
+        @test c.attenuation === 1.0
+        @test c.noise === sqrt(variance)
+        s = snapshot(step!(init!(st)))
+        observed = sum(v -> sum(abs2, Float64.(v)), only(s.species).v) / (3count)
+        @test abs(observed / variance - 1) < 5sqrt(2 / (3count))
+    end
+end

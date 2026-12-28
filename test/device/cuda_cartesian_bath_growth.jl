@@ -314,3 +314,38 @@ end
     )
     @test_throws ArgumentError model(1, Float32; source_order = ORDER, velocity_bath = BATH)
 end
+
+@testset "A changed latest bath receipt cannot become earlier history" begin
+    cold = (; BATH..., temperature = 0)
+    source = (; PAIRS..., pair_supply = (; PAIRS.pair_supply..., velocity = (0, 0, 0)))
+    photo = (; PHOTO..., photoionization = (; PHOTO.photoionization..., photon_energy = 1))
+    for T in (Float32, Float64), law in (source, photo)
+        make() = model(1, T; counts = (0, 0), velocity_bath = cold, source_order = ORDER, law...)
+        st = step!(step!(init!(make())))
+        s = snap(st)
+        b = s.bath_source
+        @test iszero(b.total_work) && all(iszero, b.total_momentum)
+        @test st.pair_supply.born > st.pair_supply.last_born
+        mktempdir() do dir
+            path = joinpath(dir, "valid")
+            save_checkpoint(path, st)
+            original = read(path)
+            impulse = (0.0, -1.0, 0.0)
+            for changed in (
+                (; b..., last_work = -1.0, total_work = -1.0),
+                (; b..., last_momentum = impulse, total_momentum = impulse),
+            )
+                for t in (st, load_checkpoint!(make(), path))
+                    t.bath = changed
+                    @test_throws ArgumentError save_checkpoint(path, t)
+                    @test_throws ArgumentError step!(t; dt = 0)
+                    @test_throws ArgumentError step!(t)
+                    t.bath = b
+                    @test isequal(snap(t), s)
+                end
+            end
+            @test read(path) == original
+            @test isequal(snap(step!(st)), snap(step!(load_checkpoint!(make(), path))))
+        end
+    end
+end

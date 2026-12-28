@@ -1,0 +1,7 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb281-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                          | Pass  Total     Time
+Finite supply with velocity bath write |  192    192  1m19.0s
+exit = 0

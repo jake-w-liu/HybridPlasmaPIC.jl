@@ -1,0 +1,217 @@
+(VERSION = v"1.13.5", CUDA = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", src = "<scratch>\\gb256-src\\src\\HybridPlasmaPIC.jl", extension = HybridPlasmaPICCUDAExt)
+(kind = :noise, D = 1, T = Float32, actual = 2.9802322387695312e-8, exact = 2.5809568279517847e-8, ratio = 1.1547005383792517, variance_ratio = 1.3188054738248463, z = 49.97828723693387)
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+  Expression: actual === exact
+   Evaluated: 2.9802322387695312e-8 === 2.5809568279517847e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+  Expression: abs(z) < 5
+   Evaluated: 49.97828723693387 < 5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+(kind = :noise, D = 1, T = Float64, actual = 2.9802322387695312e-8, exact = 2.5809568279517847e-8, ratio = 1.1547005383792517, variance_ratio = 1.3188054726934229, z = 49.978287059563634)
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+  Expression: actual === exact
+   Evaluated: 2.9802322387695312e-8 === 2.5809568279517847e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+  Expression: abs(z) < 5
+   Evaluated: 49.978287059563634 < 5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+(kind = :noise, D = 2, T = Float32, actual = 2.9802322387695312e-8, exact = 2.5809568279517847e-8, ratio = 1.1547005383792517, variance_ratio = 1.3188054738248463, z = 49.97828723693387)
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+  Expression: actual === exact
+   Evaluated: 2.9802322387695312e-8 === 2.5809568279517847e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+  Expression: abs(z) < 5
+   Evaluated: 49.97828723693387 < 5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+(kind = :noise, D = 2, T = Float64, actual = 2.9802322387695312e-8, exact = 2.5809568279517847e-8, ratio = 1.1547005383792517, variance_ratio = 1.3188054726934229, z = 49.978287059563634)
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+  Expression: actual === exact
+   Evaluated: 2.9802322387695312e-8 === 2.5809568279517847e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+  Expression: abs(z) < 5
+   Evaluated: 49.978287059563634 < 5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+(kind = :noise, D = 3, T = Float32, actual = 2.9802322387695312e-8, exact = 2.5809568279517847e-8, ratio = 1.1547005383792517, variance_ratio = 1.3188054738248463, z = 49.97828723693387)
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+  Expression: actual === exact
+   Evaluated: 2.9802322387695312e-8 === 2.5809568279517847e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+  Expression: abs(z) < 5
+   Evaluated: 49.97828723693387 < 5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+(kind = :noise, D = 3, T = Float64, actual = 2.9802322387695312e-8, exact = 2.5809568279517847e-8, ratio = 1.1547005383792517, variance_ratio = 1.3188054726934229, z = 49.978287059563634)
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+  Expression: actual === exact
+   Evaluated: 2.9802322387695312e-8 === 2.5809568279517847e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:53
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+
+Thermal noise after a small exposure: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+  Expression: abs(z) < 5
+   Evaluated: 49.978287059563634 < 5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] ou(D::Int64, T::Type; N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:54
+   [3] ou(D::Int64, T::Type)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:19
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:59 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:58
+Test Summary:                        | Fail  Total   Time
+Thermal noise after a small exposure |   12     12  42.0s
+RNG of the outermost testset: Random.Xoshiro(0x94d5c7d4378403f7, 0x9389345ca040a3a9, 0x287b8847613ce89f, 0x1118ea3401bc7dbe, 0x918975bb0a9dea3f)
+ERROR: LoadError: Some tests did not pass: 0 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_bath_birth_2026_12_28\variance.jl:57
+exit = 1

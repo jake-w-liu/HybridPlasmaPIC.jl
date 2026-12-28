@@ -51,6 +51,7 @@ mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrost
     step::Int
     last_dt::Float64
     bath::Union{Nothing,_CESBathPhase}
+    bath_binding::Union{Nothing,_CESBathPhase}
     coulomb::Union{Nothing,_CESCoulombPhase,_CESCoulombWithCrossPhase}
     pair_supply::Union{Nothing,_CESPairPhase}
     pair_origin::UInt64
@@ -353,6 +354,7 @@ function _CH.cuda_electrostatic_stepper(
             collision === nothing || (configuration = merge(configuration, (; coulomb = collision)))
             supply === nothing || (configuration = merge(configuration, (pair_supply = supply,)))
             photo === nothing || (configuration = merge(configuration, (photoionization = photo,)))
+            initial_bath = bath === nothing ? nothing : _ces_zero_bath(zero(UInt64))
             state = _ResidentCUDAElectrostatic(
                 g,
                 h,
@@ -376,7 +378,8 @@ function _CH.cuda_electrostatic_stepper(
                 0.0,
                 0,
                 0.0,
-                bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
+                initial_bath,
+                initial_bath,
                 collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64), collision),
                 nothing,
                 zero(UInt64),
@@ -542,6 +545,7 @@ function _ces_boundary(st, species)
     _ces_storage(st, species)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.dt)
     _ces_bath_phase(st, st.bath, st.step)
+    _ces_bound_bath(st)
     cfg = _ces_coulomb(st.configuration)
     _ces_validate_coulomb(cfg, st.coulomb, st.step, species, only(st.g.n))
     # Before any birth the inventory cannot identify a changed ID origin.
@@ -704,6 +708,7 @@ function _ces_commit!(st, prepared)
     st.motion, st.counts, st.binding = prepared.motion, prepared.counts, prepared.binding
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
     st.bath = prepared.bath
+    st.bath_binding = prepared.bath
     st.coulomb = prepared.coulomb
     st.pair_supply = prepared.pair_supply
     st.pair_prefix = prepared.pair_prefix
@@ -722,6 +727,7 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
                 ArgumentError("CUDA electrostatic neutral source already has an accepted phase"),
             )
             _ces_particle_values(st, species)
+            _ces_bound_bath(st)
             bath = _ces_bath_reinitialize(st)
             coulomb = _ces_coulomb_reinitialize(st)
             counts = Int[length(ps.weight) for ps in species]

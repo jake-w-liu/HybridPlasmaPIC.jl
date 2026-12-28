@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", CUDA = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", src = "<scratch>\\gb281-src\\src\\HybridPlasmaPIC.jl", extension = HybridPlasmaPICCUDAExt)
+(kind = :noise, D = 1, T = Float32, actual = 2.5809568279517847e-8, exact = 2.5809568279517847e-8, ratio = 1.0, variance_ratio = 0.9891041042932937, z = -1.708120625408798)
+(kind = :noise, D = 1, T = Float64, actual = 2.5809568279517847e-8, exact = 2.5809568279517847e-8, ratio = 1.0, variance_ratio = 0.9891041045200671, z = -1.7081205898581204)
+(kind = :noise, D = 2, T = Float32, actual = 2.5809568279517847e-8, exact = 2.5809568279517847e-8, ratio = 1.0, variance_ratio = 0.9891041042932937, z = -1.708120625408798)
+(kind = :noise, D = 2, T = Float64, actual = 2.5809568279517847e-8, exact = 2.5809568279517847e-8, ratio = 1.0, variance_ratio = 0.9891041045200671, z = -1.7081205898581204)
+(kind = :noise, D = 3, T = Float32, actual = 2.5809568279517847e-8, exact = 2.5809568279517847e-8, ratio = 1.0, variance_ratio = 0.9891041042932937, z = -1.708120625408798)
+(kind = :noise, D = 3, T = Float64, actual = 2.5809568279517847e-8, exact = 2.5809568279517847e-8, ratio = 1.0, variance_ratio = 0.9891041045200671, z = -1.7081205898581204)
+Test Summary:                        | Pass  Total   Time
+Thermal noise after a small exposure |   12     12  45.0s
+exit = 0

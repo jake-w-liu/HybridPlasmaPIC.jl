@@ -1633,6 +1633,15 @@ needed 2,488 residual calls in place of 2,900. Independent gradient
 and perturbation checks cover all axes in both precisions. The Linux
 failure at `85839656` had a different symptom in the same stream test.
 
+**P14, A170, velocity bath and finite births.** The [physical variance check](../benchmark/measurements/cuda_bath_birth_2026_12_28/README.md#thermal-variance-marker-precision-and-published-transfers)
+failed all 12 assertions before the correction and passed all 12 after
+it. The audit also showed that rounding a marker through Float64 could
+mask a subnormal and that advancing a modified live receipt could
+publish fictitious work. Direct marker conversion and a bound copy of
+the last scalar receipt cover these cases. Each CUDA version passed
+24,874 focused checks. Both directions of cross-version restart passed
+with 192 raw or archive restorations in total.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

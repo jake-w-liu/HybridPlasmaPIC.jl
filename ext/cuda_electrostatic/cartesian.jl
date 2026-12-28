@@ -13,6 +13,7 @@ mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B,R} <: _CH.CUDAElectrostaticStepp
     candidate::F
     motion::Vector{W}
     bath::B
+    bath_binding::B
     bath_prior_weight::Bool
     coulomb::R
     pair_supply::Union{Nothing,_CESPairPhase}
@@ -179,6 +180,7 @@ function _cex_stepper(
             )
             motion =
                 [_cex_motion(Val(D), T, length(ps.weight), cfg, i) for (i, ps) in enumerate(rows)]
+            initial_bath = bath === nothing ? nothing : _ces_zero_bath(zero(UInt64))
             st = _CartesianES(
                 g,
                 cfg,
@@ -190,7 +192,8 @@ function _cex_stepper(
                 _cex_fields(T, n),
                 _cex_fields(T, n),
                 motion,
-                bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
+                initial_bath,
+                initial_bath,
                 false,
                 collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64), collision),
                 nothing,
@@ -338,9 +341,15 @@ function _cex_boundary(st, species)
     st.initialized || throw(ArgumentError("CUDA electrostatic is not initialized"))
     _cex_clock(st, st.time, st.step)
     _cex_storage(st, species)
+    if st.bath !== nothing
+        st.pair_supply === nothing ||
+            _cex_bath_history(st.bath, st.pair_supply, st.bath_prior_weight)
+        # The next step retires the only device replay witness. Check the
+        # published receipt before its total can enter the older history.
+        _ces_bound_bath(st)
+    end
     _cex_values(st, species, st.motion, st.step != 0, st.fields)
     st.pair_supply === nothing && return nothing
-    st.bath === nothing || _cex_bath_history(st.bath, st.pair_supply, st.bath_prior_weight)
     # Before the first birth no issued ID can witness a changed origin.
     # Retain the maximum validated at initialization or restore.
     st.pair_supply.initial_max_id == st.pair_origin ||
@@ -504,6 +513,7 @@ function _cex_publish!(st, prepared)
     st.fields, st.candidate = st.candidate, st.fields
     st.bindings, st.motion = prepared.bindings, prepared.motion
     st.time, st.step, st.bath = prepared.time, prepared.step, prepared.bath
+    st.bath_binding = prepared.bath
     st.bath_prior_weight = prepared.bath_prior_weight
     st.coulomb = prepared.coulomb
     st.pair_supply, st.pair_prefix, st.photo_stock =
@@ -520,6 +530,7 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
             st.pair_supply === nothing ||
                 throw(ArgumentError("CUDA Cartesian pair sources cannot be reinitialized"))
             _cex_storage(st, species; rebind = true)
+            _ces_bound_bath(st)
             D = length(st.g.n)
             rows = st.species
             cfg = st.configuration

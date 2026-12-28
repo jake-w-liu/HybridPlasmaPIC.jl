@@ -166,3 +166,54 @@ next step.
 | Resident FFT input scaling | [Write](gbr240write641.txt), [read](gbr240read641.txt) | [Write](gbr240write6.txt), [read](gbr240read6.txt) |
 | File history checks | [Write](gbr246write641.txt), [read](gbr246read641.txt) | [Write](gbr246write6.txt), [read](gbr246read6.txt) |
 | Live history checks | [Write](gbr259write641.txt), [read](gbr259read641.txt) | [Write](gbr259write6.txt), [read](gbr259read6.txt) |
+
+## Thermal variance, marker precision and published transfers
+
+In [the variance experiment](variance.jl), νh is 1.5 times the least
+positive Float64 value. Rounding the product to two units changes the
+target thermal variance by one third. Each trial starts 16,384 cold
+neutral markers and measures the mean of 49,152 squared velocity
+components. The analytical reference evaluates the exponential at
+high precision using the original factors. The statistic is the
+relative variance error times the square root of half the sample size.
+
+| CUDA.jl 6.6.0, one step | [Before](gb291old.txt) | [After](gb291new.txt) |
+| --- | ---: | ---: |
+| Noise scale | 2.98023224e-8 | 2.58095683e-8 |
+| Sample variance divided by target | 1.31881 | 0.98910 |
+| Standardized error | +49.98 | −1.71 |
+| Checks passed in D1–D3, Float32 and Float64 | 0/12 | 12/12 |
+
+All six configurations reuse the same counter sequence. The initial
+failure is retained. For this exposure the new calculation uses exact
+products of the represented factors before rounding the square root.
+The ordinary rate path and the rejection of exposures rounded to zero
+are unchanged. The test suite checks the noise against MPFR for three
+masses and five durations. The old source files match `7f4f431a` in
+the four affected paths.
+
+The [focused driver](precision.jl) also checks a high-precision marker
+weight and drift just above a Float32 midpoint. Both previously rounded
+down through Float64. Another case rounded a subnormal weight up to
+the first normal value. The Cartesian policies now convert the original
+marker inputs directly. On both the specialized D1 and Cartesian paths,
+a copy of the accepted scalar bath receipt prevents a changed work or
+impulse from becoming past history when the next step retires the
+device witness. This check covers live state at each boundary. A
+checkpoint still records only the last bath opening.
+
+Run the drivers from the repository root under the CUDA test project
+with `--startup-file=no --threads=1,0 -O1 --check-bounds=yes`.
+[6.4.1](gb281641.txt) and [6.6.0](gb2816.txt) each passed 24,874
+checks. In the eight D3 profiles the growing step downloaded 304 bytes
+and the subsequent step downloaded 256. Neither uploaded data. The
+15 fixed-size steps per profile allocated zero device bytes. Under
+concurrent load the per-profile medians ranged from 0.936 to 2.225 ms.
+
+The [6.4.1 writer](gbr287write641.txt) and [6.6.0 reader](gbr287read6.txt)
+and the [6.6.0 writer](gbr287write6.txt) and [6.4.1 reader](gbr287read641.txt)
+passed 192 writer and 624 reader checks per direction. These include
+192 restorations in total across raw files and archives. Old files
+whose rounded configuration differs fail the existing exact comparison.
+These runs qualify only the single-device cases above. The shared bath
+coefficient routine also serves MPI, which needs separate qualification.

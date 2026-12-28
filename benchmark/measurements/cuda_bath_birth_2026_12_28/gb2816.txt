@@ -1,0 +1,164 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb281-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                | Pass  Total     Time
+Cartesian bath precedes finite pair creation | 1422   1422  2m14.8s
+Test Summary:                                               | Pass  Total  Time
+A changed latest bath receipt cannot become earlier history |   80     80  1.8s
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb281-src\\src\\HybridPlasmaPIC.jl"
+(n = (7,), T = Float32, peak = 9.342688447212226e-9, kinetic = 4.246117404521819e-10, work = 1.3877787807814457e-17)
+(n = (7,), T = Float32, kind = :pairs, visits = 1368, born = 41, peak = 0.0, ledger = 3.469446951953614e-18)
+(n = (7,), T = Float32, kind = :photo, visits = 1590, born = 41, peak = 0.0, ledger = 3.469446951953614e-18)
+(n = (7,), T = Float64, peak = 9.066611245605598e-18, kinetic = 2.9690356676281995e-19, work = 1.3877787807814457e-17)
+(n = (7,), T = Float64, kind = :pairs, visits = 1368, born = 41, peak = 2.220446049250313e-16, ledger = 1.3877787807814457e-17)
+(n = (7,), T = Float64, kind = :photo, visits = 1590, born = 41, peak = 4.440892098500626e-16, ledger = 6.938893903907228e-18)
+(n = (7, 5), T = Float32, peak = 9.342688447212226e-9, kinetic = 4.246117404521819e-10, work = 1.3877787807814457e-17)
+(n = (7, 5), T = Float32, kind = :pairs, visits = 1368, born = 41, peak = 0.0, ledger = 2.6020852139652106e-18)
+(n = (7, 5), T = Float32, kind = :photo, visits = 1590, born = 41, peak = 0.0, ledger = 1.734723475976807e-18)
+(n = (7, 5), T = Float64, peak = 9.066611245605598e-18, kinetic = 2.9690356676281995e-19, work = 1.3877787807814457e-17)
+(n = (7, 5), T = Float64, kind = :pairs, visits = 1368, born = 41, peak = 2.220446049250313e-16, ledger = 1.3877787807814457e-17)
+(n = (7, 5), T = Float64, kind = :photo, visits = 1590, born = 41, peak = 2.220446049250313e-16, ledger = 6.938893903907228e-18)
+(n = (7, 5, 3), T = Float32, peak = 9.342688447212226e-9, kinetic = 4.246117404521819e-10, work = 1.3877787807814457e-17)
+(n = (7, 5, 3), T = Float32, kind = :pairs, visits = 1368, born = 41, peak = 0.0, ledger = 1.734723475976807e-18)
+(n = (7, 5, 3), T = Float32, kind = :photo, visits = 1590, born = 41, peak = 0.0, ledger = 1.734723475976807e-18)
+(n = (7, 5, 3), T = Float64, peak = 9.066611245605598e-18, kinetic = 2.9690356676281995e-19, work = 1.3877787807814457e-17)
+(n = (7, 5, 3), T = Float64, kind = :pairs, visits = 1368, born = 41, peak = 2.220446049250313e-16, ledger = 6.938893903907228e-18)
+(n = (7, 5, 3), T = Float64, kind = :photo, visits = 1590, born = 41, peak = 2.220446049250313e-16, ledger = 5.204170427930421e-18)
+Test Summary:                  |  Pass  Total   Time
+Exposure of successive cohorts | 19716  19716  23.8s
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\gb281-src\\src\\HybridPlasmaPIC.jl"
+(n = (9, 7, 5), T = Float32, batch = 64, cold = false, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0009357, 36400.0, 0.0), samples = [(0.0011475, 36512, 0), (0.0010363, 37008, 0), (0.0009937, 36400, 0), (0.0010747, 36400, 0), (0.0009357, 36400, 0), (0.0009729, 36400, 0), (0.0008753, 36400, 0), (0.0010082, 36400, 0), (0.0008858, 36400, 0), (0.0009102, 36400, 0), (0.0009003, 36400, 0), (0.0008711, 36400, 0), (0.0009027, 36400, 0), (0.0008727, 36400, 0), (0.0010288, 36400, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = false, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0010059, 36688.0, 0.0), samples = [(0.0011146, 36688, 0), (0.0009882, 36688, 0), (0.0009958, 36688, 0), (0.001055, 36688, 0), (0.0011106, 36688, 0), (0.0010519, 36688, 0), (0.0009991, 36688, 0), (0.0009913, 36688, 0), (0.0010448, 36688, 0), (0.0010059, 36688, 0), (0.0009979, 36688, 0), (0.000933, 36688, 0), (0.0009988, 36688, 0), (0.0010324, 36688, 0), (0.0010627, 36688, 0)])
+(n = (9, 7, 5), T = Float32, batch = 64, cold = true, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0009569, 36400.0, 0.0), samples = [(0.0011445, 36800, 0), (0.0012282, 36400, 0), (0.0010117, 36400, 0), (0.0009422, 36400, 0), (0.0009569, 36400, 0), (0.0009154, 36400, 0), (0.0014681, 36800, 0), (0.001999, 36400, 0), (0.001179, 36400, 0), (0.001084, 36400, 0), (0.0008488, 36400, 0), (0.0008048, 36400, 0), (0.0009522, 36400, 0), (0.0009077, 36400, 0), (0.0009329, 36400, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = true, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0011549, 36688.0, 0.0), samples = [(0.0012366, 37088, 0), (0.0011076, 36688, 0), (0.0014021, 36688, 0), (0.0039394, 38288, 0), (0.002023, 37088, 0), (0.0012628, 36688, 0), (0.0011549, 36688, 0), (0.0010866, 36688, 0), (0.0009622, 36688, 0), (0.0009499, 36688, 0), (0.0010237, 36688, 0), (0.0009663, 36688, 0), (0.0009726, 36688, 0), (0.00157, 37088, 0), (0.0013072, 36688, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = false, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0009567, 32400.0, 0.0), samples = [(0.0013277, 32400, 0), (0.0009622, 32400, 0), (0.0009567, 32400, 0), (0.0010768, 32800, 0), (0.0009504, 32400, 0), (0.0009538, 32400, 0), (0.0009972, 32400, 0), (0.0009552, 32400, 0), (0.0009347, 32400, 0), (0.00095, 32400, 0), (0.0009706, 32400, 0), (0.0010186, 32400, 0), (0.0012498, 32400, 0), (0.0009258, 32400, 0), (0.0009368, 32400, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = false, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0012503, 32688.0, 0.0), samples = [(0.0013708, 33088, 0), (0.0016056, 32688, 0), (0.0010016, 33088, 0), (0.0009632, 32688, 0), (0.0010639, 33088, 0), (0.0013331, 32688, 0), (0.0011015, 32688, 0), (0.0011136, 32688, 0), (0.0015501, 33088, 0), (0.0014805, 32688, 0), (0.0011098, 32688, 0), (0.001254, 33088, 0), (0.0010203, 33088, 0), (0.0012503, 33088, 0), (0.0012834, 32688, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = true, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0019098, 32800.0, 0.0), samples = [(0.0013148, 32400, 0), (0.0013143, 32400, 0), (0.0022022, 32400, 0), (0.0018217, 32400, 0), (0.0021178, 32800, 0), (0.0019098, 32800, 0), (0.0020916, 32800, 0), (0.0021314, 32400, 0), (0.0014411, 32400, 0), (0.0011927, 32800, 0), (0.0017981, 32800, 0), (0.002296, 32800, 0), (0.0019572, 33600, 0), (0.0018562, 33200, 0), (0.0019416, 32800, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = true, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0010348, 32688.0, 0.0), samples = [(0.0011847, 32688, 0), (0.0009125, 32688, 0), (0.0009372, 33088, 0), (0.0009549, 32688, 0), (0.0010244, 32688, 0), (0.0010332, 32688, 0), (0.0010328, 32688, 0), (0.0010348, 32688, 0), (0.0010783, 32688, 0), (0.0010413, 32688, 0), (0.0011125, 32688, 0), (0.0010468, 32688, 0), (0.0009737, 32688, 0), (0.0011704, 32688, 0), (0.0020754, 33088, 0)])
+Test Summary:                     | Pass  Total   Time
+Transfers during and after growth |  136    136  13.8s
+Sys.maxrss() = 0x000000008f5fc000
+Test Summary:                                              | Pass  Total  Time
+Finite supply, native clocks and displacement (6,) Float32 |  102    102  3.9s
+Test Summary:                                                | Pass  Total  Time
+Finite supply, native clocks and displacement (4, 5) Float32 |  116    116  3.1s
+Test Summary:                                                   | Pass  Total  Time
+Finite supply, native clocks and displacement (4, 3, 2) Float64 |   97     97  1.7s
+Test Summary:                                              | Pass  Total  Time
+Finite supply, native clocks and displacement (5,) Float64 |   83     83  3.1s
+Test Summary:                                   | Pass  Total  Time
+Cold neutral schedule and recoil (4, 5) Float32 |  139    139  2.2s
+Test Summary:                                      | Pass  Total  Time
+Cold neutral schedule and recoil (4, 3, 2) Float64 |  122    122  1.0s
+Test Summary:                                 | Pass  Total  Time
+Cold neutral schedule and recoil (6,) Float32 |  105    105  1.9s
+Test Summary:                                          | Pass  Total  Time
+An earlier pair_supply batch exceeds the restart limit |   12     12  0.5s
+Test Summary:                                              | Pass  Total  Time
+An earlier photoionization batch exceeds the restart limit |   12     12  0.4s
+Test Summary:                              | Pass  Total  Time
+Cartesian source limits and atomic restart |   54     54  1.4s
+Test Summary:                                              | Pass  Total  Time
+Cartesian source inputs round directly to marker precision |   10     10  0.8s
+Test Summary:                                    | Pass  Total  Time
+Cartesian bath and electric endpoint, 1, Float32 |   91     91  5.3s
+Test Summary:                                    | Pass  Total  Time
+Cartesian bath and electric endpoint, 2, Float64 |   91     91  6.1s
+Test Summary:                                    | Pass  Total  Time
+Cartesian bath and electric endpoint, 3, Float32 |   91     91  6.2s
+Test Summary:                                    | Pass  Total  Time
+Cartesian bath and electric endpoint, 3, Float64 |   91     91  5.2s
+Test Summary:                             | Pass  Total  Time
+Bath moments, identity and late rejection |   94     94  3.6s
+Test Summary:                               | Pass  Total  Time
+Resolved OU noise from a subnormal exposure |   36     36  2.8s
+Test Summary:                                      | Pass  Total  Time
+Fourier electrostatics, CIC(), proper motion false |   24     24  6.7s
+Test Summary:                                     | Pass  Total  Time
+Fourier electrostatics, CIC(), proper motion true |   36     36  5.8s
+Test Summary:                                      | Pass  Total  Time
+Fourier electrostatics, TSC(), proper motion false |   24     24  2.3s
+Test Summary:                                     | Pass  Total  Time
+Fourier electrostatics, TSC(), proper motion true |   41     41  3.8s
+Test Summary:                                           | Pass  Total  Time
+No force from a uniform background, proper motion false |   17     17  1.3s
+Test Summary:                                          | Pass  Total  Time
+No force from a uniform background, proper motion true |   17     17  0.6s
+Test Summary:                                | Pass  Total  Time
+Proper speed above c, physical speed below c |    4      4  0.1s
+Test Summary:                                      | Pass  Total  Time
+Checkpoint charge and electric field replay, CIC() |   15     15  0.6s
+Test Summary:                                      | Pass  Total  Time
+Checkpoint charge and electric field replay, TSC() |   15     15  0.8s
+Test Summary:                                          | Pass  Total  Time
+Atomic order can vary between opposite signed deposits |    3      3  1.2s
+Test Summary:                            | Pass  Total  Time
+Philox velocity bath and signed exchange |   20     20  3.0s
+Test Summary:                                         | Pass  Total  Time
+Self Coulomb rejects a nonzero kick lost to underflow |    8      8  3.3s
+Test Summary:                                         | Pass  Total  Time
+D1 longitudinal FMA restart binds the chosen rotation |   19     19  4.6s
+Test Summary:                              | Pass  Total  Time
+Collision counts respect the bound species |   22     22  3.6s
+Test Summary:                                          | Pass  Total  Time
+Cell pairs, sequential triplets and stochastic weights |   13     13  4.1s
+Test Summary:                       | Pass  Total  Time
+Matched and cyclic cross collisions |    4      4  0.4s
+Test Summary:                       | Pass  Total  Time
+Matched and cyclic cross collisions |    7      7  3.0s
+Test Summary:                                    | Pass  Total  Time
+Stochastic cross collisions with unequal weights |    3      3  2.6s
+Test Summary:                                          | Pass  Total  Time
+An earlier pair_supply batch exceeds the restart limit |   12     12  2.9s
+Test Summary:                                              | Pass  Total  Time
+An earlier photoionization batch exceeds the restart limit |   12     12  2.3s
+Test Summary:                                | Pass  Total  Time
+Finite matched pairs at the closing boundary |   14     14  3.1s
+Test Summary:                                         | Pass  Total  Time
+Photoionization recoil, inventory and latest endpoint |   10     10  0.7s
+Test Summary:                                       | Pass  Total  Time
+Coulomb cell sorting, offsets and disjoint shuffles |   64     64  0.5s
+Test Summary:                                 | Pass  Total  Time
+Population growth across a 32-bit ID boundary |  222    222  0.7s
+Test Summary:                                          | Pass  Total  Time
+Physical self rates, rescaling and the variance switch |   94     94  8.9s
+Test Summary:                                           | Pass  Total  Time
+A stale fixed clock cannot advance the collision stream |    5      5  0.2s
+Test Summary:                                      | Pass  Total   Time
+Physical cross rates with unequal cell occupancies |   50     50  11.1s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D1 Float32 |  134    134  19.0s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D1 Float64 |  134    134  15.4s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D2 Float32 |  134    134  18.2s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D2 Float64 |  134    134  15.8s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D3 Float32 |  134    134  15.6s
+Test Summary:                          | Pass  Total   Time
+Sequential bath and Coulomb D3 Float64 |  134    134  15.4s
+Test Summary:                         | Pass  Total  Time
+Source order and late Coulomb failure |   14     14  6.2s
+Test Summary:                | Pass  Total  Time
+Coulomb then bath D1 Float32 |   96     96  2.6s
+Test Summary:                | Pass  Total  Time
+Coulomb then bath D1 Float64 |   96     96  1.8s
+Test Summary:                | Pass  Total  Time
+Coulomb then bath D2 Float32 |   96     96  1.8s
+Test Summary:                | Pass  Total  Time
+Coulomb then bath D2 Float64 |   96     96  1.8s
+Test Summary:                | Pass  Total  Time
+Coulomb then bath D3 Float32 |   96     96  1.7s
+Test Summary:                | Pass  Total  Time
+Coulomb then bath D3 Float64 |   96     96  1.8s
+Test Summary:                                             | Pass  Total  Time
+A failed bath cannot publish the preceding Coulomb update |    5      5  0.0s
+exit = 0

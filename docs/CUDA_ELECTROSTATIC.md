@@ -201,7 +201,10 @@ for all future pairs. At each closing time the optical clock uses the
 exact Float64 value of that represented time. Each axis has a separate
 Philox counter. The two members receive the same position, with zero
 initial Float32 displacement remainder. A coordinate rounded up to the
-period wraps to zero. Prescribed velocities use marker precision.
+period wraps to zero. Marker weights and prescribed velocities round
+directly from the supplied values to marker precision. Earlier runs
+could round a high-precision input twice, first to Float64 and then
+to Float32. A changed coefficient fails the restart configuration check.
 Recoil speeds round down to keep within the photon energy budget.
 
 Only the old population receives the two kicks. Paired source rows
@@ -337,7 +340,11 @@ a positive step the latter stores the pre-bath velocities by species.
 It is absent as a physical history at initialization (`nothing`).
 Save and restore recompute the last draws and transfers on the
 device and require exact agreement with both the accepted velocities
-and the last ledger entries. Restore checks the cumulative arithmetic
+and the last ledger entries. Each step also checks the live bath
+receipt against the one published at the preceding boundary. This
+prevents a changed total from entering the cumulative history as
+the previous replay witness is retired. Restore checks the cumulative
+arithmetic
 but cannot reconstruct earlier baths from this single witness. Step
 addresses are row-based, so reordering particles changes future draws.
 
@@ -737,6 +744,13 @@ during the bath, so the accepted charge and field solve remain valid.
 
 The scalar factors use their represented Float64 values. Positive
 attenuation and thermal noise scales must be normally represented.
+For a positive subnormal product ν dt, the noise calculation takes
+the square root of 2ν dt times temperature divided by mass, using
+the original factors. The
+relative correction from the exponential is smaller than the least
+normal Float64. Earlier runs could round the subnormal product
+before the square root and change the variance. A checkpoint with
+a different noise coefficient fails the configuration check.
 Zero-rate species and zero-weight markers receive no bath kick. A
 zero-temperature bath applies drag and consumes no random draws.
 For sufficiently weak cold drag, the represented attenuation rounds to one.
@@ -976,6 +990,10 @@ discrete total-energy conservation.
 same ordinary host payload. Bare CIC uses schema 1 and bare TSC uses schema 2.
 The velocity bath adds the configured coefficients, Philox seed and
 accepted epoch and energy and momentum ledger in schemas 3 (CIC) and 4 (TSC).
+The specialized D1 solver and the Cartesian solver both check the
+live receipt against its published copy before a step or reinitialization.
+The [small-exposure measurements](../benchmark/measurements/cuda_bath_birth_2026_12_28/README.md#thermal-variance-marker-precision-and-published-transfers)
+cover the coefficient and the live-state checks.
 The self Coulomb stage uses schemas 5 and 6. Schemas 7 and 8 add the cross
 policy and separate per-population receipts. Stochastic weights use 9 and
 10 for self only, or 11 and 12 with a matched cross channel. Reuse uses
