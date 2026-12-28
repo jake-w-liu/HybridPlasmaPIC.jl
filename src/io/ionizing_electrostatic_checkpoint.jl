@@ -1254,6 +1254,57 @@ function _validate_ionizing_es_checkpoint(
     return maxwell === nothing ? history : maxwell
 end
 
+# Undo the latest ionization and removal in moment space. The surviving
+# primaries no longer contain the removed electron weight, while their
+# cooling recoil and target-frame energy loss exclude the target work.
+function _ionizing_es_check_elastic_moments(st, phase, rec, history, transfer, count)
+    transfer == _zero_ionizing_es_elastic_exchange() && return nothing
+    Q = _exact_rational
+    e, last = phase.inner.species[1], phase.last
+    rows = Base.OneTo(length(e.weight) - last.events)
+    weights = view(e.weight, rows)
+    velocities = map(v -> view(v, rows), e.v)
+    m = Q(e.m)
+    mass = m * _exact_float_sum(weights)
+    momentum = map(p -> m * p, _weighted_velocity_sum(weights, velocities))
+    energy = m * _weighted_speed_square_sum(weights, velocities) / 2
+    if rec !== nothing && rec.last.events > 0
+        # A surviving residual is already in the primary sum above.
+        mass += m * rec.last.neutral
+        linear = ntuple(_ -> _ExactProductSum(), 3)
+        square = _ExactTripleSum()
+        for j = (length(rec.events)-rec.last.events+1):length(rec.events)
+            event = rec.events[j]
+            w = haskey(event, :debit) ? event.debit : rec.configuration.weight
+            for c = 1:3
+                v = event.electron_velocity[c]
+                _add_product!(linear[c], w, v)
+                _add_product!(square, w, v, v)
+            end
+        end
+        momentum = map((p, a) -> p + m * Q(a), momentum, linear)
+        energy += m * Q(square) / 2
+    end
+    work =
+        history === nothing ? sum(map(*, map(Q, st.neutral_velocity), last.recoil)) :
+        history.last_bath_work
+    after = map(+, momentum, last.recoil)
+    kinetic = energy + last.kinetic_loss + work
+    before = map(+, after, transfer.bath_momentum)
+    for (p, k) in ((after, kinetic), (before, kinetic + transfer.bath_energy))
+        spread = 2 * mass * k - sum(abs2, p)
+        spread >= 0 || throw(ArgumentError("elastic exchange exceeds the electron energy budget"))
+        if count == 1
+            # A single marker has no velocity spread. Its velocity must
+            # also have been representable before the scattering.
+            stored = map(x -> _from_exact(typeof(e.m), x / mass), p)
+            iszero(spread) && all(isfinite, stored) && map(x -> mass * Q(x), stored) == p ||
+                throw(ArgumentError("elastic exchange cannot come from one electron"))
+        end
+    end
+    return nothing
+end
+
 function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     elastic = st.elastic
     elastic === nothing && return _validate_ionizing_es_checkpoint(s, st, nothing, recombination)
@@ -1274,7 +1325,7 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     _validate_collisional_rng(s.elastic_rng)
     for receipt in (s.last_elastic, s.total_elastic)
         receipt isa _IonizingESElasticExchange &&
-            all(q -> denominator(q) > 0, (receipt.bath_energy, receipt.bath_momentum...)) ||
+            all(q -> ispow2(denominator(q)), (receipt.bath_energy, receipt.bath_momentum...)) ||
             throw(ArgumentError("invalid ionizing ES elastic exchange receipt"))
     end
     phase = s.ionization
@@ -1294,6 +1345,14 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
         (phase.step != 1 || s.last_elastic == s.total_elastic) ||
         throw(ArgumentError("ionizing ES elastic exchange disagrees with its phase or inventory"))
     _ionizing_es_elastic_state_valid(elastic, s.last_elastic, s.total_elastic)
+    _ionizing_es_check_elastic_moments(
+        st,
+        phase,
+        recombination,
+        history,
+        s.last_elastic,
+        previous_count,
+    )
     return history
 end
 

@@ -852,6 +852,14 @@ removed and enough electrons survived to produce the remaining births.
 agreed on 68,384 small histories. These checks constrain counts and weight order.
 They cannot reconstruct missing past positions or draws.
 
+For elastic scattering, the reader adds removed electron moments,
+cooling loss, recoil and target work back to the surviving primaries.
+The resulting electron momentum and energy must obey `|P|² ≤ 2 M K`
+on both sides of the latest exchange. One electron has zero velocity
+spread, so equality holds and its velocity must be representable.
+Elastic exchanges are sums of products of binary marker values.
+These checks cannot recover the individual elastic draws.
+
 The latest field work must leave a nonnegative field energy before the
 birth deposit. If every recorded recombination occurred on the last step,
 the cumulative removal work must equal that step's work.

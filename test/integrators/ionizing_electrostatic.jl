@@ -645,6 +645,32 @@ end
     @test_throws "charges and masses are fixed" step!(st, ps, 1)
 end
 
+@testset "A single electron cannot heat the elastic bath without an impulse" begin
+    function change(energy)
+        return function (record)
+            transfer = merge(record.last_elastic, (bath_energy = energy,))
+            return merge(record, (last_elastic = transfer, total_elastic = transfer))
+        end
+    end
+    for law in ((; nσ = 1), (; inventory = 128, cross_section = 1 / 128, thermal_energy = 0))
+        elastic_neutral = (; law..., velocity = (0, 0, 0), mass = 2, rng = Xoshiro(42))
+        run = started(
+            UNIT,
+            together(UNIT, [(1 / 8,)]; speed = 0);
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 0,
+            elastic_neutral,
+        )
+        step!(run..., 1 / 16)
+        check_damage(
+            run,
+            "cannot come from one electron" => change(Q(1)),
+            "invalid ionizing ES elastic" => change(Q(1 // 3)),
+        )
+    end
+end
+
 @testset "One recoil identifies a compatible primary among coincident rows" begin
     function one_birth(speed)
         ps = together(UNIT, [(1 / 8,), (1 / 8,)]; speed = 0)
