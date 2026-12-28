@@ -152,3 +152,76 @@ function _cex_field_values!(status, rho, E, D, count)
     end
     return nothing
 end
+
+# Reduce magnitude and departure from the joint DC/Nyquist subspace.
+# Each block writes one complex pair. Later passes use the other FFT
+# buffer, so no unread pair can be overwritten. Only the final scale
+# and parity threshold must survive the transforms.
+const _CEX_EXTENT_TILE = 256
+function _cex_extent_tile!(status, partial, decision, values, safe::T, count) where {T}
+    i = _ch_index()
+    lane = Int(CUDA.threadIdx().x)
+    block = Int(CUDA.blockIdx().x)
+    tile = CUDA.CuStaticSharedArray(T, (_CEX_EXTENT_TILE, 2))
+    @inbounds begin
+        a, b = zero(T), zero(T)
+        if i <= count
+            v = values[i]
+            if eltype(values) <: Real
+                if isfinite(v)
+                    a, b = _ces_extent(v, CartesianIndices(values)[i], values)
+                else
+                    _ch_flag!(status, 8, i, 1)
+                end
+            else
+                a, b = real(v), imag(v)
+            end
+        end
+        tile[lane, 1], tile[lane, 2] = a, b
+        width = _CEX_EXTENT_TILE ÷ 2
+        while width > 0
+            CUDA.sync_threads()
+            if lane <= width
+                tile[lane, 1] = max(tile[lane, 1], tile[lane+width, 1])
+                tile[lane, 2] = max(tile[lane, 2], tile[lane+width, 2])
+            end
+            width ÷= 2
+        end
+        if lane == 1
+            peak, spread = tile[1, 1], tile[1, 2]
+            if count <= _CEX_EXTENT_TILE
+                center = !iszero(peak) && spread <= sqrt(eps(T)) * peak
+                decision[1] = _CH.SpectralOperators._fft_input_scale(center ? 4spread : peak, safe)
+                decision[2] = center ? 2spread : -one(T)
+            else
+                partial[block] = complex(peak, spread)
+            end
+        end
+    end
+    return nothing
+end
+
+function _cex_fft_copy!(status, out, charge, decision, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            scale, threshold = decision[1], decision[2]
+            value = charge[i]
+            if threshold >= 0
+                ref = _ces_parity_reference(charge, CartesianIndices(charge)[i])
+                abs(ref) > threshold && (value = CUDA.sub_rn(value, ref))
+            end
+            scaled = isone(scale) ? value : CUDA.div_rn(value, scale)
+            if !isfinite(value) || _CH.SpectralOperators._fft_input_loses_nonzero(value, scaled)
+                _ch_flag!(status, 8, i, 1)
+            end
+            out[i] = complex(scaled)
+        end
+    end
+    return nothing
+end
+
+function _cex_fft_store!(status, out, transformed, normalization, decision, count)
+    scale = @inbounds decision[1]
+    return _ch_fft_store!(status, out, transformed, normalization, scale, count)
+end

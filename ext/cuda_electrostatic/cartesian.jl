@@ -172,6 +172,7 @@ function _cex_stepper(
             fft = (;
                 input,
                 accumulator,
+                decision = _cx_array(T, (2,)),
                 forward = CUDA.cuFFT.plan_fft!(input, dims),
                 inverse = CUDA.cuFFT.plan_bfft!(accumulator, dims),
             )
@@ -266,6 +267,8 @@ function _cex_storage(st, species; rebind = false)
         _cx_check_array(a, n, ctx, dev)
         push!(arrays, a)
     end
+    _ch_vector_binding(fft.decision, 2, ctx, dev)
+    push!(arrays, fft.decision)
     for (axis, nk) in zip(st.g.k, n)
         _cx_check_array(axis, (nk,), ctx, dev)
         push!(arrays, axis)
@@ -399,12 +402,44 @@ function _cex_scatter!(st, f, rows, positions; replay = false, source = nothing)
     return nothing
 end
 
+function _cex_fft_input!(st, charge)
+    fft = st.fourier
+    count = length(charge)
+    safe = _CH.SpectralOperators._fft_safe_magnitude(eltype(charge), count, st.g.gain)
+    partial, other = fft.accumulator, fft.input
+    values = charge
+    while true
+        blocks = cld(count, _CEX_EXTENT_TILE)
+        CUDA.@cuda fastmath = false threads = _CEX_EXTENT_TILE blocks = blocks _cex_extent_tile!(
+            st.status,
+            partial,
+            fft.decision,
+            values,
+            safe,
+            count,
+        )
+        blocks == 1 && break
+        count = blocks
+        values = partial
+        partial, other = other, partial
+    end
+    _ch_enqueue!(
+        st,
+        "electrostatic FFT input",
+        _cex_fft_copy!,
+        length(charge),
+        fft.input,
+        charge,
+        fft.decision,
+    )
+    return nothing
+end
+
 function _cex_poisson_solve!(st::_CartesianES{T}, f; finish = true) where {T}
     fft = st.fourier
     count = length(f.rho)
-    source, scale = _ces_fft_source!(st, f.E[1], f.rho)
+    _cex_fft_input!(st, f.rho)
     label = "electrostatic scatter and Poisson"
-    _ch_enqueue!(st, label, _ch_fft_copy!, count, fft.input, source, scale)
     LinearAlgebra.mul!(fft.input, fft.forward, fft.input)
     for d = 1:3
         if d > length(st.g.n)
@@ -416,12 +451,12 @@ function _cex_poisson_solve!(st::_CartesianES{T}, f; finish = true) where {T}
         _ch_enqueue!(
             st,
             label,
-            _ch_fft_store!,
+            _cex_fft_store!,
             count,
             f.E[d],
             fft.accumulator,
             one(T) / count,
-            scale,
+            fft.decision,
         )
     end
     finish && _ch_status!(st.status, st.stream, label)

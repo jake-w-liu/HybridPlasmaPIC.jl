@@ -1509,6 +1509,18 @@ The reader checks all arrays at both endpoints. [Reproduction and cost](../bench
 cover 2,052 checks on each CUDA version. The extra transform pair and
 inventory copies increase the resource cost.
 
+**P14 Cartesian electrostatic FFT scaling.** Profiling a finite source
+with a velocity bath found temporary GPU allocations on all eight paths
+after the reservoir was exhausted. The generic magnitude and parity
+reduction also copied its result to the host. The Cartesian solver now
+uses the FFT workspaces for partial maxima and keeps the two final
+scalars on the device. [The input tests](../test/device/cuda_cartesian_extent.jl)
+passed 520 assertions on each of CUDA.jl 6.4.1 and 6.6.0, including
+a three-pass reduction, range failures and successful reuse. The
+paired resource checks passed 136 assertions per version with no new
+GPU allocation on any of the 15 fixed-size steps in each case. The
+Float32 times on 6.6.0 increased in the warm bath controls.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

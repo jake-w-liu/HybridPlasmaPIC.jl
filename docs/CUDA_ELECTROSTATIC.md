@@ -104,9 +104,15 @@ each charge with the first value in its parity class. When the largest
 difference is at most `sqrt(eps(T))` times the largest charge magnitude,
 the solver subtracts the class reference where its magnitude exceeds
 twice that difference. This subtraction is exact, and the removed
-array belongs to the nullspace. Other classes are already small. The
-first electric component holds the temporary source. The stored charge,
-the multipliers and the diagnostic means keep their original definitions.
+array belongs to the nullspace. Other classes are already small.
+The specialized line solver stores the temporary source in the first
+electric component. The Cartesian solver reduces both maxima in blocks
+of 256 using the two FFT buffers, keeps the scale and threshold in two
+device scalars, and projects the source as it enters the forward FFT.
+[Physical tests](../test/device/cuda_cartesian_extent.jl) compare the
+input bits, including class boundaries, large magnitudes, short blocks
+and a three-pass reduction. The stored charge, multipliers and
+diagnostic means keep their original definitions.
 
 Save and restore apply the same projection before comparing fields.
 An older checkpoint whose field contains roundoff from a large projected
