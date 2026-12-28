@@ -1,0 +1,42 @@
+Only full evaluated state dumps and repeated stacks omitted.
+(VERSION = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", action = "read")
+(n = 8, ppc = 1, mode = :rest, traces = [(downloaded = 608, calls = 16, uploaded = 0, internal = 192), (downloaded = 608, calls = 16, uploaded = 0, internal = 192), (downloaded = 608, calls = 16, uploaded = 0, internal = 192)])
+(n = 8, ppc = 1, mode = :rest, ms = 1.8093, bytes = 96016.0, live = [8816, 8816, 8816, 8816], iterations = 1)
+(n = 256, ppc = 1, mode = :wave, traces = [(downloaded = 1256, calls = 30, uploaded = 0, internal = 0), (downloaded = 1256, calls = 30, uploaded = 0, internal = 0), (downloaded = 1256, calls = 30, uploaded = 0, internal = 0)])
+(n = 256, ppc = 1, mode = :wave, ms = 4.8282, bytes = 241508.0, live = [168528, 168528, 168528, 168528], iterations = 4)
+(n = 4096, ppc = 1, mode = :wave, traces = [(downloaded = 1296, calls = 30, uploaded = 0, internal = 0), (downloaded = 1296, calls = 30, uploaded = 0, internal = 0), (downloaded = 1296, calls = 30, uploaded = 0, internal = 0)])
+(n = 4096, ppc = 1, mode = :wave, ms = 6.2165, bytes = 295364.0, live = [2641488, 2641488, 2641488, 2641488], iterations = 4)
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:90
+  Expression: isequal(initial, deserialize(path * ".state"))
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:91
+  Expression: isequal(state(tick()), deserialize(path * ".next"))
+Timed and profiled signed work: Error During Test at <checkout>\measure.jl:95
+  Expression: isequal(state(reader(dest, file)), initial)
+  ArgumentError: CUDA implicit Yee latest solve receipt differs on replay
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:96
+  Expression: isequal(state(step!(dest)), deserialize(path * ".next"))
+Timed and profiled signed work: Error During Test at <checkout>\measure.jl:95
+  Expression: isequal(state(reader(dest, file)), initial)
+  ArgumentError: CUDA implicit Yee latest solve receipt differs on replay
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:96
+  Expression: isequal(state(step!(dest)), deserialize(path * ".next"))
+(n = 4096, ppc = 16, mode = :oscillator, traces = [(downloaded = 920, calls = 24, uploaded = 0, internal = 0), (downloaded = 880, calls = 24, uploaded = 0, internal = 0), (downloaded = 920, calls = 24, uploaded = 0, internal = 0)])
+(n = 4096, ppc = 16, mode = :oscillator, ms = 7.80275, bytes = 278088.0, live = [21073488, 21073488, 21073488, 21073488], iterations = 2)
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:90
+  Expression: isequal(initial, deserialize(path * ".state"))
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:91
+  Expression: isequal(state(tick()), deserialize(path * ".next"))
+Timed and profiled signed work: Error During Test at <checkout>\measure.jl:95
+  Expression: isequal(state(reader(dest, file)), initial)
+  ArgumentError: CUDA implicit Yee latest solve receipt differs on replay
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:96
+  Expression: isequal(state(step!(dest)), deserialize(path * ".next"))
+Timed and profiled signed work: Error During Test at <checkout>\measure.jl:95
+  Expression: isequal(state(reader(dest, file)), initial)
+  ArgumentError: CUDA implicit Yee latest solve receipt differs on replay
+Timed and profiled signed work: Test Failed at <checkout>\measure.jl:96
+  Expression: isequal(state(step!(dest)), deserialize(path * ".next"))
+Test Summary:                  | Pass  Fail  Error  Total   Time
+Timed and profiled signed work |   52     8      4     64  40.1s
+ERROR: LoadError: Some tests did not pass: 52 passed, 8 failed, 4 errored, 0 broken.
+exit = 1

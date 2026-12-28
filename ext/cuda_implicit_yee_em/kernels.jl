@@ -1,20 +1,40 @@
 # For nonnegative Float64 magnitudes the bit ordering is the numerical
 # ordering. Words four and five reduce maxima without rounding, including
 # subnormal equation residuals. The first three remain the error record.
-# The final two mark the extent of any unresolved current components.
+# The final two mark the extent of unresolved current components or,
+# during the endpoint check, the occupied signed work bins.
 @inline function _ciy_maximum!(status, slot, value)
     CUDA.atomic_max!(pointer(status, slot), reinterpret(Int64, abs(value)))
     return nothing
 end
 @inline _cie_constraint!(status, ::Nothing, i, value, slot) = _ciy_maximum!(status, slot, value)
 
+# The digit kernels finish on this stream before the constraint check.
+# Locate the occupied bins across all five metrics, including slots whose
+# signed digits cancel only after carrying. Even a two-cell mesh scans all
+# bins. Reversing the lower index leaves zero as the empty sentinel.
+@inline function _ciy_work_span!(status, digits, i, n)
+    for k = i:n:_CYP_BINS
+        active = false
+        @inbounds for d = 1:5
+            active |= !iszero(digits[5*(k-1)+d])
+        end
+        if active
+            CUDA.atomic_max!(pointer(status, 6), Int64(_CYP_BINS + 1 - k))
+            CUDA.atomic_max!(pointer(status, 7), Int64(k))
+        end
+    end
+    return nothing
+end
+
 # Preserve the rounded receipt but also check Gauss and continuity from
 # the stored operands. A rounded spacing-density product, for example,
 # can make a nonzero Gauss defect disappear before the subtraction.
-function _ciy_endpoint_constraints!(status, rho0, rho1, E, I, dx, atol, rtol, n)
+function _ciy_endpoint_constraints!(status, rho0, rho1, E, I, dx, atol, rtol, digits, n)
     _cie_constraints!(status, nothing, nothing, rho0, rho1, E, I, dx, atol, rtol, n)
     i = _ch_index()
     if i <= n
+        digits === nothing || _ciy_work_span!(status, digits, i, n)
         j = _cye_previous(i, n)
         @inbounds begin
             divergence = _ciy_difference(_ciy_exact(E[i]), _ciy_exact(E[j]))

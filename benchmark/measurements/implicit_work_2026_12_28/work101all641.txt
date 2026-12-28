@@ -1,0 +1,75 @@
+[testset] depth=2 seconds=18.9 compile=15.8 name=Stationary nodal charge drives only the longitudinal constraint
+[testset] depth=2 seconds=9.8 compile=6.7 name=Two charged signs and fixed nodes, schema 9
+[testset] depth=2 seconds=3.4 compile=2.9 name=Two charged signs and fixed nodes, schema 10
+[testset] depth=2 seconds=6.2 compile=3.9 name=Two charged signs and fixed nodes, schema 11
+[testset] depth=2 seconds=3.2 compile=2.9 name=Two charged signs and fixed nodes, schema 12
+[testset] depth=2 seconds=5.5 compile=3.4 name=Two charged signs and fixed nodes, schema 13
+[testset] depth=2 seconds=3.2 compile=2.9 name=Two charged signs and fixed nodes, schema 14
+[testset] depth=2 seconds=5.8 compile=3.6 name=Two charged signs and fixed nodes, schema 15
+[testset] depth=2 seconds=3.4 compile=3.1 name=Two charged signs and fixed nodes, schema 16
+[testset] depth=2 seconds=4.1 compile=3.7 name=Fixed charge survives cancellation across populations
+[testset] depth=2 seconds=2.0 compile=1.9 name=Gauss admission agrees with the normalized restart receipt
+[testset] depth=2 seconds=3.5 compile=1.2 name=Signed charge retry across scales and tile boundaries
+[testset] depth=1 seconds=85.7 compile=54.0 name=device/cuda_implicit_fixed_charge.jl
+[testset] depth=2 seconds=2.4 compile=2.1 name=The initial periodic mean binds the first opening, schema 1
+[testset] depth=2 seconds=2.4 compile=2.2 name=The initial periodic mean binds the first opening, schema 2
+[testset] depth=2 seconds=2.3 compile=2.1 name=The initial periodic mean binds the first opening, schema 3
+[testset] depth=2 seconds=2.3 compile=2.1 name=The initial periodic mean binds the first opening, schema 4
+[testset] depth=2 seconds=2.3 compile=2.1 name=The initial periodic mean binds the first opening, schema 5
+[testset] depth=2 seconds=2.6 compile=2.2 name=The initial periodic mean binds the first opening, schema 6
+[testset] depth=2 seconds=2.3 compile=2.1 name=The initial periodic mean binds the first opening, schema 7
+[testset] depth=2 seconds=2.2 compile=2.1 name=The initial periodic mean binds the first opening, schema 8
+[testset] depth=2 seconds=1.6 compile=0.8 name=The first periodic interval must admit its field coefficients
+[testset] depth=2 seconds=3.8 compile=3.1 name=Earlier periodic intervals admit all coefficients
+[testset] depth=2 seconds=14.0 compile=11.9 name=Earlier PEC intervals admit fine coefficients
+[testset] depth=1 seconds=38.8 compile=33.0 name=device/cuda_implicit_origin.jl
+[testset] depth=2 seconds=14.2 compile=14.1 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false
+[testset] depth=2 seconds=1.7 compile=1.6 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true
+[testset] depth=2 seconds=1.7 compile=1.1 name=Changed-count reconstruction and rejected replay preserve the destination
+[testset] depth=2 seconds=2.0 compile=1.0 name=Opening clock and detached variable-step replay
+[testset] depth=2 seconds=2.5 compile=2.3 name=Multi-cell PCS impulses, both signs and both seams, variable=false
+[testset] depth=2 seconds=2.6 compile=2.3 name=Multi-cell PCS impulses, both signs and both seams, variable=true
+[testset] depth=2 seconds=6.6 compile=6.3 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.3 compile=2.1 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.4 compile=2.1 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.4 compile=2.1 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.3 compile=1.5 name=Frozen magnetic rotation and uniform cold plasma response
+[testset] depth=2 seconds=2.6 compile=2.0 name=Magnetic rotation with oblique field and both velocity laws
+[testset] depth=2 seconds=10.7 compile=8.0 name=Response policy, variable interval and retained trajectory
+[testset] depth=2 seconds=10.6 compile=8.9 name=Opposed streams preserve transverse impulse
+[testset] depth=2 seconds=4.4 compile=4.1 name=A signed drift survives cancellation across empty and moving populations
+[testset] depth=2 seconds=1.0 compile=0.5 name=Signed work survives overflowing Float64 reductions
+[testset] depth=1 seconds=76.2 compile=64.5 name=device/cuda_implicit_yee_em.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=Signed full-period currents 2 -1
+[testset] depth=2 seconds=2.3 compile=2.1 name=Integer and partial turns false false false
+[testset] depth=2 seconds=2.1 compile=1.8 name=Integer and partial turns false false true
+[testset] depth=2 seconds=2.1 compile=1.8 name=Integer and partial turns false true false
+[testset] depth=2 seconds=2.0 compile=1.8 name=Integer and partial turns false true true
+[testset] depth=2 seconds=2.2 compile=2.0 name=Integer and partial turns true false false
+[testset] depth=2 seconds=2.4 compile=2.0 name=Integer and partial turns true false true
+[testset] depth=2 seconds=2.2 compile=2.0 name=Integer and partial turns true true false
+[testset] depth=2 seconds=2.3 compile=2.0 name=Integer and partial turns true true true
+[testset] depth=1 seconds=19.7 compile=17.4 name=device/cuda_implicit_yee_em_turns.jl
+[testset] depth=2 seconds=11.3 compile=8.8 name=Maxwell and reflected Lorentz equations, relativistic=false
+[testset] depth=2 seconds=9.6 compile=6.0 name=Maxwell and reflected Lorentz equations, relativistic=true
+[testset] depth=2 seconds=1.5 compile=1.5 name=Terminal and immediate reflection use incident momentum
+[testset] depth=2 seconds=2.7 compile=2.4 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=false
+[testset] depth=2 seconds=4.3 compile=3.9 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=true
+[testset] depth=2 seconds=2.9 compile=2.6 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=false
+[testset] depth=2 seconds=2.8 compile=2.3 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=true
+[testset] depth=2 seconds=2.4 compile=2.2 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=false
+[testset] depth=2 seconds=4.4 compile=3.9 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=true
+[testset] depth=2 seconds=3.2 compile=3.0 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=false
+[testset] depth=2 seconds=2.9 compile=2.4 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=true
+[testset] depth=2 seconds=2.9 compile=2.7 name=Variable PEC half duration before rounding
+[testset] depth=1 seconds=54.4 compile=44.3 name=device/cuda_pec_midpoint.jl
+[testset] depth=2 seconds=1.4 compile=1.3 name=The initial PEC trace binds the first opening, schema 2
+[testset] depth=2 seconds=1.5 compile=1.4 name=The initial PEC trace binds the first opening, schema 3
+[testset] depth=2 seconds=1.6 compile=1.4 name=The initial PEC trace binds the first opening, schema 4
+[testset] depth=2 seconds=1.6 compile=1.4 name=The initial PEC trace binds the first opening, schema 7
+[testset] depth=2 seconds=1.6 compile=1.4 name=The initial PEC trace binds the first opening, schema 8
+[testset] depth=1 seconds=9.9 compile=8.6 name=device/cuda_pec_origin.jl
+[testset] depth=0 seconds=285.2 compile=222.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4235   4235  4m45.2s
+exit = 0

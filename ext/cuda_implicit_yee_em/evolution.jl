@@ -641,9 +641,10 @@ function _ciy_norms(st, label; current = false)
     return current ? (a, b, record[6], record[7]) : (a, b)
 end
 
-function _ciy_constraints!(st, opening, closing, impulse)
+function _ciy_constraints!(st, opening, closing, impulse; work = false)
     (; n, dx, atol, rtol) = st.configuration
     fill!(st.status, Int64(0))
+    work && _ciy_accumulate_work!(st)
     _ch_enqueue!(
         st,
         "implicit Yee Gauss and continuity",
@@ -656,25 +657,27 @@ function _ciy_constraints!(st, opening, closing, impulse)
         dx,
         atol,
         rtol,
+        work ? st.work_digits : nothing,
     )
     # The device checks the local absolute residuals. Rounding the
     # scaled tolerance can admit a quotient one ulp above the limit
     # in the restart receipt. Check both before publishing any state.
-    norms = _ciy_norms(st, "implicit Yee normalized Gauss and continuity")
-    max(norms...) <= atol + rtol ||
+    norms = _ciy_norms(st, "implicit Yee normalized Gauss and continuity"; current = true)
+    max(norms[1], norms[2]) <= atol + rtol ||
         throw(ArgumentError("CUDA implicit Yee normalized Gauss or continuity exceeds tolerance"))
     return norms
 end
 
 # The signed base-2^24 digits start at the least Float64 subnormal bit.
 # Keep the sum exact even when an intermediate exceeds the Float64 range.
-function _ciy_digit_sum(digits, slot = 1, stride = 1)
+function _ciy_digit_sum(digits, slot = 1, stride = 1, skipped = 0)
     total = BigInt(0)
-    for k = 0:(_CYP_BINS-1)
+    for k = 0:(length(digits)÷stride-1)
         word = digits[slot+k*stride]
         iszero(word) || (total += BigInt(word) << (k * _CYP_DIGIT))
     end
-    return total // (BigInt(1) << 1074)
+    exponent = skipped * _CYP_DIGIT - 1074
+    return exponent < 0 ? total // (BigInt(1) << -exponent) : (total << exponent) // BigInt(1)
 end
 
 # Gauss fixes only differences. A large alternating field can swallow
@@ -984,10 +987,9 @@ end
 # The velocity and field kernels already checked all five per-row values.
 # Opposing populations can cancel inside a single species, before the
 # rational host sum. Retain historical receipts only for resolved sums.
-function _ciy_work(st)
+function _ciy_accumulate_work!(st)
     digits = st.work_digits
     fill!(digits, Int64(0))
-    fill!(st.status, Int64(0))
     label = "implicit Yee signed work"
     budget = 1 << 38
     for w in st.motion
@@ -997,12 +999,20 @@ function _ciy_work(st)
         _ch_enqueue!(st, label, _ciy_sum_digits!, count, digits, w.work, 0, 5)
     end
     _ch_enqueue!(st, label, _ciy_sum_digits!, st.configuration.n, digits, st.field_work, 3, 5)
-    _ch_status!(st.status, st.stream, label)
-    raw = Array(digits)
+    return nothing
+end
+
+function _ciy_work(st, reverse_first, last)
+    # When all digits vanish the exact sum is zero. The historical
+    # sign test can only return that same zero in each channel.
+    iszero(last) && iszero(reverse_first) && return ntuple(_ -> zero(Rational{BigInt}), 5)
+    skipped = _CYP_BINS - reverse_first
+    0 <= skipped < last <= _CYP_BINS || error("Invalid implicit Yee work bin span")
+    raw = Array(view(st.work_digits, (5skipped+1):(5last)))
     previous = _ciy_previous_work(st)
     rate = _CH._exact_rational(min(16eps(Float64), _ciy_endpoint_limit(st.configuration)))
     return ntuple(5) do d
-        exact = _ciy_digit_sum(raw, d, 5)
+        exact = _ciy_digit_sum(raw, d, 5, skipped)
         prior = previous[d]
         prior === nothing && return exact
         prior == exact && return prior
@@ -1042,7 +1052,7 @@ function _ciy_report(st, iteration, velocity, factors)
     max(ampere, faraday) <= limit ||
         throw(ArgumentError("CUDA implicit Yee endpoint Maxwell rows failed tolerance"))
     _ciy_charge!(st, trial.rho, [w.orbit for w in st.motion])
-    gauss, continuity = _ciy_constraints!(st, f, trial, I)
+    gauss, continuity, first, last = _ciy_constraints!(st, f, trial, I; work = true)
     return (;
         iterations = iteration,
         velocity_residual = velocity,
@@ -1050,7 +1060,7 @@ function _ciy_report(st, iteration, velocity, factors)
         faraday_residual = faraday,
         gauss,
         continuity,
-        work = _ciy_work(st),
+        work = _ciy_work(st, first, last),
     )
 end
 

@@ -299,6 +299,11 @@ covers exact cancellation between two overflowing species reductions.
 A work receipt can exceed the Float64 range because its stored type
 is rational. The reduction uses
 3,600 bytes of persistent device storage and supports up to 2³⁸ markers.
+The Gauss and continuity kernel reports the first and last occupied
+bins across the five work channels. The host receives that entire
+range, including intermediate zeros. An empty range gives five zero
+totals without a work array download. This check shares the
+constraint status transfer.
 The rationals do not recover rounding within individual rows. A historical
 interval whose work was lost during reduction fails replay if its receipt
 differs from the corrected result.

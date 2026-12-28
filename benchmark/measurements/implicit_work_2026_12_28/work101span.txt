@@ -1,0 +1,3 @@
+Test Summary:                                                | Pass  Total  Time
+Occupied work bins retain the absolute exponent of every row | 1917   1917  3.8s
+exit = 0
