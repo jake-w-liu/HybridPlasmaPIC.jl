@@ -303,6 +303,37 @@ end
         )
     end
 
+    # With three previous steps, two different partial balances identify
+    # both boundaries. Moving half an ulp of dose puts them at δ and
+    # prevfloat(STEP). Each is representable. The first two durations
+    # are fixed, leaving 9STEP/8 + δ for the third, between two floats.
+    flat = H._tah_rf_envelope((times = (0, 4STEP), gains = (1, 1)), Float64)
+    for envelope in (nothing, flat)
+        function three_doses()
+            run = first_kick(source(envelope))
+            step!(run..., STEP)
+            step!(run..., STEP / 8)
+            return run
+        end
+        function displace_boundaries(saved)
+            changed = deepcopy(saved)
+            phase = changed.ion_rf_phase
+            δ = Q(STEP) - Q(prevfloat(STEP))
+            @test phase.opening_pending == phase.pending
+            @test Q(phase.opening) == 17Q(STEP) / 8
+            for grid in (phase.opening_pending, phase.pending)
+                grid[2, 2, 1] += RATE * δ
+                grid[2, 2, 2] -= RATE * δ
+            end
+            return changed
+        end
+        check_restart(
+            three_doses,
+            (st, species) -> step!(st, species, st.step == 3 ? STEP / 8 : STEP);
+            refused = ["releases cannot fit the saved clock" => displace_boundaries],
+        )
+    end
+
     # Three unequal positive balances cannot arise in two live doses.
     grid = zeros(Q, 3, 5, 3)
     grid[2, 2, :] = RATE * Q(STEP) .* [1 // 4, 1 // 2, 1]
@@ -327,6 +358,14 @@ end
     @test_throws "off the scheduled clock" times(5 // 9)
     @test H._tah_ion_rf_release_pair(T, Q(3), times(1)...)
     @test !H._tah_ion_rf_release_pair(T, Q(2) + Q(nextfloat(zero(T))), Q(2), Q(2))
+    boundaries = [times(1), times(9 // 8)]
+    @test H._tah_ion_rf_release_clock(T, boundaries, Q(3), T(3), true)
+    # Accumulated duration and the represented clock can legitimately
+    # differ. Here the second step advances the clock by one full spacing.
+    tiny = 3Q(eps(T)) / 4
+    t = Q(nextfloat(one(T)))
+    boundaries = [(Q(1), Q(1)), (t, t)]
+    @test H._tah_ion_rf_release_clock(T, boundaries, Q(3 // 2) + tiny, T(3 / 2) + eps(T), true)
 end
 
 @testset "A restart keeps the waiting energy" begin

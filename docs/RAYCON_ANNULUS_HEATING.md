@@ -557,7 +557,12 @@ gives the same integral at several times, any of those times can
 qualify. With exactly two previous steps, a partial balance identifies
 a release after step one. Both durations must then fit the mesh
 precision and their exact sum must agree with the saved elapsed
-time. These checks cannot reconstruct the full earlier history.
+time. If every interior step boundary is identified by a different
+partial balance, restore checks the exact unscheduled durations and
+replays their clock additions. For scheduled power it bounds each
+duration using the rounding intervals of successive clock values and
+checks the sum and its spacing against the saved elapsed time. These
+checks cannot reconstruct the full earlier history.
 The test file below checks one endpoint kick at warm, cold,
 sparse, wall and unresolved sites against the formulas above. It also follows
 energy that waits at a sparse site until after the launch is spent, with raw and

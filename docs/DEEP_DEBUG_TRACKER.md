@@ -1253,6 +1253,12 @@ previous numerical variants with identical decisions. All 11 [main
 CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52269468888)
 also passed at 916c16b1.
 
+**P38 successive sector releases.** A steady and a scheduled launch
+could pass every energy check with incompatible durations across three
+earlier intervals. The new [clock controls](../benchmark/measurements/ray_branch_2026_12_28/thermal_release/sequence/README.md)
+cover 18,000 genuine sequences, 256 kicks and 182 package assertions.
+A partial set of release times cannot determine every earlier step.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

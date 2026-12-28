@@ -1,0 +1,8 @@
+(VERSION, pathof(H), BLAS.get_num_threads(), Threads.nthreads()) = (v"1.13.5", "<scratch>\\pc173-src\\src\\HybridPlasmaPIC.jl", 1, 1)
+genuine schedules Float32 9000
+genuine schedules Float64 9000
+(T, emax, pmax) = (Float32, 0.1829717949893535, 0.3984375)
+(T, emax, pmax) = (Float64, 0.1360050939718617, 0.28125)
+Test Summary: | Pass  Total   Time
+IonRF         |  182    182  42.7s
+exit = 0
