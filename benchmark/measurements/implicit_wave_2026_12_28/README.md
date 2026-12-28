@@ -34,8 +34,9 @@ from the checkout root with a CUDA project, `--threads=1,0 -O1
 --check-bounds=yes`. The program also runs loading, proper momentum
 and plate refinements. The initial [6.4.1](device-science641.txt) and
 [6.6.0](device-science.txt) runs passed 11,207 checks each on the RTX
-PRO 4000 Blackwell. [The 6.4.1 repeat](w100641.txt) at `93308e46`
-with the added mesh benchmark passed the same 11,207 checks.
+PRO 4000 Blackwell. Repeating the study at `93308e46` with
+the added mesh benchmark passed the same 11,207 checks on
+[6.4.1](w100641.txt) and [6.6.0](w1006.txt).
 
 ## Nonuniform conducting plates
 
