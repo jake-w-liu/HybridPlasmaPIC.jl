@@ -423,6 +423,14 @@ accepted earlier. Both alternate FFT continuations and 18 historical
 model replays passed. The additional solve costs about 199 kB on save
 and restore for a 4,096-particle-per-sign run with one birth.
 
+**P36 charged ionization.** Independent one-dimensional CIC studies
+tested a wave at two amplitudes, acceleration across threshold and the
+first reaction in a self-consistent field. [The prospective contracts,
+data and reproduction](../benchmark/measurements/charged_ionization_2026_12_28/README.md) cover 108 wave checks,
+320 nonlinear observations and 8,192 first-reaction seeds. All seven
+CSV files repeated byte for byte. The measured wave time and mesh
+powers were 1.052 and 1.958. These controls supplement case 49.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

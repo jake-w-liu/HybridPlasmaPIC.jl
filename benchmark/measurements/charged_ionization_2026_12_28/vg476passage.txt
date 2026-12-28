@@ -1,0 +1,10 @@
+Julia 1.13.5 source <checkout>\src\HybridPlasmaPIC.jl
+1024 seeds, elapsed 0.5610001087188721 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+2048 seeds, elapsed 0.8880000114440918 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+3072 seeds, elapsed 1.1660001277923584 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+4096 seeds, elapsed 1.4850001335144043 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+5120 seeds, elapsed 1.7829999923706055 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+6144 seeds, elapsed 2.1050000190734863 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+7168 seeds, elapsed 2.38700008392334 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+8192 seeds, elapsed 2.6670000553131104 s, worst absolute error 2.498001805406602e-16, peak bytes 613212160
+exit = 0

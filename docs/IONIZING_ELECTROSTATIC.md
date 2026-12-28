@@ -959,7 +959,12 @@ The tests replay individual reactions from the same random numbers and
 compare the receipts with independent sums over particles.
 [Validation case 49](../validation/49_reaction_statistics/README.md)
 checks reaction frequencies, recoil and bulk evolution against statistical
-and kinetic references.
+and kinetic references. The [charged CIC study](../benchmark/measurements/charged_ionization_2026_12_28/README.md)
+uses the field of both species to test cooling, newborn response and
+acceleration across the reaction threshold. The time and mesh estimates
+were 1.052 ± 0.058 and 1.958 ± 0.002 on the specified grids. A separate
+finite-stock calculation predicted the six first-reaction branches for
+8,192 seeds.
 
 - `test/particles/ionization_bounds.jl` compares Float32 and Float64
   sampling with a version forced through exact comparisons. It checks

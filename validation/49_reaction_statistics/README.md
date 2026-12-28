@@ -5,6 +5,9 @@ reaction from its random numbers. This case asks whether many reactions together
 laws. Its references are rate equations, kinematics and conserved sums, which do not use the
 simulated model.
 
+A [companion study](../../benchmark/measurements/charged_ionization_2026_12_28/README.md) resolves the
+self-consistent field and tests the coupled reaction times.
+
 All electrons and ions fill a uniform box. Their charge is so small that no field matters. Electrons
 have the mass one, and the units are arbitrary.
 

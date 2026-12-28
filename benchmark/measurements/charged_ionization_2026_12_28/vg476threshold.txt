@@ -1,0 +1,9 @@
+Julia 1.13.5 source <checkout>\src\HybridPlasmaPIC.jl
+Float64 uniform max error 2.220446049250313e-16 limit 1.1368683772161603e-13 final field -0.12918730440770626 births 4
+Float64 variable max error 1.1102230246251565e-16 limit 1.1368683772161603e-13 final field -0.13157078778220455 births 4
+Float64 control max error 0.0 limit 1.1368683772161603e-13 final field 0.0 births 0
+Float32 uniform max error 1.1630565432962925e-7 limit 6.1035156e-5 final field -0.12918727 births 4
+Float32 variable max error 1.1253458676030448e-7 limit 6.1035156e-5 final field -0.1315708 births 4
+Float32 control max error 0.0 limit 6.1035156e-5 final field 0.0 births 0
+peak bytes 951250944
+exit = 0
