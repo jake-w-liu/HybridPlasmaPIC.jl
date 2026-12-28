@@ -59,7 +59,7 @@ function _cx_face_fluxes!(
     k2,
     tensor,
     legacy,
-    refine,
+    projection_policy,
     count,
 ) where {D}
     i = _ch_index()
@@ -77,7 +77,7 @@ function _cx_face_fluxes!(
             for d = 1:D
                 if tensor isa Val{true}
                     b = map(a -> a[i], B)
-                    proj = _cx_heat_projection(status, i, b, slopes, d, k1, k2, refine)
+                    proj = _cx_heat_projection(status, i, b, slopes, d, k1, k2, projection_policy)
                     plus = _cx_face_sum(status, i, real(proj), imag(proj))
                     minus = _cx_face_sum(status, i, real(proj), -imag(proj))
                 else
@@ -120,7 +120,7 @@ function _cx_face_divergence!(status, rate, flux, dx, factor, count)
     return nothing
 end
 
-function _cx_paired_heat!(st, rate, p, n, B, c, legacy, refine)
+function _cx_paired_heat!(st, rate, p, n, B, c, legacy, projection_policy)
     count = length(p)
     buffers = ntuple(i -> st.fourier.inputs[i], ndims(p))
     fill!(st.status, Int64(0))
@@ -138,7 +138,7 @@ function _cx_paired_heat!(st, rate, p, n, B, c, legacy, refine)
         Float64(c.perpendicular),
         Val(st.g.heat.tensor),
         legacy,
-        refine,
+        projection_policy,
     )
     _ch_enqueue!(
         st,

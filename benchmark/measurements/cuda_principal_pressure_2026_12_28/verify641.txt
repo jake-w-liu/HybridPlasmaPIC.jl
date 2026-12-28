@@ -1,0 +1,24 @@
+gate 15252292 KiB 23630 MiB at 2026-12-28T10:20:51.3186827+08:00
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<study>\src\src\HybridPlasmaPIC.jl"
+(depth = 27, T = Float32, public_position = 0.0f0, tail = -7.450580596923828e-9, expected = 1.0, actual = 1.0f0)
+(depth = 50, T = Float32, public_position = 0.0f0, tail = -8.881784197001252e-16, expected = 1.0, actual = 1.0f0)
+(depth = 60, T = Float32, public_position = 0.0f0, tail = -8.673617379884035e-19, expected = 1.0, actual = 1.0f0)
+Test Summary:        | Pass  Total   Time
+Compensated CIC seam |    6      6  25.1s
+Test Summary:                                            | Pass  Total  Time
+A seam tail below the spacing of the Float64 width CIC() |    5      5  3.6s
+Test Summary:                                            | Pass  Total  Time
+A seam tail below the spacing of the Float64 width PCS() |    4      4  3.2s
+Test Summary:                       | Pass  Total  Time
+Seam stencil image and tie controls |   44     44  2.5s
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float32 |  112    112  2.8s
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float64 |  112    112  2.5s
+(T = Float64, D = 2, d = 1, pp = 1.152921504606847e18, pa = 1, pressure = 1.0, expected = 5.497787143782138, actual = 5.497787143782138, v = -0.04295146206079795, vref = -0.04295146206079795, n0 = 1.0, n1 = 1.0, ep = 5.497787143782138, policy = 2)

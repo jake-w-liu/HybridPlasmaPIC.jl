@@ -27,13 +27,23 @@ end
 _cx_temperature_policy(st::_CartesianHybrid{D,T}) where {D,T} =
     T === Float64 && st.g.heat !== nothing ? 2 : _CH_POLICY
 
-function _cx_policy(st)
-    _cx_cgl(st.configuration) && return 2
+function _cx_transverse_policy(st)
     if length(st.g.n) > 1 && st.g.heat !== nothing
         a = st.configuration.adiabatic
         a.perpendicular > a.parallel && return 3
     end
     return _cx_temperature_policy(st)
+end
+
+# Policy 4 also expands cancellation between the weaker isotropic
+# contribution and the projected contrast.
+function _cx_policy(st)
+    _cx_cgl(st.configuration) && return 2
+    if length(st.g.n) > 1 && st.g.heat !== nothing
+        a = st.configuration.adiabatic
+        min(a.parallel, a.perpendicular) > 0 && a.perpendicular != a.parallel && return 4
+    end
+    return _cx_transverse_policy(st)
 end
 
 function _cx_replay!(st, f, h, policy)
@@ -108,6 +118,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
         (
             s.policy === _CH_POLICY ||
             s.policy === _cx_temperature_policy(st) ||
+            s.policy === _cx_transverse_policy(st) ||
             s.policy === _cx_policy(st)
         ) &&
         typeof(s.configuration) === typeof(c) &&

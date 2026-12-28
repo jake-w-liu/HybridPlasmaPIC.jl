@@ -253,8 +253,25 @@ residuals. When κ⊥ > κ∥, one transverse component combines two
 determinants. If their weighted sum is less than one eighth of the
 larger contribution in magnitude, the solver repeats that sum using
 both full determinants. The expansion then has at most 16 terms.
-A nonzero product in either expansion below 2⁻⁹⁶⁸ rejects the step
-to keep its low bits within Float64 range.
+When both coefficients are positive, a second cancellation can occur
+between the weaker isotropic response and the projected contrast.
+Below the same relative threshold the solver forms the numerator
+of the complete flux component from both eigenvalues. For scaled
+field u and gradient g the numerator is
+
+```text
+κ∥ u_d (u ⋅ g) + κ⊥ Σ_{j≠d} u_j (u_j g_d − u_d g_j).
+```
+
+The seven products contribute at most 56 Float64 words before division
+by the squared field magnitude. A nonzero product in any expansion
+below 2⁻⁹⁶⁸ rejects the step to keep its low bits within Float64 range.
+The [mixed heat controls](../benchmark/measurements/cuda_principal_pressure_2026_12_28/README.md)
+test the full numerator against high-precision projections. Four
+one-step wave fits missed the order floor. The RK4 polynomial
+predicts the same misses. Refining to 2, 4 and 8 steps passed on
+both runtimes under the original limits.
+
 The vector of odd derivatives sees the whole tensor. Each imaginary
 even-axis Nyquist channel sees only its corresponding diagonal. Equal
 coefficients use the full second derivative, including the Nyquist
@@ -294,9 +311,12 @@ the specialized thermal solver.
 
 Active Float64 Cartesian heat uses checkpoint `policy = 2` for the
 scaled temperature difference in schemas 8–13 and 15–16. In D2 and D3
-with κ⊥ > κ∥, schemas 9, 12, 13 and 16 use `policy = 3` in both
-precisions for the transverse projection. This includes the scaled
-temperature difference for Float64. A reader replays earlier intervals
+with κ⊥ > κ∥ = 0, schemas 9, 12, 13 and 16 use `policy = 3` in both
+precisions for the transverse projection. With distinct positive
+coefficients these schemas use `policy = 4` for the complete numerator.
+The same rules apply to the compensated Float32 schemas 28, 31, 32 and 35.
+Both policies include the scaled temperature difference for Float64.
+A reader replays earlier intervals
 with the arithmetic recorded in the file and requires the exact stored
 endpoint. A zero interval, a rejected step or a second save preserves
 the policy. A successful initialization or positive interval selects

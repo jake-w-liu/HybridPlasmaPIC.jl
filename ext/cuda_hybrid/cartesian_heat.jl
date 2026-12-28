@@ -191,7 +191,64 @@ end
     return _cx_flux_sum(status, i, words)
 end
 
-@inline function _cx_odd_flux(status, i, unit, norm2, g::NTuple{D}, d, k1, k2, refine) where {D}
+# A nonzero weak response can cancel the projected contrast. Keep both
+# eigenvalues separate and grow an expansion for the whole numerator:
+# k1*B_d*(B⋅v) + k2*∑_{j≠d} B_j*(B_j*v_d - B_d*v_j).
+# There are seven four-factor products, with at most eight words each.
+@inline _cx_mixed_replace(words, value, index) =
+    ntuple(j -> ifelse(index == j, value, words[j]), Val(56))
+@noinline function _cx_mixed_flux(status, i, u, norm2, v, d, k1, k2)
+    words = ntuple(_ -> 0.0, Val(56))
+    n = 0
+    @inbounds for j = 1:3
+        for branch = 1:(j == d ? 1 : 3)
+            a = branch == 1 ? k1 : branch == 2 ? k2 : -k2
+            b = branch == 2 ? u[j] : u[d]
+            x = branch == 2 ? v[d] : v[j]
+            (iszero(b) || iszero(u[j]) || iszero(x)) && continue
+            for r in _cx_flux_product(status, i, u[j], x)
+                iszero(r) && continue
+                for s in _cx_flux_product(status, i, b, r)
+                    iszero(s) && continue
+                    for term in _cx_flux_product(status, i, a, s)
+                        iszero(term) && continue
+                        used = 0
+                        for l = 1:n
+                            term, low = _cx_two_sum(words[l], term)
+                            iszero(low) && continue
+                            used += 1
+                            words = _cx_mixed_replace(words, low, used)
+                        end
+                        n = used
+                        if !iszero(term)
+                            n += 1
+                            words = _cx_mixed_replace(words, term, n)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    total = 0.0
+    @inbounds for j = 1:n
+        total = CUDA.add_rn(total, words[j])
+    end
+    value = CUDA.div_rn(total, norm2)
+    _ch_supported(value) && (iszero(total) || !iszero(value)) || _ch_flag!(status, 10, i, 9)
+    return value
+end
+
+@inline function _cx_odd_flux(
+    status,
+    i,
+    unit,
+    norm2,
+    g::NTuple{D},
+    d,
+    k1,
+    k2,
+    projection_policy,
+) where {D}
     v = ntuple(j -> j <= D ? Float64(real(g[j])) : 0.0, Val(3))
     weak, valid = _cht_product(min(k1, k2), v[d])
     valid || _ch_flag!(status, 10, i, 9)
@@ -207,7 +264,7 @@ end
         b = _cx_flux_terms(status, i, (y, -unit[d]), (v[d], v[k]))
         u, w = _cx_flux_sum(status, i, a), _cx_flux_sum(status, i, b)
         projected = _cx_flux_dot(status, i, (x, y), (u, w))
-        if refine && abs(projected) < max(abs(x * u), abs(y * w)) / 8
+        if projection_policy >= 3 && abs(projected) < max(abs(x * u), abs(y * w)) / 8
             projected = _cx_cross_sum(status, i, x, y, a, b)
         end
     end
@@ -218,6 +275,9 @@ end
         _ch_supported(share) &&
         (iszero(projected) || !iszero(share)) &&
         _cht_add_ok(weak, strong, odd) || _ch_flag!(status, 10, i, 9)
+    if projection_policy >= 4 && abs(odd) < max(abs(weak), abs(strong)) / 8
+        return _cx_mixed_flux(status, i, unit, norm2, v, d, k1, k2)
+    end
     return odd
 end
 
@@ -230,7 +290,7 @@ end
     d,
     parallel,
     perpendicular,
-    refine,
+    projection_policy,
 ) where {D}
     scale = max(abs(b[1]), abs(b[2]), abs(b[3]))
     scale > 0 && isfinite(scale) || _ch_flag!(status, 10, i, 7)
@@ -249,7 +309,7 @@ end
     axial_ok && transverse_ok && (iszero(square[d]) || f > 0) && (iszero(rest) || g0 > 0) ||
         _ch_flag!(status, 10, i, 9)
     diag = clamp(axial + transverse, min(k1, k2), max(k1, k2))
-    odd = _cx_odd_flux(status, i, unit, norm2, g, d, k1, k2, refine)
+    odd = _cx_odd_flux(status, i, unit, norm2, g, d, k1, k2, projection_policy)
     even, valid = _cht_product(diag, Float64(imag(g[d])))
     valid && _ch_supported(diag) || _ch_flag!(status, 10, i, 9)
     T = typeof(parallel)
@@ -262,7 +322,7 @@ end
 end
 
 _cx_tensor_flux!(status, g, B, k1, k2, norm, count) =
-    _cx_tensor_flux!(status, g, B, k1, k2, norm, true, count)
+    _cx_tensor_flux!(status, g, B, k1, k2, norm, 4, count)
 
 function _cx_tensor_flux!(
     status,
@@ -271,7 +331,7 @@ function _cx_tensor_flux!(
     parallel,
     perpendicular,
     normalization,
-    refine,
+    projection_policy,
     count,
 )
     i = _ch_index()
@@ -287,8 +347,16 @@ function _cx_tensor_flux!(
                 complex(u, v)
             end
             for d in eachindex(gradients)
-                gradients[d][i] =
-                    _cx_heat_projection(status, i, b, slopes, d, parallel, perpendicular, refine)
+                gradients[d][i] = _cx_heat_projection(
+                    status,
+                    i,
+                    b,
+                    slopes,
+                    d,
+                    parallel,
+                    perpendicular,
+                    projection_policy,
+                )
             end
         end
     end
@@ -318,8 +386,8 @@ function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, policy = _cx_policy(st)
     heat = st.g.heat
     heat === nothing && return false
     c = st.configuration.adiabatic
-    legacy, refine = policy == _CH_POLICY, policy == 3
-    _cx_paired(c) && return _cx_paired_heat!(st, rate, p, n, B, c, legacy, refine)
+    legacy, projection_policy = policy == _CH_POLICY, policy
+    _cx_paired(c) && return _cx_paired_heat!(st, rate, p, n, B, c, legacy, projection_policy)
     limited = _cx_limited(c)
     center = limited ? _cx_heat_scale(st, p, n, h) : nothing
     if limited && center === nothing
@@ -382,7 +450,7 @@ function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, policy = _cx_policy(st)
                 c.spitzer,
                 c.reference,
                 normalization,
-                refine,
+                projection_policy,
             )
         else
             _ch_enqueue!(
@@ -395,7 +463,7 @@ function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, policy = _cx_policy(st)
                 c.parallel,
                 c.perpendicular,
                 normalization,
-                refine,
+                projection_policy,
             )
         end
         for buf in inputs

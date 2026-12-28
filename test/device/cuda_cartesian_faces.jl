@@ -209,6 +209,73 @@ end
     end
 end
 
+# Even when the dot product or the double cross product is accurate,
+# its contribution can cancel the weak isotropic term.
+# At the central node the x gradients in the adjacent cells are
+# (1,v,±1/dz). On this plane B = (1,1,1) and Kxx + v*Kxy = 0.
+# The forward and backward x-face fluxes are therefore ±Kxz/(2dz).
+# The y slopes are constant. At the z neighbors the transverse
+# fields (-v,±1) give the same dot product -v and equal norms.
+@testset "Competing parallel and transverse heat $T" for T in (Float32, Float64)
+    n = (5, 5, 4)
+    dx = (one(T), one(T), ldexp(one(T), 60))
+    for (k, r, v) in ((3, 1, -2.5), (1, 2, 5.0))
+        B = ntuple(3) do d
+            T[(iseven(z) ? 1 : (-v, 2 - z, 1)[d]) for x = -2:2, y = -2:2, z = 0:3]
+        end
+        p = T[16 + x + v * y + x * sinpi(z / 2) for x = -2:2, y = -2:2, z = 0:3]
+        law = FieldAlignedConductingElectrons{T}(2; κ_parallel = k, κ_perpendicular = r)
+        function make(count = prod(n))
+            ps = ions(T, n, dx, count)
+            foreach(a -> fill!(a, T(1 / 4)), ps.v)
+            return cuda_hybrid_stepper(
+                n,
+                dx .* n,
+                HybridModel(law),
+                ps;
+                dt = T(1 / 64),
+                shape = NGP(),
+                B = map(resident, B),
+                pe = resident(p),
+                heat_operator = :paired_faces,
+            )
+        end
+        st = init!(make())
+        rate = heating(st, p, ones(T, n), B)
+        expected = T(k - r) / 3 / dx[3]
+        @test rate[3, 3, 1] ≈ expected rtol = 8eps(T) atol = 0
+        @test abs(sum(Float64, rate)) <= 8eps(T) * sum(abs, rate)
+        @test sum(rate .* p) < 0
+        policy = k < r ? 3 : T === Float32 ? 1 : 2
+        cu._ch_scope(st) do
+            a, f = st.work.adiabatic.rates[1], st.fields
+            @test cu._cx_heat!(st, a, f.pe, f.n, f.B, st.dt, policy)
+            @test iszero(Array(a)[3, 3, 1])
+        end
+        initial = cuda_hybrid_host_snapshot(st)
+        @test initial.policy === 4
+        mktempdir() do dir
+            path = joinpath(dir, "raw")
+            old = (; initial..., policy)
+            serialize(path, old)
+            load_checkpoint!(st, path)
+            @test isequal(cuda_hybrid_host_snapshot(step!(st; dt = 0)), old)
+            @test_throws "strict RK4 diffusion bound" step!(st; dt = T(1 / 4))
+            @test isequal(cuda_hybrid_host_snapshot(st), old)
+            saved = cuda_hybrid_host_snapshot(step!(st))
+            @test saved.policy === 4
+            @test minimum(saved.fields.pe) > 0
+            save_checkpoint(path, st)
+            fresh = make(1)
+            load_checkpoint!(fresh, path)
+            @test isequal(cuda_hybrid_host_snapshot(fresh), saved)
+            step!(st; dt = T(1 / 128))
+            step!(fresh; dt = T(1 / 128))
+            @test isequal(cuda_hybrid_host_snapshot(fresh), cuda_hybrid_host_snapshot(st))
+        end
+    end
+end
+
 @testset "Paired differences at the temperature rounding floor $T" for T in (Float32, Float64)
     p = T[1, 1+eps(T)]
     n = T[1+eps(T), 1+2eps(T)]

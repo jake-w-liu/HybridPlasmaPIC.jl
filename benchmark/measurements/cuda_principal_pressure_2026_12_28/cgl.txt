@@ -1,0 +1,14 @@
+gate 13088628 KiB 22571 MiB at 2026-12-28T10:01:12.6083576+08:00
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<study>\src\src\HybridPlasmaPIC.jl"
+(T = Float32, D = 2, d = 1, pp = 1.152921504606847e18, pa = 1, pressure = 1.0f0, expected = 5.497787f0, actual = 0.0f0, v = 0.0f0, vref = -0.04295146f0, n0 = 1.0f0, n1 = 1.0f0, ep = 0.0f0, policy = 1)
+(T = Float32, D = 2, d = 2, pp = 1.152921504606847e18, pa = 1, pressure = 1.0f0, expected = 5.497787f0, actual = 0.0f0, v = 0.0f0, vref = -0.04295146f0, n0 = 1.0f0, n1 = 1.0f0, ep = 0.0f0, policy = 1)
+(T = Float64, D = 2, d = 1, pp = 1.152921504606847e18, pa = 1, pressure = 1.0, expected = 5.497787143782138, actual = 0.0, v = 0.0, vref = -0.04295146206079795, n0 = 1.0, n1 = 1.0, ep = 0.0, policy = 1)
+(T = Float64, D = 2, d = 2, pp = 1.152921504606847e18, pa = 1, pressure = 1.0, expected = 5.497787143782138, actual = 0.0, v = 0.0, vref = -0.04295146206079795, n0 = 1.0, n1 = 1.0, ep = 0.0, policy = 1)
+(T = Float32, D = 3, d = 3, pp = 1.152921504606847e18, pa = 1, pressure = 1.0f0, expected = 5.497787f0, actual = 0.0f0, v = 0.0f0, vref = -0.04295146f0, n0 = 1.0f0, n1 = 1.0f0, ep = 0.0f0, policy = 1)
+(T = Float64, D = 3, d = 3, pp = 1.152921504606847e18, pa = 1, pressure = 1.0, expected = 5.497787143782138, actual = 0.0, v = 0.0, vref = -0.04295146206079795, n0 = 1.0, n1 = 1.0, ep = 0.0, policy = 1)

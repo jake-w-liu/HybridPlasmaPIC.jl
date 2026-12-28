@@ -1250,6 +1250,11 @@ end
         ((1, 1, 1), (-1, -tiny, 1), one(T), T(3)),
         ((1, 1, 1), (1, -1, tiny), zero(T), T(3)),
         ((3, 5, 7), (1, 7strong, -5strong), zero(T), T(3)),
+        # A component of the projected contrast can cancel the weak
+        # isotropic response, in either ordering of the eigenvalues.
+        ((1, 1, 1), (1, -2.5, tiny), T(3), one(T)),
+        ((1, 1, 1), (tiny, 1, 5), one(T), T(2)),
+        ((1, 1, 1), (-1, -T(3) / strong, 1), strong, one(T)),
     )
         a, x = BigFloat.(b), BigFloat.(g)
         projection = sum(a .* x) / sum(abs2, a)

@@ -538,6 +538,15 @@ still replay with the original arithmetic. The 6.6.0 device run passed
 finite-inclination test at B = (1, 2⁻³⁰, 0) still produced zero
 instead of 2π in D1. That case requires a separate correction.
 
+**P14 positive parallel and perpendicular conductivity.** Adding
+the weaker response to the projected contrast erased two opposite
+heat rates at a slope of 2⁻⁶⁰. The correction keeps all seven terms
+of the numerator through cancellation. It uses policy 4 and replays
+earlier checkpoints under their stored policy. [Both physical runs](../benchmark/measurements/cuda_principal_pressure_2026_12_28/README.md)
+passed 31,128 projection checks and 807 integration checks each.
+Four one-step RK4 orders of 3.645 are below 3.7, as predicted by the
+polynomial. The unchanged test passed for 2, 4 and 8 steps.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

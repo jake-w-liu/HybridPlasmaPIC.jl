@@ -1,0 +1,77 @@
+gate 16633572 KiB 23363 MiB at 2026-12-28T10:16:39.9836570+08:00
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<study>\src\src\HybridPlasmaPIC.jl"
+run chart.jl
+(depth = 27, T = Float32, public_position = 0.0f0, tail = -7.450580596923828e-9, expected = 1.0, actual = 1.0f0)
+(depth = 50, T = Float32, public_position = 0.0f0, tail = -8.881784197001252e-16, expected = 1.0, actual = 1.0f0)
+(depth = 60, T = Float32, public_position = 0.0f0, tail = -8.673617379884035e-19, expected = 1.0, actual = 1.0f0)
+Test Summary:        | Pass  Total   Time
+Compensated CIC seam |    6      6  18.9s
+run chart-fresh.jl
+Test Summary:                                       | Pass  Total   Time
+A compensated coordinate decides a nearest-node tie |   28     28  18.6s
+Test Summary:                                          | Pass  Total  Time
+A negative displacement approaches the seam from below |    4      4  0.3s
+Test Summary:                                            | Pass  Total  Time
+A seam tail below the spacing of the Float64 width CIC() |    5      5  1.8s
+Test Summary:                                            | Pass  Total  Time
+A seam tail below the spacing of the Float64 width PCS() |    4      4  3.0s
+Test Summary:                                        | Pass  Total   Time
+Compensated tensor shapes and closure restart scaled |   12     12  16.0s
+Test Summary:                                            | Pass  Total  Time
+Compensated tensor shapes and closure restart conducting |   12     12  9.1s
+Test Summary:                                     | Pass  Total  Time
+Compensated tensor shapes and closure restart cgl |   12     12  8.0s
+Test Summary:                                         | Pass  Total  Time
+Compensated tensor shapes and closure restart mixture |   12     12  8.1s
+run cgl-adjacent.jl
+Test Summary:                                             | Pass  Total   Time
+Midstage CGL singularity leaves the accepted state intact |   15     15  17.3s
+Test Summary:                                       | Pass  Total  Time
+Principal stress range and device ownership Float32 |    9      9  3.6s
+Test Summary:                                       | Pass  Total   Time
+Principal stress range and device ownership Float64 |    9      9  13.5s
+Test Summary:                              | Pass  Total  Time
+Sub-ulp CGL drift and the periodic seam -1 |   13     13  7.6s
+Test Summary:                             | Pass  Total  Time
+Sub-ulp CGL drift and the periodic seam 1 |   11     11  0.2s
+Test Summary:                                                   | Pass  Total  Time
+Independent CGL scales for extreme represented pressure Float32 |    4      4  0.0s
+Test Summary:                                                   | Pass  Total  Time
+Independent CGL scales for extreme represented pressure Float64 |    4      4  0.3s
+Test Summary:                                                     | Pass  Total  Time
+CGL parallel pressure under a large transverse pressure Float32 1 |   13     13  3.5s
+Test Summary:                                                     | Pass  Total  Time
+CGL parallel pressure under a large transverse pressure Float32 2 |   13     13  0.1s
+Test Summary:                                                     | Pass  Total  Time
+CGL parallel pressure under a large transverse pressure Float32 3 |   13     13  7.5s
+Test Summary:                                                     | Pass  Total  Time
+CGL parallel pressure under a large transverse pressure Float64 1 |   13     13  4.5s
+Test Summary:                                                     | Pass  Total  Time
+CGL parallel pressure under a large transverse pressure Float64 2 |   13     13  0.1s
+Test Summary:                                                     | Pass  Total   Time
+CGL parallel pressure under a large transverse pressure Float64 3 |   13     13  16.7s
+run refined.jl
+(wave = Float32, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [0.33483141101896763, 0.7414435110986233, 0.47497724927961826], err = [0.0011421442031860352, 6.961822509765625e-5, 4.112720489501953e-6], orders = [4.036135968356144, 4.0813001021018485])
+(wave = Float32, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [0.799578133970499, 0.48203983530402184, 1.698951568454504], err = [0.0011426210403442383, 6.413459777832031e-5, 3.6954879760742188e-6], orders = [4.155100353998889, 4.117266052169749])
+(wave = Float32, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [0.7281626537442207, 0.7564315218478441, 0.5636207219213247], err = [0.0011606548711515785, 6.828054635299452e-5, 4.026739285123426e-6], orders = [4.0873206280140355, 4.083790630442295])
+(wave = Float32, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [0.6337276808917522, 0.7034188183024526, 0.5696536190807819], err = [0.0009450316429138184, 5.347663473598274e-5, 3.587547058980789e-6], orders = [4.143382051383228, 3.897839018736036])
+(wave = Float32, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [0.7281626537442207, 0.7564315218478441, 0.5636207219213247], err = [0.0011606548711515785, 6.828054635299452e-5, 4.026739285123426e-6], orders = [4.0873206280140355, 4.083790630442295])
+(wave = Float32, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [0.6337276808917522, 0.7034188183024526, 0.5696536190807819], err = [0.0009450316429138184, 5.347663473598274e-5, 3.587547058980789e-6], orders = [4.143382051383228, 3.897839018736036])
+(wave = Float32, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [0.33483141101896763, 0.7414435110986233, 0.47497724927961826], err = [0.0011421442031860352, 6.961822509765625e-5, 4.112720489501953e-6], orders = [4.036135968356144, 4.0813001021018485])
+(wave = Float32, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [0.799578133970499, 0.48203983530402184, 1.698951568454504], err = [0.0011426210403442383, 6.413459777832031e-5, 3.6954879760742188e-6], orders = [4.155100353998889, 4.117266052169749])
+(wave = Float64, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [1.0, 1.0, 1.0], err = [0.001142184118200662, 6.952983814345615e-5, 4.109737545388015e-6], orders = [4.0380191881637, 4.0805140620462685])
+(wave = Float64, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [1.0, 1.0, 1.0], err = [0.0011425927128625446, 6.407713415224059e-5, 3.6222660879658974e-6], orders = [4.156357799031902, 4.14484519050317])
+(wave = Float64, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [0.5, 0.0, 1.0], err = [0.0011606820702595444, 6.825151072775704e-5, 3.967769957924361e-6], orders = [4.087968058370774, 4.1044606908714725])
+(wave = Float64, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [0.5, 0.5, 1.0], err = [0.0009450475844956507, 5.3392780678285234e-5, 3.543384256454729e-6], orders = [4.145670381768204, 3.9134448563036126])
+(wave = Float64, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [0.5, 0.0, 1.0], err = [0.0011606820702595444, 6.825151072775704e-5, 3.967769957924361e-6], orders = [4.087968058370774, 4.1044606908714725])
+(wave = Float64, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [0.5, 0.5, 1.0], err = [0.0009450475844956507, 5.3392780678285234e-5, 3.543384256454729e-6], orders = [4.145670381768204, 3.9134448563036126])
+(wave = Float64, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [1.0, 1.0, 1.0], err = [0.001142184118200662, 6.952983814345615e-5, 4.109737545388015e-6], orders = [4.0380191881637, 4.0805140620462685])
+(wave = Float64, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [1.0, 1.0, 1.0], err = [0.0011425927128625446, 6.407713415224059e-5, 3.6222660879658974e-6], orders = [4.156357799031902, 4.14484519050317])
+Test Summary:                                 | Pass  Total   Time
+Oblique pressure advection and conductive RK4 |  160    160  20.2s

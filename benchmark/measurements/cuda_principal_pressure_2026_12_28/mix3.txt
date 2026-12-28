@@ -1,0 +1,157 @@
+gate 13284780 KiB 23630 MiB at 2026-12-28T10:09:52.9541450+08:00
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.device() = CUDACore.CuDevice(0)
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<study>\src\src\HybridPlasmaPIC.jl"
+(T = Float32, k1 = 3.0f0, k2 = 1.0f0, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 0.0, actual = -2.5679067f-34, target = -2.5679067f-34, b = (2.646978f-23, 2.646978f-23, 2.646978f-23), v = (1.0f0, -2.5f0, -3.85186f-34))
+(T = Float32, k1 = 3.0f0, k2 = 1.0f0, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 1.8481347815655529, actual = 1.6125618f-8, target = 1.6125622f-8, b = (7.940934f-23, -1.323489f-22, 1.8528846f-22), v = (1.0f0, 3.3666666f0, 1.4901161f-8))
+(T = Float32, k1 = 3.0f0, k2 = 1.0f0, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 2.548484842961156, actual = -2.3543394f0, target = -2.35434f0, b = (5.293956f-23, 2.646978f-23, 7.940934f-23), v = (-4.0f0, 1.0f0, -3.85186f-34))
+(T = Float32, k1 = 1.0f0, k2 = 2.0f0, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 0.0, actual = 1.2839533f-34, target = 1.2839533f-34, b = (2.646978f-23, 2.646978f-23, 2.646978f-23), v = (1.0f0, 5.0f0, -3.85186f-34))
+(T = Float32, k1 = 1.0f0, k2 = 2.0f0, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 2.066912043349771, actual = 1.0814072f-8, target = 1.0814075f-8, b = (7.940934f-23, -1.323489f-22, 1.8528846f-22), v = (1.0f0, -10.466666f0, -3.85186f-34))
+(T = Float32, k1 = 1.0f0, k2 = 2.0f0, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 2.4508490358077624, actual = 1.2159996f-8, target = 1.2159999f-8, b = (7.940934f-23, -1.323489f-22, 1.8528846f-22), v = (1.0f0, -10.466666f0, -3.85186f-34))
+(T = Float32, k1 = 3.6028797f16, k2 = 1.0f0, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 0.0, actual = 1.0f0, target = 1.0f0, b = (2.646978f-23, 2.646978f-23, 2.646978f-23), v = (1.0f0, -1.0f0, -3.85186f-34))
+(T = Float32, k1 = 3.6028797f16, k2 = 1.0f0, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 2.1473497908034407, actual = -0.9313804f0, target = -0.9313806f0, b = (7.940934f-23, -1.323489f-22, 1.8528846f-22), v = (1.0f0, 0.6f0, -3.85186f-34))
+(T = Float32, k1 = 3.6028797f16, k2 = 1.0f0, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 2.7608781510171196, actual = -2.1732209f0, target = -2.1732216f0, b = (1.8528846f-22, 7.940934f-23, -1.323489f-22), v = (-3.85186f-34, 1.0f0, 0.6f0))
+(T = Float32, k1 = 1.0f0, k2 = 3.6028797f16, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 0.0, actual = 1.0f0, target = 1.0f0, b = (2.646978f-23, 2.646978f-23, 2.646978f-23), v = (1.0f0, 2.0f0, -3.85186f-34))
+(T = Float32, k1 = 1.0f0, k2 = 3.6028797f16, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 2.761003855624139, actual = -8.09551f-9, target = -8.095513f-9, b = (7.940934f-23, -1.323489f-22, 1.8528846f-22), v = (1.0f0, -4.9333334f0, -3.85186f-34))
+(T = Float32, k1 = 1.0f0, k2 = 3.6028797f16, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 2.761003855624139, actual = -8.09551f-9, target = -8.095513f-9, b = (7.940934f-23, -1.323489f-22, 1.8528846f-22), v = (1.0f0, -4.9333334f0, -3.85186f-34))
+(T = Float64, k1 = 3.0, k2 = 1.0, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 0.7947019847707523, actual = 5.033333345900578, target = 5.033333345900577, b = (-1.3234889800848443e-22, 7.940933880509066e-23, 1.852884572118782e-22), v = (3.3666666666666667, 1.0, -1.4901161193847656e-8))
+(T = Float64, k1 = 3.0, k2 = 1.0, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 24.5853726894315, actual = -1.894058280873286e-9, target = -1.8940582808732965e-9, b = (2.6469779601696886e-23, 5.293955920339377e-23, 7.940933880509066e-23), v = (1.0, -4.0, -1.4901161193847656e-8))
+(T = Float64, k1 = 3.0, k2 = 1.0, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 32.77133967852812, actual = -4.774360586726753e-9, target = -4.774360586726788e-9, b = (-2.6469779601696886e-23, 2.6469779601696886e-23, -5.293955920339377e-23), v = (1.0, 4.0, -1.4901161193847656e-8))
+(T = Float64, k1 = 1.0, k2 = 2.0, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 0.8571428571428571, actual = -4.666666666666666, target = -4.666666666666667, b = (1.852884572118782e-22, 7.940933880509066e-23, -1.3234889800848443e-22), v = (-3.851859888774472e-34, 1.0, -10.466666666666667))
+(T = Float64, k1 = 1.0, k2 = 2.0, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 30.454748900948157, actual = -2.8480344422127015e-18, target = -2.8480344422127207e-18, b = (7.940933880509066e-23, -1.3234889800848443e-22, 1.852884572118782e-22), v = (1.0, -10.466666666666667, -8.673617379884035e-19))
+(T = Float64, k1 = 1.0, k2 = 2.0, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 34.725285375206745, actual = -0.7055377583014015, target = -0.705537758301407, b = (1.852884572118782e-22, 7.940933880509066e-23, -1.3234889800848443e-22), v = (-3.851859888774472e-34, 1.0, -10.466666666666667))
+(T = Float64, k1 = 3.602879701896397e16, k2 = 1.0, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 1.5483870967741937, actual = -0.32291666666666674, target = -0.32291666666666663, b = (-2.6469779601696886e-23, 2.6469779601696886e-23, -5.293955920339377e-23), v = (1.0, 1.0000000000000002, 8.673617379884035e-19))
+(T = Float64, k1 = 3.602879701896397e16, k2 = 1.0, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 34.394767344583414, actual = 1.5118578788173926, target = 1.5118578788174042, b = (5.293955920339377e-23, 2.6469779601696886e-23, 7.940933880509066e-23), v = (-0.5000000000000002, 1.0, 1.4901161193847656e-8))
+(T = Float64, k1 = 3.602879701896397e16, k2 = 1.0, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 34.97112515778553, actual = 2.173221469343537, target = 2.173221469343554, b = (1.852884572118782e-22, 7.940933880509066e-23, -1.3234889800848443e-22), v = (1.4901161193847656e-8, 1.0, 0.6000000000000002))
+(T = Float64, k1 = 1.0, k2 = 3.602879701896397e16, cap = :none, cases = 1296, status = [0, 0, 0], worst_eps = 0.9358703312191685, actual = -0.5342620481927711, target = -0.534262048192771, b = (7.940933880509066e-23, -1.3234889800848443e-22, 1.852884572118782e-22), v = (1.0, -4.933333333333334, -8.673617379884035e-19))
+(T = Float64, k1 = 1.0, k2 = 3.602879701896397e16, cap = :constant, cases = 1296, status = [0, 0, 0], worst_eps = 34.49999993573874, actual = -9.934107481068745e-9, target = -9.934107481068821e-9, b = (2.6469779601696886e-23, 2.6469779601696886e-23, 2.6469779601696886e-23), v = (1.0, 2.0, 1.4901161193847656e-8))
+(T = Float64, k1 = 1.0, k2 = 3.602879701896397e16, cap = :spitzer, cases = 1296, status = [0, 0, 0], worst_eps = 34.78505425321321, actual = -2.529822128762972, target = -2.5298221287629916, b = (2.6469779601696886e-23, -2.6469779601696886e-23, -5.293955920339377e-23), v = (-5.0, 1.0, 1.4901161193847656e-8))
+Test Summary:       |  Pass  Total  Time
+Flux contrast sweep | 31128  31128  8.8s
+test contrast-test.jl
+test paired-test.jl
+test cgl-test.jl
+Test Summary:                        | Pass  Total     Time
+Cartesian audit targeted regressions |  358    358  1m31.6s
+(wave = Float32, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [0.3511678706854582, 0.33483141101896763, 0.7414435110986233], err = [0.01429016728085264, 0.0011421442031860352, 6.961822509765625e-5], orders = [3.6452060877254318, 4.036135968356144])
+
+Oblique pressure advection and conductive RK4: Test Failed at <study>\wave.jl:40
+  Expression: minimum(orders) > 3.7
+   Evaluated: 3.6452060877254318 > 3.7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] wave(T::Type, k::Float64, r::Float64, sign::Int64, op::Symbol)
+     @ Main <study>\wave.jl:40
+   [3] macro expansion
+     @ <study>\wave.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <study>\wave.jl:43
+(wave = Float32, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [0.38079881854355335, 0.799578133970499, 0.48203983530402184], err = [0.015962600708007812, 0.0011426210403442383, 6.413459777832031e-5], orders = [3.8042768155858666, 4.155100353998889])
+(wave = Float32, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [0.3665608558803797, 0.7281626537442207, 0.7564315218478441], err = [0.0216447114944458, 0.0011606548711515785, 6.828054635299452e-5], orders = [4.221003625164074, 4.0873206280140355])
+(wave = Float32, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [0.5357247572392225, 0.6337276808917522, 0.7034188183024526], err = [0.021396398544311523, 0.0009450316429138184, 5.347663473598274e-5], orders = [4.500861534929766, 4.143382051383228])
+(wave = Float32, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [0.3665608558803797, 0.7281626537442207, 0.7564315218478441], err = [0.0216447114944458, 0.0011606548711515785, 6.828054635299452e-5], orders = [4.221003625164074, 4.0873206280140355])
+(wave = Float32, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [0.5357247572392225, 0.6337276808917522, 0.7034188183024526], err = [0.021396398544311523, 0.0009450316429138184, 5.347663473598274e-5], orders = [4.500861534929766, 4.143382051383228])
+(wave = Float32, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [0.3511678706854582, 0.33483141101896763, 0.7414435110986233], err = [0.01429016728085264, 0.0011421442031860352, 6.961822509765625e-5], orders = [3.6452060877254318, 4.036135968356144])
+
+Oblique pressure advection and conductive RK4: Test Failed at <study>\wave.jl:40
+  Expression: minimum(orders) > 3.7
+   Evaluated: 3.6452060877254318 > 3.7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] wave(T::Type, k::Float64, r::Float64, sign::Int64, op::Symbol)
+     @ Main <study>\wave.jl:40
+   [3] macro expansion
+     @ <study>\wave.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <study>\wave.jl:43
+(wave = Float32, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [0.38079881854355335, 0.799578133970499, 0.48203983530402184], err = [0.015962600708007812, 0.0011426210403442383, 6.413459777832031e-5], orders = [3.8042768155858666, 4.155100353998889])
+(wave = Float64, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [0.5, 1.0, 1.0], err = [0.014290125418380262, 0.001142184118200662, 6.952983814345615e-5], orders = [3.6451514437862826, 4.0380191881637])
+
+Oblique pressure advection and conductive RK4: Test Failed at <study>\wave.jl:40
+  Expression: minimum(orders) > 3.7
+   Evaluated: 3.6451514437862826 > 3.7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] wave(T::Type, k::Float64, r::Float64, sign::Int64, op::Symbol)
+     @ Main <study>\wave.jl:40
+   [3] macro expansion
+     @ <study>\wave.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <study>\wave.jl:43
+(wave = Float64, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = -1, polynomial_eps = [1.0, 1.0, 1.0], err = [0.01596257595463202, 0.0011425927128625446, 6.407713415224059e-5], orders = [3.804310345641601, 4.156357799031902])
+(wave = Float64, op = :spectral, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [0.0, 0.5, 0.0], err = [0.021644699465087403, 0.0011606820702595444, 6.825151072775704e-5], orders = [4.220969015246073, 4.087968058370774])
+(wave = Float64, op = :paired_faces, k1 = 0.125, k2 = 0.03125, dir = 1, polynomial_eps = [1.0, 0.5, 0.5], err = [0.02139633468094404, 0.0009450475844956507, 5.3392780678285234e-5], orders = [4.500832892430055, 4.145670381768204])
+(wave = Float64, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [0.0, 0.5, 0.0], err = [0.021644699465087403, 0.0011606820702595444, 6.825151072775704e-5], orders = [4.220969015246073, 4.087968058370774])
+(wave = Float64, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = -1, polynomial_eps = [1.0, 0.5, 0.5], err = [0.02139633468094404, 0.0009450475844956507, 5.3392780678285234e-5], orders = [4.500832892430055, 4.145670381768204])
+(wave = Float64, op = :spectral, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [0.5, 1.0, 1.0], err = [0.014290125418380262, 0.001142184118200662, 6.952983814345615e-5], orders = [3.6451514437862826, 4.0380191881637])
+
+Oblique pressure advection and conductive RK4: Test Failed at <study>\wave.jl:40
+  Expression: minimum(orders) > 3.7
+   Evaluated: 3.6451514437862826 > 3.7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] wave(T::Type, k::Float64, r::Float64, sign::Int64, op::Symbol)
+     @ Main <study>\wave.jl:40
+   [3] macro expansion
+     @ <study>\wave.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <study>\wave.jl:43
+(wave = Float64, op = :paired_faces, k1 = 0.03125, k2 = 0.125, dir = 1, polynomial_eps = [1.0, 1.0, 1.0], err = [0.01596257595463202, 0.0011425927128625446, 6.407713415224059e-5], orders = [3.804310345641601, 4.156357799031902])
+Test Summary:                                 | Pass  Fail  Total   Time
+Oblique pressure advection and conductive RK4 |  156     4    160  19.2s
+RNG of the outermost testset: Random.Xoshiro(0x4c70c9486f3e2558, 0xf734e2e7f33ed223, 0x9d3b261398b30b9e, 0x4ea2ad8a928dcf8e, 0x6aa9ef2c465a82b9)
+LoadError: Some tests did not pass: 156 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <study>\wave.jl:42
+(label = (Float32, :force, 1), median_ms = 0.5647, host_bytes = 9312, device_bytes = 24, rss = 0x000000006d691000)
+(label = (Float32, :force, 2), median_ms = 0.28459999999999996, host_bytes = 6016, device_bytes = 24, rss = 0x000000006d691000)
+(historical = :cgl, T = Float32, initial_and_advanced = :pass)
+(label = (Float32, :cgl, :step), median_ms = 6.0356000000000005, host_bytes = 150325, device_bytes = 288, rss = 0x000000006d691000)
+(label = (Float32, :cgl, :snapshot), median_ms = 5.1874, host_bytes = 127733, device_bytes = 192, rss = 0x000000006d691000)
+(label = (Float32, :heat, 1), median_ms = 0.0673, host_bytes = 1152, device_bytes = 0, rss = 0x000000006d691000)
+(label = (Float32, :heat, 4), median_ms = 0.0703, host_bytes = 1152, device_bytes = 0, rss = 0x000000006d691000)
+(label = (Float32, :heat, :step), median_ms = 6.9451, host_bytes = 149136, device_bytes = 232, rss = 0x000000006d691000)
+(label = (Float32, :heat, :snapshot), median_ms = 5.9968, host_bytes = 126368, device_bytes = 152, rss = 0x000000006d691000)
+(archive = :cgl, T = Float32, step = 8, policy = 2, check = :pass)
+(transfers = :cgl, T = Float32, counts = Dict(("[copy device to pageable memory]", 24) => 57, ("[copy device to pageable memory]", 12) => 6, ("[copy device to device memory]", 64) => 10, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 18), host = [24, 12, 8, 4])
+(archive = :heat, T = Float32, step = 8, policy = 4, check = :pass)
+(transfers = :heat, T = Float32, counts = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy device to device memory]", 64) => 8, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 29), host = [24, 8, 4])
+(label = (Float64, :force, 1), median_ms = 0.565, host_bytes = 9296, device_bytes = 48, rss = 0x000000006ebc6000)
+(label = (Float64, :force, 2), median_ms = 0.3167, host_bytes = 6192, device_bytes = 48, rss = 0x000000006ebc6000)
+(historical = :cgl, T = Float64, initial_and_advanced = :pass)
+(label = (Float64, :cgl, :step), median_ms = 8.152, host_bytes = 149157, device_bytes = 576, rss = 0x000000006ee66000)
+(label = (Float64, :cgl, :snapshot), median_ms = 7.6885, host_bytes = 126117, device_bytes = 384, rss = 0x000000006ee66000)
+(label = (Float64, :heat, 2), median_ms = 0.08339999999999999, host_bytes = 1248, device_bytes = 0, rss = 0x000000006ee66000)
+(label = (Float64, :heat, 4), median_ms = 0.0756, host_bytes = 1248, device_bytes = 0, rss = 0x000000006ee66000)
+(label = (Float64, :heat, :step), median_ms = 10.012500000000001, host_bytes = 153232, device_bytes = 464, rss = 0x000000006ee66000)
+(label = (Float64, :heat, :snapshot), median_ms = 11.6811, host_bytes = 130960, device_bytes = 304, rss = 0x000000006ee66000)
+(archive = :cgl, T = Float64, step = 8, policy = 2, check = :pass)
+(transfers = :cgl, T = Float64, counts = Dict(("[copy device to pageable memory]", 24) => 63, ("[copy device to pageable memory]", 8) => 18, ("[copy device to device memory]", 128) => 10, ("[copy pageable to device memory]", 8) => 1), host = [24, 8, 8])
+(archive = :heat, T = Float64, step = 8, policy = 4, check = :pass)
+(transfers = :heat, T = Float64, counts = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy device to pageable memory]", 8) => 29, ("[copy device to device memory]", 128) => 8, ("[copy pageable to device memory]", 8) => 1), host = [24, 8, 8])
+ERROR: LoadError: AssertionError: failed == 0
+Stacktrace:
+ [1] top-level scope
+   @ <study>\final.jl:16
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at <study>\final.jl:16

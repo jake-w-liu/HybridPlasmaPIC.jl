@@ -1,0 +1,37 @@
+[testset] depth=2 seconds=35.4 compile=28.1 name=Midstage CGL singularity leaves the accepted state intact
+[testset] depth=2 seconds=25.1 compile=18.8 name=Principal stress range and device ownership Float32
+[testset] depth=2 seconds=15.8 compile=10.7 name=Principal stress range and device ownership Float64
+[testset] depth=2 seconds=19.3 compile=13.9 name=Sub-ulp CGL drift and the periodic seam -1
+[testset] depth=2 seconds=5.6 compile=4.6 name=Axial CGL pressure Float32 1
+[testset] depth=2 seconds=22.4 compile=16.6 name=Axial CGL pressure Float32 3
+[testset] depth=2 seconds=6.2 compile=4.9 name=Axial CGL pressure Float64 1
+[testset] depth=2 seconds=21.2 compile=15.1 name=Axial CGL pressure Float64 3
+[testset] depth=1 seconds=160.1 compile=113.2 name=device/cuda_cartesian_cgl.jl
+[testset] depth=2 seconds=13.1 compile=11.0 name=A compensated coordinate decides a nearest-node tie
+[testset] depth=2 seconds=5.6 compile=4.1 name=A negative displacement approaches the seam from below
+[testset] depth=2 seconds=3.3 compile=2.7 name=A seam tail below the spacing of the Float64 width PCS()
+[testset] depth=2 seconds=7.8 compile=5.6 name=Compensated tensor shapes and closure restart scaled
+[testset] depth=2 seconds=12.7 compile=9.4 name=Compensated tensor shapes and closure restart conducting
+[testset] depth=2 seconds=3.9 compile=3.4 name=Compensated tensor shapes and closure restart cgl
+[testset] depth=2 seconds=10.9 compile=7.5 name=Compensated tensor shapes and closure restart mixture
+[testset] depth=1 seconds=58.3 compile=44.5 name=device/cuda_cartesian_coordinates.jl
+[testset] depth=2 seconds=22.3 compile=16.3 name=One-sided gradient ensembles Float64 (7,) CIC()
+[testset] depth=2 seconds=16.2 compile=11.0 name=One-sided gradient ensembles Float32 (6,) PCS()
+[testset] depth=2 seconds=10.3 compile=7.4 name=One-sided gradient ensembles Float32 (5, 2) NGP()
+[testset] depth=2 seconds=20.0 compile=13.5 name=One-sided gradient ensembles Float64 (4, 5) TSC()
+[testset] depth=2 seconds=19.3 compile=13.7 name=One-sided gradient ensembles Float32 (4, 3, 5) CIC()
+[testset] depth=2 seconds=18.1 compile=12.3 name=One-sided gradient ensembles Float64 (3, 4, 2) PCS()
+[testset] depth=2 seconds=3.3 compile=3.0 name=Perpendicular conduction at a symmetry point Float32
+[testset] depth=2 seconds=4.5 compile=3.7 name=Perpendicular conduction at a symmetry point Float64
+[testset] depth=2 seconds=1.4 compile=0.9 name=Competing parallel and transverse heat Float32
+[testset] depth=2 seconds=1.3 compile=0.9 name=Competing parallel and transverse heat Float64
+[testset] depth=2 seconds=2.5 compile=2.4 name=Paired differences at the temperature rounding floor Float32
+[testset] depth=2 seconds=2.5 compile=2.5 name=Paired differences at the temperature rounding floor Float64
+[testset] depth=2 seconds=3.2 compile=2.4 name=Tiny normal temperature products, spectral
+[testset] depth=2 seconds=1.6 compile=1.4 name=Temperature product interval replay, paired_faces
+[testset] depth=2 seconds=1.9 compile=1.6 name=Temperature product interval replay, spectral
+[testset] depth=1 seconds=129.3 compile=93.7 name=device/cuda_cartesian_faces.jl
+[testset] depth=0 seconds=348.6 compile=252.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  807    807  5m48.6s
+exit = 0
