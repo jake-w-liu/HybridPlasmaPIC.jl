@@ -1789,6 +1789,14 @@ and [whole-package JET](../benchmark/measurements/raycon_feedback_2026_12_28/tra
 reports and 86 external reports. These serial results leave the
 remaining standalone history checks and CI open.
 
+**A183, P36 recombination and product reuse.** [Both readers](../benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/README.md)
+now refuse 48 records whose removals or survivors were impossible
+given the available ions, products or interval durations. Independent
+hazard checks covered 1,920 records. Case 49 matched the control's
+64 rows exactly. The two failed timing controls, 17 rows differing
+from an older archive, backend scope and remaining G7–G10 checks
+are recorded separately.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

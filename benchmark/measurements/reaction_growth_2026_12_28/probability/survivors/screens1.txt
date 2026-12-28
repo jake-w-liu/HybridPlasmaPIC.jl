@@ -1,0 +1,19 @@
+equal_pairs same 0.908097 1.057006 true gc payments 0 0
+equal_pairs double 2.009200 1.943222 true gc payments 0 0
+equal_pairs changed 1.004160 1.004065 true gc payments 0 0
+unequal_pairs same 1.994419 1.909206 false gc payments 0 6
+unequal_pairs double 2.967343 2.565469 true gc payments 2 6
+unequal_pairs changed 1.217340 1.046311 true gc payments 2 3
+atoms same 0.957223 0.977683 true gc payments 3 1
+atoms double 2.150611 1.890664 true gc payments 4 4
+atoms changed 1.060877 1.053495 true gc payments 2 2
+mixed_atoms same 0.981265 0.978620 true gc payments 5 2
+mixed_atoms double 0.999178 1.957667 false gc payments 6 4
+mixed_atoms changed 0.918267 1.041250 true gc payments 3 3
+atoms_in_cells same 1.130051 1.103065 true gc payments 3 5
+atoms_in_cells double 2.851802 3.029606 true gc payments 3 7
+atoms_in_cells changed 0.966490 1.012004 true gc payments 5 4
+atoms_on_paths same 1.107258 1.048062 true gc payments 11 11
+atoms_on_paths double 2.066248 2.020381 true gc payments 11 11
+atoms_on_paths changed 1.140198 1.112167 true gc payments 9 11
+passes 16 of 18

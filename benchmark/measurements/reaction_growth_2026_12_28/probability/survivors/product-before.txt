@@ -1,0 +1,18 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\base\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, kind = :hom, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :hom, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :cell_local, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :cell_local, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :ballistic_residence, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float32, kind = :ballistic_residence, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :hom, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :hom, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :cell_local, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :cell_local, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :ballistic_residence, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+(T = Float64, kind = :ballistic_residence, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ACCEPTED", unchanged = false)
+Sys.maxrss() = 0x000000003ce54000

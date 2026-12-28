@@ -900,19 +900,36 @@ removed and enough electrons survived to produce the remaining births.
 agreed on 68,384 small histories. These checks constrain counts and weight order.
 They cannot reconstruct missing past positions or draws.
 
-In the last step, each recorded removal must have had a positive
-probability even after rounding. The reader bounds the hazard from
-above by allowing all remaining partners to share the electron's cell.
-It also checks for untouched electrons left with untouched ions in the
-same cell. If those ions alone made recombination certain, the electron
-could not have survived untouched. Neither newborns nor particles that
-already reacted with part of their weight count in that check.
+In the last step each recorded removal must have had positive
+probability after rounding. The reader walks the reactions backwards.
+It restores the full ion weight on each turn, even if a smaller residual
+survived. The hazard sums `max(w_e, w_i)` over eligible partners in
+one cell. When a collision position is missing, the reader allows the
+most favorable cell for that removal. Ions with known positions in
+different cells cannot all contribute to the same draw.
+
+The unequal-weight record preserves electron order. A ballistic origin
+or a partially surviving parent also fixes the collision cell. An
+untouched electron that preceded such a collision had the corresponding
+ion available. It must have had a chance to escape. The check excludes
+newborns and ions already paired on that turn. For earlier ballistic
+removals the exact intervals and the other collision cells of that
+batch still constrain the hazard. Untouched ions have no earlier
+position record. These checks bound probabilities without reconstructing
+missing random draws.
 
 For each homogeneous or cell-local product birth the reader checks
 the combined probability at the recorded step duration. If the chosen
 donor alone does not establish a positive probability, the reader sums
 the hazards of the eligible donors before rounding. Ballistic residence
 uses its own recorded clock and competing donor draws.
+Older product weight that remains at the end of the step was available
+on every turn. It gives a lower bound on the hazard for an electron that
+did not react. The reader counts closing primaries that would certainly
+react with that stock, including those whose largest possible residence
+clock would expire. That count cannot exceed the recorded births, since
+each birth may have cooled one of those primaries. New products become
+available on the following step.
 
 For elastic scattering, the reader adds removed electron moments,
 cooling loss, recoil and target work back to the surviving primaries.

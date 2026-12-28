@@ -128,8 +128,72 @@ const ALWAYS = law(CERTAIN; neutral_transport = :ballistic)
     end
 end
 
+@testset "Recombination probabilities use available partners at the electron's turn" begin
+    marker(x, w = 1) = (x, (0.0, 0.0, 0.0), w)
+    near, other = marker(1 / 8), marker(7 / 8)
+    function run(particles, config, rng, rate, intervals = (1 / 16,))
+        species = deepcopy(particles)
+        reverse!(species[1].id) # Electron order is independent of the numerical IDs.
+        recombination = (; config(rate)..., rng)
+        state = started(
+            UNIT,
+            species;
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 0,
+            recombination,
+        )
+        foreach(h -> step!(state..., h), intervals)
+        return state
+    end
+    function reject(expected, wrong, message)
+        good = deepcopy(H._checkpoint_state(expected...))
+        stale = (; H._checkpoint_state(wrong...)..., configuration = good.configuration)
+        check_rejected(() -> H._restore_checkpoint_state!(expected..., stale), message, expected...)
+        H._restore_checkpoint_state!(expected..., good)
+    end
+    simple(rate) = (; rate, weight = 1)
+    atoms(rate) = law(rate; neutral_transport = :ballistic)
+    first_zero = Xoshiro(0, 1, 0, 0)
+    tiny = nextfloat(0.0)
+    message = "removal requires a positive probability"
+    function check_zero(particles, config, intervals = (1 / 16,))
+        low = run(particles, config, first_zero, tiny, intervals)
+        high = run(particles, config, first_zero, CERTAIN, intervals)
+        @test diagnostics(high).total.events == 1
+        reject(low, high, message)
+    end
+    for config in (simple, law, atoms)
+        # The two unpaired ions are in different cells. Even with no recorded
+        # origin the removed ion could have shared a cell with at most one.
+        far = marker(5 / 8)
+        particles = rows([near, far, far], [near, marker(3 / 8), other])
+        check_zero(particles, config)
+    end
+    # The first step's duration, not the next one, controls its removal.
+    check_zero(rows([near], [near]), atoms, (1 / 16, 1 / 4, 1 / 32))
+    for config in (law, atoms)
+        light = marker(1 / 8, 1 / 4)
+        # The three hazards have weight sum 3/2. Rounding the depth erases
+        # the event, although three times the maximum weight would allow it.
+        particles = rows([light, other, marker(7 / 8, 1 / 4)], [light, near, light])
+        check_zero(particles, config)
+        # A partially consumed ion was still available to the first electron.
+        # The second electron may escape if the first reacted, never vice versa.
+        particles = rows([near, near], [marker(1 / 8, 1.5), marker(7 / 8, 0.5)])
+        seed = first(k for k = 11:512 if begin
+            draws = Xoshiro(k)
+            rand(draws) > 0.65 && rand(draws) < 0.4
+        end)
+        certain = run(particles, config, Xoshiro(seed), CERTAIN)
+        missed = run(particles, config, Xoshiro(seed), 4log(2) / 1.5)
+        @test (only(certain[2][1].id), only(missed[2][1].id)) == (1, 2)
+        reject(certain, missed, "survivors require a chance")
+    end
+end
+
 @testset "A product birth needs a positive combined probability at its own step" begin
-    function reuse(policy, area, n)
+    function reuse(policy, area, n; rng = Xoshiro(0, 1, 0, 0))
         atom = (1 / 8, (0.0, 0.0, 0.0), 1)
         primary = (1 / 8, (0.0, 1.0, 0.0), 1)
         distant = (7 / 8, (0.0, 0.0, 0.0), 1)
@@ -143,13 +207,26 @@ end
             E_iz = 0,
             recombination = ALWAYS,
             reuse_products = policy,
-            rng = Xoshiro(0, 1, 0, 0),
+            rng,
             options...,
         )
         step!(run..., 1 / 16)
         @test diagnostics(run).last.events == n
         step!(run..., 1 / 16)
         return run
+    end
+    for policy in (true, :cell_local, :ballistic_residence)
+        # At the larger cross section neither a Bernoulli miss nor a
+        # residence clock beyond this step is possible for this primary.
+        hit = reuse(policy, CERTAIN, 1; rng = Xoshiro(3))
+        miss = reuse(policy, nextfloat(0.0), 1; rng = Xoshiro(3))
+        @test (hit[1].last.events, miss[1].last.events) == (1, 0)
+        stale = put(CERTAIN, :source, :cross_section)(H._checkpoint_state(miss...))
+        check_rejected(
+            () -> H._restore_checkpoint_state!(hit..., stale),
+            "survivors require a chance to escape ionization",
+            hit...,
+        )
     end
     for policy in (true, :cell_local)
         # Each unit donor contributes one quarter of the minimum positive depth.

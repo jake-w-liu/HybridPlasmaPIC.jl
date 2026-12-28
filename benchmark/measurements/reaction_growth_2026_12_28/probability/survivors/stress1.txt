@@ -1,0 +1,35 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\p\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+n = 1024
+ms = 3.5636
+bytes = 2138238
+all ms [3.5636, 3.3750999999999998, 4.824, 3.9655000000000005, 3.6159999999999997, 3.4225000000000003, 3.4964000000000004, 4.353400000000001, 3.5346]
+n = 2048
+ms = 16.619600000000002
+bytes = 4268261
+all ms [10.8406, 11.1402, 15.623099999999999, 16.8022, 17.3641, 16.5012, 67.2421, 18.4103, 16.619600000000002]
+n = 4096
+ms = 59.0308
+bytes = 8531308
+all ms [59.0308, 121.3285, 62.3874, 47.7006, 42.6804, 56.9145, 49.8244, 97.6875, 60.6884]
+n = 8192
+ms = 190.57850000000002
+bytes = 17060707
+all ms [190.57850000000002, 176.3517, 204.4476, 165.9059, 151.17739999999998, 192.55710000000002, 155.68009999999998, 226.53719999999998, 286.58119999999997]
+times[3] / times[1] = 16.564934336064653
+times[var"end"] / times[1] = 53.47920642047368
+Sys.maxrss() = 0x0000000038234000
+ERROR: LoadError: AssertionError: times[3] <= 6 * times[1]
+Stacktrace:
+ [1] top-level scope
+   @ <audit>\stress.jl:39
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at <audit>\stress.jl:39

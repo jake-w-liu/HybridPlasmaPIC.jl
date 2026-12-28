@@ -1,0 +1,124 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\p\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float64
+(T = Float64, kind = :common, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :common, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :common, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :common, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :partial, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :partial, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :partial, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :partial, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :ballistic, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :ballistic, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :ballistic, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :ballistic, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :hom, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+(T = Float64, kind = :hom, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+(T = Float64, kind = :cell_local, rate = 5.0e-324, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+(T = Float64, kind = :cell_local, rate = 5.0e-324, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+T = Float32
+(T = Float32, kind = :common, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :common, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :common, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :common, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :partial, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :partial, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :partial, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :partial, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :ballistic, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :ballistic, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :ballistic, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :ballistic, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :hom, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+(T = Float32, kind = :hom, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+(T = Float32, kind = :cell_local, rate = 1.0f-45, loader = HybridPlasmaPIC.load_checkpoint!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+(T = Float32, kind = :cell_local, rate = 1.0f-45, loader = HybridPlasmaPIC.load_archive!, expected = 0, claimed = 1, result = "ArgumentError: neutral product checkpoint birth requires a positive probability", unchanged = true)
+Sys.maxrss() = 0x000000003d243000
+Earlier raw/archive guards completed
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\p\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, d = 1, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 1, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 1, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 1, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+Test Summary:                             |  Pass  Total     Time
+Independent charged recombination closure | 15164  15164  1m26.9s
+Sys.maxrss() = 0x0000000040e06000
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\p\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+probability = 0.43291097602033146
+d.last_ionization.events = 28405
+score = (birth = 0.266048591156864, energy = 0.21014564754564832, px = 0.16820687421995226, py = 0.2101298388833634, pz = 1.5599647083480568)
+map(test_birth, controls) = (omit = 102.92603764721113, force = 59.90055855911204, skip = 63.17729666844545, speed = 6.152596538824508)
+maximum(abs, st.inner.E[1]) = 8.427125f-5
+Sys.maxrss() = 0x0000000044b40000
+  1.574106 seconds (9.84 M allocations: 325.255 MiB, 12.65% gc time, 67.76% compilation time)
+T = Float64
+probability = 0.43291099360599844
+d.last_ionization.events = 28405
+score = (birth = 0.26603950385411734, energy = 0.2101337650004811, px = 0.16821394526643482, py = 0.210133765000341, pz = 1.5599854464282348)
+map(test_birth, controls) = (omit = 102.92603231501496, force = 59.90055333781829, skip = 63.177291406401764, speed = 6.1525976139489895)
+maximum(abs, st.inner.E[1]) = 0.00012366290042754678
+Sys.maxrss() = 0x000000004694a000
+  1.667939 seconds (10.08 M allocations: 356.801 MiB, 13.37% gc time, 63.03% compilation time)
+Test Summary:                    | Pass  Total  Time
+Charged mixed threshold controls |   18     18  3.2s
+T = Float32
+namespace = :shared
+st.born = 12
+Sys.maxrss() = 0x000000004694a000
+  5.892136 seconds (14.45 M allocations: 767.989 MiB, 6.42% gc time, 97.76% compilation time)
+T = Float64
+namespace = :per_species
+st.born = 12
+Sys.maxrss() = 0x000000004773b000
+  5.757443 seconds (13.96 M allocations: 744.138 MiB, 6.96% gc time, 97.84% compilation time)
+Test Summary:                                       | Pass  Total   Time
+Paired nonzero supply at exact current cancellation |  170    170  11.7s
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\p\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Sys.maxrss() = 0x000000004773b000
+Sys.maxrss() = 0x0000000047b90000
+Sys.maxrss() = 0x0000000047b90000
+Sys.maxrss() = 0x0000000047b90000
+Sys.maxrss() = 0x0000000048700000
+Sys.maxrss() = 0x0000000048700000
+Sys.maxrss() = 0x000000004a062000
+Sys.maxrss() = 0x000000004d2cc000
+Sys.maxrss() = 0x000000004dbc2000
+Test Summary:                 | Pass  Total     Time
+Serial targeted source checks | 6668   6668  3m31.8s

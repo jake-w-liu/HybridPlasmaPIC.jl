@@ -1663,77 +1663,195 @@ function _ionizing_es_removal_batches(phase, events, latest)
     return nothing
 end
 
-# A recorded removal needs a nonzero probability, even when the rate is
-# positive. Visit the events backwards. Only untouched ions and the ions
-# of this and later events could have been available. In the absence of
-# their opening cells, placing all of them together gives an upper bound.
-function _ionizing_es_possible_removals(rec, recent, depth, ions, n)
-    isempty(recent) && return nothing
-    T = typeof(rec.rate)
-    common = rec isa _IonizingESRecombination
-    weight = common ? rec.weight : minimum(row -> max(row.before...), recent)
-    # One available partner already suffices unless the depth rounds to zero.
-    !iszero(_from_exact(T, depth * _exact_rational(weight))) && return nothing
-    high = maximum(view(ions.weight, 1:n); init = zero(T))
-    common || (n -= count(row -> !iszero(row.after[2]), recent))
-    for row in Iterators.reverse(recent)
-        we, wi = common ? (rec.weight, rec.weight) : row.before
-        high = max(high, wi)
-        n += 1
-        upper = depth * n * _exact_rational(max(we, high))
-        _ionizing_es_recombination_probability(T, upper) > 0 ||
-            throw(ArgumentError("recombination removal requires a positive probability"))
+# A pair at a known cell contributes max(w_e, w_i) to the hazard. A
+# partner of unknown location may have shared that cell. For a removal
+# at an unknown cell use the most favorable *single* cell, since the
+# ions whose positions are known could not all have moved to one place.
+function _ionizing_es_partner_sum(weights, we)
+    sum = _ExactProductSum()
+    for wi in weights
+        _add_product!(sum, max(we, wi), one(we))
+    end
+    return _exact_rational(sum)
+end
+
+function _ionizing_es_possible_removal!(bins, cell, before, depth, weak = true)
+    we, wi = before
+    T = typeof(we)
+    push!(get!(() -> T[], bins, cell), wi)
+    weak || return nothing
+    !iszero(_from_exact(T, depth * _exact_rational(max(we, wi)))) && return nothing
+    if iszero(cell)
+        weight = zero(_IonizingESQ)
+        for (c, partners) in bins
+            iszero(c) || (weight = max(weight, _ionizing_es_partner_sum(partners, we)))
+        end
+    else
+        weight = _ionizing_es_partner_sum(bins[cell], we)
+    end
+    haskey(bins, 0) && (weight += _ionizing_es_partner_sum(bins[0], we))
+    _ionizing_es_recombination_probability(T, depth * weight) > 0 ||
+        throw(ArgumentError("recombination removal requires a positive probability"))
+    return nothing
+end
+
+# Only ballistic histories retain all durations. If a single pair was
+# too light to contribute a represented probability, recover that step's
+# eligible ions from the validated seed, birth and removal lists. The
+# earlier cells of untouched ions are unknown.
+function _ionizing_es_earlier_removals(g, rate::T, phase, saved) where {T}
+    stop = length(saved.events) - saved.last.events
+    iszero(stop) && return nothing
+    runs = saved.transport.intervals
+    shortest = minimum(run -> run.dt, runs)
+    lightest = minimum(row -> max(row.before...), view(saved.events, 1:stop))
+    min_depth = _ionizing_es_recombination_depth(g, rate, shortest)
+    !iszero(_from_exact(T, min_depth * _exact_rational(lightest))) && return nothing
+
+    ions = Dict(saved.seeds[2])
+    b = run = j = 1
+    finish = runs[run].count
+    while j <= stop
+        step = saved.events[j].step
+        while step > finish
+            run += 1
+            finish += runs[run].count
+        end
+        while b <= length(saved.births) && saved.births[b].step < step
+            id = phase.initial_nextid + 2UInt64(b - 1) + one(UInt64)
+            ions[id] = saved.births[b].weight
+            b += 1
+        end
+        start = j
+        while j <= stop && saved.events[j].step == step
+            delete!(ions, saved.events[j].ids[2])
+            j += 1
+        end
+        depth = _ionizing_es_recombination_depth(g, rate, runs[run].dt)
+        if iszero(_from_exact(T, depth * _exact_rational(lightest)))
+            bins = Dict(0 => collect(values(ions)))
+            for k = (j-1):-1:start
+                cell = saved.transport.origins[k].cell
+                _ionizing_es_possible_removal!(bins, cell, saved.events[k].before, depth)
+            end
+        end
+        for k = start:(j-1)
+            row = saved.events[k]
+            iszero(row.after[2]) || (ions[row.ids[2]] = row.after[2])
+        end
     end
     return nothing
 end
 
-# An untouched ion remained available throughout the batch. The final
-# positions of untouched electrons and ions still give their reaction
-# cells. Exclude births and partial survivors, which could not pair again.
-function _ionizing_es_possible_survivors(
-    g::FourierGrid{D,T},
-    rec,
-    recent,
-    depth,
-    e,
-    i,
-    ne,
-    ni,
-) where {D,T}
-    (iszero(ne) || iszero(ni)) && return nothing
+# Between two removals in a given cell, every untouched electron saw
+# the same ion inventory. Only the heaviest needs to be tested.
+function _ionizing_es_possible_escape!(bins, largest::Dict{Int,T}, cell, depth) where {T}
+    we = pop!(largest, cell, zero(T))
+    iszero(we) && return nothing
+    lower = depth * _ionizing_es_partner_sum(bins[cell], we)
+    _ionizing_es_recombination_probability(T, lower) < 1 ||
+        throw(ArgumentError("unpaired survivors require a chance to escape recombination"))
+    return nothing
+end
+
+function _ionizing_es_possible_draws(g::FourierGrid{D,T}, rec, phase, saved, e, i) where {D,T}
+    ne, ni = length(e.id) - phase.last.events, length(i.id) - phase.last.events
+    n = saved.last.events
+    recent = view(saved.events, (length(saved.events)-n+1):length(saved.events))
     common = rec isa _IonizingESRecombination
-    high = common ? rec.weight : max(maximum(view(e.weight, 1:ne)), maximum(view(i.weight, 1:ni)))
-    upper = depth * ni * _exact_rational(high)
-    _ionizing_es_recombination_probability(T, upper) < 1 && return nothing
-    paired = Set{UInt64}()
-    if !common
-        for row in recent, s = 1:2
-            iszero(row.after[s]) || push!(paired, row.ids[s])
-        end
+    depth = _ionizing_es_recombination_depth(g, rec.rate, phase.inner.last_dt)
+    low = common ? rec.weight : minimum(row -> max(row.before...), recent; init = T(Inf))
+    weak = n > 0 && iszero(_from_exact(T, depth * _exact_rational(low)))
+    # Count even the later, completely removed ions in the upper bound.
+    high = if common
+        rec.weight
+    else
+        max(
+            maximum(view(e.weight, 1:ne); init = zero(T)),
+            maximum(view(i.weight, 1:ni); init = zero(T)),
+            maximum(row -> row.before[2], recent; init = zero(T)),
+        )
     end
+    upper = depth * (ni + n) * _exact_rational(high)
+    certain = ne > 0 && _ionizing_es_recombination_probability(T, upper) == 1
+    weak || certain || return nothing
+
     strides = _particle_cell_strides(g)
     electrons = _checkpoint_species(e, Val(D), T)
     ions = _checkpoint_species(i, Val(D), T)
-    # The largest untouched electron has the greatest summed hazard in
-    # its cell. Accumulate just its lower bound, even for unequal weights.
-    largest = Dict{Int,T}()
-    for p = 1:ne
-        e.id[p] in paired && continue
-        cell = _particle_linear_cell(electrons, g, p, strides)
-        largest[cell] = max(get(largest, cell, zero(T)), e.weight[p])
+    if common
+        # The positions of common-weight removals are absent. For the
+        # final draw no other removed ions were available. Earlier draws
+        # can only have had more partners.
+        counts = Dict{Int,Int}()
+        for p = 1:ni
+            cell = _particle_linear_cell(ions, g, p, strides)
+            counts[cell] = get(counts, cell, 0) + 1
+        end
+        unit = depth * _exact_rational(rec.weight)
+        if weak
+            bound = 1 + maximum(values(counts); init = 0)
+            _ionizing_es_recombination_probability(T, unit * bound) > 0 ||
+                throw(ArgumentError("recombination removal requires a positive probability"))
+        end
+        if certain
+            for p = 1:ne
+                cell = _particle_linear_cell(electrons, g, p, strides)
+                count = pop!(counts, cell, 0)
+                iszero(count) && continue
+                _ionizing_es_recombination_probability(T, unit * count) < 1 || throw(
+                    ArgumentError("unpaired survivors require a chance to escape recombination"),
+                )
+            end
+        end
+        return nothing
     end
-    sums = Dict{Int,_ExactProductSum}()
+
+    # A surviving member fixes the collision cell even without ballistic
+    # origins. A partially consumed ion is ineligible after its collision.
+    slots = Dict(id => j for (j, row) in enumerate(recent) for id in row.ids)
+    cells = fill(length(g.cbuf) == 1 ? 1 : 0, n)
+    if haskey(saved, :transport)
+        for j = 1:n
+            cells[j] = saved.transport.origins[end-n+j].cell
+        end
+    end
+    bins = Dict{Int,Vector{T}}()
     for p = 1:ni
-        i.id[p] in paired && continue
         cell = _particle_linear_cell(ions, g, p, strides)
-        we = get(largest, cell, zero(T))
-        iszero(we) && continue
-        _add_product!(get!(_ExactProductSum, sums, cell), max(we, i.weight[p]), one(T))
+        j = get(slots, i.id[p], 0)
+        if iszero(j)
+            push!(get!(() -> T[], bins, cell), i.weight[p])
+        else
+            cells[j] = cell
+        end
     end
-    for weight in values(sums)
-        lower = depth * _exact_rational(weight)
-        _ionizing_es_recombination_probability(T, lower) < 1 ||
-            throw(ArgumentError("unpaired survivors require a chance to escape recombination"))
+    # Walk backwards through seed order and the earlier appended births.
+    # At a removal, restore its ion's full opening weight before checking
+    # that draw and any preceding electrons. Unknown cells give no lower
+    # bound for the escape probability check.
+    seeds = (first(row) for row in Iterators.reverse(saved.seeds[1]))
+    earlier = phase.total.events - phase.last.events
+    births = (phase.initial_nextid + 2UInt64(b - 1) for b = earlier:-1:1)
+    p = ne
+    largest = Dict{Int,T}()
+    for id in Iterators.flatten((births, seeds))
+        j = get(slots, id, 0)
+        retained = p > 0 && e.id[p] == id
+        if !iszero(j)
+            cell = retained ? _particle_linear_cell(electrons, g, p, strides) : cells[j]
+            _ionizing_es_possible_escape!(bins, largest, cell, depth)
+            _ionizing_es_possible_removal!(bins, cell, recent[j].before, depth, weak)
+        elseif retained && certain
+            cell = _particle_linear_cell(electrons, g, p, strides)
+            if haskey(bins, cell)
+                largest[cell] = max(get(largest, cell, zero(T)), e.weight[p])
+            end
+        end
+        retained && (p -= 1)
+    end
+    for cell in keys(bins)
+        _ionizing_es_possible_escape!(bins, largest, cell, depth)
     end
     return nothing
 end
@@ -1803,10 +1921,10 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     end
     if phase.step > 0
         g = st.inner.g
-        ne, ni = length(e.id) - phase.last.events, length(i.id) - phase.last.events
-        depth = _ionizing_es_recombination_depth(g, rec.rate, phase.inner.last_dt)
-        _ionizing_es_possible_removals(rec, recent, depth, i, ni)
-        _ionizing_es_possible_survivors(g, rec, recent, depth, e, i, ne, ni)
+        _ionizing_es_possible_draws(g, rec, phase, saved, e, i)
+        if haskey(saved, :transport)
+            _ionizing_es_earlier_removals(g, rec.rate, phase, saved)
+        end
     end
     return nothing
 end

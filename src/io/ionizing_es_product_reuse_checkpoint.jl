@@ -100,8 +100,97 @@ function _ionizing_es_product_probability(
         coefficient === nothing && continue
         total += coefficient * _scaled_positive_rational_root(T, squared, RoundNearest)
     end
-    _ionization_hazard_probability(T, h, total) > 0 ||
-        throw(ArgumentError("neutral product checkpoint birth requires a positive probability"))
+    return _ionization_hazard_probability(T, h, total)
+end
+
+# Older products left over at the end of this interval were available
+# throughout the batch. They give a lower bound on every primary's hazard.
+# Newborn electrons have no turn. The latest cooled primaries are not
+# identified, so allow one apparent forced reaction for each recorded birth.
+function _ionizing_es_product_survivors(
+    st::IonizingElectrostaticPIC{D,T},
+    phase,
+    record,
+    available,
+    frames,
+    geometry,
+    residence_geometry,
+    scale,
+    law,
+    threshold,
+) where {D,T}
+    remaining = record.total.neutral - record.last.neutral - phase.total.neutral
+    iszero(remaining) && return nothing
+    e = phase.inner.species[1]
+    births = phase.last.events
+    n = length(e.id) - births
+    n > births || return nothing
+    older = length(record.events) - record.last.events
+    # The donor velocity is a convex combination of its parents. With
+    # components bounded by u, the relative speed is at most sqrt(12)u,
+    # less than 4u even after rounding the normalized square root.
+    u = maximum(v -> maximum(abs, view(v, 1:n)), e.v)
+    for j = 1:older
+        iszero(available[j]) && continue
+        event = record.events[j]
+        u = max(u, maximum(abs, event.electron_velocity), maximum(abs, event.ion_velocity))
+    end
+    Q = _exact_rational
+    area = law === nothing ? 1 : maximum(law.cross_section)
+    upper = 4Q(u) * scale * area * remaining
+    h = phase.inner.last_dt
+    latest = prevfloat(one(T))
+    if residence_geometry === nothing
+        _ionization_hazard_probability(T, h, upper) < 1 && return nothing
+    else
+        Q(h) * upper <= Q(-log1p(-latest)) && return nothing
+    end
+
+    g = st.inner.g
+    elapsed = record.transport.elapsed
+    batch = if residence_geometry !== nothing
+        _ionizing_es_residence_batch(
+            st,
+            available,
+            record.events,
+            record.transport.origins,
+            older,
+            elapsed - Q(h),
+            h,
+            Int[],
+            T[],
+            residence_geometry,
+            st.product_stock.residence_budget,
+        )
+    end
+    forced = 0
+    for p = 1:n
+        position = map(x -> x[p], e.x)
+        before = map(v -> v[p], e.v)
+        if batch === nothing
+            probability = _ionizing_es_product_probability(
+                g,
+                geometry,
+                record,
+                available,
+                frames,
+                (; position, before),
+                phase.step,
+                elapsed,
+                h,
+                scale,
+                law,
+                threshold,
+            )
+            probability < 1 && continue
+        else
+            cell = _ionizing_es_residence_cell(g, residence_geometry, position)
+            _ionizing_es_residence_event(batch, before, cell, () -> latest) === nothing && continue
+        end
+        forced += 1
+        forced <= births ||
+            throw(ArgumentError("neutral product survivors require a chance to escape ionization"))
+    end
     return nothing
 end
 
@@ -228,8 +317,8 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         if residence_geometry === nothing
             h = record.transport.intervals[cursor.index].dt
             speed = _enclosed_root(_enclose(speed_squared)) * _ionization_rounding(T)
-            _surely_draws(T, _enclose(coefficient) * speed * _enclose(h)) ||
-                _ionizing_es_product_probability(
+            if !_surely_draws(T, _enclose(coefficient) * speed * _enclose(h))
+                probability = _ionizing_es_product_probability(
                     g,
                     geometry,
                     record,
@@ -243,6 +332,12 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
                     law,
                     threshold,
                 )
+                probability > 0 || throw(
+                    ArgumentError(
+                        "neutral product checkpoint birth requires a positive probability",
+                    ),
+                )
+            end
         end
         available[j] -= weight
         _record_ionization_cooling!(work, row.before, row.after, me, birth.weight, frame)
@@ -273,6 +368,18 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         last_work.recoil == phase.last.recoil &&
         sum(available; init = z) + phase.total.neutral == record.total.neutral ||
         throw(ArgumentError("neutral product checkpoint work or remaining stock differs"))
+    _ionizing_es_product_survivors(
+        st,
+        phase,
+        record,
+        available,
+        frames,
+        geometry,
+        residence_geometry,
+        scale,
+        law,
+        threshold,
+    )
     last_stock = (mass = masses.last, energy = energies.last, momentum = momenta.last)
     total_stock = (mass = masses.total, energy = energies.total, momentum = momenta.total)
     unit_mass = Q(me) + Q(st.factors[2][2])

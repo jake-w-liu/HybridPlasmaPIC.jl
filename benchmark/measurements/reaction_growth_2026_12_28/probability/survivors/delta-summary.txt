@@ -1,0 +1,8 @@
+different rows 17
+metric 0 maximum difference 0
+measured 10 maximum difference (1.1102230246251565e-15, 'recoil_directions_ion')
+expected 8 maximum difference (3.3306690738754696e-16, 'warm_events_3.0')
+error_kind 0 maximum difference 0
+error 17 maximum difference (2.055300374337321e-13, 'warm_events_3.0')
+tolerance 0 maximum difference 0
+status 0 maximum difference 0

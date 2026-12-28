@@ -1,0 +1,169 @@
+Checking probe
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r347-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, kind = :separate, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :separate, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :weighted, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :weighted, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :earlier, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000002), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :escape, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :surplus, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :surplus, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :common, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :separate, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :separate, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :weighted, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :weighted, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :earlier, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000002), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float32, kind = :escape, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :surplus, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :surplus, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float32, kind = :common, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :separate, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :separate, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :weighted, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :weighted, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :earlier, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000002), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :escape, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :surplus, transport = true, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :surplus, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :common, transport = false, loader = HybridPlasmaPIC.load_checkpoint!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :separate, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :separate, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :weighted, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :weighted, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :earlier, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000002), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+(T = Float64, kind = :escape, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :surplus, transport = true, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :surplus, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000001, 0x0000000000000003), result = "ArgumentError: unpaired survivors require a chance to escape recombination", unchanged = true)
+(T = Float64, kind = :common, transport = false, loader = HybridPlasmaPIC.load_archive!, claimed = (0x0000000000000003, 0x0000000000000004), result = "ArgumentError: recombination removal requires a positive probability", unchanged = true)
+Sys.maxrss() = 0x0000000045e46000
+Checking product
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r347-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, kind = :hom, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float32, kind = :hom, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float32, kind = :cell_local, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float32, kind = :cell_local, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float32, kind = :ballistic_residence, rate = 1.048576f6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float32, kind = :ballistic_residence, rate = 1.048576f6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float64, kind = :hom, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float64, kind = :hom, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float64, kind = :cell_local, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float64, kind = :cell_local, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float64, kind = :ballistic_residence, rate = 1.048576e6, loader = HybridPlasmaPIC.load_checkpoint!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+(T = Float64, kind = :ballistic_residence, rate = 1.048576e6, loader = HybridPlasmaPIC.load_archive!, expected = 1, claimed = 0, result = "ArgumentError: neutral product survivors require a chance to escape ionization", unchanged = true)
+Sys.maxrss() = 0x0000000045e46000
+Checking enumerate
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r347-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+ok = 665
+bad = 295
+T = Float64
+ok = 721
+bad = 239
+Test Summary:                                          | Pass  Total  Time
+Small ballistic records and independent hazard support | 3842   3842  6.3s
+Sys.maxrss() = 0x0000000045e46000
+Checking stress
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r347-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+n = 1024
+ms = 0.0746
+bytes = 34950
+all ms [0.1818, 0.0746, 0.0713, 0.0888, 0.1081, 0.0739, 0.2546, 0.07440000000000001, 0.0701]
+n = 2048
+ms = 0.1884
+bytes = 59645
+all ms [0.2087, 0.20049999999999998, 0.22790000000000002, 0.18560000000000001, 0.1782, 0.17980000000000002, 0.1884, 0.1913, 0.178]
+n = 4096
+ms = 0.2775
+bytes = 111972
+all ms [0.2514, 0.25680000000000003, 0.257, 0.2501, 0.3074, 0.2775, 0.3099, 0.28350000000000003, 0.34890000000000004]
+n = 8192
+ms = 0.46940000000000004
+bytes = 220011
+all ms [0.47100000000000003, 0.464, 0.47590000000000005, 0.4647, 0.46440000000000003, 0.4595, 0.46940000000000004, 0.481, 0.46940000000000004]
+times[3] / times[1] = 3.719839142091153
+times[var"end"] / times[1] = 6.2922252010723865
+Sys.maxrss() = 0x0000000045e46000
+Checking late
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r347-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float32
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float32
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+T = Float32
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+T = Float64
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float64
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float64
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+T = Float64
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+Test Summary:                            | Pass  Total  Time
+A183 late exhaustion after recombination |   68     68  0.8s
+Sys.maxrss() = 0x0000000045e46000
+Checking independent
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r347-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, d = 1, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 1, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 1, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 1, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 2, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float32, d = 3, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 1, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 2, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.NGP(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.CIC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.TSC(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+(T = Float64, d = 3, shape = HybridPlasmaPIC.PCS(), n = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2])
+Test Summary:                             |  Pass  Total     Time
+Independent charged recombination closure | 15164  15164  1m29.1s
+Sys.maxrss() = 0x00000000495ad000
+exit = 0
