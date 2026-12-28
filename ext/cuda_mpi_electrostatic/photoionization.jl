@@ -41,6 +41,30 @@ function _dcp_photo_stock(st, cfg)
     return _CESPhotoStock(records, _CHStatus(undef, 2))
 end
 
+# Replay by ordinal in the existing sorted order. A changed optical depth
+# can leave both prefix lengths and every ordering comparison unchanged.
+function _dcp_photo_native_depths!(status, records, key, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds depth, slot = records[p]
+        isequal(depth, _ces_photo_optical_depth(slot, key)) || _ch_flag!(status, 4, p, 0)
+    end
+    return nothing
+end
+
+function _dcp_photo_native_stock(st)
+    records = st.photo_stock.lifetimes
+    _ch_launch!(
+        st,
+        "native neutral optical depths",
+        _dcp_photo_native_depths!,
+        length(records),
+        records,
+        _ces_photo_key(_ces_photo_config(st.configuration)),
+    )
+    return nothing
+end
+
 function _dcp_photo_prefixes(st, opening, closing)
     cfg = _ces_photo_config(st.configuration)
     local_counts = _dcp_gpu(st, "local neutral optical prefixes") do
@@ -192,6 +216,9 @@ end
 function _dcp_photo_issued(st, species, phase, records, time)
     policy = _ces_photo_config(st.configuration)
     counts, offsets, requests, rows = _dcp_stage(st, "saved reaction ID requests") do
+        # Keep the temporary vectors local to this closure. Capturing
+        # the outer bindings boxes each indexed request and mask row.
+        local counts, offsets, rows
         counts = zeros(Cint, st.size)
         for (s, ps) in enumerate(species), id in ps.id
             slot = _dcp_pair_slot(id, phase.initial_max_id, policy.capacity, s)

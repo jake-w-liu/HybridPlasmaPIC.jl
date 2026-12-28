@@ -1,0 +1,5 @@
+Julia 1.13.5 MPI.jl 0.20.29 Microsoft MPI 10.1.12498.52
+(issued = 1024, capacity = 2048, rows = 2048, elapsed = 0.0012636, allocated_bytes = 968346, bytes_per_product = 472.8251953125)
+(issued = 16384, capacity = 32768, rows = 32768, elapsed = 0.0316165, allocated_bytes = 16543304, bytes_per_product = 504.861572265625)
+(issued = 262144, capacity = 524288, rows = 524288, elapsed = 0.2282627, allocated_bytes = 265743880, bytes_per_product = 506.86622619628906)
+exit = 0

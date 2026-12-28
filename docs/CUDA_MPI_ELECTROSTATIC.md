@@ -350,6 +350,13 @@ replays both products of the latest batch on their physical owner devices.
 An incompatible native optical implementation rejects the restart before
 publication.
 
+Before creating a checkpoint generation, the writer also replays the latest
+birth positions and velocities on their physical owners. It verifies the
+optical depths on the GPUs that own the neutral stock. When the last step
+contains reactions, the writer uses the reader's ordinal query and reply
+exchange to identify the affected rows. A failed replay leaves the prior
+manifest in place.
+
 For both growth policies, checkpoint writes and restores enforce the global
 `birth_limit` at every earlier step of the rounded clock. If the number of
 earlier reactions exceeds that limit, optical stock owners send one 64-bit

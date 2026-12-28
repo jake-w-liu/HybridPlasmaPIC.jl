@@ -64,8 +64,20 @@ function cyclic_sources(capacity, count, shape, photo)
             # singleton paths. CUDA bitonic sort needs a nonempty input.
             state =
                 (; rank = r, size = count, status = dev(zeros(Int64, 3)), stream = CUDA.stream())
-            records = K._dcp_photo_stock(state, (; capacity, seed = SEED)).lifetimes
+            policy = (; capacity, seed = SEED)
+            stock = K._dcp_photo_stock(state, policy)
+            records = stock.lifetimes
             @test Array(records) == sort(actual)
+            configuration = (photoionization = policy,)
+            owned = (; state..., configuration, photo_stock = stock)
+            @test K._dcp_photo_native_stock(owned) === nothing
+            if n > 0
+                d, slot = first(Array(records))
+                copyto!(records, 1, [(nextfloat(d), slot)], 1, 1)
+                @test_throws "native neutral optical depths" K._dcp_photo_native_stock(owned)
+                copyto!(records, 1, [(d, slot)], 1, 1)
+                @test K._dcp_photo_native_stock(owned) === nothing
+            end
             # Check the ordering against a separate host evaluation.
             sort!(slots; by = i -> (depth(i), i))
             @test last.(Array(records)) == slots
@@ -139,6 +151,32 @@ function cyclic_sources(capacity, count, shape, photo)
                 Val(photo),
             ),
         )
+        # The same local replay runs before saving and before restoring.
+        # A changed position or velocity still has the original ID and tag.
+        policy = (; capacity, seed = SEED, tag, weight = 0.125)
+        source =
+            photo ? (photoionization = (; policy..., speeds),) :
+            (pair_supply = (; policy..., velocity = speeds),)
+        configuration = (; L = (1.0,), source...)
+        owner = (; status = dev(zeros(Int64, 3)), stream = CUDA.stream(), configuration)
+        particles = map(enumerate((left, right))) do (s, a)
+            q, m = s == 1 ? (-1.0, 1.0) : (1.0, 4.0)
+            ParticleSet{1,Float64}((a[1],), a[2:4], a[5], a[6], a[7], q, m)
+        end
+        batch = (initial_max_id = origin, born = capacity, last_born = capacity)
+        latest = photo ? [ones(UInt8, n) for _ = 1:2] : nothing
+        verify() = K._dcp_replay_births(owner, particles, batch, latest)
+        @test verify() === nothing
+        if n > 0
+            for a in (left[3], right[1])
+                original = last(Array(a))
+                changed = iszero(original) ? 0.125 : nextfloat(original)
+                copyto!(a, n, [changed], 1, 1)
+                @test_throws "latest committed" verify()
+                copyto!(a, n, [original], 1, 1)
+                @test verify() === nothing
+            end
+        end
         keys = map(enumerate((left, right))) do (s, a)
             @test Array(a[1]) == x.(slots)
             @test Array(a[6]) == id.(slots, s)

@@ -1455,6 +1455,14 @@ positive residues per shape. A separate 512-bit calculation exposed
 passed 30,980 checks and 3,996 targeted crossings per CUDA runtime.
 Inter-device transport is still unverified.
 
+**P15 reaction checkpoint writer.** The writer now replays the
+latest products and original optical depths before creating a
+generation. [Device replay](../benchmark/measurements/slab_routes_2026_12_28/seams/sources.md)
+rejected ten altered records on each CUDA runtime. A local replay
+of 524,288 product rows allocated 22.55 MB, down from 265.74 MB.
+The collective rejection and manifest preservation test needs
+multiple physical devices.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

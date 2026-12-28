@@ -218,6 +218,56 @@ function _dcp_shard(s, cfg, rank, owned, phase, schema)
     return nothing
 end
 
+function _dcp_replay_births(st, particles, pair, latest)
+    iszero(pair.last_born) && return nothing
+    cfg = st.configuration
+    photo = _ces_photo_config(cfg)
+    photo === nothing && return _dcp_pair_replay(st, particles, pair)
+    for (s, ps) in enumerate(particles)
+        _ch_launch!(
+            st,
+            "latest committed reaction product replay",
+            _dcp_photo_birth_replay!,
+            length(ps.id),
+            _ch_binding(ps),
+            _ch_device_vector(latest[s]),
+            pair.initial_max_id,
+            photo.capacity,
+            s,
+            _ces_photo_key(photo),
+            only(cfg.L),
+            photo.weight,
+            photo.speeds,
+            photo.tag,
+        )
+    end
+    return nothing
+end
+
+# A checksum can seal a modified product just as easily as a valid one.
+# Enforce the reader's birth replay before creating a checkpoint generation.
+function _dcp_verify_source_write(st, state)
+    pair = _dcp_checkpoint_pair(state.phase)
+    pair === nothing && return nothing
+    latest = nothing
+    if st.photo_stock !== nothing
+        _dcp_gpu(st, "optical checkpoint origin") do
+            _dcp_photo_native_stock(st)
+        end
+        _dcp_photo_history(st, state.phase, state.optical_stock)
+        if pair.last_born > 0
+            latest =
+                _dcp_photo_issued(st, state.species, pair, state.optical_stock, state.phase.time)
+        end
+    end
+    if pair.last_born > 0
+        _dcp_gpu(st, "checkpoint birth replay") do
+            _dcp_replay_births(st, st.species, pair, latest)
+        end
+    end
+    return nothing
+end
+
 """
     save_mpi_checkpoint(dir, st::CUDAMPIElectrostaticStepper)
 
@@ -233,9 +283,7 @@ function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
             _dcp_checkpoint_phase(state.phase, st)
             _dcp_shard(state, st, state.phase)
         end
-        if st.photo_stock !== nothing
-            _dcp_photo_history(st, state.phase, state.optical_stock)
-        end
+        _dcp_verify_source_write(st, state)
         manifest_path = joinpath(base, _DCP_MANIFEST)
         generation = _dcp_stage(st, "checkpoint generation") do
             if st.rank == 0
@@ -284,6 +332,7 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
     latest = if photo !== nothing
         _dcp_gpu(st, "live optical stock binding") do
             _dcp_storage(st)
+            admitted_ids || _dcp_photo_native_stock(st)
         end
         _dcp_photo_verify_clock(st, pair, phase.time)
         if admitted_ids
@@ -332,27 +381,8 @@ function _dcp_restore!(st, state, phase, layout = st.layout; admitted_ids = fals
         pair_rows = if pair === nothing
             nothing
         else
-            if photo === nothing
-                _dcp_pair_replay(st, particles, pair)
-            elseif latest !== nothing
-                for (s, ps) in enumerate(particles)
-                    _ch_launch!(
-                        st,
-                        "latest committed reaction product replay",
-                        _dcp_photo_birth_replay!,
-                        length(ps.id),
-                        _ch_binding(ps),
-                        _ch_device_vector(latest[s]),
-                        pair.initial_max_id,
-                        photo.capacity,
-                        s,
-                        _ces_photo_key(photo),
-                        only(cfg.L),
-                        photo.weight,
-                        photo.speeds,
-                        photo.tag,
-                    )
-                end
+            if photo === nothing || latest !== nothing
+                _dcp_replay_births(st, particles, pair, latest)
             end
             _dcp_bath_bind(particles, st.pair_rows, nothing)
         end

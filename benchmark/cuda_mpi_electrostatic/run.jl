@@ -205,6 +205,42 @@ function changed_origin(st)
     return nothing
 end
 
+# At step one, every particle above the original ID maximum belongs to
+# the latest batch. An edited transverse component must fail before the
+# new generation is created, even when only one rank has that product.
+function reject_edited_birth(st, path)
+    before = cuda_mpi_electrostatic_host_snapshot(st)
+    inventory() = (readdir(path), read(joinpath(path, "cuda-slab-es.manifest")))
+    saved = on_root(inventory)
+    ps = before.species[1]
+    i = findfirst(>(st.pair_supply.initial_max_id), ps.id)
+    writer = MPI.Allreduce(i === nothing ? st.size : st.rank, min, WORLD)
+    @assert writer < st.size
+    function set_velocity(edited)
+        checked() do
+            st.rank == writer || return
+            v = edited ? ps.v[2][i] + 1.0 : ps.v[2][i]
+            CUDA.stream!(st.stream) do
+                copyto!(st.species[1].v[2], i, [v], 1, 1)
+                CUDA.synchronize(st.stream)
+            end
+        end
+    end
+    try
+        set_velocity(true)
+        rejected("latest committed") do
+            save_mpi_checkpoint(path, st)
+        end
+    finally
+        set_velocity(false)
+    end
+    after = cuda_mpi_electrostatic_host_snapshot(st)
+    checked() do
+        @assert isequal(before, after)
+        st.rank == 0 && @assert inventory() == saved
+    end
+end
+
 function write_case(case, directory, layout)
     with_solver(case, initial_rows(case)) do st
         old = uniform(st.size)
@@ -234,6 +270,7 @@ function write_case(case, directory, layout)
         measured(:save) do
             save_mpi_checkpoint(path, st)
         end
+        case.schema in (13, 17) && reject_edited_birth(st, path)
         measured(:next_step) do
             step!(st)
         end
