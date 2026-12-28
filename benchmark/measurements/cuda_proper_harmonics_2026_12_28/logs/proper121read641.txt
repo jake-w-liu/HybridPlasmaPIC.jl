@@ -1,0 +1,59 @@
+BACKEND (version = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", source = "<scratch>\\proper121-src\\src\\HybridPlasmaPIC.jl", blas = 1, threads = 1)
+Float32 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float32 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float32 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float32 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float32 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float32 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float32 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float32 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float32 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float32 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float32 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float32 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float64 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float64 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float64 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float64 D1: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float64 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float64 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float64 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float64 D2: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float64 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float64 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Float64 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:29
+  Expression: isequal(snap(target), saved)
+Float64 D3: Test Failed at <scratch>\proper121-src\benchmark\measurements\cuda_proper_harmonics_2026_12_28\fresh.jl:32
+  Expression: isequal(snap(target), advanced)
+Test Summary:                 | Pass  Fail  Total     Time
+Fresh CUDA proper stream read |   48    24     72  1m06.0s
+  Float32 D1                  |    8     4     12    18.3s
+  Float32 D2                  |    8     4     12    10.1s
+  Float32 D3                  |    8     4     12     9.9s
+  Float64 D1                  |    8     4     12    11.3s
+  Float64 D2                  |    8     4     12     8.1s
+  Float64 D3                  |    8     4     12     8.3s
+ERROR: LoadError: Some tests did not pass: 48 passed, 24 failed, 0 errored, 0 broken.
+exit = 1

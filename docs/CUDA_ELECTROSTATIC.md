@@ -244,7 +244,13 @@ measured time orders of 1.967–2.011. TSC mesh refinement passed
 at 16–64 cells. Fourteen coarser order checks remain outside the
 original limits. In a [separate loading study](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/README.md#the-original-fourteen-misses),
 two strata per axis gave orders of 1.7346–2.0274 over 8–32 cells per
-axis. Half-step velocity conversion and drift share a
+axis. An [independent harmonic calculation](../benchmark/measurements/cuda_proper_harmonics_2026_12_28/README.md)
+reproduces the seven coarse misses in each precision. On the
+parallel D1 sheet the second harmonic shifts the position order
+below 1.7. In D3 the sampled linear response already misses all
+six limits. Both CUDA.jl versions continued all six raw and archive
+restart cases bitwise after accounting for the two package version
+strings. Half-step velocity conversion and drift share a
 kernel to avoid rereading the three temporary velocity components.
 
 ## Cartesian velocity bath

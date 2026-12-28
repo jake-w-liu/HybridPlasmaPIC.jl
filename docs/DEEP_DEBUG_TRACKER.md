@@ -1060,6 +1060,17 @@ identifiers and random streams. It passed all 1,722 comparisons,
 3,823 focused assertions and the 64 Case 49 thresholds. Timings on
 subnormal inputs increased. Ordinary allocations stayed at 448 bytes.
 
+**P14 proper velocity and full physical rerun.** The [direct Fourier
+study](../benchmark/measurements/cuda_proper_harmonics_2026_12_28/README.md) reproduced 14 missed coarse orders on both
+releases. Same-version snapshot and continuation tests passed all
+72 checks per reader. All 24 literal cross-version comparisons failed
+per direction on the two version strings. Separate checks of both
+versions and all remaining data passed 96 each way. At `81962ad2`
+the full physical [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/81962ad2-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/81962ad2-6.txt)
+suites passed 85,718 checks each in 49m49s and 51m29s. The focused
+coarse studies are separate and remain failed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,10 @@
+BACKEND (version = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", source = "<scratch>\\proper121-src\\src\\HybridPlasmaPIC.jl", blas = 1, threads = 1)
+(mode = "write", R = Float32, D = 1)
+(mode = "write", R = Float32, D = 2)
+(mode = "write", R = Float32, D = 3)
+(mode = "write", R = Float64, D = 1)
+(mode = "write", R = Float64, D = 2)
+(mode = "write", R = Float64, D = 3)
+Test Summary:                  | Pass  Total     Time
+Fresh CUDA proper stream write |   24     24  1m12.9s
+exit = 0

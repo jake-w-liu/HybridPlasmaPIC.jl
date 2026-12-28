@@ -1,0 +1,10 @@
+BACKEND (version = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", source = "<scratch>\\proper121-src\\src\\HybridPlasmaPIC.jl", blas = 1, threads = 1)
+(from = "6.4.1", to = "6.6.0", R = Float32, D = 1)
+(from = "6.4.1", to = "6.6.0", R = Float32, D = 2)
+(from = "6.4.1", to = "6.6.0", R = Float32, D = 3)
+(from = "6.4.1", to = "6.6.0", R = Float64, D = 1)
+(from = "6.4.1", to = "6.6.0", R = Float64, D = 2)
+(from = "6.4.1", to = "6.6.0", R = Float64, D = 3)
+Test Summary:                           | Pass  Total   Time
+Fresh CUDA proper stream 6.4.1 to 6.6.0 |   96     96  55.8s
+exit = 0
