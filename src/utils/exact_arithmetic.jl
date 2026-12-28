@@ -933,6 +933,15 @@ end
 function _exact_float_sum(values::AbstractArray{T}) where {T<:Union{Float16,Float32,Float64}}
     Q = Rational{BigInt}
     isempty(values) && return Q(0)
+    # A flushing mode can equate distinct stored values to zero, including
+    # during conversion to a rational. The dot product with one retains their bits.
+    if Base.get_zero_subnormals()
+        total = _ExactProductSum()
+        for value in values
+            _add_product!(total, value, one(T))
+        end
+        return _exact_rational(total)
+    end
     reference = first(values)
     isfinite(reference) || throw(ArgumentError("exact dyadic sum requires finite values"))
     minimum_exponent = iszero(reference) ? typemax(Int) : last(frexp(reference))

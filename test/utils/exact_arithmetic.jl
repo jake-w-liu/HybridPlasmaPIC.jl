@@ -279,6 +279,10 @@ end
     for values in (T[m, m, m, u, -m], T[1, u, u, 0], T[u, m, m])
         @test H._exact_float_sum(values) == sum(Q, values)
     end
+    for values in (T[u], T[0, u], T[u, u, -u], T[1, -1, u], T[m, u, -m])
+        expected = sum(Q, values)
+        @test without_subnormals(() -> H._exact_float_sum(values)) == expected
+    end
     @test_throws "requires finite" H._exact_float_sum(T[Inf, 1])
     @test_throws "requires finite" H._exact_float_sum(T[1, NaN])
 end

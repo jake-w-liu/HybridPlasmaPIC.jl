@@ -1,0 +1,235 @@
+Starting inventory_pre with 16.3730354309082 GiB free at 2026-12-29T00:29:54.6979041+08:00
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Float32 Float32[1.0f-45] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//713623846352979940529142984724747568191373312
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float32 Float32[0.0, 1.0f-45] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//713623846352979940529142984724747568191373312
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float32 Float32[1.0f-45, 1.0f-45, -1.0f-45] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//713623846352979940529142984724747568191373312
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float32 Float32[1.0, -1.0, 1.0f-45] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//713623846352979940529142984724747568191373312
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float32 Float32[5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 3//85070591730234615865843651857942052864
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float32 Float32[3.4028235f38, 5.877472f-39, -3.4028235f38, -1.0f-45] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 4194303//713623846352979940529142984724747568191373312
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float32 q=8.507059e37 w=5.877472e-39 expected charge=1//2 background=0.0 normal=rejected flushed=accepted
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:44
+  Expression: flushed == status
+   Evaluated: accepted == rejected
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float32 q=8.507059e37 w=5.877472e-39 expected charge=1//2 background=-0.5 normal=accepted flushed=rejected
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:44
+  Expression: flushed == status
+   Evaluated: rejected == accepted
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float64 [5.0e-324] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float64 [0.0, 5.0e-324] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float64 [5.0e-324, 5.0e-324, -5.0e-324] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float64 [1.0, -1.0, 5.0e-324] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float64 [1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 3//44942328371557897693232629769725618340449424473557664318357520289433168951375240783177119330601884005280028469967848339414697442203604155623211857659868531094441973356216371319075554900311523529863270738021251442209537670585615720368478277635206809290837627671146574559986811484619929076208839082406056034304
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Float64 [1.7976931348623157e308, 1.1125369292536007e-308, -1.7976931348623157e308, -5.0e-324] sum / expected = 0//1
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:31
+  Expression: actual == expected
+   Evaluated: 0//1 == 2251799813685247//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:31 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float64 q=4.49423283715579e307 w=1.1125369292536007e-308 expected charge=1//2 background=0.0 normal=rejected flushed=accepted
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:44
+  Expression: flushed == status
+   Evaluated: accepted == rejected
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T=Float64 q=4.49423283715579e307 w=1.1125369292536007e-308 expected charge=1//2 background=-0.5 normal=accepted flushed=rejected
+
+Exact inventories and neutrality in a flushing mode: Test Failed at <audit>\inventory_pre.jl:44
+  Expression: flushed == status
+   Evaluated: rejected == accepted
+  Stacktrace:
+   [1] top-level scope
+     @ <audit>\inventory_pre.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <audit>\inventory_pre.jl:44 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                       | Pass  Fail  Total  Time
+Exact inventories and neutrality in a flushing mode |    6    16     22  2.3s
+RNG of the outermost testset: Random.Xoshiro(0x0341ed1795d73eb1, 0xc1a3a87525be4675, 0xdb5b988a59157fe0, 0xdb109333f5f90bff, 0x8e6ae7967e4ce569)
+ERROR: LoadError: Some tests did not pass: 6 passed, 16 failed, 0 errored, 0 broken.
+in expression starting at <audit>\inventory_pre.jl:23
+Exit 1 2026-12-29T00:30:20.6145436+08:00

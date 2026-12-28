@@ -1,0 +1,28 @@
+Starting inventory_post with 12.6929893493652 GiB free at 2026-12-29T00:31:05.5416435+08:00
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+Float32 Float32[1.0f-45] sum / expected = 1//1
+Float32 Float32[0.0, 1.0f-45] sum / expected = 1//1
+Float32 Float32[1.0f-45, 1.0f-45, -1.0f-45] sum / expected = 1//1
+Float32 Float32[1.0, -1.0, 1.0f-45] sum / expected = 1//1
+Float32 Float32[5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39, 5.877472f-39] sum / expected = 1//1
+Float32 Float32[3.4028235f38, 5.877472f-39, -3.4028235f38, -1.0f-45] sum / expected = 1//1
+T=Float32 q=8.507059e37 w=5.877472e-39 expected charge=1//2 background=0.0 normal=rejected flushed=rejected
+T=Float32 q=8.507059e37 w=5.877472e-39 expected charge=1//2 background=-0.5 normal=accepted flushed=accepted
+Float64 [5.0e-324] sum / expected = 1//1
+Float64 [0.0, 5.0e-324] sum / expected = 1//1
+Float64 [5.0e-324, 5.0e-324, -5.0e-324] sum / expected = 1//1
+Float64 [1.0, -1.0, 5.0e-324] sum / expected = 1//1
+Float64 [1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308, 1.1125369292536007e-308] sum / expected = 1//1
+Float64 [1.7976931348623157e308, 1.1125369292536007e-308, -1.7976931348623157e308, -5.0e-324] sum / expected = 1//1
+T=Float64 q=4.49423283715579e307 w=1.1125369292536007e-308 expected charge=1//2 background=0.0 normal=rejected flushed=rejected
+T=Float64 q=4.49423283715579e307 w=1.1125369292536007e-308 expected charge=1//2 background=-0.5 normal=accepted flushed=accepted
+Test Summary:                                       | Pass  Total  Time
+Exact inventories and neutrality in a flushing mode |   22     22  1.8s
+Test Summary:    | Pass  Total  Time
+Exact arithmetic | 7167   7167  6.6s
+Test Summary:                      | Pass  Total   Time
+Periodic electrostatic collections |  295    295  35.7s
+Exit 0 2026-12-29T00:32:11.8733487+08:00

@@ -383,6 +383,17 @@ end
     check_rejected(() -> advance!(run...), "velocity exceeds the range", run...)
 end
 
+@testset "A subnormal weight carries finite charge, $T" for T in (Float32, Float64)
+    g = FourierGrid((4,), (one(T),))
+    ps = ParticleSet{1,T}(1; q = inv(floatmin(T)), m = 1)
+    ps.weight[1] = floatmin(T) / 2
+    @test Q(ps.q) * Q(only(ps.weight)) == 1 // 2
+    without_subnormals() do
+        @test_throws "neutral total charge" ElectrostaticPIC(g, [ps])
+        @test ElectrostaticPIC(g, [ps]; background_charge = -1 / 2) isa ElectrostaticPIC
+    end
+end
+
 struct OtherShape <: H.ShapeFunction end
 
 @testset "Invalid options and altered models are rejected" begin
