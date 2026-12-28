@@ -752,6 +752,18 @@ function _cgl_divergence!(out, vector, g::FourierGrid{D,T}) where {D,T}
     return out
 end
 
+# If one spatial component dominates everywhere, resolve its diagonal
+# from p_parallel and the two small transverse projections. This avoids
+# subtracting derivatives of order p_perp to recover a small axial force.
+# The identity needs a unit direction, so retain the original expansion
+# whenever the magnitude floor is active.
+@inline function _cgl_dominant_axis(x, y, z, D)
+    abs(x) / 2 > max(abs(y), abs(z)) && return 1
+    D >= 2 && abs(y) / 2 > max(abs(x), abs(z)) && return 2
+    D >= 3 && abs(z) / 2 > max(abs(x), abs(y)) && return 3
+    return 0
+end
+
 function _anisotropic_pressure_force_core!(
     Fp,
     n,
@@ -770,8 +782,12 @@ function _anisotropic_pressure_force_core!(
     Tfield = eltype(n)
     Bx, By, Bz = B
     bx, by, bz = bvec
+    axis = _cgl_dominant_axis(first(Bx), first(By), first(Bz), D)
+    axial = true
+    parallel = first(Vwork)
     @inbounds for I in eachindex(n)
-        bm = max(hypot(Bx[I], By[I], Bz[I]), bf)
+        magnitude = hypot(Bx[I], By[I], Bz[I])
+        bm = max(magnitude, bf)
         isfinite(bm) || throw(ArgumentError("CGL magnetic-field magnitude must be finite"))
         bx[I] = Bx[I] / bm
         by[I] = By[I] / bm
@@ -782,15 +798,42 @@ function _anisotropic_pressure_force_core!(
             throw(ArgumentError("CGL pressure exceeds numeric range"))
         pperp[I] = pp
         dp[I] = ppar - pp                          # Δp = p_∥ − p_⊥
+        if axis != 0
+            if magnitude < bf || _cgl_dominant_axis(Bx[I], By[I], Bz[I], D) != axis
+                axis = 0
+            else
+                parallel[I] = ppar
+                axial &= iszero(B[mod1(axis + 1, 3)][I]) && iszero(B[mod1(axis + 2, 3)][I])
+            end
+        end
     end
-    _cgl_gradient!(gp, pperp, g)                   # ∇p_⊥ (D spatial components)
+    if axis == 0
+        _cgl_gradient!(gp, pperp, g)
+    else
+        for d = 1:D
+            deriv!(gp[d], d == axis ? parallel : pperp, g, d)
+        end
+        if axial
+            for d = 1:3
+                d <= D ? copyto!(Fp[d], gp[d]) : fill!(Fp[d], zero(Tfield))
+            end
+            return Fp
+        end
+    end
     @inbounds for i = 1:3
         bi = bvec[i]
         for j = 1:D                                # V^(i)_j = Δp b_j b_i
             Vj = Vwork[j]
             bj = bvec[j]
-            for I in eachindex(n)
-                Vj[I] = dp[I] * bj[I] * bi[I]
+            if i == j == axis
+                a, b = bvec[mod1(i + 1, 3)], bvec[mod1(i + 2, 3)]
+                for I in eachindex(n)
+                    Vj[I] = -(dp[I] * a[I] * a[I] + dp[I] * b[I] * b[I])
+                end
+            else
+                for I in eachindex(n)
+                    Vj[I] = dp[I] * bj[I] * bi[I]
+                end
             end
         end
         _cgl_divergence!(divi, Vwork, g)            # Σ_j ∂_j( Δp b_j b_i )
@@ -821,7 +864,10 @@ with `p_⊥ = C_⊥ n|B|`, `p_∥ = C_∥ n³/|B|²`. The first term is `∇p_�
 components only); the second is the divergence of the field-aligned stress, done with
 `divergence!` over the `D` grid directions. In the isotropic limit `p_∥ = p_⊥` (`Δp=0`)
 this reduces to `∇p_⊥`, i.e. the scalar `∇p_e`. `|B|` is floored by `bfloor` to protect
-`b`.
+`b`. When one spatial component of B exceeds twice each other component in
+magnitude everywhere and the floor is inactive, its diagonal uses
+`p_∥ − (p_∥ − p_⊥) ∑_{j ≠ i} b_j²`. Differentiating the two contributions
+separately preserves a weak parallel force in a strong perpendicular pressure.
 
 Direct calls allocate their scratch. Solver calls reuse `HybridFields` workspaces so
 repeated CGL Ohm and magnetic-subcycle evaluations do not allocate full grids.

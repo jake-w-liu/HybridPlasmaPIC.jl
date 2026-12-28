@@ -619,6 +619,17 @@ All eleven core jobs and their steps passed at
 [`31ef65af`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52209801959)
 and [`a62a6b9f`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52211102783).
 
+**Serial gyrotropic pressure.** The D1 cancellation also affected every
+spatial axis in the serial closure. On four nodes with density
+`(1,2,1,1)`, `Cperp=2^60` and `Cpar=1`, the axial pressure force
+vanished instead of giving 7π/4. Resolve the dominant diagonal from
+parallel pressure and the transverse correction, with the original
+expansion retained under an active field floor or a change of dominant
+axis. All 240 extreme scale checks and 144 restoration checks passed
+on the corrected source. Twelve previous collisional states retained
+their fields and RNG on raw and archived restore. Future kicks can
+differ from trajectories produced with the cancelled pressure.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

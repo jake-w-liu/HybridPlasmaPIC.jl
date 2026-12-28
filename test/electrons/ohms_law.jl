@@ -82,6 +82,38 @@ end
     end
 end
 
+# On four nodes the odd Fourier derivative at the origin is π/4 times
+# the difference between nodes two and four. Evaluate the diagonal as
+# a sum of principal projections independently of the force routine.
+@testset "CGL principal pressure $T D$D axis $axis" for T in (Float32, Float64), D = 1:3, axis = 1:D
+
+    cells = ntuple(d -> d == axis ? 4 : 2, D)
+    g = FourierGrid(cells, T.(cells))
+    f = HybridFields{D,T}(cells; anisotropic = true)
+    for I in CartesianIndices(cells)
+        f.n[I] = I[axis] == 2 ? 2 : 1
+    end
+    law = CGLElectrons{T}(ldexp(one(T), 60), one(T))
+    out = ntuple(_ -> similar(f.n), 3)
+    for tilt in T.((0, 2.0^-30, 2.0^-24))
+        for d = 1:3
+            fill!(f.B[d], d == axis ? -one(T) : tilt)
+        end
+        r = 2 * BigFloat(tilt)^2
+        diagonal(n) = n^3 / (1 + r)^2 + BigFloat(law.Cperp) * n * r / sqrt(1 + r)
+        expected = T(big(π) / 4 * (diagonal(2) - diagonal(1)))
+        anisotropic_pressure_force!(out, f.n, f.B, law, g)
+        @test out[axis][1] ≈ expected rtol = 16eps(T) atol = 0
+        ohms_law!(f, HybridModel(law), g)
+        @test f.E[axis][1] ≈ -expected rtol = 16eps(T) atol = 0
+    end
+    # Below the magnetic floor b is not a unit vector.
+    foreach(a -> fill!(a, zero(T)), f.B)
+    fill!(f.B[axis], T(0.5))
+    anisotropic_pressure_force!(out, f.n, f.B, law, g; bfloor = one(T))
+    @test out[axis][1] ≈ T(π / 4 * (0.75 * law.Cperp + 7 / 4)) rtol = 16eps(T)
+end
+
 @testset "The inertia of the electrons stops transverse waves of any length" begin
     wave = Float32[0, 1, 0, -1]
     for (L, de2, transverse) in ((1.0f-37, 1.0f0, 0), (1.0f38, floatmax(Float32), 1))
