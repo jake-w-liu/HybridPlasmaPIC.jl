@@ -214,6 +214,17 @@ On Julia 1.13.5 with HDF5.jl 0.17.5 the 19,200 profile differences agreed
 with independent periodic indexing and interpolation in Python and h5py
 to within 8.4 × 10⁻¹⁷.
 
+### Density coordinates relative to the magnetic front
+
+[Shifting the published density](../../benchmark/measurements/oblique_density_2026_12_28/README.md)
+by half a cell in either direction leaves both base proton errors above
+10%. The six runs that vary the length of the domain at 1% helium also
+exceed the proton limit for every nonnegative weighted average of
+profiles shifted by at most two ion inertial lengths, with weights
+summing to one. The published grid registration is unknown. This bound
+leaves the original scoring and the time difference between the two
+profiles unchanged.
+
 ### Proton pressure in a late cut
 
 A [separate reduction of the published instability thresholds](../../benchmark/measurements/preisser_pressure_2026_12_27/README.md)

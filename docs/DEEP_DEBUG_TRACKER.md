@@ -1303,6 +1303,12 @@ Julia 1.13.5. [Raycon](../benchmark/measurements/raycon_subspace_2026_12_28/jt18
 passed 334 checks. The local run used the same Raycon source with
 an earlier, unloaded device collision extension.
 
+**P26 density coordinates.** The [exact registration bounds](../benchmark/measurements/oblique_density_2026_12_28/README.md)
+place all six paired length runs above the 10% proton limit for shifts
+and mixtures within two ion inertial lengths. A separate minimizer
+checked all 16 bounds, 96 offset errors and 24 archived decisions.
+The physical grid registration in the source archive remains unknown.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
