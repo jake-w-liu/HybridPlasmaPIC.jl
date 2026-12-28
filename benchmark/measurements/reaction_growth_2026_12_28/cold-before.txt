@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Accepted impossible transfer Float32 n=1 .bin resulting next-step births 1 vs 0
+Accepted impossible transfer Float32 n=1 .bad resulting next-step births 1 vs 0
+Sys.maxrss() = 0x0000000032f77000
+Accepted impossible transfer Float32 n=8 .bin resulting next-step births 8 vs 0
+Accepted impossible transfer Float32 n=8 .bad resulting next-step births 8 vs 0
+Sys.maxrss() = 0x0000000032f77000
+Accepted impossible transfer Float64 n=1 .bin resulting next-step births 1 vs 0
+Accepted impossible transfer Float64 n=1 .bad resulting next-step births 1 vs 0
+Sys.maxrss() = 0x0000000032f77000
+Accepted impossible transfer Float64 n=8 .bin resulting next-step births 8 vs 0
+Accepted impossible transfer Float64 n=8 .bad resulting next-step births 8 vs 0
+Sys.maxrss() = 0x0000000032f77000

@@ -1,0 +1,15 @@
+[testset] depth=2 seconds=2.8 compile=2.7 name=Reordering a dense neutral cloud cannot supply ionization energy
+[testset] depth=2 seconds=4.1 compile=4.1 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.1 compile=1.1 name=A cold elastic encounter preserves a resolved common drift
+[testset] depth=2 seconds=4.0 compile=3.9 name=A refused step changes nothing
+[testset] depth=2 seconds=1.1 compile=1.0 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=2.8 compile=1.6 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.1 compile=0.6 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=7.4 compile=4.4 name=A run continues from a file
+[testset] depth=2 seconds=1.1 compile=1.1 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.4 compile=1.3 name=A cold comoving beam cannot transfer momentum to a prescribed gas
+[testset] depth=1 seconds=32.6 compile=26.8 name=integrators/ionizing_electrostatic.jl
+[testset] depth=0 seconds=32.8 compile=27.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1745   1745  32.8s
+Sys.maxrss() = 0x000000002bcf0000

@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Refused Float32 1 .bin ArgumentError: elastic exchange requires a possible collision unchanged
+Refused Float32 1 .bad ArgumentError: elastic exchange requires a possible collision unchanged
+Sys.maxrss() = 0x00000000343e4000
+Refused Float32 8 .bin ArgumentError: elastic exchange requires a possible collision unchanged
+Refused Float32 8 .bad ArgumentError: elastic exchange requires a possible collision unchanged
+Sys.maxrss() = 0x00000000343e4000
+Refused Float64 1 .bin ArgumentError: elastic exchange requires a possible collision unchanged
+Refused Float64 1 .bad ArgumentError: elastic exchange requires a possible collision unchanged
+Sys.maxrss() = 0x00000000343e4000
+Refused Float64 8 .bin ArgumentError: elastic exchange requires a possible collision unchanged
+Refused Float64 8 .bad ArgumentError: elastic exchange requires a possible collision unchanged
+Sys.maxrss() = 0x00000000343e4000

@@ -901,6 +901,12 @@ instead kept the incident energy below threshold and preserved the
 stock, IDs and ionization RNG. The [two runs](../benchmark/measurements/reaction_growth_2026_12_28/README.md#mass-ratio-and-ionization)
 and all 5,966 focused checks passed.
 
+**P36 cold elastic history.** At zero incident velocity spread, a
+nonzero elastic receipt must permit a collision with the prescribed
+gas. The old readers admitted records implying exactly comoving
+particles. The next step then created false births. [The two readers](../benchmark/measurements/reaction_growth_2026_12_28/README.md#cold-scattering-on-restart)
+now reject those records. Nonzero spread remains admissible.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1325,15 +1325,25 @@ function _ionizing_es_check_elastic_moments(st, phase, rec, history, transfer, c
     after = map(+, momentum, last.recoil)
     kinetic = energy + last.kinetic_loss + work
     before = map(+, after, transfer.bath_momentum)
-    for (p, k) in ((after, kinetic), (before, kinetic + transfer.bath_energy))
+    for (p, k, incident) in
+        ((after, kinetic, false), (before, kinetic + transfer.bath_energy, true))
         spread = 2 * mass * k - sum(abs2, p)
         spread >= 0 || throw(ArgumentError("elastic exchange exceeds the electron energy budget"))
-        if count == 1
-            # A single marker has no velocity spread. Its velocity must
-            # also have been representable before the scattering.
+        if count == 1 || iszero(spread)
+            # Positive weights force every marker to share one represented
+            # velocity at equality. A single marker always gives equality.
             stored = map(x -> _from_exact(typeof(e.m), x / mass), p)
             iszero(spread) && all(isfinite, stored) && map(x -> mass * Q(x), stored) == p ||
-                throw(ArgumentError("elastic exchange cannot come from one electron"))
+                throw(ArgumentError("elastic exchange cannot come from one electron velocity"))
+            if incident && st.elastic isa _IonizingESElasticNeutral
+                # In a prescribed cold gas even the relative speed is known.
+                g = map(-, stored, st.elastic.velocity)
+                speed = hypot(g...)
+                isfinite(speed) &&
+                    speed > 0 &&
+                    _collision_probability(st.elastic.nσ, speed, phase.inner.last_dt, g) > 0 ||
+                    throw(ArgumentError("elastic exchange requires a possible collision"))
+            end
         end
     end
     return nothing

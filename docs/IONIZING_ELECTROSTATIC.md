@@ -860,8 +860,10 @@ They cannot reconstruct missing past positions or draws.
 For elastic scattering, the reader adds removed electron moments,
 cooling loss, recoil and target work back to the surviving primaries.
 The resulting electron momentum and energy must obey `|P|² ≤ 2 M K`
-on both sides of the latest exchange. One electron has zero velocity
-spread, so equality holds and its velocity must be representable.
+on both sides of the latest exchange. Equality holds for one electron.
+At equality all electrons must share a single representable velocity.
+In a prescribed cold gas, a nonzero exchange then requires a positive
+collision probability at the incident velocity. A comoving beam has none.
 Elastic exchanges are sums of products of binary marker values.
 These checks cannot recover the individual elastic draws.
 

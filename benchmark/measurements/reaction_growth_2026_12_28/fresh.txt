@@ -1,0 +1,47 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Accepted impossible transfer Float32 n=1 .bin resulting next-step births 1 vs 1
+Accepted impossible transfer Float32 n=1 .bad resulting next-step births 1 vs 1
+Sys.maxrss() = 0x0000000027750000
+Accepted impossible transfer Float32 n=8 .bin resulting next-step births 8 vs 8
+Accepted impossible transfer Float32 n=8 .bad resulting next-step births 8 vs 8
+Sys.maxrss() = 0x0000000027750000
+Accepted impossible transfer Float64 n=1 .bin resulting next-step births 1 vs 1
+Accepted impossible transfer Float64 n=1 .bad resulting next-step births 1 vs 1
+Sys.maxrss() = 0x000000002b2f6000
+Accepted impossible transfer Float64 n=8 .bin resulting next-step births 8 vs 8
+Accepted impossible transfer Float64 n=8 .bad resulting next-step births 8 vs 8
+Sys.maxrss() = 0x000000002b2f6000
+T = Float32
+probability = 0.43291097602033146
+d.last_ionization.events = 28405
+score = (birth = 0.266048591156864, energy = 0.21014564846468223, px = 0.1682068742403849, py = 0.2101298371347843, pz = 1.5599647083480568)
+map(test_birth, controls) = (omit = 102.92603764721113, force = 59.90055855911204, skip = 63.17729666844545, speed = 6.152596538824508)
+maximum(abs, st.inner.E[1]) = 8.427125f-5
+Sys.maxrss() = 0x000000002f0db000
+  1.236312 seconds (9.11 M allocations: 287.272 MiB, 11.66% gc time, 57.21% compilation time)
+T = Float64
+probability = 0.43291099360599844
+d.last_ionization.events = 28405
+score = (birth = 0.26603950385411734, energy = 0.2101337650004811, px = 0.16821394526643482, py = 0.210133765000341, pz = 1.5599854464282348)
+map(test_birth, controls) = (omit = 102.92603231501496, force = 59.90055333781829, skip = 63.177291406401764, speed = 6.1525976139489895)
+maximum(abs, st.inner.E[1]) = 0.00012366290042754678
+Sys.maxrss() = 0x0000000032c69000
+  1.110538 seconds (9.50 M allocations: 325.776 MiB, 10.69% gc time, 54.70% compilation time)
+Test Summary:                    | Pass  Total  Time
+Charged mixed threshold controls |   18     18  2.4s
+T = Float32
+namespace = :shared
+st.born = 12
+Sys.maxrss() = 0x0000000037cdf000
+  7.401847 seconds (19.23 M allocations: 1015.994 MiB, 7.67% gc time, 98.51% compilation time)
+T = Float64
+namespace = :per_species
+st.born = 12
+Sys.maxrss() = 0x000000003823d000
+  6.373131 seconds (18.16 M allocations: 962.338 MiB, 4.21% gc time, 97.59% compilation time)
+Test Summary:                                       | Pass  Total   Time
+Paired nonzero supply at exact current cancellation |  170    170  13.8s

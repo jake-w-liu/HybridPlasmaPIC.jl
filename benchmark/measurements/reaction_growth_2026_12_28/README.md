@@ -104,3 +104,28 @@ passed 147 assertions per rank. Run the [same migration test](../ionization_hist
 with the MPI harness on one node, bounds checks and one Julia and BLAS
 thread per process. The source step remains serial. The test moves the
 resulting populations between ranks and verifies every received row.
+
+## Cold scattering on restart
+
+With positive weights, equality in 2 M K ≥ |P|² requires a single
+velocity across the entire incoming beam. The reader reconstructs
+this velocity from the moments and requires it to be representable.
+A nonzero exchange with prescribed cold targets then requires a
+positive relative speed and represented collision probability.
+
+[The reproducer](cold-replay.jl) changes one or eight identical
+electrons moving with the gas into stationary electrons, then assigns
+their energy and impulse to the gas. [Before the check](cold-before.txt)
+both readers accepted these changes at both precisions. The next
+interval created one or eight false births. [After the check](cold-after.txt)
+all eight restores failed without changing their destinations.
+[The changed test module](tests-cold.txt) passed 1,745 checks.
+
+Run [science.jl](science.jl) in a fresh process from the checkout
+root. An independent angular integral includes both the chance of
+scattering and the speed-dependent probability of subsequent
+ionization above threshold. With 65,536 primaries the predicted
+birth fraction is 0.432911. All five observables in both precisions
+were within 1.57 standard errors. Four wrong laws missed the
+five-standard-error bound. [The recorded run](fresh.txt) includes
+18 compound source checks and 170 paired electromagnetic checks.

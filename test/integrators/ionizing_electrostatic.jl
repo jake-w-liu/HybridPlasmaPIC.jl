@@ -739,6 +739,51 @@ end
     end
 end
 
+@testset "A cold comoving beam cannot transfer momentum to a prescribed gas" begin
+    function beam(n, v)
+        record -> begin
+            transfer = (bath_energy = n * v^2 / 2, bath_momentum = (Q(0), n * v, Q(0)))
+            merge(record, (last_elastic = transfer, total_elastic = transfer))
+        end
+    end
+    for T in (Float32, Float64)
+        g = FourierGrid((4,), (one(T),))
+        function batch(ps, rate, u)
+            gas = (nσ = rate, velocity = (0, u, 0), mass = 2, rng = Xoshiro(42))
+            run = started(
+                g,
+                ps;
+                neutral_inventory = 0,
+                cross_section = 0,
+                E_iz = 0,
+                elastic_neutral = gas,
+            )
+            step!(run..., 1 / 16)
+            return run
+        end
+        for n in (1, 8), (rate, u) in ((T(1 / 1024), 1), (nextfloat(zero(T)), 0))
+            ps = together(g, spread(n); speed = 0)
+            run = batch(ps, rate, u)
+            @test all(iszero, ps[1].v)
+            # A beam ending at rest would have started either comoving
+            # with the gas or with a probability rounded to zero.
+            check_damage(
+                run,
+                "requires a possible collision" => beam(n, Q(1)),
+                "one electron velocity" => beam(n, 1 + Q(eps(T)) / 2),
+            )
+        end
+        # The same mean drift permits real collisions at nonzero spread.
+        ps = together(g, spread(2); speed = 0)
+        ps[1].v[2] .= (0, 2)
+        run = batch(ps, CERTAIN, 1)
+        @test !iszero(run[1].elastic.last.bath_energy)
+        saved = H._checkpoint_state(run...)
+        H._restore_checkpoint_state!(run..., saved)
+        @test isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+    end
+end
+
 @testset "One recoil identifies a compatible primary among coincident rows" begin
     function one_birth(speed)
         ps = together(UNIT, [(1 / 8,), (1 / 8,)]; speed = 0)
