@@ -204,6 +204,17 @@ velocity perturbation of `sqrt(eps(T))`. The step can increase to at
 most `eps(T)^(-1/4)` times the usual step. The Arnoldi directions keep
 the original probe rule.
 
+A verified field correction can leave an unresolved or reversed
+velocity increment. If the predicted rows pass and a streaming
+component at its opening value would stay fixed or move against
+its nonzero Boris kick, the solver can spend remaining iterations
+on that kick and up to three field refinements. It retains the
+previous direction if the linear residual worsens. [A 1,440-case
+comparison](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/README.md)
+removed eight reversed responses without changing the 74 refusals.
+At high weight contrast, even correct signs and a small equation
+residual can coexist with an inaccurate signed kinetic energy change.
+
 After a rejected full line trial with converged velocity rows, the next
 halved trial may use a vacuum correction at fixed velocity. Each extra
 action counts against `max_linear` and appears in `linear_iterations`.

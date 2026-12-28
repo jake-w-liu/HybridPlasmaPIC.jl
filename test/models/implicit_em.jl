@@ -35,6 +35,58 @@ end
     @test H._implicit_em_dc((row, -row)) == (expected, -expected)
 end
 
+@testset "Weak kicks in shifted three-plane streams" begin
+    T = Float32
+    for (n, factor, shift, forcing) in (
+        ((3, 3, 3), 1, 0, false),
+        ((3, 3, 3), 1, 1, false),
+        ((3, 3, 3), 1, 2, false),
+        ((7, 7, 3), 2, 1, false),
+        ((7, 7, 3), 2, 1, true),
+    )
+        cells = CartesianIndices(n)
+        ps = [ParticleSet{3,T}(length(cells); q, m = factor * 4096^2) for q in (1, -1)]
+        for (i, cell) in enumerate(cells)
+            plane = mod1(cell[3] + shift, 3)
+            for p in ps
+                p.weight[i] = factor * (plane == 2 ? 1 : 4096)
+                for k = 1:3
+                    p.x[k][i] = cell[k] - 1
+                end
+            end
+            ps[1].v[3][i] = plane == 3 ? -1 : 1
+        end
+        opening = copy(ps[1].v[3])
+        tol = 128eps(T)
+        model = ImplicitEMPICStepper(
+            FourierGrid(n, T.(n)),
+            CIC(),
+            ps;
+            mobile = [true, false],
+            c = 2,
+            reduce_turns = true,
+            nonlinear_rtol = 0,
+            nonlinear_atol = tol,
+            max_jv_shrink = 0,
+            component_forcing = forcing,
+        )
+        init!(model, ps)
+        step!(model, ps, T(6factor))
+        r = implicit_em_diagnostics(model).last_report
+        @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <=
+              r.tolerance ==
+              tol
+        @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps(T)
+        @test r.residual_evaluations ==
+              2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
+        # The midpoint electric field is negative everywhere. A vanishing
+        # or positive kick on any plane would reverse its represented force.
+        @test all(<(zero(T)), model.fields.E[3])
+        @test all(ps[1].v[3] .< opening)
+        @test !all(iszero, model.fields.rho_np1)
+    end
+end
+
 @testset "Transverse work on $n in $T" for T in (Float32, Float64), n in ((3,), (3, 5))
     g = FourierGrid(n, T.(n))
     large = T(2)^(precision(T) + 5)

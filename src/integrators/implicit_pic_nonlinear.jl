@@ -210,9 +210,26 @@ end
 # Each refinement spends one linear iteration and probes the full action.
 function _implicit_em_refine!(st, A, N, delta, nv, start, residual, limit)
     w = st.work
-    for pass = 1:3
-        isfinite(residual) && residual > limit || break
-        w.linear_iterations - start < st.controls.max_linear || break
+    previous = nothing
+    for pass = 1:5
+        pass > 3 && previous === nothing && break
+        remaining = st.controls.max_linear - (w.linear_iterations - start)
+        isfinite(residual) && remaining > 0 || break
+        if residual <= limit && (previous === nothing || residual <= previous)
+            # The first field correction leaves the velocity direction
+            # unchanged. It can meet both tolerances while reversing an
+            # entire weak acceleration. Try the Boris correction in that
+            # case. GMRES no longer uses these two buffers. Preserve the
+            # verified direction and action. Up to two additional vacuum
+            # corrections can remove roundoff in the new field rows. Keep
+            # the retry only if it matches or improves the original norm.
+            pass == 2 && remaining >= 2 || break
+            _implicit_pic_all(st, all(x -> abs(x) <= w.tolerance, w.action)) || break
+            _implicit_pic_any(st, _implicit_em_missed_kick(w, delta)) || break
+            previous = residual
+            copyto!(w.solver.update, delta)
+            copyto!(w.solver.w, w.action)
+        end
         if pass == 2
             _implicit_pic_any(st, !all(iszero, view(w.rhs, 1:nv))) || break
             copyto!(delta, 1, w.rhs, 1, nv)
@@ -226,7 +243,27 @@ function _implicit_em_refine!(st, A, N, delta, nv, start, residual, limit)
         _implicit_hybrid_linear_tick!(st)
         residual = _implicit_pic_linear_residual!(st, A, delta, pass >= 2)
     end
+    if previous !== nothing && !(residual <= previous)
+        copyto!(delta, w.solver.update)
+        copyto!(w.action, w.solver.w)
+        return previous
+    end
     return residual
+end
+
+function _implicit_em_missed_kick(w, delta)
+    i = 0
+    for (s, ps) in enumerate(w.old_species)
+        w.mobile[s] || continue
+        for component in ps.v, v in component
+            i += 1
+            dv = w.rhs[i]
+            if !iszero(v) && w.z[i] == v && !iszero(dv)
+                (iszero(delta[i]) || signbit(dv) != signbit(delta[i])) && return true
+            end
+        end
+    end
+    return false
 end
 
 # Even a one-ulp velocity change can move the deposited charge by more

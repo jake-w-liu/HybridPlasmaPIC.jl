@@ -1399,6 +1399,15 @@ metrics passed and the seven result tables matched byte for byte.
 passed all 11 jobs on the preceding monitor implementation at `3213e206`.
 Oblique first-minimum selection remains open.
 
+**P18 weak streaming impulses.** Eight shifted Float32 controls
+had a representable kick with the wrong sign. A budgeted Boris
+retry corrected all eight while retaining the [same 1,366
+acceptances and 74 refusals](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/README.md).
+Both two-rank layouts passed 28 direct sign checks in total.
+Fourteen controls still had stationary axial velocities with residuals
+of two to six epsilons. At W = 4,096 the Float32 kinetic energy change
+can have the wrong sign even when the velocities respond correctly.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
