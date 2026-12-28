@@ -1579,6 +1579,17 @@ refusals and the high-contrast Float32 energy discrepancy remain
 visible. Caching the transforms reduced whole-step allocations at
 four measured sizes. Serial and 2, 4 and 8 rank tests passed.
 
+**P18 CUDA endpoint impulse.** In a uniform field the rounded
+midpoint dropped half a spacing. For a light tracer the stored
+velocity missed the integrated Lorentz row by eight times the
+default tolerance. Two independent reviews identified this case.
+The [endpoint check](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#a-half-spacing-in-the-lorentz-equation)
+now gathers enclosures from both endpoints before publication.
+It adds one kernel per charged mobile population on the final
+trial. Each CUDA version passed 2,104 focused assertions and
+the paired runs passed 72 restorations. This scope covers the
+force check on one physical GPU.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

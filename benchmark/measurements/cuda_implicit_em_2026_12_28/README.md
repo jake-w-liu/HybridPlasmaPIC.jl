@@ -237,3 +237,46 @@ The [cost test](cost.jl) now limits status reports to four per step
 plus one per nonlinear iteration. The [6.4.1](ac250641.txt) and
 [6.6.0](ac2506.txt) reruns passed 90 checks each with the tighter
 bound and reproduced the six transfer and kernel counts per version.
+
+## A half spacing in the Lorentz equation
+
+A uniform transverse field initially equal to 1 advances by one
+spacing due to a heavy beam. The mean of those two stored endpoints
+rounds back to 1. A zero-weight tracer with q/m = 1024 sees an exact impulse of
+1024 + 512ε for h = 1. Its nearest stored velocity is 1024, with
+error 512ε. The default absolute limit is 64ε.
+
+The original step [on 6.4.1](mb258641.txt) and [on 6.6.0](mb2586.txt)
+reported 2⁻⁷⁹ and accepted the tracer. The integrated equation at
+the two represented endpoints misses the limit by a factor of eight.
+A second independent review found the same error.
+
+The solver now encloses the mean of the two endpoint fields at
+each stencil node. It applies the individual axis weights to that
+interval and checks the full integrated Lorentz equation after the
+ordinary midpoint predictor passes. The same status read used by
+the Maxwell check verifies the endpoint bound. An excessive
+bound rejects that trial. Files still carry the original predictor
+receipt and replay must pass both checks. The [new test](../../../test/device/cuda_implicit_em.jl)
+uses both signs in both storage precisions. A step at the exact
+limit of 512ε succeeds. The preceding representable tolerance and
+the default tolerance reject twice with identical state.
+
+[6.4.1](mp266641.txt) and [6.6.0](mp2666.txt) each passed 136 field,
+1,698 coupled, 180 wave and 90 resource assertions. A first kernel
+prototype failed GPU compilation because a captured tuple required
+dynamic dispatch. The tested implementation uses fixed tuples and
+an immutable binding. The uniform step uses one more kernel per
+charged mobile species on the provisional final trial. The six
+cases per version still transferred 4,040 bytes in two trials and
+allocated no device memory. At 33³ the Float32 and Float64 medians
+were 11.867 and 14.260 ms on 6.4.1 and 10.535 and 16.013 ms on
+6.6.0. All four exceeded the earlier medians on this shared device.
+
+The [6.4.1 writer](mpcr269write641.txt) and [6.6.0 reader](mpcr269read641.txt)
+and the [6.6.0 writer](mpcr269write6.txt) and [6.4.1 reader](mpcr269read6.txt)
+passed 72 restorations. Each version wrote 18 raw and 18 reference
+files byte identical to those from the preceding status optimization.
+The archives include metadata and were checked by exact decoded
+state and continuation. Earlier files that accepted a physically
+inconsistent endpoint can now fail replay.

@@ -94,10 +94,60 @@ end
     j, k = _cye_next(d, 3), _cye_previous(d, 3)
     left = _ciy_rotation(scaled_b[k], mid[j], u[j], t[j], nothing)
     right = _ciy_rotation(scaled_b[j], mid[k], u[k], t[k], nothing)
-    electric = _ciy_scale(2 * kick, _ciy_exact(e[d]))
+    electric = _ciy_scale(2 * kick, e[d] isa Float64 ? _ciy_exact(e[d]) : e[d])
     impulse = _ciy_compensated_add(electric, _ciy_difference(left, right))
     change = _ciy_difference(_ciy_exact(t[d]), _ciy_exact(u[d]))
     return _ciy_abs_bound(_ciy_difference(change, impulse))
+end
+
+# Recompute the Lorentz balance from both stored endpoints. A one-spacing
+# field increment can disappear when the midpoint is stored, then a large
+# kick or velocity can amplify the missing half spacing beyond tolerance.
+# Apply the represented axis weights separately to enclose products as
+# well as the sum, even when the tensor weight alone would underflow.
+function _cpem_endpoint_force!(
+    status,
+    v,
+    trial,
+    x::NTuple{D},
+    opening,
+    closing,
+    kick,
+    dx,
+    n,
+    shape,
+    count,
+) where {D}
+    p = _ch_index()
+    if p <= count
+        st = _cx_stencil(status, shape, x, p, dx, n)
+        stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
+        fields = ntuple(_ -> _ciy_exact(0.0), Val(6))
+        @inbounds for cell in stamp
+            o = Tuple(cell)
+            idx = _CH._stencil_node_index(st, n, o, Val(:periodic))
+            prior = fields
+            fields = ntuple(Val(6)) do k
+                @inbounds a, b = opening[k][idx...], closing[k][idx...]
+                term = _ciy_mean(Float64(a), Float64(b))
+                for d = 1:D
+                    @inbounds term = _ciy_scale(Float64(st[d][2][o[d]]), term)
+                end
+                _ciy_compensated_add(prior[k], term)
+            end
+        end
+        @inbounds u = ntuple(d -> Float64(v[d][p]), Val(3))
+        @inbounds t = ntuple(d -> Float64(trial[d][p]), Val(3))
+        mid = map(_ciy_mean, u, t)
+        scaled_b = let gathered = fields
+            ntuple(d -> _ciy_scale(2 * kick, gathered[d+3]), Val(3))
+        end
+        for d = 1:3
+            defect = _cpem_lorentz_defect(u, t, mid, fields, scaled_b, kick, d)
+            _cpem_max!(status, 4, defect, p)
+        end
+    end
+    return nothing
 end
 
 function _cpem_predict!(status, next, trial, v, x, E, B, kick, relaxation, dx, n, shape, count)

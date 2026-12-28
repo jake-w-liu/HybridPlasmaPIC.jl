@@ -378,6 +378,52 @@ function endpoint_residuals(T)
     end
 end
 
+# A heavy beam drives a uniform one-spacing field change. Its own kick
+# is negligible. A tracer sees half that change amplified by q/m = 1024,
+# even though the stored electric midpoint equals the opening field.
+function endpoint_force(T)
+    n = (3,)
+    for direction in (-one(T), one(T))
+        function state(atol)
+            tracer = ParticleSet{1,T}(1; q = 1024, m = 1)
+            tracer.weight[1] = 0
+            beam = ParticleSet{1,T}(3; q = 1, m = 0x1p79)
+            beam.x[1] .= 0:2
+            beam.weight .= eps(T)
+            beam.v[2] .= -direction
+            E = ntuple(d -> resident(fill(d == 2 ? direction : zero(T), n)), 3)
+            return init!(
+                cuda_implicit_empic(
+                    n,
+                    T.(n),
+                    [resident(tracer), resident(beam)];
+                    dt = one(T),
+                    E,
+                    background_charge = -eps(T),
+                    nonlinear_atol = atol,
+                    max_iterations = 3,
+                ),
+            )
+        end
+        limit = 512eps(T)
+        a = snapshot(step!(state(limit)))
+        e0 = a.opening.fields.E[2][1]
+        e1 = a.fields.E[2][1]
+        @test e1 - e0 == direction * eps(T)
+        @test (e0 + e1) / 2 == e0
+        v = only(a.species[1].v[2])
+        @test abs(Rational{BigInt}(v) - 512 * (Rational{BigInt}(e0) + e1)) == limit
+        for atol in (nothing, prevfloat(limit))
+            st = state(atol)
+            before = snapshot(st)
+            for _ = 1:2
+                @test_throws "iteration limit" step!(st)
+                @test isequal(snapshot(st), before)
+            end
+        end
+    end
+end
+
 # Every nonzero longitudinal mode disappears when the two charges
 # coincide. The projection must preserve the small signed DC remainder.
 function mean_mode(T)
@@ -435,6 +481,7 @@ end
         end
         @testset "Represented endpoint defects $T" begin
             endpoint_residuals(T)
+            endpoint_force(T)
         end
         @testset "Signed constant mode $T" begin
             mean_mode(T)

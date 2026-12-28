@@ -336,10 +336,11 @@ function _cpem_particles(s, rows, motion, primed)
     return nothing
 end
 
-function _cpem_constraints(s)
+function _cpem_constraints(s; trial = false)
     CUDA.synchronize(s.stream)
     data = Array(s.status)
     _ch_check_status(data, "implicit EM field certificate")
+    trial && reinterpret(Float64, data[4]) > s.configuration.nonlinear_atol && return nothing
     e, b, g, d, r = ntuple(i -> reinterpret(Float64, data[i+4]), Val(5))
     max(e, b) <= s.configuration.nonlinear_atol ||
         throw(ArgumentError("CUDA implicit EM Maxwell residual exceeds tolerance"))
@@ -545,6 +546,33 @@ function _cpem_prediction!(s, first, midpoints)
     return reinterpret(Float64, data[4])
 end
 
+# Only a provisional fixed point needs a second gather. Share the field
+# status transfer and preserve the rounded prediction receipt on success.
+function _cpem_endpoint_forces!(s, first, midpoints)
+    g, c = s.g, s.configuration
+    opening = (s.fields.E..., s.fields.B...)
+    closing = (s.candidate.E..., s.candidate.B...)
+    for (i, (ps, w, x)) in enumerate(zip(s.species, s.motion, midpoints))
+        c.mobile[i] && !iszero(c.half_kick[i]) || continue
+        _ch_enqueue!(
+            s,
+            "implicit EM endpoint Lorentz balance",
+            _cpem_endpoint_force!,
+            length(ps.weight),
+            ps.v,
+            _cpem_trial(w, first),
+            x,
+            opening,
+            closing,
+            c.half_kick[i],
+            g.dx,
+            g.n,
+            s.shape,
+        )
+    end
+    return nothing
+end
+
 function _cpem_work!(s, first, midpoints, h, c2)
     g, mid, f = s.g, s.fourier.mid, s.candidate
     digits = s.work_digits
@@ -611,8 +639,11 @@ function _cpem_propose!(s)
         velocity <= cfg.nonlinear_atol || continue
         # Publish the velocity that generated the accepted sources. The
         # prediction serves only as the independent velocity residual.
+        _cpem_endpoint_forces!(s, first, midpoints)
         _cpem_check!(s, s.fourier, s.fields, s.candidate, h, c2)
-        ampere, faraday, gauss, magnetic_divergence, continuity = _cpem_constraints(s)
+        residuals = _cpem_constraints(s; trial = true)
+        residuals === nothing && continue
+        ampere, faraday, gauss, magnetic_divergence, continuity = residuals
         work = _cpem_work!(s, first, midpoints, h, c2)
         return (;
             iterations = i,

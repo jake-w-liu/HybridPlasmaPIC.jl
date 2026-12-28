@@ -84,7 +84,13 @@ use the full proposal.
 
 The stepper keeps the trial that supplied the accepted current.
 It checks both the difference from the full prediction and the
-integrated Lorentz equation on that trial. It transforms the stored,
+integrated Lorentz equation on that trial. Once the predictor
+passes, an independent gather forms a directed rounding enclosure
+from the two stored endpoints and the individual axis weights.
+A [sub-spacing field change](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#a-half-spacing-in-the-lorentz-equation)
+can otherwise disappear from the rounded midpoint and give a large
+impulse error. This additional acceptance check preserves the
+existing velocity receipt for the predictor. The stepper transforms the stored,
 rounded fields and current again to check the Maxwell equations.
 Directed rounding bounds residual arithmetic on the represented
 data. Transform error and uncertainty in the input data lie outside
