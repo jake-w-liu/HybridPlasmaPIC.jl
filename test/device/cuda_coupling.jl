@@ -94,6 +94,62 @@ end
     end
 end
 
+@testset "CUDA coupling on the negative side of the seam $T $n" for T in (Float32, Float64),
+    n in ((5,), (5, 3), (5, 3, 2))
+
+    g = FourierGrid(n, T.(n))
+    half = T(-0.5)
+    gap = eps(T) / 8
+    for (shape, x, node, scale) in (
+        (NGP(), prevfloat(half), 5, one(T)),
+        (NGP(), half, 1, one(T)),
+        (NGP(), nextfloat(half), 1, one(T)),
+        (CIC(), -gap, 5, inv(gap)),
+        (TSC(), prevfloat(half), 4, T(2) / (half - prevfloat(half))^2),
+        (PCS(), -gap, 4, T(6) / gap^3),
+    )
+        # Each selected plane has cardinal weight 1/scale. A translation
+        # through the full period rounds x onto a tie or knot instead.
+        row = ParticleSet{length(n),T}(1)
+        row.x[1][1] = x
+        ps = dev(row)
+        plane = zeros(T, n)
+        selectdim(plane, 1, node) .= scale
+        field = dev(plane)
+        out = ntuple(_ -> dev(zeros(T, 1)), 3)
+        grid = similar(field)
+        deposit_scalar!(grid, ps, dev(T[scale]), g, shape)
+        @test sum(selectdim(Array(grid), 1, node)) ≈ one(T) atol = 8eps(T)
+        gather_scalar!(out[1], field, ps, g, shape)
+        @test only(Array(out[1])) ≈ one(T) atol = 8eps(T)
+        gather_vector!(out, (field, field, field), ps, g, shape)
+        @test all(a -> abs(only(Array(a)) - 1) <= 8eps(T), out)
+    end
+end
+
+@testset "CUDA negative image includes the represented width error $T" for T in (Float32, Float64)
+    g = FourierGrid((7,), (one(T),))
+    row = ParticleSet{1,T}(1)
+    x = row.x[1][1] = -eps(T) / 8
+    Q = Rational{BigInt}
+    delta = (1 + Q(x)) / Q(only(g.dx)) - 7
+    field = zeros(T, 7)
+    field[delta < 0 ? 7 : 2] = 1
+    out = dev(zeros(T, 1))
+    gather_scalar!(out, dev(field), dev(row), g, CIC())
+    @test only(Array(out)) == T(abs(delta))
+
+    # A primary image that is exact must take the identical chart,
+    # even where changing the division origin would break an NGP tie.
+    for (n, L) in ((7, T(0.3)), (11, T(0.1)), (13, T(1.5)))
+        row = ParticleSet{1,T}(2)
+        row.x[1] .= (-L / 2, L / 2)
+        out = dev(zeros(T, 2))
+        gather_scalar!(out, dev(T.(1:n)), dev(row), FourierGrid((n,), (L,)), NGP())
+        @test first(Array(out)) == last(Array(out))
+    end
+end
+
 @testset "Public CUDA coupling is atomic on rejection $T" for T in (Float32, Float64)
     g = FourierGrid((4,), (T(4),))
     host = ParticleSet{1,T}(4)

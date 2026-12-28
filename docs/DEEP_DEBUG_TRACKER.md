@@ -702,6 +702,14 @@ Older CUDA.jl 6.6.0 states at steps zero, one and two replayed and
 continued on corrected 6.4.1. Earlier intervals with inconsistent
 saved work can fail the existing replay check.
 
+**Public CUDA scatter and gather.** Translating a negative image by
+the full period rounded `prevfloat(-0.5)` onto an NGP tie and
+erased a CIC weight at `-eps(T)/8`. Preserve the primary coordinate
+when the translation is exact. Otherwise use the reflected stencil
+and retain the width residual. On physical CUDA.jl 6.6.0 all
+1,888 coupling assertions passed including Float32 and Float64,
+D1–3, small spline tails and exact odd-grid images.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

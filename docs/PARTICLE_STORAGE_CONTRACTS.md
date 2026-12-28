@@ -113,7 +113,14 @@ are allowed. Independent storage is required even for different
 wrappers of the same allocation.
 
 Each finite coordinate is reduced modulo its period before scaling
-by cell width. The chart and shape use grid precision. Both directions
+by cell width. When the exact primary image fits in grid precision,
+the kernel uses that image. Adding a short negative remainder to the
+period can round the image onto an NGP tie or a spline knot. In that
+case the kernel measures the displacement from node `n`, including
+the difference `L - n*dx`, and reflects the stencil. A tie still
+selects the larger node before periodic wrapping.
+
+The chart and shape use grid precision. Both directions
 form the tensor products in Float64 and round the result to storage
 precision. Nonfinite contributions and a nonzero product or result
 lost to zero reject the call before publication. These checks operate

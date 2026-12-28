@@ -41,9 +41,24 @@ end
         end
         if value < 0 || value >= L[d]
             value = rem(value, L[d])
-            value < 0 && (value = CUDA.add_rn(value, L[d]))
+            if value < 0
+                # Adding a short negative image to L can create an NGP
+                # tie or erase an entire spline tail. Measure it from
+                # node n instead, including the rounding in the width.
+                primary, tail = _cx_two_sum(L[d], value)
+                if iszero(tail)
+                    value = primary
+                else
+                    origin = fma(-oftype(value, n[d]), dx[d], L[d])
+                    value = CUDA.add_rn(value, origin)
+                end
+            end
         end
         s = CUDA.div_rn(value, dx[d])
+        if -n[d] <= s < 0
+            base, weights = _cx_reflected_weights(shape, -s, n[d])
+            return base, map(Float64, weights)
+        end
         if !(isfinite(s) && 0 <= s <= n[d] + 1)
             _ch_flag!(status, 3, p, d)
             s = zero(s)
