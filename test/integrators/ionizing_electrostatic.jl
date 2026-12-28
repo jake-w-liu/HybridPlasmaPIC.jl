@@ -252,6 +252,85 @@ end
     end
 end
 
+@testset "An oblique elastic encounter can leave a slow primary" begin
+    for T in (Float32, Float64), seed in (T === Float32 ? 17 : 1, 2)
+        # Choose the represented gas velocity nearest the opposite of the
+        # outgoing unit vector. Equal masses leave a small nonzero residual.
+        rng = Xoshiro(seed)
+        ntuple(_ -> randn(rng, T), 3)
+        rand(rng, T)
+        cosine = 2big(rand(rng, T)) - 1
+        sine, cosine_phi = sincospi(2big(rand(rng, T)))
+        radial = sqrt(1 - cosine^2)
+        direction = (radial * cosine_phi, radial * sine, cosine)
+        velocity = map(x -> T(-x), direction)
+        speed = sqrt(sum(abs2, big.(velocity)))
+        expected = T.((big.(velocity) .+ speed .* direction) ./ 2)
+        energy = sum(x -> Q(x)^2, expected) / 2
+        binding = eps(T)^2 / (seed == 2 ? 16 : 2^20)
+        @test (energy > Q(binding)) == (seed != 2)
+
+        g = FourierGrid((2,), (one(T),))
+        ps = together(g, [(T(1 / 4),)]; speed = 0)
+        gas = (; nσ = 64, mass = 1, velocity, rng = Xoshiro(seed))
+        run = started(
+            g,
+            ps;
+            neutral_inventory = 1,
+            cross_section = 2^18 / eps(T),
+            E_iz = binding,
+            elastic_neutral = gas,
+        )
+        step!(run..., 1)
+        st = first(run)
+        @test st.elastic.rng == rng
+        @test st.elastic.last.bath_energy == -energy
+        @test st.elastic.last.bath_momentum == map(x -> -Q(x), expected)
+        @test (st.last.events, st.nextid) == (seed == 2 ? (0, 3) : (1, 5))
+        H._validate_checkpoint_state(H._checkpoint_state(run...), st)
+    end
+end
+
+@testset "Elastic depth uses the difference of both stored velocities" begin
+    for T in (Float32, Float64)
+        g = FourierGrid((2,), (one(T),))
+        q = nextfloat(zero(T))
+        for (v, u, h) in ((1 / 2, -eps(T) / 8, 1), (5 / 8, eps(T) / 4, 4 / 5)),
+            law in ((; nσ = 16q), (; inventory = 16, cross_section = q, thermal_energy = 0))
+
+            # A zero draw reacts only above half a unit. Rounding the
+            # difference to v before multiplying loses the correction u.
+            hit = (Q(T(v)) - Q(u)) * Q(T(h)) > 1 // 2
+            velocity = (zero(T), u / 16, zero(T))
+            gas = (; law..., mass = 1, velocity, rng = Xoshiro(1, 0, 1, 0))
+            ps = together(g, [(T(1 / 4),)]; speed = 0)
+            ps[1].v[2][1] = T(v) / 16
+            run = started(
+                g,
+                ps;
+                neutral_inventory = 0,
+                cross_section = 0,
+                E_iz = 0,
+                elastic_neutral = gas,
+            )
+            step!(run..., T(h))
+            @test (only(ps[1].v[2]) != T(v) / 16) == hit
+            saved = H._checkpoint_state(run...)
+            if hit && haskey(law, :nσ)
+                @test saved.source_policy ===
+                      :elastic_exact_relative_depth_then_ionization_post_drift
+                legacy = merge(
+                    saved,
+                    (; source_policy = :elastic_exact_subnormal_depth_then_ionization_post_drift),
+                )
+                @test_throws "possible collision" H._validate_checkpoint_state(legacy, first(run))
+            end
+            H._restore_checkpoint_state!(run..., saved)
+            @test isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+        end
+    end
+end
+
 @testset "Cold ionization and elastic replay near zero optical depth" begin
     for T in (Float32, Float64)
         g = FourierGrid((2,), (one(T),))
@@ -1063,6 +1142,12 @@ end
         ps[1].v[2] .= (0, 2)
         run = batch(ps, CERTAIN, 1)
         @test !iszero(run[1].elastic.last.bath_energy)
+        # Every normal incident speed had positive probability at this
+        # rate. A mixed beam cannot carry the alternate depth policy.
+        tag = :elastic_exact_subnormal_depth_then_ionization_post_drift
+        check_damage(run, "invalid elastic depth policy" => put(tag, :source_policy))
+        relative = :elastic_exact_relative_depth_then_ionization_post_drift
+        check_damage(run, "invalid elastic depth policy" => put(relative, :source_policy))
         saved = H._checkpoint_state(run...)
         H._restore_checkpoint_state!(run..., saved)
         @test isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))

@@ -427,6 +427,8 @@ mutable struct IonizingElectrostaticPIC{
     exact_subnormal_rate::Bool
     exact_ionization_depth::Bool
     exact_elastic_depth::Bool
+    # A restored receipt can predate the use of both incident velocities.
+    rounded_elastic_difference::Bool
 
     function IonizingElectrostaticPIC(
         inner::S,
@@ -486,6 +488,7 @@ mutable struct IonizingElectrostaticPIC{
             initial_nextid,
             empty,
             empty,
+            false,
             false,
             false,
             false,
@@ -2121,6 +2124,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         st.exact_subnormal_rate = rate isa _IonizingESQ && (impact !== nothing || last.events == 1)
         st.exact_ionization_depth = exact_ionization[]
         st.exact_elastic_depth = elastic_update !== nothing && elastic_update.exact_depth
+        st.rounded_elastic_difference = false
         return st
     finally
         st.busy[] = false

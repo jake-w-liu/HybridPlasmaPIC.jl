@@ -1149,6 +1149,8 @@ also resumed with positive heating after rejection of the false pole.
 
 **P38 feedback cost after the pole and mass repairs.** All 34 resource comparisons passed the 1.5 screen on 128-step electron and ion histories. The worst ratio was 1.071, and both readers passed 26 continuation and history checks. [Writer and reader evidence](../benchmark/measurements/ray_branch_2026_12_28/poles/README.md#resource-comparison-after-the-pole-and-reference-mass-fixes) predates the separate Maslov threshold correction.
 
+**P36 oblique cancellation and relative depth.** The elastic sampler lost 106 of 1,024 small residual vectors, changed four downstream birth decisions and misclassified 105 of 1,350 near-threshold draws. A high-precision fallback and a separate relative-depth policy corrected the samples while preserving replay of both earlier laws. [Tests and history evidence](../benchmark/measurements/subnormal_reaction_2026_12_28/relative/README.md) include 116 checkpoint checks, 3,959 package checks and the unchanged 64-row Case 49 record.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -617,6 +617,10 @@ also uses a joint rounding of the centre and radial component.
 A second rounding at half of the least subnormal speed can change
 the following ionization decision. This path uses the same random
 draws and evaluates general azimuths at 192-bit precision.
+The same calculation resolves a nearly stationary outgoing particle
+when all three components are at most `sqrt(eps(T))` times the radius.
+At a general angle the centre and radial velocities can nearly cancel
+in every component. The residual can still exceed the binding threshold.
 
 ### Recoiling elastic reservoir
 
@@ -895,7 +899,10 @@ In a cold gas, a nonzero exchange then requires a positive collision
 probability at the incident velocity. A comoving beam has none.
 For a recoiling bath with a subnormal density times area, the file
 omits the sampler version. The reader accepts a positive probability
-under either the earlier rounded rate or the current unrounded rate.
+under the current law or the earlier laws that rounded the relative
+velocity and, initially, the density times area. For an alternate
+elastic depth policy, even the smallest normal speed must have given
+zero probability under the old law. This check also covers mixed beams.
 For a single incident velocity `v` and cold partners with velocity `U`,
 the reader checks the outgoing root mean square distance from the
 centre of mass against `m_n |v − U| / (m_p + m_n)`. Unscattered
@@ -944,7 +951,8 @@ The reverse triangle inequality gives the required bound
 | 3 | `:neutral_quadrature_post_drift_backprime` | streams |
 | 4 | `:cold_elastic_then_ionization_post_drift` | prescribed elastic + nested ionization record |
 | 5 | `:recoiling_elastic_then_ionization_post_drift` | recoiling elastic + nested ionization record |
-| 4, 5 | `:elastic_exact_subnormal_depth_then_ionization_post_drift` | cold elastic exchange including a collision with zero probability under the earlier rounded norm and product |
+| 4, 5 | `:elastic_exact_subnormal_depth_then_ionization_post_drift` | historical cold elastic exchange using a rounded velocity difference before squaring |
+| 4, 5 | `:elastic_exact_relative_depth_then_ionization_post_drift` | cold elastic exchange using the exact difference of the represented velocities for a collision impossible with the rounded norm and product |
 | 6 | `:tabulated_cold_post_drift_backprime` | table, stationary |
 | 7 | `:tabulated_moving_cold_post_drift_backprime` | table, moving |
 | 8 | `:tabulated_neutral_quadrature_post_drift_backprime` | table, streams |
@@ -982,10 +990,14 @@ move the optical depth across half the smallest positive subnormal.
 A zero uniform draw distinguishes these outcomes. For stationary scalar
 ionization and elastic scattering the sampler resolves the comparison
 using the squared velocity components and the full product for ambiguous
-small draws. When a birth or elastic exchange required this change, the
+small draws. Elastic scattering takes the difference of the represented
+particle and partner velocities before squaring, without rounding the
+difference first. When a birth or elastic exchange required this change, the
 corresponding policy identifies the law on replay. Earlier files keep
 their previous positive-probability check. Earlier readers will reject
-files with a new depth policy.
+files with a new depth policy. A positive step uses the current
+velocity difference. A restore or zero interval preserves the saved
+convention, including the earlier rounded-difference policy.
 
 Schema 15 records which rate the latest batch used. Schemas 1 and 2
 also record it when the latest batch has exactly one birth, so the

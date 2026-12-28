@@ -1,0 +1,9 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\frozenTree\\src\\HybridPlasmaPIC.jl"
+type=Float32 decisions=675 expected_hits=385 lost=20 extra=35
+type=Float32 n=65536 collision_count=25664 energy_mean=0.8038632805475971 freq_z=-0.9787760714834876 energy_z=0.5034396059768748 worst_z=2.899978950659616 sphere_eps=0.401952363550663
+type=Float64 decisions=675 expected_hits=365 lost=20 extra=30
+type=Float64 n=65536 collision_count=25664 energy_mean=0.8038632922394359 freq_z=-0.9787760714834876 energy_z=0.5034494498231382 worst_z=2.899973046989129 sphere_eps=0.5

@@ -207,6 +207,9 @@ _ionizing_es_elastic_checkpoint_policy(::_IonizingESRecoilNeutral) =
 const _IONIZING_ES_EXACT_COLD_RATE = :cold_exact_subnormal_rate_post_drift_backprime
 const _IONIZING_ES_EXACT_COLD_DEPTH = :cold_exact_subnormal_depth_post_drift_backprime
 const _IONIZING_ES_EXACT_ELASTIC_DEPTH = :elastic_exact_subnormal_depth_then_ionization_post_drift
+const _IONIZING_ES_RELATIVE_DEPTH = :elastic_exact_relative_depth_then_ionization_post_drift
+_ionizing_es_depth_tag(policy) =
+    policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH || policy === _IONIZING_ES_RELATIVE_DEPTH
 
 function _ionizing_es_checkpoint_snapshot(st::IonizingElectrostaticPIC, species::AbstractVector)
     _ionizing_es_validate_binding(st, species)
@@ -329,7 +332,11 @@ function _ionizing_es_checkpoint_snapshot(st::IonizingElectrostaticPIC, species:
     elastic = st.elastic
     if elastic !== nothing
         elastic_version, elastic_policy = _ionizing_es_elastic_checkpoint_policy(elastic)
-        st.exact_elastic_depth && (elastic_policy = _IONIZING_ES_EXACT_ELASTIC_DEPTH)
+        if st.exact_elastic_depth
+            elastic_policy =
+                st.rounded_elastic_difference ? _IONIZING_ES_EXACT_ELASTIC_DEPTH :
+                _IONIZING_ES_RELATIVE_DEPTH
+        end
         state = (
             integrator = :ionizing_espic,
             schema_version = elastic_version,
@@ -712,12 +719,20 @@ end
 # The old sampler already used the full squared speed when its norm
 # was subnormal or out of range. For normal speeds the new depth tag
 # is required exactly when the old probability would have been zero.
-function _ionizing_es_depth_possible(rate::T, speed::T, dt::T, v, exact_depth) where {T}
+function _ionizing_es_depth_possible(
+    rate::T,
+    speed::T,
+    dt::T,
+    v,
+    exact_depth,
+    u = nothing,
+) where {T}
     if isfinite(speed) && speed >= floatmin(T)
         old_zero = _collision_new_depth(rate, speed, dt)
-        return exact_depth ? old_zero && _collision_exact_probability(v, rate, dt) > 0 : !old_zero
+        exact_depth || return !old_zero
+        return old_zero && _collision_exact_probability(v, rate, dt, u) > 0
     end
-    return !exact_depth && _collision_exact_probability(v, rate, dt) > 0
+    return !exact_depth && _collision_exact_probability(v, rate, dt, u) > 0
 end
 
 # In a batch of one the entire recoil belongs to one primary. For each
@@ -1371,7 +1386,7 @@ function _ionizing_es_check_elastic_moments(
     transfer,
     count,
     drift,
-    exact_depth,
+    depth_policy,
 )
     transfer == _zero_ionizing_es_elastic_exchange() && return nothing
     Q = _exact_rational
@@ -1418,22 +1433,28 @@ function _ionizing_es_check_elastic_moments(
                 throw(ArgumentError("elastic exchange cannot come from one electron velocity"))
             if incident && drift !== nothing
                 # A cold reservoir fixes the incident speed. Earlier
-                # recoiling baths used a rounded density times area and
-                # stored no sampler version, so allow either represented
-                # probability in that one subnormal case.
+                # recoiling baths rounded the velocity difference and,
+                # initially, the density times area. Their subnormal rate
+                # records have no sampler version, so check each law.
                 g = map(-, stored, drift)
                 speed = hypot(g...)
                 rate = _ionizing_es_elastic_rate(st.elastic, st.inner.g)
                 dt = phase.inner.last_dt
                 isfinite(speed) && speed > 0 ||
                     throw(ArgumentError("elastic exchange requires a possible collision"))
+                exact_depth = _ionizing_es_depth_tag(depth_policy)
                 possible = if rate isa _IonizingESQ
                     !exact_depth && (
+                        _collision_exact_probability(stored, rate, dt, drift) > 0 ||
                         _collision_probability(rate, speed, dt, g) > 0 ||
                         _ionizing_es_depth_possible(st.elastic.nσ, speed, dt, g, false)
                     )
+                elseif depth_policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH
+                    # The first exact-depth sampler squared the rounded
+                    # relative velocity. Replay only that law for its tag.
+                    _ionizing_es_depth_possible(rate, speed, dt, g, true)
                 else
-                    _ionizing_es_depth_possible(rate, speed, dt, g, exact_depth)
+                    _ionizing_es_depth_possible(rate, speed, dt, stored, exact_depth, drift)
                 end
                 possible || throw(ArgumentError("elastic exchange requires a possible collision"))
                 _ionizing_es_check_elastic_radius(st, stored, drift, after, kinetic, mass)
@@ -1449,7 +1470,7 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     expected = _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS
     _validate_checkpoint_container(s, expected)
     version, policy = _ionizing_es_elastic_checkpoint_policy(elastic)
-    exact_depth = s.source_policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH
+    exact_depth = _ionizing_es_depth_tag(s.source_policy)
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&
         s.schema_version === version &&
@@ -1485,9 +1506,14 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
         throw(ArgumentError("ionizing ES elastic exchange disagrees with its phase or inventory"))
     drift = _ionizing_es_cold_elastic_drift(elastic, s.last_elastic, s.total_elastic)
     if exact_depth
+        # Only a normal incident speed can acquire this tag. Even for a
+        # mixed beam, the smallest normal speed must give zero in the old law.
+        rate = _ionizing_es_elastic_rate(elastic, st.inner.g)
+        dt = phase.inner.last_dt
         drift !== nothing &&
             s.last_elastic != z &&
-            !(_ionizing_es_elastic_rate(elastic, st.inner.g) isa _IonizingESQ) ||
+            rate isa typeof(dt) &&
+            _collision_new_depth(rate, floatmin(typeof(dt)), dt) ||
             throw(ArgumentError("invalid elastic depth policy"))
     end
     _ionizing_es_check_elastic_moments(
@@ -1498,7 +1524,7 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
         s.last_elastic,
         previous_count,
         drift,
-        exact_depth,
+        s.source_policy,
     )
     return history
 end
@@ -1822,7 +1848,8 @@ function _restore_checkpoint_state!(
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
     st.exact_ionization_depth = saved.source_policy === _IONIZING_ES_EXACT_COLD_DEPTH
-    st.exact_elastic_depth = source.source_policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH
+    st.exact_elastic_depth = _ionizing_es_depth_tag(source.source_policy)
+    st.rounded_elastic_difference = source.source_policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH
     st.exact_subnormal_rate =
         saved.source_policy === _IONIZING_ES_EXACT_IMPACT_RATE ||
         saved.source_policy === _IONIZING_ES_EXACT_COLD_RATE

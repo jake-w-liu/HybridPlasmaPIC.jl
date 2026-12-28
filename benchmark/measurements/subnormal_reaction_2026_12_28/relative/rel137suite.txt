@@ -1,0 +1,31 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+[testset] depth=2 seconds=2.0 compile=2.0 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.4 compile=1.3 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=An electron pays for each new pair, Float32
+[testset] depth=2 seconds=3.3 compile=3.3 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.2 compile=2.2 name=Refused ionization changes nothing
+[testset] depth=1 seconds=17.5 compile=17.1 name=particles/collisions.jl
+[testset] depth=1 seconds=3.1 compile=2.9 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=4.0 compile=4.0 name=Reordering a dense neutral cloud cannot supply ionization energy
+[testset] depth=2 seconds=5.0 compile=4.9 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize by the density, the area and the relative speed, moving
+[testset] depth=2 seconds=1.4 compile=1.4 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=9.7 compile=9.7 name=A subnormal density times area can give an ordinary optical depth
+[testset] depth=2 seconds=1.2 compile=1.2 name=An oblique elastic encounter can leave a slow primary
+[testset] depth=2 seconds=1.1 compile=1.1 name=Elastic depth uses the difference of both stored velocities
+[testset] depth=2 seconds=2.8 compile=2.4 name=A saved cold birth uses the rate precision of its original sampler
+[testset] depth=2 seconds=1.3 compile=1.2 name=A refused step changes nothing
+[testset] depth=2 seconds=1.9 compile=1.9 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=3.8 compile=2.6 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.4 compile=0.9 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=11.1 compile=7.1 name=A run continues from a file
+[testset] depth=2 seconds=2.0 compile=2.0 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.5 compile=1.1 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=56.9 compile=49.4 name=integrators/ionizing_electrostatic.jl
+[testset] depth=0 seconds=77.9 compile=69.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3959   3959  1m17.9s
+exit = 0

@@ -949,7 +949,7 @@ end
 
 # The polar cosine is a represented draw. A pole or an eighth turn
 # also gives exact squared transverse components. Use a wider angle
-# only for a general azimuth at an uncertain subnormal midpoint.
+# for a general azimuth near a midpoint or a cancellation.
 function _neutral_direction_squares(direction, turn)
     Q = _exact_rational
     axial = Q(direction[3])^2
@@ -1090,7 +1090,8 @@ function _neutral_mcc_apply!(
         isfinite(gmag) ||
             throw(ArgumentError("collide_neutral_mcc!: relative speed exceeds numeric range"))
         gmag > 0 || continue
-        draw, Pcoll = _collision_trial(rate, gmag, dt, (gx, gy, gz), rng)
+        initial, partner = (vx[p], vy[p], vz[p]), (vnx, vny, vnz)
+        draw, Pcoll = _collision_trial(rate, gmag, dt, (gx, gy, gz), rng, (initial, partner))
         draw < Pcoll || continue
         if exact_depth !== nothing && rate isa T && iszero(vthn) && Pcoll < floatmin(T)
             exact_depth[] |= _collision_new_depth(rate, gmag, dt)
@@ -1109,8 +1110,6 @@ function _neutral_mcc_apply!(
         sy, cx = (polar || isinteger(4turn)) ? sincospi(2turn) : sincos(twoπ * turn)
         if T <: Union{Float16,Float32,Float64} &&
            (iszero(sinχ) || (iszero(cosχ) && isinteger(8turn)))
-            initial = (vx[p], vy[p], vz[p])
-            partner = (vnx, vny, vnz)
             direction = (sinχ * cx, sinχ * sy, cosχ)
             result = _neutral_precise_scatter(initial, partner, direction, turn, mp, neutral_mass)
             nvx[p], nvy[p], nvz[p] = result
@@ -1120,8 +1119,6 @@ function _neutral_mcc_apply!(
         radius = _neutral_mass_product(μn, gmag, neutral_mass, mp)
         if radius < floatmin(T)
             direction = (sinχ * cx, sinχ * sy, cosχ)
-            initial = (vx[p], vy[p], vz[p])
-            partner = (vnx, vny, vnz)
             result = _neutral_tiny_scatter(
                 initial,
                 partner,
@@ -1183,6 +1180,13 @@ function _neutral_mcc_apply!(
             # Along the axis the increment is radius * (cosχ - sign(gz)).
             # Subtract before multiplying when the two directions agree.
             outz = fma(radius, cosχ - copysign(one(T), gz), vz[p])
+        end
+        # A general direction can nearly cancel the entire centre velocity.
+        # Recover the residual before a subsequent ionization threshold test.
+        if T <: _IEEEFloat && max(abs(outx), abs(outy), abs(outz)) <= sqrt(eps(T)) * radius
+            direction = (sinχ * cx, sinχ * sy, cosχ)
+            outx, outy, outz =
+                _neutral_precise_scatter(initial, partner, direction, turn, mp, neutral_mass)
         end
         (isfinite(outx) && isfinite(outy) && isfinite(outz)) ||
             throw(ArgumentError("collide_neutral_mcc!: scattered velocity must be finite"))
@@ -1278,9 +1282,15 @@ end
     return _ionization_exact_cooling(v, mass, loss)
 end
 
-function _collision_exact_probability(v::NTuple{3,T}, rate, dt::T) where {T}
-    depth_squared =
-        (_exact_rational(rate) * _exact_rational(dt))^2 * _ionization_exact_speed_squared(v)
+function _collision_exact_probability(v::NTuple{3,T}, rate, dt::T, u = nothing) where {T}
+    Q = _exact_rational
+    speed_squared = if u === nothing
+        _ionization_exact_speed_squared(v)
+    else
+        # Rounding v - u first can put the depth on the wrong side of a midpoint.
+        sum(abs2, map(-, map(Q, v), map(Q, u)))
+    end
+    depth_squared = (Q(rate) * Q(dt))^2 * speed_squared
     return -expm1(-_sqrt_from_exact(T, depth_squared))
 end
 
@@ -1322,14 +1332,17 @@ end
 # The exact depth may change a subnormal probability. A draw above
 # twice the smallest normal cannot fall in that interval. Avoid exact
 # arithmetic in that case while taking the same single draw.
-@inline function _collision_trial(rate, speed::T, dt::T, v, rng) where {T}
+@inline function _collision_trial(rate, speed::T, dt::T, v, rng, pair = nothing) where {T}
     draw = rand(rng, T)
-    if rate isa T &&
-       T <: _IEEEFloat &&
-       isfinite(speed) &&
-       speed >= floatmin(T) &&
-       draw > 2floatmin(T)
-        return draw, _collision_probability(rate, speed, dt)
+    if T <: _IEEEFloat && isfinite(speed) && speed >= floatmin(T)
+        if rate isa T
+            probability = _collision_probability(rate, speed, dt)
+            if draw > 2floatmin(T) || probability >= floatmin(T)
+                return draw, probability
+            end
+        end
+        pair === nothing || return draw, _collision_exact_probability(pair[1], rate, dt, pair[2])
+        return draw, _collision_exact_probability(v, rate, dt)
     end
     return draw, _collision_probability(rate, speed, dt, v)
 end

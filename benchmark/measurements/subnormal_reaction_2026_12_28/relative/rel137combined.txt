@@ -1,0 +1,60 @@
+1.13.5 1 1
+Float32 ordinary SHA=5f8d70459c8fffcd7c789e6a2c177aeb5338c1e0e2e28ba4f0c0c9d6d261fb84 next_rng=5444523690961211620 alloc=0 median_ms=2.9851
+Float64 ordinary SHA=6c0265723762df8a2357e9e2bc67eabf1ce60319e378e6121533de217d8e9b53 next_rng=13185366402874040609 alloc=0 median_ms=3.3746
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\rel137-src\\src\\HybridPlasmaPIC.jl"
+T = Float32
+data[k] = (seed = 1, got = (-2.297582f-9, 3.4086056f-9, -1.6022068f-9), err = 0.0, incoming = (0.0f0, 0.0f0, 0.0f0), partner = (-0.19621927f0, -0.52233493f0, -0.82985795f0), expected = (-2.297582f-9, 3.4086056f-9, -1.6022068f-9), rng = Random.Xoshiro(0x4705b661e982c2f5, 0x2fde4a55672b0769, 0x2479ffbfe65ef335, 0x6939149a60249599, 0x3649a58b3b63d5db), draw = 0.6282647f0, turn1 = 0.914929f0, turn2 = 0.19280809f0)
+T = Float32
+data[k] = (seed = 2, got = (-1.155868f-10, -2.6798068f-9, 3.1624219f-9), err = 0.0, incoming = (0.0f0, 0.0f0, 0.0f0), partner = (-0.5738021f0, 0.6350524f0, 0.51716495f0), expected = (-1.155868f-10, -2.6798068f-9, 3.1624219f-9), rng = Random.Xoshiro(0xee3758ea663dd5d5, 0xcc47096e78f5cda7, 0x1d3f5fa55e6c1102, 0x4400c288f6d9dda4, 0xf73124bce8842dae), draw = 0.80673164f0, turn1 = 0.24141753f0, turn2 = 0.8669428f0)
+T = Float32
+n = 0
+maximum((r->begin
+            #= <checkout>\base_after.jl:39 =#
+            r.err
+        end), data) = 0.0
+length(erased) = 0
+T = Float64
+data[k] = (seed = 1, got = (-2.662327319984155e-18, -5.711979333480596e-18, 4.2247777866500075e-18), err = 0.0, incoming = (0.0, 0.0, 0.0), partner = (-0.19621914850420685, -0.522334886292084, -0.8298580073256627), expected = (-2.662327319984155e-18, -5.711979333480596e-18, 4.2247777866500075e-18), rng = Random.Xoshiro(0x4705b661e982c2f5, 0x2fde4a55672b0769, 0x2479ffbfe65ef335, 0x6939149a60249599, 0x3649a58b3b63d5db), draw = 0.6282647403425017, turn1 = 0.9149290036628314, turn2 = 0.19280811624587546)
+T = Float64
+data[k] = (seed = 2, got = (-6.547961888799711e-18, -9.586156204295198e-18, 4.506254872073874e-18), err = 0.0, incoming = (0.0, 0.0, 0.0), partner = (-0.5738021759942724, 0.6350524020833699, 0.5171648764488748), expected = (-6.547961888799711e-18, -9.586156204295198e-18, 4.506254872073874e-18), rng = Random.Xoshiro(0xee3758ea663dd5d5, 0xcc47096e78f5cda7, 0x1d3f5fa55e6c1102, 0x4400c288f6d9dda4, 0xf73124bce8842dae), draw = 0.8067316675304808, turn1 = 0.24141756177556262, turn2 = 0.8669428298655117)
+T = Float64
+n = 0
+maximum((r->begin
+            #= <checkout>\base_after.jl:39 =#
+            r.err
+        end), data) = 0.0
+length(erased) = 0
+type=Float32 decisions=675 expected_hits=385 lost=0 extra=0
+type=Float32 n=65536 collision_count=25664 energy_mean=0.8038632805475971 freq_z=-0.9787760714834876 energy_z=0.5034396059768748 worst_z=2.899978950659616 sphere_eps=0.401952363550663
+type=Float64 decisions=675 expected_hits=365 lost=0 extra=0
+type=Float64 n=65536 collision_count=25664 energy_mean=0.8038632922394359 freq_z=-0.9787760714834876 energy_z=0.5034494498231382 worst_z=2.899973046989129 sphere_eps=0.5
+(T = Float32, total = 861, yes = 426, no = 435, miss = 0, spurious = 0, errors = 0)
+(T = Float64, total = 861, yes = 443, no = 418, miss = 0, spurious = 0, errors = 0)
+Test Summary:                     | Pass  Total  Time
+All axes at half a subnormal unit |    2      2  0.9s
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\rel137-src\\src\\HybridPlasmaPIC.jl"
+type=Float32 kind=legacy mode=read changed=false policy=cold_elastic_then_ionization_post_drift
+type=Float32 kind=roundeddifference mode=read changed=false policy=recoiling_elastic_then_ionization_post_drift
+type=Float32 kind=prescribed mode=read changed=true policy=cold_elastic_then_ionization_post_drift
+type=Float32 kind=warm mode=read changed=true policy=recoiling_elastic_then_ionization_post_drift
+type=Float32 kind=tagged mode=write changed=true policy=elastic_exact_relative_depth_then_ionization_post_drift
+type=Float32 kind=tagged mode=read changed=true policy=elastic_exact_relative_depth_then_ionization_post_drift
+type=Float32 kind=intermediate mode=read changed=false policy=cold_elastic_then_ionization_post_drift
+type=Float64 kind=legacy mode=read changed=false policy=cold_elastic_then_ionization_post_drift
+type=Float64 kind=roundeddifference mode=read changed=false policy=recoiling_elastic_then_ionization_post_drift
+type=Float64 kind=prescribed mode=read changed=true policy=cold_elastic_then_ionization_post_drift
+type=Float64 kind=warm mode=read changed=true policy=recoiling_elastic_then_ionization_post_drift
+type=Float64 kind=tagged mode=write changed=true policy=elastic_exact_relative_depth_then_ionization_post_drift
+type=Float64 kind=tagged mode=read changed=true policy=elastic_exact_relative_depth_then_ionization_post_drift
+type=Float64 kind=intermediate mode=read changed=false policy=cold_elastic_then_ionization_post_drift
+Test Summary:                  | Pass  Total   Time
+Historical and new checkpoints |  116    116  20.0s
+exit = 0

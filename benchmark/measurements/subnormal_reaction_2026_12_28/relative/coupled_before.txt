@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\srcTree\\src\\HybridPlasmaPIC.jl"
+cancellation type=Float32 seed=17 expected=true actual=false expectedK=3.89025e-19 actualK=0.0 E_iz=1.3552527e-20 nextid=3
+cancellation type=Float32 seed=2 expected=false actual=true expectedK=8.597819e-18 actualK=6.217249e-15 E_iz=8.881784e-16 nextid=5
+drift type=Float32 mode=prescribed split=false sign=1 expected=true actual=false policy=cold_elastic_then_ionization_post_drift
+drift type=Float32 mode=prescribed split=true sign=1 expected=false actual=true policy=elastic_exact_subnormal_depth_then_ionization_post_drift
+modified policy type=Float32 mode=prescribed expected=rejected actual=accepted step=1 old_first=9.0e-44
+modified policy type=Float32 mode=recoiling expected=rejected actual=accepted step=1 old_first=9.0e-44
+cancellation type=Float64 seed=1 expected=true actual=false expectedK=2.878172100570739e-35 actualK=0.0 E_iz=4.70197740328915e-38 nextid=3
+cancellation type=Float64 seed=2 expected=false actual=true expectedK=7.753826432120516e-35 actualK=7.703719777548943e-33 E_iz=3.0814879110195774e-33 nextid=5
+drift type=Float64 mode=prescribed split=false sign=1 expected=true actual=false policy=cold_elastic_then_ionization_post_drift
+drift type=Float64 mode=prescribed split=true sign=1 expected=false actual=true policy=elastic_exact_subnormal_depth_then_ionization_post_drift
+modified policy type=Float64 mode=prescribed expected=rejected actual=accepted step=1 old_first=3.16e-322
+modified policy type=Float64 mode=recoiling expected=rejected actual=accepted step=1 old_first=3.16e-322

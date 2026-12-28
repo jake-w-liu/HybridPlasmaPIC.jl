@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\polar133-src\\src\\HybridPlasmaPIC.jl"
+type=Float32 kind=intermediate mode=write changed=true policy=elastic_exact_subnormal_depth_then_ionization_post_drift
+type=Float64 kind=intermediate mode=write changed=true policy=elastic_exact_subnormal_depth_then_ionization_post_drift
+exit = 0

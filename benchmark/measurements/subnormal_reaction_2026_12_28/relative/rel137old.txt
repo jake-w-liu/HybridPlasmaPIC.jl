@@ -1,0 +1,14 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\delta131-src\\src\\HybridPlasmaPIC.jl"
+type=Float32 kind=legacy mode=write changed=true policy=cold_elastic_then_ionization_post_drift
+type=Float32 kind=roundeddifference mode=write changed=true policy=recoiling_elastic_then_ionization_post_drift
+type=Float32 kind=prescribed mode=write changed=true policy=cold_elastic_then_ionization_post_drift
+type=Float32 kind=warm mode=write changed=true policy=recoiling_elastic_then_ionization_post_drift
+type=Float64 kind=legacy mode=write changed=true policy=cold_elastic_then_ionization_post_drift
+type=Float64 kind=roundeddifference mode=write changed=true policy=recoiling_elastic_then_ionization_post_drift
+type=Float64 kind=prescribed mode=write changed=true policy=cold_elastic_then_ionization_post_drift
+type=Float64 kind=warm mode=write changed=true policy=recoiling_elastic_then_ionization_post_drift
+exit = 0

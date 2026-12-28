@@ -1,0 +1,29 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\srcTree\\src\\HybridPlasmaPIC.jl"
+T = Float32
+data[k] = (seed = 1, got = (-1.4901161f-8, 2.9802322f-8, 0.0f0), err = 7.743259429931641, incoming = (0.0f0, 0.0f0, 0.0f0), partner = (-0.19621927f0, -0.52233493f0, -0.82985795f0), expected = (-2.297582f-9, 3.4086056f-9, -1.6022068f-9), rng = Xoshiro(0x4705b661e982c2f5, 0x2fde4a55672b0769, 0x2479ffbfe65ef335, 0x6939149a60249599, 0x3649a58b3b63d5db), draw = 0.6282647f0, turn1 = 0.914929f0, turn2 = 0.19280809f0)
+T = Float32
+data[k] = (seed = 2, got = (5.9604645f-8, 8.940697f-8, 2.9802322f-8), err = 29.11906623840332, incoming = (0.0f0, 0.0f0, 0.0f0), partner = (-0.5738021f0, 0.6350524f0, 0.51716495f0), expected = (-1.155868f-10, -2.6798068f-9, 3.1624219f-9), rng = Xoshiro(0xee3758ea663dd5d5, 0xcc47096e78f5cda7, 0x1d3f5fa55e6c1102, 0x4400c288f6d9dda4, 0xf73124bce8842dae), draw = 0.80673164f0, turn1 = 0.24141753f0, turn2 = 0.8669428f0)
+T = Float32
+n = 512
+maximum((r->begin
+            #= <scratch>\base.jl:39 =#
+            r.err
+        end), data) = 362.0928649902344
+length(erased) = 47
+first(erased) = (seed = 17, got = (0.0f0, 0.0f0, 0.0f0), err = 1.0, incoming = (0.0f0, 0.0f0, 0.0f0), partner = (0.47847757f0, 0.09939941f0, -0.8724557f0), expected = (6.7290173f-10, 3.9250458f-10, 4.1375522f-10), rng = Xoshiro(0x7b3d454a02a85027, 0xe86dd3a9f9e1e5ae, 0x54dbaf1443e1d53d, 0xaf0943af4e628eeb, 0x203da3fb74542e3f), draw = 0.36260563f0, turn1 = 0.93622786f0, turn2 = 0.53259933f0)
+T = Float64
+data[k] = (seed = 1, got = (0.0, 0.0, 0.0), err = 1.0, incoming = (0.0, 0.0, 0.0), partner = (-0.19621914850420685, -0.522334886292084, -0.8298580073256627), expected = (-2.662327319984155e-18, -5.711979333480596e-18, 4.2247777866500075e-18), rng = Xoshiro(0x4705b661e982c2f5, 0x2fde4a55672b0769, 0x2479ffbfe65ef335, 0x6939149a60249599, 0x3649a58b3b63d5db), draw = 0.6282647403425017, turn1 = 0.9149290036628314, turn2 = 0.19280811624587546)
+T = Float64
+data[k] = (seed = 2, got = (-1.1102230246251565e-16, -5.551115123125783e-17, 0.0), err = 10.898460065454065, incoming = (0.0, 0.0, 0.0), partner = (-0.5738021759942724, 0.6350524020833699, 0.5171648764488748), expected = (-6.547961888799711e-18, -9.586156204295198e-18, 4.506254872073874e-18), rng = Xoshiro(0xee3758ea663dd5d5, 0xcc47096e78f5cda7, 0x1d3f5fa55e6c1102, 0x4400c288f6d9dda4, 0xf73124bce8842dae), draw = 0.8067316675304808, turn1 = 0.24141756177556262, turn2 = 0.8669428298655117)
+T = Float64
+n = 512
+maximum((r->begin
+            #= <scratch>\base.jl:39 =#
+            r.err
+        end), data) = 446.6958205448422
+length(erased) = 59
+first(erased) = (seed = 1, got = (0.0, 0.0, 0.0), err = 1.0, incoming = (0.0, 0.0, 0.0), partner = (-0.19621914850420685, -0.522334886292084, -0.8298580073256627), expected = (-2.662327319984155e-18, -5.711979333480596e-18, 4.2247777866500075e-18), rng = Xoshiro(0x4705b661e982c2f5, 0x2fde4a55672b0769, 0x2479ffbfe65ef335, 0x6939149a60249599, 0x3649a58b3b63d5db), draw = 0.6282647403425017, turn1 = 0.9149290036628314, turn2 = 0.19280811624587546)
