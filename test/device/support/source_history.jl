@@ -12,6 +12,20 @@ function source_history(build)
             settings = (; common..., hazard = 1024, photon_energy = 1, binding_energy = 1)
             return build(; photoionization = settings)
         end
+        # Without an issued ID, the empty inventory alone places no
+        # upper bound on the stored initial ID. Rejection must precede
+        # both the first birth and a zero-duration inspection.
+        trial = fresh(2)
+        start = snapshot(trial)
+        original = trial.pair_supply
+        for dt in (0.0, 1 / 16)
+            trial.pair_supply = (; original..., initial_max_id = UInt64(3))
+            @test_throws "source ID origin" step!(trial; dt)
+            trial.pair_supply = original
+            @test isequal(snapshot(trial), start)
+        end
+        step!(trial)
+        @test sort!(vcat(map(ps -> ps.id, snapshot(trial).species)...)) == UInt64[1, 2, 3, 4]
         target = fresh(1)
         before = snapshot(target)
         @test_throws ArgumentError step!(target)

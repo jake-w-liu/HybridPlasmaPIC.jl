@@ -146,3 +146,21 @@ The final [independent script](independent/full.jl) ran on both
 with 2,930 and 2,938 passes. The eight extra assertions are the
 reader's raw and archive continuation checks. The late failure
 after allocation and solve preserved the original data.
+
+## D1 source namespace follow-up
+
+The original D1 CUDA solver accepted a modified `initial_max_id` of
+three with an empty prefix on inspection and on a positive interval.
+Both calls missed the expected exception, and a later snapshot no
+longer matched the opening state. The same gap was present in the
+Metal validation path by source inspection. Both now retain the
+maximum bound at initialization or successful restore. The file
+layouts are unchanged. The shared [regression](../../../test/device/support/source_history.jl)
+checks both sources, both intervals and the valid first batch.
+
+The changed D1 and Cartesian growth selections on the physical GPU
+passed 1,613 checks per version with bounds checking on [6.4.1](org115test641.txt)
+and [6.6.0](org115test6.txt). The base for these isolated changes was
+`fb5d576f`. The selectors were `device/cuda_electrostatic.jl` and
+`device/cuda_cartesian_growth`. The independent Metal hardware gate
+remains open.

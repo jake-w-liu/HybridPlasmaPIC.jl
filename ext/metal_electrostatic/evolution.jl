@@ -40,6 +40,7 @@ mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStep
     bath::Union{Nothing,_MetalESBath}
     coulomb::Union{Nothing,_MetalESCoulomb}
     pair_supply::Union{Nothing,_MESPairPhase}
+    pair_origin::UInt64
     pair_prefix::Union{Nothing,NTuple{2,_MESPairPrefix}}
     photo_stock::Union{Nothing,_MESPhotoStock}
     last_impulse::_MESF
@@ -392,6 +393,7 @@ function _MES.metal_electrostatic_stepper(
         _mes_new_bath(bath, counts),
         _mes_new_coulomb(collision, counts, count),
         nothing,
+        zero(UInt64),
         nothing,
         nothing,
         _mes_float(count),
@@ -451,6 +453,11 @@ function _mes_boundary!(st, species)
         species,
         only(st.configuration.n),
     )
+    # Before any birth the inventory cannot identify a changed ID origin.
+    if st.pair_supply !== nothing
+        st.pair_supply.initial_max_id == st.pair_origin ||
+            throw(ArgumentError("Metal source ID origin differs from the loaded prefix"))
+    end
     photo = _mes_photo_config(st.configuration)
     if photo === nothing
         _mes_pair_phase(
@@ -557,6 +564,7 @@ function _mes_commit!(st, prepared)
     st.bath, st.coulomb = prepared.bath, prepared.coulomb
     st.pair_supply, st.pair_prefix = prepared.pair_supply, prepared.pair_prefix
     st.photo_stock = prepared.photo_stock
+    st.pair_supply === nothing || (st.pair_origin = st.pair_supply.initial_max_id)
     st.last_impulse, st.candidate_impulse = prepared.last_impulse, st.last_impulse
     st.counts, st.binding = prepared.counts, prepared.binding
     st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt

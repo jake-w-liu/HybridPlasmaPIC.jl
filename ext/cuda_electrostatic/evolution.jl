@@ -52,6 +52,7 @@ mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrost
     bath::Union{Nothing,_CESBathPhase}
     coulomb::Union{Nothing,_CESCoulombPhase,_CESCoulombWithCrossPhase}
     pair_supply::Union{Nothing,_CESPairPhase}
+    pair_origin::UInt64
     pair_prefix::Union{Nothing,NTuple{2,_CESPairPrefix}}
     photo_stock::Union{Nothing,_CESPhotoStock}
     const busy::Threads.Atomic{Bool}
@@ -352,6 +353,7 @@ function _CH.cuda_electrostatic_stepper(
                 bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
                 collision === nothing ? nothing : _ces_zero_coulomb(zero(UInt64), collision),
                 nothing,
+                zero(UInt64),
                 nothing,
                 nothing,
                 Threads.Atomic{Bool}(false),
@@ -516,6 +518,11 @@ function _ces_boundary(st, species)
     _ces_bath_phase(st, st.bath, st.step)
     cfg = _ces_coulomb(st.configuration)
     _ces_validate_coulomb(cfg, st.coulomb, st.step, species, only(st.g.n))
+    # Before any birth the inventory cannot identify a changed ID origin.
+    if st.pair_supply !== nothing
+        st.pair_supply.initial_max_id == st.pair_origin ||
+            throw(ArgumentError("CUDA source ID origin differs from the loaded prefix"))
+    end
     if st.photo_stock === nothing
         _ces_pair_phase(
             _ces_pair_supply(st.configuration),
@@ -675,6 +682,7 @@ function _ces_commit!(st, prepared)
     st.pair_supply = prepared.pair_supply
     st.pair_prefix = prepared.pair_prefix
     st.photo_stock = prepared.photo_stock
+    st.pair_supply === nothing || (st.pair_origin = st.pair_supply.initial_max_id)
     st.initialized = true
     return st
 end

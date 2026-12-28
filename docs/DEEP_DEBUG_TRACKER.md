@@ -987,6 +987,12 @@ passed the same count in 38m58s. All 11 hosted jobs passed at this
 revision and again at [`a51ef5fe`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52232469073).
 The hosted jobs check CUDA extension loading on the CPU.
 
+**D1 source ID origin.** The original CUDA solver also admitted an
+altered ID origin before the first birth, including on a zero step.
+The Metal implementation had the same missing check. Both now keep
+the original maximum separately. [The shared regression](../benchmark/measurements/cartesian_growth_2026_12_28/README.md#d1-source-namespace-follow-up)
+passed on both CUDA releases. Metal still requires physical testing.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
