@@ -1,0 +1,51 @@
+start (id = "s1_h0.5_p64_r1_e0.0", initial_hash = "5585bb670d34e5a587b84a3e0ac4e07c9fbaac485d9321b8d1954e639444ab85", initial_bytes = 4154193, sat_speeds = (0.0, 3.3))
+s1_h0.5_p64_r1_e0.0 100 3.56
+s1_h0.5_p64_r1_e0.0 200 7.511
+s1_h0.5_p64_r1_e0.0 300 12.647
+s1_h0.5_p64_r1_e0.0 400 17.707
+s1_h0.5_p64_r1_e0.0 500 22.47
+s1_h0.5_p64_r1_e0.0 600 27.329
+done (id = "s1_h0.5_p64_r1_e0.0", initial_hash = "5585bb670d34e5a587b84a3e0ac4e07c9fbaac485d9321b8d1954e639444ab85", initial_bytes = 4154193, final_bytes = 8778445, calls = 8386, births = 25343, exits = 0, population = 56063, elapsed = 27.328943100000025, bytes = 3971131979, digest = "254393d51d9e443c8b89302ea97f6d2808df4364738573ff2c2e3288f82fc02e")
+start (id = "s1_h0.5_p64_r1_e0.01", initial_hash = "5585bb670d34e5a587b84a3e0ac4e07c9fbaac485d9321b8d1954e639444ab85", initial_bytes = 4306353, sat_speeds = (0.0, 3.3))
+s1_h0.5_p64_r1_e0.01 100 3.809
+s1_h0.5_p64_r1_e0.01 200 8.521
+s1_h0.5_p64_r1_e0.01 300 14.439
+s1_h0.5_p64_r1_e0.01 400 20.135
+s1_h0.5_p64_r1_e0.01 500 25.667
+s1_h0.5_p64_r1_e0.01 600 31.144
+done (id = "s1_h0.5_p64_r1_e0.01", initial_hash = "5585bb670d34e5a587b84a3e0ac4e07c9fbaac485d9321b8d1954e639444ab85", initial_bytes = 4306353, final_bytes = 8966357, calls = 8462, births = 25343, exits = 0, population = 56063, elapsed = 31.14382529999998, bytes = 4504618679, digest = "672677306cb4e6f0fc13ba92c90a3feb1213cbc0aa9f16ca598133a4613cdc80")
+start (id = "s1_h0.5_p64_r0_e0.0", initial_hash = "5585bb670d34e5a587b84a3e0ac4e07c9fbaac485d9321b8d1954e639444ab85", initial_bytes = 4152785, sat_speeds = (3.3, 3.3))
+s1_h0.5_p64_r0_e0.0 100 3.259
+s1_h0.5_p64_r0_e0.0 200 6.697
+s1_h0.5_p64_r0_e0.0 300 10.054
+s1_h0.5_p64_r0_e0.0 400 13.642
+s1_h0.5_p64_r0_e0.0 500 17.056
+s1_h0.5_p64_r0_e0.0 600 20.493
+done (id = "s1_h0.5_p64_r0_e0.0", initial_hash = "5585bb670d34e5a587b84a3e0ac4e07c9fbaac485d9321b8d1954e639444ab85", initial_bytes = 4152785, final_bytes = 5486197, calls = 6600, births = 25343, exits = 25387, population = 30676, elapsed = 20.492819100000006, bytes = 3284891933, digest = "17a449d97fc8f732a1c28eea7748ede54d6eb2d3d0bfb6726212ce3201a00b8a")
+start (id = "s1_h0.25_p20_r1_e0.0", initial_hash = "7039a091729bd5e381bbf7c38afa363e6b09f4d9aabacd0d42b08ad4a9c77e87", initial_bytes = 6390697, sat_speeds = (0.0, 3.3))
+s1_h0.25_p20_r1_e0.0 100 14.568
+s1_h0.25_p20_r1_e0.0 200 30.618
+s1_h0.25_p20_r1_e0.0 300 68.106
+s1_h0.25_p20_r1_e0.0 400 98.78
+s1_h0.25_p20_r1_e0.0 500 125.013
+s1_h0.25_p20_r1_e0.0 600 151.468
+done (id = "s1_h0.25_p20_r1_e0.0", initial_hash = "7039a091729bd5e381bbf7c38afa363e6b09f4d9aabacd0d42b08ad4a9c77e87", initial_bytes = 6390697, final_bytes = 11431897, calls = 69523, births = 31680, exits = 0, population = 70080, elapsed = 151.4680405999999, bytes = 14574842587, digest = "4a386a90a97cae3a9f02252209ffb34156357b8a332d65a7fdc068e04e514593")
+start (id = "s1_h0.25_p20_r1_e0.01", initial_hash = "7039a091729bd5e381bbf7c38afa363e6b09f4d9aabacd0d42b08ad4a9c77e87", initial_bytes = 6981337, sat_speeds = (0.0, 3.3))
+s1_h0.25_p20_r1_e0.01 100 17.418
+s1_h0.25_p20_r1_e0.01 200 37.755
+s1_h0.25_p20_r1_e0.01 300 80.684
+s1_h0.25_p20_r1_e0.01 400 121.223
+s1_h0.25_p20_r1_e0.01 500 151.907
+s1_h0.25_p20_r1_e0.01 600 179.984
+done (id = "s1_h0.25_p20_r1_e0.01", initial_hash = "7039a091729bd5e381bbf7c38afa363e6b09f4d9aabacd0d42b08ad4a9c77e87", initial_bytes = 6981337, final_bytes = 12160473, calls = 61734, births = 31680, exits = 0, population = 70080, elapsed = 179.98448439999996, bytes = 15938446416, digest = "e45aad2e6942086572ebba5bed9d0dcabcf97a8ceb9b9b78324822b07d4967d7")
+start (id = "s1_h0.25_p20_r0_e0.0", initial_hash = "7039a091729bd5e381bbf7c38afa363e6b09f4d9aabacd0d42b08ad4a9c77e87", initial_bytes = 6389297, sat_speeds = (3.3, 3.3))
+s1_h0.25_p20_r0_e0.0 100 16.418
+s1_h0.25_p20_r0_e0.0 200 32.833
+s1_h0.25_p20_r0_e0.0 300 52.345
+s1_h0.25_p20_r0_e0.0 400 79.375
+s1_h0.25_p20_r0_e0.0 500 106.167
+s1_h0.25_p20_r0_e0.0 600 129.74
+done (id = "s1_h0.25_p20_r0_e0.0", initial_hash = "7039a091729bd5e381bbf7c38afa363e6b09f4d9aabacd0d42b08ad4a9c77e87", initial_bytes = 6389297, final_bytes = 7760945, calls = 53020, births = 31680, exits = 31708, population = 38372, elapsed = 129.74025550000007, bytes = 11677365669, digest = "ae4ee68f0d99082a71ccc6be5ef78c0001bb3acc71a9b3521f833bbd8af8653a")
+Test Summary:                             | Pass  Total     Time
+Oblique startup and upstream observations | 1049   1049  9m25.7s
+exit = 0

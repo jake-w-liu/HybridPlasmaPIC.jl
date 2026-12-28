@@ -1551,6 +1551,14 @@ The suites include the first coupled spectral implicit EM tests
 and the slab endpoint controls. The subsequent opening checks, FFT
 reductions, new source order and shared status read postdate these runs.
 
+**P26 independent oblique shock controls.** The [packet study](../benchmark/measurements/oblique_stress_2026_12_28/README.md)
+reproduced the negative force of a carrier above half Nyquist. Its sign
+recovered on finer grids at fixed wavelength. Two independent long runs
+and four pairs of short histories reproduced all 16 common output files
+byte for byte. The narrow run still misses the published magnetic,
+peak and proton criteria. The pressure operator, published profiles,
+selection of fronts and gates are unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

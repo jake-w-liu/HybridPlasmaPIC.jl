@@ -310,3 +310,15 @@ with matched inflow and seed 1, doubling the length changed the
 magnetic profile by 1.62% and the proton profile by 1.73%. Both
 runs miss the published peaks and these two profile limits.
 The length comparison alone cannot isolate a reflected wave.
+
+## Magnetic pressure and transverse width
+
+The [controlled packet and width study](../../benchmark/measurements/oblique_stress_2026_12_28/README.md)
+found a reversed magnetic force for an unresolved carrier. Spatial
+refinement restored its sign at fixed wavelength. An 80 × 4 run
+with the enthalpy gradient recovered the field near the trough
+six inertial lengths behind the front. Its magnetic and proton
+profile errors were still 9.43% and 13.67%. The narrower box also
+changes the initial load and inflow draws. Removing shorter axial
+wavelengths from the stored fields left 9.34% magnetic error.
+The original comparison and all its thresholds remain in force.

@@ -1,0 +1,21 @@
+1 B 13 pointwise hull 8.6106
+minimum x=-1 peak 3.965969505606561 err% 6.5053
+rise 1.802850676795633
+33 samples, overlap [-13,3], all shifts within ±2, zero first moment 6.4942
+vertical excesses 11.583331 9.888726 8.175815 6.398011 4.552993 2.659293 0.702406 -1.150857 -2.926928
+inequality at bound 4.30659780691032 -1.819167439314489
+shifts 0.5 lower bounds (nominal, unconstrained, zero mean) 6.4768 4.0763 6.4768
+shifts 1.0 lower bounds (nominal, unconstrained, zero mean) 6.6448 1.484 6.5464
+shifts 2.0 lower bounds (nominal, unconstrained, zero mean) 6.8657 0.0 6.4942
+1 protons 13 pointwise hull 6.9879
+10 B 2 pointwise hull 6.3095
+minimum x=-1 peak 3.8376788197737977 err% 8.2019
+rise 1.9071800213622443
+33 samples, overlap [-13,3], all shifts within ±2, zero first moment 5.1468
+vertical excesses 10.831188 9.149181 7.407454 5.667363 3.905435 2.063735 0.201761 -1.689581 -3.609901
+inequality at bound 3.6105875411525994 -1.8051361047503278
+shifts 0.5 lower bounds (nominal, unconstrained, zero mean) 5.3525 3.0406 5.3414
+shifts 1.0 lower bounds (nominal, unconstrained, zero mean) 5.39 0.6529 5.3752
+shifts 2.0 lower bounds (nominal, unconstrained, zero mean) 5.567 0.0 5.1468
+10 protons 2 pointwise hull 10.7614
+exit = 0
