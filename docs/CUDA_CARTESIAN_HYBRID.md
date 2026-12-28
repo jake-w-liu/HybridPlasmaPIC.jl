@@ -36,6 +36,31 @@ formed. In D1, Bx must be constant. In higher dimensions supply a
 solenoidal initial field. The solver does not clean an inconsistent
 initial B. Check it with `cuda_hybrid_host_diagnostics`.
 
+## Compensated particle coordinates
+
+On a Float32 grid, pass `particle_coordinates = :compensated` to carry
+each drift's rounding remainder and use it in the particle shape.
+The public positions, velocities, fields and Fourier transforms remain
+Float32. The solver stores a Float64 remainder per particle and axis.
+It computes separate remainders for the midpoint and trial endpoint.
+Only an accepted step exchanges the old and new arrays.
+
+For a public position x and remainder r the shape uses (x+r)/dx in
+Float64. When x is zero and r is negative, substitute L for x before
+the addition. A small motion across a nearest-node tie can therefore
+change the assigned cell even when x stays fixed. Both scatter and
+gather see the same coordinate. Reinitialization starts at the public
+positions with zero remainders. Omitting the option preserves the
+original closure policy, including the drift correction for Float32 CGL.
+
+The option adds 19 to the Cartesian closure schema, giving 20–38.
+Raw and archived snapshots store the accepted remainder arrays in
+`offsets`, or in `gyrotropic.offsets` for CGL. Each remainder must
+round back to the public coordinate on its periodic branch. All
+remainders must be zero before the first step. The reader checks the
+density from the same coordinates even when changing the particle count.
+The destination must request the same coordinate policy.
+
 ## Scaled polytropic pressure
 
 For a different power use `polytropic_power=:scaled`. For example,
@@ -63,12 +88,16 @@ power in Float64 and combine the integer exponent with that of p₀
 before rescaling. Float32 rounds only the final pressure. Nonzero
 pressure must finish in the normal range. The [physical tests](../benchmark/measurements/cuda_polytropic_power_2026_12_27/README.md)
 include independent pressure values, a cold ion sound wave, replay
-and transfer counts. At a quarter period, the density and pressure
-spatial order checks remain open. An independent discrete calculation
+and transfer counts. The original one-step-per-cell quarter-period
+density and pressure orders still miss the target. An independent discrete calculation
 reproduces the sign change of the density error.
 [Using eight steps per cell](../benchmark/measurements/cuda_wave_controls_2026_12_27/README.md#quarter-period-ion-sound-wave)
 resolved the Float64 order failures. The two Float32 density orders
 of 1.625 and 1.434 still missed the target on both CUDA versions.
+With [compensated particle coordinates](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/README.md)
+these became 2.092 and 1.735. At eight steps per cell the same 108
+checks passed on each runtime. The coarser time schedule retains its
+original result.
 
 Keep the original quadratic path when continuing an existing schema.
 With the new policy, ideal, dissipative, and charge-weighted mixture

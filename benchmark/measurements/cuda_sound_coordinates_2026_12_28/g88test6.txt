@@ -1,0 +1,11 @@
+[testset] depth=2 seconds=26.3 compile=21.1 name=A compensated coordinate decides a nearest-node tie
+[testset] depth=2 seconds=10.5 compile=7.5 name=A negative displacement approaches the seam from below
+[testset] depth=2 seconds=14.2 compile=10.4 name=Compensated tensor shapes and closure restart scaled
+[testset] depth=2 seconds=9.9 compile=6.8 name=Compensated tensor shapes and closure restart conducting
+[testset] depth=2 seconds=6.1 compile=4.8 name=Compensated tensor shapes and closure restart cgl
+[testset] depth=2 seconds=8.5 compile=5.9 name=Compensated tensor shapes and closure restart mixture
+[testset] depth=1 seconds=96.4 compile=58.0 name=device/cuda_cartesian_coordinates.jl
+[testset] depth=0 seconds=96.8 compile=58.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |   80     80  1m36.8s
+exit = 0

@@ -108,6 +108,10 @@ Float64 TSC maximum was 2.23 × 10⁻¹⁶ or less. This checks those three
 transfers, with cuFFT 12.4 and 12.5. The reader still requires exact
 replay of the carried constitutive fields. The [Cartesian](CUDA_CARTESIAN_HYBRID.md)
 and [specialized D1](CUDA_HYBRID.md) checkpoint families are distinct.
+The [compensated Float32 chart](CUDA_CARTESIAN_HYBRID.md#compensated-particle-coordinates)
+uses schemas 20–38. Raw and archived D1 and D3 TSC free streams passed
+[bidirectional continuation](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/README.md#transport-and-restart)
+between CUDA.jl 6.4.1 and 6.6.0 with changed particle counts.
 
 The [Metal hybrid run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899558323/job/160459584274)
 at `b9bbe2ac` passed 1,427 checks including the two legacy shapes. It used

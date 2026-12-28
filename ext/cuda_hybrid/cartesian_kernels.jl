@@ -16,10 +16,20 @@ end
     return (a - 1, (l^3 / T(6), _CH._pcs_inner(r), _CH._pcs_inner(l), r^3 / T(6)))
 end
 
+@inline _cx_cell_coordinate(x, p, dx) = CUDA.div_rn(@inbounds(x[p]), dx)
+
+# A negative remainder at public zero is an approach to the seam from
+# below. Lift it back to L before dividing at the wider precision.
+@inline function _cx_cell_coordinate(x::NamedTuple, p, dx)
+    @inbounds z, r = x.coordinate[p], x.residual[p]
+    origin = iszero(z) && r < 0 ? x.width : z
+    return CUDA.div_rn(CUDA.add_rn(Float64(origin), r), Float64(dx))
+end
+
 @inline function _cx_stencil(status, shape, x::NTuple{D}, p, dx, n) where {D}
     return ntuple(Val(D)) do d
         # All public positions and new drift coordinates have passed [0,L).
-        s = CUDA.div_rn(@inbounds(x[d][p]), dx[d])
+        s = _cx_cell_coordinate(x[d], p, dx[d])
         a = floor(s)
         if !(isfinite(s) && 0 <= a <= n[d])
             _ch_flag!(status, 3, p, d)
@@ -169,7 +179,7 @@ function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, offset
             for d in eachindex(x)
                 if offsets !== nothing
                     r = offsets.accepted[d][p]
-                    zmid, _ = _cx_compensated_drift(x[d][p], r, value[d], h / 2, L[d])
+                    zmid, midtail = _cx_compensated_drift(x[d][p], r, value[d], h / 2, L[d])
                     z, tail = _cx_compensated_drift(x[d][p], r, value[d], h, L[d])
                     if !(
                         _ch_supported(zmid) &&
@@ -179,6 +189,11 @@ function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, offset
                         _cx_offset_valid(z, tail, L[d], true)
                     )
                         _ch_flag!(status, 4, p, 3 + d)
+                    end
+                    if haskey(offsets, :middle)
+                        _cx_offset_valid(zmid, midtail, L[d], true) ||
+                            _ch_flag!(status, 4, p, 3 + d)
+                        offsets.middle[d][p] = midtail
                     end
                     xmid[d][p], xnew[d][p], offsets.proposed[d][p] = zmid, z, tail
                     continue

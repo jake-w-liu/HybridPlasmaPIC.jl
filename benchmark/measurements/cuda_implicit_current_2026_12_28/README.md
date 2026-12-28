@@ -144,3 +144,13 @@ have their previous meaning.
 The [minimum](endpoint85t641.txt) and [current](endpoint85t6.txt) CUDA
 projects each passed 4,067 checks with `test/runtests.jl device/cuda_implicit
 device/cuda_pec_midpoint`, including the new production tests.
+
+At `bef7f143`, the CUDA solver files used in the tests also repeated
+the eight historical comparisons in `cost.jl` on [6.4.1](endpoint85cost641.txt)
+and [6.6.0](endpoint85cost6.txt). Each run restores the older waves
+and compares the next state exactly. The four medians on 6.4.1 ranged
+from 4.63 to 6.83 ms and the four on 6.6.0 from 4.87 to 5.96 ms.
+Relative to the earlier variable-clock measurements above, the host
+allocation medians increased by 1,512–8,040 bytes per step. The largest
+elapsed ratio was 1.42 for a variable 256-cell case on 6.6.0.
+The comparisons include all intervening changes to the solver.

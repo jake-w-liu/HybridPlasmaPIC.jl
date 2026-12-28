@@ -29,8 +29,10 @@ function _CH.cuda_hybrid_stepper(
     heat_operator = nothing,
     species_drag = nothing,
     polytropic_power = nothing,
+    particle_coordinates = nothing,
 )
-    if polytropic_power !== nothing ||
+    if particle_coordinates !== nothing ||
+       polytropic_power !== nothing ||
        heat_operator === :paired_faces ||
        length(n) != 1 ||
        shape isa Union{_CH.NGP,_CH.PCS} ||
@@ -48,6 +50,7 @@ function _CH.cuda_hybrid_stepper(
             heat_operator,
             species_drag,
             polytropic_power,
+            particle_coordinates,
         )
     end
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))

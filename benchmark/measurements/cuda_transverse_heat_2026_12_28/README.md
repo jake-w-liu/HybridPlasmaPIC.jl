@@ -113,6 +113,6 @@ passed the 778 checks in `verifyb.jl`. The archived inputs were created
 on the earlier implementation. [The second 6.4.1 run](fluxextraverify4641.txt)
 and [its 6.6.0 counterpart](fluxextraverify46.txt) also passed the
 separate policy comparison and measured the copies again.
-The [Cartesian suite on 6.4.1](flux81run641.txt) passed 8,059 checks
-before the last eight historical checks were added. Its production
-code matches the supplemental runs.
+The [6.4.1](flux81run641.txt) and [6.6.0](flux81run6.txt) Cartesian
+suites passed 8,059 checks each before the last eight historical checks
+were added. Their production code matches the supplemental runs.

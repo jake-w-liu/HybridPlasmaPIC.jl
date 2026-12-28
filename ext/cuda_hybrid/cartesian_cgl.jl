@@ -258,7 +258,11 @@ end
 # spurious compressive perturbation to an otherwise transverse wave.
 # Gather and scatter still see the represented marker, including at a
 # seam. Only the next drift needs the low part of the position.
-function _cx_cgl_offsets(::Val{D}, T, k, config) where {D}
+function _cx_motion_offsets(::Val{D}, T, k, config) where {D}
+    if _cx_compensated(config)
+        parts = _cx_offset_buffers(Val(D), k)
+        return (; parts..., middle = map(similar, parts.accepted))
+    end
     T === Float32 && _cx_cgl(config) || return nothing
     return _cx_offset_buffers(Val(D), k)
 end
@@ -268,7 +272,8 @@ function _cx_offset_buffers(::Val{D}, k) where {D}
     return (; accepted, proposed = map(similar, accepted))
 end
 
-_cx_recycle_offsets(r) = r === nothing ? nothing : (accepted = r.proposed, proposed = r.accepted)
+_cx_recycle_offsets(r) =
+    r === nothing ? nothing : (; r..., accepted = r.proposed, proposed = r.accepted)
 
 @inline function _cx_offset_valid(x, tail, L, primed)
     _ch_supported(tail) && (primed || iszero(tail)) || return false

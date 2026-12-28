@@ -513,6 +513,13 @@ these layouts. [Six historical continuations](../benchmark/measurements/source_m
 repeated the accepted trajectory after retry. The [expanded run](../benchmark/measurements/source_moments_2026_12_28/storage84run.txt)
 passed 2,109 checks. Median allocations were unchanged in three cases.
 
+**P14 Float32 coordinates.** Carrying the drift remainder into the
+shape recovered the quarter-period density orders from 1.625 and 1.434
+to 2.092 and 1.735 at eight steps per cell. Each runtime passed 108 wave
+checks and 80 coordinate tests. [Changed-count histories](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/README.md)
+agreed across both CUDA versions. D3 raw files grew by 393,333 bytes
+for 16,384 markers. The original coarse orders remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

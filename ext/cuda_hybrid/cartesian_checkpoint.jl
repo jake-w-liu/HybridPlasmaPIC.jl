@@ -99,7 +99,9 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     keys = _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
     _cx_live(c) && (keys = (_CH_SNAPSHOT_KEYS..., :opening))
     _cx_cgl(c) && (keys = (_CH_SNAPSHOT_KEYS..., :gyrotropic))
-    _ch_keys(s, _cx_mixture(c) ? _CH_FRICTION_SNAPSHOT_KEYS : keys)
+    _cx_mixture(c) && (keys = _CH_FRICTION_SNAPSHOT_KEYS)
+    _cx_compensated(c) && !_cx_cgl(c) && (keys = (keys..., :offsets))
+    _ch_keys(s, keys)
     s.integrator === :cuda_hybrid_cartesian &&
         s.schema === _cx_schema(c) &&
         (
@@ -143,6 +145,9 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
         throw(ArgumentError("invalid CUDA hybrid density or pressure"))
     append!(arrays, fields)
     _cx_cgl(c) && _cx_cgl_validate!(arrays, s, c, T, D)
+    if _cx_compensated(c) && !_cx_cgl(c)
+        _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.primed, Val(D))
+    end
     if _cx_live(c)
         r = s.opening
         _ch_keys(r, (:B, :pe, :n, :ui))
@@ -175,12 +180,22 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     return nothing
 end
 
+# Replay charge from the same chart as production, including when a
+# restore replaces every array with a different particle count.
+function _cx_checkpoint_rows(st, species, motion)
+    _cx_compensated(st.configuration) || return species
+    return map(species, motion) do ps, m
+        (; x = _cx_chart(st, ps.x, m, :accepted), ps.v, ps.weight, ps.q)
+    end
+end
+
 _CH._validate_checkpoint_state(s, st::_CartesianHybrid) = _cx_host_state(s, st)
 function _CH._checkpoint_state(st::_CartesianHybrid, species::AbstractVector)
     saved = _ch_snapshot_locked(st, species)
     _ch_scope(st) do
-        _cx_replay_charges!(st, species, st.fields)
-        st.primed || _ch_replay_initial_velocity!(st, species, st.fields, st.g.volume)
+        rows = _cx_checkpoint_rows(st, species, st.motion)
+        _cx_replay_charges!(st, rows, st.fields)
+        st.primed || _ch_replay_initial_velocity!(st, rows, st.fields, st.g.volume)
     end
     return saved
 end
@@ -228,6 +243,10 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species)
             )
             saved = (; saved..., friction)
         end
+        if _cx_compensated(st.configuration) && !_cx_cgl(st.configuration)
+            offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
+            saved = (; saved..., offsets)
+        end
         _cx_host_state(saved, st)
         return saved
     end
@@ -255,8 +274,9 @@ function _CH._restore_checkpoint_state!(
         ]
         _cx_values(st, rows)
         motion = [_cx_motion(Val(D), T, length(ps.weight), st.configuration) for ps in rows]
-        if T === Float32 && _cx_cgl(st.configuration)
-            for (m, offsets) in zip(motion, s.gyrotropic.offsets)
+        if T === Float32 && (_cx_cgl(st.configuration) || _cx_compensated(st.configuration))
+            parts = _cx_cgl(st.configuration) ? s.gyrotropic.offsets : s.offsets
+            for (m, offsets) in zip(motion, parts)
                 foreach(copyto!, m.offsets.accepted, offsets)
             end
         end
@@ -268,8 +288,9 @@ function _CH._restore_checkpoint_state!(
             foreach(copyto!, _cx_cgl_arrays(st.candidate.gyrotropic), _cx_cgl_arrays(s.gyrotropic))
         end
         _cx_field_values(st, st.candidate)
-        _cx_replay_charges!(st, rows, st.candidate)
-        s.primed || _ch_replay_initial_velocity!(st, rows, st.candidate, st.g.volume)
+        populations = _cx_checkpoint_rows(st, rows, motion)
+        _cx_replay_charges!(st, populations, st.candidate)
+        s.primed || _ch_replay_initial_velocity!(st, populations, st.candidate, st.g.volume)
         if _cx_live(st.configuration)
             foreach(copyto!, _cx_opening_arrays(st.candidate.opening), _cx_opening_arrays(s.opening))
         end

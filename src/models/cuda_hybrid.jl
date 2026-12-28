@@ -4,7 +4,10 @@
 Backend-free dispatch boundary for the optional resident CUDA periodic hybrid.
 Construct it with `cuda_hybrid_stepper` after importing CUDA. The extension owns
 the concrete storage, kernels and plans. Use Float32 or Float64 particles in
-D1–3/3V with NGP, CIC, TSC or PCS. For `PolytropicElectrons` supply
+D1–3/3V with NGP, CIC, TSC or PCS. On Float32 grids, select
+`particle_coordinates=:compensated` to carry Float64 displacement
+remainders through drifts, scatter and gather while retaining the
+Float32 particle and field arrays. For `PolytropicElectrons` supply
 `polytropic_power=:scaled` to use an exponent in (1, 3]. Without that
 keyword only the quadratic exponent is supported. Provide initial device pressure through
 `pe` for evolving scalar pressure or start cold. Cartesian spectral heat uses

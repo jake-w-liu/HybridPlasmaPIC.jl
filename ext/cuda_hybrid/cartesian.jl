@@ -46,7 +46,7 @@ end
 _cx_array(T, n) = CUDA.CuArray{T,length(n),CUDA.DeviceMemory}(undef, n)
 _cx_vectors(T, n) = ntuple(_ -> _cx_array(T, n), 3)
 _cx_motion(::Val{D}, T, k, config) where {D} = (
-    offsets = _cx_cgl_offsets(Val(D), T, k, config),
+    offsets = _cx_motion_offsets(Val(D), T, k, config),
     x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
     v = _cx_vectors(T, (k,)),
     xmid = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
@@ -165,7 +165,12 @@ function _cx_law(c)
     return _ch_quadratic_law(Float64(p.pe0), Float64(p.n0))
 end
 
-function _cx_schema(c)
+# The optional Float32 chart stores the unresolved displacement and
+# uses it in the particle shape at the opening, midpoint and endpoint.
+_cx_compensated(c) = haskey(c, :particle_coordinates)
+_cx_schema(c) = _cx_closure_schema(c) + 19 * _cx_compensated(c)
+
+function _cx_closure_schema(c)
     _cx_cgl(c) && return 14
     if _cx_live(c)
         _cx_conducting(c) || return 7
@@ -228,7 +233,7 @@ function _cx_storage(st, species; rebind = false)
         append!(arrays, leaves)
         w = st.motion[i]
         offsets = w.offsets
-        tails = offsets === nothing ? () : (offsets.accepted..., offsets.proposed...)
+        tails = offsets === nothing ? () : Iterators.flatten(values(offsets))
         for a in (_ch_motion_arrays(w)..., tails...)
             _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), st.context, st.device)
             push!(arrays, a)
@@ -300,6 +305,7 @@ function _cx_stepper(
     heat_operator = nothing,
     species_drag = nothing,
     polytropic_power = nothing,
+    particle_coordinates = nothing,
 )
     D = length(n)
     Sys.WORD_SIZE == 64 &&
@@ -324,6 +330,11 @@ function _cx_stepper(
             throw(ArgumentError("polytropic_power requires :scaled and PolytropicElectrons"))
         _cx_scaled_pressure(T, model.closure)
     end
+    if particle_coordinates !== nothing
+        T === Float32 && particle_coordinates === :compensated ||
+            throw(ArgumentError("particle_coordinates requires :compensated on a Float32 grid"))
+        closure = (; closure..., particle_coordinates)
+    end
     if _cx_cgl(closure)
         B === nothing && throw(ArgumentError("Cartesian CGL requires an initial magnetic field"))
         iszero(model.η) && iszero(model.ηH) ||
@@ -335,7 +346,7 @@ function _cx_stepper(
         a = closure.adiabatic
         policy =
             a.policy === :isotropic_spectral ? :isotropic_paired_faces : :field_aligned_paired_faces
-        closure = (; adiabatic = (; a..., policy))
+        closure = (; closure..., adiabatic = (; a..., policy))
     elseif heat_operator !== nothing
         _cx_conducting(closure) && heat_operator === :spectral ||
             throw(ArgumentError("Cartesian CUDA heat_operator requires :spectral or :paired_faces"))
@@ -735,13 +746,21 @@ function _cx_endpoint!(st, f, rows, positions, velocities)
     _cx_field_values(st, f)
 end
 
+function _cx_chart(st, x, motion, phase::Symbol)
+    _cx_compensated(st.configuration) || return x
+    offsets = getproperty(motion.offsets, phase)
+    return map(x, offsets, st.g.L) do coordinate, residual, width
+        (; coordinate, residual, width)
+    end
+end
+
 function _cx_gather!(st, w, x, f, ion_E)
     for (a, b) in ((w.Ep, ion_E), (w.Bp, f.B))
         _ch_launch!(
             st,
             "Cartesian gather",
             _cx_gather!,
-            length(x[1]),
+            length(a[1]),
             a,
             b,
             x,
@@ -755,7 +774,7 @@ end
 function _cx_push!(st, ps, w, h, kick, ion_E)
     isempty(ps.weight) && return
     factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
-    _cx_gather!(st, w, ps.x, st.fields, ion_E)
+    _cx_gather!(st, w, _cx_chart(st, ps.x, w, :accepted), st.fields, ion_E)
     if !st.primed
         _ch_euler_stage!(st, w, w.v, ps.v, factor, Val(:prime), h)
     end
@@ -843,7 +862,8 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             motion = [_cx_motion(Val(D), T, length(ps.weight), st.configuration) for ps in rows]
             f = st.candidate
             f.opening === nothing || copyto!(f.pe, st.fields.pe)
-            _cx_endpoint!(st, f, rows, map(ps -> ps.x, rows), map(ps -> ps.v, rows))
+            positions = map((ps, m) -> _cx_chart(st, ps.x, m, :accepted), rows, motion)
+            _cx_endpoint!(st, f, rows, positions, map(ps -> ps.v, rows))
             if f.opening !== nothing
                 foreach(copyto!, _cx_opening_arrays(f.opening), _cx_opening_arrays(f))
             elseif f.gyrotropic !== nothing
@@ -877,7 +897,7 @@ function _CH.step!(
                 _cx_push!(st, ps, m, h, kick, ion_E)
             end
             w, f = st.work, st.candidate
-            positions = map(m -> m.x, st.motion)
+            positions = map(m -> _cx_chart(st, m.x, m, :proposed), st.motion)
             velocities = map(m -> m.v, st.motion)
             phase = f.opening
             _cx_moments!(
@@ -886,7 +906,7 @@ function _CH.step!(
                 phase === nothing ? w.frozen_ui : phase.ui,
                 w.friction,
                 rows,
-                map(m -> m.xmid, st.motion),
+                map(m -> _cx_chart(st, m.xmid, m, :middle), st.motion),
                 velocities,
             )
             rates = if phase === nothing
@@ -909,7 +929,7 @@ function _CH.step!(
             for (s, (ps, m)) in enumerate(zip(rows, st.motion))
                 ion_E = _cx_ion_field!(st, f, s)
                 isempty(ps.weight) && continue
-                _cx_gather!(st, m, m.x, f, ion_E)
+                _cx_gather!(st, m, positions[s], f, ion_E)
                 factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
                 _ch_euler_stage!(st, m, m.vpred, m.v, factor, Val(:predict), h)
             end
