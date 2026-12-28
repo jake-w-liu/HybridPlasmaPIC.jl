@@ -13,7 +13,8 @@ function _cpem_spectral_workspace(n, T)
     forward = CUDA.cuFFT.plan_fft!(input, axes)
     inverse = CUDA.cuFFT.plan_bfft!(output, axes)
     mid = (; E = _cx_vectors(T, n), B = _cx_vectors(T, n))
-    return (; input, output, forward, inverse, mid)
+    varied = _CHStatus(undef, 1)
+    return (; input, output, forward, inverse, mid, varied)
 end
 
 function _cpem_field_storage(T, n)
@@ -26,19 +27,73 @@ function _cpem_field_storage(T, n)
     )
 end
 
+# Subtract the two stored densities at the node. In Fourier space a
+# small change can disappear behind an unrelated static charge, even
+# with complex binary64 transforms. Only the solve uses an 11-field
+# batch. Its last two entries are the increment and the endpoint.
+@inline function _cpem_input(fields::NTuple{N}, d, i) where {N}
+    @inbounds x = Float64(fields[d][i])
+    if N == 11 && d == 10
+        @inbounds y = Float64(fields[11][i])
+        return CUDA.sub_rn(y, x)
+    end
+    return x
+end
+
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
-function _cpem_pack!(status, input, fields::NTuple{N}, count) where {N}
+function _cpem_pack!(status, input, varied, fields::NTuple{N}, count) where {N}
     i = _ch_index()
     if i <= count
+        field = first(fields)
+        idx = CartesianIndices(size(field))[i]
+        origin = ntuple(a -> i - (idx[a] - 1) * stride(field, a), Val(ndims(field)))
+        changes = Int64(0)
         @inbounds for d = 1:15
-            x = d <= N ? Float64(fields[d][i]) : 0.0
+            x = d <= N ? _cpem_input(fields, d, i) : 0.0
+            if N == 11 && d == 10
+                rho = Float64(fields[10][i])
+                _ch_supported(rho) && abs(rho) <= 0x1p400 || _ch_flag!(status, 8, i, d)
+            end
             if !_ch_supported(x) || abs(x) > 0x1p400
                 _ch_flag!(status, 8, i, d)
                 x = 0.0
             end
+            if d <= N
+                for a in eachindex(origin)
+                    if x != _cpem_input(fields, d, origin[a])
+                        changes |= Int64(1) << (3 * (d - 1) + a - 1)
+                    end
+                end
+            end
             input[i+(d-1)*count] = complex(x)
+        end
+        iszero(changes) || CUDA.atomic_or!(pointer(varied), changes)
+    end
+    return nothing
+end
+
+# If no line varies along an axis, every nonzero frequency along that
+# axis has zero amplitude. Odd-length FFTs can leak a constant into
+# other modes. Reimpose only these exact symmetries, even for Float32
+# inputs. Keep every mode on an axis with any observed variation.
+function _cpem_constants!(status, input, varied, fields::NTuple{N}, count) where {N}
+    i = _ch_index()
+    if i <= count
+        idx = CartesianIndices(size(first(fields)))[i]
+        modes = Int64(0)
+        for a = 1:ndims(first(fields))
+            idx[a] != 1 && (modes |= Int64(1) << (a - 1))
+        end
+        @inbounds changes = varied[1]
+        @inbounds for d = 1:N
+            axes = (changes >> (3 * (d - 1))) & Int64(7)
+            if !iszero(modes & ~axes)
+                input[i+(d-1)*count] = complex(0.0)
+            elseif iszero(axes)
+                input[i+(d-1)*count] = complex(_cpem_input(fields, d, 1) * count)
+            end
         end
     end
     return nothing
@@ -65,11 +120,18 @@ end
     end
 end
 
+# On an axial mode the parallel component has no transverse part.
+# Avoid leaving a residual from a multiply followed by its reciprocal.
+@inline function _cpem_perp(a, k, parallel, d)
+    aligned = iszero(k[mod1(d + 1, 3)]) && iszero(k[mod1(d + 2, 3)])
+    return aligned ? zero(a[d]) : a[d] - k[d] * parallel
+end
+
 # With C = i k×, C² is |k|² times the transverse projection.
 # J_parallel = i k Δρ/(h |k|²). The longitudinal electric field at
 # the endpoint follows from the new charge. The zero mode instead
 # evolves with the raw mean current, preserving uniform plasma waves.
-@inline function _cpem_mode(k, E, B, J, r0, r1, h, c2)
+@inline function _cpem_mode(k, E, B, J, change, r1, h, c2)
     k2 = _cpem_dot(k, k)
     if iszero(k2)
         return (ntuple(d -> E[d] - h * J[d], Val(3)), B, J)
@@ -79,18 +141,18 @@ end
     bl = _cpem_dot(k, B) * invk
     jl = _cpem_dot(k, J) * invk
     ec = -_cpem_i(r1) * invk
-    jc = iszero(h) ? zero(jl) : _cpem_i(r1 - r0) * (invk / h)
+    jc = iszero(h) ? zero(jl) : _cpem_i(change) * (invk / h)
     ce, cb, cj = _cpem_curl(k, E), _cpem_curl(k, B), _cpem_curl(k, J)
     a = h * h * c2 * k2 / 4
     gain = inv(1 + a)
     keep = (1 - a) * gain
     e = ntuple(Val(3)) do d
-        keep * (E[d] - k[d] * el) + (h * gain) * (c2 * cb[d] - (J[d] - k[d] * jl)) + k[d] * ec
+        keep * _cpem_perp(E, k, el, d) + (h * gain) * (c2 * cb[d] - _cpem_perp(J, k, jl, d)) + k[d] * ec
     end
     b = ntuple(Val(3)) do d
-        keep * (B[d] - k[d] * bl) - (h * gain) * (ce[d] - (h / 2) * cj[d])
+        keep * _cpem_perp(B, k, bl, d) - (h * gain) * (ce[d] - (h / 2) * cj[d])
     end
-    j = ntuple(d -> (J[d] - k[d] * jl) + k[d] * jc, Val(3))
+    j = ntuple(d -> _cpem_perp(J, k, jl, d) + k[d] * jc, Val(3))
     return e, b, j
 end
 
@@ -102,8 +164,8 @@ function _cpem_solve_modes!(status, output, input, wave, h, c2, count)
         B = _cpem_vector(input, i, count, 3)
         J = _cpem_vector(input, i, count, 6)
         @inbounds begin
-            r0, r1 = input[i+9count], input[i+10count]
-            e, b, j = _cpem_mode(k, E, B, J, r0, r1, h, c2)
+            change, r1 = input[i+9count], input[i+10count]
+            e, b, j = _cpem_mode(k, E, B, J, change, r1, h, c2)
             for d = 1:3
                 output[i+(d-1)*count] = e[d]
                 output[i+(d+2)*count] = b[d]
@@ -202,8 +264,10 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
 end
 
 function _cpem_fft!(s, w, fields, count)
-    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, fields)
+    fill!(w.varied, 0)
+    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, fields)
     LinearAlgebra.mul!(w.input, w.forward, w.input)
+    _ch_enqueue!(s, "Maxwell constants", _cpem_constants!, count, w.input, w.varied, fields)
     return nothing
 end
 function _cpem_solve!(s, w, opening, f, h, c2)

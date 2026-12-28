@@ -76,3 +76,31 @@ end
 
     wave(n, T)
 end
+
+# Opposite stationary unit charges make two independent FFTs insensitive
+# to the changing pair. The charge rate in the latter pair is exactly
+# (+1,-1), so the nonzero longitudinal current is known analytically.
+@testset "Resolve a changing charge beside a larger static pair in $T" for T in (Float32, Float64)
+    n = 9
+    s, w, a, b = setup((n,), T)
+    h = 2.0^-65
+    for field in (a.E..., a.B..., b.Jraw...)
+        fill!(field, zero(T))
+    end
+    r = zeros(T, n)
+    r[1], r[2] = 1, -1
+    copyto!(a.rho, r)
+    r[3], r[4] = h, -h
+    copyto!(b.rho, r)
+    fill!(s.status, 0)
+    X._cpem_solve!(s, w, a, b, h, 4.0)
+    CUDA.synchronize()
+    X._ch_check_status(Array(s.status), "two charge scales")
+    part(p) = sum(m -> sinpi(2m * p / n) / m, 1:(n÷2))
+    j = [2 * (part(i - 4) - part(i - 3)) / n for i = 1:n]
+    current = Array(b.J[1])
+    error = maximum(abs, current .- j)
+    @test maximum(abs, j) > 1 / 4
+    @test error <= 64eps(T)
+    @test all(f -> all(iszero, Array(f)), b.J[2:3])
+end

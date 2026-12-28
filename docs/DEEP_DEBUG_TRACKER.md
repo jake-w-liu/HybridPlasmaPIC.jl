@@ -1439,6 +1439,14 @@ collision orders. They precede the new Cartesian implicit EM solver.
 [All 11 hosted checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52287713282)
 passed at `0a625c80`.
 
+**P18 CUDA spectral current.** A changing pair with local rate ±1
+beside stationary charges returned zero current at all nine nodes.
+Transforming the pointwise increment preserves the weak signal. Exact
+axis symmetries also prevent off-axis forces in the coupled uniform
+drift. The [field tests](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#separated-charge-scales-and-spatial-symmetries)
+passed all 132 checks on each CUDA version, both precisions, on the
+physical RTX PRO 4000 outside MPI.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

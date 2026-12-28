@@ -1,0 +1,13 @@
+Field test summaries from the combined solve run
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Three-component implicit Maxwell block on (9,), Float32 |   21     21  5.8s
+Three-component implicit Maxwell block on (9,), Float64 |   21     21  2.8s
+Three-component implicit Maxwell block on (9, 7), Float32 |   21     21  4.5s
+Three-component implicit Maxwell block on (9, 7), Float64 |   21     21  3.1s
+Three-component implicit Maxwell block on (9, 7, 5), Float32 |   21     21  4.8s
+Three-component implicit Maxwell block on (9, 7, 5), Float64 |   21     21  3.5s
+Resolve a changing charge beside a larger static pair in Float32 |    3      3  0.1s
+Resolve a changing charge beside a larger static pair in Float64 |    3      3  0.1s
+exit = 0
