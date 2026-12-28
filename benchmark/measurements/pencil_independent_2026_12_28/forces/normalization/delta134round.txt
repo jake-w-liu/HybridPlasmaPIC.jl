@@ -1,0 +1,9 @@
+(T = Float32, scale = 1.0f0, matched = 54185, rejected = 3)
+(T = Float32, scale = 1.25f0, matched = 54186, rejected = 2)
+(T = Float32, scale = 3.0f0, matched = 54180, rejected = 8)
+(T = Float64, scale = 1.0, matched = 68879, rejected = 0)
+(T = Float64, scale = 1.25, matched = 68879, rejected = 0)
+(T = Float64, scale = 3.0, matched = 68871, rejected = 8)
+Test Summary:               | Pass  Total  Time
+Pencil source normalization |   27     27  3.4s
+exit = 0

@@ -1111,6 +1111,14 @@ now check feasible parities for every other active population.
 Both NVIDIA environments passed 5,122 checks. The charged-cell
 study uses a stationary field and an active speed floor.
 
+**P18 normalized charge increments.** [369,201 independent
+rounding decisions](../benchmark/measurements/pencil_independent_2026_12_28/forces/normalization/README.md) cover both
+precisions, zero, range loss and overflow. Unit scales now use
+nearest subtraction under gradual underflow. Exact deposition reuses
+a wide multiplier. On the 9³ charged wave the median paired allocation
+reduction was 17.9–27.2% and time fell by 12.5–32.9%. Four ranks gave
+the best median. Larger distributed cases remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

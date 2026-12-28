@@ -464,6 +464,10 @@ function _foreach_dyadic_deposit(
     iszero(nparticles(ps)) && return nothing
     stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
     scratch = map(_ -> BigInt(), amplitudes(1))
+    # GMP's signed long can be narrower than a stored significand.
+    # The multiplier is overwritten at each product, separately from
+    # the live component terms that the visitor may mutate.
+    multiplier = BigInt()
     for p = 1:nparticles(ps)
         stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
         weights = map(axis -> map(_dyadic_parts, axis[2]), stencil)
@@ -475,9 +479,9 @@ function _foreach_dyadic_deposit(
             node = _stencil_node_index(stencil, g.n, o, boundary)
             wanted(node) || continue
             terms = map(values, scratch) do (integer, power), term
-                _mul_int64!(term, integer, factors[1][1])
+                _mul_int64!(term, integer, factors[1][1], multiplier)
                 for d = 2:D
-                    _mul_int64!(term, term, factors[d][1])
+                    _mul_int64!(term, term, factors[d][1], multiplier)
                 end
                 return term, power + sum(last, factors)
             end

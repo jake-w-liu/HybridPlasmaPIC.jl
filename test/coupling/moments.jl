@@ -359,3 +359,31 @@ end
     H._charge_density_sum!(rho, similar(rho), [positive, e, f], g, NGP())
     @test rho == T[residual+1, 0]
 end
+
+@testset "Reused stencil multipliers retain every component on short axes" begin
+    ps, g = cloud([1.0, nextfloat(1.0)], (1.0, 1.0, 1.0); q = -1, x = 0.39)
+    for d = 1:3
+        ps.x[d][2] = 1 + d / 7
+        ps.v[d][2] = -d / 13
+    end
+    output = ntuple(_ -> fill(Q(0), g.n), 4)
+    H._deposit_exact_charged_moments!(output, ps, g, CIC(), Val(:periodic))
+    # For CIC use the actual two represented weights, including the
+    # rounded subtraction on either side of the periodic seam.
+    reference = ntuple(_ -> fill(Q(0), g.n), 4)
+    for p = 1:2
+        values = (1.0, (v[p] for v in ps.v)...)
+        for I in CartesianIndices(g.n)
+            w = Q(ps.q) * Q(ps.weight[p])
+            for d = 1:3
+                x = ps.x[d][p]
+                fraction = x - floor(x)
+                w *= Q(I[d] == floor(Int, x) + 1 ? 1 - fraction : fraction)
+            end
+            for c = 1:4
+                reference[c][I] += w * Q(values[c])
+            end
+        end
+    end
+    @test output == reference
+end

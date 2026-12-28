@@ -4,6 +4,41 @@ include("../support/pencil_fields.jl")
 include("../support/pencil_particles.jl")
 const Q = Rational{BigInt}
 
+@testset "One rounding of the pencil charge difference in $T" for T in (Float32, Float64)
+    lo, hi = nextfloat(zero(T)), floatmax(T)
+    old = T[0, -0.0, floatmin(T), -lo, 1, -1, 1, -1, hi, -hi, hi]
+    new = T[
+        -0.0,
+        0,
+        prevfloat(floatmin(T)),
+        0,
+        eps(T)/4,
+        -eps(T)/4,
+        -eps(T)/2,
+        eps(T)/2,
+        prevfloat(hi),
+        -prevfloat(hi),
+        hi,
+    ]
+    dst = fill(Complex{T}(NaN), length(old))
+    exact = Q.(new) .- Q.(old)
+    for scale in (one(T), T(1.25))
+        EXT._pencil_density_difference!(dst, old, new, scale)
+        @test isequal(dst, Complex{T}.(T.(exact ./ Q(scale))))
+    end
+    # With a nonunit scale the intermediate can exceed the stored range.
+    single = similar(dst, 1)
+    EXT._pencil_density_difference!(single, T[-hi], T[hi], T(2))
+    @test only(single) == hi
+    @test_throws "difference is not finite" EXT._pencil_density_difference!(
+        single,
+        T[-hi],
+        T[hi],
+        one(T),
+    )
+    @test_throws "loses nonzero range" EXT._pencil_density_difference!(single, T[0], T[lo], T(2))
+end
+
 plasma() = [population(40; q = -1, m = 1), population(17; q = 2, m = 3)]
 # Random numbers contain every wave, also those without a derivative.
 const SEED = [rand(Xoshiro(k), N...) .- 1 / 2 for k = 1:6]

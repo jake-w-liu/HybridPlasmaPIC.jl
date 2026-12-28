@@ -389,17 +389,25 @@ function _pencil_empic_source_forward!(model, rho_n, rho_np1::Nothing, scale::T,
     return _forward_field!(model._source_spectral, rho_n, model.g, scale, context)
 end
 
-# Retain both finite endpoints through normalization, not a materialized T delta.
-function _pencil_empic_source_forward!(model, rho_n, rho_np1, scale::T, context) where {T}
-    g = model.g
-    HybridPlasmaPIC._mpi_collective_stage(
-        g.fft.comm,
-        context,
-        "density difference normalization",
-    ) do
+function _pencil_density_difference!(
+    destination,
+    preceding::AbstractArray{T},
+    following::AbstractArray{T},
+    scale::T,
+) where {T}
+    if isone(scale) && HybridPlasmaPIC._boris_accuracy_mode()
+        # A single nearest subtraction already rounds the exact difference.
+        # Both operands lie on the smallest subnormal lattice, so a nonzero
+        # difference cannot round to zero. Canonicalize exact cancellation.
+        for I in eachindex(destination, preceding, following)
+            delta = following[I] - preceding[I]
+            isfinite(delta) ||
+                throw(ArgumentError("normalized electromagnetic density difference is not finite"))
+            destination[I] = Complex{T}(iszero(delta) ? zero(T) : delta)
+        end
+    else
         Q = HybridPlasmaPIC._exact_rational
         denominator = Q(scale)
-        destination, preceding, following = parent(g.physical), parent(rho_n), parent(rho_np1)
         for I in eachindex(destination, preceding, following)
             delta = Q(following[I]) - Q(preceding[I])
             normalized = HybridPlasmaPIC._from_exact(T, delta / denominator)
@@ -414,6 +422,19 @@ function _pencil_empic_source_forward!(model, rho_n, rho_np1, scale::T, context)
                 )
             destination[I] = Complex{T}(normalized)
         end
+    end
+    return nothing
+end
+
+# Retain both finite endpoints through normalization, not a materialized T delta.
+function _pencil_empic_source_forward!(model, rho_n, rho_np1, scale::T, context) where {T}
+    g = model.g
+    HybridPlasmaPIC._mpi_collective_stage(
+        g.fft.comm,
+        context,
+        "density difference normalization",
+    ) do
+        _pencil_density_difference!(parent(g.physical), parent(rho_n), parent(rho_np1), scale)
     end
     return HybridPlasmaPIC.distributed_fft_forward!(model._source_spectral, g.fft, g.physical)
 end
