@@ -449,7 +449,16 @@ function _ionizing_es_check_cooling(mass, loss, recoil, stock, work, binding)
     return nothing
 end
 
-function _ionizing_es_check_earlier_births(s, st, last_stock, total_stock, history, maxwell, replay)
+function _ionizing_es_check_earlier_births(
+    s,
+    st,
+    last_stock,
+    total_stock,
+    history,
+    maxwell,
+    replay,
+    feedback,
+)
     last, total = s.last, s.total
     m = _exact_rational(st.factors[1][2])
     bath = maxwell === nothing ? history : maxwell
@@ -493,6 +502,22 @@ function _ionizing_es_check_earlier_births(s, st, last_stock, total_stock, histo
     kinetic = energy + total.birth_phase_energy - last.birth_phase_energy
     sum(abs2, carried) <= 2 * stock.mass * kinetic ||
         throw(ArgumentError("earlier newborn momentum exceeds the carried kinetic energy"))
+    # The zero and Nyquist modes have no derivative. Back-priming
+    # leaves momentum on these axes unchanged. With no active axis
+    # anywhere, it leaves the whole represented kinetic energy unchanged.
+    if feedback !== nothing
+        momentum = feedback.earlier_births.momentum
+        energy = feedback.earlier_births.energy
+    end
+    shape = st.inner.g.n
+    for d = 1:3
+        (d <= length(shape) && shape[d] > 2) ||
+            carried[d] == momentum[d] ||
+            throw(ArgumentError("earlier birth impulse requires an active electric component"))
+    end
+    any(>(2), shape) ||
+        kinetic == energy ||
+        throw(ArgumentError("earlier birth energy change requires a nonzero electric mode"))
     return nothing
 end
 
@@ -1242,7 +1267,16 @@ function _validate_ionizing_es_checkpoint(
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
-    _ionizing_es_check_earlier_births(s, st, last_stock, total_stock, history, maxwell, replay)
+    _ionizing_es_check_earlier_births(
+        s,
+        st,
+        last_stock,
+        total_stock,
+        history,
+        maxwell,
+        replay,
+        feedback,
+    )
     removal =
         if recombination !== nothing &&
            haskey(recombination, :transport) &&

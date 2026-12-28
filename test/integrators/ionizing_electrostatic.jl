@@ -406,6 +406,24 @@ end
     )
 end
 
+@testset "Earlier newborns cannot receive an impulse along a field-free axis" begin
+    for n in (2, 4)
+        g = FourierGrid((n,), (1.0,))
+        ps = together(g, [(1 / 8,)]; speed = 0)
+        ps[1].v[2][1] = 2
+        run = started(g, ps; neutral_inventory = 1, cross_section = CERTAIN, E_iz = 1 / 8)
+        foreach(_ -> step!(run..., 1 / 16), 1:2)
+        @test run[1].last.events == 0 && run[1].total.events == 1
+        # Extra kinetic energy keeps the mass-weighted Cauchy bound valid.
+        energy = put(Q(1), :total, :birth_phase_energy)
+        impulse = put(Q(1), :total, :birth_phase_momentum, 2)
+        check_damage(run, "earlier birth impulse" => (impulse ∘ energy))
+        if n == 2
+            check_damage(run, "earlier birth energy" => energy)
+        end
+    end
+end
+
 @testset "A run continues from a file" begin
     law = table((0, 1), (1 / 8, 1 / 8))
     function source(cross_section; options...)

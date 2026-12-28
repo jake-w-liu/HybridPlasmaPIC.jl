@@ -5,6 +5,7 @@ const _IonizingESProductReplay{T} = @NamedTuple{
     velocities::Vector{NTuple{3,T}},
     last_stock::_IonizingESProductMoments,
     total_stock::_IonizingESProductMoments,
+    earlier_births::_IonizingESProductMoments,
     last_bath_work::_IonizingESQ,
     bath_work::_IonizingESQ,
 }
@@ -95,6 +96,10 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
     momenta = (last = (z, z, z), total = (z, z, z))
     first_last = length(births) - phase.last.events + 1
     velocities = Vector{NTuple{3,T}}(undef, phase.last.events)
+    # An atom can move between two stored velocities. The newborns take
+    # the rounded velocity even in components with no electric response.
+    earlier_square = _ExactTripleSum()
+    earlier_linear = ntuple(_ -> _ExactProductSum(), 3)
     for k in eachindex(uses, births)
         j = uses[k].product
         birth = births[k]
@@ -185,6 +190,12 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
             mass_last += bulk.mass
             energy_last += bulk.energy
             momentum_last = map(+, momentum_last, bulk.momentum)
+        else
+            for c = 1:3
+                u = _from_exact(T, frame[c])
+                _add_product!(earlier_linear[c], birth.weight, u)
+                _add_product!(earlier_square, birth.weight, u, u)
+            end
         end
         masses = (last = mass_last, total = masses.total + bulk.mass)
         energies = (last = energy_last, total = energies.total + bulk.energy)
@@ -198,11 +209,18 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         throw(ArgumentError("neutral product checkpoint work or remaining stock differs"))
     last_stock = (mass = masses.last, energy = energies.last, momentum = momenta.last)
     total_stock = (mass = masses.total, energy = energies.total, momentum = momenta.total)
+    unit_mass = Q(me) + Q(st.factors[2][2])
+    earlier_births = (
+        mass = masses.total - masses.last,
+        energy = unit_mass * Q(earlier_square) / 2,
+        momentum = map(a -> unit_mass * Q(a), earlier_linear),
+    )
     return (;
         available,
         velocities,
         last_stock,
         total_stock,
+        earlier_births,
         last_bath_work = something(last_work.bath_work),
         bath_work = something(work.bath_work),
     )

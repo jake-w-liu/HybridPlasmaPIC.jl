@@ -788,7 +788,11 @@ the target velocity. For a single target velocity the work must equal
 outgoing primary and the two newborns separately from the aggregate
 moments. The carried newborns must satisfy the momentum bound after
 priming. Field work must be dyadic and vanish on a grid without nonzero
-derivative modes.
+derivative modes. With no active derivative on an axis, back-priming
+leaves the newborn momentum on that axis unchanged. With no active
+axes, its kinetic energy is unchanged as well. For reused neutral
+products these checks use the represented velocity of the newborns,
+including the rounding from the exact product velocity.
 
 For this cooling rule the kinetic loss cannot exceed 16 times the
 binding debit. This loose bound detects impossible histories. To see
