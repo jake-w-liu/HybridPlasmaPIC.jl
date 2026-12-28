@@ -1,0 +1,25 @@
+Julia 1.13.5 CUDA 6.6.0 driver 13.2.0 runtime 13.5.0 NVIDIA RTX PRO 4000 Blackwell <checkout>\src\HybridPlasmaPIC.jl
+Test Summary:                                        | Pass  Total   Time
+Perpendicular conduction at a symmetry point Float32 |    8      8  24.4s
+Test Summary:                                        | Pass  Total   Time
+Perpendicular conduction at a symmetry point Float64 |    8      8  16.2s
+sample = 20
+maximum(abs, old.pe - s.fields.pe) = 0.0
+count(old.pe .!= s.fields.pe) = 0
+map(((x, y)->begin
+            #= <scratch>\flux-evidence6\verify4.jl:70 =#
+            maximum(abs, x - y)
+        end), old.B, s.fields.B) = (0.0, 2.220446049250313e-16, 1.1102230246251565e-16)
+map(((x, y)->begin
+            #= <scratch>\flux-evidence6\verify4.jl:73 =#
+            count(x .!= y)
+        end), old.B, s.fields.B) = (0, 1, 1)
+Test Summary:                       | Pass  Total  Time
+Difference in represented endpoints |    3      3  5.3s
+T = Float32
+copies = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 29, ("[copy device to device memory]", 256) => 8)
+T = Float64
+copies = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy device to pageable memory]", 8) => 29, ("[copy device to device memory]", 512) => 8, ("[copy pageable to device memory]", 8) => 1)
+Test Summary:              | Pass  Total  Time
+Alias, stream and transfer |   12     12  5.9s
+exit = 0

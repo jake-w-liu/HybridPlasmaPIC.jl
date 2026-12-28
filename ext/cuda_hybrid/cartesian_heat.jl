@@ -133,7 +133,7 @@ end
 
 # Include every product residual independently. A single running tail
 # can swallow a third term, even if the other two products cancel
-# exactly. The expansions contain at most six doubles, smallest first.
+# exactly. The words are stored smallest first.
 @inline _cx_expand(::Tuple{}, y) = (y,)
 @inline function _cx_expand(x, y)
     hi, lo = _cx_two_sum(first(x), y)
@@ -148,16 +148,19 @@ end
     return fma(x, y, -p), p
 end
 
-@inline function _cx_flux_dot(status, i, x::NTuple{D}, y) where {D}
+@inline function _cx_flux_terms(status, i, x::NTuple{D}, y) where {D}
     a = _cx_flux_product(status, i, x[1], y[1])
     l, h = _cx_flux_product(status, i, x[2], y[2])
     b = _cx_expand(_cx_expand(a, l), h)
-    c = if D == 3
+    return if D == 3
         t, s = _cx_flux_product(status, i, x[3], y[3])
         _cx_expand(_cx_expand(b, t), s)
     else
         b
     end
+end
+
+@inline function _cx_flux_sum(status, i, c)
     z = 0.0
     for v in c
         z = CUDA.add_rn(z, v)
@@ -166,7 +169,29 @@ end
     return z
 end
 
-@inline function _cx_odd_flux(status, i, unit, norm2, g::NTuple{D}, d, k1, k2) where {D}
+@inline _cx_flux_dot(status, i, x, y) = _cx_flux_sum(status, i, _cx_flux_terms(status, i, x, y))
+
+# Recompute a cancelling component of B × (g × B) without rounding
+# either inner determinant first. Scaling its four-word expansion
+# requires at most eight words, including all four product residuals.
+@noinline function _cx_cross_sum(status, i, x, y, a, b)
+    words = ntuple(_ -> 0.0, Val(16))
+    n = 0
+    @inbounds for (factor, terms) in ((x, a), (y, b)), word in terms
+        for term in _cx_flux_product(status, i, factor, word)
+            iszero(term) && continue
+            for j = 1:n
+                term, low = _cx_two_sum(words[j], term)
+                words = Base.setindex(words, low, j)
+            end
+            n += 1
+            words = Base.setindex(words, term, n)
+        end
+    end
+    return _cx_flux_sum(status, i, words)
+end
+
+@inline function _cx_odd_flux(status, i, unit, norm2, g::NTuple{D}, d, k1, k2, refine) where {D}
     v = ntuple(j -> j <= D ? Float64(real(g[j])) : 0.0, Val(3))
     weak, valid = _cht_product(min(k1, k2), v[d])
     valid || _ch_flag!(status, 10, i, 9)
@@ -177,9 +202,14 @@ end
         ok || _ch_flag!(status, 10, i, 9)
     else
         j, k = d == 1 ? (2, 3) : d == 2 ? (3, 1) : (1, 2)
-        a = _cx_flux_dot(status, i, (unit[j], -unit[d]), (v[d], v[j]))
-        b = _cx_flux_dot(status, i, (unit[k], -unit[d]), (v[d], v[k]))
-        projected = _cx_flux_dot(status, i, (unit[j], unit[k]), (a, b))
+        x, y = unit[j], unit[k]
+        a = _cx_flux_terms(status, i, (x, -unit[d]), (v[d], v[j]))
+        b = _cx_flux_terms(status, i, (y, -unit[d]), (v[d], v[k]))
+        u, w = _cx_flux_sum(status, i, a), _cx_flux_sum(status, i, b)
+        projected = _cx_flux_dot(status, i, (x, y), (u, w))
+        if refine && abs(projected) < max(abs(x * u), abs(y * w)) / 8
+            projected = _cx_cross_sum(status, i, x, y, a, b)
+        end
     end
     share = CUDA.div_rn(projected, norm2)
     strong, safe = _cht_product(abs(k1 - k2), share)
@@ -200,6 +230,7 @@ end
     d,
     parallel,
     perpendicular,
+    refine,
 ) where {D}
     scale = max(abs(b[1]), abs(b[2]), abs(b[3]))
     scale > 0 && isfinite(scale) || _ch_flag!(status, 10, i, 7)
@@ -218,7 +249,7 @@ end
     axial_ok && transverse_ok && (iszero(square[d]) || f > 0) && (iszero(rest) || g0 > 0) ||
         _ch_flag!(status, 10, i, 9)
     diag = clamp(axial + transverse, min(k1, k2), max(k1, k2))
-    odd = _cx_odd_flux(status, i, unit, norm2, g, d, k1, k2)
+    odd = _cx_odd_flux(status, i, unit, norm2, g, d, k1, k2, refine)
     even, valid = _cht_product(diag, Float64(imag(g[d])))
     valid && _ch_supported(diag) || _ch_flag!(status, 10, i, 9)
     T = typeof(parallel)
@@ -230,7 +261,19 @@ end
     return complex(x, y)
 end
 
-function _cx_tensor_flux!(status, gradients, B, parallel, perpendicular, normalization, count)
+_cx_tensor_flux!(status, g, B, k1, k2, norm, count) =
+    _cx_tensor_flux!(status, g, B, k1, k2, norm, true, count)
+
+function _cx_tensor_flux!(
+    status,
+    gradients,
+    B,
+    parallel,
+    perpendicular,
+    normalization,
+    refine,
+    count,
+)
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -245,7 +288,7 @@ function _cx_tensor_flux!(status, gradients, B, parallel, perpendicular, normali
             end
             for d in eachindex(gradients)
                 gradients[d][i] =
-                    _cx_heat_projection(status, i, b, slopes, d, parallel, perpendicular)
+                    _cx_heat_projection(status, i, b, slopes, d, parallel, perpendicular, refine)
             end
         end
     end
@@ -271,14 +314,20 @@ function _cx_heat_mode!(status, out, inputs, ik, nyquist, tensor, count)
     return nothing
 end
 
-function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, legacy = false)
+function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, policy = _cx_policy(st))
     heat = st.g.heat
     heat === nothing && return false
     c = st.configuration.adiabatic
-    _cx_paired(c) && return _cx_paired_heat!(st, rate, p, n, B, c, legacy)
+    legacy, refine = policy == _CH_POLICY, policy == 3
+    _cx_paired(c) && return _cx_paired_heat!(st, rate, p, n, B, c, legacy, refine)
     limited = _cx_limited(c)
     center = limited ? _cx_heat_scale(st, p, n, h) : nothing
-    limited && center === nothing && return false
+    if limited && center === nothing
+        # Cold pressure skips the flux kernel, including its direction
+        # check. An anisotropic closure still needs B on RK trial fields.
+        _cx_direction(st, B)
+        return false
+    end
     T, count = eltype(p), length(p)
     fft = st.fourier
     inputs = ntuple(i -> fft.inputs[i], ndims(p))
@@ -333,6 +382,7 @@ function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, legacy = false)
                 c.spitzer,
                 c.reference,
                 normalization,
+                refine,
             )
         else
             _ch_enqueue!(
@@ -345,6 +395,7 @@ function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB, legacy = false)
                 c.parallel,
                 c.perpendicular,
                 normalization,
+                refine,
             )
         end
         for buf in inputs

@@ -160,6 +160,55 @@ end
     end
 end
 
+# At the origin the two sine profiles have zero curvature. Their
+# mixed derivatives also vanish. The cosine sees Kxx = 2 and a
+# second difference of -2. Dropping the x term from either cross
+# product halves the rate after the neighboring fluxes are averaged.
+@testset "Perpendicular conduction at a symmetry point $T" for T in (Float32, Float64)
+    n = (4, 4, 4)
+    dx = (ldexp(one(T), 60), one(T), one(T))
+    B = ntuple(_ -> ones(T, n), 3)
+    p = T[
+        4 + cospi((i - 1) / 2) + sinpi((j - 1) / 2) - sinpi((k - 1) / 2) for i = 1:4, j = 1:4,
+        k = 1:4
+    ]
+    law = FieldAlignedConductingElectrons{T}(2; κ_parallel = 0, κ_perpendicular = 3)
+    st = init!(
+        cuda_hybrid_stepper(
+            n,
+            dx .* n,
+            HybridModel(law),
+            ions(T, n, dx);
+            dt = T(1 / 64),
+            shape = NGP(),
+            B = map(resident, B),
+            pe = resident(p),
+            heat_operator = :paired_faces,
+        ),
+    )
+    rate = heating(st, p, ones(T, n), B)
+    @test rate[1] ≈ -T(4) / dx[1]^2 rtol = 8eps(T) atol = 0
+    @test iszero(sum(Float64, rate))
+    saved = cuda_hybrid_host_snapshot(st)
+    @test saved.policy === 3
+    # Replaying the preceding policy must still use the two rounded
+    # determinants. Their first-stage rate is half the resolved rate.
+    policy = T === Float32 ? 1 : 2
+    cu._ch_scope(st) do
+        a, f = st.work.adiabatic.rates[1], st.fields
+        @test cu._cx_heat!(st, a, f.pe, f.n, f.B, st.dt, policy)
+        @test first(Array(a)) == -T(2) / dx[1]^2
+    end
+    mktempdir() do dir
+        path = joinpath(dir, "opening")
+        old = (; saved..., policy)
+        serialize(path, old)
+        load_checkpoint!(st, path)
+        @test isequal(old, cuda_hybrid_host_snapshot(step!(st; dt = zero(T))))
+        @test cuda_hybrid_host_snapshot(init!(st)).policy === 3
+    end
+end
+
 @testset "Paired differences at the temperature rounding floor $T" for T in (Float32, Float64)
     p = T[1, 1+eps(T)]
     n = T[1+eps(T), 1+2eps(T)]

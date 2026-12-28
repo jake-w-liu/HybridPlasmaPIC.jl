@@ -22,15 +22,23 @@ function _cx_replay_charges!(st, species, f)
 end
 
 # Policy 2 scales the temperature cross products before cancellation.
-# A policy-1 opening still has to reproduce its own endpoint exactly.
-# Preserve the tag until a successful init! or the next positive step.
-_cx_policy(st::_CartesianHybrid{D,T}) where {D,T} =
+# Policy 3 also retains both determinants for a cancelling transverse
+# projection. Replay each older interval with its original arithmetic.
+_cx_temperature_policy(st::_CartesianHybrid{D,T}) where {D,T} =
     T === Float64 && st.g.heat !== nothing ? 2 : _CH_POLICY
 
-function _cx_replay!(st, f, h, legacy_heat)
+function _cx_policy(st)
+    if length(st.g.n) > 1 && st.g.heat !== nothing
+        a = st.configuration.adiabatic
+        a.perpendicular > a.parallel && return 3
+    end
+    return _cx_temperature_policy(st)
+end
+
+function _cx_replay!(st, f, h, heat_policy)
     w = st.work
     if f.opening !== nothing
-        _cx_replay_pressure!(st, f, h, legacy_heat)
+        _cx_replay_pressure!(st, f, h, heat_policy)
         copyto!(w.pe, f.pe)
     end
     if f.gyrotropic === nothing
@@ -94,7 +102,11 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     _ch_keys(s, _cx_mixture(c) ? _CH_FRICTION_SNAPSHOT_KEYS : keys)
     s.integrator === :cuda_hybrid_cartesian &&
         s.schema === _cx_schema(c) &&
-        (s.policy === _CH_POLICY || s.policy === _cx_policy(st)) &&
+        (
+            s.policy === _CH_POLICY ||
+            s.policy === _cx_temperature_policy(st) ||
+            s.policy === _cx_policy(st)
+        ) &&
         typeof(s.configuration) === typeof(c) &&
         isequal(s.configuration, c) &&
         s.interval_policy === _CH_INTERVAL_POLICY &&
@@ -176,12 +188,12 @@ end
 function _ch_snapshot_locked(st::_CartesianHybrid, species)
     return _ch_scope(st) do
         _cx_boundary(st, species)
-        _cx_replay!(st, st.fields, st.last_dt, st.legacy_heat_interval)
+        _cx_replay!(st, st.fields, st.last_dt, st.last_heat_policy)
         metadata = _cx_metadata(st)
         saved = (
             integrator = :cuda_hybrid_cartesian,
             schema = _cx_schema(st.configuration),
-            policy = st.legacy_heat_interval ? _CH_POLICY : _cx_policy(st),
+            policy = st.last_heat_policy,
             configuration = st.configuration,
             metadata = metadata,
             initialized = st.initialized,
@@ -261,8 +273,7 @@ function _CH._restore_checkpoint_state!(
         if _cx_live(st.configuration)
             foreach(copyto!, _cx_opening_arrays(st.candidate.opening), _cx_opening_arrays(s.opening))
         end
-        legacy_heat = s.policy !== _cx_policy(st)
-        _cx_replay!(st, st.candidate, s.last_dt, legacy_heat)
+        _cx_replay!(st, st.candidate, s.last_dt, s.policy)
         CUDA.synchronize(st.stream)
         (
             rows,
@@ -272,7 +283,7 @@ function _CH._restore_checkpoint_state!(
             s.step,
             s.last_dt,
             get(s, :last_dissipation, nothing),
-            legacy_heat,
+            s.policy,
         )
     end
     return _cx_commit!(st, prepared...)

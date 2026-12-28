@@ -1,0 +1,20 @@
+Julia 1.13.5 --project=original641 baseline.jl  RAMfreeGiB=27.9887351989746 GPUfreeGiB=23.3056640625
+Julia 1.13.5 CUDA 6.4.1 driver 13.2.0 runtime 13.4.0 NVIDIA RTX PRO 4000 Blackwell <audit>\original\src\HybridPlasmaPIC.jl
+flux Float32 g=(1, 1.1529215f18, -1.1529215f18) kpar=0 expected=(2.0f0, 3.4587645f18, -3.4587645f18) actual=(0.0f0, 3.4587645f18, -3.4587645f18) status=[0, 0, 0]
+flux Float32 g=(8.6736174f-19, 1, -1) kpar=0 expected=(1.7347235f-18, 3.0f0, -3.0f0) actual=(0.0f0, 3.0f0, -3.0f0) status=[0, 0, 0]
+flux Float32 g=(8.6736174f-19, 1, -1) kpar=1 expected=(2.023844f-18, 3.0f0, -3.0f0) actual=(8.6736174f-19, 3.0f0, -3.0f0) status=[0, 0, 0]
+u=Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0] E=Float32[-1.0 -1.0; -1.0 -1.0; 1.0 1.0; 1.0 1.0]
+cold Float32 harmonic accepted, u_mid=Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0], k1=Float32[-1.0 -1.0; 1.0 1.0; 1.0 1.0; -1.0 -1.0], B_end=Float32[-1.0 -1.0; 0.3333333 0.3333333; 1.0 1.0; -0.3333333 -0.3333333], pmax=0.0
+u=Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0] E=Float32[-1.0 -1.0; -1.0 -1.0; 1.0 1.0; 1.0 1.0]
+cold Float32 spitzer accepted, u_mid=Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0], k1=Float32[-1.0 -1.0; 1.0 1.0; 1.0 1.0; -1.0 -1.0], B_end=Float32[-1.0 -1.0; 0.3333333 0.3333333; 1.0 1.0; -0.3333333 -0.3333333], pmax=0.0
+u=Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0] E=Float32[-1.0 -1.0; -1.0 -1.0; 1.0 1.0; 1.0 1.0]
+cold Float32 standard rejected ArgumentError: CUDA hybrid Cartesian spectral heat rejected category 10 at index 1, component 7 preserved=true
+flux Float64 g=(1, 1.152921504606847e18, -1.152921504606847e18) kpar=0 expected=(2.0, 3.458764513820541e18, -3.458764513820541e18) actual=(0.0, 3.458764513820541e18, -3.458764513820541e18) status=[0, 0, 0]
+flux Float64 g=(8.673617379884035e-19, 1, -1) kpar=0 expected=(1.734723475976807e-18, 3.0, -3.0) actual=(0.0, 3.0, -3.0) status=[0, 0, 0]
+flux Float64 g=(8.673617379884035e-19, 1, -1) kpar=1 expected=(2.023844055306275e-18, 3.0, -3.0) actual=(8.673617379884035e-19, 3.0, -3.0) status=[0, 0, 0]
+u=[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0] E=[-1.0 -1.0; -1.0 -1.0; 1.0 1.0; 1.0 1.0]
+cold Float64 harmonic accepted, u_mid=[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0], k1=[-1.0 -1.0; 1.0 1.0; 1.0 1.0; -1.0 -1.0], B_end=[-1.0 -1.0; 0.33333333333333337 0.33333333333333337; 1.0 1.0; -0.33333333333333337 -0.33333333333333337], pmax=0.0
+u=[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0] E=[-1.0 -1.0; -1.0 -1.0; 1.0 1.0; 1.0 1.0]
+cold Float64 spitzer accepted, u_mid=[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0], k1=[-1.0 -1.0; 1.0 1.0; 1.0 1.0; -1.0 -1.0], B_end=[-1.0 -1.0; 0.33333333333333337 0.33333333333333337; 1.0 1.0; -0.33333333333333337 -0.33333333333333337], pmax=0.0
+u=[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0] E=[-1.0 -1.0; -1.0 -1.0; 1.0 1.0; 1.0 1.0]
+cold Float64 standard rejected ArgumentError: CUDA hybrid Cartesian spectral heat rejected category 10 at index 1, component 7 preserved=true

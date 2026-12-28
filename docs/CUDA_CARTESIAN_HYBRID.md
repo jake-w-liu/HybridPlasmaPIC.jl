@@ -206,10 +206,13 @@ nonzero direction at the completed endpoint. Scale the field by
 the leading power of two of its largest component. The Nyquist diagonal
 uses a convex average. For ordinary modes, start with the weaker isotropic
 response and project the contrast with a dot or double cross product.
-Separate product residuals in an expansion of at most six Float64 terms
-preserve small components through cancellation. The projection rejects a
-nonzero dot product term below 2⁻⁹⁶⁸ to keep its low bits within Float64
-range.
+The dot product retains up to six Float64 terms, including product
+residuals. When κ⊥ > κ∥, one transverse component combines two
+determinants. If their weighted sum is less than one eighth of the
+larger contribution in magnitude, the solver repeats that sum using
+both full determinants. The expansion then has at most 16 terms.
+A nonzero product in either expansion below 2⁻⁹⁶⁸ rejects the step
+to keep its low bits within Float64 range.
 The vector of odd derivatives sees the whole tensor. Each imaginary
 even-axis Nyquist channel sees only its corresponding diagonal. Equal
 coefficients use the full second derivative, including the Nyquist
@@ -247,15 +250,21 @@ This history supports restart and represented internal energy. Separate
 integrated conduction and adiabatic work ledgers remain specific to
 the specialized thermal solver.
 
-Active Float64 Cartesian heat uses checkpoint `policy = 2` for this
-temperature difference in schemas 8–13 and 15–16. A file with
-`policy = 1` must reproduce the stored endpoint with the earlier
-arithmetic. Reading and saving it again preserves that policy, including
-after a zero interval or a rejected step. A successful initialization or
-positive interval selects the new arithmetic. Float32, inactive heat
-and the separate D1 thermal solver keep their previous policies. The
+Active Float64 Cartesian heat uses checkpoint `policy = 2` for the
+scaled temperature difference in schemas 8–13 and 15–16. In D2 and D3
+with κ⊥ > κ∥, schemas 9, 12, 13 and 16 use `policy = 3` in both
+precisions for the transverse projection. This includes the scaled
+temperature difference for Float64. A reader replays earlier intervals
+with the arithmetic recorded in the file and requires the exact stored
+endpoint. A zero interval, a rejected step or a second save preserves
+the policy. A successful initialization or positive interval selects
+the current arithmetic. Other Float32 cases, inactive heat and the
+separate D1 thermal solver keep their previous policies. The
 [two-cell replay](../benchmark/measurements/cuda_temperature_product_2026_12_27/README.md)
 shows how losing a product residual can change the stored pressure.
+The [transverse heat study](../benchmark/measurements/cuda_transverse_heat_2026_12_28/README.md)
+checks both projection rules, midstage magnetic nulls, restart, and
+copy sizes on CUDA.jl 6.4.1 and 6.6.0.
 
 The [physical tests](../test/device/cuda_cartesian.jl) compare two changed
 steps and both restored trajectories with serial Fourier evolution. They
@@ -355,8 +364,11 @@ For ideal Ohm and evolving scalar pressure, choose
 The reference coefficients are scalars and must also have a supported
 grid representation. The law evaluates the original coefficients in
 Float64, including on a Float32 grid. Both conductivities zero turn off
-conduction. An all-cold grid has zero heat flux. The spectral method
-rejects mixed cold and warm cells with active conduction.
+conduction. An all-cold grid has zero heat flux. Unequal conductivities
+still require a nonzero direction at every RK4 trial. A checkpoint
+with a magnetic null during such a trial fails replay even if its
+opening and closing fields are nonzero. The spectral method rejects
+mixed cold and warm cells with active conduction.
 
 Write Θ = p/n and let D be the vector of odd derivatives and N the
 separate even-axis Nyquist channels. The temperature multiplier σ is

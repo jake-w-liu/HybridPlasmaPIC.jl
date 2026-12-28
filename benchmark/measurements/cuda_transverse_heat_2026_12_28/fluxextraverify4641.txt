@@ -1,0 +1,47 @@
+Julia 1.13.5 CUDA 6.4.1 driver 13.2.0 runtime 13.4.0 NVIDIA RTX PRO 4000 Blackwell <checkout>\src\HybridPlasmaPIC.jl
+Test Summary:                                        | Pass  Total   Time
+Perpendicular conduction at a symmetry point Float32 |    8      8  25.0s
+Test Summary:                                        | Pass  Total   Time
+Perpendicular conduction at a symmetry point Float64 |    8      8  18.2s
+sample = 20
+maximum(abs, old.pe - s.fields.pe) = 0.0
+count(old.pe .!= s.fields.pe) = 0
+map(((x, y)->begin
+            #= <scratch>\flux-evidence641\verify4.jl:70 =#
+            maximum(abs, x - y)
+        end), old.B, s.fields.B) = (0.0, 2.220446049250313e-16, 1.1102230246251565e-16)
+map(((x, y)->begin
+            #= <scratch>\flux-evidence641\verify4.jl:73 =#
+            count(x .!= y)
+        end), old.B, s.fields.B) = (0, 1, 1)
+Test Summary:                       | Pass  Total  Time
+Difference in represented endpoints |    3      3  6.5s
+T = Float32
+copies = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 29, ("[copy device to device memory]", 256) => 8)
+T = Float64
+copies = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy device to pageable memory]", 8) => 29, ("[copy device to device memory]", 512) => 8, ("[copy pageable to device memory]", 8) => 1)
+Test Summary:              | Pass  Total  Time
+Alias, stream and transfer |   12     12  6.2s
+T = Float32
+cgl = false
+later.policy = 3
+later.step = 2
+maximum(abs, (only(later.species)).v[1]) = 2.305843f18
+T = Float32
+cgl = true
+later.policy = 1
+later.step = 2
+maximum(abs, (only(later.species)).v[1]) = 2.305843f18
+T = Float64
+cgl = false
+later.policy = 3
+later.step = 2
+maximum(abs, (only(later.species)).v[1]) = 2.305843009213694e18
+T = Float64
+cgl = true
+later.policy = 1
+later.step = 2
+maximum(abs, (only(later.species)).v[1]) = 2.305843009213694e18
+Test Summary:                       | Pass  Total   Time
+Opposing drifts across many periods |   49     49  12.1s
+exit = 0

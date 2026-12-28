@@ -475,6 +475,15 @@ order [rejected the change in both precisions](../benchmark/measurements/recombi
 The 375 recombination checks passed. Histories without parent positions
 still cannot reconstruct this field.
 
+**P14 transverse heat.** For B = (1,1,1), κ⊥ = 3 and κ∥ = 0,
+the first flux for (1,2⁶⁰,−2⁶⁰) was zero instead of two. Retaining both
+determinants corrects the flux and the paired three-dimensional rate.
+Policy 3 preserves earlier arithmetic for replay of older files.
+All-cold anisotropic harmonic heat now rejects a magnetic null on a
+trial even if the endpoint is regular. The [physical comparisons](../benchmark/measurements/cuda_transverse_heat_2026_12_28/README.md)
+include rollback, continued historical states and transfer sizes.
+Both CUDA versions passed 778 supplemental checks each.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,96 @@
+Julia 1.13.5 --project=original641 measure.jl base641 RAMfreeGiB=11.1405715942383 GPUfreeGiB=22.6611328125
+Julia 1.13.5 CUDA 6.4.1 driver 13.2.0 runtime 13.4.0 NVIDIA RTX PRO 4000 Blackwell <audit>\original\src\HybridPlasmaPIC.jl
+mode = :face
+T = Float32
+equal = false
+T = Float32
+expected = -3.0092655f-36
+rate[1] = -1.5046328f-36
+rate[1] / expected = 0.5f0
+extrema(rate) = (-8.0f0, 8.0f0)
+sum(Float64, rate) = 0.0
+trial failed ArgumentError: CUDA hybrid per-particle Euler certificate rejected category 4 at index 22, component 0
+isequal(before, cuda_hybrid_host_snapshot(st)) = true
+mode = :harmonic
+T = Float32
+equal = false
+saved.policy = 1
+extrema(saved.fields.pe) = (0.0f0, 0.0f0)
+saved.opening.ui[1] = Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = Float32[-2.3283064f-10 -2.3283064f-10; 7.761021f-11 7.761021f-11; 2.3283064f-10 2.3283064f-10; -7.761021f-11 -7.761021f-11]
+mode = :harmonic
+T = Float32
+equal = true
+saved.policy = 1
+extrema(saved.fields.pe) = (0.0f0, 0.0f0)
+saved.opening.ui[1] = Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = Float32[-2.3283064f-10 -2.3283064f-10; 7.761021f-11 7.761021f-11; 2.3283064f-10 2.3283064f-10; -7.761021f-11 -7.761021f-11]
+mode = :spitzer
+T = Float32
+equal = false
+saved.policy = 1
+extrema(saved.fields.pe) = (0.0f0, 0.0f0)
+saved.opening.ui[1] = Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = Float32[-2.3283064f-10 -2.3283064f-10; 7.761021f-11 7.761021f-11; 2.3283064f-10 2.3283064f-10; -7.761021f-11 -7.761021f-11]
+mode = :spitzer
+T = Float32
+equal = true
+saved.policy = 1
+extrema(saved.fields.pe) = (0.0f0, 0.0f0)
+saved.opening.ui[1] = Float32[1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = Float32[-2.3283064f-10 -2.3283064f-10; 7.761021f-11 7.761021f-11; 2.3283064f-10 2.3283064f-10; -7.761021f-11 -7.761021f-11]
+timing failed ArgumentError: CUDA hybrid per-particle Euler certificate rejected category 4 at index 22, component 0
+coldFloat32 initialize median_us=1673.3 median_alloc_B=60496.0 maxRSS_B=1844797440
+coldFloat32 advance median_us=12029.1 median_alloc_B=310768.0 maxRSS_B=1844809728
+coldFloat32 output median_us=10453.6 median_alloc_B=247760.0 maxRSS_B=1844813824
+coldFloat32 save median_us=22566.8 median_alloc_B=338910.0 maxRSS_B=1844826112
+coldFloat32 restore median_us=10612.9 median_alloc_B=293207.0 maxRSS_B=1844998144
+mode = :face
+T = Float64
+equal = false
+T = Float64
+expected = -3.009265538105056e-36
+rate[1] = -1.504632769052528e-36
+rate[1] / expected = 0.5
+extrema(rate) = (-8.0, 8.0)
+sum(Float64, rate) = 0.0
+saved.policy = 2
+extrema(saved.fields.pe) = (1.12246618849573, 6.870779198723603)
+mode = :harmonic
+T = Float64
+equal = false
+saved.policy = 2
+extrema(saved.fields.pe) = (0.0, 0.0)
+saved.opening.ui[1] = [1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = [-2.3283064365386963e-10 -2.3283064365386963e-10; 7.761021455128988e-11 7.761021455128988e-11; 2.3283064365386963e-10 2.3283064365386963e-10; -7.761021455128988e-11 -7.761021455128988e-11]
+mode = :harmonic
+T = Float64
+equal = true
+saved.policy = 2
+extrema(saved.fields.pe) = (0.0, 0.0)
+saved.opening.ui[1] = [1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = [-2.3283064365386963e-10 -2.3283064365386963e-10; 7.761021455128988e-11 7.761021455128988e-11; 2.3283064365386963e-10 2.3283064365386963e-10; -7.761021455128988e-11 -7.761021455128988e-11]
+mode = :spitzer
+T = Float64
+equal = false
+saved.policy = 2
+extrema(saved.fields.pe) = (0.0, 0.0)
+saved.opening.ui[1] = [1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = [-2.3283064365386963e-10 -2.3283064365386963e-10; 7.761021455128988e-11 7.761021455128988e-11; 2.3283064365386963e-10 2.3283064365386963e-10; -7.761021455128988e-11 -7.761021455128988e-11]
+mode = :spitzer
+T = Float64
+equal = true
+saved.policy = 2
+extrema(saved.fields.pe) = (0.0, 0.0)
+saved.opening.ui[1] = [1.0 1.0; 1.0 1.0; 1.0 1.0; 1.0 1.0]
+saved.fields.B[2] = [-2.3283064365386963e-10 -2.3283064365386963e-10; 7.761021455128988e-11 7.761021455128988e-11; 2.3283064365386963e-10 2.3283064365386963e-10; -7.761021455128988e-11 -7.761021455128988e-11]
+faceFloat64 initialize median_us=2914.0 median_alloc_B=66750.0 maxRSS_B=2256359424
+faceFloat64 advance median_us=15019.1 median_alloc_B=357118.0 maxRSS_B=2256359424
+faceFloat64 output median_us=16792.6 median_alloc_B=301109.0 maxRSS_B=2256359424
+faceFloat64 save median_us=25458.9 median_alloc_B=397587.0 maxRSS_B=2256359424
+faceFloat64 restore median_us=17828.9 median_alloc_B=351292.0 maxRSS_B=2256359424
+coldFloat64 initialize median_us=2155.5 median_alloc_B=62032.0 maxRSS_B=2256359424
+coldFloat64 advance median_us=12009.1 median_alloc_B=316976.0 maxRSS_B=2256359424
+coldFloat64 output median_us=16270.2 median_alloc_B=250704.0 maxRSS_B=2256359424
+coldFloat64 save median_us=29454.9 median_alloc_B=347077.0 maxRSS_B=2256359424
+coldFloat64 restore median_us=12197.9 median_alloc_B=297191.0 maxRSS_B=2256359424

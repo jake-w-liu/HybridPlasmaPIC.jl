@@ -1,0 +1,116 @@
+Julia 1.13.5 --project=changed641 verify.jl  RAMfreeGiB=23.5607528686523 GPUfreeGiB=16.296875
+Julia 1.13.5 CUDA 6.4.1 driver 13.2.0 runtime 13.4.0 NVIDIA RTX PRO 4000 Blackwell <audit>\changed\src\HybridPlasmaPIC.jl
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float32 |   88     88  5.6s
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float64 |   88     88  2.0s
+Test Summary:                                      | Pass  Total   Time
+Cold field-aligned heat at a magnetic null Float32 |   11     11  30.4s
+Test Summary:                                      | Pass  Total   Time
+Cold field-aligned heat at a magnetic null Float64 |   11     11  23.9s
+Test Summary:                                        | Pass  Total   Time
+Perpendicular conduction at a symmetry point Float32 |    4      4  13.9s
+Test Summary:                                        | Pass  Total   Time
+Perpendicular conduction at a symmetry point Float64 |    4      4  12.8s
+T = Float32
+axis = 1
+target = -3.0092655f-36
+rate[1] = -3.0092655f-36
+rate[1] / target = 1.0f0
+sum(Float64, rate) = 0.0
+T = Float32
+axis = 2
+target = -3.0092655f-36
+rate[1] = -3.0092655f-36
+rate[1] / target = 1.0f0
+sum(Float64, rate) = 0.0
+T = Float32
+axis = 3
+target = -3.0092655f-36
+rate[1] = -3.0092655f-36
+rate[1] / target = 1.0f0
+sum(Float64, rate) = 0.0
+flowFloat32 initialize median_us=1803.4 median_alloc_B=65262.0 maxRSS_B=2256859136
+flowFloat32 advance median_us=13861.4 median_alloc_B=345758.0 maxRSS_B=2256859136
+flowFloat32 output median_us=11471.5 median_alloc_B=287630.0 maxRSS_B=2256859136
+flowFloat32 save median_us=23125.9 median_alloc_B=385107.0 maxRSS_B=2256859136
+flowFloat32 restore median_us=13110.7 median_alloc_B=339132.0 maxRSS_B=2256859136
+coldFloat32 initialize median_us=1990.5 median_alloc_B=60480.0 maxRSS_B=2256859136
+coldFloat32 advance median_us=11686.4 median_alloc_B=314784.0 maxRSS_B=2256859136
+coldFloat32 output median_us=10845.1 median_alloc_B=251760.0 maxRSS_B=2256859136
+coldFloat32 save median_us=21753.4 median_alloc_B=347109.0 maxRSS_B=2256859136
+coldFloat32 restore median_us=11453.4 median_alloc_B=297223.0 maxRSS_B=2256859136
+T = Float64
+axis = 1
+target = -3.009265538105056e-36
+rate[1] = -3.009265538105056e-36
+rate[1] / target = 1.0
+sum(Float64, rate) = 0.0
+T = Float64
+axis = 2
+target = -3.009265538105056e-36
+rate[1] = -3.009265538105056e-36
+rate[1] / target = 1.0
+sum(Float64, rate) = 0.0
+T = Float64
+axis = 3
+target = -3.009265538105056e-36
+rate[1] = -3.009265538105056e-36
+rate[1] / target = 1.0
+sum(Float64, rate) = 0.0
+faceFloat64 initialize median_us=1294.3 median_alloc_B=66734.0 maxRSS_B=2332254208
+faceFloat64 advance median_us=10702.2 median_alloc_B=356926.0 maxRSS_B=2332258304
+faceFloat64 output median_us=9148.3 median_alloc_B=298654.0 maxRSS_B=2332262400
+faceFloat64 save median_us=24677.8 median_alloc_B=397491.0 maxRSS_B=2332270592
+faceFloat64 restore median_us=9596.2 median_alloc_B=351276.0 maxRSS_B=2332278784
+flowFloat64 initialize median_us=1283.2 median_alloc_B=66750.0 maxRSS_B=2332557312
+flowFloat64 advance median_us=10744.5 median_alloc_B=351918.0 maxRSS_B=2332557312
+flowFloat64 output median_us=7827.5 median_alloc_B=298670.0 maxRSS_B=2332819456
+flowFloat64 save median_us=26662.9 median_alloc_B=397459.0 maxRSS_B=2332819456
+flowFloat64 restore median_us=9589.9 median_alloc_B=351292.0 maxRSS_B=2332819456
+coldFloat64 initialize median_us=1374.3 median_alloc_B=62016.0 maxRSS_B=2333167616
+coldFloat64 advance median_us=8923.3 median_alloc_B=320896.0 maxRSS_B=2333175808
+coldFloat64 output median_us=6709.2 median_alloc_B=254688.0 maxRSS_B=2333175808
+coldFloat64 save median_us=20637.3 median_alloc_B=346894.0 maxRSS_B=2333179904
+coldFloat64 restore median_us=10109.2 median_alloc_B=301175.0 maxRSS_B=2333184000
+Test Summary:  | Pass  Total   Time
+physical audit |  333    333  28.9s
+Float32 capped=false components=2187 worst_relative=4.1113970496116254e-8 eps=0.3448889818154848
+Float32 capped=true components=2187 worst_relative=2.565912939346052e-7 eps=2.152443781030181
+Float64 capped=false components=2187 worst_relative=2.4665835085517324e-16 eps=1.1108504569991793
+Float64 capped=true components=2187 worst_relative=6.6776743840868764e-15 eps=30.073571867875163
+Test Summary:                  | Pass  Total  Time
+Permutation and exponent sweep |    8      8  1.3s
+found = 0
+Test Summary:                       | Total  Time
+Difference in represented endpoints |     0  1.7s
+Test Summary:                            | Pass  Total  Time
+Independent mixed Nyquist heat 2 Float32 |   22     22  6.5s
+Test Summary:                            | Pass  Total  Time
+Independent mixed Nyquist heat 3 Float64 |   22     22  4.7s
+Test Summary:                                                | Pass  Total   Time
+Conductive temperature differences at grid precision Float32 |    6      6  10.2s
+Test Summary:                                                | Pass  Total  Time
+Conductive temperature differences at grid precision Float64 |    6      6  9.5s
+Test Summary:                                         | Pass  Total   Time
+Out-of-plane fluxes and a shared harmonic cap Float32 |   24     24  13.4s
+Test Summary:                                         | Pass  Total   Time
+Out-of-plane fluxes and a shared harmonic cap Float64 |   24     24  10.8s
+Test Summary:                                                | Pass  Total  Time
+Paired differences at the temperature rounding floor Float32 |    7      7  2.5s
+Test Summary:                                                | Pass  Total  Time
+Paired differences at the temperature rounding floor Float64 |    7      7  2.5s
+Test Summary:                                  | Pass  Total  Time
+Tiny normal temperature products, paired_faces |   11     11  0.3s
+Test Summary:                              | Pass  Total  Time
+Tiny normal temperature products, spectral |   11     11  0.6s
+Test Summary:                                     | Pass  Total  Time
+Temperature product interval replay, paired_faces |   10     10  2.5s
+Test Summary:                                 | Pass  Total  Time
+Temperature product interval replay, spectral |   10     10  1.7s
+T = Float32
+copies = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 29, ("[copy device to device memory]", 256) => 8)
+T = Float64
+copies = Dict(("[copy device to pageable memory]", 24) => 78, ("[copy device to pageable memory]", 8) => 29, ("[copy device to device memory]", 512) => 8, ("[copy pageable to device memory]", 8) => 1)
+Test Summary:              | Pass  Total  Time
+Alias, stream and transfer |   12     12  1.4s

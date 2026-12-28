@@ -91,7 +91,7 @@ function _cx_advance_pressure!(status, trial, p, rates, op, count)
     return nothing
 end
 
-function _cx_coupled_rhs!(st, phase, B, p, stage, hb, legacy_heat)
+function _cx_coupled_rhs!(st, phase, B, p, stage, hb, heat_policy)
     w = st.work
     a = w.adiabatic
     n = length(p)
@@ -101,7 +101,7 @@ function _cx_coupled_rhs!(st, phase, B, p, stage, hb, legacy_heat)
     _ch_launch!(st, "Faraday", _ch_negate!, n, w.rates[stage])
     _ch_launch!(st, "electron velocity", _cx_electron_velocity!, n, a.ue, phase.ui, w.J, phase.n)
     _cx_spectral!(st, (a.div,), a.ue, Val(:divergence))
-    conductive = _cx_heat!(st, a.rates[stage], p, phase.n, B, hb, legacy_heat)
+    conductive = _cx_heat!(st, a.rates[stage], p, phase.n, B, hb, heat_policy)
     _ch_launch!(
         st,
         "adiabatic pressure rate",
@@ -118,7 +118,7 @@ function _cx_coupled_rhs!(st, phase, B, p, stage, hb, legacy_heat)
     return nothing
 end
 
-function _cx_evolve_pressure!(st, B, p, phase, h, legacy_heat = false)
+function _cx_evolve_pressure!(st, B, p, phase, h, heat_policy = _cx_policy(st))
     w = st.work
     a = w.adiabatic
     foreach(copyto!, B, phase.B)
@@ -147,7 +147,7 @@ function _cx_evolve_pressure!(st, B, p, phase, h, legacy_heat = false)
                 stage == 1 ? p : w.pe,
                 stage,
                 hb,
-                legacy_heat,
+                heat_policy,
             )
             _ch_launch!(
                 st,
@@ -170,7 +170,7 @@ function _cx_evolve_pressure!(st, B, p, phase, h, legacy_heat = false)
                 op,
             )
         end
-        _cx_coupled_rhs!(st, phase, w.trial, w.pe, 4, hb, legacy_heat)
+        _cx_coupled_rhs!(st, phase, w.trial, w.pe, 4, hb, heat_policy)
         _ch_launch!(st, "magnetic finish", _ch_affine!, length(p), B, B, w.rates, finish)
         _ch_launch!(st, "pressure finish", _cx_advance_pressure!, length(p), p, p, a.rates, finish)
         _cx_direction(st, B)
@@ -180,12 +180,12 @@ end
 
 # The otherwise idle frozen arrays hold a second, independently recomputed
 # endpoint. Never reuse either the opening record or the accepted fields.
-function _cx_replay_pressure!(st, f, h, legacy_heat)
+function _cx_replay_pressure!(st, f, h, heat_policy)
     r = f.opening
     w = st.work
     _ch_launch!(st, "pressure history", _ch_vector_values!, length(f.pe), _cx_opening_arrays(r))
     _cx_magnetic(st, r.B)
-    _cx_evolve_pressure!(st, w.frozen_ui, w.frozen_n, r, h, legacy_heat)
+    _cx_evolve_pressure!(st, w.frozen_ui, w.frozen_n, r, h, heat_policy)
     actual, expected = (w.frozen_ui..., w.frozen_n), (f.B..., f.pe)
     _ch_launch!(st, "coupled pressure replay", _cye_replay_fields!, length(f.pe), actual, expected)
     if iszero(h)

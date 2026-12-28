@@ -1177,6 +1177,55 @@ end
     @test all(isfinite, cuda_hybrid_host_snapshot(step!(init!(make(mixed, off, zeroB)))).fields.pe)
 end
 
+# A cold state has no heat flux, but the anisotropic tensor still
+# requires a direction at every stage. With ux = 1 the transverse field
+# obeys ∂t By = −∂x By. The x force is only ±2^-64, so midpoint ux rounds
+# to one. At dt = 2 the first trial is 2sin x, with two exact nulls.
+@testset "Cold field-aligned heat at a magnetic null $T" for T in (Float32, Float64)
+    n = (4, 2)
+    L = (T(2π), T(2))
+    ion = ParticleSet{2,T}(prod(n))
+    for (i, I) in enumerate(CartesianIndices(n))
+        ion.x[1][i] = (I[1] - 1) * (L[1] / 4)
+        ion.x[2][i] = I[2] - 1
+    end
+    fill!(ion.weight, L[1] / 4)
+    fill!(ion.v[1], one(T))
+    by = repeat(T[1, 1, -1, -1], 1, 2) .* ldexp(one(T), -32)
+    function make(closure)
+        B = map(resident, (zeros(T, n), by, zeros(T, n)))
+        return init!(
+            cuda_hybrid_stepper(
+                n,
+                L,
+                HybridModel(closure),
+                resident(ion);
+                dt = T(2),
+                shape = NGP(),
+                B,
+            ),
+        )
+    end
+    args = (; κ_parallel = T(1 / 32), electron_mass = 1, alpha = 1)
+    for law in (
+        FieldAlignedFluxLimitedConductingElectrons{T}(2; args...),
+        FieldAlignedSpitzerConductingElectrons{T}(2; args..., reference_temperature = 1),
+    )
+        st = make(law)
+        before = cuda_hybrid_host_snapshot(st)
+        @test_throws "nonzero magnetic direction" step!(st)
+        @test isequal(before, cuda_hybrid_host_snapshot(st))
+        @test step!(st; dt = T(1 / 8)) === st
+        @test all(iszero, cuda_hybrid_host_snapshot(st).fields.pe)
+    end
+    # A scalar conductivity admits the same cold magnetic trial.
+    equal = FieldAlignedFluxLimitedConductingElectrons{T}(2; args..., κ_perpendicular = T(1 / 32))
+    saved = cuda_hybrid_host_snapshot(step!(make(equal)))
+    @test all(isone, saved.opening.ui[1])
+    @test all(iszero, saved.fields.pe)
+    @test all(!iszero, saved.fields.B[2])
+end
+
 # Diagonal and off-diagonal terms rounded separately can erase the
 # entire weaker response. Supply the slopes directly to isolate this
 # effect from the conditioning of the Fourier gradient.
@@ -1194,6 +1243,13 @@ end
         ((3, 1, 5), (3, 1, nextfloat(T(5))), one(T), strong),
         ((u, 1, u), (v, tiny, -v), inv(tiny), one(T)),
         ((u, u, 1), (v, -v, tiny), inv(tiny), one(T)),
+        # The two inner determinants of the transverse projection
+        # have opposite leading terms. Keep the weak component through
+        # the second cross product and the common harmonic cap.
+        ((1, 1, 1), (tiny, 1, -1), zero(T), T(3)),
+        ((1, 1, 1), (-1, -tiny, 1), one(T), T(3)),
+        ((1, 1, 1), (1, -1, tiny), zero(T), T(3)),
+        ((3, 5, 7), (1, 7strong, -5strong), zero(T), T(3)),
     )
         a, x = BigFloat.(b), BigFloat.(g)
         projection = sum(a .* x) / sum(abs2, a)

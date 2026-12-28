@@ -114,6 +114,9 @@ end
     return rounded
 end
 
+_cx_limited_flux!(status, g, B, p, n, k1, k2, alpha, mass, spitzer, ref, norm, count) =
+    _cx_limited_flux!(status, g, B, p, n, k1, k2, alpha, mass, spitzer, ref, norm, true, count)
+
 function _cx_limited_flux!(
     status,
     gradients,
@@ -127,6 +130,7 @@ function _cx_limited_flux!(
     spitzer,
     reference,
     normalization,
+    refine,
     count,
 )
     i = _ch_index()
@@ -143,7 +147,7 @@ function _cx_limited_flux!(
             end
             b = parallel == perpendicular ? (1.0, 0.0, 0.0) : map(a -> Float64(a[i]), B)
             flux = ntuple(Val(3)) do d
-                _cx_heat_projection(status, i, b, slopes, d, parallel, perpendicular)
+                _cx_heat_projection(status, i, b, slopes, d, parallel, perpendicular, refine)
             end
             result = _cx_harmonic(status, i, flux, p[i], n[i], alpha, mass, spitzer, reference)
             for d in eachindex(gradients)
