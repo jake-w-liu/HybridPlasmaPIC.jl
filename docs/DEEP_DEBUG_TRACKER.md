@@ -1235,7 +1235,8 @@ and rechecking field-only directions within the existing budgets recovered
 All 90 now pass in both. [The study](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/README.md)
 also covers 216 rectangular cases, independent velocity and field checks,
 3,626 package assertions and two, four and eight ranks. Four of 18
-serial trials at W = 4096 still stop without publication.
+serial trials at W = 4096 stopped without publication before the
+[bounded correction](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/weighted/README.md).
 
 **P14 long collision histories.** The resident count checks now use the
 per-cell capacity of the two populations and the parity of matched visits

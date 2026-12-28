@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Threads.nthreads() = 1
+pathof(H) = "<scratch>\\qual24\\src\\HybridPlasmaPIC.jl"
+NR = 1
+RANK = 0
+exit = 0

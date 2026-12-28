@@ -181,10 +181,28 @@ iteration remains, both spectral solvers can refine the field rows.
 At fixed velocities these rows have the vacuum Maxwell Jacobian. If
 that correction falls short, the solver can take the current Boris
 kick for the velocity rows, then refine the field rows once more.
-A field-dominated direction can otherwise perturb a velocity by just
-one or two spacings. The last two probes target a largest normalized
-velocity perturbation of `eps(T)^(3/4)`, with an increase in the step
-capped at `eps(T)^(-1/4)` times the usual step.
+Changing only the fields can change the probe length and thus the
+rounded particle midpoint. With large weights a one-ulp difference in
+velocity can move enough charge to invalidate the correction.
+
+Let `s = max(1, maxabs(z/S))` and let p be a correction in scaled
+coordinates. When its largest scaled velocity component exceeds the
+nonlinear tolerance or the solver retries a nonzero Boris kick, the
+spectral solver probes the full correction if
+
+```text
+eps(T)^(3/4) <= maxabs(p) / s <= eps(T)^(1/4).
+```
+
+This bounds both the relative displacement and the ratio of machine
+epsilon to that displacement by the fourth root of epsilon. At unit
+probe length the forward difference plus the base residual equals the
+residual of the proposed step in exact arithmetic. If both field
+refinements use unit length, fixed particle corrections give the same
+deposited charge. Outside these bounds a retried kick targets a scaled
+velocity perturbation of `sqrt(eps(T))`. The step can increase to at
+most `eps(T)^(-1/4)` times the usual step. The Arnoldi directions keep
+the original probe rule.
 
 After a rejected full line trial with converged velocity rows, the next
 halved trial may use a vacuum correction at fixed velocity. Each extra
@@ -192,7 +210,9 @@ action counts against `max_linear` and appears in `linear_iterations`.
 The full forward difference must pass the same factor of two check for
 any direction entering line search. The Armijo, backtracking and physical
 checks still apply. [The three-plane study](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/README.md)
-includes high-weight failures and successful steps on up to eight ranks.
+records the original failures. [Larger weights](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/weighted/README.md)
+test the bounded probe, the physical current from the represented
+sources and the difference from the continuous reference separately.
 
 Set `component_forcing=true` to cap the absolute GMRES target at one
 quarter of the largest normalized equation defect at each Newton step.

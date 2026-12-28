@@ -7,7 +7,7 @@ const ROW_LENGTHS = (5, 5, 2.5)
 # input. The remaining mean is one third even if the first Fourier sum
 # would cancel both large terms against the small one.
 const DC_CELLS = (5, 5, 3)
-function check_projection_dc(T, build, mine, paint!)
+function check_projection_dc(T, build, mine, paint!, full_grid = identity)
     cells = CartesianIndices(DC_CELLS)
     large = T(2)^(precision(T) + 5)
     seed = [(large, one(T), -large)[I[3]] for I in cells]
@@ -102,7 +102,7 @@ function check_projection_dc(T, build, mine, paint!)
     # to exceed the field tolerance. Check the physical Ampere row and
     # the three-plane current separately. A ballistic orbit is excluded
     # even when its missing kick is smaller than the velocity tolerance.
-    for weight in (128, 256), shift = 0:2
+    for weight in (128, 256, 4096), shift = 0:2
         drift, field = plane_solution(weight)
         model = streams(T(weight); shift, max_jv_shrink = 0)
         report = implicit_em_diagnostics(model).last_report
@@ -113,9 +113,22 @@ function check_projection_dc(T, build, mine, paint!)
         @test report.energy_change == sum(report.defects)
         @test report.residual_evaluations ==
               2 + report.linear_iterations + 2report.newton_iterations + report.backtracks
-        paint!(expected, T[-field[mod1(I[3] + shift, 3)] / 6 for I in cells])
         current = parent(model.fields.J[3])
-        @test maximum(abs, current .- parent(expected)) <= 2tol
+        if weight < 4096
+            paint!(expected, T[-field[mod1(I[3] + shift, 3)] / 6 for I in cells])
+            @test maximum(abs, current .- parent(expected)) <= 2tol
+        else
+            # At 4096, rounding one velocity can change the deposited
+            # current by thousands of epsilons. Reconstruct the axial
+            # mean from the represented source on the full grid.
+            planes(a) = vec(sum(BigFloat, full_grid(a); dims = (1, 2))) ./ prod(DC_CELLS[1:2])
+            rho = planes(model.fields.rho_np1)
+            dc = sum(planes(model.fields.Jraw[3])) / 3
+            gradient = (next_plane(rho) .- circshift(rho, 1)) ./ ((2big(pi) / 3) * sqrt(big(3)))
+            axial = dc .+ gradient ./ 6
+            paint!(expected, T[axial[I[3]] for I in cells])
+            @test maximum(abs, current .- parent(expected)) <= tol
+        end
         @test maximum(abs, parent(model.fields.E[3]) .+ 6 .* current) <= tol
         mobile = model.owners[1]
         @test all(eachindex(mobile.id)) do i

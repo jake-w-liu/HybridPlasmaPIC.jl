@@ -42,7 +42,7 @@ the kick. A zero line budget still prevented publication.
 
 [At W = 4096](single-high-0.txt) 14 of 18 serial cases converged. The
 three Float32 unshifted cases failed the linear check and one shifted
-Float64 case reached the backtracking limit. These are still open.
+Float64 case reached the backtracking limit. [The bounded correction](weighted/README.md) subsequently resolved these four cases.
 The [one-rank](single-limits-0.txt) and [two-rank](double-limits-0.txt)
 distributed iteration scans include deliberate budget exhaustion. Each
 accepted 16 of 28. Failed steps retained their opening clock and report.

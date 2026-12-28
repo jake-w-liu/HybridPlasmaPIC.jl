@@ -13,6 +13,9 @@ function _implicit_pencil_maxima(st, values::NTuple{3,T}) where {T}
     return (buffer[1], buffer[2], buffer[3])
 end
 
+HPIC._implicit_pic_max(st::DistributedImplicitEMPIC, values::NTuple{3,T}) where {T} =
+    _implicit_pencil_maxima(st, values)
+
 # The current, electric and magnetic projections retain the same zero
 # modes as the serial solve. Combine their sums in one reduction.
 function _implicit_pencil_projection(st, fields)

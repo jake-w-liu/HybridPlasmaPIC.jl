@@ -36,6 +36,7 @@ function _implicit_pic_jv!(
     A::_ImplicitHybridJacobian,
     p::Vector{T},
     resolve_velocity = false,
+    correction = false,
 ) where {T}
     st, w = A.state, A.state.work
     _implicit_pic_all(st, all(isfinite, p)) ||
@@ -49,19 +50,32 @@ function _implicit_pic_jv!(
         scale = _implicit_pic_scale(st, i, nv)
         zscale = max(zscale, abs(w.z[i] / scale))
     end
-    zscale = _implicit_pic_max(st, zscale)
+    peak = largest = zero(T)
+    if resolve_velocity || (correction && st isa _AbstractImplicitEM)
+        velocity = maximum(abs, view(p, 1:nv); init = zero(T))
+        field = maximum(abs, view(p, (nv+1):length(p)); init = zero(T))
+        zscale, peak, largest = _implicit_pic_max(st, (zscale, velocity, max(velocity, field)))
+    else
+        zscale = _implicit_pic_max(st, zscale)
+    end
     Q = _exact_rational
     epsilon = _from_exact(T, Q(sqrt(eps(T))) * Q(zscale) / Q(pnorm))
     isfinite(epsilon) && epsilon > zero(T) || throw(_implicit_pic_failure(st, :jv_scale))
-    if resolve_velocity
-        # A field-dominated correction can perturb the velocities by only
-        # a few ulps. Each midpoint then rounds again before CIC deposition.
-        # Reserve a quarter of the digits for velocity differences, with
-        # the same bound on the size of the whole scaled perturbation.
-        peak = _implicit_pic_max(st, maximum(abs, view(p, 1:nv); init = zero(T)))
-        if !iszero(peak)
-            fraction = sqrt(sqrt(eps(T)))
-            needed = sqrt(eps(T)) * fraction / peak
+    if !iszero(peak)
+        fraction = sqrt(sqrt(eps(T)))
+        # At a CIC knot the length of the probe changes the rounded
+        # midpoint velocity and its deposited charge. Probe the actual
+        # correction when it moves a velocity beyond tolerance or
+        # retries a Boris kick. Bound the largest scaled displacement
+        # between eps^(3/4) and eps^(1/4) times the iterate scale.
+        if (resolve_velocity || peak > w.tolerance) &&
+           sqrt(eps(T)) * fraction * zscale <= largest <= fraction * zscale
+            epsilon = one(T)
+        elseif resolve_velocity
+            # Aim for a square-root-epsilon change of a scaled
+            # velocity. Cap the whole probe at a fourth root of
+            # epsilon times the iterate scale, as before.
+            needed = sqrt(eps(T)) / peak
             epsilon = max(epsilon, min(needed, epsilon / fraction, floatmax(T)))
         end
     end
@@ -180,7 +194,7 @@ function _implicit_pic_linear_residual!(st, A, delta, resolve_velocity = false)
     w = st.work
     _implicit_pic_all(st, all(isfinite, delta)) ||
         throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
-    _implicit_pic_jv!(w.action, A, delta, resolve_velocity)
+    _implicit_pic_jv!(w.action, A, delta, resolve_velocity, true)
     for i in eachindex(w.action)
         w.action[i] += w.residual[i]
     end

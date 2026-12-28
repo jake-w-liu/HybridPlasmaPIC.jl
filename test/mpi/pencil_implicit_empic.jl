@@ -48,7 +48,24 @@ end
     layout = (RANKS ÷ 2, 2)
     g = distributed_fourier_grid(DC_CELLS, T.(DC_CELLS); process_grid = layout)
     build(ps; kwargs...) = distributed_implicit_empic(g, ps; kwargs...)
-    check_projection_dc(T, build, RANK+1:RANKS:prod(DC_CELLS), (a, x) -> fill_cells!(x, a))
+    function full_grid(field)
+        # Each global cell has a single owner. Reconstruct the tiny
+        # source grids independently of the solver's spectral layout.
+        values = zeros(T, DC_CELLS)
+        local_cells = PencilArrays.global_view(field)
+        for I in CartesianIndices(local_cells)
+            values[I] = local_cells[I]
+        end
+        MPI.Allreduce!(values, +, COMM)
+        return values
+    end
+    check_projection_dc(
+        T,
+        build,
+        RANK+1:RANKS:prod(DC_CELLS),
+        (a, x) -> fill_cells!(x, a),
+        full_grid,
+    )
     check_projection_planes(T, build, RANK+1:RANKS:prod(DC_CELLS), (a, x) -> fill_cells!(x, a))
     # Removing a large gradient must leave both a small uniform mode
     # and an independent transverse wave at their original scale.
