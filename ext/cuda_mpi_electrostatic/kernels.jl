@@ -198,11 +198,13 @@ function _dcp_drift!(
             end
             half, kicked = _dcp_kick(shape, vx[p], E, halo, cell, lower, kick, x[p], L, dx, n)
             distance, drifted = _cye_product(h, half)
-            endpoint = CUDA.add_rn(x[p], distance)
-            if !(kicked && drifted && abs(distance) < dx / 2 && _ch_supported(endpoint))
+            if !(kicked && drifted && abs(distance) < dx / 2)
                 _ch_flag!(status, 4, p, 2)
                 return nothing
             end
+            # The unwrapped sum can overflow or be negative subnormal even
+            # when the rounded wrapped coordinate is normal or zero.
+            endpoint = CUDA.add_rn(x[p], distance)
             wrapped = endpoint
             if endpoint < 0 || endpoint >= L
                 wrapped, _, _ = _dcp_wrap_residue(x[p], abs(distance), Int64(0), distance < 0, L)

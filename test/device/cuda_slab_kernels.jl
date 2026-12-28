@@ -122,6 +122,38 @@ end
     end
 end
 
+@testset "Slab drift checks the wrapped endpoint with $shape" for shape in (CIC(), TSC())
+    Q = Rational{BigInt}
+    # The unwrapped sum overflows or is negative and subnormal. All
+    # displacements and wrapped coordinates are normal or zero.
+    for (lo, hi, L, x, v, lane) in (
+        (5, 8, floatmax(), prevfloat(floatmax()), 0x1.0p1019, 3),
+        (1, 4, 1.0, floatmin(), -nextfloat(floatmin()), 1),
+        (1, 4, 0x1.0p-1017, floatmin(), -0x1.8p-1022, 2),
+    )
+        exact = Float64(mod(Q(x) + Q(v), Q(L)))
+        y = exact == L ? 0.0 : exact
+        xn, vn = dev(zeros(1)), dev(zeros(1))
+        masks = ntuple(_ -> dev(zeros(Int32, 1)), 3)
+        mesh = (dev(zeros(4)), 0.0, 1.0, L, L / 8, 8, lo, hi, shape, (0.0, 0.0))
+        @test abs(v) < L / 16
+        status = launch!(K._dcp_drift!, xn, vn, masks, dev([x]), dev([v]), mesh..., 1)
+        @test all(iszero, status)
+        @test only(Array(xn)) == y
+        @test only(Array(vn)) == v
+        @test map(a -> only(Array(a)), masks) == ntuple(i -> i == lane, 3)
+    end
+    # A positive subnormal stays inside the interval and remains invalid.
+    xn, vn = dev([-1.0]), dev([-1.0])
+    masks = ntuple(_ -> dev(zeros(Int32, 1)), 3)
+    mesh = (dev(zeros(4)), 0.0, 1.0, 1.0, 1 / 8, 8, 1, 4, shape, (0.0, 0.0))
+    x, v = dev([nextfloat(floatmin())]), dev([-floatmin()])
+    status = launch!(K._dcp_drift!, xn, vn, masks, x, v, mesh..., 1)
+    @test status == [4, 1, 3]
+    @test only(Array(xn)) == only(Array(vn)) == -1.0
+    @test all(a -> all(iszero, Array(a)), masks)
+end
+
 @testset "Device prefix sum and periodic Gauss residual" begin
     ρ = [1.0, 2.0, -3.0, 0.0, 1.5, 3.0, -0.5, 4.0]
     field = Float64[]

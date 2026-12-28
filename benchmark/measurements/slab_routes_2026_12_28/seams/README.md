@@ -29,3 +29,24 @@ containing this checkout, one Julia thread, bounds checks enabled,
 `-O1` and no MPI launcher. The logs include the summary of
 `test/device/cuda_slab_kernels.jl`. All physical checks used a
 single device. Inter-device migration remains open.
+
+## Large and small periodic crossings
+
+A second defect affected the range check before wrapping. For example,
+with L equal to the largest finite Float64, x equal to its predecessor
+and a drift of 2¹⁰¹⁹, the sum overflows. The displacement is smaller
+than half a cell on the eight-cell mesh and its periodic endpoint is
+finite. A negative subnormal sum can also reduce to a normal coordinate
+or to zero. The old neighbor kernel rejected both kinds of crossing
+before reduction. It now validates the displacement first and checks
+the coordinate after periodic reduction. A positive subnormal endpoint
+still fails before writing any output.
+
+On the same GPU [6.4.1](range230641.txt) and [6.6.0](range2306.txt)
+each passed the [range test](range.jl) with CIC and TSC. Both routing
+kernels agreed with exact rational endpoints. The randomized control
+compared 18,000 additional residues and windings per version. The
+[6.4.1](sl226641.txt) and [6.6.0](sl2266.txt) summaries cover another
+392 slab, 2,266 source and 30,980 routing checks per version. These
+extreme geometry tests isolate the local kernels. Distributed execution
+and end-to-end field accuracy at extreme scales remain unverified.

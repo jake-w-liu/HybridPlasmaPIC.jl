@@ -1492,6 +1492,14 @@ CUDA version and 72 raw or archive restorations between versions. The
 17³ Float32 timing regressed. Scaling, wider boundary support and final
 independent review remain open.
 
+**P15 periodic crossings at the Float64 range limits.** The neighbor
+kernel had rejected motions with a supported displacement and a valid
+wrapped coordinate when the unwrapped sum overflowed or became negative
+subnormal. Both shapes now agree with direct routing and exact rational
+reduction. [Physical checks](../benchmark/measurements/slab_routes_2026_12_28/seams/README.md#large-and-small-periodic-crossings)
+on both CUDA versions include an invalid final coordinate that must leave
+the candidate unchanged. Multi-device routing remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
