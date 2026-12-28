@@ -11,9 +11,9 @@ function toroidal_annulus_diagnostics(
 ) where {T}
     _tah_acquire(st)
     try
-        observed, metric = _tah_ready(st, species)
+        observed, metric, reservoirs = _tah_ready(st, species)
+        species = st.owners
         Q, mesh, f = _exact_rational, st.mesh, st.fields
-        reservoirs = _tah_reservoirs(st, species, st.beta, f.pe, metric)
         number = [_exact_float_sum(p.weight) for p in species]
         charge = [Q(p.q) * n for (p, n) in zip(species, number)]
         momentum = ntuple(

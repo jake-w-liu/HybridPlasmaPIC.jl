@@ -1103,7 +1103,7 @@ function _tah_material_history_valid(st, history, report, count, h)
     return nothing
 end
 
-function _tah_material_advance!(st, species, h, time, count, metric)
+function _tah_material_advance!(st, species, h, time, count, metric, before)
     w = st.work
     half = _tah_material_half_time(h)
     # Both halves integrate the same RF load and 2*half == h exactly, so their
@@ -1111,7 +1111,6 @@ function _tah_material_advance!(st, species, h, time, count, metric)
     rf_opening = _tah_rf_next_opening(st, st.time)
     rf_elapsed = _tah_rf_next_elapsed(st, h)
     rf_gain, rf_feedback = _tah_rf_step_control(st, time, h, rf_elapsed, rf_opening)
-    before = _tah_reservoirs(st, species, st.beta, st.fields.pe, metric)
     _tah_copy!(w.old, species, st.beta, st.fields.pe)
     bath_opening = _tah_bath_energy(st.pressure_bath)
     first, bath_mid = _tah_rk4_stages!(st, half, rf_gain, metric, bath_opening)

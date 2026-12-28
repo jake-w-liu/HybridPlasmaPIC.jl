@@ -1,0 +1,32 @@
+[testset] depth=2 seconds=43.6 compile=43.5 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=9.7 compile=8.4 name=A restart continues the schedule
+[testset] depth=2 seconds=2.9 compile=2.8 name=A different exact sum can round to the same accepted RF clock
+[testset] depth=1 seconds=58.0 compile=56.2 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=2.9 compile=2.3 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.7 compile=1.1 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=7.0 compile=1.8 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=2.0 compile=1.7 name=A damaged state is refused
+[testset] depth=2 seconds=2.3 compile=1.9 name=A state fits only an equal model
+[testset] depth=2 seconds=2.4 compile=2.4 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=19.7 compile=12.1 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=5.8 compile=4.4 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=1.1 compile=1.1 name=Every split gives the same contacts, draws, receipts and stored particles
+[testset] depth=2 seconds=3.7 compile=3.4 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=9.7 compile=8.9 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=3.8 compile=2.9 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=24.9 compile=20.7 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Ions near one node take its energy, Float32
+[testset] depth=2 seconds=2.0 compile=1.9 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=1.2 compile=0.8 name=Pending ion heat cannot move between sites before release
+[testset] depth=2 seconds=4.7 compile=1.1 name=Pending ion heat can only survive whole releases
+[testset] depth=2 seconds=4.7 compile=0.4 name=A restart keeps the waiting energy
+[testset] depth=2 seconds=2.8 compile=2.5 name=Both RF sources share one clock
+[testset] depth=1 seconds=18.0 compile=9.0 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=3.2 compile=2.6 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=13.2 compile=13.1 name=A supplied split keeps the transmitted ray and its own absorption
+[testset] depth=2 seconds=2.0 compile=2.0 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=23.6 compile=22.5 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=144.6 compile=121.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  930    930  2m24.7s
+exit = 0

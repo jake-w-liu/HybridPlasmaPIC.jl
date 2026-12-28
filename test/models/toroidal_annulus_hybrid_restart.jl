@@ -196,6 +196,21 @@ end
         change!(st, ions)
         @test_throws message step!(st, ions, STEP)
     end
+    # Raw, archive and in-memory writers must still reconstruct the
+    # endpoint before publishing, even when the ledger is self-consistent.
+    mktempdir() do dir
+        file = joinpath(dir, "prior")
+        for (message, change!) in changes[(end-4):end]
+            st, ions = deepcopy(run)
+            change!(st, ions)
+            @test_throws message H._checkpoint_state(st, ions)
+            for writer in (save_checkpoint, archive_run)
+                write(file, "prior contents")
+                @test_throws message writer(file, st, ions)
+                @test read(file, String) == "prior contents"
+            end
+        end
+    end
     # Such a model cannot be saved either.
     st, ions = deepcopy(run)
     ions[1].id[1] += 1

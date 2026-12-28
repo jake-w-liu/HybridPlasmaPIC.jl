@@ -1228,10 +1228,11 @@ function _tah_refresh(saved, prepared, tolerance)
     return nothing
 end
 
-# Check the completed state. Returns the evaluation of its fields and the metric of its mesh,
-# which the storage check has just compared with the configuration.
-function _tah_ready(st, species)
+# Check the live bindings, primary state, receipts and accounting before
+# rebuilding a field endpoint or detaching the state for a writer.
+function _tah_live_phase(st, species)
     _tah_storage(st, species)
+    species = st.owners
     st.initialized || throw(ArgumentError("initialize the annular hybrid before evolution or save"))
     _tah_same_primary(st, species)
     material_history = st.material === nothing ? nothing : st.material.history
@@ -1260,6 +1261,11 @@ function _tah_ready(st, species)
     st.rf_heating === nothing ||
         isequal((st.rf_elapsed, st.rf_opening), st._committed_rf_clock) ||
         throw(ArgumentError("annular RF clock differs from the accepted interval"))
+    return metric, reservoirs
+end
+
+function _tah_ready(st, species)
+    metric, reservoirs = _tah_live_phase(st, species)
     observed = _tah_rhs!(
         st.work.endpoint_rate,
         st,
@@ -1271,7 +1277,7 @@ function _tah_ready(st, species)
     )
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
     _tah_endpoint_receipt(st.last_endpoint, observed, st.fields, st, metric)
-    return observed, metric
+    return observed, metric, reservoirs
 end
 
 function _tah_publish!(
@@ -1408,7 +1414,8 @@ end
 function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Real) where {T}
     _tah_acquire(st)
     try
-        observed, metric = _tah_ready(st, species)
+        observed, metric, before = _tah_ready(st, species)
+        species = st.owners
         h = _require_finite_real("annular dt", dt, T)
         h >= 0 && (iszero(dt) || !iszero(h)) || throw(
             ArgumentError(
@@ -1418,12 +1425,11 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         iszero(h) && return st
         time, count = _validated_step_clock(st.time, st.step, h)
         st.material === nothing ||
-            return _tah_material_advance!(st, species, h, time, count, metric)
+            return _tah_material_advance!(st, species, h, time, count, metric, before)
         w = st.work
         rf_opening = _tah_rf_next_opening(st, st.time)
         rf_elapsed = _tah_rf_next_elapsed(st, h)
         rf_gain, rf_feedback = _tah_rf_step_control(st, time, h, rf_elapsed, rf_opening)
-        before = _tah_reservoirs(st, species, st.beta, st.fields.pe, metric)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
         bath_opening = _tah_bath_energy(st.pressure_bath)
         # The readiness check evaluated this very state with `last_dt`, the gain at

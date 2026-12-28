@@ -300,7 +300,10 @@ function _validate_checkpoint_state(@nospecialize(saved), st::ToroidalAnnulusHyb
 end
 
 function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
-    _tah_ready(st, species)
+    # Each caller validates the detached state under the same lock. Rebuild
+    # its endpoint there, once, after checking the original live bindings.
+    _tah_live_phase(st, species)
+    species = st.owners
     # One complete detach also separates the BigInt children of exact reports
     # and ledgers. No captured mutable leaf remains a live simulation reference.
     rf = st.rf_heating !== nothing
