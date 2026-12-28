@@ -142,3 +142,15 @@ Against [the workstation](rc110case.tsv), 16 rows differ in their
 numbers. The maximum absolute differences were 6.67 × 10⁻¹⁶ in
 measurements, 3.34 × 10⁻¹⁶ in expectations and 2.06 × 10⁻¹³ in
 reported error. The tolerances and decisions agree throughout.
+
+The [repeat at 04d6362c](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52247320756/job/161580982964)
+passed 64/64 on Julia 1.13.5. Artifact 18032470910 contained
+[these rows](cold/host49-04d6362c.tsv). Restoring commas and LF gives
+SHA-256 `86e1aa85ae0b84130216be798e44627dc57a57089e199f0a1fcefaef8ca097d0`.
+The validation summary and case CSV agreed on all numerical values,
+including numbers displayed with different decimal formatting.
+Compared with b7234019, eleven rows changed numerically. The maximum
+absolute differences in measured, expected and error values were
+1.11 × 10⁻¹⁵, 2.78 × 10⁻¹⁷ and 6.19 × 10⁻¹⁴. Seventeen rows
+differed from the workstation. All three records agreed on every
+metric name, error convention, tolerance and decision.
