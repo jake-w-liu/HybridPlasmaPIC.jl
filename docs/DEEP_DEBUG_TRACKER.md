@@ -520,6 +520,14 @@ checks and 80 coordinate tests. [Changed-count histories](../benchmark/measureme
 agreed across both CUDA versions. D3 raw files grew by 393,333 bytes
 for 16,384 markers. The original coarse orders remain open.
 
+**P14 Float32 periodic seam.** A negative saved displacement of
+2⁻⁶⁰ at a public position of zero gave a CIC gather of zero instead
+of one when added to the full width. The stencil now works in the
+local coordinate of the seam and accounts for L−n dx. The RTX PRO
+returned one at all three probe depths on CUDA.jl 6.6.0 and passed
+44 image and tie checks. CUDA.jl 6.4.1 also passed the seam, tie,
+CIC and PCS deposition, gather and restart checks in a separate run.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

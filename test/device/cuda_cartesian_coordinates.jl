@@ -121,6 +121,50 @@ end
     end
 end
 
+@testset "A seam tail below the spacing of the Float64 width $shape" for shape in (CIC(), PCS())
+    dims = (4, 4)
+    ps = lattice(dims)
+    fill!(ps.v[1], -2.0f0^(-57))
+    if shape isa CIC
+        ps.weight[1] = 2.0f0^60
+    end
+    st = init!(
+        cuda_hybrid_stepper(
+            dims,
+            Float32.(dims),
+            HybridModel(IsothermalElectrons(0.0f0)),
+            device(ps);
+            dt = 0.125f0,
+            shape,
+            particle_coordinates = :compensated,
+        ),
+    )
+    s = snapshot(step!(st))
+    @test only(s.species).x[1][1] === 0.0f0
+    @test only(s.offsets)[1][1] == -2.0^(-60)
+    # The first particle has weight 2^60 in the CIC scatter. Its left
+    # neighbor receives one extra unit on top of the ordinary lattice.
+    if shape isa CIC
+        @test s.fields.n[4, 1] == 2.0f0
+    end
+    field = zeros(Float32, dims)
+    plane = shape isa CIC ? 4 : 3
+    field[plane, :] .= 2.0f0^90
+    expected = shape isa CIC ? 2.0f0^30 : Float32(2.0^(-90) / 6)
+    cu._ch_scope(st) do
+        m = only(st.motion)
+        chart = cu._cx_chart(st, only(st.species).x, m, :accepted)
+        cu._cx_gather!(st, m, chart, st.fields, map(device, (field, field, field)))
+        @test all(a -> Array(a)[1] == expected, m.Ep)
+    end
+    in_directory() do dir
+        raw = joinpath(dir, "raw")
+        save_checkpoint(raw, st)
+        load_checkpoint!(st, raw)
+        @test isequal(snapshot(st), s)
+    end
+end
+
 @testset "Compensated tensor shapes and closure restart $name" for (name, dims, shape, idx) in (
     (:scaled, (4, 4, 4), TSC(), 36),
     (:conducting, (4, 4), PCS(), 34),

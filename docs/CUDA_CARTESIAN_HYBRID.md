@@ -46,9 +46,12 @@ It computes separate remainders for the midpoint and trial endpoint.
 Only an accepted step exchanges the old and new arrays.
 
 For a public position x and remainder r the shape uses (x+r)/dx in
-Float64. When x is zero and r is negative, substitute L for x before
-the addition. A small motion across a nearest-node tie can therefore
-change the assigned cell even when x stays fixed. Both scatter and
+Float64. When x is zero and r is negative, the particle is at L+r.
+The solver measures the displacement from the last periodic node as
+(L−n dx)+r and reflects the stencil for a negative displacement.
+This retains a small weight even when L+r would round to L in Float64.
+A small motion across a nearest-node tie can change the assigned cell
+even when x stays fixed. Both scatter and
 gather see the same coordinate. Reinitialization starts at the public
 positions with zero remainders. Omitting the option preserves the
 original closure policy, including the drift correction for Float32 CGL.

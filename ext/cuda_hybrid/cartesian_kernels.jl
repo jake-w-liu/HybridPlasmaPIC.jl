@@ -16,20 +16,35 @@ end
     return (a - 1, (l^3 / T(6), _CH._pcs_inner(r), _CH._pcs_inner(l), r^3 / T(6)))
 end
 
-@inline _cx_cell_coordinate(x, p, dx) = CUDA.div_rn(@inbounds(x[p]), dx)
+@inline _cx_cell_coordinate(x, p, dx, n) = CUDA.div_rn(@inbounds(x[p]), dx)
 
-# A negative remainder at public zero is an approach to the seam from
-# below. Lift it back to L before dividing at the wider precision.
-@inline function _cx_cell_coordinate(x::NamedTuple, p, dx)
+# Center a negative seam remainder on node n before adding it to the
+# position. Adding it to the full width can erase a finite CIC or PCS
+# contribution even in Float64. Retain any difference between L and n*dx.
+@inline function _cx_cell_coordinate(x::NamedTuple, p, dx, n)
     @inbounds z, r = x.coordinate[p], x.residual[p]
-    origin = iszero(z) && r < 0 ? x.width : z
-    return CUDA.div_rn(CUDA.add_rn(Float64(origin), r), Float64(dx))
+    origin = iszero(z) && r < 0 ? fma(-Float64(n), Float64(dx), Float64(x.width)) : Float64(z)
+    return CUDA.div_rn(CUDA.add_rn(origin, r), Float64(dx))
+end
+
+# Reflect the local stencil about the periodic seam. In particular the
+# smaller CIC weight is the distance itself. Reflection reverses NGP ties.
+@inline function _cx_reflected_weights(shape, s, n)
+    a = floor(s)
+    r = CUDA.sub_rn(s, a)
+    k = unsafe_trunc(Int, a)
+    shape isa _CH.NGP && return n - k - Int(r > 0.5), (one(s),)
+    base, weights = _cx_weights(shape, s, k, r)
+    return n + 1 - base - length(weights), reverse(weights)
 end
 
 @inline function _cx_stencil(status, shape, x::NTuple{D}, p, dx, n) where {D}
     return ntuple(Val(D)) do d
         # All public positions and new drift coordinates have passed [0,L).
-        s = _cx_cell_coordinate(x[d], p, dx[d])
+        s = _cx_cell_coordinate(x[d], p, dx[d], n[d])
+        if x[d] isa NamedTuple && -n[d] <= s < 0
+            return _cx_reflected_weights(shape, -s, n[d])
+        end
         a = floor(s)
         if !(isfinite(s) && 0 <= a <= n[d])
             _ch_flag!(status, 3, p, d)
