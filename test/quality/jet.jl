@@ -51,3 +51,11 @@ end
         @test count_reports(JET.report_call(f, types)) == 0
     end
 end
+
+@testset "Untyped persistent NGP history against its initial records" begin
+    for record in (H._ec_zero_costs(), H._planar_ngp_zero_work(), H._planar_ngp_zero_localization())
+        @test H._ec_identical(record, deepcopy(record))
+        @test !H._ec_identical(Any[record], record)
+        @test count_reports(JET.report_call(H._ec_identical, Tuple{Any,typeof(record)})) == 0
+    end
+end

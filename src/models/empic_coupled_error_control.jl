@@ -173,9 +173,12 @@ function _ec_identical(left, right)
     if left isa NamedTuple || left isa Tuple
         return length(left) == length(right) &&
                all(pair -> _ec_identical(pair[1], pair[2]), zip(left, right))
-    elseif left isa AbstractArray{<:Number} && isconcretetype(eltype(left))
-        return isequal(left, right)
-    elseif left isa AbstractArray
+    elseif left isa AbstractArray && right isa AbstractArray
+        # At a checkpoint boundary one side can be an untyped value.
+        # Establish both array interfaces before querying their axes.
+        left isa AbstractArray{<:Number} &&
+            isconcretetype(eltype(left)) &&
+            return isequal(left, right)
         return axes(left) == axes(right) &&
                all(pair -> _ec_identical(pair[1], pair[2]), zip(left, right))
     end
