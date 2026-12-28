@@ -725,6 +725,12 @@ and the two cavity modes passed 26.
 Absorbing, passive and thermal implicit contacts, nonuniform periodic and tensor
 meshes, and mixed-dimensional cavities remain open.
 
+[Separate temporal and spatial refinements](../benchmark/measurements/implicit_wave_2026_12_28/README.md)
+cover circularly polarized waves in both periodic solvers and a
+symmetric sheet in a nonuniform conducting cavity. The same study
+measures the signed projection work for a spectral seam crossing
+against an independent Gauss solve.
+
 ## Package gates
 
 Record of P18 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).

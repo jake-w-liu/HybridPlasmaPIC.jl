@@ -98,8 +98,9 @@ function solve(n, steps, sign)
     @test max(report.gauss, report.continuity) < 1e-11
     temporal = errors(a, target(n, 1, sign))
     total = errors(a, target(n, 1, sign; continuum = true))
-    println((; n, steps, sign, discrete, temporal, total))
-    return (; temporal, total)
+    spatial = errors(a, target(n, 1, sign; h, continuum = true))
+    println((; n, steps, sign, discrete, temporal, spatial, total))
+    return (; temporal, spatial, total)
 end
 
 function check_orders(name, errors)
@@ -267,6 +268,10 @@ elseif isempty(ARGS)
     @testset "Charged transverse mode" for sign in (-1, 1)
         temporal = [solve(32, steps, sign).temporal for steps in (8, 16, 32)]
         check_orders(:time, temporal)
+        # Hold the midpoint clock fixed and remove only spatial discretization
+        # from the reference wave number and particle coupling.
+        spatial = [solve(n, 16, sign).spatial for n in (16, 32, 64)]
+        check_orders(:space, spatial)
         combined = [solve(n, n, sign).total for n in (16, 32, 64)]
         check_orders(:space_and_time, combined)
     end

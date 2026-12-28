@@ -1,0 +1,26 @@
+2026-12-28T12:26:44.1549274+08:00 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --threads=1,0 --heap-size-hint=1G --startup-file=no --compiled-modules=existing --pkgimages=existing --check-bounds=yes -O1 --project=<home>\AppData\Local\Temp\hpic-audit100/cuda6 <home>\AppData\Local\Temp\hpic-audit100/probes/projection.jl host_free_GiB=18.929615020752 GPU_free_MiB=
+Julia 1.13.5 package <home>\AppData\Local\Temp\hpic-audit100\src\src\HybridPlasmaPIC.jl
+(x = 2.2956858249475083, u = 5.307743299790035, wp = -0.35924303176699557, wc = -0.3136906768555673, defect = -0.04555235491142828, distances = (wrong_sign = 0.13451340041993015, raw = 2.0279410231965094, missing_dc = 0.38152654642107264))
+(T = Float32, tol = 0.001, reduce_turns = false, component_forcing = false, err = 5.494765629165954e-6, defect = -0.04555196096328307, other = 3.960415076775803e-5)
+(T = Float32, tol = 1.0e-5, reduce_turns = false, component_forcing = false, err = 1.1809545856777959e-6, defect = -0.045552374792671046, other = -5.341498969912983e-6)
+(T = Float32, tol = 0.001, reduce_turns = false, component_forcing = true, err = 5.494765629165954e-6, defect = -0.04555196096328307, other = 3.960415076775803e-5)
+(T = Float32, tol = 1.0e-5, reduce_turns = false, component_forcing = true, err = 1.1809545856777959e-6, defect = -0.045552374792671046, other = -5.341498969912983e-6)
+(T = Float32, tol = 0.001, reduce_turns = true, component_forcing = false, err = 6.341670233389607e-6, defect = -0.045551956159237295, other = 4.5023552401934896e-5)
+(T = Float32, tol = 1.0e-5, reduce_turns = true, component_forcing = false, err = 1.2877242978603931e-6, defect = -0.0455523641035539, other = -5.3462367796131005e-6)
+(T = Float32, tol = 0.001, reduce_turns = true, component_forcing = true, err = 6.341670233389607e-6, defect = -0.045551956159237295, other = 4.5023552401934896e-5)
+(T = Float32, tol = 1.0e-5, reduce_turns = true, component_forcing = true, err = 1.2877242978603931e-6, defect = -0.0455523641035539, other = -5.3462367796131005e-6)
+(T = Float64, tol = 1.0e-7, reduce_turns = false, component_forcing = false, err = 3.348432642269472e-13, defect = -0.04555235491144708, other = -4.468394047980755e-13)
+(T = Float64, tol = 1.0e-10, reduce_turns = false, component_forcing = false, err = 3.348432642269472e-13, defect = -0.04555235491144708, other = -4.468394047980755e-13)
+(T = Float64, tol = 1.0e-12, reduce_turns = false, component_forcing = false, err = 9.059419880941277e-14, defect = -0.04555235491143328, other = -4.499309937774954e-13)
+(T = Float64, tol = 1.0e-7, reduce_turns = false, component_forcing = true, err = 3.348432642269472e-13, defect = -0.04555235491144708, other = -4.468394047980755e-13)
+(T = Float64, tol = 1.0e-10, reduce_turns = false, component_forcing = true, err = 3.348432642269472e-13, defect = -0.04555235491144708, other = -4.468394047980755e-13)
+(T = Float64, tol = 1.0e-12, reduce_turns = false, component_forcing = true, err = 9.059419880941277e-14, defect = -0.04555235491143328, other = -4.499309937774954e-13)
+(T = Float64, tol = 1.0e-7, reduce_turns = true, component_forcing = false, err = 6.696865284538944e-13, defect = -0.04555235491146577, other = -4.67178448009835e-12)
+(T = Float64, tol = 1.0e-10, reduce_turns = true, component_forcing = false, err = 6.696865284538944e-13, defect = -0.04555235491146577, other = -4.67178448009835e-12)
+(T = Float64, tol = 1.0e-12, reduce_turns = true, component_forcing = false, err = 1.1901590823981678e-13, defect = -0.04555235491142161, other = 4.5264406284563896e-13)
+(T = Float64, tol = 1.0e-7, reduce_turns = true, component_forcing = true, err = 6.696865284538944e-13, defect = -0.04555235491146577, other = -4.67178448009835e-12)
+(T = Float64, tol = 1.0e-10, reduce_turns = true, component_forcing = true, err = 6.696865284538944e-13, defect = -0.04555235491146577, other = -4.67178448009835e-12)
+(T = Float64, tol = 1.0e-12, reduce_turns = true, component_forcing = true, err = 1.1901590823981678e-13, defect = -0.04555235491142161, other = 4.5264406284563896e-13)
+Test Summary:                                           | Pass  Total   Time
+Gauss and continuity after multiple cells across a seam | 1059   1059  15.7s
+2026-12-28T12:27:19.5631302+08:00 exit_code=0

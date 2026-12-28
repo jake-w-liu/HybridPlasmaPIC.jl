@@ -517,6 +517,11 @@ and 14.497 ms with a 21.428 ms baseline between them. The fastest
 earlier baseline was 13.406 ms. The transfer savings reproduced under
 shared load. The timing ranges overlap.
 
+The [fixed-clock mesh comparison](../benchmark/measurements/implicit_wave_2026_12_28/README.md#charged-periodic-waves)
+measures the same charged mode in both polarizations at 16, 32 and
+64 cells. Holding 16 steps fixed gave electric, magnetic and velocity
+orders of 1.9475–2.0557 on both CUDA releases.
+
 ## Separating particle loading from time and mesh errors
 
 [The loading driver](../benchmark/cuda_implicit_loading.jl) fixes the
