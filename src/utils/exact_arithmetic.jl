@@ -198,7 +198,16 @@ function _scaled_root_sum_floor(signed, den, root_sign, square, shift)
     return div((signed << shift) + q, den)
 end
 
-function _round_ieee_root_sum(T, signed, den, root_sign, square, compare, negative, context)
+function _round_ieee_root_sum(
+    ::Type{T},
+    signed,
+    den,
+    root_sign,
+    square,
+    compare,
+    negative,
+    context,
+) where {T<:Union{Float16,Float32,Float64}}
     p = precision(T)
     minimum_quantum = exponent(floatmin(T)) - p + 1
     # Start with several guard bits relative to the rational addend.
