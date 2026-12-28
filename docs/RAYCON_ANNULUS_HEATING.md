@@ -281,16 +281,19 @@ bound geometry, profile settings, units, calibration and launch context to
 replay that trace before publication. The annular checkpoint uses schema
 86017 and binds the source policy in its configuration. Earlier records
 of this schema can have different adaptive steps near cyclotron resonance.
-The reader retries with the earlier determinant derivatives when the
-current replay disagrees, leaves its admitted domain or exceeds the
-calibrated launch. A single replay must reproduce the entire map and
-partition exactly. This check also applies to the ion receivers below.
-Subsequent steps use the current dispersion derivatives and retain the
-original launch limit. The simulation keeps a private copy of the
-accepted trace. A change to its public samples, deposited density or
-launch shares prevents further steps, even of length zero, diagnostics
-and writes. A new accepted step or a successful restore replaces both
-copies together. This check needs no extra trace or checkpoint field.
+When the current replay disagrees, leaves its admitted domain or exceeds
+the calibrated launch, the reader retries with the former inverse Maslov
+phase. The phase contributes to the adaptive error norm and can change
+the sampled trajectory. For midpoint records the reader can also retry
+with the earlier determinant derivatives. A single replay must reproduce
+the entire map and partition exactly. This check also applies to the ion
+receivers below. Subsequent steps use the current phase and dispersion
+derivatives and retain the original launch limit. The simulation keeps a
+private copy of the accepted trace. A change to its public samples,
+deposited density or launch shares prevents further steps, even of
+length zero, diagnostics and writes. A new accepted step or a successful
+restore replaces both copies together. This check needs no extra trace
+or checkpoint field.
 
 ### Refining electron feedback
 

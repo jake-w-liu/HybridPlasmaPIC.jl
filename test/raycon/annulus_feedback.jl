@@ -125,6 +125,27 @@ const HEAT = PLAIN.base.T
     @test run() == current
 end
 
+@testset "Both maps can replay a receipt from the original inverse phase" begin
+    # This wave front switches twice. The inverse phase changes the adaptive
+    # error norm, and hence the sampled positions and deposited power.
+    case = setup(DEUTERIUM)
+    samples = [(8.857154873092955e19, 2.4818443749673045)]
+    W0 = inertial_length(case.units)^2 .* [110.0 0.0; 0.0 3100.0]
+    for deposition in (:midpoint, :resolved)
+        heat = electrons(case; W0, deposition, rtol = 1e-7, atol = 1e-10)
+        run() = H._tah_rf_trace_feedback(case.mesh, heat, samples)
+        old = Base.ScopedValues.with(run, H.Raycon._legacy_maslov_replay => true)
+        current = run()
+        @test first(old) != first(current) && last(old) != last(current)
+        replay(density, power) =
+            H._tah_rf_feedback_replay(case.mesh, heat, (; samples, density, power))
+        @test replay(current...) === nothing
+        @test replay(old...) === nothing
+        @test_throws "replay differs" replay(first(old), last(current))
+        @test !H.Raycon._legacy_maslov_replay[]
+    end
+end
+
 @testset "Unchanged profiles repeat the prescribed source" begin
     # Both traces agree within the tolerance 1e-6 of the integration.
     electron_trace(T) =

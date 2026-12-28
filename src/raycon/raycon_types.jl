@@ -34,10 +34,15 @@ struct SolovevEquilibrium
 end
 
 function SolovevEquilibrium(; b0::Real, r0::Real, q0::Real, iaspr::Real, elong::Real)
+    # Feedback reconstructs this normalization from the stored Float64
+    # parameters. Products in the caller's precision can round differently.
+    b0, r0, q0, iaspr, elong = map(Float64, (b0, r0, q0, iaspr, elong))
     for (name, v) in (("b0", b0), ("r0", r0), ("q0", q0), ("iaspr", iaspr), ("elong", elong))
         (isfinite(v) && v > 0) || throw(ArgumentError("$name must be finite and positive"))
     end
     psin = 0.5 * b0 / q0 * elong * (r0 * iaspr)^2
+    isfinite(psin) && psin > 0 ||
+        throw(ArgumentError("Solovev flux normalization must be finite and positive in Float64"))
     return SolovevEquilibrium(b0, r0, q0, iaspr, elong, psin)
 end
 

@@ -32,6 +32,17 @@ slope(f, x, h) = (f(x + h) - f(x - h)) / 2h
 # The derivatives of a function of r and z.
 slopes(f, (r, z), h) = slope(x -> f(x, z), r, h), slope(x -> f(r, x), z, h)
 
+@testset "The flux normalization survives reconstruction for feedback" begin
+    values = (b0 = 7.9f0, r0 = 0.67f0, q0 = 2.0f0, iaspr = 0.22f0 / 0.67f0, elong = 1.6f0)
+    eq = SolovevEquilibrium(; values...)
+    @test eq === SolovevEquilibrium(; map(Float64, values)...)
+    record = HybridPlasmaPIC._tah_rf_ray_record(changed(; eq))
+    @test HybridPlasmaPIC._tah_rf_ray_problem(record).eq === eq
+    for radius in (1e-200, 1e200)
+        @test_throws "flux normalization" SolovevEquilibrium(; values..., r0 = radius)
+    end
+end
+
 @testset "The flux surfaces of the equilibrium" begin
     eq = CMOD.eq
     for k in points("solovev")
@@ -460,6 +471,35 @@ square(W) = [W[1] W[2]; W[2] W[3]]
     @test front == front'
     @test abs(dot(tangent, front, tangent)) <= 1e-10 * norm(front) * norm(tangent)^2
     @test front * rates[1:2] ≈ rates[3:4] rtol = 1e-6
+end
+
+@testset "Changing representation and back preserves the phase" begin
+    for direction in (-1, 1)
+        # An anisotropic wave front exceeds the switching threshold in both
+        # representations. Two tiny steps give one switch each way with no
+        # physical focus in between.
+        front = direction .* [4000.0 0.0; 0.0 8.0]
+        wave(limit) = integrate_ray_amplitude(
+            CMOD,
+            START,
+            front,
+            0,
+            6e-10;
+            damping = false,
+            initial_step = 1e-10,
+            wmax_x = limit,
+        )
+        plain, switched = wave(1e4), wave(3e3)
+        @test plain.status === switched.status === :end_of_span
+        @test plain.nmaslov == 0 && switched.nmaslov == 2
+        @test switched.inkspace == [false, true, false]
+        @test switched.sigma == plain.sigma
+        xk = dot(switched.y[1:2, 2], switched.y[3:4, 2])
+        @test switched.phase[2] ≈ plain.phase[2] + direction * pi / 2 - xk atol = 1e-13
+        @test switched.phase[end] ≈ plain.phase[end] atol = 1e-13
+        @test switched.lnE2[end] ≈ plain.lnE2[end] atol = 1e-13
+        @test switched.W[:, end] ≈ plain.W[:, end] rtol = 1e-13
+    end
 end
 
 @testset "The plasma takes the power that the wave loses" begin

@@ -28,7 +28,8 @@
 #
 # Maslov transform at caustics (port of ray.m 'caustic_list'): W ← W⁻¹ with
 # amplitude factor 2π/√|det W| (x→k) resp. 1/(2π√|det W̃|) (k→x), phase index
-# (π/4)Σsign(eig W) and ∓x·k, so a round trip is amplitude-neutral.
+# ±(π/4)Σsign(eig W) and ∓x·k. Without a caustic between switches a
+# round trip must preserve both the amplitude and the unwrapped phase.
 
 """
     AmplitudeTrace
@@ -178,6 +179,10 @@ function _book_deposition!(unew, u, species, lnP0)
     return unew
 end
 
+# The phase enters the adaptive error norm. Older feedback receipts can
+# therefore have different samples even though the phase drives no forces.
+const _legacy_maslov_replay = Base.ScopedValues.ScopedValue(false)
+
 # Maslov/Legendre transform at a caustic (port of ray.m 'caustic_list'):
 # invert the focusing tensor, update amplitude and phase, toggle the space.
 function _maslov!(u::Vector{Float64}, inkspace::Bool)
@@ -190,6 +195,9 @@ function _maslov!(u::Vector{Float64}, inkspace::Bool)
     u[7] = Wi[2, 2]
     idx = π / 4 * sum(sign, eigvals(Symmetric(W)))
     if inkspace
+        # The k-space phase has Hessian -dx/dk. The stored inverse tensor
+        # is +dx/dk, so the inverse Fourier integral has opposite signature.
+        (_legacy_maslov_replay[] || _legacy_stix_replay[]) || (idx = -idx)
         f = 1 / (2π * sqrt(abs(dW)))          # k → x
         sgn = +1.0
     else

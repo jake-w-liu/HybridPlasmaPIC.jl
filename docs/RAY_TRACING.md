@@ -157,7 +157,10 @@ Differences from the MATLAB original:
   (fundamental and second harmonic) and Landau/TTMP damping with per-species
   deposition, and conversion amplitude bookkeeping. Damping uses the
   `∂U/∂ω` time direction, and the `kφ` phase term is kept in both
-  representations. A ray that reaches the switch limit keeps its last
+  representations. The inverse transform uses the opposite signature of
+  the stored inverse tensor, so switching to wave number space and back
+  without crossing a focus preserves the phase.
+  A ray that reaches the switch limit keeps its last
   accepted sample and deposition in its current representation. It stops
   as `:absorbed` when the remaining power fraction is at most `eps()`
   and as `:caustic_failure` otherwise.

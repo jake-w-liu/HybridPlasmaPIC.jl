@@ -572,6 +572,15 @@ phase speed equation recover the missing modes. The independent
 sweep recovered 600 of 600 inverse targets, including separate
 checks with direction scales 10⁻²⁰⁰ and 10²⁰⁰.
 
+**P38 phase and calibration.** Two representation changes added
+±π to the phase of the same wave front. Reversing the signature
+on return reduces the difference at the second public sample to
+less than 7×10⁻¹⁶. Earlier map histories can replay both phase
+policies. Every recorded map and its accounting must match.
+Calibrating a Float32 Solovev equilibrium in its stored parameter
+precision also removed a normalization difference of 3.0614×10⁻⁹.
+The independent SI suite passed all 34 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

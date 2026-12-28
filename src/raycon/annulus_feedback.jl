@@ -344,22 +344,23 @@ end
 # may have chosen different adaptive steps near cyclotron resonance. Require
 # a full exact match to one trace, never a mixture or a tolerance comparison.
 function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
-    if deposition === :resolved
-        # Resolved maps were introduced after the historical Stix scheme.
-        current = retrace()
-        current == expected || throw(ArgumentError(mismatch))
-        return first(current)
+    # Phase enters the adaptive error norm. Before the inverse Maslov
+    # phase correction, steps could differ for either map. A changed
+    # trajectory can also leave the domain or cross the launch limit.
+    function attempt()
+        try
+            return retrace()
+        catch err
+            err isa Union{ArgumentError,DomainError} || rethrow()
+            return nothing
+        end
     end
-    # A changed adaptive trajectory can also cross the launch limit or leave
-    # the admitted domain before returning a map. Only an exact historical
-    # receipt can recover such a checkpoint. New steps never use this path.
-    result = try
-        retrace()
-    catch err
-        err isa Union{ArgumentError,DomainError} || rethrow()
-        nothing
-    end
+    result = attempt()
     result == expected && return first(result)
+    historical = Base.ScopedValues.with(attempt, Raycon._legacy_maslov_replay => true)
+    historical == expected && return first(historical)
+    # Resolved maps were introduced after the historical Stix scheme.
+    deposition === :resolved && throw(ArgumentError(mismatch))
     previous = Base.ScopedValues.with(retrace, Raycon._legacy_stix_replay => true)
     previous == expected || throw(ArgumentError(mismatch))
     return first(previous)
