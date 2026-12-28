@@ -630,6 +630,14 @@ on the corrected source. Twelve previous collisional states retained
 their fields and RNG on raw and archived restore. Future kicks can
 differ from trajectories produced with the cancelled pressure.
 
+**Specialized D1 tilt.** A single tiny transverse stress correction
+could reject a representable sum on the new principal branch. Retry
+only a failed product with the combined transverse radius. Both
+physical CUDA builds passed 659 focused checks including zero loss
+controls, old files and both orientations. The [measurement record](../benchmark/measurements/cuda_axial_closure_2026_12_28/README.md)
+also covers `9357d12a`, historical stage replay, dispersion, heat,
+charge drag, timing costs and the earlier reference failures.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -399,6 +399,29 @@ end
     end
 end
 
+@testset "D1 CGL unequal guide field tilts" for tiny in (2, 3)
+    ions = row(4, 4)
+    ions.x[1] .= 0:3
+    ions.weight .= (1, 2, 1, 1)
+    foreach(a -> fill!(a, 0), ions.v)
+    closure = CGLElectrons{Float64}(1.0, 0.125)
+    B = (ones(4), fill(0.125, 4), fill(0.125, 4))
+    fill!(B[tiny], 0x1p-600)
+    make() = model_of(4, closure, [ions]; B, shape = CIC())
+    st = make()
+    s = cuda_hybrid_host_snapshot(st)
+    # Squaring the smaller transverse component alone would round to zero.
+    r = 0.125^2
+    force = π / 4 * (7 * closure.Cpar / (1 + r)^2 + r / sqrt(1 + r))
+    @test s.gyrotropic.fields.divergence[1][1] ≈ force rtol = 16eps() atol = 0
+    @test all(!iszero, s.gyrotropic.fields.stress[tiny])
+    in_directory() do dir
+        path = joinpath(dir, "tilt")
+        save_checkpoint(path, st)
+        @test isequal(cuda_hybrid_host_snapshot(load_checkpoint!(make(), path)), s)
+    end
+end
+
 @testset "D1 latest stages survive save $law" for law in (CONDUCTING, GYROTROPIC)
     st = model_of(8, law, [row(8, 8)]; B = (ones(8), zeros(8), zeros(8)))
     step!(st)

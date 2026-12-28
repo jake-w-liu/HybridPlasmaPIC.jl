@@ -1,0 +1,32 @@
+launch KiB=12157088 MiB=22689 12/28/2026 10:39:31 cuda6 suite91
+Path <scratch>\src91\src\HybridPlasmaPIC.jl <scratch>\src91\ext\HybridPlasmaPICCUDAExt.jl
+Julia 1.13.5 CUDA 6.6.0 device NVIDIA RTX PRO 4000 Blackwell spectral 0.1.10
+ERROR: LoadError: SystemError: opening file "<scratch>\\src91\\tools\\coverage_common.jl": No such file or directory
+Stacktrace:
+  [1] include(mapexpr::Function, mod::Module, _path::String)
+    @ Base .\Base.jl:310
+  [2] top-level scope
+    @ <scratch>\src91\test\support\testset_report.jl:6
+  [3] include(mapexpr::Function, mod::Module, _path::String)
+    @ Base .\Base.jl:310
+  [4] top-level scope
+    @ <scratch>\src91\test\support\TestSupport.jl:13
+  [5] include(mapexpr::Function, mod::Module, _path::String)
+    @ Base .\Base.jl:310
+  [6] top-level scope
+    @ <scratch>\suite91.jl:2
+  [7] include(mapexpr::Function, mod::Module, _path::String)
+    @ Base .\Base.jl:310
+  [8] top-level scope
+    @ <scratch>\load91.jl:15
+  [9] include(mod::Module, _path::String)
+    @ Base .\Base.jl:309
+ [10] exec_options(opts::Base.JLOptions)
+    @ Base .\client.jl:344
+ [11] _start()
+    @ Base .\client.jl:577
+in expression starting at <scratch>\src91\test\support\testset_report.jl:6
+in expression starting at <scratch>\src91\test\support\TestSupport.jl:2
+in expression starting at <scratch>\suite91.jl:2
+in expression starting at <scratch>\load91.jl:15
+finished 12/28/2026 10:40:14 code=1

@@ -1,0 +1,56 @@
+launch KiB=16386372 MiB=23632 12/28/2026 11:01:20 cuda6 axischeck91
+Path <scratch>\src91\src\HybridPlasmaPIC.jl <scratch>\src91\ext\HybridPlasmaPICCUDAExt.jl
+Julia 1.13.5 CUDA 6.6.0 device NVIDIA RTX PRO 4000 Blackwell spectral 0.1.10
+Test Summary:                   | Pass  Total   Time
+D1 CGL principal pressure CIC() |   14     14  31.8s
+Test Summary:                   | Pass  Total  Time
+D1 CGL principal pressure TSC() |   14     14  1.2s
+Test Summary:                    | Pass  Total  Time
+D1 CGL unequal guide field tilts |    3      3  1.3s
+Test Summary:                    | Pass  Total  Time
+D1 CGL unequal guide field tilts |    3      3  0.0s
+Test Summary:                  | Pass  Total  Time
+policy two from previous build |    3      3  0.3s
+Test Summary:                       | Pass  Total  Time
+legacy axial CGL restore and resave |   28     28  2.4s
+Test Summary:                    | Pass  Total  Time
+RK4 minimum clock previous count |  144    144  0.0s
+extreme Float32 D1 axis 1 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D1 axis 1 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D2 axis 1 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D2 axis 1 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D2 axis 2 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D2 axis 2 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D3 axis 1 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D3 axis 1 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D3 axis 2 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D3 axis 2 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D3 axis 3 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D3 axis 3 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float64 D1 axis 1 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D1 axis 1 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D2 axis 1 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D2 axis 1 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D2 axis 2 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D2 axis 2 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D3 axis 1 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D3 axis 1 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D3 axis 2 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D3 axis 2 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D3 axis 3 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D3 axis 3 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+Test Summary:                                 | Pass  Total   Time
+extreme serial pressure and scale restoration |  240    240  25.1s
+Bz=0.0 corrected D1 init [0.0, 0.0, 0.0, 0.0]
+Bz=0.0 old policy [0.0, 0.0, 0.0, 0.0]
+Bz=2.409919865102884e-181 corrected D1 init [0.0, 0.0, 0.0, 0.0]
+Bz=2.409919865102884e-181 old policy [0.0, 0.0, 0.0, 0.0]
+charge drag CIC() err [0.00038302747373664126, 9.045202568414012e-5, 2.1972559681948667e-5] orders [2.0822231596208796, 2.041449866977427]
+charge drag TSC() err [0.00038302747373664126, 9.045202568436217e-5, 2.1972559681948667e-5] orders [2.082223159617338, 2.0414498669809684]
+Test Summary:                                  | Pass  Total  Time
+friction charge shares, ion momentum and decay |  156    156  8.0s
+Test Summary:                             | Pass  Total  Time
+CAM-CL edit, variable substeps and replay |   50     50  9.2s
+Test Summary:                          | Pass  Total  Time
+two below-normal factors and true loss |    4      4  0.0s
+finished 12/28/2026 11:03:19 code=0

@@ -1,0 +1,48 @@
+launch KiB=12643928 MiB=23320 12/28/2026 10:59:55 cuda6 axischeck91
+Path <scratch>\src91\src\HybridPlasmaPIC.jl <scratch>\src91\ext\HybridPlasmaPICCUDAExt.jl
+Julia 1.13.5 CUDA 6.6.0 device NVIDIA RTX PRO 4000 Blackwell spectral 0.1.10
+
+D1 CGL principal pressure CIC(): Error During Test at string:1
+  Got exception outside of a @test
+  UndefVarError: `serialize` not defined in `Main.TestAxis91`
+  Suggestion: check for spelling errors or missing imports.
+  Hint: a global variable of this name also exists in Serialization.
+  Stacktrace:
+    [1] (::Main.TestAxis91.var"#13#14"{@NamedTuple{integrator::Symbol, schema::Int64, policy::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, gain::Float64, cgl::@NamedTuple{policy::Symbol, perpendicular::Float64, parallel::Float64, minimum_B::Float64}, nfloor::Float64, eta::Float64, etaH::Float64, de2::Float64, dt::Float64, NB::Int64, shape::Symbol, policy::Int64, scalars::Tuple{Tuple{Float64, Float64}}, spectral::Symbol, deposit::Symbol, arithmetic::Symbol, boundary::Symbol}, metadata::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, midx::Tuple{Vector{Int64}}, kfull::Tuple{Vector{Float64}}, ik::Tuple{Vector{ComplexF64}}, kvec::Tuple{Vector{Float64}}}, initialized::Bool, primed::Bool, time::Float64, step::Int64, last_dt::Float64, interval_policy::Symbol, velocity_phase::Symbol, velocity_offset::Float64, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, fields::@NamedTuple{n::Vector{Float64}, ui::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, E::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, J::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, pe::Vector{Float64}, gradp::Tuple{Vector{Float64}}, ninv::Vector{Float64}}, floor_count::Int64, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}, gyrotropic::@NamedTuple{fields::@NamedTuple{magnitude::Vector{Float64}, parallel::Vector{Float64}, stress::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, divergence::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, latest::@NamedTuple{opening_time::Float64, B::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, density::Vector{Float64}, velocity::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}}}, Main.TestAxis91.var"#make#make##0"{CIC, CGLElectrons{Float64}, ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}})(dir::String)
+      @ Main.TestAxis91 .\string:30
+    [2] in_directory(f::Any)
+      @ Main.TestSupport <scratch>\src91\test\support\TestSupport.jl:45
+    [3] top-level scope
+      @ string:2072
+    [4] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+    [5] macro expansion
+      @ string:28 [inlined]
+    [6] eval(m::Module, e::Any)
+      @ Core .\boot.jl:489
+    [7] include_string(mapexpr::typeof(identity), mod::Module, code::String, filename::String)
+      @ Base .\loading.jl:3091
+    [8] include_string
+      @ .\loading.jl:3101 [inlined]
+    [9] include_string(m::Module, txt::String)
+      @ Base .\loading.jl:3101
+   [10] top-level scope
+      @ <scratch>\axischeck91.jl:10
+   [11] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+   [12] top-level scope
+      @ <scratch>\load91.jl:15
+   [13] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [14] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [15] _start()
+      @ Base .\client.jl:577
+Test Summary:                   | Pass  Error  Total   Time
+D1 CGL principal pressure CIC() |   10      1     11  28.9s
+RNG of the outermost testset: Random.Xoshiro(0xa1cca4f92af48407, 0x7322d4c0c2fcf779, 0xdf7b8d50825828c7, 0xc8d83cbed7d5e066, 0xd6888f05e67d591f)
+ERROR: LoadError: Some tests did not pass: 10 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at string:1
+in expression starting at <scratch>\axischeck91.jl:3
+in expression starting at <scratch>\load91.jl:15
+finished 12/28/2026 11:00:59 code=1

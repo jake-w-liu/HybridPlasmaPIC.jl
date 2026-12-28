@@ -1,0 +1,120 @@
+launch KiB=10697612 MiB=22892 12/28/2026 10:47:30 cuda641 suite91
+Path <scratch>\src91\src\HybridPlasmaPIC.jl <scratch>\src91\ext\HybridPlasmaPICCUDAExt.jl
+Julia 1.13.5 CUDA 6.4.1 device NVIDIA RTX PRO 4000 Blackwell spectral 0.1.10
+Test Summary: | Pass  Total   Time
+serial Ohm    |  160    160  32.6s
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.192 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+Test Summary: | Pass  Total     Time
+D1 hybrid     |  748    748  2m04.8s
+Test Summary: | Pass  Total  Time
+D1 RK4        |   18     18  1.4s
+Test Summary:                       | Pass  Total  Time
+legacy axial CGL restore and resave |   28     28  1.3s
+Test Summary:                    | Pass  Total  Time
+RK4 minimum clock previous count |  144    144  0.0s
+extreme Float32 D1 axis 1 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D1 axis 1 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D2 axis 1 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D2 axis 1 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D2 axis 2 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D2 axis 2 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D3 axis 1 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D3 axis 1 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D3 axis 2 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D3 axis 2 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float32 D3 axis 3 tilt 0.0 expected 5.497787 actual 5.4977875
+extreme Float32 D3 axis 3 tilt 2.1684043e-19 expected 7.0685835 actual 7.068584
+extreme Float64 D1 axis 1 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D1 axis 1 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D2 axis 1 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D2 axis 1 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D2 axis 2 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D2 axis 2 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D3 axis 1 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D3 axis 1 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D3 axis 2 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D3 axis 2 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+extreme Float64 D3 axis 3 tilt 0.0 expected 5.497787143782138 actual 5.497787143782138
+extreme Float64 D3 axis 3 tilt 2.983336292480083e-154 expected 7.0685834705770345 actual 7.0685834705770345
+Test Summary:                                 | Pass  Total  Time
+extreme serial pressure and scale restoration |  240    240  4.6s
+CAM k=0 field=E save throws ArgumentError: CUDA hybrid checkpoint Ohm and current replay rejected category 6 at index 1, component 1
+file replaced false
+load true
+CAM k=0 field=weight save throws ArgumentError: CUDA hybrid checkpoint density replay rejected category 5 at index 1, component 1
+file replaced false
+load true
+CAM k=0 field=pair save throws ArgumentError: resident CUDA CAM-CL initial copies do not have the synchronized seed phase
+file replaced false
+load true
+CAM k=1 field=E save throws ArgumentError: CUDA hybrid checkpoint Ohm and current replay rejected category 6 at index 1, component 1
+file replaced false
+load true
+CAM k=1 field=weight save throws ArgumentError: CUDA hybrid checkpoint density replay rejected category 5 at index 1, component 1
+file replaced false
+load true
+CAM k=1 field=pair save throws ArgumentError: resident CUDA CAM-CL latest magnetic pair does not replay
+file replaced false
+load true
+CAM shape NGP refusal ArgumentError
+thermal faces CIC() err [1.2413157279844711e-8, 7.586807848625199e-10, 4.6890602511950874e-11] orders [4.032233301629264, 4.0161222770638805]
+thermal faces TSC() err [1.2413157279844711e-8, 7.586807848625199e-10, 4.6890602511950874e-11] orders [4.032233301629264, 4.0161222770638805]
+thermal spectral CIC() err [8.85182781185101e-7, 5.2352521540122154e-8, 3.1830534874544014e-9] orders [4.079644456894601, 4.0397757206340765]
+thermal spectral TSC() err [8.85182781185101e-7, 5.2352521540122154e-8, 3.1830534874544014e-9] orders [4.079644456894601, 4.0397757206340765]
+sound IsothermalElectrons{Float64} mesh 1 err [0.031951405809317907, 0.008493885891927538, 0.002154936427784193] orders [1.9113827762207685, 1.9787794180717395]
+sound IsothermalElectrons{Float64} mesh 2 err [0.045800704316553476, 0.011518722400718162, 0.0028834076433508216] orders [1.9913890749369692, 1.9981339909358375]
+sound IsothermalElectrons{Float64} time 1 err [0.0001193991569927999, 3.1483150348260436e-5, 8.068468046323884e-6] orders [1.9231408347611354, 1.9642132294984698]
+sound IsothermalElectrons{Float64} time 2 err [0.0001404404400984216, 3.505830000194443e-5, 8.761323334605109e-6] orders [2.0021304765582273, 2.000535340580583]
+sound PolytropicElectrons{Float64} mesh 1 err [0.03195140581104816, 0.008493885899050896, 0.0021549364319462527] orders [1.9113827750889847, 1.9787794164952175]
+sound PolytropicElectrons{Float64} mesh 2 err [0.045800704305451245, 0.011518722423996097, 0.0028834076296572198] orders [1.9913890716717446, 1.998134000702857]
+sound PolytropicElectrons{Float64} time 1 err [0.00011939915423603287, 3.1483144457361556e-5, 8.068457606813517e-6] orders [1.9231410713978974, 1.9642148262059833]
+sound PolytropicElectrons{Float64} time 2 err [0.0001404404162745898, 3.5058284518996174e-5, 8.76134920946292e-6] orders [2.002130868968171, 2.000530442724984]
+sound CGLElectrons{Float64} mesh 1 err [0.031951405817900846, 0.008493885900365594, 0.0021549364283002526] orders [1.9113827751750998, 1.9787794191594583]
+sound CGLElectrons{Float64} mesh 2 err [0.04580070434430905, 0.011518722416742122, 0.0028834076178033685] orders [1.9913890738042872, 1.998134005725313]
+sound CGLElectrons{Float64} time 1 err [0.00011939915371189658, 3.148314653106388e-5, 8.06846077350265e-6] orders [1.9231409700386954, 1.9642143550066462]
+sound CGLElectrons{Float64} time 2 err [0.00014044043255978522, 3.505826573946269e-5, 8.761358317732615e-6] orders [2.0021318090632403, 2.000528170101776]
+timing IsothermalElectrons{Float64} block 1 ms/step 8.865770000000001 host B/step 235355.0 device B/step 368.0 live before 86040 live after 86040 peak RSS 2054205440
+timing IsothermalElectrons{Float64} block 2 ms/step 10.558435 host B/step 235389.4 device B/step 368.0 live before 86040 live after 86040 peak RSS 2054205440
+timing IsothermalElectrons{Float64} block 3 ms/step 8.527145 host B/step 235359.8 device B/step 368.0 live before 86040 live after 86040 peak RSS 2054205440
+timing CGLElectrons{Float64} block 1 ms/step 13.723825 host B/step 304691.4 device B/step 464.0 live before 191536 live after 191536 peak RSS 2054205440
+timing CGLElectrons{Float64} block 2 ms/step 11.649890000000001 host B/step 304669.0 device B/step 464.0 live before 191536 live after 105496 peak RSS 2054205440
+timing CGLElectrons{Float64} block 3 ms/step 11.228779999999999 host B/step 304677.0 device B/step 464.0 live before 191536 live after 105496 peak RSS 2054205440
+Test Summary: | Pass  Total   Time
+science91     |  308    308  20.1s
+CGL policy 1 vs 2 median of 15 tilt=0.0 μs (1511.9, 1188.2) hostB (32224, 25632) gpuB (56, 44)
+serial tilt=0.0 μs 1.197 bytes/call 0
+CGL policy 1 vs 2 median of 15 tilt=0.0625 μs (1416.2, 1495.3) hostB (32224, 37344) gpuB (56, 68)
+serial tilt=0.0625 μs 1.8379999999999999 bytes/call 0
+CGL policy 1 vs 2 median of 15 tilt=0.75 μs (1672.1, 2361.0) hostB (32224, 33504) gpuB (56, 60)
+serial tilt=0.75 μs 3.2249999999999996 bytes/call 0
+finished 12/28/2026 10:51:09 code=0

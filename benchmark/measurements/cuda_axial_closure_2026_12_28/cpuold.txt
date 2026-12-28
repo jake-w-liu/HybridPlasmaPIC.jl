@@ -1,0 +1,17 @@
+launch KiB=11368344 MiB=22662 12/28/2026 10:51:10 old641 cpuold
+Path <scratch>\orig91\src\HybridPlasmaPIC.jl spectral 0.1.10
+wrote Float32 ratio=0.25 tilt=0.0 step 0 E=-5.4977875
+wrote Float32 ratio=0.25 tilt=0.0 step 1 E=-5.4979186
+wrote Float32 ratio=0.25 tilt=0.1 step 0 E=-5.391412
+wrote Float32 ratio=0.25 tilt=0.1 step 1 E=-5.3921366
+wrote Float32 ratio=1.152921504606847e18 tilt=0.0 step 0 E=0.0
+wrote Float32 ratio=1.152921504606847e18 tilt=0.0 step 1 E=0.0
+wrote Float64 ratio=0.25 tilt=0.0 step 0 E=-5.497787143782138
+wrote Float64 ratio=0.25 tilt=0.0 step 1 E=-5.49791867394969
+wrote Float64 ratio=0.25 tilt=0.1 step 0 E=-5.39141276848405
+wrote Float64 ratio=0.25 tilt=0.1 step 1 E=-5.39213744132263
+wrote Float64 ratio=1.152921504606847e18 tilt=0.0 step 0 E=0.0
+wrote Float64 ratio=1.152921504606847e18 tilt=0.0 step 1 E=0.0
+Test Summary:                  | Pass  Total   Time
+serial schema-4 historical CGL |   36     36  28.9s
+finished 12/28/2026 10:52:02 code=0

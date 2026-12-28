@@ -1,0 +1,19 @@
+launch KiB=10761836 MiB=22734 12/28/2026 10:52:09 cuda641 cpureread
+Path <scratch>\src91\src\HybridPlasmaPIC.jl spectral 0.1.10
+reloaded Float32 ratio=0.25 tilt=0.0 step 0 continued E=-5.4979186
+reloaded Float32 ratio=0.25 tilt=0.0 step 1 continued E=-5.4983
+reloaded Float32 ratio=0.25 tilt=0.1 step 0 continued E=-5.3921366
+reloaded Float32 ratio=0.25 tilt=0.1 step 1 continued E=-5.3925853
+reloaded Float32 ratio=1.152921504606847e18 tilt=0.0 step 0 continued E=-5.4977875
+reloaded Float32 ratio=1.152921504606847e18 tilt=0.0 step 1 continued E=-5.4977875
+reloaded Float64 ratio=0.25 tilt=0.0 step 0 continued E=-5.497918673949691
+reloaded Float64 ratio=0.25 tilt=0.0 step 1 continued E=-5.498299908940571
+reloaded Float64 ratio=0.25 tilt=0.1 step 0 continued E=-5.392137441322629
+reloaded Float64 ratio=0.25 tilt=0.1 step 1 continued E=-5.392584292328134
+reloaded Float64 ratio=1.152921504606847e18 tilt=0.0 step 0 continued E=-5.497787143782138
+reloaded Float64 ratio=1.152921504606847e18 tilt=0.0 step 1 continued E=-5.497787143782138
+Test Summary:                  | Pass  Total   Time
+serial schema-4 historical CGL |  144    144  28.9s
+Test Summary:                       | Pass  Total   Time
+serial collisional CGL and closures |  489    489  56.3s
+finished 12/28/2026 10:53:58 code=0

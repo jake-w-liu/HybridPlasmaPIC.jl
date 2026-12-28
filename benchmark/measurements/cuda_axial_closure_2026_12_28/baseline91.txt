@@ -1,0 +1,30 @@
+launch KiB=12592636 MiB=22872 12/28/2026 10:36:26 cuda641 probe91
+Path <scratch>\src91\src\HybridPlasmaPIC.jl <scratch>\src91\ext\HybridPlasmaPICCUDAExt.jl
+Julia 1.13.5 CUDA 6.4.1 device NVIDIA RTX PRO 4000 Blackwell spectral 0.1.10
+CGL tilt 0.0 exact 5.497787143782138 serial 0.0
+CIC() E=[0.0, 0.0, 0.0, 0.0] n=[1.0, 2.0, 1.0, 1.0] parallel=[1.0, 8.0, 1.0, 1.0]
+TSC() E=[0.0, 0.0, 0.0, 0.0] n=[1.125, 1.75, 1.125, 1.0] parallel=[1.423828125, 5.359375, 1.423828125, 1.0]
+NGP() E=[-5.497787143782138, 0.0, 5.497787143782138, 0.0] n=[1.0, 2.0, 1.0, 1.0] parallel=[1.0, 8.0, 1.0, 1.0]
+CGL tilt 9.313225746154785e-10 exact 6.283185307179586 serial 0.0
+CIC() E=[0.0, 0.0, 0.0, 0.0] n=[1.0, 2.0, 1.0, 1.0] parallel=[1.0, 8.0, 1.0, 1.0]
+TSC() E=[0.0, 0.0, 0.0, 0.0] n=[1.125, 1.75, 1.125, 1.0] parallel=[1.423828125, 5.359375, 1.423828125, 1.0]
+NGP() E=[0.0, 0.0, 0.0, 0.0] n=[1.0, 2.0, 1.0, 1.0] parallel=[1.0, 8.0, 1.0, 1.0]
+CGL tilt 5.960464477539063e-8 exact 3222.4886644197245 serial 3328.0
+CIC() E=[-3328.0, 0.0, 3328.0, 0.0] n=[1.0, 2.0, 1.0, 1.0] parallel=[0.9999999999999964, 7.999999999999972, 0.9999999999999964, 0.9999999999999964]
+TSC() E=[-2048.0, 0.0, 2048.0, 0.0] n=[1.125, 1.75, 1.125, 1.0] parallel=[1.423828124999995, 5.359374999999981, 1.423828124999995, 0.9999999999999964]
+NGP() E=[-3328.0, 0.0, 3328.0, 0.0] n=[1.0, 2.0, 1.0, 1.0] parallel=[0.9999999999999964, 7.999999999999972, 0.9999999999999964, 0.9999999999999964]
+history corruption CGLElectrons{Float64}
+save true
+file replaced true
+load throws ArgumentError: CUDA hybrid latest CGL magnetic RK4 stages do not replay
+history corruption FieldAlignedConductingElectrons{Float64}
+save true
+file replaced true
+load throws ArgumentError: CUDA hybrid latest field, pressure or thermal work stages do not replay
+clock CGLElectrons{Float64} 5.0e-324 accepted true
+clock CGLElectrons{Float64} 4.450147717014403e-308 accepted true
+clock CGLElectrons{Float64} 1.3350443151043208e-307 accepted true
+clock FieldAlignedConductingElectrons{Float64} 5.0e-324 accepted true
+clock FieldAlignedConductingElectrons{Float64} 4.450147717014403e-308 accepted true
+clock FieldAlignedConductingElectrons{Float64} 1.3350443151043208e-307 accepted true
+finished 12/28/2026 10:38:07 code=0

@@ -1,0 +1,201 @@
+launch KiB=16145580 MiB=22914 12/28/2026 10:40:39 cuda6 suite91
+Path <scratch>\src91\src\HybridPlasmaPIC.jl <scratch>\src91\ext\HybridPlasmaPICCUDAExt.jl
+Julia 1.13.5 CUDA 6.6.0 device NVIDIA RTX PRO 4000 Blackwell spectral 0.1.10
+Test Summary: | Pass  Total   Time
+serial Ohm    |  160    160  33.0s
+CUDA toolchain:
+- runtime 13.5.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.11.0
+- cuSPARSE: 12.9.8
+- cuSOLVER: 12.4.2
+- cuFFT: 12.5.0
+- cuRAND: 10.4.5
+- CUPTI: 2026.4.1 (API 13.5.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.6.0
+- GPUArrays: 12.5.0
+- GPUCompiler: 2.33.1
+- KernelInterface: 0.4.7
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.26.2+0
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+- KernelAbstractions: 0.10.9
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 21.689 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.5 (LLVM: sm_120a / PTX 9.2)
+Test Summary: | Pass  Total     Time
+D1 hybrid     |  686    686  2m05.6s
+Test Summary: | Pass  Total  Time
+D1 RK4        |   18     18  1.3s
+Test Summary:                       | Pass  Total  Time
+legacy axial CGL restore and resave |   28     28  1.6s
+Test Summary:                    | Pass  Total  Time
+RK4 minimum clock previous count |  144    144  0.0s
+CAM k=0 field=E save true
+file replaced true
+load throws ArgumentError: CUDA hybrid checkpoint Ohm and current replay rejected category 6 at index 1, component 1
+CAM k=0 field=weight save throws ArgumentError: CUDA hybrid checkpoint density replay rejected category 5 at index 1, component 1
+file replaced false
+load true
+CAM k=0 field=pair save throws ArgumentError: resident CUDA CAM-CL initial copies do not have the synchronized seed phase
+file replaced false
+load true
+CAM k=1 field=E save true
+file replaced true
+load throws ArgumentError: CUDA hybrid checkpoint Ohm and current replay rejected category 6 at index 1, component 1
+CAM k=1 field=weight save true
+file replaced true
+load throws ArgumentError: CUDA hybrid checkpoint density replay rejected category 5 at index 1, component 1
+CAM k=1 field=pair save true
+file replaced true
+load throws ArgumentError: resident CUDA CAM-CL latest magnetic pair does not replay
+CAM shape NGP refusal MethodError
+thermal faces CIC() err [1.2413157279844711e-8, 7.586807848625199e-10, 4.6890602511950874e-11] orders [4.032233301629264, 4.0161222770638805]
+thermal faces TSC() err [1.2413157279844711e-8, 7.586807848625199e-10, 4.6890602511950874e-11] orders [4.032233301629264, 4.0161222770638805]
+thermal spectral CIC() err [8.85182781185101e-7, 5.2352521540122154e-8, 3.1830534874544014e-9] orders [4.079644456894601, 4.0397757206340765]
+thermal spectral TSC() err [8.85182781185101e-7, 5.2352521540122154e-8, 3.1830534874544014e-9] orders [4.079644456894601, 4.0397757206340765]
+sound IsothermalElectrons{Float64} mesh 1 err [0.031951405809317907, 0.008493885891927538, 0.002154936427784193] orders [1.9113827762207685, 1.9787794180717395]
+sound IsothermalElectrons{Float64} mesh 2 err [0.045800704316553476, 0.011518722400718162, 0.0028834076433508216] orders [1.9913890749369692, 1.9981339909358375]
+sound IsothermalElectrons{Float64} time 1 err [5.645297425360685e-7, 0.00011566959586359338, 0.00015406530365560944] orders [-7.6787443896466, -0.4135322985559228]
+
+acoustic convergence: Test Failed at <scratch>\science91.jl:128
+  Expression: minimum(orders) > 1.8
+   Evaluated: -7.6787443896466 > 1.8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] acoustic_check91()
+     @ Main <scratch>\science91.jl:128
+   [3] top-level scope
+     @ <scratch>\science91.jl:164
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\science91.jl:167 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+sound IsothermalElectrons{Float64} time 2 err [0.0022841770692987318, 0.0021787949292022546, 0.0021524979525349153] orders [0.06814407803510254, 0.01751854932706528]
+
+acoustic convergence: Test Failed at <scratch>\science91.jl:128
+  Expression: minimum(orders) > 1.8
+   Evaluated: 0.01751854932706528 > 1.8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] acoustic_check91()
+     @ Main <scratch>\science91.jl:128
+   [3] top-level scope
+     @ <scratch>\science91.jl:164
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\science91.jl:167 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+sound PolytropicElectrons{Float64} mesh 1 err [0.03195140581104816, 0.008493885899050896, 0.0021549364319462527] orders [1.9113827750889847, 1.9787794164952175]
+sound PolytropicElectrons{Float64} mesh 2 err [0.045800704305451245, 0.011518722423996097, 0.0028834076296572198] orders [1.9913890716717446, 1.998134000702857]
+sound PolytropicElectrons{Float64} time 1 err [5.645324993031053e-7, 0.00011566960175449226, 0.0001540653140951198] orders [-7.678737418028344, -0.4135323228388201]
+
+acoustic convergence: Test Failed at <scratch>\science91.jl:128
+  Expression: minimum(orders) > 1.8
+   Evaluated: -7.678737418028344 > 1.8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] acoustic_check91()
+     @ Main <scratch>\science91.jl:128
+   [3] top-level scope
+     @ <scratch>\science91.jl:164
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\science91.jl:167 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+sound PolytropicElectrons{Float64} time 2 err [0.0022841770454749, 0.0021787949137193063, 0.002152497978409773] orders [0.06814407323995517, 0.017518521732566107]
+
+acoustic convergence: Test Failed at <scratch>\science91.jl:128
+  Expression: minimum(orders) > 1.8
+   Evaluated: 0.017518521732566107 > 1.8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] acoustic_check91()
+     @ Main <scratch>\science91.jl:128
+   [3] top-level scope
+     @ <scratch>\science91.jl:164
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\science91.jl:167 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+sound CGLElectrons{Float64} mesh 1 err [0.031951405817900846, 0.008493885900365594, 0.0021549364283002526] orders [1.9113827751750998, 1.9787794191594583]
+sound CGLElectrons{Float64} mesh 2 err [0.04580070434430905, 0.011518722416742122, 0.0028834076178033685] orders [1.9913890738042872, 1.998134005725313]
+sound CGLElectrons{Float64} time 1 err [5.645330234393953e-7, 0.00011566959968078994, 0.00015406531092843068] orders [-7.678736052704386, -0.41353231904973764]
+
+acoustic convergence: Test Failed at <scratch>\science91.jl:128
+  Expression: minimum(orders) > 1.8
+   Evaluated: -7.678736052704386 > 1.8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] acoustic_check91()
+     @ Main <scratch>\science91.jl:128
+   [3] top-level scope
+     @ <scratch>\science91.jl:164
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\science91.jl:167 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+sound CGLElectrons{Float64} time 2 err [0.0022841770617600954, 0.002178794894939773, 0.0021524979875180428] orders [0.06814409596066719, 0.017518503192899132]
+
+acoustic convergence: Test Failed at <scratch>\science91.jl:128
+  Expression: minimum(orders) > 1.8
+   Evaluated: 0.017518503192899132 > 1.8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] acoustic_check91()
+     @ Main <scratch>\science91.jl:128
+   [3] top-level scope
+     @ <scratch>\science91.jl:164
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\science91.jl:167 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+timing IsothermalElectrons{Float64} block 1 ms/step 10.812415 host B/step 138522.2 device B/step 736.0 live before 581160 live after 99480 peak RSS 1853267968
+timing IsothermalElectrons{Float64} block 2 ms/step 10.139025 host B/step 137915.0 device B/step 736.0 live before 581160 live after 99400 peak RSS 1853267968
+timing IsothermalElectrons{Float64} block 3 ms/step 10.800464999999999 host B/step 137744.6 device B/step 736.0 live before 581160 live after 99384 peak RSS 1853267968
+timing CGLElectrons{Float64} block 1 ms/step 15.419844999999999 host B/step 182425.0 device B/step 928.0 live before 195216 live after 208784 peak RSS 1853267968
+timing CGLElectrons{Float64} block 2 ms/step 17.301920000000003 host B/step 182673.0 device B/step 928.0 live before 195216 live after 208800 peak RSS 1853267968
+timing CGLElectrons{Float64} block 3 ms/step 15.549595 host B/step 182221.0 device B/step 928.0 live before 195216 live after 122760 peak RSS 1853267968
+Test Summary:               | Pass  Fail  Total   Time
+science91                   |  302     6    308  24.9s
+  algebraic pressure limits |   34           34   3.7s
+  induction limits          |  126          126   6.3s
+  thermal Nyquist           |   52           52   2.4s
+  acoustic convergence      |   78     6     84   6.3s
+  warm resources            |   12           12   6.1s
+RNG of the outermost testset: Random.Xoshiro(0xe28a499b1b14cff7, 0xf7f72d01afb035b3, 0xb4ad8d6ef5f5a393, 0x04593cba25cd48f2, 0x70443ce2008ea18d)
+ERROR: LoadError: Some tests did not pass: 302 passed, 6 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\science91.jl:163
+in expression starting at <scratch>\suite91.jl:25
+in expression starting at <scratch>\load91.jl:15
+finished 12/28/2026 10:44:27 code=1

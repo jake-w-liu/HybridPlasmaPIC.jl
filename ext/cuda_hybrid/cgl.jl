@@ -77,8 +77,16 @@ function _chg_tensor!(
         if correction !== nothing
             yy, oky = _chg_stress_component(-delta, uy, uy)
             zz, okz = _chg_stress_component(-delta, uz, uz)
-            value = CUDA.add_rn(yy, zz)
-            valid &= oky && okz && _cht_add_ok(yy, zz, value)
+            if oky && okz
+                value = CUDA.add_rn(yy, zz)
+                valid &= _cht_add_ok(yy, zz, value)
+            else
+                # One squared tilt can underflow even when their sum is normal.
+                # Retry only failed products so accepted policy 2 records replay exactly.
+                radius = hypot(uy, uz)
+                value, resolved = _chg_stress_component(-delta, radius, radius)
+                valid &= resolved && _ch_supported(radius) && !iszero(radius)
+            end
             @inbounds correction[i] = value
         end
         if !iszero(delta) && !iszero(bx)
