@@ -237,3 +237,91 @@ end
         @test isequal(snapshot(step!(load_archive!(build(), archive))), snapshot(step!(st)))
     end
 end
+
+@testset "Self counts constrain earlier cross contacts" for (T, pairing, total) in (
+    (Float32, :reuse, 9),
+    (Float64, :matched, 7),
+)
+    # Four markers per species in four cells. With both self channels
+    # active, zero self pairs prove one marker of each species per cell.
+    # Both pairing rules then require exactly four cross events per step.
+    rows = map(1:2) do i
+        ps = ParticleSet{2,T}(4; q = T(2i - 3), m = T(i))
+        ps.x[1] .= T[0.25, 0.75, 0.25, 0.75]
+        ps.x[2] .= T[1, 1, 3, 3]
+        ps.v[3] .= T((2i - 3) / 2)
+        ps.weight .= T(0.5)
+        resident(ps)
+    end
+    cross = (; species = (1, 2), gcoeff = 2.0, pairing)
+    coulomb = (; gcoeff = 1.0, u_floor = 1 / 8, seed = 17, cross)
+    st = cuda_electrostatic_stepper(
+        (2, 2),
+        (T(1), T(4)),
+        rows;
+        dt = 1 / 64,
+        coulomb,
+        charge_sum = :signed_bins,
+    )
+    s = snapshot(step!(step!(init!(st))))
+    src = s.coulomb_source
+    phase = src.phase
+    @test phase.total_pair_events == 0
+    @test (phase.cross.pair_events, phase.cross.total_pair_events) == (4, 8)
+    changed = (; phase.cross..., total_pair_events = total)
+    bad = (; phase..., cross = changed)
+    mktempdir() do dir
+        file, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        serialize(file, (; s..., coulomb_source = (; src..., phase = bad)))
+        @test_throws "cross Coulomb counts" load_checkpoint!(st, file)
+        @test isequal(snapshot(st), s)
+        archive_run(archive, st; rng_seed = coulomb.seed)
+        prior = read(archive)
+        st.coulomb = bad
+        try
+            @test_throws "cross Coulomb counts" step!(st)
+            @test_throws "cross Coulomb counts" archive_run(archive, st; rng_seed = coulomb.seed)
+        finally
+            st.coulomb = phase
+        end
+        @test read(archive) == prior
+        @test isequal(snapshot(st), s)
+        expected = snapshot(step!(st))
+        @test isequal(snapshot(step!(load_archive!(st, archive))), expected)
+    end
+end
+
+@testset "Two cells with two markers on each side require even reuse counts" begin
+    rows = map(1:2) do i
+        ps = ParticleSet{1,Float32}(2; q = Float32(2i - 3), m = Float32(i))
+        ps.x[1] .= (0.25f0, 1.25f0)
+        ps.v[3] .= Float32((2i - 3) / 2)
+        resident(ps)
+    end
+    cross = (species = (1, 2), gcoeff = 2.0, pairing = :reuse)
+    coulomb = (; gcoeff = 0.0, u_floor = 1 / 8, seed = 17, cross)
+    st = cuda_electrostatic_stepper(
+        (2,),
+        (2.0f0,),
+        rows;
+        dt = 1 / 64,
+        coulomb,
+        charge_sum = :signed_bins,
+    )
+    step!(init!(st))
+    mktempdir() do dir
+        file = joinpath(dir, "raw")
+        for k = 1:2
+            s = snapshot(step!(st))
+            src = s.coulomb_source
+            @test src.phase.cross.total_pair_events == 2(k + 1)
+            # Either the two populations are segregated or two pairs
+            # interact. The previous k intervals cannot have 2k-1 events.
+            changed = (; src.phase.cross..., total_pair_events = 2k + 1)
+            bad = (; src.phase..., cross = changed)
+            serialize(file, (; s..., coulomb_source = (; src..., phase = bad)))
+            @test_throws "cross Coulomb counts" load_checkpoint!(st, file)
+            @test isequal(snapshot(st), s)
+        end
+    end
+end

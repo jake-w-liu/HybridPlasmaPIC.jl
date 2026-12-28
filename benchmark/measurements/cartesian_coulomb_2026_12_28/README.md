@@ -83,6 +83,25 @@ passed all 253 comparisons. Its largest velocity error was
 and BLAS thread.
 [The 6.6.0 run](cx104oracle6.txt) also passed all 253 checks.
 
-A separate review found that the earlier, aggregate event counts
-could exceed the possibilities allowed by occupancy even when the
-latest event replay agreed. The older counts need additional checks.
+## Historical cell counts
+
+A separate review of `c3713548` reproduced two impossible histories.
+Four rows of each species with zero self events fill all four cells.
+Every step must have four cross events. The reader admitted seven
+matched events or nine reuse events across two steps. It also allowed
+odd earlier reuse totals when both species had two markers on two
+cells. In that case each interval contributes either zero or two.
+
+The common CUDA and Metal reader now bounds excess occupancy using
+the self event and triplet counts. It checks earlier and latest
+intervals separately, including a two-cell lower bound when reuse is
+active. These are necessary conditions. Historical cell membership
+is unavailable. [The CPU oracle](occupancy.jl) enumerated 996,768
+occupancies, 1,409,404 mixed interval and additional species cases,
+and 256 pairs of sizes and history lengths for two-cell reuse.
+[All 268 tests passed](occupancy106.txt). The three GPU files
+`device/cuda_cartesian_coulomb.jl`, `device/cuda_collision_statistics.jl`
+and `device/cuda_electrostatic.jl` passed 2,583 checks each on
+[CUDA.jl 6.4.1](cross106test641.txt) and [6.6.0](cross106test6.txt)
+with Julia 1.13.5, one thread, `-O1 --check-bounds=yes`.
+Physical Metal remains open.

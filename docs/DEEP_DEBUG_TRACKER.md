@@ -907,6 +907,13 @@ gas. The old readers admitted records implying exactly comoving
 particles. The next step then created false births. [The two readers](../benchmark/measurements/reaction_growth_2026_12_28/README.md#cold-scattering-on-restart)
 now reject those records. Nonzero spread remains admissible.
 
+**P14 collision counts across intervals.** A fresh audit at `c3713548`
+found two impossible cross histories that survived both readers. Self
+events now constrain the number of occupied cells, and reuse on two
+cells has a separate lower bound. [Enumeration and device regressions](../benchmark/measurements/cartesian_coulomb_2026_12_28/README.md#historical-cell-counts)
+passed on CPU and both CUDA versions. The shared Metal path still
+requires hardware testing.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

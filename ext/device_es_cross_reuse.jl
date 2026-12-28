@@ -77,10 +77,36 @@ function _des_intervals_fit(bounds, events, triplets, intervals)
     return lower <= ordinary <= upper
 end
 
-function _des_cross_events_fit(phase, capacity, step)
-    last = Int128(phase.pair_events)
-    earlier = Int128(phase.total_pair_events) - last
-    return last <= capacity && earlier <= Int128(capacity) * max(step - 1, 0)
+function _des_cross_events_fit(bounds, pairs, events, triplets, intervals)
+    (; a, b, cells, self_a, self_b, reuse, capacity) = bounds
+    k = Int128(intervals)
+    pairs <= k * capacity || return false
+    if reuse && cells == 2 && pairs > 0
+        # With a single common cell, one population lies entirely in
+        # that cell. With two common cells, every row participates.
+        # Each nonempty interval therefore uses at least min(a,b) events.
+        pairs >= Int128(cld(pairs, capacity)) * min(a, b) || return false
+    end
+    self_a || self_b || return true
+
+    # Count rows beyond the first in each occupied cell of a self-active
+    # population. Non-singleton cells use 2P - 3T rows, and at least T
+    # cells (one if P > 0). Other active species can only loosen this bound.
+    extra = 2 * Int128(events) - 3 * Int128(triplets) - max(triplets, !iszero(events))
+    # Each common cell contributes an event. Without a self channel a
+    # nonempty population guarantees only one occupied cell per interval.
+    occupied = (self_a ? a : min(a, 1)) + (self_b ? b : min(b, 1))
+    pairs >= k * (occupied - cells) - extra || return false
+    if reuse
+        for (n, m, active) in ((a, b, self_a), (b, a, self_b))
+            active || continue
+            # When n fills every cell, every row of m must participate.
+            # Extra uses of an m row require extra n rows in that cell.
+            full = k * (n - cells + 1) - extra
+            full * m <= pairs <= k * m + extra || return false
+        end
+    end
+    return true
 end
 
 # Population sizes are constant over a collision epoch. Use only array lengths
@@ -91,8 +117,20 @@ function _des_coulomb_inventory(active, owner, phase, step, species, cells, cros
         throw(ArgumentError("$owner self Coulomb counts exceed the population bound"))
     if cross !== nothing
         a, b = map(i -> length(species[i].weight), cross.species)
-        _des_cross_events_fit(phase.cross, _des_cross_cap(cross, a, b), step) ||
-            throw(ArgumentError("$owner cross Coulomb counts exceed the population bound"))
+        self_a, self_b = map(active, cross.species)
+        reuse, capacity = _des_cross_reuse(cross), _des_cross_cap(cross, a, b)
+        bounds = (; a, b, cells, self_a, self_b, reuse, capacity)
+        (; pair_events, triplets, total_pair_events, total_triplets) = phase
+        last = phase.cross.pair_events
+        earlier = phase.cross.total_pair_events - last
+        _des_cross_events_fit(bounds, last, pair_events, triplets, !iszero(step)) &&
+            _des_cross_events_fit(
+                bounds,
+                earlier,
+                total_pair_events - pair_events,
+                total_triplets - triplets,
+                max(step - 1, 0),
+            ) || throw(ArgumentError("$owner cross Coulomb counts exceed the population bound"))
     end
     return nothing
 end
