@@ -1,0 +1,159 @@
+Running rate.jl
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s116-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, W = 1.375f0, channel = :stationary, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :stationary, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float32, W = 1.375f0, channel = :moving, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :moving, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float32, W = 1.375f0, channel = :table, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :table, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float32, W = 1.375f0, channel = :maxwell, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :maxwell, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float32, W = 1.375f0, channel = :impact, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :impact, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float32, W = 1.375f0, channel = :elastic, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 3, draw = 0.49628466f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :elastic, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 1, draw = 0.6282647f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :stationary, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :stationary, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :moving, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :moving, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :table, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :table, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :maxwell, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :maxwell, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :impact, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :impact, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :elastic, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 3, draw = 0.4962846966418968, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :elastic, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 1, draw = 0.6282647403425017, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+Test Summary:      | Pass  Total   Time
+density times area |   24     24  24.7s
+ 66.838262 seconds (90.03 M allocations: 4.763 GiB, 4.51% gc time, 52.31% compilation time)
+Running scatter.jl
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s116-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, variant = :normal_speed, count = 0, spurious = 0)
+(T = Float32, variant = :subnormal_mass, count = 0, spurious = 0)
+(T = Float64, variant = :normal_speed, count = 0, spurious = 0)
+(T = Float64, variant = :subnormal_mass, count = 0, spurious = 0)
+Test Summary:                                     | Pass  Total  Time
+Resolved scattering direction at subnormal radius |    8      8  1.2s
+  1.297363 seconds (1.88 M allocations: 95.801 MiB, 93.17% compilation time)
+Running kinetic.jl
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s116-src\\src\\HybridPlasmaPIC.jl"
+(name = "thermal_ionization_Float32_110061_hit", n = 8192, obs = 0.5791015625, mean = 0.5782595169587937, z = 0.15432863402715163)
+(name = "thermal_ionization_Float32_110061_accepted_r2", n = 8192, obs = 2.24175498218185, mean = 2.259626983923842, z = -0.5969108295634623)
+(nm = "thermal_ionization_Float32_110061", count = 4744, bytes = 10955052, seconds = 0.0204306, rng_verified = true)
+(name = "thermal_ionization_Float32_110062_hit", n = 8192, obs = 0.565673828125, mean = 0.5782595169587937, z = -2.306683036677213)
+(name = "thermal_ionization_Float32_110062_accepted_r2", n = 8192, obs = 2.1978973425289308, mean = 2.259626983923842, z = -2.061721567938058)
+(nm = "thermal_ionization_Float32_110062", count = 4634, bytes = 10806084, seconds = 0.0170742, rng_verified = true)
+(name = "thermal_ionization_Float32_110063_hit", n = 8192, obs = 0.5760498046875, mean = 0.5782595169587937, z = -0.4049922002238403)
+(name = "thermal_ionization_Float32_110063_accepted_r2", n = 8192, obs = 2.222167048022515, mean = 2.259626983923842, z = -1.2511324549458585)
+(nm = "thermal_ionization_Float32_110063", count = 4719, bytes = 10920676, seconds = 0.0128478, rng_verified = true)
+(name = "elastic_Float32_110061_hit", n = 8192, obs = 0.6561279296875, mean = 0.6601869757898023, z = -0.7756494154684881)
+(name = "elastic_Float32_110061_scattered_r2", n = 8192, obs = 2.9430074243186364, mean = 2.957721474803942, z = -0.3093856289524273)
+(nm = "elastic_Float32_110061", count = 5375, bytes = 676135, seconds = 0.0019427, rng_verified = true)
+(name = "elastic_Float32_110062_hit", n = 8192, obs = 0.6646728515625, mean = 0.6601869757898023, z = 0.8572129592180759)
+(name = "elastic_Float32_110062_scattered_r2", n = 8192, obs = 2.9536489378285506, mean = 2.957721474803942, z = -0.08563137762928134)
+(nm = "elastic_Float32_110062", count = 5445, bytes = 676151, seconds = 0.0027017, rng_verified = true)
+(name = "elastic_Float32_110063_hit", n = 8192, obs = 0.6658935546875, mean = 0.6601869757898023, z = 1.090479012744728)
+(name = "elastic_Float32_110063_scattered_r2", n = 8192, obs = 2.8848545780482726, mean = 2.957721474803942, z = -1.532139005848725)
+(nm = "elastic_Float32_110063", count = 5455, bytes = 676007, seconds = 0.0021997, rng_verified = true)
+(T = Float32, n = 3, seed = 110065, k = 1, edge = true, maxfit = 3.38313098146371e-8, maxscale = 3.5921766837077895e-12, energy_residual = -4.967139898655159e-9, bytes = 177598, seconds = 0.0002657)
+(name = "Jacobi_Float32_direction_correlation", n = 2048, obs = 0.019575612462867976, mean = 0.0, z = 1.534408381967797)
+(T = Float32, n = 2048, seed = 110066, k = 2048, edge = false, maxfit = 1.4563382175073388e-7, maxscale = 1.619131124730444e-7, energy_residual = -1.7756298604805578e-9, bytes = 137806398, seconds = 0.2233785)
+(name = "thermal_ionization_Float64_110061_hit", n = 8192, obs = 0.5791015625, mean = 0.5782595169587937, z = 0.15432863402715163)
+(name = "thermal_ionization_Float64_110061_accepted_r2", n = 8192, obs = 2.2417549831105683, mean = 2.259626983923842, z = -0.5969107985449956)
+(nm = "thermal_ionization_Float64_110061", count = 4744, bytes = 13658588, seconds = 0.0632086, rng_verified = true)
+(name = "thermal_ionization_Float64_110062_hit", n = 8192, obs = 0.565673828125, mean = 0.5782595169587937, z = -2.306683036677213)
+(name = "thermal_ionization_Float64_110062_accepted_r2", n = 8192, obs = 2.1978973435692017, mean = 2.259626983923842, z = -2.0617215331938237)
+(nm = "thermal_ionization_Float64_110062", count = 4634, bytes = 13503740, seconds = 0.0823199, rng_verified = true)
+(name = "thermal_ionization_Float64_110063_hit", n = 8192, obs = 0.5760498046875, mean = 0.5782595169587937, z = -0.4049922002238403)
+(name = "thermal_ionization_Float64_110063_accepted_r2", n = 8192, obs = 2.2221670494179064, mean = 2.259626983923842, z = -1.2511324083408824)
+(nm = "thermal_ionization_Float64_110063", count = 4719, bytes = 13623796, seconds = 0.0175987, rng_verified = true)
+(name = "elastic_Float64_110061_hit", n = 8192, obs = 0.6561279296875, mean = 0.6601869757898023, z = -0.7756494154684881)
+(name = "elastic_Float64_110061_scattered_r2", n = 8192, obs = 2.9430073237379113, mean = 2.957721474803942, z = -0.309387743817462)
+(nm = "elastic_Float64_110061", count = 5375, bytes = 1102919, seconds = 0.0022822, rng_verified = true)
+(name = "elastic_Float64_110062_hit", n = 8192, obs = 0.6646728515625, mean = 0.6601869757898023, z = 0.8572129592180759)
+(name = "elastic_Float64_110062_scattered_r2", n = 8192, obs = 2.953648847895517, mean = 2.957721474803942, z = -0.08563326861016046)
+(nm = "elastic_Float64_110062", count = 5445, bytes = 1102999, seconds = 0.0018552, rng_verified = true)
+(name = "elastic_Float64_110063_hit", n = 8192, obs = 0.6658935546875, mean = 0.6601869757898023, z = 1.090479012744728)
+(name = "elastic_Float64_110063_scattered_r2", n = 8192, obs = 2.884854479891407, mean = 2.957721474803942, z = -1.5321410697483748)
+(nm = "elastic_Float64_110063", count = 5455, bytes = 1102751, seconds = 0.0017839, rng_verified = true)
+(T = Float64, n = 3, seed = 110065, k = 1, edge = true, maxfit = 8.149827255715282e-17, maxscale = 1.211745866505679e-24, energy_residual = 9.251858827821081e-18, bytes = 182008, seconds = 0.0002656)
+(name = "Jacobi_Float64_direction_correlation", n = 2048, obs = 0.019575612778665437, mean = 0.0, z = 1.5344084067211614)
+(T = Float64, n = 2048, seed = 110066, k = 2048, edge = false, maxfit = 4.996003610813204e-16, maxscale = 5.551115123125783e-16, energy_residual = 1.4824742544408956e-18, bytes = 140997088, seconds = 0.2088121)
+Test Summary:                                      | Pass  Total   Time
+Analytic one-batch kinetic and exact ledger checks |  158    158  14.5s
+ 16.059200 seconds (52.96 M allocations: 1.885 GiB, 4.96% gc time, 85.65% compilation time)
+Running recombine.jl
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s116-src\\src\\HybridPlasmaPIC.jl"
+(kind = :equal, n = 8192, steps = 1, h = 0.5, seed = 110377, p1 = 0.6165771484375, p1_split = 0.6159446574990333, p1_exact = 0.6282605019680276, p2obs = 0.133544921875, p2 = 0.1353352832366127, z1 = 0.11770137271960031, z2 = -0.47370315964559245, bias = -0.012315844468994364, bytes = 5829784, seconds = 0.0273138)
+(kind = :equal, k = 1, identity_error = 5.551115123125783e-17)
+(kind = :equal, n = 8192, steps = 2, h = 0.25, seed = 110377, p1 = 0.6241455078125, p1_split = 0.6250387047435778, p1_exact = 0.6282605019680276, p2obs = 0.1351318359375, p2 = 0.1353352832366127, z1 = -0.16699194304691845, z2 = -0.053829148951381876, bias = -0.0032217972244498183, bytes = 7192141, seconds = 0.0110474)
+(kind = :equal, k = 2, identity_error = 3.469446951953614e-18)
+(kind = :equal, n = 8192, steps = 4, h = 0.125, seed = 110377, p1 = 0.620361328125, p1_split = 0.6274456383289221, p1_exact = 0.6282605019680276, p2obs = 0.136962890625, p2 = 0.1353352832366127, z1 = -1.3262019524284234, z2 = 0.4306408633880918, bias = -0.0008148636391055453, bytes = 10008762, seconds = 0.0194639)
+(kind = :equal, k = 4, identity_error = -7.448468924975415e-17)
+(kind = :equal, n = 8192, steps = 8, h = 0.0625, seed = 110377, p1 = 0.630126953125, p1_split = 0.6280561896226391, p1_exact = 0.6282605019680276, p2obs = 0.135986328125, p2 = 0.1353352832366127, z1 = 0.3877819191945538, z2 = 0.1722568568070392, bias = -0.00020431234538853538, bytes = 14913911, seconds = 0.0297722)
+(kind = :equal, k = 8, identity_error = -9.410874857174178e-17)
+(kind = :partial, n = 8192, steps = 1, h = 0.5, seed = 110377, p1 = 0.8680419921875, p1_split = 0.8646647167633873, p1_exact = 0.6282605019680276, p2obs = 0.1319580078125, p2 = 0.1353352832366127, z1 = 0.893577170339803, z2 = -0.893577170339803, bias = 0.23640421479535967, bytes = 28651427, seconds = 0.0428408)
+(kind = :partial, k = 1, identity_error = 0.0)
+(kind = :partial, n = 8192, steps = 2, h = 0.25, seed = 110377, p1 = 0.72216796875, p1_split = 0.7248401441460444, p1_exact = 0.6282605019680276, p2obs = 0.1390380859375, p2 = 0.1353352832366127, z1 = -0.5415596228006617, z2 = 0.9797068773728287, bias = 0.09657964217801673, bytes = 43551158, seconds = 0.0533272)
+(kind = :partial, k = 2, identity_error = 0.0)
+(kind = :partial, n = 8192, steps = 4, h = 0.125, seed = 110377, p1 = 0.668701171875, p1_split = 0.6718246840592611, p1_exact = 0.6282605019680276, p2obs = 0.1365966796875, p2 = 0.1353352832366127, z1 = -0.6020842157891444, z2 = 0.3337468609201971, bias = 0.04356418209123347, bytes = 72677580, seconds = 0.1583518)
+(kind = :partial, k = 4, identity_error = -8.326672684688674e-17)
+(kind = :partial, n = 8192, steps = 8, h = 0.0625, seed = 110377, p1 = 0.638916015625, p1_split = 0.6489419642399158, p1_exact = 0.6282605019680276, p2obs = 0.137451171875, p2 = 0.1353352832366127, z1 = -1.9012011025670483, z2 = 0.5598328666786182, bias = 0.020681462271888162, bytes = 126959901, seconds = 0.2684463)
+(kind = :partial, k = 8, identity_error = -1.249000902703301e-16)
+(kind = :mixed, n = 8192, steps = 1, seed = 110377, hits = 5550, heavy = 3638, z_accept = 0.4141748084489969, z_partner = -1.7654338720996483, bytes = 33467581, seconds = 0.0386418)
+Test Summary:                                          | Pass  Total  Time
+Two-pair exact bias identities and sampled transitions |   98     98  2.1s
+  6.781536 seconds (30.33 M allocations: 1.023 GiB, 7.02% gc time, 71.38% compilation time)
+Running edge.jl
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s116-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, mp = 1.0633824f37, mn = 1.0f-45, radius_in_units = 2.0615528128088303)
+(T = Float64, mp = 5.617791046444737e306, mn = 5.0e-324, radius_in_units = 2.0615528128088303)
+Test Summary:                                     | Pass  Total  Time
+Vanishing mass fraction with a large common drift | 1026   1026  1.0s
+  1.032619 seconds (1.06 M allocations: 52.234 MiB, 94.56% compilation time)
+Running case.jl
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s116-src\\src\\HybridPlasmaPIC.jl"
+part 1 took 11.7 s
+part 2 took 52.7 s
+part 3 took 4.9 s
+part 4 took 8.3 s
+part 5 took 1.8 s
+part 6 took 23.2 s
+part 7 took 1.7 s
+part 8 took 9.8 s
+part 9 took 0.0 s
+120.779347 seconds (547.67 M allocations: 17.909 GiB, 10.79% gc time, 7.46% compilation time)
+length(stats) = 64
+count((s->begin
+            #= <scratch>\rc110\case.jl:5 =#
+            s.status == "pass"
+        end), stats) = 64
+Sys.maxrss() = 0x0000000050569000
+d4406e3dc9c608820d0f2a8a7b8019f5636115de0a3f4c12837ed8848574b912
+121.546265 seconds (548.31 M allocations: 17.943 GiB, 10.72% gc time, 7.86% compilation time: <1% of which was recompilation)
+exit = 0

@@ -912,17 +912,50 @@ end
     return v + _neutral_mass_product(μn, speed * direction - g, mn, mp)
 end
 
-# A subnormal relative speed can round the centre and scattering radius
-# individually to zero. Scale the impulse μn (|g| n̂ − g) and add it before
-# rounding back. If scaling a common drift overflows it cannot move by one ulp.
-function _neutral_tiny_scatter(v, g, μn::T, direction) where {T}
+# The radius can be subnormal even at ordinary relative speed. Normalize
+# g and combine its exponent with the mass fraction before evaluating
+# μn (|g| n̂ − g). Add the impulse before rounding back to the original scale.
+function _neutral_tiny_scatter(v, g, μn::T, mn, mp, direction) where {T}
     shift = precision(T)
-    scaled = map(x -> ldexp(x, shift), g)
+    _, power = frexp(maximum(abs, g))
+    scaled = map(x -> ldexp(x, -power), g)
     speed = hypot(scaled...)
+    factor = if μn >= floatmin(T)
+        ldexp(μn, power + shift)
+    else
+        # Here 1 + mn/mp rounds to one, but mn/mp may round to zero.
+        a, ea = frexp(mn)
+        b, eb = frexp(mp)
+        ldexp(a / b, ea - eb + power + shift)
+    end
     return ntuple(Val(3)) do c
         initial = ldexp(v[c], shift)
+        # A drift that overflows at this scale cannot move by one ulp.
         isfinite(initial) || return v[c]
-        ldexp(initial + μn * (speed * direction[c] - scaled[c]), -shift)
+        ldexp(initial + factor * (speed * direction[c] - scaled[c]), -shift)
+    end
+end
+
+# At a pole or an equatorial eighth turn the nonzero components of the
+# outgoing direction have equal magnitudes. Round the centre and signed
+# radial component together. Rounding them separately can erase the
+# entire smaller velocity, even in an equal-mass forward scatter.
+@noinline function _neutral_symmetric_scatter(v, u, direction, mp::T, mn) where {T}
+    Q = _exact_rational
+    fraction = Q(mn) / (Q(mp) + Q(mn))
+    relative = map(-, map(Q, v), map(Q, u))
+    square = fraction^2 * sum(abs2, relative) / count(!iszero, direction)
+    try
+        return ntuple(Val(3)) do c
+            center = Q(v[c]) - fraction * relative[c]
+            iszero(direction[c]) && return _from_exact(T, center)
+            signed = direction[c] > 0 ? square : -square
+            # signed / sqrt(square) gives the signed radial component.
+            _round_inverse_root_sum(T, center, signed, square, "scattered velocity")
+        end
+    catch err
+        err isa ArgumentError || rethrow()
+        throw(ArgumentError("collide_neutral_mcc!: scattered velocity must be finite"))
     end
 end
 
@@ -940,10 +973,12 @@ the pair scatters **elastically and isotropically in the centre-of-mass frame**:
 
     V = (m_p v + m_n v_n)/(m_p+m_n),   g' = |g| n̂  (n̂ isotropic),   v ← V + (m_n/(m_p+m_n)) g'
 
-Each binary collision conserves the (particle+neutral) momentum and energy exactly,
-but the neutral is a **reservoir** (freshly sampled and discarded each collision), so
-the charged population relaxes toward the neutral distribution: its temperature toward
-`T_n` and its drift toward `u_n` (full thermalization when `m_p = m_n`).
+In exact arithmetic each binary collision conserves the momentum and energy
+of the particle and neutral together. The stored velocity is rounded to the
+particle precision. A fresh neutral is sampled and discarded each collision,
+so the charged population can exchange momentum and energy with the reservoir.
+Its temperature relaxes toward `T_n` and its drift toward `u_n`. At equilibrium
+its component thermal speed is `sqrt(T_n / m_p)`.
 
 `nσ ≥ 0`, `T_n ≥ 0`, `dt ≥ 0`, `m_n > 0`. The elastic and ionizing operators
 retain a representable thermal speed even if the variance overflows or
@@ -983,7 +1018,7 @@ function _neutral_mcc_apply!(
     receive,
     ps::ParticleSet{D,T},
     dt::T,
-    rate::T,
+    rate,
     vthn::T,
     neutral_mass::T,
     mp::T,
@@ -1028,11 +1063,25 @@ function _neutral_mcc_apply!(
         rand(rng, T) < Pcoll || continue
         cosχ = 2 * rand(rng, T) - one(T)            # isotropic elastic scatter in CM
         sinχ = sqrt(max(zero(T), one(T) - cosχ * cosχ))
-        φ = twoπ * rand(rng, T)
-        if gmag < floatmin(T)
-            direction = (sinχ * cos(φ), sinχ * sin(φ), cosχ)
+        turn = rand(rng, T)
+        # A quarter turn has an exact zero component. A residual from
+        # evaluating cos(π/2) or sin(π) can become a large transverse kick.
+        sy, cx = isinteger(4turn) ? sincospi(2turn) : sincos(twoπ * turn)
+        if T <: Union{Float16,Float32,Float64} &&
+           (iszero(sinχ) || (iszero(cosχ) && isinteger(8turn)))
             initial = (vx[p], vy[p], vz[p])
-            result = _neutral_tiny_scatter(initial, (gx, gy, gz), μn, direction)
+            partner = (vnx, vny, vnz)
+            direction = (sinχ * cx, sinχ * sy, cosχ)
+            result = _neutral_symmetric_scatter(initial, partner, direction, mp, neutral_mass)
+            nvx[p], nvy[p], nvz[p] = result
+            receive === nothing || receive(p, initial, result)
+            continue
+        end
+        radius = _neutral_mass_product(μn, gmag, neutral_mass, mp)
+        if radius < floatmin(T)
+            direction = (sinχ * cx, sinχ * sy, cosχ)
+            initial = (vx[p], vy[p], vz[p])
+            result = _neutral_tiny_scatter(initial, (gx, gy, gz), μn, neutral_mass, mp, direction)
             nvx[p], nvy[p], nvz[p] = result
             receive === nothing || receive(p, initial, result)
             continue
@@ -1047,8 +1096,6 @@ function _neutral_mcc_apply!(
         Vz =
             _neutral_mass_product(μp, vz[p], mp, neutral_mass) +
             _neutral_mass_product(μn, vnz, neutral_mass, mp)
-        radius = _neutral_mass_product(μn, gmag, neutral_mass, mp)
-        cx, sy = cos(φ), sin(φ)
         outx = _neutral_drift_component(
             vx[p],
             gx,
@@ -1176,7 +1223,7 @@ end
     return _ionization_exact_cooling(v, mass, loss)
 end
 
-function _collision_exact_probability(v::NTuple{3,T}, rate::T, dt::T) where {T}
+function _collision_exact_probability(v::NTuple{3,T}, rate, dt::T) where {T}
     depth_squared =
         (_exact_rational(rate) * _exact_rational(dt))^2 * _ionization_exact_speed_squared(v)
     return -expm1(-_sqrt_from_exact(T, depth_squared))
@@ -1188,6 +1235,11 @@ end
     isfinite(speed) && speed >= floatmin(T) && return _collision_probability(rate, speed, dt)
     return _collision_exact_probability(v, rate, dt)
 end
+
+# A density times area supplied as an exact product must keep its exponent
+# and significand until the whole optical depth is formed.
+_collision_probability(rate::Rational{BigInt}, speed, dt::AbstractFloat, v) =
+    _collision_exact_probability(v, rate, dt)
 
 @inline function _ionization_candidate_probability(::Nothing, velocity, me, Eiz, rate, dt)
     lower, upper = _ionization_energy_bounds(velocity, me)
@@ -1283,7 +1335,7 @@ function ionize_mcc!(
         electrons,
         ions,
         dt,
-        nσ_iz,
+        _neutral_input("nσ_iz", nσ_iz, T),
         E_iz,
         T_n,
         m_n,
@@ -1708,7 +1760,7 @@ function _ionize_mcc_batch!(
     electrons::ParticleSet{D,T},
     ions::ParticleSet{D,T},
     dt,
-    nσ_iz,
+    nσT,
     E_iz,
     T_n,
     m_n,
@@ -1719,7 +1771,6 @@ function _ionize_mcc_batch!(
     frame = nothing,
     impact_work = nothing,
 ) where {D,T}
-    nσT = _neutral_input("nσ_iz", nσ_iz, T)
     dtT = _represented_nonnegative_dt(T, dt; name = "ionize_mcc!")
     Eiz = _neutral_input("E_iz", E_iz, T)
     TnT = _neutral_input("T_n", T_n, T)

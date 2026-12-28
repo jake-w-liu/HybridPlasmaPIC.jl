@@ -117,6 +117,45 @@ end
     @test H._neutral_sample(-M, M / 2, T(3)) == M / 2
 end
 
+@testset "Collinear elastic collisions keep the smaller speed, $T" for T in (Float32, Float64)
+    fast = ldexp(one(T), precision(T) + 4)
+    angles = (
+        ((0, 0, -1), 0.125),
+        ((1, 0, 0), 0),
+        ((1, 1, 0), 1 / 8),
+        ((0, 1, 0), 2 / 8),
+        ((-1, 1, 0), 3 / 8),
+        ((-1, 0, 0), 4 / 8),
+        ((-1, -1, 0), 5 / 8),
+        ((0, -1, 0), 6 / 8),
+        ((1, -1, 0), 7 / 8),
+    )
+    for (direction, turn) in angles
+        axial(speed) = map(component -> T(-component * speed), direction)
+        for (speed, partner, m, n) in
+            ((1, fast, 1, 1), (fast, 1, 1, 1), (1, fast, 1, 3), (fast, 1, 3, 1))
+            ps = particles(T, collect(axial(speed)); m)
+            rng = Draws(
+                fill(:normal => 0, 3)...,
+                :uniform => 0.5,
+                :uniform => (iszero(direction[3]) ? 0.5 : 0),
+                :uniform => turn,
+            )
+            collide_neutral_mcc!(ps, 1; nσ = 1, T_n = 0, m_n = n, u_n = axial(partner), rng)
+            # Forward scattering preserves the incident speed. For a reversal
+            # the relative velocity changes sign about the common centre.
+            expected = if speed < partner
+                speed
+            else
+                center = (m * BigFloat(speed) + n * partner) / (m + n)
+                2center - speed
+            end
+            @test map(only, ps.v) == axial(expected)
+            @test length(rng.record) == 6
+        end
+    end
+end
+
 @testset "Small mass fractions can transfer a resolved velocity, $T" for T in (Float32, Float64)
     high, low = T == Float32 ? (100, -60) : (900, -190)
     m = ldexp(one(T), high)

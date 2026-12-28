@@ -1,0 +1,25 @@
+(:diagonal, Float32, 1.0f0, 2.6843546f8, 0.125, (-1.0f0, -1.0f0, 0.0f0), (-1.0f0, -1.0f0, 0.0f0))
+(:diagonal, Float32, 1.0f0, 2.6843546f8, 0.375, (1.0f0, -1.0f0, 0.0f0), (1.0f0, -1.0f0, 0.0f0))
+(:diagonal, Float32, 1.0f0, 2.6843546f8, 0.625, (1.0f0, 1.0f0, 0.0f0), (1.0f0, 1.0f0, 0.0f0))
+(:diagonal, Float32, 1.0f0, 2.6843546f8, 0.875, (-1.0f0, 1.0f0, 0.0f0), (-1.0f0, 1.0f0, 0.0f0))
+(:diagonal, Float32, 2.6843546f8, 1.0f0, 0.125, (-1.0f0, -1.0f0, 0.0f0), (-1.0f0, -1.0f0, 0.0f0))
+(:diagonal, Float32, 2.6843546f8, 1.0f0, 0.375, (1.0f0, -1.0f0, 0.0f0), (1.0f0, -1.0f0, 0.0f0))
+(:diagonal, Float32, 2.6843546f8, 1.0f0, 0.625, (1.0f0, 1.0f0, 0.0f0), (1.0f0, 1.0f0, 0.0f0))
+(:diagonal, Float32, 2.6843546f8, 1.0f0, 0.875, (-1.0f0, 1.0f0, 0.0f0), (-1.0f0, 1.0f0, 0.0f0))
+(:diagonal, Float64, 1.0, 1.4411518807585587e17, 0.125, (-1.0, -1.0, 0.0), (-1.0, -1.0, 0.0))
+(:diagonal, Float64, 1.0, 1.4411518807585587e17, 0.375, (1.0, -1.0, 0.0), (1.0, -1.0, 0.0))
+(:diagonal, Float64, 1.0, 1.4411518807585587e17, 0.625, (1.0, 1.0, 0.0), (1.0, 1.0, 0.0))
+(:diagonal, Float64, 1.0, 1.4411518807585587e17, 0.875, (-1.0, 1.0, 0.0), (-1.0, 1.0, 0.0))
+(:diagonal, Float64, 1.4411518807585587e17, 1.0, 0.125, (-1.0, -1.0, 0.0), (-1.0, -1.0, 0.0))
+(:diagonal, Float64, 1.4411518807585587e17, 1.0, 0.375, (1.0, -1.0, 0.0), (1.0, -1.0, 0.0))
+(:diagonal, Float64, 1.4411518807585587e17, 1.0, 0.625, (1.0, 1.0, 0.0), (1.0, 1.0, 0.0))
+(:diagonal, Float64, 1.4411518807585587e17, 1.0, 0.875, (-1.0, 1.0, 0.0), (-1.0, 1.0, 0.0))
+("<scratch>\\src\\src\\HybridPlasmaPIC.jl", v"1.13.5", 1, 1)
+(Float32, 36, "beam trials done")
+(Float64, 36, "beam trials done")
+Test Summary:                                  | Pass  Total   Time
+Live beam restart and transactional exceptions |  124    124  29.0s
+Test Summary:                                                    | Pass  Total  Time
+Discrete directions compared with independent 256-bit kinematics |  162    162  0.8s
+Test Summary:                                   | Pass  Total  Time
+Exact single-primary restart in both containers |   32     32  9.5s

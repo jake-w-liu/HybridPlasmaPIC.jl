@@ -149,6 +149,149 @@ end
     end
 end
 
+@testset "A subnormal density times area can give an ordinary optical depth" begin
+    for T in (Float32, Float64)
+        g = FourierGrid((2,), (one(T),))
+        area, speed, dt = nextfloat(zero(T)), inv(2eps(T)), inv(floatmin(T))
+        # The depth is inventory/2. Rounding the rate first gives 1/2 or 1
+        # instead. Each seed places its draw between the two probabilities.
+        for (inventory, seed, scatter) in ((T(11 / 8), 8, 3), (T(13 / 8), 11, 1))
+            probability = -expm1(-inventory / 2)
+            rounded = -expm1(-(inventory * area) * speed * dt)
+            for channel in (:stationary, :moving, :impact, :elastic)
+                elastic = channel === :elastic
+                rng = Xoshiro(elastic ? scatter : seed)
+                source = copy(rng)
+                elastic && ntuple(_ -> randn(rng, T), 3)
+                draw = rand(rng, T)
+                @test min(probability, rounded) < draw < max(probability, rounded)
+                hit = draw < probability
+                if hit
+                    elastic ? ntuple(_ -> rand(rng, T), 2) : ntuple(_ -> randn(rng, T), 6)
+                end
+                ps = together(g, [(T(1 / 4),)]; speed = 0, weight = 1 / 8)
+                drift = (zero(T), channel === :moving ? -one(T) : zero(T), zero(T))
+                ps[1].v[2][1] = speed + drift[2]
+                options = if elastic
+                    gas = (;
+                        inventory,
+                        cross_section = area,
+                        mass = 4,
+                        velocity = drift,
+                        thermal_energy = 0,
+                        rng = source,
+                    )
+                    (;
+                        neutral_inventory = 0,
+                        cross_section = 0,
+                        elastic_neutral = gas,
+                        rng = Xoshiro(945),
+                    )
+                else
+                    recoil =
+                        channel === :impact ? (neutral_mass = 5, electron_fraction = 0.5) : nothing
+                    (;
+                        neutral_inventory = inventory,
+                        cross_section = area,
+                        neutral_velocity = drift,
+                        impact_recoil = recoil,
+                        rng = source,
+                    )
+                end
+                st, _ = started(g, ps; E_iz = 1, options...)
+                step!(st, ps, dt)
+                @test (elastic ? ps[1].v[2][1] != speed : st.last.events == 1) == hit
+                @test (elastic ? st.elastic.rng : st.rng) == rng
+                record = H._checkpoint_state(st, ps)
+                H._validate_checkpoint_state(record, st)
+                if channel === :impact
+                    legacy = (; record..., source_policy = :finite_mass_jacobi_impact_post_drift)
+                    @test_throws "selected primaries differ" H._validate_checkpoint_state(
+                        legacy,
+                        st,
+                    )
+                end
+            end
+        end
+    end
+end
+
+@testset "A saved cold birth uses the rate precision of its original sampler" begin
+    for T in (Float32, Float64), moving in (false, true)
+        function run(stock, speed)
+            g = FourierGrid((2,), (one(T),))
+            ps = together(g, [(T(1 / 4),)]; speed = 0, weight = 3 / 4)
+            drift = (zero(T), T(moving), zero(T))
+            ps[1].v[2][1] = T(speed) + drift[2]
+            rng = Xoshiro(0, 1, 0, 0)
+            @test iszero(rand(copy(rng), T))
+            pair = started(
+                g,
+                ps;
+                neutral_inventory = stock,
+                cross_section = nextfloat(zero(T)),
+                E_iz = 0,
+                neutral_velocity = drift,
+                rng,
+            )
+            step!(pair..., 1)
+            return pair
+        end
+        # In units of the smallest subnormal the earlier sampler rounded
+        # 3/4 to one before multiplying by 5/8. The new depth 15/32 rounds
+        # to zero. A zero draw separates the two decisions.
+        old = run(1, 5 / 8)
+        legacy = merge(H._checkpoint_state(old...), (initial_neutral = Q(3 // 4),))
+        fresh = run(3 / 4, 5 / 8)
+        @test (legacy.last.events, fresh[1].last.events) == (1, 0)
+        H._restore_checkpoint_state!(fresh..., legacy)
+        @test isempty(differences(contents(H._checkpoint_state(fresh...)), contents(legacy)))
+
+        # In the other direction 11/8 times 3/8 gives 33/64, just over
+        # half a unit. Rounding the rate first would prevent this birth.
+        exact = run(11 / 8, 3 / 8)
+        record = H._checkpoint_state(exact...)
+        @test record.last.events == 1
+        @test record.source_policy !== legacy.source_policy
+        H._restore_checkpoint_state!(exact..., record)
+        for (pair, state, policy) in
+            ((fresh, legacy, record.source_policy), (exact, record, legacy.source_policy))
+            wrong = merge(state, (source_policy = policy,))
+            check_rejected(
+                () -> H._restore_checkpoint_state!(pair..., wrong),
+                "matching ordered primary",
+                pair...,
+            )
+        end
+    end
+end
+
+@testset "Rounding a tiny elastic radius cannot trigger an ionization" begin
+    for T in (Float32, Float64)
+        tiny = nextfloat(zero(T))
+        g = FourierGrid((2,), (one(T),))
+        # Both radii are about 9/16 of a subnormal unit. For seed 5 the
+        # impulse components in these units are 0.121, 0.024 and 0.348.
+        # Rounding the radius first leaves a spurious unit along z.
+        for (mass, u) in ((9eps(T) / 16, floatmin(T)), (tiny, T(9 / 16)))
+            gas = (; nσ = inv(u), mass, velocity = (u, zero(T), zero(T)), rng = Xoshiro(5))
+            ps = together(g, [(T(1 / 4),)]; speed = 0)
+            st, _ = started(
+                g,
+                ps;
+                neutral_inventory = 1,
+                cross_section = inv(floatmin(T)),
+                E_iz = 0,
+                rng = Xoshiro(888),
+                elastic_neutral = gas,
+            )
+            step!(st, ps, inv(eps(T)))
+            @test all(iszero, ps[1].v)
+            @test iszero(st.last.events) && st.rng == Xoshiro(888)
+        end
+    end
+end
+
 @testset "A cold elastic encounter preserves a resolved common drift" begin
     for T in (Float32, Float64)
         # Each transverse kick is at most 2/3 of eps(T)/16. Rounding
@@ -180,6 +323,38 @@ end
             @test iszero(st.elastic.last.bath_momentum[2])
             @test st.elastic.rng == rng
         end
+    end
+end
+
+@testset "An axial elastic collision cannot erase the primary's ionizing speed" begin
+    g = FourierGrid((2,), (1.0f0,))
+    fast = 2.0f0^28
+    for (incident, target) in ((1.0f0, fast), (fast, 1.0f0))
+        ps = together(g, [(0.25f0,)]; speed = 0)
+        ps[1].v[3][1] = incident
+        gas = (nσ = 1, mass = 1, velocity = (0, 0, target), rng = Xoshiro(4, 4, 4, 0))
+        rng = copy(gas.rng)
+        ntuple(_ -> randn(rng, Float32), 3)
+        rand(rng, Float32)
+        @test iszero(rand(rng, Float32)) # outgoing relative velocity points along -z
+        rand(rng, Float32)
+        run = started(
+            g,
+            ps;
+            neutral_inventory = 1,
+            cross_section = CERTAIN,
+            E_iz = 3 / 8,
+            elastic_neutral = gas,
+        )
+        step!(run..., 1)
+        # Equal masses leave the primary at speed one in both cases.
+        # Paying 3/8 energy then leaves speed 1/2.
+        st = first(run)
+        @test st.elastic.rng == rng
+        @test st.elastic.last.bath_energy == (Q(incident)^2 - 1) / 2
+        @test st.last.events == 1 && st.nextid == 5
+        @test ps[1].v[3][1] ≈ 0.5f0 rtol = 6eps(Float32)
+        H._validate_checkpoint_state(H._checkpoint_state(run...), st)
     end
 end
 
@@ -781,6 +956,58 @@ end
         saved = H._checkpoint_state(run...)
         H._restore_checkpoint_state!(run..., saved)
         @test isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+    end
+end
+
+@testset "A cold beam retains its scattering radius on restart" begin
+    for T in (Float32, Float64),
+        n in (1, 8),
+        law in ((; nσ = 1), (; inventory = 128, cross_section = 1 / 128, thermal_energy = 0))
+
+        g = FourierGrid((2,), (one(T),))
+        ps = together(g, spread(n); speed = 0)
+        gas = (; law..., mass = 2, velocity = (0, 0, 0), rng = Xoshiro(42))
+        run = started(
+            g,
+            ps;
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 0,
+            elastic_neutral = gas,
+        )
+        step!(run..., T(1 / 8))
+        # The changed receipt implies a unit incident speed, with enough
+        # energy to explain its momentum. The centre at 1/3 and radius
+        # 2/3 leave speed at least 1/3. These electrons ended at rest.
+        transfer = (bath_energy = Q(n) / 2, bath_momentum = (Q(0), Q(n), Q(0)))
+        change(s) = merge(s, (last_elastic = transfer, total_elastic = transfer))
+        check_damage(run, "scattering radius" => change)
+    end
+    for T in (Float32, Float64)
+        g = FourierGrid((2,), (one(T),))
+        ps = together(g, spread(1); speed = 0)
+        gas = (
+            inventory = 128,
+            cross_section = nextfloat(zero(T)),
+            thermal_energy = 0,
+            mass = 1,
+            velocity = (0, 0, 0),
+            rng = Xoshiro(42),
+        )
+        run = started(
+            g,
+            ps;
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 0,
+            elastic_neutral = gas,
+        )
+        step!(run..., T(1 / 1024))
+        # Equal masses permit a complete stop. But the cold incident
+        # speed of one gives 1/8 of the smallest subnormal optical depth.
+        transfer = (bath_energy = Q(1) / 2, bath_momentum = (Q(0), Q(1), Q(0)))
+        change(s) = merge(s, (last_elastic = transfer, total_elastic = transfer))
+        check_damage(run, "requires a possible collision" => change)
     end
 end
 

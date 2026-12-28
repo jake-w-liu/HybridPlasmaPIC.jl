@@ -277,11 +277,12 @@ _ionizing_es_previous_elastic(total, last) = (
     bath_momentum = map(-, total.bath_momentum, last.bath_momentum),
 )
 
-_ionizing_es_elastic_state_valid(::_IonizingESElasticNeutral, last, total) = nothing
-function _ionizing_es_elastic_state_valid(elastic::_IonizingESRecoilNeutral, last, total)
+_ionizing_es_cold_elastic_drift(elastic::_IonizingESElasticNeutral, last, total) = elastic.velocity
+function _ionizing_es_cold_elastic_drift(elastic::_IonizingESRecoilNeutral, last, total)
     _ionizing_es_recoil_parameters(elastic, total)
-    _ionizing_es_recoil_parameters(elastic, _ionizing_es_previous_elastic(total, last))
-    return nothing
+    previous = _ionizing_es_previous_elastic(total, last)
+    opening = _ionizing_es_recoil_parameters(elastic, previous)
+    return iszero(opening.thermal) ? opening.drift : nothing
 end
 
 """
@@ -423,6 +424,7 @@ mutable struct IonizingElectrostaticPIC{
     nextid::UInt64
     last::_IonizingESExchange
     total::_IonizingESExchange
+    exact_subnormal_rate::Bool
 
     function IonizingElectrostaticPIC(
         inner::S,
@@ -482,6 +484,7 @@ mutable struct IonizingElectrostaticPIC{
             initial_nextid,
             empty,
             empty,
+            false,
         )
     end
 end
@@ -1208,7 +1211,7 @@ function _ionization_candidate_probability(
     velocity::NTuple{3,T},
     me::T,
     Eiz::T,
-    rate::T,
+    rate,
     dt::T,
 ) where {T}
     Q = _exact_rational
@@ -1417,10 +1420,13 @@ function _ionizing_es_target_rates(
     rate_scale, _ = _ionizing_es_target_law(st, section)
     history = st.stream_history
     if history === nothing
-        rate = _from_exact(T, rate_scale * remaining)
+        exact = rate_scale * remaining
+        rate = _from_exact(T, exact)
         isfinite(rate) && rate > 0 ||
             throw(ArgumentError("ionizing ES collision rate must remain finite and represented"))
-        return rate, nothing
+        # A subnormal nσ can lose most of its digits before multiplication
+        # by a large relative speed or duration restores an ordinary depth.
+        return (rate < floatmin(T) && _exact_rational(rate) != exact ? exact : rate), nothing
     end
     return zero(T), _ionizing_es_target_batch(st, rate_scale, nothing, remaining, history.used)
 end
@@ -1505,6 +1511,12 @@ function _ionizing_es_elastic_distribution(elastic::_IonizingESRecoilNeutral)
     return parameters.drift, parameters.thermal
 end
 
+_ionizing_es_elastic_rate(elastic::_IonizingESElasticNeutral, g) = elastic.nσ
+function _ionizing_es_elastic_rate(elastic::_IonizingESRecoilNeutral{T}, g) where {T}
+    elastic.nσ >= floatmin(T) && return elastic.nσ
+    return elastic.inventory * _exact_rational(elastic.cross_section) / prod(_exact_rational, g.L)
+end
+
 function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T}, h) where {D,T}
     copy!(elastic.candidate_rng, elastic.rng)
     count = nparticles(electrons)
@@ -1524,13 +1536,14 @@ function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T
         )
     end
     _resize_espic_particle_workspaces!(es, count)
+    rate = _ionizing_es_elastic_rate(elastic, es.g)
     # The electrostatic collection has completed its gather and drift. Its
     # private marker vectors can now hold the elastic velocity candidate.
     _neutral_mcc_apply!(
         receive,
         electrons,
         h,
-        elastic.nσ,
+        rate,
         thermal,
         elastic.mass,
         electrons.m,
@@ -2087,6 +2100,9 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         end
         st.time, st.step, st.nextid = time, step, next
         st.last, st.total = last, total
+        # Impact replay needs every active rate. Cold schemas can infer a
+        # pre-collision velocity only for a batch with exactly one birth.
+        st.exact_subnormal_rate = rate isa _IonizingESQ && (impact !== nothing || last.events == 1)
         return st
     finally
         st.busy[] = false

@@ -1,0 +1,19 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s116-src\\src\\HybridPlasmaPIC.jl"
+(case = :cold, old = false, events = 471)
+(case = :cold, old = false, counts = [471, 471, 471, 471], bytes = [5502590, 5502718, 5502510, 5502638], times = [0.0069153, 0.005448, 0.0050786, 0.0065216])
+(case = :moving, old = false, events = 599)
+(case = :moving, old = false, counts = [599, 599, 599, 599], bytes = [3076563, 3076595, 3076547, 3076595], times = [0.0029435, 0.0026596, 0.0021374, 0.0023442])
+(case = :impact, old = false, events = 66)
+(case = :impact, old = false, counts = [66, 66, 66, 66], bytes = [4943753, 4943769, 4943785, 4943689], times = [0.0045713, 0.0049126, 0.0049024, 0.0049723])
+(case = :elastic, old = false, events = 530)
+(case = :elastic, old = false, counts = [530, 530, 530, 530], bytes = [5010396, 5010236, 5010140, 5010204], times = [0.0037723, 0.003441, 0.0048159, 0.0044423])
+(case = :subnormal, old = false, events = 1)
+Test Summary:                             | Pass  Total   Time
+Checkpoint compatibility and continuation |   20     20  12.7s
+Test Summary:                                  | Pass  Total  Time
+Versioned replay for a legacy subnormal impact |   20     20  2.3s
+exit = 0

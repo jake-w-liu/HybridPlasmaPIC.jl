@@ -94,11 +94,21 @@ matches the represented charge. Newborns are then back-primed by
 positions.
 
 When a cold relative speed is subnormal, rounding its norm first
-can change an event at ordinary optical depth. The constant-rate
-path combines rate, interval and the exact squared speed before
-rounding the optical depth. The elastic path scales the impulse
-before adding it to the incoming velocity. [Seeded examples](../benchmark/measurements/dense_reaction_2026_12_28/README.md#subnormal-relative-velocities)
+can change an event at ordinary optical depth. The same loss of
+precision can occur when the density times the cross section is
+subnormal. For a single cold target, finite-mass impact or a
+recoiling elastic bath, the sampler retains that product exactly
+in this range. It combines rate, interval and the exact squared
+speed before rounding the optical depth. For a subnormal scattering
+radius the elastic path scales the impulse before adding it to the
+incoming velocity, including when the neutral mass is very small.
+[Seeded examples](../benchmark/measurements/dense_reaction_2026_12_28/README.md#subnormal-relative-velocities)
 cover both a missed and a false birth and the subsequent random draws.
+[Small rates and scattering radii](../benchmark/measurements/subnormal_reaction_2026_12_28/README.md)
+include 24 seeded decisions, 2,048 velocity comparisons and replay of
+earlier impact and cold records. Readers predating the alternate
+policies for schemas 1, 2 and 15 cannot load a batch written with
+one of those policies.
 
 ### Finite neutral velocity distribution
 
@@ -588,6 +598,14 @@ the solver adds that component of the impulse directly. Rounding the two
 contributions to a large common drift separately could otherwise move
 the particle by more than the entire impulse and trigger a false ionization.
 This matters for nearly comoving beams and for light neutral targets.
+At a pole or an eighth turn in the equatorial plane, the solver
+rounds the centre and the signed radial component in one operation.
+For collinear relative velocities, forward scattering preserves the
+incoming velocity. Reversal gives the axial
+velocity `((m_p − m_n) v + 2 m_n U) / (m_p + m_n)`. For equal masses
+this is exactly the partner velocity. Subtracting a separately rounded
+radius from the centre can lose the smaller of two very different
+speeds. The azimuthal draw also gives exact zeros at quarter turns.
 
 ### Recoiling elastic reservoir
 
@@ -862,8 +880,18 @@ cooling loss, recoil and target work back to the surviving primaries.
 The resulting electron momentum and energy must obey `|P|² ≤ 2 M K`
 on both sides of the latest exchange. Equality holds for one electron.
 At equality all electrons must share a single representable velocity.
-In a prescribed cold gas, a nonzero exchange then requires a positive
-collision probability at the incident velocity. A comoving beam has none.
+In a cold gas, a nonzero exchange then requires a positive collision
+probability at the incident velocity. A comoving beam has none.
+For a recoiling bath with a subnormal density times area, the file
+omits the sampler version. The reader accepts a positive probability
+under either the earlier rounded rate or the current unrounded rate.
+For a single incident velocity `v` and cold partners with velocity `U`,
+the reader checks the outgoing root mean square distance from the
+centre of mass against `m_n |v − U| / (m_p + m_n)`. Unscattered
+electrons also lie on this sphere. The absolute tolerance
+`128eps(T) * max(maximum(abs, v), maximum(abs, U), floatmin(T))`
+allows for rounding in the lab frame, including earlier files.
+Both checks apply when a recoiling bath opened the step cold.
 Elastic exchanges are sums of products of binary marker values.
 These checks cannot recover the individual elastic draws.
 
@@ -900,6 +928,7 @@ The reverse triangle inequality gives the required bound
 |---:|---|---|
 | 1 | `:cold_post_drift_backprime` | stationary target |
 | 2 | `:moving_cold_post_drift_backprime` | moving target |
+| 1, 2 | `:cold_exact_subnormal_rate_post_drift_backprime` | cold target, one birth using an unrounded subnormal density times area |
 | 3 | `:neutral_quadrature_post_drift_backprime` | streams |
 | 4 | `:cold_elastic_then_ionization_post_drift` | prescribed elastic + nested ionization record |
 | 5 | `:recoiling_elastic_then_ionization_post_drift` | recoiling elastic + nested ionization record |
@@ -913,6 +942,7 @@ The reverse triangle inequality gives the required bound
 | 13 | `:cell_local_ballistic_neutral_product_reuse_v2` | `:cell_local` |
 | 14 | `:ballistic_residence_neutral_product_reuse_v2` | `:ballistic_residence` |
 | 15 | `:finite_mass_jacobi_impact_post_drift` | impact recoil, scalar area |
+| 15 | `:finite_mass_jacobi_exact_subnormal_rate_post_drift` | impact recoil, latest batch used an unrounded subnormal density times area |
 | 16 | `:finite_mass_jacobi_tabulated_impact_post_drift` | impact recoil, table |
 | 17 | `:finite_mass_jacobi_stream_impact_post_drift` | impact recoil, streams |
 | 18 | `:finite_mass_jacobi_tabulated_stream_impact_post_drift` | impact recoil, streams, table |
@@ -933,6 +963,17 @@ The reverse triangle inequality gives the required bound
 | 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v2` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
 | 53–56 | `:cell_maxwellian_bath_post_drift_backprime_v1` | independent cell Maxwellians, D1 scalar/table then D2/D3 scalar/table |
 | 57–60 | `:ballistic_moment_cell_maxwellian_transport_before_reaction_v2` | the same cell Maxwellians with periodic moment transport |
+
+Schema 15 records which rate the latest batch used. Schemas 1 and 2
+also record it when the latest batch has exactly one birth, so the
+reader can reconstruct the primary's incident velocity and check that
+its collision probability was positive. Earlier files use the rounded
+rate for this check. For example, in units of the smallest positive
+subnormal, a rate of `3/4` rounded to one before multiplication by
+`speed * dt = 5/8` gives a positive depth. Retaining the rate through
+that multiplication gives `15/32`, which rounds to zero. After restart
+new batches retain the exact density times area whenever rounding it
+to a subnormal number would lose digits.
 
 The `_v2` policies of schemas 12–14 let the electrons of a step
 [use up a product one after another](#reuse-ballistic-products-for-ionization).

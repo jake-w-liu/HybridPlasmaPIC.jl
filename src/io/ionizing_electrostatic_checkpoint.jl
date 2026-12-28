@@ -204,10 +204,15 @@ _ionizing_es_elastic_checkpoint_policy(::_IonizingESElasticNeutral) =
 _ionizing_es_elastic_checkpoint_policy(::_IonizingESRecoilNeutral) =
     (5, :recoiling_elastic_then_ionization_post_drift)
 
+const _IONIZING_ES_EXACT_COLD_RATE = :cold_exact_subnormal_rate_post_drift_backprime
+
 function _ionizing_es_checkpoint_snapshot(st::IonizingElectrostaticPIC, species::AbstractVector)
     _ionizing_es_validate_binding(st, species)
     _ionizing_es_boundary(st)
     version, policy, _ = _ionizing_es_checkpoint_policy(st)
+    if st.exact_subnormal_rate
+        policy = version == 15 ? _IONIZING_ES_EXACT_IMPACT_RATE : _IONIZING_ES_EXACT_COLD_RATE
+    end
     state = (
         integrator = :ionizing_espic,
         schema_version = version,
@@ -722,6 +727,14 @@ function _ionizing_es_single_primary(st, e, p, history, phase, before)
     section = st.cross_section
     if history === nothing && section isa Real
         rate, _ = _ionizing_es_target_rates(st, section, remaining)
+        # Schemas 1 and 2 originally rounded the density times area to T.
+        # Near half a subnormal unit this can change a zero probability
+        # to a positive one or the reverse. The saved policy decides.
+        if phase.source_policy === _IONIZING_ES_EXACT_COLD_RATE
+            rate isa _IonizingESQ || return false
+        elseif rate isa _IonizingESQ
+            rate = _from_exact(T, rate)
+        end
         frame = _ionizing_es_moving(st) ? map(Q, st.neutral_velocity) : nothing
         probability = _ionization_candidate_probability(frame, stored, e.m, st.E_iz, rate, dt)
         return probability !== nothing && probability > 0
@@ -1018,12 +1031,21 @@ function _validate_ionizing_es_checkpoint(
     _validate_checkpoint_container(s, expected)
     keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === version ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
-    s.source_policy === policy || throw(
-        ArgumentError(
-            "unsupported ionizing ES checkpoint source policy $(repr(s.source_policy)); " *
-            "this source requires $(repr(policy))",
-        ),
-    )
+    s.source_policy === policy ||
+        (version == 15 && s.source_policy === _IONIZING_ES_EXACT_IMPACT_RATE) ||
+        (
+            version in (1, 2) &&
+            s.source_policy === _IONIZING_ES_EXACT_COLD_RATE &&
+            st.product_stock === nothing &&
+            s.last isa _IonizingESExchange &&
+            s.last.events == 1
+        ) ||
+        throw(
+            ArgumentError(
+                "unsupported ionizing ES checkpoint source policy $(repr(s.source_policy)); " *
+                "this source requires $(repr(policy))",
+            ),
+        )
     streamed = st.stream_history !== nothing
     impact = st.impact_recoil
     cell_stock = st.neutral_streams
@@ -1288,10 +1310,36 @@ function _validate_ionizing_es_checkpoint(
     return maxwell === nothing ? history : maxwell
 end
 
+# A beam with one incident velocity and a cold gas has one centre of
+# mass and one scattering radius. Untouched electrons lie on that sphere
+# too. The mean squared distance from its centre follows from the outgoing
+# kinetic energy and momentum, even when the directions differ.
+function _ionizing_es_check_elastic_radius(st, velocity, drift, momentum, kinetic, mass)
+    Q = _exact_rational
+    T = eltype(velocity)
+    m, n = Q(st.factors[1][2]), Q(st.elastic.mass)
+    fraction = n / (m + n)
+    relative = map((v, u) -> Q(v) - Q(u), velocity, drift)
+    center = map((v, w) -> Q(v) - fraction * w, velocity, relative)
+    radius2 = fraction^2 * sum(abs2, relative)
+    measured2 = 2 * (kinetic - sum(map(*, momentum, center))) / mass + sum(abs2, center)
+    # Include the absolute roundoff of the lab-frame centre, relative
+    # norm, angular components and final sum, also in earlier files.
+    # The floor allows subnormal spacing even for a beam near rest.
+    scale = max(maximum(abs, velocity), maximum(abs, drift), floatmin(T))
+    tolerance = Q(128eps(T)) * Q(scale)
+    # |sqrt(measured2) - sqrt(radius2)| <= tolerance, without rounding.
+    excess = measured2 + radius2 - tolerance^2
+    excess <= 0 ||
+        excess^2 <= 4 * measured2 * radius2 ||
+        throw(ArgumentError("cold elastic beam disagrees with its scattering radius"))
+    return nothing
+end
+
 # Undo the latest ionization and removal in moment space. The surviving
 # primaries no longer contain the removed electron weight, while their
 # cooling recoil and target-frame energy loss exclude the target work.
-function _ionizing_es_check_elastic_moments(st, phase, rec, history, transfer, count)
+function _ionizing_es_check_elastic_moments(st, phase, rec, history, transfer, count, drift)
     transfer == _zero_ionizing_es_elastic_exchange() && return nothing
     Q = _exact_rational
     e, last = phase.inner.species[1], phase.last
@@ -1335,14 +1383,24 @@ function _ionizing_es_check_elastic_moments(st, phase, rec, history, transfer, c
             stored = map(x -> _from_exact(typeof(e.m), x / mass), p)
             iszero(spread) && all(isfinite, stored) && map(x -> mass * Q(x), stored) == p ||
                 throw(ArgumentError("elastic exchange cannot come from one electron velocity"))
-            if incident && st.elastic isa _IonizingESElasticNeutral
-                # In a prescribed cold gas even the relative speed is known.
-                g = map(-, stored, st.elastic.velocity)
+            if incident && drift !== nothing
+                # A cold reservoir fixes the incident speed. Earlier
+                # recoiling baths used a rounded density times area and
+                # stored no sampler version, so allow either represented
+                # probability in that one subnormal case.
+                g = map(-, stored, drift)
                 speed = hypot(g...)
+                rate = _ionizing_es_elastic_rate(st.elastic, st.inner.g)
+                dt = phase.inner.last_dt
                 isfinite(speed) &&
                     speed > 0 &&
-                    _collision_probability(st.elastic.nσ, speed, phase.inner.last_dt, g) > 0 ||
-                    throw(ArgumentError("elastic exchange requires a possible collision"))
+                    (
+                        _collision_probability(rate, speed, dt, g) > 0 || (
+                            rate isa _IonizingESQ &&
+                            _collision_probability(st.elastic.nσ, speed, dt, g) > 0
+                        )
+                    ) || throw(ArgumentError("elastic exchange requires a possible collision"))
+                _ionizing_es_check_elastic_radius(st, stored, drift, after, kinetic, mass)
             end
         end
     end
@@ -1388,7 +1446,7 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
         (phase.step != 0 && phase.initial_counts[1] > 0 || s.total_elastic == z) &&
         (phase.step != 1 || s.last_elastic == s.total_elastic) ||
         throw(ArgumentError("ionizing ES elastic exchange disagrees with its phase or inventory"))
-    _ionizing_es_elastic_state_valid(elastic, s.last_elastic, s.total_elastic)
+    drift = _ionizing_es_cold_elastic_drift(elastic, s.last_elastic, s.total_elastic)
     _ionizing_es_check_elastic_moments(
         st,
         phase,
@@ -1396,6 +1454,7 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
         history,
         s.last_elastic,
         previous_count,
+        drift,
     )
     return history
 end
@@ -1718,6 +1777,9 @@ function _restore_checkpoint_state!(
     st.initial_counts = saved.initial_counts
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
+    st.exact_subnormal_rate =
+        saved.source_policy === _IONIZING_ES_EXACT_IMPACT_RATE ||
+        saved.source_policy === _IONIZING_ES_EXACT_COLD_RATE
     if cell_phase !== nothing
         cell_stock.witnesses = cell_phase.witnesses
         cell_stock.batch_rng_before = cell_phase.rng_before

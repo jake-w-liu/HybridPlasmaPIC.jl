@@ -1,0 +1,5 @@
+("<scratch>\\src\\src\\HybridPlasmaPIC.jl", v"1.13.5", 1, 1)
+(:impossible_probability, Float32, 1, ArgumentError("elastic exchange requires a possible collision"))
+(:impossible_probability, Float32, 8, ArgumentError("elastic exchange requires a possible collision"))
+(:impossible_probability, Float64, 1, ArgumentError("elastic exchange requires a possible collision"))
+(:impossible_probability, Float64, 8, ArgumentError("elastic exchange requires a possible collision"))

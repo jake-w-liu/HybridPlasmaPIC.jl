@@ -1,0 +1,28 @@
+Uncorrected rate probe at a4a4c8cb. Values and summary only.
+VERSION = v"1.13.5"
+(T = Float32, W = 1.375f0, channel = :stationary, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = false, expected = true)
+(T = Float32, W = 1.625f0, channel = :stationary, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = true, expected = false)
+(T = Float32, W = 1.375f0, channel = :moving, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = false, expected = true)
+(T = Float32, W = 1.625f0, channel = :moving, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = true, expected = false)
+(T = Float32, W = 1.375f0, channel = :table, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :table, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float32, W = 1.375f0, channel = :maxwell, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = true, expected = true)
+(T = Float32, W = 1.625f0, channel = :maxwell, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = false, expected = false)
+(T = Float32, W = 1.375f0, channel = :impact, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 8, draw = 0.42153347f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = false, expected = true)
+(T = Float32, W = 1.625f0, channel = :impact, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 11, draw = 0.58050966f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = true, expected = false)
+(T = Float32, W = 1.375f0, channel = :elastic, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 3, draw = 0.49628466f0, pbig = 0.49716842f0, pgrid = 0.39346933f0, actual = false, expected = true)
+(T = Float32, W = 1.625f0, channel = :elastic, σ = 1.0f-45, speed = 4.194304f6, h = 8.507059f37, seed = 1, draw = 0.6282647f0, pbig = 0.5562527f0, pgrid = 0.63212055f0, actual = true, expected = false)
+(T = Float64, W = 1.375, channel = :stationary, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = false, expected = true)
+(T = Float64, W = 1.625, channel = :stationary, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = true, expected = false)
+(T = Float64, W = 1.375, channel = :moving, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = false, expected = true)
+(T = Float64, W = 1.625, channel = :moving, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = true, expected = false)
+(T = Float64, W = 1.375, channel = :table, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :table, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :maxwell, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = true, expected = true)
+(T = Float64, W = 1.625, channel = :maxwell, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = false, expected = false)
+(T = Float64, W = 1.375, channel = :impact, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 8, draw = 0.4215335221922699, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = false, expected = true)
+(T = Float64, W = 1.625, channel = :impact, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 11, draw = 0.5805097055341872, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = true, expected = false)
+(T = Float64, W = 1.375, channel = :elastic, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 3, draw = 0.4962846966418968, pbig = 0.49716842202905903, pgrid = 0.3934693402873666, actual = false, expected = true)
+(T = Float64, W = 1.625, channel = :elastic, σ = 5.0e-324, speed = 2.251799813685248e15, h = 4.49423283715579e307, seed = 1, draw = 0.6282647403425017, pbig = 0.5562526899189201, pgrid = 0.6321205588285577, actual = true, expected = false)
+ERROR: LoadError: Some tests did not pass: 8 passed, 16 failed, 0 errored, 0 broken.
+2026-12-28T13:22:25.3919371+08:00 exit 1

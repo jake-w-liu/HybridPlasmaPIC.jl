@@ -1,0 +1,16 @@
+Uncorrected scatter probe at a4a4c8cb. Values and summary only.
+VERSION = v"1.13.5"
+(T = Float32, seed = 5, variant = :normal_speed, u = 1.1754944f-38, mn = 6.7055225f-8, rate = 8.507059f37, dt = 8.388608f6, expected = (0.0f0, 0.0f0, 0.0f0), observed = (0.0f0, 0.0f0, 1.0f-45), direction = (-0.7850137142276618, 0.04260962821259135, 0.6180112361907959), units = (0.12092977763796676, 0.023967914262408744, 0.3476312970468277))
+(T = Float32, variant = :normal_speed, seed = 5, radiated_births = 1, expected = 0, ion_draw = 0.29637665f0)
+(T = Float32, variant = :normal_speed, count = 403, spurious = 137)
+(T = Float32, seed = 5, variant = :subnormal_mass, u = 0.5625f0, mn = 1.0f-45, rate = 1.7777778f0, dt = 8.388608f6, expected = (0.0f0, 0.0f0, 0.0f0), observed = (0.0f0, 0.0f0, 1.0f-45), direction = (-0.7850137142276618, 0.04260962821259135, 0.6180112361907959), units = (0.12092978574694026, 0.023967915869582634, 0.3476313203573227))
+(T = Float32, variant = :subnormal_mass, seed = 5, radiated_births = 1, expected = 0, ion_draw = 0.29637665f0)
+(T = Float32, variant = :subnormal_mass, count = 403, spurious = 137)
+(T = Float64, seed = 5, variant = :normal_speed, u = 2.2250738585072014e-308, mn = 1.249000902703301e-16, rate = 4.49423283715579e307, dt = 4.503599627370496e15, expected = (0.0, 0.0, 0.0), observed = (0.0, 0.0, 5.0e-324), direction = (-0.7850136908473351, 0.04260961981890232, 0.6180112664677992), units = (0.12092979889837398, 0.023967911148132553, 0.347631337388137))
+(T = Float64, variant = :normal_speed, seed = 5, radiated_births = 1, expected = 0, ion_draw = 0.2963766540258941)
+(T = Float64, variant = :normal_speed, count = 403, spurious = 137)
+(T = Float64, seed = 5, variant = :subnormal_mass, u = 0.5625, mn = 5.0e-324, rate = 1.7777777777777777, dt = 4.503599627370496e15, expected = (0.0, 0.0, 0.0), observed = (0.0, 0.0, 5.0e-324), direction = (-0.7850136908473351, 0.04260961981890232, 0.6180112664677992), units = (0.12092979889837399, 0.023967911148132556, 0.34763133738813706))
+(T = Float64, variant = :subnormal_mass, seed = 5, radiated_births = 1, expected = 0, ion_draw = 0.2963766540258941)
+(T = Float64, variant = :subnormal_mass, count = 403, spurious = 137)
+ERROR: LoadError: Some tests did not pass: 0 passed, 4 failed, 0 errored, 0 broken.
+2026-12-28T13:28:35.7381882+08:00 exit 1

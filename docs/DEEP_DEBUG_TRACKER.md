@@ -1002,6 +1002,17 @@ The line search now counts the projected rows before stopping. All
 288 steps per layout passed on two, four and eight ranks. Eight ranks
 used less local allocation with no overall time improvement.
 
+**P36 ionization rates and elastic recoil.** Rounding a subnormal
+density times area early reversed 16 of 24 seeded event decisions.
+The elastic path could also create a spurious ionization when only
+the radius was subnormal. [The independent checks](../benchmark/measurements/subnormal_reaction_2026_12_28/README.md)
+now agree on all 24 decisions and 2,048 velocities. Earlier impact
+records retain their original sampling rule for replay. Case 49
+matched the earlier CSV in each tested bounds mode. A subsequent
+pass recovered eight old single-birth restarts, two lost ionizations
+at symmetric scattering directions and twelve impossible elastic
+exchanges. All 5,636 combined CPU checks passed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

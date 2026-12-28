@@ -9,6 +9,7 @@ const _IMPACT_IONIZING_ES_CHECKPOINT_KEYS =
     (_MOVING_IONIZING_ES_CHECKPOINT_KEYS..., _IONIZING_ES_IMPACT_FIELDS...)
 const _STREAM_IMPACT_IONIZING_ES_CHECKPOINT_KEYS =
     (_STREAM_IONIZING_ES_CHECKPOINT_KEYS..., _IONIZING_ES_IMPACT_FIELDS...)
+const _IONIZING_ES_EXACT_IMPACT_RATE = :finite_mass_jacobi_exact_subnormal_rate_post_drift
 
 function _ionizing_es_replay_impact_rng(
     saved,
@@ -26,8 +27,9 @@ function _ionizing_es_replay_impact_rng(
         remaining > 0 &&
         _ionizing_es_has_cross_section(st.cross_section)
     before = saved.impact_batch_rng_before
+    exact_rate = saved.source_policy === _IONIZING_ES_EXACT_IMPACT_RATE
     if !active
-        before === nothing && isempty(witnesses) ||
+        !exact_rate && before === nothing && isempty(witnesses) ||
             throw(ArgumentError("inactive impact recoil batch contains source RNG operands"))
         return Int[]
     end
@@ -44,6 +46,15 @@ function _ionizing_es_replay_impact_rng(
         opening_used = map(-, history.used, history.last_used)
         scale, law = _ionizing_es_target_law(st, st.cross_section)
         zero(T), _ionizing_es_target_batch(st, scale, law, remaining, opening_used)
+    end
+    # Schema 15 used the represented density times area for the entire
+    # batch. The alternate policy records when the new sampler kept an
+    # inexactly represented subnormal product through the depth calculation.
+    if exact_rate
+        rate isa _IonizingESQ ||
+            throw(ArgumentError("impact recoil expected a subnormal rate with lost digits"))
+    elseif rate isa _IonizingESQ
+        rate = _from_exact(T, rate)
     end
     frame = if batch isa _IonizationStreamBatch
         batch

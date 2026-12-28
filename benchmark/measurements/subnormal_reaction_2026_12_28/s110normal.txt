@@ -1,0 +1,23 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\s110-src\\src\\HybridPlasmaPIC.jl"
+part 1 took 13.0 s
+part 2 took 67.9 s
+part 3 took 4.8 s
+part 4 took 7.7 s
+part 5 took 2.7 s
+part 6 took 31.3 s
+part 7 took 1.8 s
+part 8 took 13.2 s
+part 9 took 0.0 s
+163.974613 seconds (580.18 M allocations: 19.619 GiB, 10.31% gc time, 15.81% compilation time)
+length(stats) = 64
+count((s->begin
+            #= <scratch>\rc110\case.jl:5 =#
+            s.status == "pass"
+        end), stats) = 64
+Sys.maxrss() = 0x00000000464c3000
+86e1aa85ae0b84130216be798e44627dc57a57089e199f0a1fcefaef8ca097d0
+exit = 0
