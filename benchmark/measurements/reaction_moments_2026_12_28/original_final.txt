@@ -1,0 +1,10 @@
+Julia 1.13.5 threads 1 BLAS 1 build=original
+cold 4 changes x raw and archive accepted
+null 4 changes x raw and archive accepted
+zero 4 changes x raw and archive accepted
+moving 4 changes x raw and archive accepted
+streams 5 changes x raw and archive accepted
+impact 4 changes x raw and archive accepted
+impact_streams 5 changes x raw and archive accepted
+Test Summary: | Pass  Total  Time
+round-trip    |   67     67  7.5s

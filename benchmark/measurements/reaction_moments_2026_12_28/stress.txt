@@ -1,0 +1,5 @@
+Julia 1.13.5 threads 1 BLAS 1
+Float32 tested 2130 eligible, 932 regular intervals, loss/binding extrema (0.0, 5.990494845046261)
+Float64 tested 2001 eligible, 878 regular intervals, loss/binding extrema (0.0, 7.856202240807926)
+Test Summary:                          | Pass  Total  Time
+Energy and recoil at extreme exponents | 8262   8262  0.9s

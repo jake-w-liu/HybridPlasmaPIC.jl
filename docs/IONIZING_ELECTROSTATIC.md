@@ -758,6 +758,35 @@ and available relative energy. The outgoing momentum must fit the
 recorded outgoing kinetic energy. Each test uses the exact inequality
 `|P|² ≤ 2 M K` with the corresponding mass and energy.
 
+The earlier recoil and work must also fit the kinetic loss in the target
+frame. If a primary cools from `v` to `v′` toward the stored target velocity
+`U`, then `|v−v′|² ≤ |v−U|² − |v′−U|²`. The reader uses this bound on the
+sum of squared changes to check the total recoil and its covariance with
+the target velocity. For a single target velocity the work must equal
+`U ⋅ recoil`. The finite-mass impact model instead reconstructs the
+outgoing primary and the two newborns separately from the aggregate
+moments. The carried newborns must satisfy the momentum bound after
+priming. Field work must be dyadic and vanish on a grid without nonzero
+derivative modes.
+
+For this cooling rule the kinetic loss cannot exceed 16 times the
+binding debit. This loose bound detects impossible histories. To see
+why, write `r = E_iz / K*` and let `s` denote the velocity scale. For the
+exact target-frame rule, `1−s = 1−sqrt(1−r) ≤ r`. For the stationary
+shortcut let `a` be its represented squared speed ratio. Rounding
+`1−a` and taking its square root gives `1−s ≤ 2a`, since 1 is itself a
+rounding candidate and the square root rounds no lower than its input.
+When this changes the scale, `a ≥ eps(T)/4` and `a ≤ 2r`. The latter
+allows a factor of two for the rounded ratio squared. The three-component
+norm uses binary scaling and the shortcut requires a positive lower
+bound on squared speed. Even the smallest possible binding speed,
+`sqrt(2 * nextfloat(0) / floatmax(T))`, spans over 2,000 subnormal
+spacings in either precision. The final component rounding can at most
+double each change, since the incoming velocity is a rounding candidate.
+Hence each change is bounded by `8r` times the incoming relative component
+and the loss by `16r K*`. The solver still checks and records actual
+represented losses.
+
 The source clock may use unequal intervals. The saved last interval must
 reach the represented time from a possible earlier clock, allowing at least
 `2floatmin(T)` for every preceding step. A large final interval can still

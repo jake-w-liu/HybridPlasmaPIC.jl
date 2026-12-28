@@ -184,7 +184,11 @@ function _ionizing_es_replay_impact(
     end
     binding = saved.total.binding - saved.last.binding
     _ionizing_es_check_impact_stock(previous, stock, Q(me) * weight, binding)
-    return (outcomes = outcomes, reference = (energy = newborn_energy, momentum = newborn_momentum))
+    return (;
+        outcomes,
+        previous,
+        reference = (energy = newborn_energy, momentum = newborn_momentum),
+    )
 end
 
 function _ionizing_es_check_impact_stock(exchange, stock, primary_mass, binding)

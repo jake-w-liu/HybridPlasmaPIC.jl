@@ -1,0 +1,11 @@
+Julia 1.13.5 threads 1 BLAS 1 build=fixed
+cold 4 changes x raw and archive rejected atomically
+null 4 changes x raw and archive rejected atomically
+zero 4 changes x raw and archive rejected atomically
+moving 4 changes x raw and archive rejected atomically
+streams 5 changes x raw and archive rejected atomically
+impact 4 changes x raw and archive rejected atomically
+impact_streams 5 changes x raw and archive rejected atomically
+Test Summary: | Pass  Total   Time
+round-trip    |  127    127  10.2s
+exit = 0

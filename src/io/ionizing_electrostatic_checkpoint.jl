@@ -385,6 +385,14 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     return record
 end
 
+# These receipts are differences of sums of squared binary field values times
+# the represented cell volume. No derivative mode exists on a one- or two-point axis.
+function _ionizing_es_validate_field_work(work, g)
+    ispow2(denominator(work)) && (iszero(work) || any(>(2), g.n)) ||
+        throw(ArgumentError("source field work is impossible on this electrostatic grid"))
+    return nothing
+end
+
 function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
     exchange isa _IonizingESExchange || throw(ArgumentError("invalid ionization receipt types"))
     x = exchange
@@ -405,12 +413,86 @@ function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
         (st.impact_recoil !== nothing || x.kinetic_loss >= 0) &&
         x.binding == _exact_rational(st.E_iz) * x.neutral ||
         throw(ArgumentError("invalid represented ionization exchange"))
+    _ionizing_es_validate_field_work(x.field_rounding, st.inner.g)
     if iszero(x.events)
         x == _zero_ionizing_es_exchange() ||
             throw(ArgumentError("a zero-event ionization receipt must be empty"))
     else
         x.neutral > 0 || throw(ArgumentError("ionization events require positive neutral debit"))
     end
+    return nothing
+end
+
+# For a prescribed or sampled target U, each represented cooled component
+# stays between its incident value and U. Thus |v-v'|² <= |v-U|²-|v'-U|².
+# Apply Cauchy to the velocity changes and to their covariance with U.
+# The latter reduces to exact frame work for a single target velocity.
+function _ionizing_es_check_cooling(mass, loss, recoil, stock, work, binding)
+    iszero(mass) && return nothing
+    iszero(binding) &&
+        !iszero(loss) &&
+        throw(ArgumentError("zero binding energy cannot cool an ionizing primary"))
+    # Rounding a component toward its target moves it at most twice as
+    # far as the exact change. The stationary shortcut also rounds the
+    # subtraction in the scale and the squared speed ratio. See the
+    # derivation in IONIZING_ELECTROSTATIC.md.
+    loss <= 16 * binding ||
+        throw(ArgumentError("ionization kinetic loss exceeds the binding energy bound"))
+    spread = 2 * mass * loss - sum(abs2, recoil)
+    spread >= 0 || throw(ArgumentError("ionization recoil exceeds the primary kinetic loss"))
+    if work !== nothing
+        thermal = 2 * stock.mass * stock.energy - sum(abs2, stock.momentum)
+        covariance = stock.mass * work - sum(map(*, recoil, stock.momentum))
+        covariance^2 <= spread * thermal ||
+            throw(ArgumentError("ionization target work exceeds the recorded velocity spread"))
+    end
+    return nothing
+end
+
+function _ionizing_es_check_earlier_births(s, st, last_stock, total_stock, history, maxwell, replay)
+    last, total = s.last, s.total
+    m = _exact_rational(st.factors[1][2])
+    bath = maxwell === nothing ? history : maxwell
+    # Product reuse replays all primary velocities with rational donor velocities.
+    if replay === nothing && st.product_stock === nothing
+        work = bath === nothing ? nothing : bath.last_bath_work
+        _ionizing_es_check_cooling(
+            m * last.neutral,
+            last.kinetic_loss,
+            last.recoil,
+            last_stock,
+            work,
+            last.binding,
+        )
+    end
+    total.events > last.events || return nothing
+    stock = _ionizing_es_maxwell_combine(-, total_stock, last_stock)
+    mass = m * (total.neutral - last.neutral)
+    loss = total.kinetic_loss - last.kinetic_loss
+    recoil = map(-, total.recoil, last.recoil)
+    work = bath === nothing ? nothing : bath.bath_work - bath.last_bath_work
+    energy, momentum = stock.energy, stock.momentum
+    if replay !== nothing
+        # Earlier impact moments cover all three outgoing particles. Recover
+        # the primary first and subtract it to isolate the newborn pair.
+        previous = replay.previous
+        frame_work =
+            work === nothing ? sum(map(*, map(_exact_rational, st.neutral_velocity), recoil)) : work
+        primary_energy = previous.kinetic_before - stock.energy - loss - frame_work
+        primary_momentum = map(-, map(-, previous.momentum_before, stock.momentum), recoil)
+        sum(abs2, primary_momentum) <= 2 * mass * primary_energy ||
+            throw(ArgumentError("impact recoil earlier outgoing primary moments do not balance"))
+        energy = previous.kinetic_after - primary_energy
+        momentum = map(-, previous.momentum_after, primary_momentum)
+        sum(abs2, momentum) <= 2 * stock.mass * energy ||
+            throw(ArgumentError("impact recoil earlier newborn moments do not balance"))
+    elseif st.product_stock === nothing
+        _ionizing_es_check_cooling(mass, loss, recoil, stock, work, total.binding - last.binding)
+    end
+    carried = map(+, momentum, map(-, total.birth_phase_momentum, last.birth_phase_momentum))
+    kinetic = energy + total.birth_phase_energy - last.birth_phase_energy
+    sum(abs2, carried) <= 2 * stock.mass * kinetic ||
+        throw(ArgumentError("earlier newborn momentum exceeds the carried kinetic energy"))
     return nothing
 end
 
@@ -905,6 +987,7 @@ function _validate_ionizing_es_checkpoint(
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
+    _ionizing_es_check_earlier_births(s, st, last_stock, total_stock, history, maxwell, replay)
     _ionizing_es_replay_fields(s.inner, st.inner)
     feedback === nothing || return feedback
     return maxwell === nothing ? history : maxwell
@@ -1138,6 +1221,8 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
                 ),
             )
     end
+    _ionizing_es_validate_field_work(last.field_work, st.inner.g)
+    _ionizing_es_validate_field_work(total.field_work, st.inner.g)
     last.events != total.events ||
         last.field_work == total.field_work ||
         throw(ArgumentError("no earlier removals can account for the cumulative field work"))

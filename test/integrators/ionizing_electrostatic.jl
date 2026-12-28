@@ -308,9 +308,48 @@ end
                     put(Q(1000), :total_impact, :momentum_before, 1),
                 "incoming momentum exceeds" => put(Q(1 // 3), :total_impact, :available),
                 "outgoing momentum exceeds" => put(Q(1000), :total_impact, :momentum_after, 1),
+                "outgoing primary moments" => put(Q(1000), :total, :recoil, 1),
+                "outgoing primary moments" => put(Q(1000), :total, :kinetic_loss),
+                "earlier newborn moments" => put(Q(-1000), :total, :kinetic_loss),
+                "earlier newborn momentum" => put(Q(1000), :total, :birth_phase_momentum, 1),
             ],
         )
     end
+end
+
+@testset "Earlier ionization must account for the primary and both newborns" begin
+    function depleted(g, loss)
+        run = started(
+            g,
+            together(g, [(1 / 4,)]);
+            neutral_inventory = 1,
+            neutral_streams = ((fraction = 1, velocity = (0, 0, 0)),),
+            cross_section = CERTAIN,
+            E_iz = loss,
+        )
+        step!(run..., 1 / 16)
+        @test run[1].last.events == 1
+        return run
+    end
+    check_restart(
+        () -> depleted(UNIT, 1 / 8),
+        (st, ps) -> step!(st, ps, 1 / 16);
+        refused = [
+            "recoil exceeds" => put(Q(1000), :total, :recoil, 1),
+            "binding energy bound" => put(Q(1000), :total, :kinetic_loss),
+            "target work exceeds" => put(Q(1), :bath_work),
+            "earlier newborn momentum" => put(Q(1000), :total, :birth_phase_momentum, 1),
+            "source field work" => put(Q(-1 // 3), :total, :field_rounding),
+        ],
+    )
+    # With no derivative modes the field must vanish at every earlier step.
+    run = depleted(FourierGrid((2,), (1.0,)), 0)
+    step!(run..., 1 / 16)
+    check_damage(
+        run,
+        "zero binding energy" => put(Q(1), :total, :kinetic_loss),
+        "source field work" => put(Q(-1), :total, :field_rounding),
+    )
 end
 
 @testset "A run continues from a file" begin

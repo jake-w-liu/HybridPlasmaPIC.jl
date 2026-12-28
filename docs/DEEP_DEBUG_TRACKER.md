@@ -348,6 +348,14 @@ passed 7,041 checks on each release, including the incoming momentum
 at both plates, 48 ordinary files and refusal of 15 incompatible files.
 The measured classical median rose on the shared GPU.
 
+An independent P36 review reproduced ionization at half the supplied
+binding energy and lost elastic momentum at extreme mass ratios.
+The [direct tests](../benchmark/measurements/neutral_scattering_2026_12_28/README.md)
+cover both precisions. The same review found 30 histories whose earlier
+field and particle work could not explain the saved state. The
+[replay checks](../benchmark/measurements/reaction_moments_2026_12_28/README.md)
+now refuse all 60 raw and archive restores before publication.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
