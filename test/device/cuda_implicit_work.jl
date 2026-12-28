@@ -59,3 +59,42 @@ end
         scan_work(n, rows)
     end
 end
+
+using Serialization: serialize
+include("support/cuda_implicit_yee_em.jl")
+
+@testset "The receipt sums represented work independently of reduction order" begin
+    n = 4096
+    p = ParticleSet{1,Float64}(n; q = -1, m = 1)
+    p.x[1] .= (0:(n-1)) .+ 0.25
+    p.v[2] .= 0.01 .* sinpi.(2 .* p.x[1] ./ n)
+    p.weight .= 1
+    st = init!(
+        cuda_implicit_yee_em_stepper(
+            (n,),
+            (Float64(n),),
+            resident(p);
+            dt = 1 / 8,
+            c = 2.0,
+            background_charge = 1.0,
+        ),
+    )
+    step!(st)
+    s = snapshot(st)
+    @test s.latest.work_reduction === :signed_binary64_rows_v1
+    arrays = (only(st.motion).work..., st.field_work...)
+    for d = 1:5
+        @test s.latest.work[d] == sum(Rational{BigInt}, Array(arrays[d]))
+    end
+    mktempdir() do dir
+        file = joinpath(dir, "state")
+        save_checkpoint(file, st)
+        @test isequal(snapshot(load_checkpoint!(st, file)), s)
+        damaged = Base.setindex(s.latest.work, s.latest.work[1] + 1 // (big(1) << 1074), 1)
+        for change in ((; work_reduction = :unknown), (; work = damaged))
+            serialize(file, merge(s, (; latest = merge(s.latest, change))))
+            @test_throws ArgumentError load_checkpoint!(st, file)
+            @test isequal(snapshot(st), s)
+        end
+    end
+end

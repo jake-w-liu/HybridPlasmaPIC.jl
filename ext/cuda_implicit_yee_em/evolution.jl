@@ -53,6 +53,12 @@ const _CIYReport = @NamedTuple{
     work::NTuple{5,Rational{BigInt}},
 }
 
+# A tagged report commits to the exact sum of the represented work rows.
+# An earlier untagged interval must reproduce its original reduction.
+const _CIYSignedReport =
+    NamedTuple{(fieldnames(_CIYReport)..., :work_reduction),Tuple{fieldtypes(_CIYReport)...,Symbol}}
+const _CIY_WORK_POLICY = :signed_binary64_rows_v1
+
 mutable struct _CIYMotion{D}
     orbit::_CIYOrbit
     prediction::NTuple{3,_CHF}
@@ -92,7 +98,7 @@ mutable struct _ResidentCUDAImplicitYee{C,F,M} <: _CH.CUDAImplicitYeeEMPICSteppe
     initialized::Bool
     time::Float64
     step::Int
-    last::Union{Nothing,_CIYReport}
+    last::Union{Nothing,_CIYReport,_CIYSignedReport}
     interval::_CIYInterval
 end
 
@@ -1009,10 +1015,16 @@ function _ciy_work(st, reverse_first, last)
     skipped = _CYP_BINS - reverse_first
     0 <= skipped < last <= _CYP_BINS || error("Invalid implicit Yee work bin span")
     raw = Array(view(st.work_digits, (5skipped+1):(5last)))
+    return ntuple(d -> _ciy_digit_sum(raw, d, 5, skipped), 5)
+end
+
+# Keep old streams on their original policy. Never choose between
+# policies by comparing a recomputed answer with the saved value.
+function _ciy_legacy_work(st, rows)
     previous = _ciy_previous_work(st)
     rate = _CH._exact_rational(min(16eps(Float64), _ciy_endpoint_limit(st.configuration)))
     return ntuple(5) do d
-        exact = _ciy_digit_sum(raw, d, 5, skipped)
+        exact = rows[d]
         prior = previous[d]
         prior === nothing && return exact
         prior == exact && return prior
@@ -1023,7 +1035,7 @@ function _ciy_work(st, reverse_first, last)
     end
 end
 
-function _ciy_report(st, iteration, velocity, factors)
+function _ciy_report(st, iteration, velocity, factors, legacy)
     (; n, dx, c2) = st.configuration
     limit = _ciy_endpoint_limit(st.configuration)
     (; electric, magnetic) = factors
@@ -1053,7 +1065,7 @@ function _ciy_report(st, iteration, velocity, factors)
         throw(ArgumentError("CUDA implicit Yee endpoint Maxwell rows failed tolerance"))
     _ciy_charge!(st, trial.rho, [w.orbit for w in st.motion])
     gauss, continuity, first, last = _ciy_constraints!(st, f, trial, I; work = true)
-    return (;
+    report = (;
         iterations = iteration,
         velocity_residual = velocity,
         ampere_residual = ampere,
@@ -1062,11 +1074,13 @@ function _ciy_report(st, iteration, velocity, factors)
         continuity,
         work = _ciy_work(st, first, last),
     )
+    legacy && return merge(report, (; work = _ciy_legacy_work(st, report.work)))
+    return (; report..., work_reduction = _CIY_WORK_POLICY)
 end
 
 # For every candidate velocity, solve the complete sourced Maxwell block
 # before gathering the actual midpoint fields. Only velocities iterate.
-function _ciy_solve!(st, openings, h)
+function _ciy_solve!(st, openings, h; legacy = st.last isa _CIYReport)
     factors = _ciy_factors(st.configuration, h, st.reference_courant)
     response = _ciy_response_at(st.configuration, h)
     (; max_iterations) = st.configuration
@@ -1083,7 +1097,7 @@ function _ciy_solve!(st, openings, h)
                     foreach(copyto!, w.orbit[2], v0)
                 end
             end
-            return _ciy_report(st, iteration, velocity, factors)
+            return _ciy_report(st, iteration, velocity, factors, legacy)
         end
         iteration == max_iterations && break
         # Both velocity buffers are private until acceptance. Exchange their

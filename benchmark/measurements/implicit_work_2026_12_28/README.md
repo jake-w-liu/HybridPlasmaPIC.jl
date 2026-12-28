@@ -47,3 +47,54 @@ Restore rejected the work report for both file formats. The historical
 policy still relied on the CUDA.jl floating reduction for well-resolved
 sums. Matching histories on the smaller grids did not reveal the
 difference.
+
+## Exact work across CUDA releases
+
+[The comparison](legacy.jl) reads both versions' original files and
+compares every field after separating out the five work channels and
+runtime provenance. On steps 77 and 78, only work differed. Three
+channels of the larger wave differed by 4.34 × 10⁻¹⁹ at step 77.
+In the large oscillator the grid work discrepancy reached 4.44 × 10⁻¹⁶
+at step 78. Run `legacy.jl DIR641 DIR6` on 6.4.1 with the corrected
+solver. [All 48 checks](work102hist641.txt) passed. The old
+snapshots loaded under their original runtime, continued to the old
+next state and saved again without changing the untagged policy.
+
+New solves now report the exact sum of represented rows and mark
+the rule in the interval report. No floating reductions are needed
+for the five channels. Each tagged record must reproduce that exact
+rule. The [device tests](../../../test/device/cuda_implicit_work.jl)
+include a direct rational sum, a false tag and a change by the least
+positive Float64 in one rational total.
+
+Repeat the same four problems in fresh processes, including both file
+formats. A reader compares its own 77-step trajectory and the next
+step against the writer, then repeats the comparison through each
+restore. Only runtime provenance is excluded.
+
+| CUDA.jl | Arguments to measure.jl | Checks |
+| --- | --- | ---: |
+| 6.6.0 | `write NEW6` | [56](work102w6.txt) |
+| 6.4.1 | `read NEW6` | [64](work102r641.txt) |
+| 6.4.1 | `write NEW641` | [56](work102w641.txt) |
+| 6.6.0 | `read NEW641` | [64](work102r6.txt) |
+
+The table compares the original writers above with the two fresh
+writers on the same device. CUPTI gave the same byte and call counts
+on both releases. Host allocation and median step time use the same
+64 measurements per process.
+
+| Case | New download bytes / calls | CUDA.jl 6.4.1 host bytes | CUDA.jl 6.6.0 host bytes | 6.4.1 ms | 6.6.0 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rest | 608 / 16 | 107,743 → 96,000 | 63,023 → 50,128 | 2.671 → 1.774 | 2.259 → 2.319 |
+| Wave, 256 cells | 1,216 / 25 | 250,427 → 228,968 | 109,563 → 86,536 | 4.897 → 3.909 | 4.077 → 4.033 |
+| Wave, 4,096 cells | 1,256 / 25 | 304,983 → 273,916 | 123,303 → 97,284 | 5.399 → 5.600 | 5.000 → 4.638 |
+| Oscillator | 840–880 / 19 | 286,255 → 262,024 | 96,335 → 74,528 | 7.646 → 7.190 | 7.053 → 6.837 |
+
+The two large cases downloaded 74% and at least 80% fewer bytes.
+The rest state on 6.6.0 and the 4,096-cell wave on 6.4.1 took longer
+in the writer comparison. Allocation reductions were consistent across
+these runs. The samples do not establish peak process memory bounds.
+
+Adding `device/cuda_implicit_work` to the earlier integrated selections
+gave [6,163 passes on 6.4.1](work102all641.txt).

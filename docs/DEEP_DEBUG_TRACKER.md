@@ -859,6 +859,15 @@ passed the 13 regression assertions. The combined 6.4.1 repeat
 also exercised both file formats and a one-unit change to the large
 rational receipt.
 
+**P18 work across CUDA versions.** At 4,096 cells and 65,536 particles
+the original 6.6.0 reports failed strict replay under 6.4.1. Particle
+and field values agreed. A tagged report now sums all represented rows
+exactly. Untagged histories retain the original policy on replay and
+continuation. [Bidirectional comparisons](../benchmark/measurements/implicit_work_2026_12_28/README.md#exact-work-across-cuda-releases)
+passed at steps 77 and 78 for both file formats. The occupied-bin
+transfer and the new rule cut the large wave download from 4,752 to
+1,256 bytes per step. Two of eight writer timings increased.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

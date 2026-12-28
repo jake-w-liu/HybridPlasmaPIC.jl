@@ -54,7 +54,10 @@ function _ciy_host_state(saved, st)
             throw(ArgumentError("CUDA implicit Yee opening population inventory differs"))
         append!(arrays, _cye_host_field_arrays(saved.opening.fields, cfg.n))
         report = saved.latest
-        report isa _CIYReport &&
+        (
+                report isa _CIYReport ||
+                (report isa _CIYSignedReport && report.work_reduction === _CIY_WORK_POLICY)
+            ) &&
             1 <= report.iterations <= cfg.max_iterations &&
             all(
                 r -> 0 <= r <= cfg.atol + cfg.rtol,
@@ -219,7 +222,8 @@ function _ciy_prepare(st, species, saved)
                 )
             end
             h = _ciy_variable(st.configuration) ? saved.interval.dt : st.configuration.dt
-            report = _ciy_solve!(trial, trial.opening_particles, h)
+            report =
+                _ciy_solve!(trial, trial.opening_particles, h; legacy = saved.latest isa _CIYReport)
             isequal(report, saved.latest) ||
                 throw(ArgumentError("CUDA implicit Yee latest solve receipt differs on replay"))
             for (w, ps) in zip(trial.motion, particles)

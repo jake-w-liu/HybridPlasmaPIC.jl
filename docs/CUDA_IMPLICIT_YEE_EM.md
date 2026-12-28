@@ -288,30 +288,36 @@ midpoint, including the magnetic factor c². Particle work uses the
 velocity drift, path work uses the represented longitudinal sweep, and
 grid work is `dx * sum(I ⋅ Ē)`. Their differences separate particle,
 coordinate, assembly and field defects. The four defects telescope to
-the total energy change of the accepted reductions. Five signed integer
-accumulators also sum the represented particle and grid rows on the GPU.
-The solver retains the previous reduction when its sign matches and the
-difference is at most `min(16eps(Float64), atol + rtol) * max(1, abs(sum))`.
-Otherwise it reports the exact sum of those rows. A floating-point
-partial sum can overflow even if every contribution is finite. In that
-case the affected channel uses the signed bins directly. This also
-covers exact cancellation between two overflowing species reductions.
-A work receipt can exceed the Float64 range because its stored type
-is rational. The reduction uses
-3,600 bytes of persistent device storage and supports up to 2³⁸ markers.
+the total energy change of the accepted reductions. New runs sum all five
+channels as signed base-2²⁴ integers on the device. Each report
+carries `work_reduction = :signed_binary64_rows_v1`. Its five
+rational values are exact sums of the represented rows and may
+exceed Float64 range. The device uses 3,600 bytes of persistent
+storage and supports up to 2³⁸ markers.
 The Gauss and continuity kernel reports the first and last occupied
 bins across the five work channels. The host receives that entire
 range, including intermediate zeros. An empty range gives five zero
 totals without a work array download. This check shares the
 constraint status transfer.
-The rationals do not recover rounding within individual rows. A historical
-interval whose work was lost during reduction fails replay if its receipt
-differs from the corrected result.
+The rationals do not recover rounding within individual rows.
+
+An earlier completed interval has no reduction tag. Replay and
+continuation of such a run preserve the historical rule. Keep the
+floating reduction only when its sign matches the exact row sum and
+the difference is at most `min(16eps(Float64), atol + rtol) * max(1, abs(sum))`.
+A nonfinite partial sum or a failure of either test selects the exact
+sum in that channel. Untagged histories may require the writer's CUDA.jl
+release for bitwise replay. A damaged record or one that lost work
+outside these bounds still fails. Seed records have no work and begin
+with the new policy. [Two-way continuation](../benchmark/measurements/implicit_work_2026_12_28/README.md#exact-work-across-cuda-releases)
+checks the new tag on CUDA.jl 6.4.1 and 6.6.0.
 
 The state owns the bound arrays and rotates their storage after a
 successful step. Do not mutate those leaves or retain them for later
-steps. Ordinary advances exchange scalar reductions and three-integer
-kernel status records with the host. `cuda_implicit_yee_em_host_snapshot`,
+steps. Ordinary advances exchange scalar reductions, occupied work
+digits and seven-word Int64 status records with the host. Three
+words describe the first failure, two carry residual maxima and
+the other two locate active work bins or unresolved current cells. `cuda_implicit_yee_em_host_snapshot`,
 `save_checkpoint` and `archive_run` explicitly download the state.
 Fixed schema 1 records the configuration, phase, particles, fields, impulse,
 opening endpoint and last solve receipt. Saving and loading reconstruct

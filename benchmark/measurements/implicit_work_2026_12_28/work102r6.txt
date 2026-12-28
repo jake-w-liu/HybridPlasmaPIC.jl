@@ -1,0 +1,12 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", action = "read")
+(n = 8, ppc = 1, mode = :rest, traces = [(downloaded = 608, calls = 16, uploaded = 0, internal = 192), (downloaded = 608, calls = 16, uploaded = 0, internal = 192), (downloaded = 608, calls = 16, uploaded = 0, internal = 192)])
+(n = 8, ppc = 1, mode = :rest, ms = 1.7997, bytes = 50128.0, live = [8992, 8992, 8976, 8992], iterations = 1)
+(n = 256, ppc = 1, mode = :wave, traces = [(downloaded = 1216, calls = 25, uploaded = 0, internal = 0), (downloaded = 1216, calls = 25, uploaded = 0, internal = 0), (downloaded = 1216, calls = 25, uploaded = 0, internal = 0)])
+(n = 256, ppc = 1, mode = :wave, ms = 3.7868, bytes = 86536.0, live = [177776, 168768, 168768, 168768], iterations = 4)
+(n = 4096, ppc = 1, mode = :wave, traces = [(downloaded = 1256, calls = 25, uploaded = 0, internal = 65536), (downloaded = 1256, calls = 25, uploaded = 0, internal = 65536), (downloaded = 1256, calls = 25, uploaded = 0, internal = 65536)])
+(n = 4096, ppc = 1, mode = :wave, ms = 4.9148, bytes = 97348.0, live = [5131912, 3068432, 3068408, 3068408], iterations = 4)
+(n = 4096, ppc = 16, mode = :oscillator, traces = [(downloaded = 880, calls = 19, uploaded = 0, internal = 1048576), (downloaded = 840, calls = 19, uploaded = 0, internal = 1048576), (downloaded = 880, calls = 19, uploaded = 0, internal = 1048576)])
+(n = 4096, ppc = 16, mode = :oscillator, ms = 6.765599999999999, bytes = 74528.0, live = [61024912, 28414576, 28414552, 28414552], iterations = 2)
+Test Summary:                  | Pass  Total   Time
+Timed and profiled signed work |   64     64  31.2s
+exit = 0
