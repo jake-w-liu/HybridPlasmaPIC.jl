@@ -876,9 +876,17 @@ end
 
 function _ch_replay_initial_velocity!(st, species, f, volume)
     w = st.work
-    lower, upper = w.rates[1], w.rates[2]
-    extra =
-        eltype(f.n) === Float64 ? (w.rates[3]..., w.rates[4]...) : ntuple(_ -> similar(w.raw[1]), 3)
+    # CAM-CL advances with one rate. During the initial charge and
+    # velocity replay its trial and force arrays are idle. The friction
+    # replay uses those arrays for other data and requires all four rates.
+    rates = if length(w.rates) == 1
+        f.friction === nothing || throw(ArgumentError("velocity replay needs four rates for drag"))
+        (only(w.rates), w.trial, w.E, w.J)
+    else
+        w.rates
+    end
+    lower, upper = rates[1], rates[2]
+    extra = eltype(f.n) === Float64 ? (rates[3]..., rates[4]...) : ntuple(_ -> similar(w.raw[1]), 3)
     raw = (w.raw..., extra...)
     label = "checkpoint initial velocity replay"
     # The charge replay just used w.pe for the occupancy count. It stays

@@ -81,6 +81,8 @@ _cx_fields(T, n, config) = (
     ninv = _cx_array(T, n),
 )
 _cx_binding(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+_cx_rate_arrays(r::NTuple{4}) = (r[1]..., r[2]..., r[3]..., r[4]...)
+_cx_rate_arrays(r::Tuple{Any}) = only(r)
 _cx_grid_work(w) = (
     _cx_pressure_arrays(w.adiabatic)...,
     _cx_cgl_scratch(w.gyrotropic)...,
@@ -95,10 +97,7 @@ _cx_grid_work(w) = (
     w.E...,
     w.J...,
     (w.lap === nothing ? () : w.lap)...,
-    w.rates[1]...,
-    w.rates[2]...,
-    w.rates[3]...,
-    w.rates[4]...,
+    _cx_rate_arrays(w.rates)...,
 )
 
 function _cx_normal(x, name)
@@ -441,7 +440,8 @@ function _cx_stepper(
                 E = _cx_vectors(T, n),
                 J = _cx_vectors(T, n),
                 lap = hyper ? _cx_vectors(T, n) : nothing,
-                rates = ntuple(_ -> _cx_vectors(T, n), 4),
+                # CAM-CL overwrites one rate at each magnetic kick.
+                rates = ntuple(_ -> _cx_vectors(T, n), cyclic ? 1 : 4),
             )
             inputs = _cx_vectors(Complex{T}, n)
             accumulator = _cx_array(Complex{T}, n)
@@ -740,7 +740,12 @@ end
 function _ch_rhs!(st::_CartesianHybrid, out, B, policy = _cx_policy(st))
     w = st.work
     w.gyrotropic === nothing || _cx_cgl_force!(st, w, w.frozen_n, B, policy)
-    _cx_ohm!(st, w, B, w.frozen_ui)
+    return _cx_frozen_rhs!(st, out, B, w.frozen_ui)
+end
+
+function _cx_frozen_rhs!(st, out, B, velocity)
+    w = st.work
+    _cx_ohm!(st, w, B, velocity)
     _cx_spectral!(st, out, w.E)
     _ch_launch!(st, "Faraday", _ch_negate!, length(w.pe), out)
 end

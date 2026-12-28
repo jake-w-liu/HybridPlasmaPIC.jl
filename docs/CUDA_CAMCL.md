@@ -58,3 +58,9 @@ passed the longitudinal and transverse wave checks, cyclic copy
 persistence, changed subdivision, magnetic edits, both restart formats
 and rollback. Nonideal transport, gyrotropic or evolving pressure,
 relativistic ions and multi-device CAM-CL remain outside this scope.
+
+The cyclic kicks read the opening moments in place and reuse one
+magnetic rate vector. [Measurements on four grids](../benchmark/measurements/cuda_camcl_2026_12_28/README.md#storage-and-copies-per-step)
+found nine fewer resident scalar arrays and four fewer full-grid device
+copies per step. The checkpoint verifier reuses idle scratch during the
+initial velocity check. The saved state layout is unchanged.

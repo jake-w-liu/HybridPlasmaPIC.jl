@@ -140,12 +140,12 @@ function _ccx_evolve!(st, bank, sub, nb)
     c, pair, opening = st.core, bank.pair, bank.opening
     foreach(copyto!, pair.lead, opening.lead)
     foreach(copyto!, pair.lag, opening.lag)
-    w = c.work
-    copyto!(w.frozen_n, opening.density)
-    foreach(copyto!, w.frozen_ui, opening.velocity)
-    _cx_pressure!(c, w, w.frozen_n)
+    # The opening bank already owns the frozen moments. Keep them
+    # read-only throughout all kicks, including checkpoint replay.
+    _cx_pressure!(c, c.work, opening.density)
     _ccx_stability(st, opening, sub)
-    return _cc_kicks!(st, pair, sub, nb)
+    rhs!(core, out, B) = _cx_frozen_rhs!(core, out, B, opening.velocity)
+    return _cc_kicks!(st, pair, sub, nb, rhs!)
 end
 
 function _ccx_prepare!(st, h, nb)

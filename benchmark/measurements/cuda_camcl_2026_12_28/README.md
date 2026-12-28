@@ -74,3 +74,36 @@ checks establish exact replay on the specific fixtures.
 The extension uses the original Float64 line dispatch by default.
 Selecting Cartesian storage explicitly enables all four shapes there.
 The existing negative controls for unsupported line shapes still run.
+
+### Storage and copies per step
+
+The Cartesian cyclic solver uses one vector rate. The initial velocity
+replay borrows the trial, electric and current scratch vectors when no
+stage or friction data is live. The four-rate RK4 path is unchanged.
+The kicks read the frozen density and velocity in the opening bank
+directly. The same qualification driver passed 2,935 checks each on
+[CUDA.jl 6.4.1](cc178641.txt) and [6.6.0](cc1786.txt) after these changes.
+
+Run [cost.jl](cost.jl) under CUDA.jl 6.4.1 with the same Julia options
+as above. Four CIC ions per node stream along a uniform field, with
+two magnetic subdivisions. The driver warms up the solve, profiles one
+step with CUPTI and measures nine synchronized batches of five steps.
+The [original](cc175cost.txt) and [revised](cc178cost.txt) solvers each
+passed all 82 checks of the analytic drift, moments, fields and clock.
+Storage counts the device arrays returned by the solver storage
+inventory. It excludes FFT plans, library workspaces and allocator
+caches. Values below are original → revised.
+
+| Grid | Type | Storage in bytes | Host bytes per step | Median ms per step |
+| --- | --- | ---: | ---: | ---: |
+| 32² | Float64 | 1,844,248 → 1,770,520 | 359,690 → 352,115 | 11.36 → 11.31 |
+| 16³ | Float32 | 4,096,408 → 3,948,952 | 377,584 → 374,800 | 11.79 → 12.39 |
+| 16³ | Float64 | 7,865,112 → 7,570,200 | 383,703 → 380,925 | 16.14 → 11.48 |
+| 32³ | Float32 | 32,768,792 → 31,589,144 | 377,687 → 374,887 | 14.88 → 13.84 |
+
+All four runs saved nine grid arrays. Device-to-device copies of one
+grid component fell from 19 to 15 per profiled step. Individual host
+transfers were at most 24 bytes. The median device bytes allocated per
+step were unchanged at 1,064, 1,344, 3,024 and 8,400 in table order.
+Other jobs ran concurrently. The timings include a slower 16³ Float32
+run and do not establish a general speedup.

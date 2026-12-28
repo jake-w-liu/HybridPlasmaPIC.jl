@@ -1284,6 +1284,14 @@ ion sound mode and a separate D2 matrix solution. The original line
 dispatch and restart families remain available. The five-row chart is
 unchanged because closure and source combinations remain open.
 
+**P14 Cartesian CAM-CL workspace.** A cyclic step requires only the
+current magnetic rate. Initial checkpoint validation still needs four
+scratch vectors in Float64. Reusing the idle trial and force arrays
+preserves that check. On both CUDA versions the [revised solver](../benchmark/measurements/cuda_camcl_2026_12_28/README.md#storage-and-copies-per-step)
+passed 2,935 checks. The storage inventory decreased by nine arrays.
+Reading the opening moments directly also removed four device copies
+per step on all four measured grids.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

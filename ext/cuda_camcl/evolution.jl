@@ -271,17 +271,17 @@ function _cc_evolve!(st, pair, opening, sub, nb)
     return _cc_kicks!(st, pair, sub, nb)
 end
 
-function _cc_kicks!(st, pair, sub, nb)
+function _cc_kicks!(st, pair, sub, nb, rhs! = _ch_rhs!)
     c, w = st.core, st.core.work
     half, whole = _CH._RK4Affine(sub, 2), _CH._RK4Affine(sub, 1)
     rhs = w.rates[1]
     nx = length(st.drift_work)
-    _ch_rhs!(c, rhs, pair.lead)
+    rhs!(c, rhs, pair.lead)
     _ch_launch!(c, "CAM-CL opening half-kick", _ch_affine!, nx, pair.lag, pair.lag, (rhs,), half)
     for j = 1:nb
-        _ch_rhs!(c, rhs, pair.lag)
+        rhs!(c, rhs, pair.lag)
         _ch_launch!(c, "CAM-CL lead kick", _ch_affine!, nx, pair.lead, pair.lead, (rhs,), whole)
-        _ch_rhs!(c, rhs, pair.lead)
+        rhs!(c, rhs, pair.lead)
         op = j == nb ? half : whole
         _ch_launch!(c, "CAM-CL lag kick", _ch_affine!, nx, pair.lag, pair.lag, (rhs,), op)
     end
