@@ -1277,6 +1277,13 @@ lower bound and magnetic cancellation guard passed [40 physical
 checks per runtime](../benchmark/measurements/cuda_camcl_2026_12_28/README.md#original-d1-solver). The clock
 case includes two minimum steps and a later change in subdivision.
 
+**P14 Cartesian CAM-CL.** Both CUDA.jl environments passed
+[2,935 checks](../benchmark/measurements/cuda_camcl_2026_12_28/README.md#cartesian-qualification) on the
+RTX PRO 4000, including signed dispersive modes in D1–3, the oblique
+ion sound mode and a separate D2 matrix solution. The original line
+dispatch and restart families remain available. The five-row chart is
+unchanged because closure and source combinations remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

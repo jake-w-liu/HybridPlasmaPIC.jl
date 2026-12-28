@@ -187,11 +187,12 @@ function _cx_closure_schema(c)
     return (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
 end
 
-function _cx_interval(T, dt, NB; allow_zero = false)
+function _cx_interval(T, dt, NB; allow_zero = false, cyclic = false)
     h = T(_ch_duration(dt))
     allow_zero && _CH._particle_stored_zero(dt) && return zero(T)
     _cx_normal(h, "dt")
     _cx_normal(h / 2, "dt/2")
+    cyclic ? _cx_normal(h / NB / 2, "CAM-CL half subdivision") :
     _cx_normal(h / NB / 6, "RK4 interval")
     return h
 end
@@ -215,7 +216,7 @@ function _cx_check_particles(ps, pair, ctx, dev)
     end
 end
 
-function _cx_storage(st, species; rebind = false)
+function _cx_storage(st, species; rebind = false, extra = ())
     n = st.g.n
     axes(species) == axes(st.species) == axes(st.owners) == axes(st.bindings) == axes(st.motion) ||
         throw(ArgumentError("CUDA hybrid population layout changed"))
@@ -252,6 +253,7 @@ function _cx_storage(st, species; rebind = false)
         _cx_grid_work(st.work)...,
         fft.inputs...,
         fft.accumulator,
+        extra...,
     )
         _cx_check_array(a, n, st.context, st.device)
         push!(arrays, a)
@@ -296,7 +298,8 @@ function _cx_stepper(
     n::Tuple,
     L::Tuple,
     model,
-    species;
+    species,
+    cyclic::Bool = false;
     dt::Real,
     NB::Integer = 1,
     shape = _CH.CIC(),
@@ -359,7 +362,7 @@ function _cx_stepper(
     end
     floor = _cx_normal(T(model.nfloor), "density floor")
     1 <= NB <= typemax(Int) || throw(ArgumentError("CUDA hybrid requires a positive NB"))
-    h = _cx_interval(T, dt, Int(NB))
+    h = _cx_interval(T, dt, Int(NB); cyclic)
     P = _CXParticle{D,T}
     axes(species, 1) == Base.OneTo(length(species)) &&
         !isempty(species) &&
@@ -823,12 +826,12 @@ function _cx_phase(time::T, step, last, primed) where {T}
     end
 end
 
-function _cx_boundary(st, species)
+function _cx_boundary(st, species; cyclic = false, extra = ())
     st.initialized || throw(ArgumentError("CUDA hybrid is not initialized"))
     _cx_phase(st.time, st.step, st.last_dt, st.primed)
-    _ch_rk4_clock(st.time, st.step, st.last_dt, st.NB)
+    cyclic || _ch_rk4_clock(st.time, st.step, st.last_dt, st.NB)
     _cx_check_rates(st, st.step, st.last_dt, st.last_dissipation)
-    _cx_storage(st, species)
+    _cx_storage(st, species; extra)
     _cx_values(st, species, st.motion)
     _cx_field_values(st, st.fields)
 end
@@ -886,6 +889,40 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
     end
 end
 
+# Both field advances close with the same two Ohm evaluations and
+# integer velocity predictor. Prepare replacements before committing.
+function _cx_finish!(
+    st::_CartesianHybrid{D,T,P},
+    rows,
+    positions,
+    velocities,
+    time,
+    step,
+    h,
+    rates,
+) where {D,T,P}
+    f = st.candidate
+    _cx_endpoint!(st, f, rows, positions, velocities)
+    for (s, (ps, m)) in enumerate(zip(rows, st.motion))
+        ion_E = _cx_ion_field!(st, f, s)
+        isempty(ps.weight) && continue
+        _cx_gather!(st, m, positions[s], f, ion_E)
+        factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
+        _ch_euler_stage!(st, m, m.vpred, m.v, factor, Val(:predict), h)
+    end
+    _cx_endpoint!(st, f, rows, positions, map(m -> m.vpred, st.motion))
+    replacements = P[
+        _CH.ParticleSet{D,T}(m.x, m.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for
+        (m, ps) in zip(st.motion, rows)
+    ]
+    recycled = [
+        merge(m, (x = ps.x, v = ps.v, offsets = _cx_recycle_offsets(m.offsets))) for
+        (m, ps) in zip(st.motion, rows)
+    ]
+    CUDA.synchronize(st.stream)
+    (replacements, Tuple[_cx_binding(ps) for ps in replacements], recycled, time, step, h, rates)
+end
+
 function _CH.step!(
     st::_CartesianHybrid{D,T,P},
     species::AbstractVector = st.species;
@@ -933,33 +970,7 @@ function _CH.step!(
                 _cx_evolve_pressure!(st, f.B, f.pe, phase, h)
                 nothing
             end
-            _cx_endpoint!(st, f, rows, positions, velocities)
-            for (s, (ps, m)) in enumerate(zip(rows, st.motion))
-                ion_E = _cx_ion_field!(st, f, s)
-                isempty(ps.weight) && continue
-                _cx_gather!(st, m, positions[s], f, ion_E)
-                factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
-                _ch_euler_stage!(st, m, m.vpred, m.v, factor, Val(:predict), h)
-            end
-            _cx_endpoint!(st, f, rows, positions, map(m -> m.vpred, st.motion))
-            replacements = P[
-                _CH.ParticleSet{D,T}(m.x, m.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for
-                (m, ps) in zip(st.motion, rows)
-            ]
-            recycled = [
-                merge(m, (x = ps.x, v = ps.v, offsets = _cx_recycle_offsets(m.offsets))) for
-                (m, ps) in zip(st.motion, rows)
-            ]
-            CUDA.synchronize(st.stream)
-            (
-                replacements,
-                Tuple[_cx_binding(ps) for ps in replacements],
-                recycled,
-                time,
-                step,
-                h,
-                rates,
-            )
+            _cx_finish!(st, rows, positions, velocities, time, step, h, rates)
         end
         return prepared === nothing ? st : _cx_commit!(st, prepared...)
     finally

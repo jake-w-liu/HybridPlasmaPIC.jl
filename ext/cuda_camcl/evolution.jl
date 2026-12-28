@@ -88,8 +88,11 @@ end
 """
     cuda_camcl_stepper(n, L, model, species; dt, NB=2, shape=CIC(), B=nothing)
 
-Create the single-device periodic Float64 D1/3V CUDA CAM-CL hybrid with ideal
-isothermal or quadratic polytropic electrons. Call `init_camcl!` before
+Create the single-device periodic CUDA CAM-CL hybrid in D1–3 with
+Float32 or Float64 ideal isothermal or polytropic electrons. D1 Float64
+uses the original CIC and TSC implementation by default. Select
+`cartesian=true` for NGP and PCS on that grid. A Cartesian arithmetic
+policy also selects this implementation. Call `init_camcl!` before
 advancing. Each ensuing `step_camcl!` may choose a positive interval and
 subcycle count, and the cyclic pair persists while its substep size permits.
 """
@@ -102,7 +105,29 @@ function _CH.cuda_camcl_stepper(
     NB::Integer = 2,
     shape = _CH.CIC(),
     B = nothing,
+    cartesian::Bool = false,
+    particle_coordinates = nothing,
+    polytropic_power = nothing,
 )
+    if cartesian ||
+       particle_coordinates !== nothing ||
+       polytropic_power !== nothing ||
+       length(n) != 1 ||
+       !(L isa Tuple{Float64}) ||
+       !(model.closure isa Union{_CH.IsothermalElectrons{Float64},_CH.PolytropicElectrons{Float64}})
+        return _ccx_stepper(
+            n,
+            L,
+            model,
+            species;
+            dt,
+            NB,
+            shape,
+            B,
+            particle_coordinates,
+            polytropic_power,
+        )
+    end
     model.closure isa Union{_CH.IsothermalElectrons{Float64},_CH.PolytropicElectrons{Float64}} &&
         iszero(model.η) &&
         iszero(model.ηH) &&
@@ -182,7 +207,7 @@ function _cc_bootstrap_reason(st, sub)
         c,
         "CAM-CL public magnetic comparison",
         _cc_match_magnetic!,
-        c.g.n[1],
+        length(st.drift_work),
         st.drift_work,
         c.fields.B,
         st.accepted.pair.output,
@@ -192,20 +217,22 @@ end
 
 @inline function _cc_average(a, b)
     sum = CUDA.add_rn(a, b)
-    return isfinite(sum) ? CUDA.mul_rn(0.5, sum) :
-           CUDA.add_rn(CUDA.mul_rn(0.5, a), CUDA.mul_rn(0.5, b))
+    half = oftype(a, 0.5)
+    return isfinite(sum) ? CUDA.mul_rn(half, sum) :
+           CUDA.add_rn(CUDA.mul_rn(half, a), CUDA.mul_rn(half, b))
 end
 
 function _cc_output!(status, output, drift, amplitude, lead, lag, count)
     i = _ch_index()
     if i <= count
-        d, m = 0.0, 0.0
+        d = m = zero(eltype(drift))
+        axial = ndims(drift) == 1
         @inbounds begin
-            isequal(lead[1][i], lag[1][i]) || _ch_flag!(status, 12, i, 1)
+            !axial || isequal(lead[1][i], lag[1][i]) || _ch_flag!(status, 12, i, 1)
             for j = 1:3
                 a, b = lead[j][i], lag[j][i]
                 diff = CUDA.sub_rn(a, b)
-                average = j == 1 ? a : _cc_average(a, b)
+                average = axial && j == 1 ? a : _cc_average(a, b)
                 # Opposite signs can leave one subnormal unit in the sum.
                 # Halving it rounds to zero despite incomplete cancellation.
                 _cht_add_ok(a, -b, diff) && _cht_add_ok(a, b, average) ||
@@ -241,9 +268,14 @@ function _cc_evolve!(st, pair, opening, sub, nb)
     foreach(copyto!, w.frozen_ui, opening.velocity)
     _ch_pressure_prepare!(c, w.pe, w.gradp, w.ninv, w.frozen_n)
     _cc_stability(c, opening, sub)
+    return _cc_kicks!(st, pair, sub, nb)
+end
+
+function _cc_kicks!(st, pair, sub, nb)
+    c, w = st.core, st.core.work
     half, whole = _CH._RK4Affine(sub, 2), _CH._RK4Affine(sub, 1)
     rhs = w.rates[1]
-    nx = c.g.n[1]
+    nx = length(st.drift_work)
     _ch_rhs!(c, rhs, pair.lead)
     _ch_launch!(c, "CAM-CL opening half-kick", _ch_affine!, nx, pair.lag, pair.lag, (rhs,), half)
     for j = 1:nb

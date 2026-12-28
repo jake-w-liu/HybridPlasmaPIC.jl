@@ -7,7 +7,7 @@ CUDA.allowscalar(false)
 @testset "CAM-CL half subdivision and magnetic average" begin
     ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
     device(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
-    let T = Float64
+    for (T, cartesian) in ((Float32, true), (Float64, true), (Float64, false))
         tiny = floatmin(T)
         h = prevfloat(4 * tiny)
         @test h / 2 / 2 == tiny && prevfloat(h) / 2 / 2 < tiny
@@ -21,7 +21,9 @@ CUDA.allowscalar(false)
             one(T),
         )
         model = HybridModel(IsothermalElectrons(zero(T)); nfloor = T(1 / 8))
-        st = init_camcl!(cuda_camcl_stepper((4,), (T(4),), model, [ps]; dt = T(1 / 32), NB = 2))
+        st = init_camcl!(
+            cuda_camcl_stepper((4,), (T(4),), model, [ps]; dt = T(1 / 32), NB = 2, cartesian),
+        )
         @test_throws ArgumentError step_camcl!(st, prevfloat(h))
         @test step_camcl!(st, h) === st
         @test step_camcl!(st, h) === st

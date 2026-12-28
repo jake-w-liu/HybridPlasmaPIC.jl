@@ -1,0 +1,213 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\cc172-src\\src\\HybridPlasmaPIC.jl"
+name = "cuda_camcl_mixed"
+args = Any[]
+name = "cuda_camcl_limits"
+args = Any[]
+name = "cuda_cartesian_camcl"
+args = Any[]
+name = "clock140"
+args = Any[]
+(T = Float64, D = 1, cartesian = false, h = 8.900295434028806e-308, threshold = 8.900295434028806e-308, subhalf = 2.2250738585072014e-308, opened = 8.900295434028806e-308)
+(T = Float64, D = 1, cartesian = false, h = 8.900295434028805e-308, threshold = 8.900295434028806e-308, subhalf = 2.2250738585072014e-308, opened = 8.900295434028805e-308)
+(T = Float64, D = 2, cartesian = true, h = 8.900295434028806e-308, threshold = 8.900295434028806e-308, subhalf = 2.2250738585072014e-308, opened = 8.900295434028806e-308)
+(T = Float64, D = 2, cartesian = true, h = 8.900295434028805e-308, threshold = 8.900295434028806e-308, subhalf = 2.2250738585072014e-308, opened = 8.900295434028805e-308)
+(T = Float32, D = 2, cartesian = true, h = 4.7019774f-38, threshold = 4.7019774f-38, subhalf = 1.1754944f-38, opened = 4.7019774f-38)
+(T = Float32, D = 2, cartesian = true, h = 4.701977f-38, threshold = 4.7019774f-38, subhalf = 1.1754944f-38, opened = 4.701977f-38)
+name = "case"
+args = Any[]
+(T = Float32, a = 1.1754945f-38, b = -1.1754944f-38, valid = false, r = (valid = false, output = 0.0f0, drift = 2.3509887f-38))
+(T = Float32, a = -1.1754945f-38, b = 1.1754944f-38, valid = false, r = (valid = false, output = -0.0f0, drift = 2.3509887f-38))
+(T = Float32, a = 1.1754946f-38, b = -1.1754944f-38, valid = false, r = (valid = false, output = 1.0f-45, drift = 2.350989f-38))
+(T = Float32, a = 1.1754944f-38, b = -1.1754944f-38, valid = true, r = (valid = true, output = 0.0f0, drift = 2.3509887f-38))
+(T = Float32, a = 3.4028235f38, b = 3.4028235f38, valid = true, r = (valid = true, output = 3.4028235f38, drift = 0.0f0))
+(T = Float32, a = 1.1754944f-38, b = 1.1754944f-38, valid = true, r = (valid = true, output = 1.1754944f-38, drift = 0.0f0))
+(T = Float32, a = 0.0f0, b = -0.0f0, valid = true, r = (valid = true, output = 0.0f0, drift = 0.0f0))
+(T = Float32, a = 1.1754944f-38, b = 1.1754945f-38, valid = false, r = (valid = false, output = 1.1754944f-38, drift = 1.0f-45))
+(T = Float64, a = 2.225073858507202e-308, b = -2.2250738585072014e-308, valid = false, r = (valid = false, output = 0.0, drift = 4.450147717014403e-308))
+(T = Float64, a = -2.225073858507202e-308, b = 2.2250738585072014e-308, valid = false, r = (valid = false, output = -0.0, drift = 4.450147717014403e-308))
+(T = Float64, a = 2.2250738585072024e-308, b = -2.2250738585072014e-308, valid = false, r = (valid = false, output = 5.0e-324, drift = 4.450147717014404e-308))
+(T = Float64, a = 2.2250738585072014e-308, b = -2.2250738585072014e-308, valid = true, r = (valid = true, output = 0.0, drift = 4.450147717014403e-308))
+(T = Float64, a = 1.7976931348623157e308, b = 1.7976931348623157e308, valid = true, r = (valid = true, output = 1.7976931348623157e308, drift = 0.0))
+(T = Float64, a = 2.2250738585072014e-308, b = 2.2250738585072014e-308, valid = true, r = (valid = true, output = 2.2250738585072014e-308, drift = 0.0))
+(T = Float64, a = 0.0, b = -0.0, valid = true, r = (valid = true, output = 0.0, drift = 0.0))
+(T = Float64, a = 2.2250738585072014e-308, b = 2.225073858507202e-308, valid = false, r = (valid = false, output = 2.2250738585072014e-308, drift = 5.0e-324))
+name = "audit"
+args = Any[]
+(T = Float64, absolute_error_each_step = [2.7755575615628914e-17, 2.7755575615628914e-17, 2.7755575615628914e-17, 2.7755575615628914e-17])
+(T = Float32, absolute_error_each_step = Float32[2.821431f-8, 3.491234f-8, 5.4317393f-8, 7.214443f-8])
+name = "gate140"
+args = ["cartesian"]
+(backend = "cartesian", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(backend = "cartesian", D = 1, T = Float64, count = 8, branch = -1, omega = -0.35690784477247395, frequency = -0.35725591519486444, wrong_field = 0.16616474327485414, wrong_velocity = 0.02234007054275864, field_err = 0.0003842454505428313, velocity_err = 0.00018441004744895403, electric_err = 0.0005906072075976247, current_err = 0.00038424545054279276, phase_err = 0.0009752389236845627, pos_err = 0.0, drift = 5.4686242253576545e-5)
+(backend = "cartesian", D = 1, T = Float64, count = 16, branch = -1, omega = -0.35690784477247395, frequency = -0.3569948140633668, wrong_field = 0.16641473064199894, wrong_velocity = 0.01116124437679747, field_err = 9.599498482019245e-5, velocity_err = 4.502695309149438e-5, electric_err = 0.00014758338421766592, current_err = 9.599498482014182e-5, phase_err = 0.0002436743606695213, pos_err = 0.0, drift = 1.3663304341549054e-5)
+(backend = "cartesian", D = 1, T = Float64, count = 32, branch = -1, omega = -0.35690784477247395, frequency = -0.35692958407765396, wrong_field = 0.16647719414414142, wrong_velocity = 0.005578595706200129, field_err = 2.399460142544646e-5, velocity_err = 1.1122593007859666e-5, electric_err = 3.6891573326955704e-5, current_err = 2.399460142543321e-5, phase_err = 6.0910135482927785e-5, pos_err = 7.177899325825067e-18, drift = 3.4153106727718985e-6)
+(backend = "cartesian", D = 1, T = Float64, branch = -1, key = :field_err, orders = [2.000997238053838, 2.000249186743037])
+(backend = "cartesian", D = 1, T = Float64, branch = -1, key = :velocity_err, orders = [2.0340565010938505, 2.0172956934293915])
+(backend = "cartesian", D = 1, T = Float64, count = 8, branch = 1, omega = 0.7681413614845306, frequency = 0.7685007527034257, wrong_field = 0.2443103425216226, wrong_velocity = 0.048471287354726, field_err = 0.0003945317998006307, velocity_err = 0.000949651823487465, electric_err = 9.090897362604729e-5, current_err = 0.00039453179980076625, phase_err = 0.00046787119782276676, pos_err = 0.0, drift = 0.00011782772951807186)
+(backend = "cartesian", D = 1, T = Float64, count = 16, branch = 1, omega = 0.7681413614845306, frequency = 0.7682311606681766, wrong_field = 0.24402780122249104, wrong_velocity = 0.024118865831513125, field_err = 9.856622220741827e-5, velocity_err = 0.00023394291771199006, electric_err = 2.2723483592359316e-5, current_err = 9.856622220745424e-5, phase_err = 0.00011690450241141903, pos_err = 0.0, drift = 2.9439154268673384e-5)
+(backend = "cartesian", D = 1, T = Float64, count = 32, branch = 1, omega = 0.7681413614845306, frequency = 0.7681638082437602, wrong_field = 0.24395722977339407, wrong_velocity = 0.012030677248331621, field_err = 2.4637388923386336e-5, velocity_err = 5.8050895119733585e-5, electric_err = 5.680636027441758e-6, current_err = 2.4637388923383917e-5, phase_err = 2.922217231771107e-5, pos_err = 1.5143753726292416e-18, drift = 7.358678394631113e-6)
+(backend = "cartesian", D = 1, T = Float64, branch = 1, key = :field_err, orders = [2.000976350825014, 2.000243965219088])
+(backend = "cartesian", D = 1, T = Float64, branch = 1, key = :velocity_err, orders = [2.0212421126709774, 2.0107663357161054])
+(backend = "cartesian", D = 1, T = Float64, nb = 2, step = 1, relative_drift = 0.22905987997523355, measured = 0.22905987997523375, pair_err = 2.6766507790745728e-16, reset = true)
+(backend = "cartesian", D = 1, T = Float64, nb = 2, step = 2, relative_drift = 0.19898012382448924, measured = 0.19898012382448968, pair_err = 6.955527313080394e-16, reset = true)
+(backend = "cartesian", D = 1, T = Float64, nb = 8, step = 1, relative_drift = 0.014316242498452154, measured = 0.01431624249845227, pair_err = 3.399349888776296e-16, reset = false)
+(backend = "cartesian", D = 1, T = Float64, nb = 8, step = 2, relative_drift = 0.009256190037249402, measured = 0.00925619003724918, pair_err = 6.790196084696702e-16, reset = false)
+(backend = "cartesian", D = 1, T = Float32, count = 8, branch = -1, omega = -0.35690784477247395, frequency = -0.35725592864019035, wrong_field = 0.1661647289951845, wrong_velocity = 0.02234008174475559, field_err = 0.00038425322116916505, velocity_err = 0.0001844838583369523, electric_err = 0.0005904541125360774, current_err = 0.0003842486483460617, phase_err = 0.0009752765953863207, pos_err = 7.561469728877222e-11, drift = 5.4895877838134766e-5)
+(backend = "cartesian", D = 1, T = Float32, count = 16, branch = -1, omega = -0.35690784477247395, frequency = -0.3569949232081403, wrong_field = 0.16641461858855802, wrong_velocity = 0.0111613127831606, field_err = 9.607729117019918e-5, velocity_err = 4.510629566228216e-5, electric_err = 0.00014761892444185756, current_err = 9.603751365630114e-5, phase_err = 0.00024398016726667748, pos_err = 3.591334868443387e-10, drift = 1.3649463653564453e-5)
+(backend = "cartesian", D = 1, T = Float32, count = 32, branch = -1, omega = -0.35690784477247395, frequency = -0.3569295730185125, wrong_field = 0.16647721299466436, wrong_velocity = 0.005578779557353137, field_err = 2.402522985676591e-5, velocity_err = 1.101934493582508e-5, electric_err = 3.739079591826648e-5, current_err = 2.4001803387011755e-5, phase_err = 6.0879149497150564e-5, pos_err = 1.1288801894982024e-9, drift = 3.725290298461914e-6)
+(backend = "cartesian", D = 1, T = Float32, branch = -1, key = :field_err, orders = [1.999789972997822, 1.9996452421003503])
+(backend = "cartesian", D = 1, T = Float32, branch = -1, key = :velocity_err, orders = [2.0320938760245095, 2.0332903471939123])
+(backend = "cartesian", D = 1, T = Float32, count = 8, branch = 1, omega = 0.7681413614845306, frequency = 0.7685006822141837, wrong_field = 0.24431027139588213, wrong_velocity = 0.04847127581387994, field_err = 0.00039446369339487847, velocity_err = 0.0009496460216957784, electric_err = 9.0956534983554e-5, current_err = 0.00039442202980136104, phase_err = 0.0004677794318466155, pos_err = 0.0, drift = 0.00011783838272094727)
+(backend = "cartesian", D = 1, T = Float32, count = 16, branch = 1, omega = 0.7681413614845306, frequency = 0.768231168499813, wrong_field = 0.24402780131947274, wrong_velocity = 0.024118843077100573, field_err = 9.854749968848124e-5, velocity_err = 0.00023393811540617542, electric_err = 2.2764069911035925e-5, current_err = 9.85380436135715e-5, phase_err = 0.00011691469797803222, pos_err = 2.826793227345545e-9, drift = 2.950429916381836e-5)
+(backend = "cartesian", D = 1, T = Float32, count = 32, branch = 1, omega = 0.7681413614845306, frequency = 0.76816381320875, wrong_field = 0.2439572332259671, wrong_velocity = 0.01203068182903054, field_err = 2.463725587841604e-5, velocity_err = 5.809990528147273e-5, electric_err = 5.6610914036958386e-6, current_err = 2.4661300577495605e-5, phase_err = 2.9228635958444826e-5, pos_err = 4.408241502283473e-9, drift = 7.152557373046875e-6)
+(backend = "cartesian", D = 1, T = Float32, branch = 1, key = :field_err, orders = [2.0010013467787044, 1.9999776919957908])
+(backend = "cartesian", D = 1, T = Float32, branch = 1, key = :velocity_err, orders = [2.021262914148884, 2.009519221574602])
+(backend = "cartesian", D = 1, T = Float32, nb = 2, step = 1, relative_drift = 0.22905987997523355, measured = 0.22905985261132122, pair_err = 2.257431886783297e-7, reset = true)
+(backend = "cartesian", D = 1, T = Float32, nb = 2, step = 2, relative_drift = 0.19898012382448924, measured = 0.19898006226594164, pair_err = 3.4638567610966997e-7, reset = true)
+(backend = "cartesian", D = 1, T = Float32, nb = 8, step = 1, relative_drift = 0.014316242498452154, measured = 0.014316203780120421, pair_err = 2.1884444772805648e-7, reset = false)
+(backend = "cartesian", D = 1, T = Float32, nb = 8, step = 2, relative_drift = 0.009256190037249402, measured = 0.009256223366895407, pair_err = 3.743414260269564e-7, reset = false)
+(backend = "cartesian", D = 2, T = Float64, count = 8, branch = -1, omega = -0.38517480903486334, frequency = -0.3858099541477212, wrong_field = 0.2679395192807963, wrong_velocity = 0.0240774823857973, field_err = 0.000769508091564764, velocity_err = 0.00015509422342928963, electric_err = 0.001739636545644841, current_err = 0.0007695080915647942, phase_err = 0.0016489788479401302, pos_err = 0.00023260873096735135, drift = 0.00019279726265253316)
+(backend = "cartesian", D = 2, T = Float64, count = 16, branch = -1, omega = -0.38517480903486334, frequency = -0.38533346816154207, wrong_field = 0.26836776131360157, wrong_velocity = 0.01203641409634344, field_err = 0.00019215210392949642, velocity_err = 3.683319130731035e-5, electric_err = 0.00043455753466972903, current_err = 0.0001921521039296001, phase_err = 0.00041191459814382547, pos_err = 5.805164702051728e-5, drift = 4.8169884735549395e-5)
+(backend = "cartesian", D = 2, T = Float64, count = 32, branch = -1, omega = -0.38517480903486334, frequency = -0.3852144658773799, wrong_field = 0.26847476012333743, wrong_velocity = 0.00601811466381261, field_err = 4.8023990498222244e-5, velocity_err = 8.972171545239961e-6, electric_err = 0.00010861743834735846, current_err = 4.802399049824098e-5, phase_err = 0.00010295803771787071, pos_err = 1.4506639794158912e-5, drift = 1.2040635530896626e-5)
+(backend = "cartesian", D = 2, T = Float64, branch = -1, key = :field_err, orders = [2.001687723946051, 2.0004215802305287])
+(backend = "cartesian", D = 2, T = Float64, branch = -1, key = :velocity_err, orders = [2.0740666474121348, 2.037477291170997])
+(backend = "cartesian", D = 2, T = Float64, count = 8, branch = 1, omega = 1.1121398298305798, frequency = 1.1128375256229535, wrong_field = 0.45443653169460274, wrong_velocity = 0.07066638493142124, field_err = 0.0008219316914032693, velocity_err = 0.0017071111629932201, electric_err = 0.00018768081036485678, current_err = 0.0008219316914034818, phase_err = 0.0006273453873870682, pos_err = 0.0019472787337593332, drift = 0.00048793239119349074)
+(backend = "cartesian", D = 2, T = Float64, count = 16, branch = 1, omega = 1.1121398298305798, frequency = 1.1123141227738638, wrong_field = 0.45385255692912974, wrong_velocity = 0.03503854741869697, field_err = 0.00020525267394150146, velocity_err = 0.00041503535345980755, electric_err = 4.689861977371618e-5, current_err = 0.0002052526739416661, phase_err = 0.00015671855157872727, pos_err = 0.00048630351483556654, drift = 0.00012185540036391274)
+(backend = "cartesian", D = 2, T = Float64, count = 32, branch = 1, omega = 1.1121398298305798, frequency = 1.1121833948865072, wrong_field = 0.45370677678261717, wrong_velocity = 0.017447579595600678, field_err = 5.129880045750113e-5, velocity_err = 0.00010228703874958632, electric_err = 1.1723308218582614e-5, current_err = 5.129880045776e-5, phase_err = 3.9172282800148395e-5, pos_err = 0.00012154366713948816, drift = 3.045588152861267e-5)
+(backend = "cartesian", D = 2, T = Float64, branch = 1, key = :field_err, orders = [2.00161748334953, 2.000404020757238])
+(backend = "cartesian", D = 2, T = Float64, branch = 1, key = :velocity_err, orders = [2.0402508681010745, 2.020610886767256])
+(backend = "cartesian", D = 2, T = Float64, nb = 2, step = 1, relative_drift = 0.22905987997523355, measured = 0.22905987997523375, pair_err = 5.218491105064329e-16, reset = true)
+(backend = "cartesian", D = 2, T = Float64, nb = 2, step = 2, relative_drift = 0.19898012382448924, measured = 0.1989801238244896, pair_err = 9.535812974325001e-16, reset = true)
+(backend = "cartesian", D = 2, T = Float64, nb = 8, step = 1, relative_drift = 0.014316242498452154, measured = 0.01431624249845227, pair_err = 4.2201939719307884e-16, reset = false)
+(backend = "cartesian", D = 2, T = Float64, nb = 8, step = 2, relative_drift = 0.009256190037249404, measured = 0.009256190037249515, pair_err = 8.370863151902786e-16, reset = false)
+(backend = "cartesian", D = 2, T = Float32, count = 8, branch = -1, omega = -0.38517480903486334, frequency = -0.38581025935382096, wrong_field = 0.26793920078834854, wrong_velocity = 0.02407750869486876, field_err = 0.0007696936867181654, velocity_err = 0.00015503817584959595, electric_err = 0.0017398084014932, current_err = 0.0007696227918677737, phase_err = 0.0016497712312750767, pos_err = 0.00023370479226756042, drift = 0.00019174814224243164)
+(backend = "cartesian", D = 2, T = Float32, count = 16, branch = -1, omega = -0.38517480903486334, frequency = -0.385333938867588, wrong_field = 0.26836729801660375, wrong_velocity = 0.012036465104659014, field_err = 0.00019255545854716038, velocity_err = 3.6692766523324686e-5, electric_err = 0.0004354943107946556, current_err = 0.0001925296089350052, phase_err = 0.0004131366563753236, pos_err = 6.112320958196397e-5, drift = 4.89354133605957e-5)
+(backend = "cartesian", D = 2, T = Float32, count = 32, branch = -1, omega = -0.38517480903486334, frequency = -0.3852148162961303, wrong_field = 0.268474482733211, wrong_velocity = 0.0060180639462442415, field_err = 4.861669351849112e-5, velocity_err = 8.971240511170917e-6, electric_err = 0.00010971378181131284, current_err = 4.8655145733264683e-5, phase_err = 0.00010386780321169908, pos_err = 1.5662695118440994e-5, drift = 1.2099742889404297e-5)
+(backend = "cartesian", D = 2, T = Float32, branch = -1, key = :field_err, orders = [1.9990103927701937, 1.9857503387812863])
+(backend = "cartesian", D = 2, T = Float32, branch = -1, key = :velocity_err, orders = [2.079055912852342, 2.0321162887379853])
+(backend = "cartesian", D = 2, T = Float32, count = 8, branch = 1, omega = 1.1121398298305798, frequency = 1.112837536994319, wrong_field = 0.45443653458816446, wrong_velocity = 0.07066632390603411, field_err = 0.0008219224859989047, velocity_err = 0.0017070638911832702, electric_err = 0.00018770151461260714, current_err = 0.0008219224257483526, phase_err = 0.0006273556121496604, pos_err = 0.00194859439363412, drift = 0.00048732757568359375)
+(backend = "cartesian", D = 2, T = Float32, count = 16, branch = 1, omega = 1.1121398298305798, frequency = 1.1123138623943636, wrong_field = 0.4538523095245509, wrong_velocity = 0.03503854603156352, field_err = 0.0002050478181255241, velocity_err = 0.0004151703665456636, electric_err = 4.679506289056936e-5, current_err = 0.00020503682907997716, phase_err = 0.00015648442679228047, pos_err = 0.0004913536928217789, drift = 0.0001226663589477539)
+(backend = "cartesian", D = 2, T = Float32, count = 32, branch = 1, omega = 1.1121398298305798, frequency = 1.1121835437607321, wrong_field = 0.4537068589616679, wrong_velocity = 0.017447688966465588, field_err = 5.128439402771062e-5, velocity_err = 0.00010241072834720745, electric_err = 1.1945055574717818e-5, current_err = 5.126530095617546e-5, phase_err = 3.9306145666051506e-5, pos_err = 0.00012430891246704423, drift = 2.9921531677246094e-5)
+(backend = "cartesian", D = 2, T = Float32, branch = 1, key = :field_err, orders = [2.0030419500950782, 1.9993686103689432])
+(backend = "cartesian", D = 2, T = Float32, branch = 1, key = :velocity_err, orders = [2.039741678088125, 2.0193366155259067])
+(backend = "cartesian", D = 2, T = Float32, nb = 2, step = 1, relative_drift = 0.22905987997523355, measured = 0.22905991006823356, pair_err = 3.1935408724250094e-7, reset = true)
+(backend = "cartesian", D = 2, T = Float32, nb = 2, step = 2, relative_drift = 0.19898012382448924, measured = 0.1989802743469927, pair_err = 5.861992439921183e-7, reset = true)
+(backend = "cartesian", D = 2, T = Float32, nb = 8, step = 1, relative_drift = 0.014316242498452154, measured = 0.014316266734777443, pair_err = 2.3699684424126993e-7, reset = false)
+(backend = "cartesian", D = 2, T = Float32, nb = 8, step = 2, relative_drift = 0.009256190037249404, measured = 0.00925628301173729, pair_err = 4.0129122865903327e-7, reset = false)
+(backend = "cartesian", D = 3, T = Float64, count = 8, branch = -1, omega = -0.4156490709493521, frequency = -0.4165882638279357, wrong_field = 0.3668940996054877, wrong_velocity = 0.025909796210354, field_err = 0.0013191134882316827, velocity_err = 0.00012289831593160922, electric_err = 0.00392789206508422, current_err = 0.0013191134882318588, phase_err = 0.002259581325271487, pos_err = 0.00028331464898278565, drift = 0.00037163175290721995)
+(backend = "cartesian", D = 3, T = Float64, count = 16, branch = -1, omega = -0.4156490709493521, frequency = -0.4158836379920354, wrong_field = 0.3674583594976678, wrong_velocity = 0.012968948142837526, field_err = 0.0003291857087271815, velocity_err = 3.0226581426046145e-5, electric_err = 0.0009807275246085656, current_err = 0.0003291857087273698, phase_err = 0.0005643391482810234, pos_err = 7.064060152141997e-5, drift = 9.284413463017671e-5)
+(backend = "cartesian", D = 3, T = Float64, count = 32, branch = -1, omega = -0.4156490709493521, frequency = -0.4157076982787475, wrong_field = 0.3675994188591722, wrong_velocity = 0.006489109879966489, field_err = 8.225947563455045e-5, velocity_err = 7.561704617499499e-6, electric_err = 0.0002451042026625371, current_err = 8.225947563466964e-5, phase_err = 0.0001410500672152093, pos_err = 1.764843017466799e-5, drift = 2.3207059537178054e-5)
+(backend = "cartesian", D = 3, T = Float64, branch = -1, key = :field_err, orders = [2.0025950812909246, 2.0006479234588013])
+(backend = "cartesian", D = 3, T = Float64, branch = -1, key = :velocity_err, orders = [2.023575419684149, 1.9990344222718874])
+(backend = "cartesian", D = 3, T = Float64, count = 8, branch = 1, omega = 1.4840650880301123, frequency = 1.4852028714065875, wrong_field = 0.6859301494036144, wrong_velocity = 0.0947785897508731, field_err = 0.0014673868068445612, velocity_err = 0.0023753097286790563, electric_err = 0.0004085603849727037, current_err = 0.0014673868068448286, phase_err = 0.0007666667625645385, pos_err = 0.0038267869621088305, drift = 0.0010135221379354853)
+(backend = "cartesian", D = 3, T = Float64, count = 16, branch = 1, omega = 1.4840650880301123, frequency = 1.484349286542052, wrong_field = 0.6848893440732328, wrong_velocity = 0.04686529568951408, field_err = 0.0003662255511847542, velocity_err = 0.0005636068927120272, electric_err = 0.00010205601914058335, current_err = 0.0003662255511850623, phase_err = 0.00019150003206180877, pos_err = 0.0009551016762903011, drift = 0.00025297381370492644)
+(backend = "cartesian", D = 3, T = Float64, count = 32, branch = 1, omega = 1.4840650880301123, frequency = 1.4841361222163987, wrong_field = 0.6846297046825849, wrong_velocity = 0.023308342688944873, field_err = 9.151766053143907e-5, velocity_err = 0.00013712061038579347, electric_err = 2.5508762232199932e-5, current_err = 9.151766053174593e-5, phase_err = 4.786460301464679e-5, pos_err = 0.0002386759671425532, drift = 6.32180997834908e-5)
+(backend = "cartesian", D = 3, T = Float64, branch = 1, key = :field_err, orders = [2.0024448640498527, 2.0006103719685564])
+(backend = "cartesian", D = 3, T = Float64, branch = 1, key = :velocity_err, orders = [2.0753544855151294, 2.039243818738305])
+(backend = "cartesian", D = 3, T = Float64, nb = 2, step = 1, relative_drift = 0.21429506070069082, measured = 0.21429506070069151, pair_err = 4.848420224924966e-16, reset = true)
+(backend = "cartesian", D = 3, T = Float64, nb = 2, step = 2, relative_drift = 0.2117677787329706, measured = 0.21176777873297103, pair_err = 8.353931889879649e-16, reset = true)
+(backend = "cartesian", D = 3, T = Float64, nb = 8, step = 1, relative_drift = 0.013516060456466921, measured = 0.013516060456467312, pair_err = 4.319043429297676e-16, reset = false)
+(backend = "cartesian", D = 3, T = Float64, nb = 8, step = 2, relative_drift = 0.009256190037249404, measured = 0.009256190037250095, pair_err = 7.716668342609431e-16, reset = false)
+(backend = "cartesian", D = 3, T = Float32, count = 8, branch = -1, omega = -0.4156490709493521, frequency = -0.41658838911197893, wrong_field = 0.36689397607491786, wrong_velocity = 0.025909816243835523, field_err = 0.001319201789779178, velocity_err = 0.00012282117837088974, electric_err = 0.00392808462795837, current_err = 0.0013191354593581883, phase_err = 0.0022598827431068447, pos_err = 0.00028430203729205535, drift = 0.00037384033203125)
+(backend = "cartesian", D = 3, T = Float32, count = 16, branch = -1, omega = -0.4156490709493521, frequency = -0.4158832891258385, wrong_field = 0.3674587059048593, wrong_velocity = 0.012969008292236009, field_err = 0.0003289511804936572, velocity_err = 3.0121169860540142e-5, electric_err = 0.0009805345182511643, current_err = 0.0003289116839878103, phase_err = 0.0005634998195747087, pos_err = 7.081211121616104e-5, drift = 9.34600830078125e-5)
+(backend = "cartesian", D = 3, T = Float32, count = 32, branch = -1, omega = -0.4156490709493521, frequency = -0.4157078475670398, wrong_field = 0.36759930909594685, wrong_velocity = 0.006489027247135498, field_err = 8.2513398750068e-5, velocity_err = 7.579639415068375e-6, electric_err = 0.0002456873031522219, current_err = 8.247808194892566e-5, phase_err = 0.0001414092362903574, pos_err = 1.8825517642049674e-5, drift = 2.5272369384765625e-5)
+(backend = "cartesian", D = 3, T = Float32, branch = -1, key = :field_err, orders = [2.003719866018192, 1.9951731778450694])
+(backend = "cartesian", D = 3, T = Float32, branch = -1, key = :velocity_err, orders = [2.0277096414683125, 1.9905766811355823])
+(backend = "cartesian", D = 3, T = Float32, count = 8, branch = 1, omega = 1.4840650880301123, frequency = 1.4852027009466109, wrong_field = 0.6859299832470515, wrong_velocity = 0.09477865118957073, field_err = 0.0014672437554486503, velocity_err = 0.0023753731281703043, electric_err = 0.0004084950260383383, current_err = 0.001467199572282536, phase_err = 0.0007665519023889455, pos_err = 0.003828210294717244, drift = 0.0010144710540771484)
+(backend = "cartesian", D = 3, T = Float32, count = 16, branch = 1, omega = 1.4840650880301123, frequency = 1.48434920281838, wrong_field = 0.6848892336979973, wrong_velocity = 0.046865439516976116, field_err = 0.0003661032745584349, velocity_err = 0.000563731223243559, electric_err = 0.00010208667063888003, current_err = 0.00036605425419091516, phase_err = 0.00019144361696743495, pos_err = 0.000960272040141087, drift = 0.0002551078796386719)
+(backend = "cartesian", D = 3, T = Float32, count = 32, branch = 1, omega = 1.4840650880301123, frequency = 1.48413598875553, wrong_field = 0.684629521675808, wrong_velocity = 0.023308515531128712, field_err = 9.13124815228042e-5, velocity_err = 0.00013737479247722341, electric_err = 2.548267704530578e-5, current_err = 9.12793340266759e-5, phase_err = 4.777467375904898e-5, pos_err = 0.0002412601874386763, drift = 6.580352783203125e-5)
+(backend = "cartesian", D = 3, T = Float32, branch = 1, key = :field_err, orders = [2.0027859852631518, 2.003366696582204])
+(backend = "cartesian", D = 3, T = Float32, branch = 1, key = :velocity_err, orders = [2.0750747715481217, 2.0368901740952436])
+(backend = "cartesian", D = 3, T = Float32, nb = 2, step = 1, relative_drift = 0.2142950722545306, measured = 0.214295136438615, pair_err = 2.9455897975283453e-7, reset = true)
+(backend = "cartesian", D = 3, T = Float32, nb = 2, step = 2, relative_drift = 0.2117677906162754, measured = 0.2117679720482379, pair_err = 6.173154229739435e-7, reset = true)
+(backend = "cartesian", D = 3, T = Float32, nb = 8, step = 1, relative_drift = 0.013516061186159074, measured = 0.013516212881224919, pair_err = 2.1539859792871088e-7, reset = false)
+(backend = "cartesian", D = 3, T = Float32, nb = 8, step = 2, relative_drift = 0.009256192163242456, measured = 0.009256348311657548, pair_err = 4.858361419374219e-7, reset = false)
+name = "sound140"
+args = ["cartesian"]
+(cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(device_run = true, T = Float64, N = 16, quadratic = false, density = 0.8527391293679464, pressure = 0.8527391293679397, E = (0.8527489723639483, 0.8527489723639484), V = (0.3974537822520815, 0.39745378225208156), predicted = 0.8527392649042416, predicted_v = 0.397448469067595, defect = 9.707459706853605e-6, den_err = 0.04259376703989137, vel_err = 0.09966775996481703, E_err = 0.04258271589259588, p_err = 0.04259376703989881)
+(device_run = true, T = Float64, N = 32, quadratic = false, density = 0.8811887241694323, pressure = 0.881188724169436, E = (0.8811992677322507, 0.8811992677322502), V = (0.4301257791347558, 0.43012577913475486), predicted = 0.8811887586247692, predicted_v = 0.43011959889738915, defect = 1.0509107481460056e-5, den_err = 0.010652205488328792, vel_err = 0.02565751411151873, E_err = 0.010640367785083038, p_err = 0.010652205488324573)
+(device_run = true, T = Float64, N = 64, quadratic = false, density = 0.8882990889414386, pressure = 0.8882990889414386, E = (0.8883097890721032, 0.888309789072103), V = (0.43861490249908075, 0.4386149024990804), predicted = 0.8882990922581412, predicted_v = 0.4386084908019549, defect = 1.069681396204114e-5, den_err = 0.0026690986777094805, vel_err = 0.006427526133468198, E_err = 0.002657085189130437, p_err = 0.0026690986777094805)
+(device_run = true, T = Float64, quadratic = false, key = :den_err, orders = [1.999490164573161, 1.9967276158779124])
+(device_run = true, T = Float64, quadratic = false, key = :vel_err, orders = [1.9577455059103048, 1.9970459223129922])
+(device_run = true, T = Float64, quadratic = false, key = :E_err, orders = [2.000719948135978, 2.0016316304563135])
+(device_run = true, T = Float64, quadratic = false, key = :p_err, orders = [1.9994901645739847, 1.996727615877341])
+(device_run = true, T = Float64, N = 16, quadratic = true, density = 0.8527392788888294, pressure = 0.8527372624947406, E = (0.8527392788888296, 0.8527392788888295), V = (0.39744852654083346, 0.39744852654083324), predicted = 0.8527392649042416, predicted_v = 0.397448469067595, defect = 2.0024095009896214e-6, den_err = 0.04259359916648153, vel_err = 0.09967966546551277, E_err = 0.04259359916648142, p_err = 0.04259586305728025)
+(device_run = true, T = Float64, N = 32, quadratic = true, density = 0.8811887949342156, pressure = 0.8811862983822087, E = (0.8811887949342136, 0.8811887949342146), V = (0.4301196855998031, 0.43011968559980285), predicted = 0.8811887586247692, predicted_v = 0.43011959889738915, defect = 2.4602425604536293e-6, den_err = 0.010652126037718035, vel_err = 0.025671317492485413, E_err = 0.010652126037720255, p_err = 0.010654929022089199)
+(device_run = true, T = Float64, N = 64, quadratic = true, density = 0.8882991357367119, pressure = 0.888296507543666, E = (0.8882991357367126, 0.8882991357367124), V = (0.4386085865312403, 0.4386085865312406), predicted = 0.8882990922581412, predicted_v = 0.4386084908019549, defect = 2.5847144752288997e-6, den_err = 0.002669046138679909, vel_err = 0.0064418333805681405, E_err = 0.002669046138679465, p_err = 0.0026719969220050377)
+(device_run = true, T = Float64, quadratic = true, key = :den_err, orders = [1.999495239050517, 1.9967452538971373])
+(device_run = true, T = Float64, quadratic = true, key = :vel_err, orders = [1.9571418873502404, 1.9946140885047086])
+(device_run = true, T = Float64, quadratic = true, key = :E_err, orders = [1.9994952390502123, 1.996745253897678])
+(device_run = true, T = Float64, quadratic = true, key = :p_err, orders = [1.9991923389857091, 1.9955307316064912])
+(device_run = true, T = Float32, N = 16, quadratic = false, density = 0.8527408225351324, pressure = 0.8527404367636973, E = (0.8527501757644594, 0.8527501956876509), V = (0.39745420206757415, 0.3974542099005272), predicted = 0.8527392649042416, predicted_v = 0.397448469067595, defect = 1.093078340930198e-5, den_err = 0.042591866049586646, vel_err = 0.09966680897770919, E_err = 0.04258136478402064, p_err = 0.04259229917146856)
+(device_run = true, T = Float32, N = 32, quadratic = false, density = 0.8811892505285294, pressure = 0.8811891361117676, E = (0.8811998074345913, 0.8811998182529129), V = (0.43012568269468304, 0.43012568179155836), predicted = 0.8811887586247692, predicted_v = 0.43011959889738915, defect = 1.1059628143739175e-5, den_err = 0.01065161452274166, vel_err = 0.025657734618209305, E_err = 0.010639761838472372, p_err = 0.010651742983271983)
+(device_run = true, T = Float32, N = 64, quadratic = false, density = 0.8882978954576447, pressure = 0.8882969471815989, E = (0.8883076525896659, 0.8883075899835622), V = (0.438614583414588, 0.43861457933562964), predicted = 0.8882990922581412, predicted_v = 0.4386084908019549, defect = 8.560331524742892e-6, den_err = 0.0026704386523674906, vel_err = 0.006428258179523749, E_err = 0.0026595541987058935, p_err = 0.0026715033219312234)
+(device_run = true, T = Float32, quadratic = false, key = :den_err, orders = [1.999505815022688, 1.9959234772232426])
+(device_run = true, T = Float32, quadratic = false, key = :vel_err, orders = [1.9577193414599443, 1.9968940185468642])
+(device_run = true, T = Float32, quadratic = false, key = :E_err, orders = [2.0007563328789355, 2.0002095149029344])
+(device_run = true, T = Float32, quadratic = false, key = :p_err, orders = [1.9995030868137895, 1.9953658069604014])
+(device_run = true, T = Float32, N = 16, quadratic = true, density = 0.8527396669768569, pressure = 0.8527377315846949, E = (0.8527397097239195, 0.8527396976486812), V = (0.3974489585696126, 0.3974489629681734), predicted = 0.8527392649042416, predicted_v = 0.397448469067595, defect = 1.533319546664913e-6, den_err = 0.042593163443663484, vel_err = 0.09967868681225533, E_err = 0.0425931290071111, p_err = 0.04259533639017821)
+(device_run = true, T = Float32, N = 32, quadratic = true, density = 0.8811878070028455, pressure = 0.8811857330551361, E = (0.881188093442576, 0.881188077824983), V = (0.4301195417914864, 0.4301195385850284), predicted = 0.8811887586247692, predicted_v = 0.43011959889738915, defect = 3.0255696330527826e-6, den_err = 0.010653235229989066, vel_err = 0.025671650517725464, E_err = 0.010652931166538093, p_err = 0.010655563738668272)
+(device_run = true, T = Float32, N = 64, quadratic = true, density = 0.8882985345490636, pressure = 0.8882956750216928, E = (0.8882982332088902, 0.8882983073581243), V = (0.43860824791182024, 0.43860825252686836), predicted = 0.8882990922581412, predicted_v = 0.4386084908019549, defect = 3.4172364483664452e-6, den_err = 0.0026697211174416813, vel_err = 0.006442600438260393, E_err = 0.0026700594447803816, p_err = 0.002672931629582931)
+(device_run = true, T = Float32, quadratic = true, key = :den_err, orders = [1.9993302623633737, 1.996530673052374])
+(device_run = true, T = Float32, quadratic = true, key = :vel_err, orders = [1.9571090074564028, 1.994461026098833])
+(device_run = true, T = Float32, quadratic = true, key = :E_err, orders = [1.9993702737731411, 1.9963066775336382])
+(device_run = true, T = Float32, quadratic = true, key = :p_err, orders = [1.9990885618759364, 1.9951120810029508])
+name = "gate140"
+args = ["legacy"]
+(backend = "legacy", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(backend = "legacy", D = 1, T = Float64, count = 8, branch = -1, omega = -0.35690784477247395, frequency = -0.35725591519486444, wrong_field = 0.16616474327485414, wrong_velocity = 0.02234007054275864, field_err = 0.0003842454505428313, velocity_err = 0.00018441004744895403, electric_err = 0.0005906072075976247, current_err = 0.00038424545054279276, phase_err = 0.0009752389236845627, pos_err = 0.0, drift = 5.4686242253576545e-5)
+(backend = "legacy", D = 1, T = Float64, count = 16, branch = -1, omega = -0.35690784477247395, frequency = -0.3569948140633668, wrong_field = 0.16641473064199894, wrong_velocity = 0.01116124437679747, field_err = 9.599498482019245e-5, velocity_err = 4.502695309149438e-5, electric_err = 0.00014758338421766592, current_err = 9.599498482014182e-5, phase_err = 0.0002436743606695213, pos_err = 0.0, drift = 1.3663304341549054e-5)
+(backend = "legacy", D = 1, T = Float64, count = 32, branch = -1, omega = -0.35690784477247395, frequency = -0.35692958407765396, wrong_field = 0.16647719414414142, wrong_velocity = 0.005578595706200129, field_err = 2.399460142544646e-5, velocity_err = 1.1122593007859666e-5, electric_err = 3.6891573326955704e-5, current_err = 2.399460142543321e-5, phase_err = 6.0910135482927785e-5, pos_err = 7.177899325825067e-18, drift = 3.4153106727718985e-6)
+(backend = "legacy", D = 1, T = Float64, branch = -1, key = :field_err, orders = [2.000997238053838, 2.000249186743037])
+(backend = "legacy", D = 1, T = Float64, branch = -1, key = :velocity_err, orders = [2.0340565010938505, 2.0172956934293915])
+(backend = "legacy", D = 1, T = Float64, count = 8, branch = 1, omega = 0.7681413614845306, frequency = 0.7685007527034257, wrong_field = 0.2443103425216226, wrong_velocity = 0.048471287354726, field_err = 0.0003945317998006307, velocity_err = 0.000949651823487465, electric_err = 9.090897362604729e-5, current_err = 0.00039453179980076625, phase_err = 0.00046787119782276676, pos_err = 0.0, drift = 0.00011782772951807186)
+(backend = "legacy", D = 1, T = Float64, count = 16, branch = 1, omega = 0.7681413614845306, frequency = 0.7682311606681766, wrong_field = 0.24402780122249104, wrong_velocity = 0.024118865831513125, field_err = 9.856622220741827e-5, velocity_err = 0.00023394291771199006, electric_err = 2.2723483592359316e-5, current_err = 9.856622220745424e-5, phase_err = 0.00011690450241141903, pos_err = 0.0, drift = 2.9439154268673384e-5)
+(backend = "legacy", D = 1, T = Float64, count = 32, branch = 1, omega = 0.7681413614845306, frequency = 0.7681638082437602, wrong_field = 0.24395722977339407, wrong_velocity = 0.012030677248331621, field_err = 2.4637388923386336e-5, velocity_err = 5.8050895119733585e-5, electric_err = 5.680636027441758e-6, current_err = 2.4637388923383917e-5, phase_err = 2.922217231771107e-5, pos_err = 1.5143753726292416e-18, drift = 7.358678394631113e-6)
+(backend = "legacy", D = 1, T = Float64, branch = 1, key = :field_err, orders = [2.000976350825014, 2.000243965219088])
+(backend = "legacy", D = 1, T = Float64, branch = 1, key = :velocity_err, orders = [2.0212421126709774, 2.0107663357161054])
+(backend = "legacy", D = 1, T = Float64, nb = 2, step = 1, relative_drift = 0.22905987997523355, measured = 0.22905987997523375, pair_err = 2.6766507790745728e-16, reset = true)
+(backend = "legacy", D = 1, T = Float64, nb = 2, step = 2, relative_drift = 0.19898012382448924, measured = 0.19898012382448968, pair_err = 6.955527313080394e-16, reset = true)
+(backend = "legacy", D = 1, T = Float64, nb = 8, step = 1, relative_drift = 0.014316242498452154, measured = 0.01431624249845227, pair_err = 3.399349888776296e-16, reset = false)
+(backend = "legacy", D = 1, T = Float64, nb = 8, step = 2, relative_drift = 0.009256190037249402, measured = 0.00925619003724918, pair_err = 6.790196084696702e-16, reset = false)
+name = "cuda_hybrid"
+args = Any[]
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 23.052 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+name = "cuda_models"
+args = Any[]
+Test Summary:                          | Pass  Total     Time
+CAM-CL on CUDA, Cartesian and original | 2935   2935  6m34.2s
+exit = 0

@@ -27,7 +27,8 @@ function mixed(kind, small)
         st = init!(cuda_hybrid_stepper(n, L, m, [ion]; dt = h, B))
         step!(st)
     else
-        st = init_camcl!(cuda_camcl_stepper(n, L, m, [ion]; dt = h, B))
+        kw = kind == :cartesian ? (; cartesian = true) : (;)
+        st = init_camcl!(cuda_camcl_stepper(n, L, m, [ion]; dt = h, B, kw...))
         step_camcl!(st, h; NB = 2)
         @test cuda_camcl_host_snapshot(st).core.step == 1
     end
@@ -38,7 +39,7 @@ function mixed(kind, small)
     return true
 end
 @testset "Parallel steady state" begin
-    for kind in (:rk4, :legacy), small in (1.0, 1 / 16)
+    for kind in (:rk4, :legacy, :cartesian), small in (1.0, 1 / 16)
         @test mixed(kind, small)
     end
 end

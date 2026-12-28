@@ -136,7 +136,10 @@ function _CH.cuda_hybrid_host_diagnostics(
     st::_CH.CUDAHybridStepper,
     species::AbstractVector = st.species,
 )
-    s = _CH.cuda_hybrid_host_snapshot(st, species)
+    return _ch_snapshot_diagnostics(_CH.cuda_hybrid_host_snapshot(st, species))
+end
+
+function _ch_snapshot_diagnostics(s)
     D, T = length(s.configuration.n), typeof(s.time)
     populations = _CH.ParticleSet{D,T}[
         _CH.ParticleSet{D,T}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m) for r in s.species

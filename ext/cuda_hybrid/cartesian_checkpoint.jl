@@ -105,7 +105,7 @@ function _cx_host_particles(species, c, ::Val{D}, ::Type{T}) where {D,T}
     return arrays
 end
 
-function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
+function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T}
     c = st.configuration
     keys = _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
     _cx_live(c) && (keys = (_CH_SNAPSHOT_KEYS..., :opening))
@@ -113,7 +113,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     _cx_mixture(c) && (keys = _CH_FRICTION_SNAPSHOT_KEYS)
     _cx_compensated(c) && !_cx_cgl(c) && (keys = (keys..., :offsets))
     _ch_keys(s, keys)
-    s.integrator === :cuda_hybrid_cartesian &&
+    s.integrator === (cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian) &&
         s.schema === _cx_schema(c) &&
         (
             s.policy === _CH_POLICY ||
@@ -136,8 +136,10 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     s.initialized === true && s.time isa T && s.primed isa Bool ||
         throw(ArgumentError("invalid Cartesian hybrid clock"))
     _cx_phase(s.time, s.step, s.last_dt, s.primed)
-    _ch_rk4_clock(s.time, s.step, s.last_dt, c.NB)
-    s.primed && _cx_interval(T, s.last_dt, c.NB)
+    if !cyclic
+        _ch_rk4_clock(s.time, s.step, s.last_dt, c.NB)
+        s.primed && _cx_interval(T, s.last_dt, c.NB)
+    end
     _cx_check_rates(st, s.step, s.last_dt, get(s, :last_dissipation, nothing))
     s.velocity_phase === (s.primed ? :integer_fields_half_velocity : :loaded_integer) &&
         s.velocity_offset === (s.primed ? -s.last_dt / 2 : zero(T)) ||
@@ -214,13 +216,17 @@ function _CH._checkpoint_state(st::_CartesianHybrid, species::AbstractVector)
     return saved
 end
 
-function _ch_snapshot_locked(st::_CartesianHybrid, species)
+function _ch_snapshot_locked(st::_CartesianHybrid, species; cyclic_B = nothing)
     return _ch_scope(st) do
-        _cx_boundary(st, species)
-        _cx_replay!(st, st.fields, st.last_dt, st.last_policy)
+        cyclic = cyclic_B !== nothing
+        _cx_boundary(st, species; cyclic)
+        # CAM-CL permits a pending edit to public B. Its carried force
+        # still belongs to the last published cyclic pair average.
+        fields = cyclic ? (; st.fields..., B = cyclic_B) : st.fields
+        _cx_replay!(st, fields, st.last_dt, st.last_policy)
         metadata = _cx_metadata(st)
         saved = (
-            integrator = :cuda_hybrid_cartesian,
+            integrator = cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian,
             schema = _cx_schema(st.configuration),
             policy = st.last_policy,
             configuration = st.configuration,
@@ -261,20 +267,24 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species)
             offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
             saved = (; saved..., offsets)
         end
-        _cx_host_state(saved, st)
+        _cx_host_state(saved, st; cyclic)
         return saved
     end
 end
 
-function _CH._restore_checkpoint_state!(
+_CH._restore_checkpoint_state!(st::_CartesianHybrid, species::AbstractVector, s) =
+    _cx_restore!(st, species, s)
+
+function _cx_restore!(
     st::_CartesianHybrid{D,T,P},
     species::AbstractVector,
-    s,
+    s;
+    cyclic_B = nothing,
 ) where {D,T,P}
     prepared = _ch_scope(st) do
         _cx_storage(st, species)
         _cx_metadata(st)
-        _cx_host_state(s, st)
+        _cx_host_state(s, st; cyclic = cyclic_B !== nothing)
         rows = P[
             _CH.ParticleSet{D,T}(
                 map(_ch_device_vector, r.x),
@@ -308,7 +318,8 @@ function _CH._restore_checkpoint_state!(
         if _cx_live(st.configuration)
             foreach(copyto!, _cx_opening_arrays(st.candidate.opening), _cx_opening_arrays(s.opening))
         end
-        _cx_replay!(st, st.candidate, s.last_dt, s.policy)
+        fields = cyclic_B === nothing ? st.candidate : (; st.candidate..., B = cyclic_B)
+        _cx_replay!(st, fields, s.last_dt, s.policy)
         CUDA.synchronize(st.stream)
         (
             rows,

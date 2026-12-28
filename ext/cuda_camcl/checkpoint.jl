@@ -241,26 +241,30 @@ _CH._restore_checkpoint_state!(st::_ResidentCUDACAMCL, s) = _cc_restore!(st, st.
 
 function _CH.save_checkpoint(
     path::AbstractString,
-    st::_ResidentCUDACAMCL,
+    st::Union{_ResidentCUDACAMCL,_CartesianCAMCL},
     species::AbstractVector = st.species,
 )
     _CH._atomic_serialize(path, _cc_snapshot(st, species; checkpoint = true))
     return path
 end
 
-function _CH.load_checkpoint!(st::_ResidentCUDACAMCL, species::AbstractVector, path::AbstractString)
+function _CH.load_checkpoint!(
+    st::Union{_ResidentCUDACAMCL,_CartesianCAMCL},
+    species::AbstractVector,
+    path::AbstractString,
+)
     return _cc_restore!(st, species, Serialization.deserialize(path))
 end
-_CH.load_checkpoint!(st::_ResidentCUDACAMCL, path::AbstractString) =
+_CH.load_checkpoint!(st::Union{_ResidentCUDACAMCL,_CartesianCAMCL}, path::AbstractString) =
     _CH.load_checkpoint!(st, st.species, path)
 
 function _CH.archive_run(
     path::AbstractString,
-    st::_ResidentCUDACAMCL,
+    st::Union{_ResidentCUDACAMCL,_CartesianCAMCL},
     species::AbstractVector = st.species;
     rng_seed::Integer = 0,
     normalization::AbstractString = "Omega_ci",
-    boundary_desc::AbstractString = "Periodic D1 resident CUDA ideal CAM-CL",
+    boundary_desc::AbstractString = "Periodic D$(length(st.core.g.n)) resident CUDA ideal CAM-CL",
     kwargs...,
 )
     s = _cc_snapshot(st, species; checkpoint = true)
@@ -268,10 +272,14 @@ function _CH.archive_run(
     return _CH.save_run(path, s, meta)
 end
 
-function _CH.load_archive!(st::_ResidentCUDACAMCL, species::AbstractVector, path::AbstractString)
+function _CH.load_archive!(
+    st::Union{_ResidentCUDACAMCL,_CartesianCAMCL},
+    species::AbstractVector,
+    path::AbstractString,
+)
     return _cc_restore!(st, species, _CH.load_run(path).state)
 end
-_CH.load_archive!(st::_ResidentCUDACAMCL, path::AbstractString) =
+_CH.load_archive!(st::Union{_ResidentCUDACAMCL,_CartesianCAMCL}, path::AbstractString) =
     _CH.load_archive!(st, st.species, path)
 
 function _cc_midpoint_diagnostics(opening, dx)
