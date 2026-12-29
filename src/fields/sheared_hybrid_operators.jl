@@ -78,7 +78,7 @@ end
     return (head + 0x1p-96 * size) * (1 + 0x1p-50) + 0x1p-900, size
 end
 
-function _sheared_divergence_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
+function _sheared_modal_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
     g, hats = st.g, st.work.hats
     magnitude = maximum(a -> maximum(abs, a), beta)
     safe = SpectralOperators._fft_safe_magnitude(T, length(beta[1]), one(T))
@@ -99,6 +99,17 @@ function _sheared_divergence_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
     return ShearedHybridFieldReport{T}(values..., all(isfinite, values))
 end
 
+function _sheared_divergence_receipt(st, beta)
+    # Each derivative annihilates its own line constant. A direct FFT of
+    # that constant can give a nonzero residual equal to its entire scale.
+    # Reuse the inactive Laplacian arrays after Ohm's law. The physical
+    # field and every nonzero longitudinal mode stay intact.
+    reduced = ntuple(Val(3)) do d
+        _implicit_em_divergence_lines!(st.work.lapJ[d], beta[d], Val(d))
+    end
+    return _sheared_modal_receipt(st, reduced)
+end
+
 function _sh_pressure_gate(pe, Te)
     # The block refresh tolerance cannot license an unphysical low-density cell.
     admitted = iszero(Te) ? all(iszero, pe) : all(x -> isfinite(x) && x > 0, pe)
@@ -110,17 +121,26 @@ function _sh_pressure_gate(pe, Te)
     return nothing
 end
 
-function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}, stored_E) where {T}
+function _sheared_complete_fields!(
+    st,
+    beta::NTuple{3,Array{T,3}},
+    stored_E,
+    legacy = false,
+) where {T}
     f, w, g = st.work.fields, st.work, st.g
     _shear_flux_to_physical!(f.B, beta, st.mesh)
     _shear_covariant!(w.Bcov, f.B, st.mesh)
-    curl!(w.curl, w.Bcov, g)
+    # A covector component depending only on its own coordinate has
+    # zero curl. Even a uniform Cartesian field can have such a component
+    # in the shear basis. Shift it before the FFT of each transverse plane.
+    legacy ? curl!(w.curl, w.Bcov, g) : _implicit_em_curl!(w.curl, w.Bcov, g, w.lapJ)
     all(a -> all(isfinite, a), w.curl) ||
         throw(ArgumentError("sheared logical current is not finite"))
     _shear_flux_to_physical!(f.J, w.curl, st.mesh)
     electron_pressure!(f.pe, f.n, st.closure)
     _sh_pressure_gate(f.pe, st.closure.Te)
-    gradient!(w.gradient, f.pe, g)
+    pressure = legacy ? f.pe : _implicit_em_transverse_input!(w.lapJ[1], f.pe)
+    gradient!(w.gradient, pressure, g)
     all(a -> all(isfinite, a), w.gradient) ||
         throw(ArgumentError("sheared pressure gradient is not finite"))
     for I in CartesianIndices(f.pe)
@@ -136,13 +156,14 @@ function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}, stored_E) whe
         throw(ArgumentError("sheared Ohm field underflows as a whole"))
     # Current has already materialized into f.J, so reuse curl for the admitted
     # Faraday rate, including at init/endpoint/restore preparation.
-    _sheared_faraday!(w.curl, st)
-    return _sheared_divergence_receipt(st, beta)
+    _sheared_faraday!(w.curl, st, legacy)
+    return legacy ? _sheared_modal_receipt(st, beta) : _sheared_divergence_receipt(st, beta)
 end
 
-function _sheared_faraday!(out, st)
+function _sheared_faraday!(out, st, legacy)
     _shear_covariant!(st.work.Ecov, st.work.fields.E, st.mesh)
-    curl!(out, st.work.Ecov, st.g)
+    legacy ? curl!(out, st.work.Ecov, st.g) :
+    _implicit_em_curl!(out, st.work.Ecov, st.g, st.work.lapJ)
     _faraday_negate!(out)
     all(a -> all(isfinite, a), out) ||
         throw(ArgumentError("sheared magnetic rate is not representable"))

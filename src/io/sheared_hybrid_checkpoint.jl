@@ -15,7 +15,7 @@ const _SH_CHECKPOINT_KEYS = (
 )
 const _SH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
-function _sh_configuration(st)
+function _sh_configuration(st, schema = 3)
     return (
         dimension = 3,
         precision = eltype(st.beta[1]),
@@ -42,7 +42,8 @@ function _sh_configuration(st)
         div_rtol = st.div_rtol,
         div_atol = st.div_atol,
         refresh_rtol = st.refresh_rtol,
-        divergence_norm = :normalized_modal_component_max,
+        divergence_norm = schema == 2 ? :normalized_modal_component_max :
+                          :centered_modal_component_max,
         refresh_norm = :relative_block_max_no_absolute_tolerance,
     )
 end
@@ -92,11 +93,11 @@ end
 function _sh_checkpoint_data(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}) where {T}
     _sh_checkpoint_keys(s, _SH_CHECKPOINT_KEYS)
     s.integrator === :sheared_periodic_hybrid &&
-        s.schema === 2 &&
+        (s.schema === 2 || s.schema === 3) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported sheared checkpoint family/schema/phase"))
-    configuration = _sh_configuration(st)
+    configuration = _sh_configuration(st, s.schema)
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("sheared checkpoint map/closure/fixed configuration differs"))
     s.time isa T && s.step isa Int && s.last_dt isa T ||
@@ -117,7 +118,11 @@ function _sh_checkpoint_data(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}) 
     )
     _sh_pressure_gate(s.fields.pe, st.closure.Te)
     _sh_copy!(st.work.endpoint, populations, s.beta)
-    report = _sh_prepare!(st, st.work.endpoint, s.fields.E)
+    # Schema 2 used unshifted FFTs for the fields and their receipt.
+    # Validate the old endpoint first, including all relative field checks.
+    legacy = s.schema == 2
+    _sheared_moments!(st, st.work.endpoint.species)
+    report = _sheared_complete_fields!(st, st.work.endpoint.beta, s.fields.E, legacy)
     isequal(s.last_report, report) ||
         throw(ArgumentError("sheared divergence receipt differs from the saved magnetic flux"))
     isequal(s.fields.n, st.work.fields.n) && isequal(s.fields.Ji, st.work.fields.Ji) ||
@@ -130,7 +135,10 @@ function _sh_checkpoint_data(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}) 
             st.refresh_rtol,
         )
     end
-    return populations
+    if legacy
+        report = _sheared_complete_fields!(st, st.work.endpoint.beta, nothing)
+    end
+    return populations, report
 end
 function _validate_checkpoint_state(@nospecialize(s), st::ShearedPeriodicHybridPIC)
     _sh_checkpoint_data(s, st)
@@ -144,7 +152,7 @@ function _checkpoint_state(st::ShearedPeriodicHybridPIC, species::AbstractVector
     end)
     return (
         integrator = :sheared_periodic_hybrid,
-        schema = 2,
+        schema = 3,
         configuration = _sh_configuration(st),
         phase = :synchronous_integer,
         initialized = true,
@@ -173,15 +181,15 @@ function _restore_checkpoint_state!(
     @nospecialize(saved),
 )
     _sh_bind(st, species; values = false)
-    populations = _sh_checkpoint_data(saved, st)
+    populations, report = _sh_checkpoint_data(saved, st)
     return _sh_publish!(
         st,
         st.work.endpoint,
-        saved.fields,
+        saved.schema == 2 ? st.work.fields : saved.fields,
         saved.time,
         saved.step,
         saved.last_dt,
-        saved.last_report,
+        report,
         populations,
     )
 end

@@ -276,6 +276,49 @@ end
     )
 end
 
+@testset "The magnetic divergence ignores only line constants in $T" for T in (Float32, Float64)
+    mesh = PeriodicShearGrid(FourierGrid((3, 3, 7), T.((3, 3, 3))); amplitude = 1 / 4)
+    ions = ParticleSet{3,T}(63)
+    load_sheared_uniform!(ions, mesh; number_density = 1)
+    st = init!(ShearedPeriodicHybridPIC(mesh, [ions]; Te = 0))
+    @test iszero(st.last_report.divergence) && iszero(st.last_report.source_norm)
+    @test all(isone, st.beta[3])
+    # Separate offsets on parallel lines are also in the null space.
+    st.beta[3][1, 1, :] .= 2
+    @test iszero(init!(st).last_report.divergence)
+    st.beta[3][1, 1, 1] = nextfloat(T(2))
+    @test_throws "divergence gate" init!(st)
+
+    old = init!(ShearedPeriodicHybridPIC(mesh, [ions]; Te = 0, div_atol = 1024eps(T)))
+    state = H._checkpoint_state(old, [ions])
+    @test state.schema === 3
+    legacy = merge(
+        state,
+        (;
+            schema = 2,
+            configuration = H._sh_configuration(old, 2),
+            last_report = H._sheared_modal_receipt(old, state.beta),
+        ),
+    )
+    @test_throws "configuration" H._validate_checkpoint_state(merge(state, (; schema = 2)), old)
+    H._restore_checkpoint_state!(old, [ions], legacy)
+    @test isequal(H._checkpoint_state(old, [ions]), state)
+
+    # A constant in the pressure gradient or either curl can inject a
+    # spurious Faraday rate even when the opening divergence is exactly zero.
+    n = (7, 7, 7)
+    cube = PeriodicShearGrid(FourierGrid(n, T.(n)); amplitude = 1 / 4)
+    p = ParticleSet{3,T}(prod(n))
+    load_sheared_uniform!(p, cube; number_density = 1)
+    for B0 in ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+        quiet = init!(ShearedPeriodicHybridPIC(cube, [p]; Te = 1 / 2, B0))
+        start = map(copy, quiet.beta)
+        step!(quiet, [p], T(1 / 1024))
+        @test quiet.beta == start
+        @test all(a -> all(iszero, a), (quiet.fields.J..., quiet.fields.E..., p.v...))
+    end
+end
+
 @testset "A relative block tolerance cannot erase positive pressure" begin
     function warm()
         mesh, ions = wave_mesh(), ParticleSet{3,Float64}(45)

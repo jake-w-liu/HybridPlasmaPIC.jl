@@ -1,0 +1,6 @@
+(julia = v"1.13.6", threads = 1)
+schema 2 actual writer Float32 ShearedHybridFieldReport{Float32}(8.322379f-8, 0.00012207034f0, 8.322379f-8, true)
+schema 2 actual writer Float64 ShearedHybridFieldReport{Float64}(1.5501637768927252e-16, 2.27373675445542e-13, 1.5501637768927252e-16, true)
+Test Summary:        | Pass  Total  Time
+A251 old integration |    2      2  9.2s
+exit = 0

@@ -1,0 +1,18 @@
+A251, Julia 1.13.5, one Julia and BLAS thread, -O1 --check-bounds=yes
+Excerpt from the combined run of benchmark/sheared_hall_wave.jl and neighboring studies.
+(T = Float32, expected = 0.007173504075259944, ion = 0.0071735037f0, current = 0.0071735037f0, particle_defect = 1.0187349f-9, curl_defect = -9.460628f-9)
+(T = Float64, expected = 0.007173504075259944, ion = 0.007173504075259942, current = 0.0071735040752599465, particle_defect = -9.51675748517147e-18, curl_defect = 3.0906913853391334e-17)
+(nz = 5, steps = 4, wave = (alpha = 0.8272542485937369, omega = 2.038240964990934, u = 0.05520424390969369), field = 1.3976439163853298e-7, velocity = 6.172470052832473e-8, orbit = 3.0987033502873666e-8, continuum = 0.007356204314962181, drift = 4.343370930352023e-9)
+(nz = 5, steps = 8, wave = (alpha = 0.8272542485937369, omega = 2.038240964990934, u = 0.05520424390969369), field = 8.73632963552773e-9, velocity = 3.8582597695168085e-9, orbit = 1.9344161058449372e-9, continuum = 0.007356074539919526, drift = 1.3593733013466045e-10)
+(steps = 8, observable = :field, order = 3.9998257433744207)
+(steps = 8, observable = :velocity, order = 3.9998257460490962)
+(steps = 8, observable = :orbit, order = 4.001694580627217)
+(nz = 5, steps = 16, wave = (alpha = 0.8272542485937369, omega = 2.038240964990934, u = 0.05520424390969369), field = 5.460371217609765e-10, velocity = 2.4114851868320256e-10, orbit = 1.2082133840196267e-10, continuum = 0.007356066378491606, drift = 4.249746611487887e-12)
+(steps = 16, observable = :field, order = 3.9999563527483466)
+(steps = 16, observable = :velocity, order = 3.9999564275399693)
+(steps = 16, observable = :orbit, order = 4.000950983165947)
+(nz = 9, steps = 16, wave = (alpha = 0.9415111107797445, omega = 2.187478151048025, u = 0.06427204313436363), field = 7.774321602255931e-10, velocity = 3.9973721640615835e-10, orbit = 1.880269650192227e-10, continuum = 0.0026934143167832727, drift = 6.862791657067786e-12)
+(nz = 13, steps = 16, wave = (alpha = 0.9713640064133024, omega = 2.2306207310088118, u = 0.06671475788912991), field = 8.571806548383937e-10, velocity = 4.5749278227365053e-10, orbit = 2.112995475850188e-10, continuum = 0.0013452543882598225, drift = 7.838607475282358e-12)
+(nz = 13, observable = :continuum, order = 1.8878970295839737)
+(nz = 17, steps = 16, wave = (alpha = 0.9831180573510889, omega = 2.2480920139080536, u = 0.0676848672036418), field = 8.912797117691136e-10, velocity = 4.826092223012521e-10, orbit = 2.2119973723100553e-10, continuum = 0.0007992819622578425, drift = 8.26647626622028e-12)
+(nz = 17, observable = :continuum, order = 1.9407175728646016)

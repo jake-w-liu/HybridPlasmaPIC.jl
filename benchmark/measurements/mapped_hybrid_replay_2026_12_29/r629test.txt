@@ -1,0 +1,10 @@
+[testset] depth=2 seconds=3.9 compile=3.9 name=A circular wave follows its discrete dispersion relation
+[testset] depth=2 seconds=2.0 compile=2.0 name=A density wave gives the pressure force and all sums
+[testset] depth=2 seconds=6.7 compile=4.7 name=A restart repeats the run, and a damaged file is refused
+[testset] depth=2 seconds=3.8 compile=3.8 name=The magnetic divergence ignores only line constants in Float32
+[testset] depth=2 seconds=2.2 compile=1.6 name=Rejected steps change nothing, and invalid input is reported
+[testset] depth=1 seconds=24.5 compile=20.7 name=models/sheared_hybrid.jl
+[testset] depth=0 seconds=25.0 compile=21.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1637   1637  25.0s
+exit = 0

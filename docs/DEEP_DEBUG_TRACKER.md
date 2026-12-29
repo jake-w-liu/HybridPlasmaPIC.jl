@@ -2749,6 +2749,14 @@ Moving warm cell diagnostics took 152.57 ms against 91.72 ms in the
 last follow-up. The memory allocation ratio was 1.0. G9, other possible
 cold histories and the shared M061 and M062 gates remain open.
 
+A251, P19. The [centered derivative check](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/README.md#uniform-magnetic-fields-on-the-shear-grid)
+tests a uniform axial field, an actual step under three guide directions
+and an invalid one-spacing variation. With the shear change alone on
+`6ac2efb9`, 240 checks of the numerical method and migration and 1,637
+registered assertions passed on Julia 1.13.6. The earlier writer supplied
+raw and archived schema 2 states. The reader verifies the original
+report before computing the schema 3 fields.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

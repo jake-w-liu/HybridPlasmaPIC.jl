@@ -63,3 +63,50 @@ These were single-thread checks, including one BLAS thread.
 julia +1.13.6 --project="$PROJECT" --startup-file=no --threads=1,0 --compiled-modules=existing -O1 --check-bounds=yes --heap-size-hint=1500M benchmark/measurements/mapped_hybrid_replay_2026_12_29/annulus.jl
 julia +1.13.6 --project="$PROJECT" --startup-file=no --threads=1,0 --compiled-modules=existing -O1 --check-bounds=yes --heap-size-hint=1500M test/runtests.jl models/toroidal_annulus_hybrid_restart models/toroidal_annulus_hybrid_wall_restart
 ```
+
+## Uniform magnetic fields on the shear grid
+
+In a uniform axial field the only nonzero magnetic flux is constant.
+In the parent solve, an FFT of that constant could give a small residual
+at a nonzero mode. That same mode supplied the entire relative scale.
+Tightening or enlarging a relative allowance cannot recover the
+mathematical derivative of a constant.
+
+Each magnetic component now subtracts an eligible constant along its
+own derivative axis before computing divergence. For curls the constant
+can depend on the component axis and is subtracted on transverse planes.
+The pressure gradient uses a single constant. In all three operations
+the subtraction is exact on the selected inputs. A one-spacing
+longitudinal change must still fail the original divergence gate. The
+magnetic flux and the physical fields remain available at their original
+levels. A trial with only the divergence correction still produced a
+false Faraday update in uniform fields, so the tests also follow an
+actual step.
+
+The [writer](r629write.txt) at `6ac2efb9` used schema 2 in both
+precisions, with its explicit 1024ε absolute allowance to create
+the historical seven-cell case. The new reader verifies that report
+with the former operators before migrating it. On Julia 1.13.6 the
+[driver](shear.jl) passed [240 checks](r629center.txt) with only
+the derivative and restart changes. It includes raw and archive
+continuation, rejection of an altered old report, 12 axial lengths
+and three guide orientations on five additional grids per precision.
+All uniform-field checks apart from the migration fixtures use the
+default tolerances. The [registered group](r629test.txt) passed
+1,637 checks.
+
+A separate Julia 1.13.5 run on the combined changes also reran the
+[Hall wave](../../sheared_hall_wave.jl). The [measured orders](a251wave.txt)
+were 3.9998–4.0017 in time for fields, velocity and position, and
+1.8879 and 1.9407 against the continuum limit. This run preceded a
+whitespace change to the field operators.
+
+Run the same script with the two projects from their corresponding
+checkout roots and an absolute directory shared by both processes.
+The first command uses the current driver and the earlier package.
+
+```sh
+julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --project="$OLD" -O1 --check-bounds=yes --heap-size-hint=1500M "$DRIVER" old "$FILES"
+julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --project="$NEW" -O1 --check-bounds=yes --heap-size-hint=1500M "$DRIVER" center "$FILES"
+julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --project="$NEW" -O1 --check-bounds=yes --heap-size-hint=1500M test/runtests.jl models/sheared_hybrid
+```

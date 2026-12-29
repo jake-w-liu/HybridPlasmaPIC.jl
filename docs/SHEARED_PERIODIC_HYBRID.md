@@ -110,6 +110,15 @@ Every initialization, stage, endpoint and restart rejects if:
 A rejected call leaves particles, fields, clock and the previous report
 unchanged. One call at a time.
 
+For the divergence measurement each derivative ignores a constant along
+its axis. The code subtracts a common value from each nearly uniform line
+before its FFT. This subtraction is exact for the selected lines. It keeps
+a constant guide field from producing a false longitudinal mode on odd
+grids. The curls similarly remove a constant from each nearly uniform
+transverse plane. The pressure gradient removes a common offset from a
+nearly uniform scalar field. Only FFT inputs change. The original pressure,
+magnetic flux and divergence limits stay intact.
+
 ## Diagnostics
 
 `sheared_hybrid_diagnostics` returns exact number and charge inventories,
@@ -127,7 +136,7 @@ use a different method; their conservation results do not transfer here.
 
 ## Checkpoint and archive
 
-Checkpoints use schema 2 of the `:sheared_periodic_hybrid` family. They store
+Checkpoints use schema 3 of the `:sheared_periodic_hybrid` family. They store
 the metric cache, fixed policies, all ion leaves and provenance, `beta`, every
 public field, clock and last report. Configuration and inventory must match the
 destination. The first step must end at its own duration. Later clocks
@@ -139,8 +148,13 @@ receipt must match a fresh calculation from `beta`, including the tolerance
 and source norm. A different FFT environment that changes this receipt
 will fail this check. When an Ohm product needs exact completion, both
 the fresh and saved electric fields must retain a normal component.
-Restore then copies the saved fields verbatim. A failed restore leaves
+Restore of schema 3 then copies the saved fields verbatim. A failed restore leaves
 the destination unchanged.
+
+Schema 2 records use unshifted FFTs. Restore checks the saved fields
+and report with that method, then recomputes the derived fields and
+divergence report from the same ions and flux under the current policy.
+The current gate must pass. Saving then writes schema 3.
 
 `load_archive!` verifies the run container checksum and then applies the same
 restore; `load_archive(path)` is a read-only reader. `load_checkpoint!` and

@@ -1,0 +1,38 @@
+(julia = v"1.13.6", threads = 1)
+both schemas continued with retained particle and field values Float32
+12 axial sizes at default tolerance Float32
+zero-noise study T=Float32 n=(7, 3, 3) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(7, 3, 3) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(7, 3, 3) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(3, 7, 3) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(3, 7, 3) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(3, 7, 3) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(7, 7, 7) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(7, 7, 7) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(7, 7, 7) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(11, 7, 5) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(11, 7, 5) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(11, 7, 5) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(3, 5, 13) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(3, 5, 13) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float32 n=(3, 5, 13) b=(1, 0, 0) max initial |J|=0.0 first step=success
+both schemas continued with retained particle and field values Float64
+12 axial sizes at default tolerance Float64
+zero-noise study T=Float64 n=(7, 3, 3) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(7, 3, 3) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(7, 3, 3) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(3, 7, 3) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(3, 7, 3) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(3, 7, 3) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(7, 7, 7) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(7, 7, 7) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(7, 7, 7) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(11, 7, 5) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(11, 7, 5) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(11, 7, 5) b=(1, 0, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(3, 5, 13) b=(0, 0, 1) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(3, 5, 13) b=(0, 1, 0) max initial |J|=0.0 first step=success
+zero-noise study T=Float64 n=(3, 5, 13) b=(1, 0, 0) max initial |J|=0.0 first step=success
+Test Summary:           | Pass  Total   Time
+A251 center integration |  240    240  13.9s
+exit = 0
