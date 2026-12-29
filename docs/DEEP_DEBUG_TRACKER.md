@@ -1873,6 +1873,17 @@ passed 6,176 + 2,356 + 272 assertions on each release outside MPI.
 Two of 32 timing comparisons exceeded 1.5. Older jointly edited
 work totals remain outside the last-step replay.
 
+**A190 follow-up · P38, two receivers at one opening.** A 10% change
+to only one pressure survived exact replay when both rays stayed
+outside the blend. The [shared pressure test](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/common/README.md)
+uses the two rounding intervals at identical quadrature rows.
+All four bad records were refused after repair and all 276
+reader controls passed. For the in-blend malformed Float32 record,
+refusal fell from 93–95 s and 67.27 GB to 19–24 ms and 12.62 MB.
+[Independent multispecies controls](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/README.md)
+confirmed pending D work on the first Float32 pulse. Both high
+total velocity rate misses remain in the original study.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

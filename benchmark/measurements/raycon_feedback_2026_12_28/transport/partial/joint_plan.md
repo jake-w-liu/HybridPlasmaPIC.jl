@@ -1,0 +1,7 @@
+# Additional multi-ion time study
+
+The documentation identifies multi-ion temporal convergence as open. This test extends the published live single-ion time fit to a different three-species geometry. It examines one smooth window with both schedules active, before the accepted displacement can reach a material wall. It does not infer universal convergence at release, depletion or wall discontinuities.
+
+Use the same reordered He4/electron/D case in dual.jl with Float64, cld3x3, resolved heating, a gain-one electron launch of 8192 and shared ion launch of 512 to resolve changes above arithmetic noise. Preserve the 1e-9 ray tolerance, schedule knots, capacity duration and all geometry. Both ramps have exact gain integral 1.5/8192 in the window from 0 to 2/8192. The electron ramp knot is aligned on each grid. Use 2, 4, 8 and 16 equal steps.
+
+Compare the total absorption in each ion channel, including outside, and each receiver population's full Cartesian velocity vector. Also check the entire electron pressure field and the integrated electron absorption as held-out observables. Each consecutive 2-norm difference should decrease and the endpoint fit log2(difference_1/difference_3)/2 should be between 0.7 and 1.3 following the original coupled time criterion. Report in-mesh work and pending heat separately. Check exact launch and receiver identities every run. Confirm evolved fields. Keep failures and avoid tuning the case to the output.

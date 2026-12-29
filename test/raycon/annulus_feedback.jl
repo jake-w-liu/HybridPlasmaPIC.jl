@@ -505,6 +505,49 @@ const WALLS = (
     end
 end
 
+@testset "Two receivers see one opening pressure" begin
+    # Both positive samples are rounded independently. A power of two
+    # has an asymmetric cell and the two halfway ties belong to it.
+    matches = H._tah_rf_pressure_matches
+    for x in (nextfloat(0.0), floatmin(Float64), 1.0, nextfloat(1.0), floatmax(Float64))
+        lo = (Q(prevfloat(x)) + Q(x)) / 2
+        hi = Q(x) + Q(eps(x)) / 2
+        even = iseven(reinterpret(UInt64, x))
+        @test matches((x, x), Q(x)^2)
+        @test matches((x, x), lo^2) == even
+        @test matches((x, x), hi^2) == even
+        @test !matches((x, x), 3lo^2 / 4)
+        @test !matches((x, x), 5hi^2 / 4)
+    end
+    # A short ray outside the profile blend gives exactly the same
+    # trace even after changing the opening pressure by ten percent.
+    for (T, parts) in ((Float64, 1), (Float32, 2))
+        base = setup((parts == 1 ? [DEUTERIUM] : HALVES)...; T)
+        case = (; base..., launch = (; base.launch..., s = 0.62, sigma_span = 1e-5))
+        sample = (; SURFACE..., blend_span = (0.1, 0.50))
+        e = electrons(case; feedback = sample)
+        config = parts == 1 ? sample : (; sample..., ion_populations = PAIRS)
+        ion = ions(case; feedback = config)
+        pe = T(Q(case.base.T[1]) / ion.ray.temperature)
+        populations = [beams(case, 1, 1, 1 / parts, pe) for _ = 1:parts]
+        run = plasma(case, populations, pe; rf_heating = e, ion_rf_heating = ion)
+        step!(run..., STEP)
+        @test !isempty(first(run).rf_feedback.samples)
+        @test e.projection == ion.projection
+        corrupt = if parts == 1
+            put(x -> x * (11 // 10), :ion_rf_phase, :moments, 1, 3)
+        else
+            put(x -> vcat(11 // 10 .* x[1:1, :], x[2:end, :]), :ion_rf_phase, :moments)
+        end
+        check_damage(
+            run,
+            "disagree on opening electron pressure" => corrupt,
+            "disagree on opening electron pressure" =>
+                put(x -> x * 1.1, :rf_feedback, :samples, 1, 2),
+        )
+    end
+end
+
 @testset "An edited opening sample cannot replace a readable checkpoint" begin
     pe = Float64(Q(HEAT[1]) / KELVIN)
     run = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; rf_heating = electrons(PLAIN))

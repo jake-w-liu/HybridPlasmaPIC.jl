@@ -1,0 +1,14 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r364-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Float64(inferred) = 0.04425836595683279
+Float64(pressure(original)) = 0.04425836595683279
+Float64(pressure(changed)) = 0.048684202552516063
+Float64(inferred) = 0.04425836727023125
+Float64(pressure(original)) = 0.04425836727023125
+Float64(pressure(changed)) = 0.04868420399725437
+Test Summary:                               | Pass  Total   Time
+Different pressures at an identical opening |   14     14  58.1s
+Test Summary:                                       | Pass  Total  Time
+The matching pressure may occupy a different column |   19     19  4.5s
+exit = 0

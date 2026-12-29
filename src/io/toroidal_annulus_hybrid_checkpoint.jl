@@ -227,6 +227,43 @@ function _tah_checkpoint_stage_graph(stage, @nospecialize(saved), populations, s
     return nothing
 end
 
+# Electron feedback records the density and temperature rounded
+# separately to Float64. For positive values the product interval
+# follows from the two rounding cells. Both endpoints require even
+# significands. eps(x) also gives the upper spacing at floatmax.
+function _tah_rf_pressure_matches(sample, scaled)
+    Q = _exact_rational
+    lower(x) = (Q(prevfloat(x)) + Q(x)) / 2
+    upper(x) = Q(x) + Q(eps(x)) / 2
+    n, t = sample
+    lo, hi = lower(n) * lower(t), upper(n) * upper(t)
+    lo < scaled < hi && return true
+    return (scaled == lo || scaled == hi) &&
+           iseven(reinterpret(UInt64, n)) &&
+           iseven(reinterpret(UInt64, t))
+end
+
+# Both live launches sample the same opening pressure. A ray can miss
+# the entire blend region, so separate exact trace replays alone can
+# accept conflicting data. Only compare identical quadrature rows.
+function _tah_rf_shared_pressure(electron, phase, ion, history)
+    electron isa _AnnulusRFFeedback && ion isa _TAHIonRFTraceSource || return nothing
+    moments = history.moments
+    (isempty(phase.samples) || isempty(moments)) && return nothing
+    scale = _exact_rational(electron.ray.units[1]) * _exact_rational(electron.ray.temperature)
+    index =
+        electron.projection == ion.projection ? nothing :
+        Dict(row => i for (i, row) in enumerate(electron.projection))
+    for (j, row) in enumerate(ion.projection)
+        i = index === nothing ? j : get(index, row, 0)
+        iszero(i) && continue
+        pressure = moments isa Matrix ? moments[1, j] : moments[j][3]
+        _tah_rf_pressure_matches(phase.samples[i], scale * pressure) ||
+            throw(ArgumentError("annular Raycon receivers disagree on opening electron pressure"))
+    end
+    return nothing
+end
+
 function _tah_validate_checkpoint_locked(
     @nospecialize(saved),
     st::ToroidalAnnulusHybridPIC{T},
@@ -257,6 +294,9 @@ function _tah_validate_checkpoint_locked(
         ion_rf_phase,
         material_history = _tah_checkpoint_entry(saved, :material_history, nothing),
     )
+    if _tah_rf_feedback(st) && st.ion_rf_heating isa _TAHIonRFTraceSource
+        _tah_rf_shared_pressure(st.rf_heating, saved.rf_feedback, st.ion_rf_heating, ion_rf_phase)
+    end
     if st.material !== nothing && saved.last_report !== nothing
         _tah_material_replay(
             st,

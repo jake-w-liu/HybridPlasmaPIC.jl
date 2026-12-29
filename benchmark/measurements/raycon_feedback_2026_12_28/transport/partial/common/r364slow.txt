@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", path = "<scratch>\\r357-src\\src\\HybridPlasmaPIC.jl", blas = 1, threads = 1)
+Test Summary:                          | Total  Time
+A190 independent multispecies RF setup |     0  0.0s
+(T = Float64, pass = 1, time = 1.7680383, bytes = 1152263555, gctime = 0.164938, reason = "joint Raycon maps or full launch partition differ from trace replay", peak = 0x0000000050d0f000)
+(T = Float64, pass = 2, time = 1.8401158, bytes = 1151819148, gctime = 0.1555586, reason = "joint Raycon maps or full launch partition differ from trace replay", peak = 0x0000000050d0f000)
+(T = Float32, pass = 1, time = 95.2415326, bytes = 67270962385, gctime = 7.3022925, reason = "joint Raycon maps or full launch partition differ from trace replay", peak = 0x0000000050d0f000)
+(T = Float32, pass = 2, time = 93.2110516, bytes = 67270962353, gctime = 7.3506805, reason = "joint Raycon maps or full launch partition differ from trace replay", peak = 0x000000005755e000)
+Test Summary:                                                 | Pass  Total     Time
+Refuse a stale pressure before replaying obsolete ray solvers |   10     10  3m57.2s
+exit = 0

@@ -39,3 +39,59 @@ absorption, ion dose and ion velocity were 1.000, 1.000, 0.930 and
 0.997. The mesh and quiet loading orders were 1.843 and 2.000.
 Random radial sampling gave orders 0.482 for density and 0.477 for
 power. These checks use the existing cold model and damping law.
+
+## Simultaneous electron and ion reception
+
+The independent [SI integrator](reference.jl) treats He4, electrons
+and deuterium in that order at 60.5 MHz. The ion markers use the
+opposite population order. The two ion poles coincide and their
+thermal widths differ. [Four refinements](ref.txt) for each cold
+tensor give the integrated shares. The [writer](dual.jl) compares
+these with a standalone ray and its first live trace. The largest
+absorption errors were 9.53 × 10⁻¹¹ and 9.11 × 10⁻¹¹, respectively.
+There were two inner-wall crossings. The maximum error in assigned
+power was 0.004243 of launch using segment midpoints and less than
+0.00000116 using resolved chords.
+
+The [first run](dual.txt) passed 353 checks and failed its assumption
+that every warm ion reservoir would store positive kinetic work
+immediately. For that original control, replace the call to
+`validate_group` in `endpoint` with `@test work.ideal > 0 && work.stored > 0`.
+The [independent reconstruction](groups.jl) instead computes all
+site memberships and velocity updates at 256 bits, rounds to
+particle precision and checks the exact work and pending grid. On
+the first small Float32 pulse all 18 D sites retained 1.32305 × 10⁻⁷
+in total. Three He sites released energy. They stored 7.08% more
+than the ideal released dose, a signed residual in the ledger.
+The [revised writer](dual2.txt) passed 366 checks before its
+separate time study. The [focused package run](tests.txt) also
+passed. [Fresh-process restore and pressure consistency](common/README.md)
+cover both binary formats.
+
+## Joint time refinement
+
+The [predeclared study](joint_plan.md) ran [2, 4, 8 and 16 steps](joint.jl)
+over the same interval. The observed ion dose rates were 0.949.
+Electron absorption and pressure gave 0.921. The full He and D
+velocity rates of 1.855 and 2.001 missed the required 0.7–1.3
+band. The original result stays at 38/40. The
+[matched controls](followup.jl) added 32 steps and ran the same
+initial states without one or both sources. The
+[95 checks](followup.txt) isolate the ion response by subtracting
+the electron-only solution. Both species gave rates near 0.949
+and late rates near 0.981. For D the first full velocity difference
+was 1.398 × 10⁻⁸ against an isolated response of 4.534 × 10⁻¹¹.
+The larger electron-driven response determines the measured rate
+of the total. This decomposition leaves both original misses visible.
+
+## Reproduction
+
+Run in the package root at `d2e475b4`, using this directory's
+drivers from a separate checkout. Use Julia 1.13.5, one Julia
+and one BLAS thread, `--startup-file=no --threads=1,0 -O1
+--check-bounds=yes` and an environment pointing to the package
+under test. Set `RAYCON_STUDY` to a new writable directory. In
+fresh processes run `reference.jl`, `dual.jl write` (exit 1 for
+the two rate misses after writing), `dual.jl read` and
+`followup.jl follow`. Preserve the writer directory for the
+pressure tests below.

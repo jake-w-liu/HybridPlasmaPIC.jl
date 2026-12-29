@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", path = "<scratch>\\r364-src\\src\\HybridPlasmaPIC.jl", blas = 1, threads = 1)
+Test Summary:                          | Total  Time
+A190 independent multispecies RF setup |     0  0.0s
+(T = Float64, pass = 1, time = 0.023346, bytes = 15413816, gctime = 0.0, reason = "annular Raycon receivers disagree on opening electron pressure", peak = 0x0000000052bb3000)
+(T = Float64, pass = 2, time = 0.0199454, bytes = 15675935, gctime = 0.0, reason = "annular Raycon receivers disagree on opening electron pressure", peak = 0x0000000052bb3000)
+(T = Float32, pass = 1, time = 0.024238, bytes = 12618072, gctime = 0.0, reason = "annular Raycon receivers disagree on opening electron pressure", peak = 0x00000000550a4000)
+(T = Float32, pass = 2, time = 0.0189077, bytes = 12618328, gctime = 0.0, reason = "annular Raycon receivers disagree on opening electron pressure", peak = 0x00000000550a4000)
+Test Summary:                                                 | Pass  Total   Time
+Refuse a stale pressure before replaying obsolete ray solvers |   10     10  43.4s
+exit = 0
