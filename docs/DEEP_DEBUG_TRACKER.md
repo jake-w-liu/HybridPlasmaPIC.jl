@@ -2450,6 +2450,10 @@ The first eight-rank development run exposed an invalid MPI test shape. A three-
 
 The [cold transport comparison](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/README.md) confirmed 16 false acceptances across raw and archive restore. Restricting concentration to the extrema of each moving region stopped those extra births and preserved valid continuation. This evidence verifies the specific repair. Another independent review found a different rearrangement inside the same extrema.
 
+#### P36 full comparisons and performance controls
+
+Both [integrated readers](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/controls/README.md) reproduced all 18 original model histories. On the stationary-axis revision, two, four and eight MS-MPI ranks passed 57,890 migration and batch assertions. Two one-call controls missed on that revision and four on the cold mixing revision. All 36 four-call comparisons passed. The timing gate remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
