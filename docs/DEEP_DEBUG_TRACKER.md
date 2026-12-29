@@ -2140,6 +2140,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P36 nearly cancelling Maxwellian drift, A210.** [An exact velocity control](../benchmark/measurements/reaction_growth_2026_12_28/thermal/README.md) exposed four missed ionizations and four spurious ones with altered RNG and IDs. Fused sampling and versioned batch replay pass the original controls, the 6,663 nearby assertions and repeated ID exhaustion. Rare donor choice and the support of stored residence draws need their own checks.
 
+**P18 serial and pencil constraints, A208.** [Cardinal derivatives](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md) distinguish a physical five-spacing pulse from FFT noise. Use the same global component offsets in all pencils. Raw and archive checks preserve valid fields and failed saves leave prior bytes intact. Device checks require a separate batched transform change.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

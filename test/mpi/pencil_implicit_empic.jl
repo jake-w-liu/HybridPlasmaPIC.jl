@@ -37,6 +37,28 @@ function shared_directory(f)
     end
 end
 
+@testset "A single pencil can carry the entire Gauss defect in $T" for T in (Float32, Float64)
+    n = (5, 11, 5)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(n, T.(n); process_grid = layout)
+    ps = ParticleSet{3,T}[]
+    st = distributed_implicit_empic(g, ps)
+    a = st.fields.E[2]
+    fill!(parent(a), T(4608))
+    init!(st, ps)
+    @test iszero(implicit_em_diagnostics(st).gauss)
+    level, direction = T === Float32 ? (T(91), 1) : (T(94), -1)
+    perturb(k) = fill_cells!(c -> c[2] == 0 ? nextfloat(level, k * direction) : level, a)
+    perturb(3)
+    expected = 3eps(level) * pi / (11sinpi(1 / 11))
+    @test implicit_em_diagnostics(st).gauss ≈ expected rtol = 32eps(T)
+    perturb(5)
+    before = state(st)
+    @test_throws HybridPlasmaPIC._ImplicitEMTrialError step!(st, ps, zero(T))
+    @test_throws HybridPlasmaPIC._ImplicitEMTrialError implicit_em_diagnostics(st)
+    @test state(st) == before && !st.busy
+end
+
 @testset "A residual tied on one pencil rejects all pencils in $T" for T in (Float32, Float64)
     layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
     g = distributed_fourier_grid(ROW_CELLS, T.(ROW_CELLS); process_grid = layout)

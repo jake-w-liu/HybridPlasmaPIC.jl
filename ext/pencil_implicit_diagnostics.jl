@@ -2,10 +2,30 @@
 function _implicit_divergences!(st, f, h, history = nothing)
     w, g = st.work, st.g
     pencil = PencilArrays.pencil(g.physical)
-    SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[1]), f.E, g)
-    SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[2]), f.B, g)
-    if !iszero(h)
-        SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[3]), f.J, g)
+    # One set of global extrema for all active components. An offset
+    # chosen on a single pencil could introduce a jump at the seam.
+    vectors = (f.E, f.B, f.J)
+    count = iszero(h) ? 2 : 3
+    bounds = Vector{eltype(w.density)}(undef, 6count)
+    for j = 1:count, d = 1:3
+        lo, hi = extrema(parent(vectors[j][d]))
+        i = 6(j - 1) + 2d
+        bounds[i-1], bounds[i] = -lo, hi
+    end
+    MPI.Allreduce!(bounds, MPI.MAX, g.fft.comm)
+    for j = 1:count
+        inputs = ntuple(Val(3)) do d
+            a = vectors[j][d]
+            i = 6(j - 1) + 2d
+            values = HPIC._implicit_em_divergence_input!(
+                w.curlE[d],
+                parent(a),
+                -bounds[i-1],
+                bounds[i],
+            )
+            values === parent(a) ? a : PencilArrays.PencilArray(pencil, values)
+        end
+        SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[j]), inputs, g)
     end
     z = zero(Rational{BigInt})
     # Combine three maxima, five particle sums and six field sums in one collective.

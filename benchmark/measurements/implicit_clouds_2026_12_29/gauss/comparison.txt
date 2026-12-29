@@ -1,0 +1,5 @@
+setup_s control 0.0026839999999999998 divergence 0.0026874 ratio 1.00127 paired 0.94625 max 1.32771 above_1.5 0
+step_s control 0.0383981875 divergence 0.039236687500000006 ratio 1.02184 paired 1.0164 max 1.08251 above_1.5 0
+step_bytes control 20623873.5 divergence 20639094.8125 ratio 1.00074 paired 1.00074 max 1.0008 above_1.5 0
+diagnostics_s control 0.0019013 divergence 0.0020340999999999996 ratio 1.06985 paired 1.05381 max 1.33296 above_1.5 0
+peak_bytes control 1110528000.0 divergence 1037824000.0 ratio 0.93453 paired 0.93453 max 0.93453 above_1.5 0

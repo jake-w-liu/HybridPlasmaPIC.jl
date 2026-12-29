@@ -340,6 +340,13 @@ The default settings follow.
 | `max_backtrack`, `max_jv_shrink` | 12, 8 |
 | `constraint_rtol`, `constraint_atol` | `256eps(T)`, 0 |
 
+A uniform offset has zero divergence but can hide a small pulse in
+the FFT. Before computing the divergences of E, B and J the solver
+subtracts a component's maximum in scratch when its range is at most
+√ε times the magnitude of that maximum. This subtraction is exact.
+The same [pulse controls](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md) cover initialization,
+accepted states and restart.
+
 Continuity, Gauss and `div B` defects are gated separately against fixed
 opening scales. In both the serial and pencil solvers, Gauss and `div B` must
 also pass at the closing scales before publication. The charge scale is

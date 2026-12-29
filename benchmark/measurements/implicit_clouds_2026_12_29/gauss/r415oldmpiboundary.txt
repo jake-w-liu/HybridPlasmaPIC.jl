@@ -1,0 +1,42 @@
+(v"1.13.5", "<scratch>\\r411-src\\src\\HybridPlasmaPIC.jl", 2, 1, 1)
+not found (Float32, 7, 2)
+not found (Float32, 7, 3)
+(T = Float32, n = 7, axis = 1, layout = (2, 1), level = 111.0f0, node = 1, sign = -1, peak = 3.0456886f-5, admitted = true, tol = 3.0517578f-5, ratio = 1.2929700690834955)
+(T = Float32, n = 11, axis = 2, layout = (2, 1), level = 91.0f0, node = 1, sign = 1, peak = 2.8327306f-5, admitted = true, tol = 3.0517578f-5, ratio = 1.2671562320771883)
+(T = Float32, n = 11, axis = 3, layout = (1, 2), level = 74.0f0, node = 1, sign = 1, peak = 3.0058465f-5, admitted = true, tol = 3.0517578f-5, ratio = 1.2671562320771883)
+(T = Float32, n = 11, axis = 1, layout = (2, 1), level = 83.0f0, node = 1, sign = 1, peak = 2.985347f-5, admitted = true, tol = 3.0517578f-5, ratio = 1.2671562320771883)
+(T = Float64, n = 7, axis = 2, layout = (2, 1), level = 113.0, node = 1, sign = 1, peak = 5.412735971089636e-14, admitted = true, tol = 5.684341886080802e-14, ratio = 1.2929700690834955)
+(T = Float64, n = 7, axis = 3, layout = (1, 2), level = 93.0, node = 1, sign = 1, peak = 5.443359654094387e-14, admitted = true, tol = 5.684341886080802e-14, ratio = 1.2929700690834955)
+(T = Float64, n = 7, axis = 1, layout = (2, 1), level = 96.0, node = 1, sign = 1, peak = 5.61916119327078e-14, admitted = true, tol = 5.684341886080802e-14, ratio = 1.2929700690834955)
+(T = Float64, n = 11, axis = 2, layout = (2, 1), level = 94.0, node = 1, sign = -1, peak = 5.6411570601463625e-14, admitted = true, tol = 5.684341886080802e-14, ratio = 1.2671562320771883)
+(T = Float64, n = 11, axis = 3, layout = (1, 2), level = 74.0, node = 1, sign = -1, peak = 5.5528621253818666e-14, admitted = true, tol = 5.684341886080802e-14, ratio = 1.2671562320771883)
+(T = Float64, n = 11, axis = 1, layout = (2, 1), level = 68.0, node = 1, sign = -1, peak = 5.171193207253296e-14, admitted = true, tol = 5.684341886080802e-14, ratio = 1.2671562320771883)
+Test Failed at
+Test Failed at
+<home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\gauss\mpiboundary.jl:62
+  Expression: length(decisions) >= 10 && all(decisions)
+<home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\gauss\mpiboundary.jl:62
+  Expression: length(decisions) >= 10 && all(decisions)
+ERROR:
+ERROR:
+LoadError:
+LoadError:
+There was an error during testing
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\gauss\mpiboundary.jl:62
+There was an error during testing
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\gauss\mpiboundary.jl:62
+
+job aborted:
+[ranks] message
+
+[0] process exited without calling finalize
+
+[1] terminated
+
+---- error analysis -----
+
+[0] on <machine>
+<home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe ended prematurely and may have crashed. exit code 1
+
+---- error analysis -----
+exit = -3

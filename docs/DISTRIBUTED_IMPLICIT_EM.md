@@ -227,6 +227,14 @@ preserving transverse jumps across ranks. The force and work use the
 full midpoint. [Uniform fields and a transverse step](../benchmark/measurements/implicit_clouds_2026_12_29/curl/README.md)
 test both cases against direct trigonometric derivatives.
 
+For each [divergence check](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md), one maximum
+reduction supplies the global extrema of every E and B component and,
+on positive intervals, J. The solver subtracts the component maximum
+in scratch when the full range is at most √ε times its magnitude.
+The check uses 12 values at zero duration and 18 on a positive step.
+This keeps a small longitudinal perturbation visible over a large
+uniform field, including when it lies on a different pencil.
+
 A fresh residual, the continuity, Gauss and magnetic-divergence gates and
 the exact rational work and momentum reductions precede publication.
 The final [Maxwell check](IMPLICIT_EM.md#actual-coupled-map) uses the

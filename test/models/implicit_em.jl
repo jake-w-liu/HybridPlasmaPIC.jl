@@ -5,6 +5,27 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/implicit_em.jl")
 
+@testset "Gauss detects an axial perturbation on a uniform field in $T" for T in (Float32, Float64)
+    ps = ParticleSet{1,T}[]
+    st = ImplicitEMPICStepper(FourierGrid((7,), (T(7),)), CIC(), ps)
+    a = st.fields.E[1]
+    fill!(a, T(4608))
+    init!(st, ps)
+    @test iszero(implicit_em_diagnostics(st).gauss)
+    # The largest derivative of a single sample on this odd grid
+    # occurs one node away. Three spacings fit the gate, five exceed it.
+    level, direction = T === Float32 ? (T(111), -1) : (T(96), 1)
+    fill!(a, level)
+    a[1] = nextfloat(level, 3direction)
+    expected = abs(a[1] - level) * pi / (7sinpi(1 / 7))
+    @test implicit_em_diagnostics(st).gauss ≈ expected rtol = 16eps(T)
+    a[1] = nextfloat(level, 5direction)
+    before = copy(a)
+    @test_throws H._ImplicitEMTrialError step!(st, ps, zero(T))
+    @test_throws H._ImplicitEMTrialError implicit_em_diagnostics(st)
+    @test a == before && iszero(st.step[]) && !st.busy
+end
+
 @testset "Continuity keeps the largest exact row in $T" for T in (Float32, Float64)
     e, tiny, hi = eps(T), nextfloat(zero(T)), floatmax(T)
     Q = Rational{BigInt}

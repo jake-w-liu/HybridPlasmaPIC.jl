@@ -1,0 +1,41 @@
+[testset] depth=2 seconds=1.4 compile=1.4 name=GMRES finds a chosen solution, Float32
+[testset] depth=1 seconds=4.8 compile=4.7 name=utils/krylov_solvers.jl
+[testset] depth=2 seconds=8.9 compile=8.9 name=Gauss detects an axial perturbation on a uniform field in Float32
+[testset] depth=2 seconds=7.1 compile=7.1 name=Gauss detects an axial perturbation on a uniform field in Float64
+[testset] depth=2 seconds=11.1 compile=10.8 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=8.9 compile=8.5 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=3.1 compile=3.0 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=2.5 compile=2.5 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=5.0 compile=4.8 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=5.8 compile=4.0 name=Counterstreaming markers need independent axial corrections
+[testset] depth=2 seconds=1.0 compile=0.1 name=A projected axial miss can require an earlier beam correction
+[testset] depth=2 seconds=6.7 compile=6.7 name=Transverse work on (3, 5) in Float32
+[testset] depth=2 seconds=2.7 compile=2.7 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=6.4 compile=6.3 name=Transverse work on (3, 5) in Float64
+[testset] depth=2 seconds=4.6 compile=4.5 name=Tied final residuals in Float32
+[testset] depth=2 seconds=4.4 compile=4.3 name=Tied final residuals in Float64
+[testset] depth=2 seconds=1.2 compile=1.0 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=4.9 compile=4.8 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=9.0 compile=5.2 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=6.7 compile=6.6 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.7 compile=2.6 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=2.3 compile=2.3 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.1 compile=0.5 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.6 compile=0.2 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=119.6 compile=104.5 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.5 compile=2.0 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=10.6 compile=9.9 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.7 compile=4.0 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=19.8 compile=16.5 name=models/implicit_em_moments.jl
+[testset] depth=3 seconds=14.3 compile=13.9 name=TSC() in Float32
+[testset] depth=3 seconds=12.1 compile=11.8 name=PCS() in Float32
+[testset] depth=3 seconds=12.2 compile=11.8 name=TSC() in Float64
+[testset] depth=3 seconds=11.1 compile=10.6 name=PCS() in Float64
+[testset] depth=2 seconds=50.9 compile=49.3 name=Higher-order periodic implicit shapes
+[testset] depth=2 seconds=4.0 compile=4.0 name=A uniform one-quantum electric field accelerates a tracer in Float32
+[testset] depth=2 seconds=3.8 compile=3.8 name=A uniform one-quantum electric field accelerates a tracer in Float64
+[testset] depth=1 seconds=58.9 compile=57.2 name=models/implicit_em_shapes.jl
+[testset] depth=0 seconds=203.5 compile=183.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2428   2428  3m23.5s
+exit = 0

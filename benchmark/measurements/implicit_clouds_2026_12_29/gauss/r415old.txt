@@ -1,0 +1,18 @@
+(v"1.13.5", "<scratch>\\r411-src\\src\\HybridPlasmaPIC.jl", 1, 1)
+(T = Float32, n = 7, level = 111.0f0, shift = 0, ratio = 0.0, limit = 3.0517578f-5, receipt = 1.1097652f-6, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float32, n = 7, level = 111.0f0, shift = -3, ratio = 0.7757820414500973, limit = 3.0517578f-5, receipt = 1.4673562f-5, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float32, n = 7, level = 111.0f0, shift = -5, ratio = 1.2929700690834955, limit = 3.0517578f-5, receipt = 3.045689f-5, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float64, n = 7, level = 96.0, shift = 0, ratio = 0.0, limit = 5.684341886080802e-14, receipt = 1.3930193921628913e-14, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float64, n = 7, level = 96.0, shift = 3, ratio = 0.7757820414500973, limit = 5.684341886080802e-14, receipt = 2.6792876248147398e-14, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float64, n = 7, level = 96.0, shift = 5, ratio = 1.2929700690834955, limit = 5.684341886080802e-14, receipt = 5.61916119327078e-14, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float32, n = 17, level = 66.0f0, shift = 0, ratio = 0.0, limit = 3.0517578f-5, receipt = 1.2938575f-5, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float32, n = 17, level = 66.0f0, shift = -3, ratio = 0.7542859297841846, limit = 3.0517578f-5, receipt = 1.1150623f-5, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float32, n = 17, level = 66.0f0, shift = -5, ratio = 1.2571432163069745, limit = 3.0517578f-5, receipt = 2.7150907f-5, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float64, n = 17, level = 69.0, shift = 0, ratio = 0.0, limit = 5.684341886080802e-14, receipt = 2.278609505185219e-14, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float64, n = 17, level = 69.0, shift = 3, ratio = 0.7542859297841846, limit = 5.684341886080802e-14, receipt = 2.2013808860641427e-14, dt0 = :admit, diag = :admit, checkpoint = :admit)
+(T = Float64, n = 17, level = 69.0, shift = 5, ratio = 1.2571432163069745, limit = 5.684341886080802e-14, receipt = 5.181665928536305e-14, dt0 = :admit, diag = :admit, checkpoint = :admit)
+Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\gauss\boundary.jl:57
+  Expression: length(decisions) == 12 && all(decisions)
+ERROR: LoadError: There was an error during testing
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\gauss\boundary.jl:57
+exit = 1

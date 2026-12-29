@@ -1,0 +1,7 @@
+Test Summary:                  | Pass  Total  Time
+Restart admission and rollback |   24     24  9.5s
+Test Summary:                       | Pass  Total  Time
+Exact and untouched offset branches |  216    216  0.3s
+Test Summary:                             | Pass  Total  Time
+E, B, J independently shifted on all axes |   72     72  6.3s
+exit = 0

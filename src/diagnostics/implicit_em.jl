@@ -68,14 +68,31 @@ function _implicit_em_reference_scales!(st, fields, absolute_charge)
     w.divergence_scale = _implicit_em_magnetic_scale(st, fields)
     return w.charge_floor
 end
+# A uniform offset has zero divergence. On a prime axis even a constant
+# can leak into the derivative, or hide a small physical Gauss defect.
+# Subtract only within the factor-of-two bound for exact differences.
+# A pencil uses extrema of the entire component, including distant ranks.
+function _implicit_em_divergence_input!(scratch, field::Array{T}, lo, hi) where {T}
+    !iszero(hi) && hi - lo <= sqrt(eps(T)) * abs(hi) || return field
+    @. scratch = field - hi
+    return scratch
+end
+
+function _implicit_em_divergence!(out, fields, g, scratch)
+    reduced = map(fields, scratch) do field, work
+        _implicit_em_divergence_input!(work, field, extrema(field)...)
+    end
+    return divergence!(out, reduced, g)
+end
+
 function _implicit_em_field_defects!(st::ImplicitEMPICStepper, fields, h)
     w = st.work
     continuity = !iszero(h)
     all(a -> all(isfinite, a), _implicit_em_field_arrays(fields)) ||
         throw(_ImplicitEMTrialError(:field_range))
-    divergence!(w.divergence[1], fields.E, st.g)
-    divergence!(w.divergence[2], fields.B, st.g)
-    continuity && divergence!(w.divergence[3], fields.J, st.g)
+    _implicit_em_divergence!(w.divergence[1], fields.E, st.g, w.curlE)
+    _implicit_em_divergence!(w.divergence[2], fields.B, st.g, w.curlE)
+    continuity && _implicit_em_divergence!(w.divergence[3], fields.J, st.g, w.curlE)
     all(a -> all(isfinite, a), continuity ? w.divergence : (w.divergence[1], w.divergence[2])) ||
         throw(_ImplicitEMTrialError(:constraint_range))
     return _implicit_em_constraint_defects(w, fields, fields.rho_n, h, continuity)
