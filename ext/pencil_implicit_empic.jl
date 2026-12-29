@@ -7,6 +7,7 @@ mutable struct DistributedImplicitEMPIC{T,G,F,S,K} <: HPIC._AbstractImplicitEM{3
     const g::G
     const shape::_PencilPICShape
     const c::T
+    const n_sub::Int
     const fields::F
     const owners::Vector{_PencilParticle{T}}
     const _species_scalars::Vector{Tuple{T,T}}
@@ -82,7 +83,8 @@ function HPIC._implicit_em_particles(st::DistributedImplicitEMPIC{T}, species) w
 end
 
 """
-    distributed_implicit_empic(grid, species; shape=CIC(), c=5, mobile=nothing, reduce_turns=false, component_forcing=false, ...)
+    distributed_implicit_empic(grid, species; shape=CIC(), c=5, mobile=nothing, n_sub=1,
+                               reduce_turns=false, component_forcing=false, ...)
 
 Construct the synchronous implicit midpoint Vlasov–Maxwell model on a periodic
 three-dimensional CPU pencil grid with odd lengths. Each rank supplies every
@@ -95,6 +97,12 @@ positions before rounding and selecting their owners. The default
 wraps the native floating-point lifts. With `component_forcing=true`
 the GMRES target also depends on the largest normalized component
 defect across all ranks. Both policies must agree across ranks.
+Set `n_sub` to a common positive integer to solve particles and Maxwell
+fields together on each of `n_sub` equal substeps of the requested interval.
+Only a complete interval is published. The clock advances by each rounded
+substep, while `step` counts complete intervals and `last_dt` stores the full
+duration. Currents, density snapshots and the solve report refer to the last
+substep. Each substep has its own solver and constraint checks.
 Seed `fields.E` and `fields.B` on the owned cells, then
 call `init!`, `step!` and `implicit_em_diagnostics` collectively. The caller
 retains the grid and communicator. See docs/DISTRIBUTED_IMPLICIT_EM.md.
@@ -105,6 +113,7 @@ function HPIC.distributed_implicit_empic(
     shape = HPIC.CIC(),
     c = 5,
     mobile = nothing,
+    n_sub = 1,
     reduce_turns = false,
     component_forcing = false,
     nonlinear_rtol = sqrt(eps(T)),
@@ -131,6 +140,8 @@ function HPIC.distributed_implicit_empic(
         mobility = mobile === nothing ? trues(length(species)) : mobile
         mobility isa AbstractVector{Bool} && axes(mobility, 1) == Base.OneTo(length(species)) ||
             throw(ArgumentError("implicit EM needs one Boolean per population"))
+        n_sub isa Integer && !(n_sub isa Bool) && 1 <= n_sub <= typemax(Int) ||
+            throw(ArgumentError("distributed implicit EM n_sub must be a positive Int"))
         speed = HPIC._require_finite_positive_real("implicit EM c", c, T)
         controls = HPIC._implicit_pic_controls(
             T,
@@ -156,10 +167,10 @@ function HPIC.distributed_implicit_empic(
             component_forcing,
             shape,
         )
-        return (config, controls, tolerances, Tuple(mobility), Tuple(layout.by_rank))
+        return (config, controls, tolerances, Tuple(mobility), Tuple(layout.by_rank), Int(n_sub))
     end
     st = HPIC._mpi_collective_stage(comm, context, "allocation") do
-        config, controls, tolerances, mobility, _ = parameters
+        config, controls, tolerances, mobility, _, cycles = parameters
         owners = _PencilParticle{T}[ps for ps in species]
         factors = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
         cells = size(parent(g.physical))
@@ -175,6 +186,7 @@ function HPIC.distributed_implicit_empic(
             g,
             shape,
             config.c,
+            cycles,
             _implicit_pencils(g, HPIC._ImplicitEMFields(cells, T)),
             owners,
             factors,
@@ -229,6 +241,24 @@ _implicit_phase(st) = (
     last_report = _implicit_report_record(st.last_report),
 )
 
+function HPIC._implicit_em_fast_dt(st::DistributedImplicitEMPIC{T}, h, original = h) where {T}
+    fast = _pencil_empic_fast_dt(h, st.n_sub)
+    if st.n_sub > 1 && !iszero(h) && fast < 4floatmin(T)
+        # Near the half-step boundary either conversion or division can
+        # round a short interval up. Even a large count stays exact here.
+        minimum = st.n_sub * HPIC._exact_rational(2floatmin(T))
+        h >= minimum && original >= minimum ||
+            throw(ArgumentError("implicit EM dt/n_sub must resolve each substep half interval"))
+    end
+    return fast
+end
+function HPIC._implicit_em_history_clock(st::DistributedImplicitEMPIC, time, step, h, fast)
+    st.n_sub == 1 && return HPIC._implicit_pic_check_clock(time, step, fast)
+    _pencil_empic_substep_clock(time, step, h, fast, st.n_sub) ||
+        throw(ArgumentError("implicit EM clock differs from its common substep history"))
+    return nothing
+end
+
 function _implicit_agreement(
     st::DistributedImplicitEMPIC{T},
     species,
@@ -252,12 +282,14 @@ function _implicit_agreement(
             _finite_vector_magnitude(st.fields.B)
         end
         dt isa Real || throw(ArgumentError("implicit EM needs a real step"))
-        interval = HPIC._validated_step_dt(T, dt, 1; min_NB = 1, name = "implicit EM step!")
+        interval =
+            HPIC._validated_step_dt(T, dt, st.n_sub; min_NB = 1, name = "implicit EM step!")
+        HPIC._implicit_em_fast_dt(st, interval, dt)
         iszero(interval) &&
             !iszero(dt) &&
             throw(ArgumentError("implicit EM nonzero dt must survive conversion"))
         (
-            action,
+            (action, st.n_sub),
             st._configuration,
             Tuple(st._layout.by_rank),
             ready ? _implicit_phase(st) : (),
@@ -323,24 +355,49 @@ function HPIC.init!(st::DistributedImplicitEMPIC{T}, species) where {T}
     end
 end
 
+function _implicit_pencil_advance!(st::DistributedImplicitEMPIC{T}, time, count) where {T}
+    w = st.work
+    # Use the density just checked against the cached endpoint.
+    copyto!(w.old.rho_n, w.density)
+    scales = (w.velocity_scale, w.electric_scale, w.magnetic_scale)
+    w.velocity_scale, w.electric_scale, w.magnetic_scale = _implicit_pencil_maxima(st, scales)
+    HPIC._implicit_pic_solve!(st, T)
+    copyto!(w.endpoint.rho_n, w.old.rho_n)
+    report = _implicit_pencil_report(st, time, count)
+    prepared = _pencil_migrate(w.endpoint_species, st.g, st._layout, _PENCIL_IMPLICIT_CONTEXT)
+    return prepared, report
+end
+
 function HPIC.step!(st::DistributedImplicitEMPIC{T}, species, dt) where {T}
     return _with_implicit_pencils(st) do
         context, g, w = _PENCIL_IMPLICIT_CONTEXT, st.g, st.work
         h = _implicit_agreement(st, species, :step, dt)
+        fast = HPIC._require_resolved_dt("implicit EM substep", HPIC._implicit_em_fast_dt(st, h))
         HPIC._mpi_collective_stage(g.fft.comm, context, "staging") do
-            HPIC._implicit_em_stage!(st, species, h)
+            HPIC._implicit_em_stage!(st, species, fast)
         end
         _implicit_ready!(st, st.fields, st.owners, st.last_report)
         iszero(h) && return st
-        time, count = HPIC._validated_step_clock(st.time[], st.step[], h, 1)
-        # Use the density just checked against the cached endpoint.
-        copyto!(w.old.rho_n, w.density)
-        scales = (w.velocity_scale, w.electric_scale, w.magnetic_scale)
-        w.velocity_scale, w.electric_scale, w.magnetic_scale = _implicit_pencil_maxima(st, scales)
-        HPIC._implicit_pic_solve!(st, T)
-        copyto!(w.endpoint.rho_n, w.old.rho_n)
-        report = _implicit_pencil_report(st, time, count)
-        prepared = _pencil_migrate(w.endpoint_species, g, st._layout, context)
+        time, count = HPIC._validated_step_clock(st.time[], st.step[], fast)
+        if st.n_sub > 1
+            # Replay in exponent bands so even an impossible large count
+            # fails before performing any nonlinear solves.
+            closing = HPIC._fixed_step_replayed_time(fast, st.n_sub, st.time[])
+            HPIC._implicit_em_history_clock(st, closing, count, h, fast)
+        end
+        prepared, report = _implicit_pencil_advance!(st, time, count)
+        for _ = 2:st.n_sub
+            # Migration returned detached populations. Check the last
+            # interval on their new owners before reusing its density.
+            _implicit_ready!(st, _implicit_pencils(g, w.endpoint), prepared, report)
+            let rows = prepared
+                HPIC._mpi_collective_stage(g.fft.comm, context, "substep staging") do
+                    HPIC._implicit_em_stage!(st, rows, fast, w.endpoint)
+                end
+            end
+            time += fast
+            prepared, report = _implicit_pencil_advance!(st, time, count)
+        end
         _implicit_publish!(st, prepared, time, count, h, report)
     end
 end

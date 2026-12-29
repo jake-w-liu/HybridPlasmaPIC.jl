@@ -537,6 +537,8 @@ function _implicit_em_bindings(
     end
     return bindings
 end
+_implicit_em_fast_dt(st, h) = h
+_implicit_em_history_clock(st, time, step, h, fast) = _implicit_pic_check_clock(time, step, fast)
 function _implicit_em_phase(
     st::_AbstractImplicitEM{D,T},
     initialized,
@@ -559,14 +561,15 @@ function _implicit_em_phase(
         _particle_stored_zero(time) && _particle_stored_zero(h) && report === nothing ||
             throw(ArgumentError("unstepped implicit EM requires zero clock/history and no report"))
     else
-        initialized && time > 0 && _stored_positive(h) && h <= time || throw(
+        fast = _implicit_em_fast_dt(st, h)
+        initialized && time > 0 && _stored_positive(fast) && fast <= time || throw(
             ArgumentError(
-                "advanced implicit EM requires positive initialized phase with last dt <= time",
+                "advanced implicit EM requires positive initialized phase with last dt <= time for the represented solve",
             ),
         )
-        _require_resolved_dt("implicit EM history", h)
-        _implicit_em_validate_report(st, report, time, step, h)
-        _implicit_pic_check_clock(time, step, h)
+        _require_resolved_dt("implicit EM history", fast)
+        _implicit_em_validate_report(st, report, time, step, fast)
+        _implicit_em_history_clock(st, time, step, h, fast)
     end
     return nothing
 end
@@ -1359,15 +1362,18 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
     end
     return vmax, emax, bmax
 end
-function _implicit_em_stage!(st::_AbstractImplicitEM{D,T}, species, h::T) where {D,T}
+function _implicit_em_stage!(
+    st::_AbstractImplicitEM{D,T},
+    species,
+    h::T,
+    opening = _implicit_em_local_fields(st),
+) where {D,T}
     _implicit_em_reserve!(st, species)
     w = st.work
     for fields in (w.old, w.midpoint, w.endpoint)
-        foreach(
-            copyto!,
-            _implicit_em_field_arrays(fields),
-            _implicit_em_field_arrays(_implicit_em_local_fields(st)),
-        )
+        # A private substep starts from the preceding private endpoint.
+        fields === opening && continue
+        foreach(copyto!, _implicit_em_field_arrays(fields), _implicit_em_field_arrays(opening))
     end
     w.h = h
     w.velocity_scale = max(

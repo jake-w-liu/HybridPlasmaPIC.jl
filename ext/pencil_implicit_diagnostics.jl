@@ -215,7 +215,7 @@ function HPIC.implicit_em_diagnostics(
             magnetic_divergence = magnetic,
             velocity_time_offset = zero(T),
             magnetic_time_offset = zero(T),
-            current_time_offset = st.step[] == 0 ? zero(T) : -st.last_dt[] / 2,
+            current_time_offset = st.step[] == 0 ? zero(T) : -st.last_report.dt / 2,
             last_report = deepcopy(st.last_report),
         )
         all(st.work.mobile) ? result : merge(result, (mobile = Tuple(st.work.mobile),))

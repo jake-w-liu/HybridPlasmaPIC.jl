@@ -1175,3 +1175,199 @@ end
         @test iszero(largest_error(profile, wrapped((magnetic ? w.midpoint.B : w.midpoint.E)[3])))
     end
 end
+
+@testset "Common substeps of a charged transverse standing wave" begin
+    # Each electron plane has offset 1/4 along y. Gathering and then
+    # depositing the mode multiplies the response by abs2(G).
+    n = (5, 11, 5)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(n, Float64.(n); process_grid = layout)
+    cells = CartesianIndices(n)
+    mine = RANK+1:RANKS:length(cells)
+    ps = [ParticleSet{3,Float64}(length(mine); q, m = 1) for q in (-1, 1)]
+    for (p, i) in enumerate(mine), s in eachindex(ps)
+        for d = 1:3
+            ps[s].x[d][p] = cells[i][d] - 1 + (s == 1 && d == 2 ? 1 / 4 : 0)
+        end
+        ps[s].weight[p], ps[s].id[p] = 1, i
+    end
+    st = distributed_implicit_empic(g, ps; OPTIONS..., mobile = [true, false], n_sub = 3)
+    amplitude = 1 / 8
+    k = 2pi / n[2]
+    G = 3 / 4 + cis(k) / 4
+    omega = sqrt((C * k)^2 + abs2(G))
+    wave(y) = amplitude * cis(k * y)
+    fill_cells!(cell -> real(wave(cell[2])), st.fields.E[3])
+    fill_cells!(cell -> imag(wave(cell[2])), st.fields.E[1])
+    init!(st, ps)
+    full = 1 / 2
+    h = full / st.n_sub
+    theta = 2atan(omega * h / 2)
+    @test step!(st, ps, full) === st
+    s, previous = sin(3theta) / omega, sin(2theta) / omega
+    for (f, factor) in (
+        (st.fields.E, cos(3theta)),
+        (st.fields.B, k * s),
+        (st.fields.J, abs2(G) * (s + previous) / 2),
+        (st.fields.Jraw, abs2(G) * (s + previous) / 2),
+    )
+        @test largest_error(cell -> real(wave(cell[2])) * factor, f[3]) <= 32TOL
+        @test largest_error(cell -> imag(wave(cell[2])) * factor, f[1]) <= 32TOL
+        @test maximum(abs, parent(f[2])) <= 32TOL
+    end
+    for p in eachindex(ps[1].id)
+        y = cells[ps[1].id[p]][2] - 1
+        v = complex(ps[1].v[3][p], ps[1].v[1][p])
+        @test abs(v + G * wave(y) * s) <= 32TOL
+    end
+    diagnostics = implicit_em_diagnostics(st)
+    r = diagnostics.last_report
+    @test r.step == st.step[] == 1
+    @test r.time == st.time[] == (h + h) + h
+    @test st.last_dt[] == full && r.dt == h && diagnostics.current_time_offset == -h / 2
+    work = prod(n) * amplitude^2 * abs2(G) * (s^2 - previous^2) / 2
+    for value in (r.delta_kinetic, -r.delta_field, r.particle_work, r.raw_work, r.current_work)
+        @test abs(value - work) <= 32TOL
+    end
+    @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <= TOL
+    @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps()
+    @test r.delta_kinetic + r.delta_field == r.energy_change == sum(r.defects)
+end
+
+@testset "A common schedule retains exactly the last substep" begin
+    g = pencils()
+    schedule = (n_sub = 3, shape = PCS(), reduce_turns = true, component_forcing = true)
+    for invalid in (0, -1, true, 1.5, big(typemax(Int)) + 1)
+        @test_throws "n_sub" charged(g; n_sub = invalid)
+    end
+    @test_throws message(1, "configuration differs") charged(g; n_sub = RANK == 1 ? 2 : 3)
+    st = charged(g; schedule...)
+    reference = charged(g; schedule..., n_sub = 1)
+    for model in (st, reference)
+        init!(model, model.owners)
+    end
+    # A positive macro interval with an unresolved half substep fails.
+    opening = state(st)
+    @test_throws ArgumentError step!(st, st.owners, 4floatmin(Float64))
+    @test_throws "substep half interval" step!(
+        st,
+        st.owners,
+        prevfloat(BigFloat(6floatmin(Float64))),
+    )
+    limit = 6floatmin(Float64)
+    uneven = RANK == 1 ? prevfloat(BigFloat(limit)) : BigFloat(limit)
+    @test_throws message(1, "substep half interval") step!(st, st.owners, uneven)
+    @test state(st) == opening && !st.busy
+    full = 3 / 8
+    step!(st, st.owners, full)
+    for _ = 1:st.n_sub
+        step!(reference, reference.owners, full / st.n_sub)
+    end
+    physical(m) = contents(map(parent, fields(m.fields)), m.owners, m.time[], m.source_bindings)
+    @test physical(st) == physical(reference)
+    @test st.last_report.dt == full / st.n_sub
+    for name in fieldnames(typeof(st.last_report))
+        name === :step && continue
+        @test isequal(getfield(st.last_report, name), getfield(reference.last_report, name))
+    end
+    before = state(st)
+    @test step!(st, st.owners, 0) === st && state(st) == before
+    shared_directory() do dir
+        path = save_mpi_checkpoint(dir, st)
+        manifest = saved_manifest(path)
+        @test manifest.schema == 24 && manifest.configuration.n_sub == st.n_sub
+        other = charged(g; schedule..., n_sub = 2, empty = true)
+        @test_throws "configuration" load_mpi_checkpoint!(other, dir)
+        @test_throws "schema" load_mpi_checkpoint!(reference, dir)
+        restored = charged(g; schedule..., empty = true)
+        restored.time[] = NaN
+        restored.step[] = -1
+        load_mpi_checkpoint!(restored, dir)
+        @test state(restored) == before
+        changed = charged(pencils(; layout = (1, RANKS)); schedule..., empty = true)
+        load_mpi_checkpoint!(changed, dir; repartition = true)
+        @test changed.time[] == st.time[] && changed.last_report.dt == full / st.n_sub
+        for m in (st, restored, changed)
+            step!(m, m.owners, 1 / 8)
+        end
+        @test state(restored) == state(st)
+        delta = implicit_em_diagnostics(changed).total - implicit_em_diagnostics(st).total
+        @test abs(delta) <= 128TOL
+        prior = state(restored)
+        if RANK == 0
+            change_manifest(path) do record
+                time = nextfloat(record.time)
+                report = merge(record.last_report, (; time))
+                merge(record, (; time, last_report = report))
+            end
+        end
+        MPI.Barrier(COMM)
+        @test_throws "substep history" load_mpi_checkpoint!(restored, dir)
+        @test state(restored) == prior && !restored.busy
+    end
+end
+
+@testset "A failed second substep preserves the earlier publication in $T" for T in
+                                                                               (Float32, Float64)
+    # A weightless tracer sees a uniform electric field but excites no
+    # current. The first fast interval raises its speed from 1.25 to 2.75.
+    # Only the second opening guess overflows the native lift on its owner.
+    n = (5, 5, 5)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(n, T.(n); process_grid = layout)
+    function tracer(cycles)
+        ps = [ParticleSet{3,T}(Int(RANK == 0); q = 1, m = 1)]
+        fill!(ps[1].weight, zero(T))
+        fill!(ps[1].v[2], T(1.25))
+        st = distributed_implicit_empic(g, ps; c = 1 / 8, n_sub = cycles)
+        fill!(parent(st.fields.E[2]), floatmin(T))
+        init!(st, ps)
+        return st
+    end
+    full = T(3 / 4) * floatmax(T)
+    reference = tracer(1)
+    for h in (T(1 / 4), T(1 / 4), full / 2)
+        step!(reference, reference.owners, h)
+    end
+    @test MPI.Allreduce(length(reference.owners[1].weight), +, COMM) == 1
+    @test all(v -> v ≈ T(2.75), reference.owners[1].v[2])
+    @test_throws "initial_domain" step!(reference, reference.owners, full / 2)
+    st = tracer(2)
+    step!(st, st.owners, T(1 / 2))
+    before = state(st)
+    report = st.last_report
+    @test_throws "initial_domain" step!(st, st.owners, full)
+    @test state(st) == before && st.last_report === report && !st.busy
+    @test step!(st, st.owners, zero(T)) === st && state(st) == before
+    @test step!(st, st.owners, T(1 / 2)) === st && st.step[] == 2
+end
+
+@testset "The common clock advances on each substep in $T" for T in (Float32, Float64)
+    ps = ParticleSet{3,T}[]
+    g = pencils(T)
+    build(n_sub) = distributed_implicit_empic(g, ps; n_sub)
+    for cycles in (3, 6, 10)
+        st = build(cycles)
+        init!(st, ps)
+        step!(st, ps, one(T))
+        expected = zero(T)
+        for _ = 1:cycles
+            expected += one(T) / cycles
+        end
+        @test st.time[] == expected && st.last_dt[] == one(T)
+        @test st.last_report.dt == one(T) / cycles && st.step[] == 1
+        @test step!(st, ps, zero(T)) === st
+    end
+    # Starting one unit below a power of two, the first addition reaches
+    # the power exactly. The next tie rounds back to the same clock.
+    st = build(2)
+    init!(st, ps)
+    step!(st, ps, T(2)^precision(T) - one(T))
+    before = state(st)
+    @test_throws "clock cannot reach" step!(st, ps, T(2))
+    @test state(st) == before && !st.busy
+    large = build(typemax(Int))
+    init!(large, ps)
+    @test_throws "clock cannot reach" step!(large, ps, one(T))
+    @test iszero(large.step[]) && !large.busy
+end

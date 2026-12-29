@@ -136,6 +136,24 @@ both force gathers use the same shape. The [cross-rank histories](../benchmark/m
 start on two ranks, continue on four with a changed decomposition,
 then resume on two ranks.
 
+Set [`n_sub`](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/substeps/README.md) to the same positive integer on every rank to solve the
+coupled system repeatedly within each requested interval. Each solve
+uses the represented duration `dt / n_sub` and a fresh nonlinear budget.
+Every positive substep must have a normal half and advance the clock.
+Between substeps, the solver moves particles to their new owners,
+redeposits charge and checks the completed interval. These fields and
+particles remain private until the final substep passes. A rejection
+at any point retains the preceding public state on every rank.
+
+The clock adds each represented substep separately. The step counter
+increases once per successful positive call and `last_dt` stores the full requested
+interval in grid precision. Both current arrays and density snapshots
+cover only the last substep. Its midpoint lies at `-last_report.dt / 2`
+relative to the new clock. The report gives this substep's residuals,
+work, iteration counts and changes in energy and momentum, with the
+completed call's step number. The default `n_sub=1` keeps the original
+schedule.
+
 Set `reduce_turns=true` on every rank at construction to preserve the
 subcell phase of [long periodic flights](IMPLICIT_EM.md#retaining-phase-across-periodic-turns).
 The owning rank evaluates both wrapped trial positions before the
@@ -277,8 +295,9 @@ The pencil manifest `pencil_implicit_empic_manifest.ser` names checksummed
 rank records. Schema 1 uses native lifts and schema 2 uses
 `reduce_turns=true`. The [component forcing option](../benchmark/measurements/implicit_em_turns_2026_12_27/forcing.md)
 adds two to either schema. These four CIC schema numbers remain
-unchanged. Add four for TSC and eight for PCS. A restore using the
-wrong shape fails even for a uniform field. Component forcing uses
+unchanged. Add four for TSC and eight for PCS. For `n_sub > 1` add
+twelve and store the common count in the configuration. A restore using
+the wrong shape or count fails even for a uniform field. Component forcing uses
 the maximum equation defect across
 all ranks to cap the inner GMRES tolerance. The saved policies must match the destination,
 including when repartitioning. The files store the full synchronous clock, the last
@@ -294,7 +313,7 @@ Particle ownership and row order can change. Subsequent reductions and
 transforms can round differently. The method makes no bitwise continuation
 claim across layouts. The [pencil checkpoint limits](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md)
 on trusted serialization, shared storage and generation publication apply.
-Relativistic motion, subcycling, collisions, device execution and the
+Relativistic motion, per-species schedules, collisions, device execution and the
 implicit Yee family remain outside this spectral entry point.
 
 ## Local verification

@@ -2246,6 +2246,15 @@ an edge or corner on one path as one crossing. It agreed with
 produced 87 external JET reports. A direct two-interval scan restored
 the existing limit of 86. Both Julia releases passed 7,210 tests.
 
+#### P18 common particle and Maxwell substeps
+
+[Common implicit substeps](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/substeps/README.md) advance a checked clock, move private populations and solve
+again on the receiving ranks. A failure during a later substep
+preserves the previous published boundary. The signed wave and
+rational rotation controls passed on two ranks. All twelve prior
+schemas continued with the same results. The registered test passed
+4,430, 7,742 and 14,366 assertions on two, four and eight local ranks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

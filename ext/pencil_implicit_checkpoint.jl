@@ -11,9 +11,10 @@ function _implicit_checkpoint_config(st)
     return (
         schema = (HPIC._implicit_em_reduce_turns(st) ? 2 : 1) +
                  (HPIC._implicit_em_component_forcing(st) ? 2 : 0) +
-                 4 * HPIC._implicit_em_shape_index(st.shape),
+                 4 * HPIC._implicit_em_shape_index(st.shape) +
+                 (st.n_sub == 1 ? 0 : 12),
         model = :distributed_implicit_empic,
-        configuration = st._configuration,
+        configuration = st.n_sub == 1 ? st._configuration : merge(st._configuration, (; st.n_sub)),
         layout_policy = :physical_pencil_cic_anchor_v1,
         owned_ranges = Tuple(st._layout.by_rank),
         nranks = length(st._layout.by_rank),
