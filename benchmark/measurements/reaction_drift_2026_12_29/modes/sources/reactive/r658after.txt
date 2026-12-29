@@ -1,0 +1,13 @@
+Julia 1.13.5 package <checkout>
+moment prior Rational{BigInt}[0, 7//4, 1//2, 0, 0, 0, 0, 0] -> Rational{BigInt}[0, 7//4, 0, 0, 0, 0, 1//2, 0]
+(kind = :disconnected, reader = HybridPlasmaPIC.load_checkpoint!, fix = true, events = 1, next = 0x0000000000000007)
+(kind = :disconnected, reader = HybridPlasmaPIC.load_archive!, fix = true, events = 1, next = 0x0000000000000007)
+stock prior Rational{BigInt}[3//4, 3//4, 1, 1, 0, 0, 0, 0] -> Rational{BigInt}[3//4, 7//4, 0, 1, 0, 0, 0, 0]
+(kind = :stock, reader = HybridPlasmaPIC.load_checkpoint!, fix = true, events = 1, next = 0x000000000000000b)
+(kind = :stock, reader = HybridPlasmaPIC.load_archive!, fix = true, events = 1, next = 0x000000000000000b)
+moment prior Rational{BigInt}[3//4, 3//4, 1, 1, 0, 0, 0, 0] -> Rational{BigInt}[3//4, 7//4, 0, 1, 0, 0, 0, 0]
+(kind = :moments, reader = HybridPlasmaPIC.load_checkpoint!, fix = true, events = 1, next = 0x000000000000000b)
+(kind = :moments, reader = HybridPlasmaPIC.load_archive!, fix = true, events = 1, next = 0x000000000000000b)
+Test Summary:                                                  | Pass  Total   Time
+A withdrawal cannot create stock or transfer it to another row |   30     30  23.7s
+exit = 0

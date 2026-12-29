@@ -1,0 +1,12 @@
+(VERSION = v"1.13.5", threads = 1)
+cases = 420
+checks = 1290
+Test Summary:                                       | Pass  Total  Time
+Parity class sums equal all direct alternating sums | 2550   2550  1.4s
+Test Summary:                                    | Pass  Total  Time
+One quantum at either side of the rounding bound |   64     64  0.3s
+Test Summary:                                                                  | Pass  Total  Time
+Alternation only on a joint subset of axes, or cancelling across static slices |  116    116  1.8s
+Test Summary:                                                          | Pass  Total  Time
+A uniform slice of a moment bath retains the global rounding allowance |    2      2  0.3s
+exit = 0

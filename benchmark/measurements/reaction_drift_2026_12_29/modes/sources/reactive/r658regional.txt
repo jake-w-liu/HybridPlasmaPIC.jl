@@ -1,0 +1,65 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+REGIONAL (which = :delayed, cell = 5, fixed = true, expected = 0, observed = nothing)
+REGIONAL (which = :delayed, cell = 6, fixed = true, expected = 1, observed = nothing)
+REGIONAL (which = :latest, cell = 5, fixed = true, expected = 0, observed = nothing)
+REGIONAL (which = :latest, cell = 6, fixed = true, expected = 1, observed = nothing)
+REGIONAL (which = :otherfeed, cell = 5, fixed = true, expected = 0, observed = nothing)
+REGIONAL (which = :otherfeed, cell = 6, fixed = true, expected = 1, observed = nothing)
+REGIONAL (which = :otherdrain, cell = 5, fixed = true, expected = 0, observed = nothing)
+REGIONAL (which = :otherdrain, cell = 6, fixed = true, expected = 1, observed = nothing)
+FORCED valid history with non-dyadic source accepted, cell=5
+FORCED valid history with non-dyadic source accepted, cell=6
+Test Summary:                                       | Pass  Total  Time
+Active or scheduled sources in disconnected regions |   66     66  7.9s
+(VERSION = v"1.13.5", threads = 1)
+BIRTH (T = Float64, moments = false, dir = 1, target = 5, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = 1, target = 5, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = 1, target = 5, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = 1, target = 5, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = 1, target = 6, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = 1, target = 6, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = 1, target = 6, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = 1, target = 6, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 4, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 4, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 4, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 4, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 3, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 3, table = false, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 3, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float64, moments = false, dir = -1, target = 3, table = true, seed = 17, draws = (0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 5, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 5, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 5, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 5, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 6, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 6, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 6, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = 1, target = 6, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 4, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 4, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 4, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_checkpoint!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 4, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 1//1, changed = 5//4, p = 0.3127107212090278, pbad = 0.37421599039540887, reader = HybridPlasmaPIC.load_archive!, expected = 0, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 3, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 3, table = false, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 3, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_checkpoint!, expected = 1, observed = nothing)
+BIRTH (T = Float32, moments = false, dir = -1, target = 3, table = true, seed = 17, draws = (0.8449675f0, 0.66900986f0, 0.6860866f0, 0.36260563f0), valid = 5//4, changed = 1//1, p = 0.37421599039540887, pbad = 0.3127107212090278, reader = HybridPlasmaPIC.load_archive!, expected = 1, observed = nothing)
+Test Summary:                                  | Pass  Total   Time
+Opening mass, random selection and restoration |  256    256  28.9s
+RATE (T = Float32, moments = false, law = :constant, count = 2450, drawn = 1000, hit = 352, unrounded_difference = 41, max_gap = 2)
+RATE (T = Float32, moments = false, law = :hold, count = 2450, drawn = 750, hit = 297, unrounded_difference = 0, max_gap = 0)
+RATE (T = Float32, moments = false, law = :zero, count = 2450, drawn = 500, hit = 188, unrounded_difference = 0, max_gap = 0)
+RATE (T = Float32, moments = true, law = :constant, count = 2450, drawn = 1000, hit = 352, unrounded_difference = 41, max_gap = 2)
+RATE (T = Float32, moments = true, law = :hold, count = 2450, drawn = 750, hit = 297, unrounded_difference = 0, max_gap = 0)
+RATE (T = Float32, moments = true, law = :zero, count = 2450, drawn = 500, hit = 188, unrounded_difference = 0, max_gap = 0)
+RATE (T = Float64, moments = false, law = :constant, count = 2450, drawn = 1000, hit = 363, unrounded_difference = 26, max_gap = 1)
+RATE (T = Float64, moments = false, law = :hold, count = 2450, drawn = 750, hit = 300, unrounded_difference = 0, max_gap = 0)
+RATE (T = Float64, moments = false, law = :zero, count = 2450, drawn = 500, hit = 192, unrounded_difference = 0, max_gap = 0)
+RATE (T = Float64, moments = true, law = :constant, count = 2450, drawn = 1000, hit = 363, unrounded_difference = 26, max_gap = 1)
+RATE (T = Float64, moments = true, law = :hold, count = 2450, drawn = 750, hit = 300, unrounded_difference = 0, max_gap = 0)
+RATE (T = Float64, moments = true, law = :zero, count = 2450, drawn = 500, hit = 192, unrounded_difference = 0, max_gap = 0)
+Test Summary:                                      |  Pass  Total  Time
+Cold gas rates by exact cell membership and energy | 68344  68344  2.3s
+exit = 0

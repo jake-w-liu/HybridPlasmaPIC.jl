@@ -732,3 +732,58 @@ end
         @test (first(run).total.events, first(run).nextid) == (0, 3)
     end
 end
+
+@testset "Reactive inventory stays within each row's transport budget" begin
+    for kind in (:stock, :moments, :disconnected)
+        g = FourierGrid((4, 2), (1.0, 1.0))
+        w = kind == :disconnected ? [0.5, 0, 0, 2, 0, 0, 0, 0] : [1, 1, 1, 1, 0, 0, 0, 0]
+        cells = stock(w, fill((1, 0, 0), 8))
+        settings = if kind == :stock
+            (; neutral_cells = cells, neutral_cell_transport = :ballistic_periodic)
+        else
+            (;
+                neutral_cell_baths = [(; c..., thermal_energy = 0) for c in cells],
+                neutral_cell_bath_transport = :ballistic_moments,
+            )
+        end
+        run = started(
+            g,
+            together(g, [(1 / 8, 1 / 4)]; speed = 0, weight = 1 / 4);
+            settings...,
+            cross_section = CERTAIN,
+            E_iz = 0,
+            rng = Xoshiro(9),
+        )
+        for _ = 1:3
+            step!(run..., 1 / 4)
+        end
+        # Translate the same changed stock by a full cell for the latest
+        # interval. The mass removed at earlier births cannot change rows.
+        function transfer(s)
+            bad = deepcopy(s)
+            if kind == :stock
+                before = bad.cell_transport_opening
+                after = bad.cell_reservoir_phase.opening
+                before[2] += before[3]
+                before[3] = Q(0)
+                after[3] += after[4]
+                after[4] = Q(0)
+            else
+                i = kind == :disconnected ? 7 : 2
+                parcel(m) = (mass = m, energy = m / 2, momentum = (deepcopy(m), Q(0), Q(0)))
+                before = bad.cell_bath_transport_opening
+                after = bad.cell_bath_remaining
+                before[i] = parcel(before[i].mass + before[3].mass)
+                before[3] = parcel(Q(0))
+                after[i+1] = parcel(after[i+1].mass + after[4].mass)
+                after[4] = parcel(Q(0))
+            end
+            return bad
+        end
+        message = kind == :disconnected ? "region's mass" : "concentrate or dilute"
+        check_damage(run, message => transfer)
+        step!(run..., 1 / 4)
+        @test first(run).last.events == 1
+        @test first(run).nextid == (kind == :disconnected ? 7 : 11)
+    end
+end

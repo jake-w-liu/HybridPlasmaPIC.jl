@@ -490,7 +490,8 @@ function _ionizing_es_check_cold_mixing(
     shift = nothing,
     variance = nothing,
     drift = nothing,
-    forced = nothing,
+    additions = nothing,
+    withdrawals = nothing,
 ) where {D}
     regions = _ionizing_es_transport_region(velocity, shape)
     axes_moved = count(d -> regions[d] != shape[d], 1:D)
@@ -498,23 +499,42 @@ function _ionizing_es_check_cold_mixing(
     global_error = moments ? factor * _ionizing_es_sum_weights(initial) : zero(_IonizingESQ)
     seeds, saved = reshape(initial, shape), reshape(opening, shape)
     for region in CartesianIndices(regions)
-        forced !== nothing && forced[region] && continue
+        gain = _ionizing_es_cell_weight(additions, region)
+        removed = _ionizing_es_cell_weight(withdrawals, region)
         cells = ntuple(Val(D)) do d
             iszero(velocity[d]) ? (region[d]:region[d]) : (1:shape[d])
         end
         start = view(seeds, cells...)
         values = view(saved, cells...)
+        # A partial interval of a profiled feed can leave odd denominators.
+        # Round for the integer comparisons only. Account for every discarded
+        # bit as an additional withdrawal without changing the stored ledger.
+        if !iszero(gain) && any(w -> count_ones(denominator(w)) != 1, values)
+            rounded = map(_ionizing_es_round_down, values)
+            removed += _ionizing_es_sum_weights(values) - _ionizing_es_sum_weights(rounded)
+            values = rounded
+        end
         power = max(_ionizing_es_cold_power(start), _ionizing_es_cold_power(values))
         lo, hi, initial_mass, initial_modes = _ionizing_es_cold_stats(start, power)
         low, high, saved_mass, saved_modes = _ionizing_es_cold_stats(values, power)
-        margin = moments || lo == hi ? global_error : factor * axes_moved * initial_mass
+        unforced = iszero(gain) && iszero(removed)
+        rounding = if moments || (unforced && lo == hi)
+            global_error
+        else
+            factor * axes_moved * (initial_mass + gain)
+        end
         if moments && prod(regions) > 1
-            abs(saved_mass - initial_mass) <= global_error ||
+            abs(saved_mass + removed - initial_mass) <= global_error ||
                 throw(ArgumentError("cold cell transport changed a region's mass"))
         end
-        lo - margin <= low && high <= hi + margin ||
+        # Each later translation is positive and preserves total mass.
+        # Earlier gains and losses therefore contribute at most their
+        # separate totals, and a rounded transfer contributes to both.
+        lo - removed - rounding <= low && high <= hi + gain + rounding ||
             throw(ArgumentError("periodic transport cannot concentrate or dilute this cold gas"))
-        if lo == hi
+        margin = max(gain, removed) + rounding
+        variation = gain + removed + 2rounding
+        if lo == hi && unforced
             moments && _ionizing_es_check_cold_modes(initial_modes, saved_modes, power, margin)
             continue
         end
@@ -526,7 +546,7 @@ function _ionizing_es_check_cold_mixing(
             size(start, d) > 1 || continue
             start_tv, start_sq = _ionizing_es_cell_jumps(start, d, power)
             saved_tv, saved_sq = _ionizing_es_cell_jumps(values, d, power)
-            saved_tv <= start_tv + 4 * margin ||
+            saved_tv <= start_tv + 2variation ||
                 throw(ArgumentError("periodic transport cannot increase cold cell variation"))
             if variance !== nothing
                 # The jump errors have L1 norm at most 4 margin and
@@ -547,7 +567,7 @@ function _ionizing_es_check_cold_mixing(
         # <= 3 Var(K_d). Telescoping along the moving axes and applying
         # Cauchy bounds E||S^(m-K) Y - Y||² by 3 axes_moved B. Therefore
         # ||S^m X - Y||² <= (1 + sqrt(3 axes_moved))² B <= 4(1+axes_moved) B.
-        # The positive and negative rounding remainders each sum to at
+        # The positive and negative perturbations each sum to at
         # most margin. They can add at most error to ||Y||², twice that
         # to the distance from the expected shift.
         loss, distance = _ionizing_es_cold_squares(start, values, shift, power)
@@ -563,7 +583,7 @@ function _ionizing_es_check_cold_mixing(
         end
         drift === nothing ||
             _ionizing_es_check_cold_drift(start, values, drift, power, margin, hi - lo)
-        _ionizing_es_check_cold_modes(initial_modes, saved_modes, power, margin)
+        _ionizing_es_check_cold_modes(initial_modes, saved_modes, power, variation / 2)
     end
     return nothing
 end
@@ -627,7 +647,8 @@ function _ionizing_es_validate_cell_reservoir(
         regions = _ionizing_es_transport_region(transport.velocity, g.n)
         supplied = fill(zero(_IonizingESQ), regions)
         accounted = copy(supplied)
-        forced = falses(regions)
+        additions = copy(supplied)
+        withdrawals = copy(supplied)
         for (j, cell) in enumerate(CartesianIndices(g.n))
             region = CartesianIndex(_ionizing_es_transport_region(transport.velocity, Tuple(cell)))
             rate = _ionizing_es_cell_rate(reservoir.supply, j)
@@ -635,10 +656,10 @@ function _ionizing_es_validate_cell_reservoir(
             supplied[region] += _exact_rational(stock[j].inventory) + added
             old_reaction = history.used[j] - history.last_used[j]
             old_exhaust = phase.total[j] - phase.last[j]
-            accounted[region] += transport_opening[j] + old_reaction + old_exhaust
-            # Only actual earlier additions or withdrawals in this region
-            # can alter the opening before the latest translation.
-            forced[region] |= !iszero(added) || !iszero(old_reaction) || !iszero(old_exhaust)
+            taken = old_reaction + old_exhaust
+            accounted[region] += transport_opening[j] + taken
+            iszero(added) || (additions[region] += added)
+            iszero(taken) || (withdrawals[region] += taken)
         end
         accounted == supplied ||
             throw(ArgumentError("pre-translation stock disagrees with its net source budget"))
@@ -647,7 +668,7 @@ function _ionizing_es_validate_cell_reservoir(
                 j -> transport_opening[j] == _exact_rational(stock[j].inventory),
                 eachindex(transport_opening),
             ) || throw(ArgumentError("initial pre-translation stock differs from its seeds"))
-        elseif step > 2 && !all(forced)
+        elseif step > 2
             initial = [_exact_rational(row.inventory) for row in stock.rows]
             motion = _ionizing_es_cold_motion(
                 g,
@@ -662,7 +683,8 @@ function _ionizing_es_validate_cell_reservoir(
                 step - 1,
                 initial,
                 transport_opening;
-                forced,
+                additions,
+                withdrawals,
                 motion...,
             )
         end

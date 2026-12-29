@@ -2822,6 +2822,17 @@ The [alternating sums](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/
 at `f01b69c6` and [regional comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52554128340)
 at `71fcbbbb` passed all eleven hosted jobs each.
 
+A257, P36. An interrupted independent review identified a
+[restart after local consumption](../benchmark/measurements/reaction_drift_2026_12_29/modes/sources/reactive/README.md)
+that created a new maximum with no feed. Reproduction on Julia
+1.13.5 and 1.13.6 also found a transfer into an empty disconnected
+row. All six altered files lost a later birth before correction.
+Accounting for additions and removals separately rejected them
+and preserved the original trajectories. On each version, 1,704
+registered checks, 1,186 independent 3D checks and all 18 paired
+timing screens passed. These checks leave histories outside the
+common cold drift and full reconstruction of earlier steps open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -119,7 +119,7 @@ function _ionizing_es_replay_cell_maxwell_transport(
                 throw(ArgumentError("periodic transport cannot concentrate a uniform cell bath"))
         end
     end
-    if s.step > 1 && isempty(older.by_cell)
+    if s.step > 1
         # A cold common drift remains cold after mixing. Different drifts
         # or warm packets can physically concentrate in a receiving cell.
         occupied = findfirst(row -> !iszero(row.inventory), bath.rows)
@@ -135,6 +135,21 @@ function _ionizing_es_replay_cell_maxwell_transport(
                 uncertainty = (s.step - 1) * (time - _exact_rational(prevfloat(s.time)))
                 motion =
                     _ionizing_es_cold_motion(st.inner.g, velocity, elapsed, uncertainty, s.step - 1)
+                # Withdrawing cold targets leaves exactly the same velocity.
+                # Even across lines the common carrier only moves roundoff.
+                withdrawals = if isempty(older.by_cell)
+                    nothing
+                else
+                    shape = st.inner.g.n
+                    regions = _ionizing_es_transport_region(velocity, shape)
+                    taken = fill(zero(_IonizingESQ), regions)
+                    for (j, debit) in older.by_cell
+                        index = Tuple(CartesianIndices(shape)[j])
+                        region = _ionizing_es_transport_region(velocity, index)
+                        taken[region...] += debit.mass
+                    end
+                    taken
+                end
                 _ionizing_es_check_cold_mixing(
                     st.inner.g.n,
                     velocity,
@@ -142,6 +157,7 @@ function _ionizing_es_replay_cell_maxwell_transport(
                     map(row -> row.mass, bath.initial),
                     map(row -> row.mass, before);
                     moments = true,
+                    withdrawals,
                     motion...,
                 )
             end

@@ -1292,10 +1292,13 @@ Earlier spatial remaps enter the restart through that saved inventory.
 For prescribed stock, the [regional source check](../benchmark/measurements/reaction_drift_2026_12_29/modes/sources/README.md)
 counts additions, reactions and exhaust through the opening of the
 last interval. A later feed or a withdrawal on a disconnected row
-cannot affect this opening. In each unforced region with one drift, the inventory in each region must remain within its
-initial extrema, allowing for rounding. This also applies to cold
-moment transport, whose remainder can accumulate in a carrier in
-another region. [The two-line comparison](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/README.md)
+cannot affect this opening. With one common drift, only earlier
+additions in the same region can raise its maximum inventory above
+the initial maximum, apart from rounding. Earlier reactions and
+exhaust can lower its minimum by at most the total removed there.
+For cold moment transport, each region must balance after accounting
+for its own earlier reactions. The bound allows for a rounding
+remainder that can accumulate in a carrier in another region. [The two-line comparison](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/README.md)
 shows why using the extrema of the whole box would be insufficient.
 Independent Maxwellian cells instead retain the sampled cell and target
 velocity for each birth. Restore retallies each cell's latest and cumulative
@@ -1326,6 +1329,17 @@ argument applies when the signs alternate along several even axes at once.
 The reader checks every such sum in each independent region. It allows
 twice the total rounding error because each rounding remainder can move
 mass between cells of opposite signs.
+
+[After earlier local reactions](../benchmark/measurements/reaction_drift_2026_12_29/modes/sources/reactive/README.md)
+these bounds still apply with a source allowance. Each periodic
+translation preserves the total of an addition or withdrawal.
+An earlier change of size w can add at most w to any alternating
+sum in magnitude and 2w to the total variation on each axis.
+Drift and contrast use the larger of the total additions and
+withdrawals plus the rounding bound. A supply integral may have
+an odd denominator. For the integer comparisons only, the reader
+rounds a copy down and charges the difference to withdrawals.
+The exact supply balance uses the original values.
 
 The [clock check](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/README.md) also compares
 the lost sum of squared masses with the squared distance to the nearest

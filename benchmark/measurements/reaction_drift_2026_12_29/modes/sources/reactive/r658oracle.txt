@@ -1,0 +1,20 @@
+Julia 1.13.5 <checkout>
+(mode = :active, T = Float64, count = 2, maxerr = 1.257217935025966e-38)
+Test Summary:                 | Pass  Total   Time
+independent 3d Float64 active |  203    203  17.7s
+(mode = :moments, T = Float64, count = 2, maxerr = 0.0)
+Test Summary:                  | Pass  Total  Time
+independent 3d Float64 moments |  203    203  5.6s
+(mode = :stock, T = Float64, count = 2, maxerr = 0.0)
+Test Summary:                | Pass  Total  Time
+independent 3d Float64 stock |  187    187  0.8s
+(mode = :active, T = Float32, count = 2, maxerr = 1.257217935025966e-38)
+Test Summary:                 | Pass  Total  Time
+independent 3d Float32 active |  203    203  9.3s
+(mode = :moments, T = Float32, count = 2, maxerr = 0.0)
+Test Summary:                  | Pass  Total  Time
+independent 3d Float32 moments |  203    203  4.3s
+(mode = :stock, T = Float32, count = 2, maxerr = 0.0)
+Test Summary:                | Pass  Total  Time
+independent 3d Float32 stock |  187    187  0.7s
+exit = 0

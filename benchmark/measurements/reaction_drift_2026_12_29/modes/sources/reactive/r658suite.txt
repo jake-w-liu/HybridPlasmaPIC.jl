@@ -1,0 +1,29 @@
+[testset] depth=2 seconds=14.1 compile=14.0 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=3.7 compile=3.7 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.3 compile=1.3 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=1.4 compile=1.4 name=A first half-cell shift and an exact exhaust receipt
+[testset] depth=2 seconds=14.8 compile=13.0 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.6 compile=1.6 name=Invalid neutral cells are refused
+[testset] depth=2 seconds=4.6 compile=4.6 name=Transport alone cannot concentrate a moving cold gas
+[testset] depth=2 seconds=2.3 compile=2.3 name=Cold mixing respects periodic jumps and the transport clock
+[testset] depth=2 seconds=1.7 compile=1.6 name=A cold projection can lose contrast without following a whole-cell shift
+[testset] depth=2 seconds=1.0 compile=1.0 name=Only earlier sources in the same row can affect a pre-translation opening
+[testset] depth=1 seconds=52.6 compile=50.2 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=2.5 compile=2.5 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.0 compile=1.0 name=Feed and exhaust change the gas between collisions, drifting
+[testset] depth=2 seconds=2.1 compile=1.9 name=A gas gives no more than it has
+[testset] depth=2 seconds=11.6 compile=11.4 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=1.3 compile=1.1 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=1.0 compile=0.9 name=The gas of a cell spreads by drift and heat, warm
+[testset] depth=2 seconds=1.0 compile=0.8 name=An earlier exhaust must fit the elapsed exposure
+[testset] depth=2 seconds=1.7 compile=1.6 name=An earlier drain must remove heat with the mass
+[testset] depth=2 seconds=13.0 compile=10.3 name=A run with a gas continues from a file
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid gases are refused
+[testset] depth=1 seconds=43.4 compile=37.8 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.1 compile=0.9 name=Recombination moments at Float64 with partial removal false
+[testset] depth=1 seconds=2.7 compile=2.1 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=0 seconds=99.2 compile=90.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1704   1704  1m39.2s
+exit = 0
