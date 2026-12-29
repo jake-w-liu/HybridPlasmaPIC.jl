@@ -1,0 +1,88 @@
+Queued 2026-12-29T10:49:32.3736252+08:00 <audit>\converted.jl
+Begin 2026-12-29T10:49:32.8595569+08:00 free physical 18924728 KB
+
+No deposition after zero conversion with omitted logs: Test Failed at <audit>\converted.jl:27
+  Expression: prepare(invalid)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_converted()
+     @ Main <audit>\converted.jl:27
+   [3] top-level scope
+     @ <audit>\converted.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+No deposition after zero conversion with omitted logs: Test Failed at <audit>\converted.jl:27
+  Expression: prepare(invalid)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_converted()
+     @ Main <audit>\converted.jl:27
+   [3] top-level scope
+     @ <audit>\converted.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+No deposition after zero conversion with omitted logs: Test Failed at <audit>\converted.jl:27
+  Expression: prepare(invalid)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_converted()
+     @ Main <audit>\converted.jl:27
+   [3] top-level scope
+     @ <audit>\converted.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+No deposition after zero conversion with omitted logs: Test Failed at <audit>\converted.jl:27
+  Expression: prepare(invalid)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_converted()
+     @ Main <audit>\converted.jl:27
+   [3] top-level scope
+     @ <audit>\converted.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+Test Summary:                                         | Pass  Fail  Total   Time
+No deposition after zero conversion with omitted logs |    4     4      8  16.2s
+RNG of the outermost testset: Random.Xoshiro(0xa9e12d3d2fd94319, 0xcff15bff3a67e14a, 0x202613e4afa036af, 0x12ddfb8476294ade, 0x3e85855188530474)
+ERROR: LoadError: Some tests did not pass: 4 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <audit>\converted.jl:31
+End 2026-12-29T10:50:14.4077207+08:00 exit=1

@@ -1,0 +1,40 @@
+(unpowered = 1.0, early = 0.3333333333333333)
+ArgumentError: Raycon split power cannot revive an extinguished branch
+Test Summary:                               | Pass  Total  Time
+Recorded lineage without conversion records |   24     24  3.5s
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r366-src\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+(event = 0.013969822258604884, incident = 0.0, converted = 0.0, child_absorption = 0.00018979229911264648)
+(zero_child_work = 0.22408417621196766, omitted_log_valid = 0.22408417621196766)
+ArgumentError: Raycon split power cannot revive an extinguished branch
+(eta2 = 0.09245885904609903, tau = 0.7479134080570463, beta2 = 1.7625021361939766, outgoing_over_incoming = 2.3218766021454824)
+(eta2 = -0.09245885904609903, tau = 0.7479134080570463, beta2 = 0.44062553404849414, outgoing_over_incoming = 2.2283367380252117)
+(eta2 = 0.09245885904609903, tau = NaN, beta2 = 0.44062553404849414, outgoing_over_incoming = 1.0000000000000002)
+(check = :conversion_storage, shape = :complete, time = 0.0002567, bytes = 98304, high_water = 0x000000002e443000)
+(check = :conversion_storage, shape = :partial, time = 0.0131876, bytes = 17956864, high_water = 0x000000002e443000)
+(check = :conversion_storage, shape = :partial, time = 0.0101701, bytes = 17956864, high_water = 0x000000002e443000)
+Test Summary:                                                         | Pass  Total   Time
+A transmitted branch cannot acquire power from an extinguished parent |   42     42  17.0s
+(maxerr = 3.0,)
+Test Summary:                                          |  Pass  Total  Time
+Conversion coefficients from weak to complete transfer | 18019  18019  0.1s
+Test Summary:                                         | Pass  Total  Time
+No deposition after zero conversion with omitted logs |    8      8  0.4s
+[testset] depth=2 seconds=25.3 compile=25.0 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.2 compile=1.2 name=Ray and mesh errors in the radial heat moments, Float32
+[testset] depth=2 seconds=1.4 compile=1.1 name=The incident and converted waves meet at the same parameter
+[testset] depth=2 seconds=1.5 compile=1.5 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=34.1 compile=33.0 name=raycon/annulus_heating.jl
+[testset] depth=2 seconds=1.5 compile=1.4 name=A wave converts into another one
+[testset] depth=2 seconds=1.5 compile=0.3 name=The first inward equatorial crossing, cld2x2
+[testset] depth=2 seconds=1.9 compile=0.0 name=The first inward equatorial crossing, cld3x3
+[testset] depth=2 seconds=1.6 compile=0.4 name=The wave front bends as the neighbouring rays do
+[testset] depth=2 seconds=1.5 compile=1.2 name=Normalized units
+[testset] depth=2 seconds=2.5 compile=2.5 name=Refused inputs
+[testset] depth=1 seconds=21.9 compile=12.7 name=raycon/raycon.jl
+[testset] depth=0 seconds=56.3 compile=45.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1247   1247  56.3s
+exit = 0

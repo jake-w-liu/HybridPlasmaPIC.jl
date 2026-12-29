@@ -1,0 +1,381 @@
+Queued 2026-12-29T10:32:43.1019066+08:00 <audit>\check.jl
+Begin 2026-12-29T10:32:56.0249592+08:00 free physical 14782984 KB
+VERSION = v"1.13.5"
+pathof(H) = "<audit>\\repo\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+(event = 0.013969822258604884, incident = 0.0, converted = 0.0, child_absorption = 0.00018979229911264648)
+(zero_child_work = 0.22408417621196766, omitted_log_valid = 0.22408417621196766)
+(impossible_work = 0.2433362362981908,)
+(eta2 = 0.09245885904609903, tau = 0.7479134080570463, beta2 = 1.7625021361939766, outgoing_over_incoming = 2.3218766021454824)
+(eta2 = -0.09245885904609903, tau = 0.7479134080570463, beta2 = 0.44062553404849414, outgoing_over_incoming = 2.2283367380252117)
+(eta2 = 0.09245885904609903, tau = NaN, beta2 = 0.44062553404849414, outgoing_over_incoming = 1.0000000000000002)
+(check = :conversion_storage, shape = :complete, time = 0.0002729, bytes = 81920, high_water = 0x0000000037244000)
+(check = :conversion_storage, shape = :partial, time = 0.0156198, bytes = 17907712, high_water = 0x0000000037244000)
+(check = :conversion_storage, shape = :partial, time = 0.0107697, bytes = 17907712, high_water = 0x0000000037244000)
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:82
+  Expression: prepare(forged_beta)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:82
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:83
+  Expression: prepare(forged_eta)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:83
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:84
+  Expression: prepare(forged_tau)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:84
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:91
+  Expression: prepare(impossible)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:91
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:92
+  Expression: prepare(nested(extinct, omit(child)))
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:92
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:93
+  Expression: prepare(nested(extinct, child))
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:93
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:82
+  Expression: prepare(forged_beta)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:82
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:83
+  Expression: prepare(forged_eta)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:83
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:84
+  Expression: prepare(forged_tau)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:84
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:91
+  Expression: prepare(impossible)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:91
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:92
+  Expression: prepare(nested(extinct, omit(child)))
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:92
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:93
+  Expression: prepare(nested(extinct, child))
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:93
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:82
+  Expression: prepare(forged_beta)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:82
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:83
+  Expression: prepare(forged_eta)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:83
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:84
+  Expression: prepare(forged_tau)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:84
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:91
+  Expression: prepare(impossible)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:91
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:92
+  Expression: prepare(nested(extinct, omit(child)))
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:92
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+A transmitted branch cannot acquire power from an extinguished parent: Test Failed at <audit>\check.jl:93
+  Expression: prepare(nested(extinct, child))
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] zero_power_split()
+     @ Main <audit>\check.jl:93
+   [3] top-level scope
+     @ <audit>\check.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+Test Summary:                                                         | Pass  Fail  Total   Time
+A transmitted branch cannot acquire power from an extinguished parent |   24    18     42  21.7s
+RNG of the outermost testset: Random.Xoshiro(0xaecc16501f5dc922, 0x57c74bab0a79a626, 0x31846ea2c28d62df, 0xf0bedfe49bc972ca, 0x42f041bf4e0fcd75)
+ERROR: LoadError: Some tests did not pass: 24 passed, 18 failed, 0 errored, 0 broken.
+in expression starting at <audit>\check.jl:96
+End 2026-12-29T10:33:41.8023515+08:00 exit=1

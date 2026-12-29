@@ -1,0 +1,250 @@
+Queued 2026-12-29T10:41:03.9085359+08:00 <audit>\missing_tree.jl
+Begin 2026-12-29T10:41:04.4010733+08:00 free physical 17816008 KB
+(unpowered = 1.0, early = 0.3333333333333333)
+(revived = 0.3333333333333333,)
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:40
+  Expression: prepare(pair(powered))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:40
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:41
+  Expression: prepare(pair((; dark..., lnP = [-3.0, -4.0])))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:41
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:42
+  Expression: prepare(nested(powered))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:42
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:43
+  Expression: prepare(nested((; dark..., lnP = [-3.0, -4.0])))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:43
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:40
+  Expression: prepare(pair(powered))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:40
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:41
+  Expression: prepare(pair((; dark..., lnP = [-3.0, -4.0])))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:41
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:42
+  Expression: prepare(nested(powered))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:42
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:43
+  Expression: prepare(nested((; dark..., lnP = [-3.0, -4.0])))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:43
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:40
+  Expression: prepare(pair(powered))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:40
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:41
+  Expression: prepare(pair((; dark..., lnP = [-3.0, -4.0])))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:41
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:42
+  Expression: prepare(nested(powered))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:42
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Recorded lineage without conversion records: Test Failed at <audit>\missing_tree.jl:43
+  Expression: prepare(nested((; dark..., lnP = [-3.0, -4.0])))
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] parent_without_tree()
+     @ Main <audit>\missing_tree.jl:43
+   [3] top-level scope
+     @ <audit>\missing_tree.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+Test Summary:                               | Pass  Fail  Total  Time
+Recorded lineage without conversion records |   12    12     24  4.0s
+RNG of the outermost testset: Random.Xoshiro(0x024cc151109a7872, 0xf87eb3ef4b69e40f, 0x0098ae4a94ef0493, 0x6434af2ca75216d7, 0xac350ecc6ec1db5f)
+ERROR: LoadError: Some tests did not pass: 12 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <audit>\missing_tree.jl:46
+End 2026-12-29T10:41:27.7594812+08:00 exit=1

@@ -354,9 +354,51 @@ end
     outgoing = data.amplitude[2]
     deposit = (; outgoing.sigma, outgoing.y, outgoing.dep, outgoing.status)
     partial = (; data..., amplitude = Any[first(data.amplitude), deposit])
+    # Omitting the child power cannot let a zero incident wave heat the plasma.
+    revived = (; data..., amplitude = Any[parent, deposit])
+    dark = deepcopy(revived)
+    fill!(dark.amplitude[2].dep, 0)
     boosted = deepcopy(partial)
     restart = searchsortedlast(first(data.amplitude).sigma, only(data.conversions).sigma)
     first(boosted.amplitude).lnP[restart] += 2
+    # Alter the conversion and the corresponding powers together. The local
+    # checks of each segment and the solver's success flags still agree.
+    function changed_split(; eta2, tau, beta)
+        e = only(data.conversions)
+        c = e.conversion
+        cv = H.Raycon.RayconConversion(
+            c.saddle,
+            c.incoming,
+            c.converted,
+            c.transmitted,
+            eta2,
+            tau,
+            beta,
+            c.eta2_estimate,
+            c.converged,
+            c.hyperbola_ok,
+            c.transmitted_ok,
+            c.gdalf,
+            c.gdlam,
+        )
+        result = deepcopy(data)
+        result.conversions[1] = (; e..., conversion = cv)
+        incoming = result.amplitude[1].lnP[restart-1]
+        result.amplitude[1].lnP[restart] = incoming + log(abs2(beta))
+        result.amplitude[2].lnP[1] = incoming - 2π * eta2
+        return result
+    end
+    c = only(data.conversions).conversion
+    doubled = changed_split(; c.eta2, c.tau, beta = 2c.beta)
+    negative = changed_split(; eta2 = -c.eta2, c.tau, c.beta)
+    nonfinite = changed_split(; c.eta2, tau = NaN, c.beta)
+    # tau underflows for both cases. Only the second has an infinite
+    # log decrement with no power samples on either side.
+    function prescribed(eta2)
+        r = changed_split(; eta2, tau = 0.0, beta = 1.0 + 0.0im)
+        a = first(r.amplitude)
+        return (; r..., amplitude = Any[(; a.sigma, a.y, a.dep, a.status), deposit])
+    end
     # An absorbed parent still supplied every earlier split.
     late = deepcopy(data)
     late.amplitude[1] = (; late.amplitude[1]..., status = :absorbed)
@@ -392,8 +434,15 @@ end
         @test_throws "unmatched amplitude restart" prepare(erased)
         @test_throws "split power" prepare(stronger)
         @test_throws "split power" prepare(extinguished)
+        @test prepare(dark) !== nothing
+        @test_throws "split power" prepare(revived)
+        @test prepare(prescribed(300.0)) !== nothing
+        @test_throws "split power" prepare(prescribed(floatmax(Float64)))
         @test prepare(partial) !== nothing
         @test_throws "split power" prepare(boosted)
+        @test_throws "split power" prepare(doubled)
+        @test_throws "split power" prepare(negative)
+        @test_throws "split power" prepare(nonfinite)
         @test_throws "before parent absorption" prepare(late)
     end
 end
@@ -468,8 +517,14 @@ end
     held[:, end] .= held[:, 2]
     zero_tail = (; wave..., lnP = [0.0, -Inf, -Inf], dep = held)
     recovering = (; zero_tail..., lnP = [0.0, -Inf, 0.0])
+    # A parent index alone identifies a child launched after extinction.
+    root = (; wave.sigma, wave.y, wave.status, parent = 0)
+    child = (; wave.y, wave.status, sigma = [1.5, 1.75, 2.0], parent = 1)
+    pair(dep) = (rays = [root, child], amplitude = Any[zero_tail, (; child..., dep)])
     for prepare in (t -> electrons(MESH, t), t -> ions(MESH, t), joint)
         @test prepare(trace(zero_tail)) !== nothing
+        @test prepare(pair(zero(TAKEN))) !== nothing
+        @test_throws "split power" prepare(pair(TAKEN))
         @test_throws "zero-power Raycon wave" prepare(trace(recovering))
         @test_throws "zero-power Raycon wave" prepare(trace((; zero_tail..., dep = TAKEN)))
     end

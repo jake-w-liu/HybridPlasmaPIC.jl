@@ -1884,6 +1884,15 @@ refusal fell from 93–95 s and 67.27 GB to 19–24 ms and 12.62 MB.
 confirmed pending D work on the first Float32 pulse. Both high
 total velocity rate misses remain in the original study.
 
+**A191 · P38, supplied Raycon branches.** After 4,043 original
+checks passed, [34 of 74 independent challenges](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/extinction/README.md)
+exposed missing checks of conversion power, extinct descendants
+and parent indices without event lists. All 74 passed after repair,
+alongside 18,019 coefficient checks, 1,247 + 729 package checks,
+1,620 science checks and 276 reader controls. The magnitude rule
+preserves historical gamma replay. The independent G9 assessment
+remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

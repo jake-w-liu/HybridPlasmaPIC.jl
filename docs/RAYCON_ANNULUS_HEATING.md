@@ -40,8 +40,17 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   converted point with the same cumulative absorption. When a parent
   supplies log power, the converted sample must match the split even
   if the [child supplies only deposition](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/README.md).
-  If both supply power, the transmitted sample must also match. The two adaptive
-  histories share a launch point. Amplitude transport marked
+  An extinguished branch cannot supply absorption or power to its
+  descendants, including those without recorded tube powers. This also
+  applies to parent indices supplied without a conversion list. At a
+  repeated parameter the first sample is the incident power.
+  If both supply power, the transmitted sample must also match.
+  The conversion must have finite nonnegative coupling `eta2`,
+  transmission `exp(−π eta2)` and converted power fraction
+  `−expm1(−2π eta2)` within floating-point rounding. The two adaptive
+  histories share a launch point. The [split controls](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/extinction/README.md)
+  include missing power histories and transmission underflow.
+  Amplitude transport marked
   `:end_of_span` must reach the geometric endpoint within the ray
   integrator's final step floor. Every geometric branch marked
   `:end_of_span` must reach the common span within the uncertainty of
@@ -709,8 +718,14 @@ record the remaining ledger balance. For this mode the legacy
 Raw and archive restore validate the species bijection, replay the latest
 full trace from the exact opening surface moments, verify the calibrated
 partition and replay the selected receiver's endpoint kick before publishing.
-Splitting one
-species into two equal halves reproduced the single-species shares in the
+When a separate electron launch samples the same opening, both receivers
+must also agree on the pressure at each common quadrature row. Restore
+compares the ion phase's exact pressure with the interval allowed by
+the rounded electron density and temperature. A [short ray outside the
+profile blend](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/common/README.md) can give identical
+absorption for different opening pressures.
+
+Splitting one species into two equal halves reproduced the single-species shares in the
 same run. The tests also trace deuterium with helium-4 and compare the electron
 density, its first two logarithmic derivatives inside both blends and the share of
 each species with independent values. This mixture

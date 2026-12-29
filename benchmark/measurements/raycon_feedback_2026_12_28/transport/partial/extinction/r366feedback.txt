@@ -1,0 +1,37 @@
+[testset] depth=2 seconds=41.0 compile=40.9 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=9.1 compile=7.7 name=A restart continues the schedule
+[testset] depth=2 seconds=2.7 compile=2.6 name=A different exact sum can round to the same accepted RF clock
+[testset] depth=1 seconds=54.5 compile=52.4 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Ions near one node take its energy, Float32
+[testset] depth=2 seconds=1.7 compile=1.6 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=1.2 compile=1.0 name=Pending ion heat cannot move between sites before release
+[testset] depth=2 seconds=3.9 compile=1.1 name=Pending ion heat can only survive whole releases
+[testset] depth=2 seconds=2.5 compile=0.4 name=A restart keeps the waiting energy
+[testset] depth=2 seconds=2.1 compile=1.9 name=Both RF sources share one clock
+[testset] depth=1 seconds=14.1 compile=8.4 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=2.0 compile=1.9 name=A sample is the average over the volume of a flux surface
+[testset] depth=2 seconds=9.5 compile=8.6 name=The earlier launch search is confined to complete historical maps
+[testset] depth=2 seconds=3.4 compile=1.5 name=A saved transmission uses the launch and damping rules of its own solver
+[testset] depth=2 seconds=88.5 compile=2.5 name=Saved 3 by 3 conversions retain an entire power partition
+[testset] depth=2 seconds=4.8 compile=0.1 name=Replay a split with the previous polarization convention
+[testset] depth=2 seconds=82.4 compile=0.1 name=Replay of the earlier equatorial conversion monitor
+[testset] depth=2 seconds=2.4 compile=0.5 name=Feedback across a deuterium resonance
+[testset] depth=2 seconds=3.8 compile=0.2 name=Both maps can replay a receipt from the original inverse phase
+[testset] depth=2 seconds=1.7 compile=1.3 name=Unchanged profiles repeat the prescribed source
+[testset] depth=2 seconds=4.9 compile=4.5 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=1.9 compile=1.8 name=Empty feedback reservoirs reproduce the unheated trajectory
+[testset] depth=2 seconds=5.0 compile=4.6 name=Two receivers see one opening pressure
+[testset] depth=2 seconds=1.3 compile=0.9 name=An edited opening sample cannot replace a readable checkpoint
+[testset] depth=2 seconds=7.5 compile=5.1 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=8.8 compile=3.4 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=3.6 compile=0.9 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=4.2 compile=1.3 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=14.3 compile=2.5 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=5.4 compile=3.7 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=2 seconds=3.2 compile=1.2 name=Resolved launch policies, release and continuation
+[testset] depth=2 seconds=1.0 compile=0.9 name=Refused sources
+[testset] depth=1 seconds=261.3 compile=48.2 name=raycon/annulus_feedback.jl
+[testset] depth=0 seconds=330.3 compile=109.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  729    729  5m30.3s
+exit = 0
