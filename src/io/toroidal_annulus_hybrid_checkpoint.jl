@@ -251,6 +251,48 @@ function _tah_rf_summed_peak(rows, volumes, sectors)
     return maximum(pair -> pair.second / volumes[pair.first], weights) / sectors
 end
 
+# With budget S a pair of averages belongs to S times the convex
+# hull of (0,0) and the two row weights at each node divided by its
+# ring volume. Compute the two monotone chains once per pair. Edges
+# through the origin give the ratio bounds already checked below.
+function _tah_rf_pair_edges!(points)
+    sort!(points)
+    edges = empty(points)
+    chain = empty(points)
+    for order in (eachindex(points), reverse(eachindex(points)))
+        empty!(chain)
+        for i in order
+            p = points[i]
+            !isempty(chain) && last(chain) == p && continue
+            while length(chain) >= 2
+                x, y = chain[end-1]
+                u, v = chain[end]
+                (u - x) * (p[2] - y) > (v - y) * (p[1] - x) && break
+                pop!(chain)
+            end
+            push!(chain, p)
+        end
+        for i = 2:length(chain)
+            x, y = chain[i-1]
+            u, v = chain[i]
+            area = x * v - y * u
+            area > 0 && push!(edges, ((v - y) / area, (x - u) / area))
+        end
+    end
+    return edges
+end
+
+# Each supported linear combination is a lower bound on the
+# integral. Use its smallest value across both rounding intervals.
+function _tah_rf_pair_minimum(limits, a, b, upper_a = a, upper_b = b)
+    least = zero(_CompositeQ)
+    for (u, v) in limits[5]
+        value = u * (u < 0 ? upper_a : a) + v * (v < 0 ? upper_b : b)
+        least = max(least, value)
+    end
+    return least
+end
+
 # Rows follow CartesianIndices order and have no repeated nodes. For a
 # nonnegative field with integral S, its right minus left observation
 # lies between S times the extrema of (right-left) / ring volume.
@@ -260,16 +302,19 @@ function _tah_rf_difference_bounds(left, right, volumes, sectors)
     indices = LinearIndices(volumes)
     lo = hi = zero(_CompositeQ)
     left_min = right_min = one(_CompositeQ)
+    points = [(lo, hi)]
     i = j = 1
     while i <= length(left) || j <= length(right)
         if j > length(right) ||
            (i <= length(left) && indices[left[i].first] < indices[right[j].first])
             node, weight = left[i]
+            other = zero(_CompositeQ)
             delta = -weight
             right_min = zero(_CompositeQ)
             i += 1
         elseif i > length(left) || indices[right[j].first] < indices[left[i].first]
             node, delta = right[j]
+            weight, other = zero(_CompositeQ), delta
             left_min = zero(_CompositeQ)
             j += 1
         else
@@ -284,11 +329,13 @@ function _tah_rf_difference_bounds(left, right, volumes, sectors)
             i += 1
             j += 1
         end
-        value = delta / volumes[node]
+        ring = sectors * volumes[node]
+        push!(points, (weight / ring, other / ring))
+        value = delta / ring
         lo = min(lo, value)
         hi = max(hi, value)
     end
-    return lo / sectors, hi / sectors, left_min, right_min
+    return lo, hi, left_min, right_min, _tah_rf_pair_edges!(points)
 end
 
 function _tah_rf_proportions_fit(a, b, limits)
@@ -317,12 +364,14 @@ function _tah_rf_neighbor_inventory(
         b[1] - a[2] <= hi * charge * cic &&
             b[2] - a[1] >= lo * charge * cic &&
             a[2] >= left_min * b[1] &&
-            b[2] >= right_min * a[1] ||
+            b[2] >= right_min * a[1] &&
+            _tah_rf_pair_minimum(limits, a[1], b[1], a[2], b[2]) <= charge * cic ||
             throw(ArgumentError("annular Raycon opening density contrast exceeds the total charge"))
         b[3] - a[4] <= hi * pressure &&
             b[4] - a[3] >= lo * pressure &&
             a[4] >= left_min * b[3] &&
-            b[4] >= right_min * a[3] || throw(
+            b[4] >= right_min * a[3] &&
+            _tah_rf_pair_minimum(limits, a[3], b[3], a[4], b[4]) <= pressure || throw(
             ArgumentError("annular Raycon opening pressure contrast exceeds the electron energy"),
         )
     end
@@ -375,19 +424,22 @@ function _tah_rf_neighbor_inventory(
             check(previous, current, bounds)
             lo, hi = bounds
             if moments isa Matrix
-                rise = fall = zero(_CompositeQ)
+                rise = fall = required = zero(_CompositeQ)
                 for (i, (_, population)) in enumerate(heat.ray.ion_populations)
                     delta = moments[2i, j] - moments[2i, j-1]
                     available = counts[population] * cic
                     lo * available <= delta <= hi * available &&
-                        _tah_rf_proportions_fit(moments[2i, j-1], moments[2i, j], bounds) || throw(
-                        ArgumentError("annular Raycon opening density contrast is impossible"),
-                    )
+                        _tah_rf_proportions_fit(moments[2i, j-1], moments[2i, j], bounds) &&
+                        _tah_rf_pair_minimum(bounds, moments[2i, j-1], moments[2i, j]) <= available ||
+                        throw(
+                            ArgumentError("annular Raycon opening density contrast is impossible"),
+                        )
                     a, b = moments[2i+1, j-1], moments[2i+1, j]
                     _tah_rf_proportions_fit(a, b, bounds) || throw(
                         ArgumentError("annular Raycon opening ion pressure contrast is impossible"),
                     )
-                    change = moments[2i+1, j] - moments[2i+1, j-1]
+                    required += _tah_rf_pair_minimum(bounds, a, b)
+                    change = b - a
                     if change > 0
                         rise += change
                     else
@@ -404,9 +456,15 @@ function _tah_rf_neighbor_inventory(
                         ),
                     )
                 end
+                required <= thermal || throw(
+                    ArgumentError(
+                        "annular Raycon opening ion pressure contrasts exceed kinetic energy",
+                    ),
+                )
             end
             lo * thermal <= ion - previous_thermal <= hi * thermal &&
-                _tah_rf_proportions_fit(previous_thermal, ion, bounds) || throw(
+                _tah_rf_proportions_fit(previous_thermal, ion, bounds) &&
+                _tah_rf_pair_minimum(bounds, previous_thermal, ion) <= thermal || throw(
                 ArgumentError(
                     "annular Raycon opening ion pressure contrast exceeds kinetic energy",
                 ),

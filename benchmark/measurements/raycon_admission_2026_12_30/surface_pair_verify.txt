@@ -1,0 +1,7 @@
+surface 0.4,0.401: Δ bounds -0.03043365845643071 0.016039335877686734 ratio bounds 0.8649511782850153 1.0923008613054728 max_a,max_b,max_sum 2.227345956908651 2.2169937625386194 4.44433971944727
+uniform r706= True replacement= True dual upper 0.018254811067982702 target 0.0078125 minimum spent 0.5497785845164708
+small r706= False replacement= False dual upper 0.018254811067982702 target 0.00787353515625 minimum spent 7.226174137687915
+tilted r706= True replacement= False dual upper 0.018254811067982702 target 0.0234375 minimum spent 1.318278369470309
+joint 1/40 opposing pressure edit, individual limits pass, combined signed minimum 1.203383814033435
+exact sparse paired fields accepted=1760 disallowed=15140 prior false admissions=600, revised mismatches=0
+generated nonnegative CIC fields, toroidally varying material/ordinary stencils, charge and pressure checks 2240 false rejections=0

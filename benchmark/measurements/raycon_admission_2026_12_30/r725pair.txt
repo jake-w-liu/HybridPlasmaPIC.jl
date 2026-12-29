@@ -1,0 +1,12 @@
+(v"1.13.6", 1, 1, 1, "<scratch>\\r725-src\\src\\HybridPlasmaPIC.jl")
+Float64((b - a) / mean) = 0.015624999999999917
+Float64(hi / mean) = 0.016039335878275992
+Float64((b - λ * a) / mean) = 0.023437499999999917
+Float64(cap / mean) = 0.018254811068563106
+read = HybridPlasmaPIC.load_checkpoint!
+fixed = true
+read = HybridPlasmaPIC.load_archive!
+fixed = true
+Test Summary:                                  | Pass  Total     Time
+Pressure and contrast require compatible rings |   10     10  1m14.9s
+exit = 0

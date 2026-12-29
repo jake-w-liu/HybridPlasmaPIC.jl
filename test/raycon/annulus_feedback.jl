@@ -907,7 +907,17 @@ end
         end
         return edited
     end
-    check_damage(run, "opening pressure contrast" => change)
+    # A 1/64 rise passes both the difference and ratio bounds. But
+    # p2 - 127p1/128 would require 0.0234375 times the mean pressure,
+    # above 0.0183 times the mean at every single ring.
+    function tilt(saved)
+        edited = deepcopy(saved)
+        samples = edited.rf_feedback.samples
+        n, t = samples[2]
+        samples[2] = (n, 65t / 64)
+        return edited
+    end
+    check_damage(run, "opening pressure contrast" => change, "opening pressure contrast" => tilt)
 end
 
 @testset "An edited opening sample cannot replace a readable checkpoint" begin

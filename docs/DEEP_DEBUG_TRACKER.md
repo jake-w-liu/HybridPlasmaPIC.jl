@@ -2991,6 +2991,13 @@ four-bit exposure experiment still admits some impossible histories.
 The independent wall calculation confirms reduced axial induction
 order at the boundary.
 
+P38, A271. [RF restart probes](../benchmark/measurements/raycon_admission_2026_12_30/README.md)
+showed that compensating a spurious first kick with an RK defect could
+preserve the energy equation. A separate temperature edit met signed
+and ratio limits while exceeding the joint ring inventory. Raw and
+archive readers now reject all eight bad files. Registered tests passed
+4,718 assertions, with 324 sparse checks and 62 schedule assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
