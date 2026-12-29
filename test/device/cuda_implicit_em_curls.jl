@@ -123,6 +123,65 @@ end
     end
 end
 
+@testset "A transverse magnetic seed survives subtraction of a large mean" begin
+    for (T, level, pulse, h, c) in (
+        (Float64, 3.0, 0x1p-55, 0x1p-64, 0x1p40),
+        (Float64, 3 * 0x1p40, 0x1p-15, 0x1p-16, 1.0),
+        (Float32, 3 * 0x1p56, 0x1p-2, 0x1p-12, 1.0),
+    )
+        for axis in (1, 2)
+            n = (3, 3)
+            L = ntuple(d -> T(d == axis ? 3 : 3 * 0x1p64), 2)
+            B = ntuple(_ -> zeros(T, n), 3)
+            a = axis == 1 ? B[3] : transpose(B[3])
+            a[:, 1] .= T(level)
+            a[1, 2] = T(pulse)
+            st = init!(
+                cuda_implicit_empic(
+                    n,
+                    L,
+                    vacuum(T, 2);
+                    B = map(device, B),
+                    dt = T(h),
+                    c = T(c),
+                    max_iterations = 2,
+                ),
+            )
+            opening = cuda_implicit_em_host_snapshot(st)
+            @test isequal(opening.fields.B, B)
+            @test isequal(cuda_implicit_em_host_snapshot(step!(st; dt = 0)), opening)
+            # At [2,2] only the weak pulse enters the short-axis derivative.
+            saved = cuda_implicit_em_host_snapshot(step!(st))
+            k = BigFloat(Array(st.g.k[axis])[2]) / sqrt(BigFloat(3))
+            b = axis == 1 ? saved.fields.B[3] : transpose(saved.fields.B[3])
+            amplitude = BigFloat(pulse) + BigFloat(b[1, 2]) - BigFloat(b[3, 2])
+            target = (-1)^(axis - 1) * BigFloat(h) * BigFloat(c)^2 * k * amplitude / 2
+            actual = saved.fields.E[3-axis][2, 2]
+            @test abs(target) > 64eps(T)
+            @test abs(BigFloat(actual) - target) <= 64eps(T)
+            @test actual == T(target)
+            @test saved.latest.ampere <= 64eps(T)
+            @test isequal(saved, cuda_implicit_em_host_snapshot(step!(st; dt = 0)))
+        end
+    end
+    for T in (Float32, Float64), D = 1:3
+        # The first component needs projection. The other two do not,
+        # including in D3 since all three components vary only in x.
+        n = ntuple(_ -> 3, D)
+        B = ntuple(_ -> zeros(T, n), 3)
+        for I in CartesianIndices(n)
+            B[1][I] = T(I[1] - 2)
+            B[2][I] = I[1] == 1 ? T(3) : I[1] == 2 ? T(0x1p-55) : zero(T)
+            B[3][I] = -B[2][I]
+        end
+        st = init!(cuda_implicit_empic(n, T.(n), vacuum(T, D); B = map(device, B), dt = 1))
+        a = cuda_implicit_em_host_snapshot(st)
+        @test maximum(abs, a.fields.B[1]) <= 64eps(T)
+        @test a.fields.B[2:3] == B[2:3]
+        @test isequal(a, cuda_implicit_em_host_snapshot(step!(st; dt = 0)))
+    end
+end
+
 @testset "One Fourier pair on every axis preserves isolated transverse pulses" begin
     # Check the directed interval on the irrational weight with exact squares.
     Q = Rational{BigInt}

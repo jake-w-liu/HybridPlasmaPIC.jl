@@ -232,6 +232,13 @@ can exhaust the FFT or deposition bounds. The solver rejects
 unsupported storage values. A small absolute residual alone gives
 no relative accuracy guarantee for a weak impulse.
 
+At initialization the magnetic projection preserves the original
+samples of component d when every component m is constant along
+m or along d. The corresponding longitudinal term kᵈ kᵐ Bᵐ
+vanishes in every mode. A [weak magnetic seed](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/projection/README.md)
+can then survive even if its amplitude lies below a spacing of
+the field mean. This copy applies only at zero duration.
+
 ### Vacuum pulses on unequal axes
 
 The [pulse sweep](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/README.md)

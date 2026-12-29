@@ -2869,6 +2869,15 @@ in separate processes with 3,755 checks on
 and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/r639bath6.txt).
 The full runs remain failed.
 
+P18, A259. A [transverse magnetic component](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/projection/README.md)
+lost a small pulse when the initialization added the rounded
+mean back to its Fourier fluctuation. Both CUDA releases lost
+three impulses at `c7240790`. Keeping the original component
+when its entire longitudinal correction vanishes restored all
+three on both versions. Both passed 923 device tests. The
+independent review was interrupted after reporting the numerical
+findings and does not count as a clean pass.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

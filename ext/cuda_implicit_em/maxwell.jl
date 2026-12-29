@@ -550,6 +550,12 @@ function _cpem_unpack!(status, fields, mid, opening, output, means, raw, varied,
                     x = CUDA.fma_rn(-h, Float64(raw[d][i]), projected)
                 end
             end
+            # At initialization the longitudinal projection is the
+            # identity on a transverse magnetic component. Preserve
+            # the actual seed even below one spacing of its DC mean.
+            if iszero(h) && 4 <= d <= 6 && _cpem_transverse(changes >> 9, d - 3)
+                x = Float64(opening[d][i])
+            end
             if d > 6 && _cpem_raw_axis(changes, d - 6)
                 exact = Float64(raw[d-6][i])
                 if old === nothing
