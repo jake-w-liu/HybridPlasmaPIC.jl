@@ -139,9 +139,9 @@ end
 # storage and solver policy. Only the latter must communicate between rows.
 abstract type _AbstractImplicitEM{D,T} end
 
-mutable struct ImplicitEMPICStepper{D,T,G,K} <: _AbstractImplicitEM{D,T}
+mutable struct ImplicitEMPICStepper{D,T,G,K,S<:Union{CIC,TSC,PCS}} <: _AbstractImplicitEM{D,T}
     const g::G
-    const shape::CIC
+    const shape::S
     const c::T
     const fields::_ImplicitEMFields{D,T}
     const owners::Vector{_ElectrostaticHostParticle{D,T}}
@@ -192,6 +192,7 @@ _implicit_em_configuration(st::_AbstractImplicitEM) = _implicit_em_configuration
     st.work.mobile,
     _implicit_em_reduce_turns(st),
     _implicit_em_component_forcing(st),
+    st.shape,
 )
 
 function _implicit_em_configuration(
@@ -203,6 +204,7 @@ function _implicit_em_configuration(
     mobile,
     reduce_turns,
     component_forcing,
+    shape,
 )
     component_forcing isa Bool ||
         throw(ArgumentError("implicit EM component_forcing must be Boolean"))
@@ -216,7 +218,7 @@ function _implicit_em_configuration(
         dx = g.dx,
         c = c,
         species_scalars = Tuple(scalars),
-        shape = :cic,
+        shape = shape isa CIC ? :cic : shape isa TSC ? :tsc : :pcs,
         mobility = all(mobile) ? :all_mobile : Tuple(mobile),
         background = :zero_exact_neutral,
         grid_policy = :odd_axes,
@@ -1398,14 +1400,16 @@ function _implicit_em_commit!(st, prepared, counts, bindings, fields, time, step
 end
 
 """
-    ImplicitEMPICStepper(g, CIC(), species; c=5, mobile=trues(length(species)),
+    ImplicitEMPICStepper(g, shape, species; c=5, mobile=trues(length(species)),
         reduce_turns=false, component_forcing=false,
         nonlinear_rtol=sqrt(eps(T)),
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
         max_backtrack=12, max_jv_shrink=8, constraint_rtol=256eps(T), constraint_atol=0)
 
 Distinct nonrelativistic synchronous CPU Float32/64 Vlasov–Maxwell collection on
-odd periodic grids. Populations marked `mobile=false` supply fixed charge
+odd periodic grids. Use `CIC()`, `TSC()` or `PCS()` for the same periodic
+shape in both endpoint charges, midpoint current and field gathers.
+Populations marked `mobile=false` supply fixed charge
 with zero velocities. Total physical charge across all populations must be
 exactly zero. Weights, counts and provenance remain fixed between init/restore.
 Set `reduce_turns=true` to reduce the exact half and full displacements
@@ -1422,7 +1426,7 @@ See docs/IMPLICIT_EM.md. One instance/population/grid permits one caller.
 """
 function ImplicitEMPICStepper(
     g::FourierGrid{D,T},
-    shape::CIC,
+    shape::Union{CIC,TSC,PCS},
     species;
     c = 5,
     reduce_turns = false,
@@ -1474,6 +1478,7 @@ function ImplicitEMPICStepper(
         mobile,
         reduce_turns,
         component_forcing,
+        shape,
     )
     st = ImplicitEMPICStepper(
         g,

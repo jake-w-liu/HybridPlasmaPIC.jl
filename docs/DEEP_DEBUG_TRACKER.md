@@ -1929,9 +1929,9 @@ Eight-cell ion raw and archive allocations fell by 42.8% and
 Peak process memory rose about 10%. Independent checks passed
 96,050 choices, 460 writer assertions, 280 continuation and
 refusal checks and 2,672 package checks. The parent passed 4,139
-package and 1,620 science checks. A fresh review has also found
-inconsistent shared density and omitted-lineage cases. Their
-repair and G9 across longer histories remain open.
+package and 1,620 science checks. Review 197 below covers inconsistent
+shared density and omitted-lineage cases. G9 across longer
+histories remains open.
 
 **P14, review 194.** An independent binomial deposition and sheet
 calculation reproduced the earlier mesh failures and exposed an incorrect
@@ -1961,6 +1961,12 @@ rejected eight contradictory opening records and closed gaps in birth
 order and available power when optional ray histories were missing.
 The independent total-velocity bounds exceed the 1.3 ceiling on both
 ion species. The original study remains at 38/40.
+
+**P18, wider periodic support.** The [shape extension](../benchmark/measurements/implicit_clouds_2026_12_29/README.md)
+passed 264 serial checks and 3,539, 6,235 and 11,627 rank-local checks
+on two, four and eight ranks. A separate reader passed 3,246 checks
+on each rank in a two-to-four-to-two restart. Review 198 identified
+subnormal gather and range-retry edge cases for separate verification.
 
 ### Current audit coverage
 

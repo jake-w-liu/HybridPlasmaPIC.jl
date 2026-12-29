@@ -125,9 +125,9 @@ function _implicit_trial(f, st, phase)
     return value
 end
 
-# Every CIC anchor in the owned block or one cell below it has its
-# complete stencil within the owned block plus a one-cell halo. The
-# original order then suffices for both scatter and force interpolation.
+# Ownership always uses the wrapped lower cell. CIC uses offsets 0:1,
+# TSC and PCS at most -1:2. The scatter and gather windows allow an
+# extra cell of drift, so the same nearby test covers all three shapes.
 function _implicit_nearby(st, species)
     g = st.g
     owned = st._layout.by_rank[st._layout.rank]
@@ -145,7 +145,7 @@ end
 # each *private midpoint copy* a return address in place of its provenance.
 # The opening and endpoint rows retain their actual IDs and tags, which need
 # not be unique. Thus the distributed stencil block is limited to an owned
-# pencil plus its CIC halo even for steps across many pencils.
+# pencil plus its stencil halo even for steps across many pencils.
 function _implicit_midpoint_routes!(st)
     offset = 0
     for (s, ps) in enumerate(st.work.midpoint_species)

@@ -5,7 +5,7 @@ const _PENCIL_IMPLICIT_CONTEXT = "Distributed implicit electromagnetic PIC"
 
 mutable struct DistributedImplicitEMPIC{T,G,F,S,K} <: HPIC._AbstractImplicitEM{3,T}
     const g::G
-    const shape::HPIC.CIC
+    const shape::_PencilPICShape
     const c::T
     const fields::F
     const owners::Vector{_PencilParticle{T}}
@@ -82,11 +82,13 @@ function HPIC._implicit_em_particles(st::DistributedImplicitEMPIC{T}, species) w
 end
 
 """
-    distributed_implicit_empic(grid, species; c=5, mobile=nothing, reduce_turns=false, component_forcing=false, ...)
+    distributed_implicit_empic(grid, species; shape=CIC(), c=5, mobile=nothing, reduce_turns=false, component_forcing=false, ...)
 
 Construct the synchronous implicit midpoint Vlasov–Maxwell model on a periodic
 three-dimensional CPU pencil grid with odd lengths. Each rank supplies every
-species, possibly empty. CIC, exact neutrality, charge-only rows at rest and
+species, possibly empty. The common `shape` selects CIC, TSC or PCS for
+both charge deposits, the midpoint current and the force gathers.
+Exact neutrality, charge-only rows at rest and
 nonrelativistic motion follow `ImplicitEMPICStepper`, including its solver and
 constraint keywords. With `reduce_turns=true`, reduce both periodic
 positions before rounding and selecting their owners. The default
@@ -100,6 +102,7 @@ retains the grid and communicator. See docs/DISTRIBUTED_IMPLICIT_EM.md.
 function HPIC.distributed_implicit_empic(
     g::DistributedFourierGrid{T},
     species;
+    shape = HPIC.CIC(),
     c = 5,
     mobile = nothing,
     reduce_turns = false,
@@ -120,6 +123,7 @@ function HPIC.distributed_implicit_empic(
     end
     parameters = _agree_configuration(comm, context) do
         HPIC._implicit_em_mode(T)
+        _pencil_require_particle_shape(shape)
         all(isodd, g.n) || throw(ArgumentError("implicit EM requires odd grid lengths"))
         _pencil_require_populations(species, T)
         species isa Vector{<:HPIC.ParticleSet{3,T}} ||
@@ -150,6 +154,7 @@ function HPIC.distributed_implicit_empic(
             mobility,
             reduce_turns,
             component_forcing,
+            shape,
         )
         return (config, controls, tolerances, Tuple(mobility), Tuple(layout.by_rank))
     end
@@ -168,7 +173,7 @@ function HPIC.distributed_implicit_empic(
         )
         state = DistributedImplicitEMPIC(
             g,
-            HPIC.CIC(),
+            shape,
             config.c,
             _implicit_pencils(g, HPIC._ImplicitEMFields(cells, T)),
             owners,

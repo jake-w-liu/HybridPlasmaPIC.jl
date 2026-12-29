@@ -40,10 +40,16 @@ function _implicit_em_checkpoint_physical!(
     _implicit_em_boundary_constraints!(st, fields, species, report; checkpoint = true)
     return nothing
 end
+# Preserve all eight CIC records. Keep the shape in both the schema
+# and the fixed configuration, including for empty or uniform states.
+_implicit_em_shape_index(::CIC) = 0
+_implicit_em_shape_index(::TSC) = 1
+_implicit_em_shape_index(::PCS) = 2
 _implicit_em_checkpoint_schema(st) =
     (all(st.work.mobile) ? 1 : 2) +
     (_implicit_em_reduce_turns(st) ? 2 : 0) +
-    (_implicit_em_component_forcing(st) ? 4 : 0)
+    (_implicit_em_component_forcing(st) ? 4 : 0) +
+    8 * _implicit_em_shape_index(st.shape)
 
 function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D,T}
     _implicit_em_binding(st, st.owners; values = false, counts = false, sources = false)

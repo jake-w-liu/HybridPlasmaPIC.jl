@@ -31,7 +31,12 @@ load_archive!(state, species, "state.run")
 Scope:
 
 - Periodic CPU `FourierGrid`, Float32/64, D = 1–3, all three velocity and field
-  components, CIC only.
+  components. Pass `CIC()`, `TSC()` or `PCS()` as the second argument.
+  Both endpoint charges, the midpoint current and both field gathers use
+  the same tensor product. If an axis has three cells, distinct cubic
+  spline weights can contribute to the same periodic node. The
+  [three-cell tests](../test/models/implicit_em_shapes.jl) independently
+  sum those periodic images and check the centred Lorentz equation.
 - Every grid length must be odd (this avoids non-DC charge modes in the null
   space of the derivative).
 - `species` is an ordinary `Vector` of Vector-backed `ParticleSet`s. Charges
@@ -387,7 +392,10 @@ particles, bindings, clock and report unchanged.
 Checkpoints use integrator `:implicit_empic_midpoint`. The default policy
 uses schema 1 with all mobile populations and schema 2 with a charge-only
 population. The corresponding schemas for `reduce_turns=true` are 3 and 4.
-Component forcing adds four to the schema. Choose the same policies
+Component forcing adds four to the schema. These eight CIC schemas are
+unchanged. TSC adds eight to the corresponding CIC number, PCS adds
+sixteen. The [restart and migration checks](../benchmark/measurements/implicit_clouds_2026_12_29/README.md)
+cover both precisions and all three shapes. Choose the same policies
 on restore, including for archives. They save E,
 B, J, Jraw, `rho_n`, `rho_np1`, ordered particles with provenance, the fixed
 configuration and solver policy, the clock and the last report. Solver plans,

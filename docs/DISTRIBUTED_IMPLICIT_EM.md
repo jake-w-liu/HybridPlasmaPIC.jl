@@ -6,7 +6,7 @@ This F13 slice of P18 and M034 starts from `6b75cade`. It uses the
 [serial midpoint equations](IMPLICIT_EM.md), the
 [distributed spectral operators](DISTRIBUTED_FOURIER_OPERATORS.md) and
 [physical-pencil charge, current and particle transport](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
-The admitted case is three periodic odd axes, CIC, CPU Float32 or Float64,
+The admitted case is three periodic odd axes, CIC, TSC or PCS, CPU Float32 or Float64,
 nonrelativistic velocities, exact total neutrality and fixed populations at rest.
 All three velocity and field components evolve at integer times. The field
 energy is `(E² + c² B²)/2` per unit volume with `ε₀ = 1`.
@@ -26,7 +26,7 @@ rejection, exhausted solve budget and damaged checkpoint. Require matching
 layout replay to preserve the saved bits. Compare changed layouts within
 the same physical error budget.
 
-The resource boundary is local field and Newton vectors, one-cell CIC halo,
+The resource boundary is local field and Newton vectors, a shape-dependent halo,
 routed particles and small global reductions. No step gathers the global
 grid or solves a replicated system. The tests check ownership and local vector
 sizes. The measurements below cover a single machine. Multi-node scaling
@@ -130,12 +130,18 @@ save_mpi_checkpoint("implicit-snapshot", model)
 load_mpi_checkpoint!(model, "implicit-snapshot")
 ```
 
+The default is `shape=CIC()`. Set `shape=TSC()` or `shape=PCS()` on
+every rank for the wider shapes. The two charge deposits, current and
+both force gathers use the same shape. The [cross-rank histories](../benchmark/measurements/implicit_clouds_2026_12_29/README.md)
+start on two ranks, continue on four with a changed decomposition,
+then resume on two ranks.
+
 Set `reduce_turns=true` on every rank at construction to preserve the
 subcell phase of [long periodic flights](IMPLICIT_EM.md#retaining-phase-across-periodic-turns).
 The owning rank evaluates both wrapped trial positions before the
 locality check or routing. A midpoint can require a different owner
 even if the marker returns to its starting cell. The policy changes
-neither the CIC stencil nor the number of field samples per marker.
+neither the selected stencil nor the number of field samples per marker.
 The default `false` retains the native floating-point lifts.
 
 The nonlinearity, constraints and budget keywords have the
@@ -153,7 +159,7 @@ Newton and GMRES keep all three velocity unknowns for a mobile marker on
 its opening rank. Each residual forms detached midpoint and endpoint
 populations using the mean of the trial and opening velocities. Each copy
 travels to the owner of its own cell. This keeps both density deposits
-and both field gathers within a local pencil and its CIC support. The
+and both field gathers within a local pencil and its stencil halo. The
 midpoint copies carry a temporary return rank and row for the interpolated
 fields. Public marker IDs and tags are independent of these addresses.
 
@@ -238,7 +244,10 @@ that guarantee.
 The pencil manifest `pencil_implicit_empic_manifest.ser` names checksummed
 rank records. Schema 1 uses native lifts and schema 2 uses
 `reduce_turns=true`. The [component forcing option](../benchmark/measurements/implicit_em_turns_2026_12_27/forcing.md)
-adds two to either schema. It uses the maximum equation defect across
+adds two to either schema. These four CIC schema numbers remain
+unchanged. Add four for TSC and eight for PCS. A restore using the
+wrong shape fails even for a uniform field. Component forcing uses
+the maximum equation defect across
 all ranks to cap the inner GMRES tolerance. The saved policies must match the destination,
 including when repartitioning. The files store the full synchronous clock, the last
 solver and work report, E, B, raw and corrected midpoint J, the opening and
@@ -300,7 +309,10 @@ checks on the integrated revision.
 
 Every rank checks the anchors of both the endpoint and mobile midpoint
 trials. An anchor in the owned slab or on the immediately preceding
-periodic cell can reach only the slab and its one-cell CIC halo.
+periodic cell can reach only the slab and its stencil halo. CIC uses
+offsets 0 and 1 from the lower cell. TSC and PCS use at most −1 through
+2. The local drift window reserves one more cell on either side, with
+each node represented once on a thin periodic axis.
 When every rank satisfies this condition, the solver deposits directly,
 gathers the force into the original order and avoids trial migration
 and force return. Otherwise all ranks route the trial as before. Only

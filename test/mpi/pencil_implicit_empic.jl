@@ -884,3 +884,91 @@ end
     build(ps; kwargs...) = distributed_implicit_empic(grid, ps; kwargs...)
     check_vacuum_scales(T, build, RANK == 0)
 end
+
+@testset "Matched wide stencils through pencil migration in $T" for T in (Float32, Float64)
+    grid, alternate = pencils(T), pencils(T; layout = (1, RANKS))
+    tolerance = max(T(TOL), 128eps(T))
+    options = (
+        c = C,
+        mobile = MOBILITY,
+        component_forcing = true,
+        reduce_turns = true,
+        nonlinear_rtol = 0,
+        nonlinear_atol = tolerance,
+    )
+    function build(g, shape; empty = false, extra...)
+        mine = population(T; empty = empty || RANK != 0)
+        return seed!(distributed_implicit_empic(g, mine; options..., shape, extra...))
+    end
+    @test_throws message(1, "configuration differs") build(grid, RANK == 1 ? PCS() : TSC())
+    @test_throws message(1, "distributed PIC shape") build(grid, RANK == 1 ? NGP() : TSC())
+    for (i, shape) in enumerate((TSC(), PCS()))
+        st = build(grid, shape)
+        serial = seed!(
+            ImplicitEMPICStepper(FourierGrid(SIZE, T.(LENGTHS)), shape, population(T); options...),
+        )
+        init!(st, st.owners)
+        init!(serial, serial.owners)
+        function check(stepper)
+            if T === Float64
+                compare(stepper, serial)
+            else
+                for (pencil, expected) in zip(fields(stepper.fields), fields(serial.fields))
+                    @test largest_error(expected, pencil) <= 256eps(T)
+                end
+                for (mine, expected) in zip(stepper.owners, serial.owners)
+                    @test MPI.Allreduce(length(mine.id), +, COMM) == length(expected.id)
+                    for (k, id) in enumerate(mine.id)
+                        j = only(findall(==(id), expected.id))
+                        @test mine.tag[k] == expected.tag[j]
+                        @test mine.weight[k] == expected.weight[j]
+                        for (a, b) in zip((mine.x..., mine.v...), (expected.x..., expected.v...))
+                            @test abs(a[k] - b[j]) <= 256eps(T)
+                        end
+                    end
+                end
+            end
+            report = stepper.last_report
+            @test max(report.gauss, report.continuity, report.magnetic_divergence) <= 256eps(T)
+            @test max(
+                report.velocity_residual,
+                report.electric_residual,
+                report.magnetic_residual,
+            ) <= tolerance
+            @test sum(report.defects) == report.energy_change
+        end
+        # The y displacement spans more than two cells, sending the
+        # trial and the accepted endpoint across the periodic seam.
+        h = T(3 / 8)
+        step!(serial, serial.owners, h)
+        step!(st, st.owners, h)
+        check(st)
+        @test MPI.Allreduce(Int(RANK != 0 && 101 in st.owners[1].id), +, COMM) == 1
+        shared_directory() do dir
+            before = state(st)
+            path = save_mpi_checkpoint(dir, st)
+            @test saved_manifest(path).schema == 4 + 4i
+            wrong = build(grid, i == 1 ? PCS() : TSC(); empty = true)
+            untouched = state(wrong)
+            @test_throws "checkpoint schema" load_mpi_checkpoint!(wrong, dir)
+            @test state(wrong) == untouched
+            same, moved = build(grid, shape; empty = true), build(alternate, shape; empty = true)
+            load_mpi_checkpoint!(same, dir)
+            @test state(same) == before
+            load_mpi_checkpoint!(moved, dir; repartition = true)
+            check(moved)
+            step!(serial, serial.owners, T(1 / 8))
+            for next in (st, same, moved)
+                step!(next, next.owners, T(1 / 8))
+                check(next)
+            end
+            @test state(same) == state(st)
+        end
+        failed = build(grid, shape; max_newton = 1)
+        init!(failed, failed.owners)
+        prior = state(failed)
+        @test_throws ImplicitEMConvergenceError step!(failed, failed.owners, h)
+        @test state(failed) == prior
+        @test step!(failed, failed.owners, 0) === failed
+    end
+end

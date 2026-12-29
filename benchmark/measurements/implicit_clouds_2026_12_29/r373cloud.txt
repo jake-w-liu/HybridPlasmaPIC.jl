@@ -1,0 +1,10 @@
+[testset] depth=3 seconds=28.8 compile=28.2 name=TSC() in Float32
+[testset] depth=3 seconds=10.2 compile=9.9 name=PCS() in Float32
+[testset] depth=3 seconds=23.9 compile=23.5 name=TSC() in Float64
+[testset] depth=3 seconds=9.9 compile=9.4 name=PCS() in Float64
+[testset] depth=2 seconds=74.8 compile=72.9 name=Higher-order periodic implicit shapes
+[testset] depth=1 seconds=74.8 compile=72.9 name=models/implicit_em_shapes.jl
+[testset] depth=0 seconds=75.3 compile=73.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  264    264  1m15.3s
+exit = 0
