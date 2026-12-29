@@ -22,6 +22,11 @@ defined by the same represented floor cell for both shapes. The default `shape=C
 supports one or more cells per rank. The opt-in `shape=TSC()` requires at
 least two owned cells on every rank.
 
+A nonzero position whose cell coordinate `x/dx` rounds to zero is outside
+the supported range for both shapes. It can carry a normal contribution to
+CIC charge or to the integrated current. Ownership, motion and restart
+reject such a position.
+
 ```julia
 using HybridPlasmaPIC
 import CUDA, MPI

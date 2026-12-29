@@ -200,7 +200,7 @@ function _dcp_general_drift!(
     p = _ch_index()
     if p <= count
         @inbounds begin
-            oldbase, oldfraction, valid = _cye_location(x[p], L, dx, n)
+            oldbase, oldfraction, valid = _dcp_location(x[p], L, dx, n)
             old = _CH._wrapped_cell(oldbase, n)
             if !(valid && lower <= old <= upper)
                 _ch_flag!(status, 4, p, 1)
@@ -221,7 +221,7 @@ function _dcp_general_drift!(
                 _ch_flag!(status, 4, p, 3)
                 return nothing
             end
-            base, fraction, located = _cye_location(wrapped, L, dx, n)
+            base, fraction, located = _dcp_location(wrapped, L, dx, n)
             if !located
                 _ch_flag!(status, 4, p, 4)
                 return nothing

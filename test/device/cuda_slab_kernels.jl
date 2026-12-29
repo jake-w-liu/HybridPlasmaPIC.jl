@@ -85,6 +85,44 @@ end
           [4, 1, 2]
 end
 
+@testset "A lost slab coordinate can carry charge and current" begin
+    x, dx, weight = 0x1p-1000, 0x1p100, 0x1p970
+    L, n = 8dx, 8
+    Q = Rational{BigInt}
+    @test iszero(x / dx)
+    @test Float64(Q(weight) * Q(x) / Q(dx)^2) == 0x1p-230
+    @test Float64(Q(weight) * Q(x) / Q(L)) == 0x1p-133
+    cfg = (n = (n,), L = (L,), dx = (dx,))
+    @test_throws "unsupported logical position" K._dcp_restart_cell(x, cfg)
+    resolved = dx * floatmin()
+    @test K._dcp_restart_cell(resolved, cfg) == K._dcp_restart_cell(-0.0, cfg) == 1
+    rho, w = dev(zeros(5)), dev([weight])
+    geo = (L, dx, n, 1, 4, CIC())
+    @test launch!(K._dcp_charge!, rho, dev([x]), w, 1.0, geo..., 1) == [5, 1, 1]
+    @test all(iszero, Array(rho))
+    @test all(iszero, launch!(K._dcp_charge!, rho, dev([resolved]), w, 1.0, geo..., 1))
+    @test Array(rho)[2] == 0x1p-152
+    for shape in (CIC(), TSC())
+        geom = (L, dx, n, 1, 4, shape)
+        @test launch!(K._dcp_owned!, dev([x]), geom..., nothing, 1) == [1, 1, 1]
+        @test all(iszero, launch!(K._dcp_owned!, dev([-0.0, resolved]), geom..., nothing, 2))
+        field, halo = dev(zeros(4)), (0.0, 0.0)
+        for (start, speed, code) in ((x, 0.0, 1), (0.0, x, 4))
+            old, v = dev([start]), dev([speed])
+            xn, vn = dev([-1.0]), dev([-1.0])
+            masks = ntuple(_ -> dev(zeros(Int32, 1)), 3)
+            args = (xn, vn, masks, old, v, field, 0.0, 1.0, geom..., halo, 1)
+            @test launch!(K._dcp_drift!, args...) == [4, 1, code]
+            owner, wind = dev(Int32[-1]), (dev([-1.0]), dev([-1.0]))
+            args = (xn, vn, masks, owner, wind, old, v, w, field, 1.0, 0.0, 1.0, L, dx, n)
+            tail = (dev([4, 8]), 0, 1, 4, shape, halo, 1)
+            @test launch!(K._dcp_general_drift!, args..., tail...) == [4, 1, code]
+            @test all(a -> only(Array(a)) == -1, (xn, vn, owner, wind...))
+            @test all(a -> iszero(only(Array(a))), masks)
+        end
+    end
+end
+
 @testset "CIC exits through both faces into one remote cell" begin
     for (n, lo, hi) in ((2, 1, 1), (2, 2, 2), (3, 1, 2), (3, 2, 3))
         # Put the left departure first so that preserving source row order

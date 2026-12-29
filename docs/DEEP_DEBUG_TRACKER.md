@@ -2478,6 +2478,10 @@ The earlier D1 [uniform guide field](../benchmark/measurements/cuda_explicit_cic
 
 The [axial test](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#open-axial-hall-coordinates) showed half the required second-node density after initialization and restart. Device and checkpoint checks now reject the unresolved displacement, including when the other markers still keep the node populated. Both NVIDIA builds passed the new case and adjacent tests.
 
+#### Review 241, CUDA slab ownership
+
+[Two device witnesses](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#unresolved-first-cell-displacement) showed exact charge and current terms lost at the first cell. The shared floor coordinate and the host restart check now reject the unsupported displacement. Both releases passed the 29 new local checks. Transport to another device remains unmeasured.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

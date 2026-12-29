@@ -1,9 +1,12 @@
 # All particles and charge use the exact same represented logical ownership.
+# Use the floor chart for both shapes, including for the current receipt.
+# A nonzero first-cell displacement lost in x/dx can carry normal charge.
+@inline _dcp_location(x, L, dx, n) = _cye_grid_location(_CH.CIC(), x, L, dx, n)
+
 @inline function _dcp_cell(x, L, dx, n)
-    stencil, valid = _ch_stencil(x, L, dx, n)
-    base, weights = stencil[1]
-    valid && _ch_supported(weights[2]) && 0 <= weights[2] < 1 || return (0, 0.0, false)
-    return (_CH._wrapped_cell(base, n), weights[2], true)
+    base, fraction, valid = _dcp_location(x, L, dx, n)
+    valid || return (0, 0.0, false)
+    return (_CH._wrapped_cell(base, n), fraction, true)
 end
 
 @inline _dcp_shape_position(::_CH.CIC, x, L, dx, n) = true

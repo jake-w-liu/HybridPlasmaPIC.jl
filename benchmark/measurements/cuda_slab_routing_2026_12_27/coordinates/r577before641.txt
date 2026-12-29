@@ -1,0 +1,18 @@
+(VERSION = v"1.13.5", package = "<scratch>\\r555-src", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell", mpi = false, blas = 1)
+launch!(K._dcp_owned!, dev([x]), geo..., nothing, 1) = [0, 0, 0]
+launch!(K._dcp_charge!, rho, dev([0.0]), dev([w]), -1.0, geo..., 1) = [0, 0, 0]
+launch!(K._dcp_charge!, rho, dev([x]), dev([w]), 1.0, geo..., 1) = [0, 0, 0]
+x = 9.332636185032189e-302
+dx = 1.2676506002282294e30
+w = 9.9792015476736e291
+x / dx = 0.0
+Float64((Q(w) * Q(x)) / Q(dx) ^ 2) = 5.795634610449096e-70
+Array(rho) = [0.0, 0.0, 0.0, 0.0, 0.0]
+K._dcp_restart_cell(x, (; L = (L,), n = (n,), dx = (dx,))) = 1
+launch!(K._dcp_drift!, p, vx, m, dev([0.0]), dev([x]), dev(zeros(4)), 0.0, 1.0, geo..., (0.0, 0.0), 1) = [0, 0, 0]
+launch!(K._dcp_general_drift!, p, vx, m, dev(zeros(Int32, 1)), wind, dev([0.0]), dev([x]), dev([w]), dev(zeros(4)), 1.0, 0.0, 1.0, L, dx, n, dev([4, 8]), 0, 1, 4, CIC(), (0.0, 0.0), 1) = [0, 0, 0]
+Array(p) = [9.332636185032189e-302]
+Array(wind[2]) = [0.0]
+Float64((Q(w) * Q(x)) / Q(L)) = 9.183549615799121e-41
+(mpi = false, rss = 0x000000004c0cf000)
+exit = 0

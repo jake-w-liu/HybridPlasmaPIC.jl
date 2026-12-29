@@ -64,7 +64,8 @@ function _dcp_restart_cell(x, cfg)
     s = _CH._periodic_cell_position(x, only(cfg.L), only(cfg.dx))
     base = floor(s)
     fraction = s - base
-    isfinite(s) && 0 <= base <= n && _ch_supported(fraction) && 0 <= fraction < 1 || throw(
+    resolved = isfinite(s) && (!iszero(s) || iszero(x))
+    resolved && 0 <= base <= n && _ch_supported(fraction) && 0 <= fraction < 1 || throw(
         ArgumentError("MPI/CUDA slab checkpoint particle has an unsupported logical position"),
     )
     return _CH._wrapped_cell(Int(base), n)
