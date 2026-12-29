@@ -1,0 +1,16 @@
+own[] = 0x0000000000000010
+system[] = 0x00000000000fffff
+(v"1.13.5", 1, HybridPlasmaPIC, "<scratch>\\r355dep\\Project.toml", "<scratch>\\r355-src\\src\\HybridPlasmaPIC.jl")
+(0, :end_of_span, 46, (0.0, 0.02), :end_of_span, 60, (0.0, 0.02), 0.0, -0.8305387985190521, [0.008983729066076451, 0.0, 0.0])
+(1, :end_of_span, 15, (0.013969822258604884, 0.02), :end_of_span, 15, (0.013969822258604884, 0.02), -0.5884235123743109, -0.5887654145876496, [0.00018979229911264648, 0.0, 0.0])
+("clean", 0.28734871349039354, 0.0)
+("truncated", ArgumentError("Raycon amplitude span differs from its geometric ray"))
+(:incoming, (0.013964612231788949, 0.013969822258604884), [-0.007482093197332134, -0.007487367697273098, -0.8270472610886603], 0.09245885904609903)
+("lost split and event", ArgumentError("unmatched amplitude restart in Raycon trace"))
+("child starts stronger", ArgumentError("Raycon split power differs from the incident wave"))
+("child after extinction", ArgumentError("Raycon split power differs from the incident wave"))
+("child dropped before parent absorption", ArgumentError("Raycon child was born before parent absorption"))
+(0, :end_of_span, 38, (0.0, 0.02), :end_of_span, 47, (0.0, 0.02), 0.0, -0.010978853230690542, [0.01091880557393443, 0.0, 0.0])
+("clean", 0.29974209295624055, 0.0)
+("truncated", ArgumentError("Raycon amplitude span differs from its geometric ray"))
+exit = 0

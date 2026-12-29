@@ -1903,6 +1903,15 @@ The parent repeated 4,490 serial checks, the 11,128-assertion
 sweep and the implicit pencil regressions on 2, 4 and 8 CPU
 ranks. The direction search remains serial only.
 
+**P38 affinity repeat.** The [24-process repeat](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/affinity/README.md)
+on logical processor 4 met all eight larger writer allocation and
+time targets. The pooled screens passed 34/34 for 128 intervals
+and 66/68 on the larger meshes. Electron construction and archive
+reading at sixteen cells still flagged. The comparison used
+`0572a5b8`. Later [CI at d2e475b4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52432605389)
+passed all 11 jobs. The [next geometry comparison](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/geometry/plan.md)
+retains both earlier timing records.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
