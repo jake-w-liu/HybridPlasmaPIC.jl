@@ -289,6 +289,15 @@ tries the once-rounded kick when the peak raw axial current exceeds
 move the next projected field outside the error budget. The sweep
 then completed all 16 Float64 histories and 426/480 Float32 histories.
 
+In 24 of the 54 single-precision refusals the
+[represented Ampère row](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/README.md)
+forces at least 39.52% relative field error against a 256-bit
+midpoint reference for the stored opening. In a separate set of
+4,476 successful continuations, 1,564 had a kinetic change error
+of at least 50% for every combination of axial velocities within
+two Float32 epsilons of the reference. The kinetic bound concerns
+the error magnitude. A change of sign requires a separate check.
+
 For extremely small fields, every stencil product can round to
 zero even when the full Lorentz kick is representable. The serial
 and pencil gathers [recompute affected components](../benchmark/measurements/implicit_clouds_2026_12_29/range/README.md)

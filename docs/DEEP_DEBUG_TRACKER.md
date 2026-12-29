@@ -2060,6 +2060,15 @@ replay type. Separating the mask restored all three positive cases.
 The final run passed 7,086 package and 188 adjacent assertions.
 The ambiguous path can take quadratic time.
 
+**A204 · P18 · Field and kinetic precision.** The independent
+[Float32 study](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/README.md)
+enumerated small kinetic examples and bounded the scalar Ampère
+row across binades in 13,559 checks. Two runs produced identical
+four-file datasets. On the stored openings 24 of 54 history
+refusals and 261 of 876 wider continuation refusals have relative
+field error floors above 39.5%. The other refusals and kinetic signs
+require separate investigation. No solver criterion changed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

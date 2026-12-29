@@ -1,0 +1,30 @@
+Openings accepted 2676 of 2700
+  Nonzero field error floors among refusals 0
+  Relative kinetic floors over 0.5, 1 and 2 (1428, 174, 12)
+  Zero and reversed kinetic signs (677, 944)
+Continuations accepted 4476 of 5352
+  Nonzero field error floors among refusals 261
+  Relative field floor range (0.3951813804659846, 0.8487645083440484)
+  Relative kinetic floors over 0.5, 1 and 2 (1564, 0, 0)
+  Zero and reversed kinetic signs (2004, 66)
+Short histories accepted 426 of 480
+  Nonzero field error floors among refusals 24
+  Relative field floor range (0.3952264367246022, 0.395233514518502)
+  Relative kinetic floors over 0.5, 1 and 2 (138, 0, 0)
+  Zero and reversed kinetic signs (234, 0)
+Weak openings 128
+  Fully stationary 119
+  Reversed particle work 65
+  Largest linear ratios (0.050980806, 0.050186817)
+  Nearest reversed kinetic and work signs (3, 0)
+Every first field within the original Ampere bound
+  3317 prior success true minimum relative field error 0.6975429302516248
+  3341 prior success true minimum relative field error 0.6975429302516248
+  3365 prior success true minimum relative field error 0.6975429302516248
+  4397 prior success false minimum relative field error 0.3953125981451644
+  4405 prior success true minimum relative field error 0.6975429302516248
+  4421 prior success true minimum relative field error 0.3953125981451644
+  4429 prior success true minimum relative field error 0.6975429302516248
+  4445 prior success false minimum relative field error 0.3953125981451644
+  4453 prior success true minimum relative field error 0.6975429302516248
+exit = 0

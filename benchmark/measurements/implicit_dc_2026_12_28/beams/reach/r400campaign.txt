@@ -1,0 +1,9 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r392b-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                  |  Pass  Total  Time
+Exact axial bounds on arbitrary binary32 pairs | 13463  13463  1.0s
+Test Summary:                                             | Pass  Total  Time
+Six-marker kinetic minimum against exhaustive enumeration |   96     96  1.0s
+ 56.465850 seconds (475.68 M allocations: 16.040 GiB, 10.89% gc time, 15.17% compilation time)
+  2.909058 seconds (35.56 M allocations: 1.259 GiB, 11.87% gc time, 23.74% compilation time)
+exit = 0
