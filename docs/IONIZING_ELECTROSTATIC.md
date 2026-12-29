@@ -286,6 +286,17 @@ component is recomputed with a fused multiply-add using the same draw.
 This recovers a finite target when the drift offsets an overflowing
 thermal contribution. A nonfinite final target rejects the whole step,
 preserving the previous RNG state.
+When drift nearly cancels a thermal component, rounding the product first
+can erase a small target velocity and change which primaries ionize.
+For a nonzero drift component the sampler repeats the calculation with
+a fused multiply-add when the magnitude of the result is at most
+`64eps(T)` times that of the drift. The same correction applies to
+elastic partners and to the standalone ionization sampler.
+If it changes a Maxwellian target, the latest batch records the
+`:maxwellian_resolved_thermal_drift_v1` source policy, including a
+batch with no births. Earlier policies replay the two roundings.
+The next positive interval uses the corrected rule after either
+kind of restart. Older readers cannot load the new policy.
 When `Θ = 0` no normal draws are taken and the result
 equals a single stream at `U0`. Because each primary samples its own target,
 the per-step probability is `E[1 - exp(-λ dt)]`, not `1 - exp(-E[λ] dt)`
@@ -1049,6 +1060,7 @@ The reverse triangle inequality gives the required bound
 | 49–52 | `:cold_cell_stock_periodic_overlap_before_sources_v2` | corresponding cell-stock schemas 25–28 with periodic transport and optional supply and exhaust |
 | 53–56 | `:cell_maxwellian_bath_post_drift_backprime_v1` | independent cell Maxwellians, D1 scalar/table then D2/D3 scalar/table |
 | 57–60 | `:ballistic_moment_cell_maxwellian_transport_before_reaction_v2` | the same cell Maxwellians with periodic moment transport |
+| 19–24, 35–40, 53–60 | `:maxwellian_resolved_thermal_drift_v1` | at least one Maxwellian sample changed under fused evaluation of a nearly cancelling drift |
 
 For a normal relative speed, rounding the norm or a partial product can
 move the optical depth across half the smallest positive subnormal.

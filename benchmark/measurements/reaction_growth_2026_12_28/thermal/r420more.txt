@@ -1,0 +1,15 @@
+[testset] depth=2 seconds=2.0 compile=1.9 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.0 compile=0.9 name=Relaxation keeps the momentum and the energy, Float64
+[testset] depth=2 seconds=1.4 compile=1.4 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=Neutral particles scatter in the centre of mass, Float64
+[testset] depth=2 seconds=3.1 compile=3.1 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.2 compile=2.2 name=Refused ionization changes nothing
+[testset] depth=1 seconds=17.8 compile=17.4 name=particles/collisions.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Joining two populations keeps every particle and its data
+[testset] depth=2 seconds=1.1 compile=1.0 name=Migration puts each particle on the rank that owns its position
+[testset] depth=2 seconds=1.8 compile=1.8 name=Migration reads views and rejects invalid populations without changes
+[testset] depth=1 seconds=4.4 compile=4.3 name=particles/migration.jl
+[testset] depth=0 seconds=22.6 compile=22.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  944    944  22.6s
+exit = 0

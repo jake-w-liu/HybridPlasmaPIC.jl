@@ -2138,6 +2138,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P38 supplied Raycon energy, A209.** [Direct budget tests](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/README.md) exposed undamped and premature deposits. Check all channels before calibrating either map. Two earlier synthetic controls also exceeded their budgets. Preserve them as rejection cases alongside physically consistent positive controls. The bound requires a conversion list and logged powers. The timing of short pulses and reservoir exhaustion needs separate study.
 
+**P36 nearly cancelling Maxwellian drift, A210.** [An exact velocity control](../benchmark/measurements/reaction_growth_2026_12_28/thermal/README.md) exposed four missed ionizations and four spurious ones with altered RNG and IDs. Fused sampling and versioned batch replay pass the original controls, the 6,663 nearby assertions and repeated ID exhaustion. Rare donor choice and the support of stored residence draws need their own checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

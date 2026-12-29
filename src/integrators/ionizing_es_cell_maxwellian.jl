@@ -145,6 +145,7 @@ struct _IonizationCellMaxwellBatch{T,D,C,B<:_IonizationTargetBounds} <:
     incoming::Vector{NTuple{3,T}}
     bounds::B
     cell_bounds::NTuple{D,_Enclosure}
+    corrected::Base.RefValue{Union{Nothing,Bool}}
 
     function _IonizationCellMaxwellBatch(
         opening::Vector{_IonizingESCellMaxwellState{T}},
@@ -176,6 +177,7 @@ struct _IonizationCellMaxwellBatch{T,D,C,B<:_IonizationTargetBounds} <:
             incoming,
             bounds,
             map(_enclose, inverse_cell_length),
+            Ref{Union{Nothing,Bool}}(false),
         )
     end
 end

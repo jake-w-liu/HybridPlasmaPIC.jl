@@ -1,0 +1,6 @@
+warm_gas step ratio 0.999665
+warm_cells step ratio 1.083122
+moving_warm_cells step ratio 0.848281
+elastic_gas step ratio 1.074218
+maximum ratios 1.3446639160832459 1.011502003077243
+above 1.5 0 of 28

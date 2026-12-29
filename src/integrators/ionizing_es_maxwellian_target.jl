@@ -40,6 +40,7 @@ struct _IonizationMaxwellBatch{T,C,B<:_IonizationTargetBounds} <: _IonizationSam
     primaries::Vector{Int}
     incoming::Vector{NTuple{3,T}}
     bounds::B
+    corrected::Base.RefValue{Union{Nothing,Bool}}
     # Same signature as the default outer constructor, without the converting
     # constructor with type parameters: every field is built with its exact type.
     function _IonizationMaxwellBatch(
@@ -65,6 +66,7 @@ struct _IonizationMaxwellBatch{T,C,B<:_IonizationTargetBounds} <: _IonizationSam
             primaries,
             incoming,
             bounds,
+            Ref{Union{Nothing,Bool}}(false),
         )
     end
 end
@@ -513,7 +515,7 @@ function _ionizing_es_sample_target(
     u = if iszero(thermal)
         drift
     else
-        ntuple(c -> _neutral_sample(drift[c], thermal, randn(rng, T)), Val(3))
+        ntuple(c -> _neutral_sample(drift[c], thermal, randn(rng, T), batch.corrected), Val(3))
     end
     all(isfinite, u) || throw(ArgumentError("sampled Maxwellian ionization targets must be finite"))
     bounds = batch.bounds

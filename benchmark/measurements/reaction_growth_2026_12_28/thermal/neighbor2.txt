@@ -1,0 +1,47 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                | Pass  Total   Time
+integrators/ionizing_es_maxwellian_target.jl | 1114   1114  56.7s
+Sys.maxrss() = 0x0000000032f8c000
+Test Summary:           | Pass  Total   Time
+particles/collisions.jl |  786    786  16.2s
+Sys.maxrss() = 0x00000000343f5000
+Test Summary:                  | Pass  Total  Time
+particles/ionization_bounds.jl | 1249   1249  2.2s
+Sys.maxrss() = 0x00000000351e6000
+Test Summary:                         | Pass  Total   Time
+integrators/ionizing_es_cell_stock.jl |  244    244  17.7s
+Sys.maxrss() = 0x0000000035378000
+Test Summary:                            | Pass  Total   Time
+integrators/ionizing_es_recombination.jl |  582    582  39.0s
+Sys.maxrss() = 0x000000003848b000
+Test Summary:                         | Pass  Total   Time
+integrators/ionizing_electrostatic.jl | 2060   2060  37.1s
+Sys.maxrss() = 0x000000003bece000
+Test Summary:                              | Pass  Total  Time
+integrators/ionizing_es_removal_moments.jl |  180    180  2.6s
+Sys.maxrss() = 0x000000003ec1f000
+Test Summary:          | Pass  Total   Time
+models/paired_empic.jl |  448    448  26.4s
+Sys.maxrss() = 0x000000004576d000
+Base.pkgversion(JuliaFormatter) = v"1.0.62"
+path = "src\\integrators\\ionizing_electrostatic.jl"
+ok = true
+path = "src\\integrators\\ionizing_es_cell_maxwellian.jl"
+ok = true
+path = "src\\integrators\\ionizing_es_maxwellian_target.jl"
+ok = true
+path = "src\\io\\ionizing_electrostatic_checkpoint.jl"
+ok = true
+path = "src\\io\\ionizing_es_maxwellian_target_checkpoint.jl"
+ok = false
+path = "src\\particles\\collisions.jl"
+ok = true
+path = "test\\integrators\\ionizing_es_maxwellian_target.jl"
+ok = true
+path = "test\\particles\\collisions.jl"
+ok = true

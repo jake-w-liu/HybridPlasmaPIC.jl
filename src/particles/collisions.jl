@@ -862,10 +862,21 @@ end
     return speed
 end
 
-@inline function _neutral_sample(drift, speed, draw)
+@inline function _neutral_sample(drift, speed, draw, corrected = nothing)
     v = drift + speed * draw
     # A finite drift may bring an overflowing product back into range.
-    return isfinite(v) || !isfinite(draw) ? v : fma(speed, draw, drift)
+    !isfinite(v) && isfinite(draw) && return fma(speed, draw, drift)
+    # A nearly opposing drift can leave just the rounding error of the
+    # thermal contribution. This residual sets the relative speed for a
+    # slow primary. Keep the ordinary path away from cancellation.
+    if drift isa _IEEEFloat && !iszero(drift) && abs(v) <= 64eps(typeof(drift)) * abs(drift)
+        # During replay an empty flag selects the historical two roundings.
+        corrected !== nothing && corrected[] === nothing && return v
+        resolved = fma(speed, draw, drift)
+        corrected === nothing || isequal(resolved, v) || (corrected[] = true)
+        return resolved
+    end
+    return v
 end
 
 # Do not silently turn a reaction threshold, rate, temperature or drift into zero.

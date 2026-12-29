@@ -1,0 +1,16 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+warm_gas repeated the next step from the checkpoint and the archive
+warm_gas repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+Test Summary:                  | Pass  Total   Time
+Both sources on current reader |    4      4  22.6s
+Sys.maxrss() = 0x000000004a106000

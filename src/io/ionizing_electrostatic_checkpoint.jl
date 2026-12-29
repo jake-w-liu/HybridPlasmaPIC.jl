@@ -206,6 +206,7 @@ _ionizing_es_elastic_checkpoint_policy(::_IonizingESRecoilNeutral) =
 
 const _IONIZING_ES_EXACT_COLD_RATE = :cold_exact_subnormal_rate_post_drift_backprime
 const _IONIZING_ES_EXACT_COLD_DEPTH = :cold_exact_subnormal_depth_post_drift_backprime
+const _IONIZING_ES_RESOLVED_THERMAL_DRIFT = :maxwellian_resolved_thermal_drift_v1
 const _IONIZING_ES_EXACT_ELASTIC_DEPTH = :elastic_exact_subnormal_depth_then_ionization_post_drift
 const _IONIZING_ES_RELATIVE_DEPTH = :elastic_exact_relative_depth_then_ionization_post_drift
 _ionizing_es_depth_tag(policy) =
@@ -217,6 +218,8 @@ function _ionizing_es_checkpoint_snapshot(st::IonizingElectrostaticPIC, species:
     version, policy, _ = _ionizing_es_checkpoint_policy(st)
     if st.exact_ionization_depth
         policy = _IONIZING_ES_EXACT_COLD_DEPTH
+    elseif st.resolved_thermal_drift
+        policy = _IONIZING_ES_RESOLVED_THERMAL_DRIFT
     elseif st.exact_subnormal_rate
         policy = version == 15 ? _IONIZING_ES_EXACT_IMPACT_RATE : _IONIZING_ES_EXACT_COLD_RATE
     end
@@ -1218,6 +1221,11 @@ function _validate_ionizing_es_checkpoint(
     keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === version ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
     s.source_policy === policy ||
+        (
+            st.thermal_bath !== nothing &&
+            s.source_policy === _IONIZING_ES_RESOLVED_THERMAL_DRIFT &&
+            s.bath_batch_rng_before isa Random.Xoshiro
+        ) ||
         (version == 15 && s.source_policy === _IONIZING_ES_EXACT_IMPACT_RATE) ||
         (
             version in (1, 2) &&
@@ -2214,6 +2222,7 @@ function _restore_checkpoint_state!(
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
     st.exact_ionization_depth = saved.source_policy === _IONIZING_ES_EXACT_COLD_DEPTH
+    st.resolved_thermal_drift = saved.source_policy === _IONIZING_ES_RESOLVED_THERMAL_DRIFT
     st.exact_elastic_depth = _ionizing_es_depth_tag(source.source_policy)
     st.rounded_elastic_difference = source.source_policy === _IONIZING_ES_EXACT_ELASTIC_DEPTH
     st.exact_subnormal_rate =

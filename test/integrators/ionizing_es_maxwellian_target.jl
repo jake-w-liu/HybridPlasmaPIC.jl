@@ -256,6 +256,67 @@ const BATHS = [
     end
 end
 
+@testset "A drifting gas can leave a slow thermal target, $T" for T in (Float32, Float64)
+    # Each separately rounded thermal contribution exactly cancels the drift.
+    # With one rounding, a stationary electron is above threshold while a
+    # primary moving with the target cannot react. The field has no active mode.
+    g = FourierGrid((2,), (one(T),))
+    rng = Xoshiro(1)
+    draws = ntuple(_ -> randn(rng, T), 3)
+    speed = T(1.5)
+    drift = map(z -> -(speed * z), draws)
+    target = T.(Q.(drift) .+ Q(speed) .* Q.(draws))
+    squared = sum(abs2, Q.(target))
+    loss = T(squared / 4)
+    @test 0 < loss < squared / 2
+    area = T(128 / sqrt(Float64(squared)))
+    @test 64 * area * sqrt(Float64(squared)) > 40
+    # The mass is 4 per atom and 256 in total, so 3 M v_t²/2 = 864.
+    for cells in (false, true), hit in (true, false)
+        function fresh()
+            species = together(g, [(1 / 4,)]; speed = 0)
+            species[2].m = T(3)
+            hit || foreach(c -> species[1].v[c][1] = target[c], 1:3)
+            options = if cells
+                (; neutral_cell_baths = fill(bath(64, drift, 864), 2))
+            else
+                (; neutral_inventory = 64, neutral_velocity = drift, neutral_thermal_energy = 864)
+            end
+            return started(
+                g,
+                species;
+                cross_section = area,
+                E_iz = loss,
+                rng = Xoshiro(1),
+                options...,
+            )
+        end
+        run = fresh()
+        original = deepcopy(run[2])
+        policy = H._checkpoint_state(run...).source_policy
+        step!(run..., one(T))
+        expected = copy(rng)
+        hit && rand(expected, T)
+        @test run[1].rng == expected
+        @test run[1].nextid == (hit ? 5 : 3)
+        events = hit ? [(1, target)] : Tuple{Int,NTuple{3,T}}[]
+        check_batch(run..., original, events, one(T))
+        saved = H._checkpoint_state(run...)
+        @test saved.source_policy != policy
+        restored = fresh()
+        @test_throws ArgumentError H._restore_checkpoint_state!(
+            restored...,
+            merge(saved, (source_policy = policy,)),
+        )
+        H._restore_checkpoint_state!(restored..., saved)
+        for dt in (zero(T), T(1 / 8))
+            step!(run..., dt)
+            step!(restored..., dt)
+            @test isempty(differences(saved_state(restored...), saved_state(run...)))
+        end
+    end
+end
+
 @testset "Electrons ionize the gas of their cell" begin
     dt, E_iz, species = 1 / 32, 1 / 16, plasma(PLANE, 40)
     before = moved(PLANE, species, dt)

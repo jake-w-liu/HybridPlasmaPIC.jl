@@ -1,0 +1,28 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<audit>\\original\\src\\HybridPlasmaPIC.jl"
+warm_gas                35.8 ms      2.99 MB   1736 created      0 removed
+(name = :warm_gas, setup = (ms = 8.838099999999999, bytes = 7676988, gc_ms = 0.0), steps = [(ms = 35.8352, bytes = 6141131, gc_ms = 0.0), (ms = 30.2764, bytes = 3184230, gc_ms = 0.0), (ms = 34.6427, bytes = 2991047, gc_ms = 0.0), (ms = 38.46, bytes = 3336318, gc_ms = 0.0), (ms = 37.7849, bytes = 3114695, gc_ms = 0.0)], diagnostics = (ms = 4.6255999999999995, bytes = 82736, gc_ms = 0.0))
+(name = :warm_gas, save = (ms = 54.1491, bytes = 20572307, gc_ms = 0.0), load = (ms = 56.689299999999996, bytes = 49401057, gc_ms = 0.0), file_bytes = 8200095, peak_bytes = 0x000000004b837000)
+(name = :warm_gas, archive_write = (ms = 88.8158, bytes = 36360437, gc_ms = 0.0), archive_read = (ms = 112.6155, bytes = 57611359, gc_ms = 27.8125), file_bytes = 8200544, peak_bytes = 0x000000004b837000)
+warm_gas repeated the next step from the checkpoint and the archive
+warm_cells              65.0 ms     20.70 MB   1655 created      0 removed
+(name = :warm_cells, setup = (ms = 20.7196, bytes = 17185937, gc_ms = 0.0), steps = [(ms = 64.9647, bytes = 24744851, gc_ms = 0.0), (ms = 121.256, bytes = 21516230, gc_ms = 42.2943), (ms = 55.847899999999996, bytes = 20701463, gc_ms = 0.0), (ms = 66.2123, bytes = 21359558, gc_ms = 0.0), (ms = 63.288700000000006, bytes = 21066191, gc_ms = 0.0)], diagnostics = (ms = 38.91, bytes = 16771010, gc_ms = 0.0))
+(name = :warm_cells, save = (ms = 410.9623, bytes = 126536687, gc_ms = 92.0027), load = (ms = 344.2984, bytes = 147901268, gc_ms = 56.361399999999996), file_bytes = 8486818, peak_bytes = 0x000000004bce4000)
+(name = :warm_cells, archive_write = (ms = 446.8794, bytes = 158091128, gc_ms = 65.25980000000001), archive_read = (ms = 530.8687, bytes = 157443218, gc_ms = 265.511), file_bytes = 8487267, peak_bytes = 0x000000004d7b7000)
+warm_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells      274.3 ms     87.31 MB   1593 created      0 removed
+(name = :moving_warm_cells, setup = (ms = 20.4369, bytes = 17349887, gc_ms = 0.0), steps = [(ms = 127.07479999999998, bytes = 87308754, gc_ms = 0.0), (ms = 274.2512, bytes = 88965189, gc_ms = 83.9822), (ms = 179.7524, bytes = 91482174, gc_ms = 0.0), (ms = 298.6775, bytes = 92709725, gc_ms = 89.5453), (ms = 287.8992, bytes = 91382798, gc_ms = 74.9341)], diagnostics = (ms = 163.10469999999998, bytes = 45209471, gc_ms = 57.6288))
+(name = :moving_warm_cells, save = (ms = 604.29, bytes = 236631779, gc_ms = 81.6065), load = (ms = 522.5541000000001, bytes = 247959078, gc_ms = 55.9578), file_bytes = 8961233, peak_bytes = 0x000000004d7b7000)
+(name = :moving_warm_cells, archive_write = (ms = 694.7406000000001, bytes = 264824419, gc_ms = 149.637), archive_read = (ms = 795.9834, bytes = 257974068, gc_ms = 139.2075), file_bytes = 8961682, peak_bytes = 0x000000004eacc000)
+moving_warm_cells repeated the next step from the checkpoint and the archive
+elastic_gas             19.2 ms      0.06 MB      0 created      0 removed
+(name = :elastic_gas, setup = (ms = 10.6902, bytes = 7678540, gc_ms = 0.0), steps = [(ms = 16.0339, bytes = 60464, gc_ms = 0.0), (ms = 19.737299999999998, bytes = 60616, gc_ms = 0.0), (ms = 20.4605, bytes = 60608, gc_ms = 0.0), (ms = 18.6256, bytes = 60696, gc_ms = 0.0), (ms = 19.2257, bytes = 60784, gc_ms = 0.0)], diagnostics = (ms = 3.7551, bytes = 90176, gc_ms = 0.0))
+(name = :elastic_gas, save = (ms = 30.0368, bytes = 278821, gc_ms = 0.0), load = (ms = 41.736599999999996, bytes = 13948495, gc_ms = 24.8857), file_bytes = 6851166, peak_bytes = 0x000000004eacc000)
+(name = :elastic_gas, archive_write = (ms = 67.0858, bytes = 15344629, gc_ms = 17.2379), archive_read = (ms = 46.0259, bytes = 20806742, gc_ms = 10.4799), file_bytes = 6851615, peak_bytes = 0x000000004eacc000)
+elastic_gas repeated the next step from the checkpoint and the archive
+Test Summary:                 | Pass  Total   Time
+Matched warm source workloads |    4      4  41.3s
+Sys.maxrss() = 0x000000004eacc000

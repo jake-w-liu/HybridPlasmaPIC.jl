@@ -117,6 +117,25 @@ end
     @test H._neutral_sample(-M, M / 2, T(3)) == M / 2
 end
 
+@testset "Thermal motion nearly cancels the neutral drift, $T" for T in (Float32, Float64)
+    # 3(1 + eps)/2 rounds to 1.5 + 2eps. The true z component is -eps/2.
+    drift = (zero(T), zero(T), -(T(1.5) + 2eps(T)))
+    draws = (:normal => 0, :normal => 0, :normal => nextfloat(one(T)))
+    gas = (; T_n = T(2.25), m_n = one(T), u_n = drift)
+    # Reversal for equal masses transfers the target velocity to the electron.
+    rng = Draws(draws..., fill(:uniform => 0, 3)...)
+    p = particles(T, [0, 0, 0])
+    collide_neutral_mcc!(p, one(T); nσ = 128 / eps(T), gas..., rng)
+    @test map(only, p.v) == (0, 0, -eps(T) / 2)
+    @test isempty(rng.chosen)
+    e = particles(T, [1, 0, 0]; q = -1)
+    i = particles(T, [0, 0, 0])
+    rng = Draws(:uniform => 0, draws..., draws...)
+    @test ionize_mcc!(e, i, one(T); nσ_iz = 128, E_iz = 0, gas..., rng) == 1
+    @test map(last, e.v) == map(last, i.v) == (0, 0, -eps(T) / 2)
+    @test isempty(rng.chosen)
+end
+
 @testset "A subnormal impulse can move a normal drift, $T" for T in (Float32, Float64)
     unit = floatmin(T)
     drift = T(5 / 4) * unit

@@ -426,6 +426,7 @@ mutable struct IonizingElectrostaticPIC{
     total::_IonizingESExchange
     exact_subnormal_rate::Bool
     exact_ionization_depth::Bool
+    resolved_thermal_drift::Bool
     exact_elastic_depth::Bool
     # A restored receipt can predate the use of both incident velocities.
     rounded_elastic_difference::Bool
@@ -488,6 +489,7 @@ mutable struct IonizingElectrostaticPIC{
             initial_nextid,
             empty,
             empty,
+            false,
             false,
             false,
             false,
@@ -2123,6 +2125,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         # pre-collision velocity only for a batch with exactly one birth.
         st.exact_subnormal_rate = rate isa _IonizingESQ && (impact !== nothing || last.events == 1)
         st.exact_ionization_depth = exact_ionization[]
+        st.resolved_thermal_drift =
+            batch isa _IonizationSampledTargetBatch && batch.corrected[] === true
         st.exact_elastic_depth = elastic_update !== nothing && elastic_update.exact_depth
         st.rounded_elastic_difference = false
         return st

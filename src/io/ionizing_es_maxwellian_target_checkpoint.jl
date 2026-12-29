@@ -152,6 +152,8 @@ function _ionizing_es_replay_sampled_batch!(
         throw(ArgumentError("Maxwellian ionization bath requires a detached batch RNG operand"))
     _validate_collisional_rng(before)
     replay = deepcopy(before)
+    corrected = s.source_policy === _IONIZING_ES_RESOLVED_THERMAL_DRIFT
+    corrected || (batch.corrected[] = nothing)
     opening_rows = first(last_e) - 1
     me, dt = st.factors[1][2], s.inner.last_dt
     sizehint!(batch.primaries, length(witnesses))
@@ -170,6 +172,9 @@ function _ionizing_es_replay_sampled_batch!(
     end
     length(batch.primaries) == length(witnesses) ||
         throw(ArgumentError("Maxwellian ionization selected primary count differs from replay"))
+    corrected &&
+        batch.corrected[] !== true &&
+        throw(ArgumentError("Maxwellian target drift policy differs from the batch replay"))
     all(k -> isequal(getfield(replay, k), getfield(s.rng, k)), fieldnames(typeof(replay))) ||
         throw(ArgumentError("Maxwellian ionization final RNG differs from the batch replay"))
     z = zero(_IonizingESQ)
