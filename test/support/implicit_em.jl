@@ -3,6 +3,42 @@
 const ROW_CELLS = (5, 5, 5)
 const ROW_LENGTHS = (5, 5, 2.5)
 
+# An exactly transverse electric field, magnetic field and raw current.
+# Over this short positive step, even the fastest marker at offset 1/4
+# stays at the same represented position. The zero-update trial meets
+# the residual tolerance and all three projections are identities.
+function check_transverse_trial(T, n, mine, build, paint!)
+    D = length(n)
+    d = D - 1
+    cells = CartesianIndices(n)
+    amplitude = T(4608)
+    seed = [I[D] == 1 ? amplitude : zero(T) for I in cells]
+    ps = [ParticleSet{D,T}(length(mine); q, m = 1) for q in (1, -1)]
+    for (j, i) in enumerate(mine)
+        for p in ps
+            p.id[j], p.weight[j] = i, one(T)
+            for k = 1:D
+                p.x[k][j] = cells[i][k] - 1 + (k == d ? T(1 / 4) : zero(T))
+            end
+        end
+        ps[1].v[d][j] = seed[i]
+    end
+    st = build(ps; mobile = [true, false], c = 2)
+    f = st.fields
+    paint!(f.E[d], seed)
+    paint!(f.B[d], seed)
+    local_seed = copy(parent(f.E[d]))
+    init!(st, ps)
+    h = T(2)^(-precision(T) - 16)
+    @test step!(st, ps, h) === st
+    r = implicit_em_diagnostics(st).last_report
+    @test iszero(r.newton_iterations)
+    @test iszero(r.gauss) && iszero(r.continuity) && iszero(r.magnetic_divergence)
+    for vector in (f.E, f.B, f.Jraw, f.J)
+        @test parent(vector[d]) == local_seed
+    end
+end
+
 # The z derivative removes every nonconstant mode of this longitudinal
 # input. The remaining mean is one third even if the first Fourier sum
 # would cancel both large terms against the small one.

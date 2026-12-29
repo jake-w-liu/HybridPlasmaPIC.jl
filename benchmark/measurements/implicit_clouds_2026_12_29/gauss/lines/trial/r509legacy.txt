@@ -1,0 +1,17 @@
+(schema = 1, READ = true)
+(schema = 2, READ = true)
+(schema = 3, READ = true)
+(schema = 4, READ = true)
+(schema = 5, READ = true)
+(schema = 6, READ = true)
+(schema = 7, READ = true)
+(schema = 8, READ = true)
+(schema = 9, READ = true)
+(schema = 10, READ = true)
+(schema = 11, READ = true)
+(schema = 12, READ = true)
+Test Summary: | Pass  Total   Time
+legacy        |   36     36  25.8s
+Test Summary: | Pass  Total   Time
+legacy        |   36     36  25.8s
+exit = 0

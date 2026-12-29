@@ -7,14 +7,23 @@ const _PENCIL_IMPLICIT_POLICY = (
     label = "Pencil implicit electromagnetic",
 )
 const _PENCIL_IMPLICIT_PHASE = (:initialized, :time, :step, :last_dt, :last_report)
-function _implicit_checkpoint_config(st)
+# Old files projected even exactly transverse fields through the FFT.
+# Preserve the operation order on continuation, including a second save.
+function _implicit_checkpoint_legacy(record)
+    hasproperty(record, :configuration) && record.configuration isa NamedTuple ||
+        throw(ArgumentError("invalid implicit EM checkpoint configuration"))
+    return !haskey(record.configuration, :projection)
+end
+function _implicit_checkpoint_config(st, legacy = st._legacy_projection)
+    config = st.n_sub == 1 ? st._configuration : merge(st._configuration, (; st.n_sub))
+    legacy || (config = merge(config, (; projection = :transverse_lines_v1)))
     return (
         schema = (HPIC._implicit_em_reduce_turns(st) ? 2 : 1) +
                  (HPIC._implicit_em_component_forcing(st) ? 2 : 0) +
                  4 * HPIC._implicit_em_shape_index(st.shape) +
                  (st.n_sub == 1 ? 0 : 12),
         model = :distributed_implicit_empic,
-        configuration = st.n_sub == 1 ? st._configuration : merge(st._configuration, (; st.n_sub)),
+        configuration = config,
         layout_policy = :physical_pencil_cic_anchor_v1,
         owned_ranges = Tuple(st._layout.by_rank),
         nranks = length(st._layout.by_rank),
@@ -37,10 +46,11 @@ function _implicit_checkpoint_report(st::DistributedImplicitEMPIC{T}, record) wh
 end
 
 function _implicit_manifest(st, path; repartition = false)
-    return _pencil_checkpoint_model_manifest(
+    saved = _pencil_checkpoint_manifest(path, _PENCIL_IMPLICIT_POLICY)
+    return _pencil_checkpoint_model_record(
         record -> _implicit_checkpoint_report(st, record),
-        path,
-        _implicit_checkpoint_config(st),
+        saved,
+        _implicit_checkpoint_config(st, _implicit_checkpoint_legacy(saved)),
         _PENCIL_IMPLICIT_PHASE,
         st.g.n,
         _PENCIL_IMPLICIT_POLICY;
@@ -90,7 +100,9 @@ end
 
 function _implicit_read_ranks!(st::DistributedImplicitEMPIC{T}, manifest, location) where {T}
     label = _PENCIL_IMPLICIT_POLICY.label
-    config = merge(_implicit_checkpoint_config(st), (; manifest.nranks, manifest.owned_ranges))
+    legacy = _implicit_checkpoint_legacy(manifest)
+    config =
+        merge(_implicit_checkpoint_config(st, legacy), (; manifest.nranks, manifest.owned_ranges))
     function check(@nospecialize(state), rank, layout, owned)
         header = (keys(config)..., keys(layout)..., :fields, :species)
         _pencil_checkpoint_rank_header(state, manifest, rank, header, _PENCIL_IMPLICIT_PHASE, label)
@@ -136,7 +148,10 @@ function HPIC.load_mpi_checkpoint!(st::DistributedImplicitEMPIC, dir; repartitio
             HPIC._mpi_collective_stage(comm, policy.label, "read ranks") do
                 _implicit_read_ranks!(st, manifest, location)
             end
+        legacy = _implicit_checkpoint_legacy(manifest)
         _implicit_ready!(st, candidate, particles, report)
         _implicit_publish!(st, particles, manifest.time, manifest.step, manifest.last_dt, report)
+        st._legacy_projection = legacy
+        st
     end
 end

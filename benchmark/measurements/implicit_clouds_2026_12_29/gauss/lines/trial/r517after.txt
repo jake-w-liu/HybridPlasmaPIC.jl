@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r509-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, n = (11, 3), component = :E, discrepancy = 0.0f0, newton_iterations = 0)
+(T = Float32, n = (11, 3), component = :B, discrepancy = 0.0f0, newton_iterations = 0)
+(T = Float32, n = (11, 3), component = :J, discrepancy = 0.0f0, newton_iterations = 0)
+(T = Float32, n = (3, 11, 3), component = :E, discrepancy = 0.0f0, newton_iterations = 0)
+(T = Float32, n = (3, 11, 3), component = :B, discrepancy = 0.0f0, newton_iterations = 0)
+(T = Float32, n = (3, 11, 3), component = :J, discrepancy = 0.0f0, newton_iterations = 0)
+(T = Float64, n = (11, 3), component = :E, discrepancy = 0.0, newton_iterations = 0)
+(T = Float64, n = (11, 3), component = :B, discrepancy = 0.0, newton_iterations = 0)
+(T = Float64, n = (11, 3), component = :J, discrepancy = 0.0, newton_iterations = 0)
+(T = Float64, n = (3, 11, 3), component = :E, discrepancy = 0.0, newton_iterations = 0)
+(T = Float64, n = (3, 11, 3), component = :B, discrepancy = 0.0, newton_iterations = 0)
+(T = Float64, n = (3, 11, 3), component = :J, discrepancy = 0.0, newton_iterations = 0)
+Test Summary:    | Pass  Total   Time
+Transverse trial |   36     36  36.4s
+exit = 0

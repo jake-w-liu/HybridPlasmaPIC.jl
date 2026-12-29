@@ -86,9 +86,9 @@ end
 @inline _implicit_em_line(field, I, ::Val{d}) where {d} =
     view(field, Base.setindex(Tuple(I), Colon(), d)...)
 
-# With zero charge and a constant value on every derivative line the
-# initial electric projection is the identity. An FFT round trip can
-# introduce a longitudinal field even if every input line is exact.
+# With zero source and a constant value on every derivative line the
+# projection is the identity. An FFT round trip can introduce a
+# longitudinal field even if every input line is exact.
 function _implicit_em_flat_lines(field, axis)
     for I in _implicit_em_lines(field, axis)
         line = _implicit_em_line(field, I, axis)
@@ -96,10 +96,9 @@ function _implicit_em_flat_lines(field, axis)
     end
     return true
 end
-function _implicit_em_transverse_seed(fields, rho)
-    all(iszero, rho) || return false
-    return all(d -> _implicit_em_flat_lines(fields[d], Val(d)), 1:ndims(rho))
-end
+_implicit_em_flat_vector(fields, D) = all(d -> _implicit_em_flat_lines(fields[d], Val(d)), 1:D)
+_implicit_em_transverse_seed(fields, rho) =
+    all(iszero, rho) && _implicit_em_flat_vector(fields, ndims(rho))
 
 function _implicit_em_divergence_lines!(scratch, field, axis, bounds = nothing, j = 1)
     input = field

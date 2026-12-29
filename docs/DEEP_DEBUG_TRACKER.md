@@ -2264,6 +2264,17 @@ owner checks and 2,135 nearby hybrid, electrostatic and CAM-CL
 checks. Rejected writes left both files intact and the true
 population advanced after restoration.
 
+### A224 continued, December 29, 2026. Implicit trial projections
+
+[Twenty-four trial probes](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/trial/README.md) reproduced eight
+false electric refusals and eight pencil changes to transverse B or J.
+The first correction failed all 24 cross-version continuation
+comparisons. Recording the projection policy and retaining the old
+order for resolved legacy changes restored those checks. The 27,224
+distributed assertions include rank seams, damaged manifests,
+unchanged destinations and second-generation checks. Wider M034 and
+fresh independent review remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

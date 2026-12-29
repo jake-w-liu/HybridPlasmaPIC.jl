@@ -53,6 +53,14 @@ end
     end
 end
 
+@testset "A positive step preserves transverse trial data in $T" for T in (Float32, Float64)
+    for n in ((11, 3), (3, 11, 3))
+        g = FourierGrid(n, T.(n))
+        build(ps; kwargs...) = ImplicitEMPICStepper(g, CIC(), ps; kwargs...)
+        check_transverse_trial(T, n, 1:prod(n), build, copyto!)
+    end
+end
+
 @testset "Continuity keeps the largest exact row in $T" for T in (Float32, Float64)
     e, tiny, hi = eps(T), nextfloat(zero(T)), floatmax(T)
     Q = Rational{BigInt}

@@ -16,9 +16,48 @@ end
 HPIC._implicit_pic_max(st::DistributedImplicitEMPIC, values::NTuple{3,T}) where {T} =
     _implicit_pencil_maxima(st, values)
 
+# Combine these local classifications with MAX. A zero vector on all
+# ranks needs no exchange. Otherwise each derivative line must be flat
+# on every rank before a check at the seams is worthwhile.
+function _implicit_projection_class(fields, sourceless)
+    sourceless || return 1
+    all(a -> all(iszero, a), fields) && return -1
+    return HPIC._implicit_em_flat_vector(fields, 3) ? 0 : 1
+end
+
+function _implicit_identity_projection(st, fields, classification)
+    iszero(classification) || return classification < 0
+    # Only one value per local line is necessary after proving local
+    # constancy. Curls are computed later and their scratch is free even
+    # while the Newton probe and its residual are both live.
+    pencil = PencilArrays.pencil(st.g.physical)
+    topology = PencilArrays.topology(pencil)
+    samples = st.work.curlE[1]
+    valid = true
+    for (p, d) in enumerate(PencilArrays.decomposition(pencil))
+        size(topology)[p] == 1 && continue
+        field = fields[d]
+        lines = CartesianIndices(Base.setindex(size(field), 1, d))
+        comm = topology.subcomms[p]
+        if MPI.Comm_rank(comm) == 0
+            for (i, I) in enumerate(lines)
+                samples[i] = field[I]
+            end
+        end
+        for first = 1:Int(typemax(Cint)):length(lines)
+            last = min(length(lines), first + Int(typemax(Cint)) - 1)
+            MPI.Bcast!(view(samples, first:last), 0, comm)
+        end
+        for (i, I) in enumerate(lines)
+            valid &= samples[i] == field[I]
+        end
+    end
+    return HPIC._implicit_pic_all(st, valid)
+end
+
 # The current, electric and magnetic projections retain the same zero
 # modes as the serial solve. Combine their sums in one reduction.
-function _implicit_pencil_projection(st, fields, densities = nothing; overflow = 0)
+function _implicit_pencil_projection(st, fields, densities = nothing; overflow = 0, legacy = false)
     z = zero(Rational{BigInt})
     owned = st._layout.by_rank[st._layout.rank]
     bounds = HPIC._implicit_em_planes(fields, st.g.n, owned)
@@ -28,7 +67,15 @@ function _implicit_pencil_projection(st, fields, densities = nothing; overflow =
         before, after = densities
         # The two private deposits have finished their exchanges. Reject
         # on every pencil before reading a partial source into the solve.
-        push!(bounds, overflow, _pencil_density_change(before, after))
+        change = _pencil_density_change(before, after)
+        push!(
+            bounds,
+            _implicit_projection_class(fields[1:3], iszero(change)),
+            _implicit_projection_class(fields[4:6], all(iszero, after)),
+            _implicit_projection_class(fields[7:9], true),
+            overflow,
+            change,
+        )
     end
     MPI.Allreduce!(bounds, MPI.MAX, st.g.fft.comm)
     if densities !== nothing && !iszero(bounds[end-1])
@@ -46,7 +93,14 @@ function _implicit_pencil_projection(st, fields, densities = nothing; overflow =
         HPIC._implicit_em_dc(fields)
     end
     projection = HPIC._implicit_em_projection(dc, bounds, st.g.n, owned)
-    return densities === nothing ? projection : (projection, last(bounds))
+    densities === nothing && return projection
+    legacy && return projection, last(bounds), (false, false, false)
+    identity = (
+        _implicit_identity_projection(st, fields[1:3], bounds[end-4]),
+        _implicit_identity_projection(st, fields[4:6], bounds[end-3]),
+        _implicit_identity_projection(st, fields[7:9], bounds[end-2]),
+    )
+    return projection, last(bounds), identity
 end
 
 function HPIC._gmres_norm(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEMPIC}, x)
@@ -267,36 +321,46 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         trial = true,
     )
     opening = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), w.old.rho_n)
-    projection, density_change = _implicit_pencil_projection(
+    projection, density_change, identity = _implicit_pencil_projection(
         st,
         (w.endpoint.Jraw..., w.endpoint.E..., w.endpoint.B...),
         (w.old.rho_n, w.endpoint.rho_np1);
         overflow = charge === :overflow ? 2 : current === :overflow ? 1 : 0,
+        # An old file retains the original FFT order for solved changes.
+        # If the opening iterate already solves the equations, even a
+        # legacy file must not acquire a fictitious field increment.
+        legacy = st._legacy_projection && !(final && iszero(w.newton_iterations)),
     )
-    _pencil_empic_constraint!(
-        st,
-        endpoint.J,
-        endpoint.Jraw,
-        opening,
-        endpoint.rho_np1,
-        w.h,
-        Val(true),
-        context;
-        projection = projection[1:3],
-        density_change,
-    )
-    _pencil_empic_constraint!(
-        st,
-        endpoint.E,
-        endpoint.E,
-        endpoint.rho_np1,
-        nothing,
-        one(T),
-        Val(false),
-        context;
-        projection = projection[4:6],
-    )
-    _pencil_project_divfree!(endpoint.B, g, projection[7:9])
+    if identity[1]
+        foreach(copyto!, w.endpoint.J, w.endpoint.Jraw)
+    else
+        _pencil_empic_constraint!(
+            st,
+            endpoint.J,
+            endpoint.Jraw,
+            opening,
+            endpoint.rho_np1,
+            w.h,
+            Val(true),
+            context;
+            projection = projection[1:3],
+            density_change,
+        )
+    end
+    if !identity[2]
+        _pencil_empic_constraint!(
+            st,
+            endpoint.E,
+            endpoint.E,
+            endpoint.rho_np1,
+            nothing,
+            one(T),
+            Val(false),
+            context;
+            projection = projection[4:6],
+        )
+    end
+    identity[3] || _pencil_project_divfree!(endpoint.B, g, projection[7:9])
     owned = st._layout.by_rank[st._layout.rank]
     curlE, curlB, scratch, bounds = _implicit_trial(st, "field midpoint") do
         HPIC._implicit_em_midpoint!(w)

@@ -351,10 +351,14 @@ the magnitude of its maximum, the solver subtracts that maximum in
 scratch. The subtraction is exact. The [pulse controls](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md)
 cover initialization, accepted states and restart.
 
-On a plane or volume with zero deposited charge, an initial electric
-field that is constant on every such line already satisfies Gauss's law.
-The solver keeps this seed exactly and checks its constraints without
-an FFT projection that could introduce a longitudinal error.
+On a plane or volume a vector with each component constant along
+its derivative lines has exactly zero divergence. When the required
+divergence is also zero, the solver keeps the vector exactly. This
+avoids an FFT projection that could introduce a longitudinal error.
+The test applies to the seed and to each nonlinear trial. It requires
+zero deposited charge for E and unchanged charge at every node for
+the raw current. B always has a zero divergence target. The residual
+and endpoint checks still apply.
 
 Continuity, Gauss and `div B` defects are gated separately against fixed
 opening scales. In both the serial and pencil solvers, Gauss and `div B` must

@@ -23,6 +23,7 @@ mutable struct DistributedImplicitEMPIC{T,G,F,S,K} <: HPIC._AbstractImplicitEM{3
     const last_dt::Base.RefValue{T}
     last_report::Union{Nothing,HPIC.ImplicitEMSolveReport{T}}
     busy::Bool
+    _legacy_projection::Bool
     const _layout::_PencilParticleLayout
     const _source_spectral::S
     const background_charge::T
@@ -202,6 +203,7 @@ function HPIC.distributed_implicit_empic(
             Ref(zero(T)),
             nothing,
             false,
+            false,
             layout,
             HPIC.distributed_fft_output(g.fft),
             zero(T),
@@ -289,7 +291,7 @@ function _implicit_agreement(
             !iszero(dt) &&
             throw(ArgumentError("implicit EM nonzero dt must survive conversion"))
         (
-            (action, st.n_sub),
+            (action, st.n_sub, ready && st._legacy_projection),
             st._configuration,
             Tuple(st._layout.by_rank),
             ready ? _implicit_phase(st) : (),
@@ -352,6 +354,8 @@ function HPIC.init!(st::DistributedImplicitEMPIC{T}, species) where {T}
         end
         _implicit_constraints!(st, f, charges)
         _implicit_publish!(st, prepared, zero(T), 0, zero(T), nothing)
+        st._legacy_projection = false
+        st
     end
 end
 

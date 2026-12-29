@@ -24,6 +24,7 @@ state(m) = contents(
     m.time[],
     m.last_dt[],
     m.last_report,
+    m._legacy_projection,
     m.source_bindings,
     m._population_counts,
 )
@@ -106,6 +107,36 @@ end
     fill_cells!(c -> c[2] + 1 in split:stop ? one(T) : zero(T), a)
     init!(st, ps)
     @test maximum(abs, parent(a) .- (stop - split + 1) / n[2]) <= 32eps(T)
+end
+
+@testset "Trial projections see transverse levels and rank seams in $T" for T in (Float32, Float64)
+    n = (5, 11, 5)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(n, T.(n); process_grid = layout)
+    build(ps; kwargs...) = distributed_implicit_empic(g, ps; n_sub = 2, kwargs...)
+    mine = RANK+1:RANKS:prod(n)
+    check_transverse_trial(T, n, mine, build, (a, x) -> fill_cells!(x, a))
+
+    # A current along y is constant on every local line, but changes
+    # at a rank seam. The correction must retain only its global mean.
+    ps = [ParticleSet{3,T}(length(mine); q, m = 1) for q in (1, -1)]
+    st = build(ps; mobile = [true, false])
+    stop = minimum(owned -> last(owned[2]), st._layout.by_rank)
+    @test 0 < stop < n[2]
+    cells = CartesianIndices(n)
+    for (j, i) in enumerate(mine)
+        for p in ps
+            p.id[j], p.weight[j] = i, one(T)
+            for k = 1:3
+                p.x[k][j] = cells[i][k] - 1
+            end
+        end
+        ps[1].v[2][j] = cells[i][2] > stop ? one(T) : zero(T)
+    end
+    init!(st, ps)
+    @test step!(st, ps, T(2)^(-precision(T) - 16)) === st
+    @test iszero(largest_error(c -> T(c[2] >= stop), st.fields.Jraw[2]))
+    @test maximum(abs, parent(st.fields.J[2]) .- (n[2] - stop) / n[2]) <= 32eps(T)
 end
 
 @testset "A residual tied on one pencil rejects all pencils in $T" for T in (Float32, Float64)
@@ -1276,6 +1307,29 @@ end
         path = save_mpi_checkpoint(dir, st)
         manifest = saved_manifest(path)
         @test manifest.schema == 24 && manifest.configuration.n_sub == st.n_sub
+        @test manifest.configuration.projection === :transverse_lines_v1
+        intact = RANK == 0 ? read(path) : nothing
+        for mode in (:unknown, :omitted)
+            if RANK == 0
+                write(path, intact)
+                change_manifest(path) do saved
+                    config = saved.configuration
+                    wrong = if mode == :omitted
+                        Base.structdiff(config, (; projection = nothing))
+                    else
+                        merge(config, (; projection = :unknown))
+                    end
+                    merge(saved, (; configuration = wrong))
+                end
+            end
+            MPI.Barrier(COMM)
+            # An old manifest alone cannot switch the projection on new rank files.
+            @test_throws ArgumentError load_mpi_checkpoint!(st, dir)
+            @test state(st) == before && !st._legacy_projection && !st.busy
+            MPI.Barrier(COMM)
+        end
+        RANK == 0 && write(path, intact)
+        MPI.Barrier(COMM)
         other = charged(g; schedule..., n_sub = 2, empty = true)
         @test_throws "configuration" load_mpi_checkpoint!(other, dir)
         @test_throws "schema" load_mpi_checkpoint!(reference, dir)
@@ -1340,6 +1394,36 @@ end
     @test state(st) == before && st.last_report === report && !st.busy
     @test step!(st, st.owners, zero(T)) === st && state(st) == before
     @test step!(st, st.owners, T(1 / 2)) === st && st.step[] == 2
+end
+
+@testset "Projection order survives a second generation and resets on initialization" begin
+    g = pencils()
+    for n_sub in (1, 2)
+        build() = distributed_implicit_empic(g, ParticleSet{3,Float64}[]; n_sub, c = 2)
+        saved, copy1, copy2 = build(), build(), build()
+        fill_cells!(i -> cospi(2i[2] / SIDE), saved.fields.E[3])
+        init!(saved, saved.owners)
+        saved._legacy_projection = true
+        step!(saved, saved.owners, 1 / 8)
+        shared_directory() do dir
+            for (source, target) in ((saved, copy1), (copy1, copy2))
+                path = save_mpi_checkpoint(dir, source)
+                @test !haskey(saved_manifest(path).configuration, :projection)
+                @test load_mpi_checkpoint!(target, dir) === target
+                @test target._legacy_projection && state(source) == state(target)
+            end
+            for m in (saved, copy1, copy2)
+                step!(m, m.owners, 1 / 4)
+            end
+            @test state(saved) == state(copy1) == state(copy2)
+            init!(copy1, copy1.owners)
+            @test !copy1._legacy_projection
+            path = save_mpi_checkpoint(dir, copy1)
+            @test saved_manifest(path).configuration.projection === :transverse_lines_v1
+            @test load_mpi_checkpoint!(copy2, dir) === copy2
+            @test state(copy1) == state(copy2)
+        end
+    end
 end
 
 @testset "The common clock advances on each substep in $T" for T in (Float32, Float64)

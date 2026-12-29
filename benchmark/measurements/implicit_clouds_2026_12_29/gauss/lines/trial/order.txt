@@ -1,0 +1,19 @@
+Filtered assertions and summaries from the first two-rank reader
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+Expression: isequal(fields(st), deserialize(cached))
+legacy        |   24    12     36  23.4s
+legacy        |   24    12     36  23.4s
+exit = -3

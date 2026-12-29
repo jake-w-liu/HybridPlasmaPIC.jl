@@ -947,7 +947,10 @@ function _implicit_em_projection(fields, g)
     return _implicit_em_projection(dc, _implicit_em_planes(fields, g.n, owned), g.n, owned)
 end
 
-function _implicit_em_project!(fields, rho, g)
+function _implicit_em_project!(fields, rho, g::FourierGrid{D}) where {D}
+    if D > 1 && (rho === nothing || all(iszero, rho)) && _implicit_em_flat_vector(fields, D)
+        return fields
+    end
     return _spectral_divergence_project!(
         fields,
         rho,
@@ -1143,15 +1146,19 @@ function _implicit_em_residual!(
         f = w.endpoint
         _empic_signed_current!(f.Jraw, f.J, w.curlB, active, g, st.shape, (1, 2, 3))
     end
-    _empic_correct_current!(
-        w.endpoint.J,
-        w.endpoint.Jraw,
-        w.old.rho_n,
-        w.endpoint.rho_np1,
-        g,
-        w.h;
-        projection = _implicit_em_projection(w.endpoint.Jraw, g),
-    )
+    if D > 1 && w.old.rho_n == w.endpoint.rho_np1 && _implicit_em_flat_vector(w.endpoint.Jraw, D)
+        foreach(copyto!, w.endpoint.J, w.endpoint.Jraw)
+    else
+        _empic_correct_current!(
+            w.endpoint.J,
+            w.endpoint.Jraw,
+            w.old.rho_n,
+            w.endpoint.rho_np1,
+            g,
+            w.h;
+            projection = _implicit_em_projection(w.endpoint.Jraw, g),
+        )
+    end
     all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
     _implicit_em_project!(w.endpoint.E, w.endpoint.rho_np1, g)
     _implicit_em_project!(w.endpoint.B, nothing, g)
@@ -1547,9 +1554,7 @@ function init!(st::ImplicitEMPICStepper{D,T}, species::AbstractVector) where {D,
         )
         _implicit_em_charge!(w.endpoint.rho_n, st, w.endpoint_species)
         copyto!(w.endpoint.rho_np1, w.endpoint.rho_n)
-        if D == 1 || !_implicit_em_transverse_seed(w.endpoint.E, w.endpoint.rho_n)
-            _implicit_em_project!(w.endpoint.E, w.endpoint.rho_n, st.g)
-        end
+        _implicit_em_project!(w.endpoint.E, w.endpoint.rho_n, st.g)
         foreach(a -> fill!(a, zero(T)), (w.endpoint.J..., w.endpoint.Jraw...))
         _implicit_em_initial_constraints!(st, w.endpoint, w.endpoint_species)
         prepared, counts = _implicit_em_replacements(w.endpoint_species)

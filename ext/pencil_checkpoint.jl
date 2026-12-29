@@ -137,6 +137,29 @@ Base.@nospecializeinfer function _pencil_checkpoint_model_manifest(
     repartition,
 )
     record = _pencil_checkpoint_manifest(path, policy)
+    return _pencil_checkpoint_model_record(
+        check,
+        record,
+        configuration,
+        phases,
+        n,
+        policy;
+        repartition,
+    )
+end
+
+# A model may have a versioned numerical policy inside its configuration.
+# Select that policy from the checksummed record, then check that same
+# record without reopening a manifest that could have been replaced.
+Base.@nospecializeinfer function _pencil_checkpoint_model_record(
+    @nospecialize(check),
+    @nospecialize(record),
+    @nospecialize(configuration),
+    @nospecialize(phases),
+    n,
+    policy;
+    repartition,
+)
     required = (keys(configuration)..., phases..., _PENCIL_CHECKPOINT_FILES...)
     _pencil_checkpoint_keys(record, required, policy.label)
     if repartition

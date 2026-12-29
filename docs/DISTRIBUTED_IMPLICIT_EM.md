@@ -255,10 +255,15 @@ need no communication. For a split axis, ranks sharing the lines
 reduce four values per line at zero duration or six on a positive
 step in one maximum reduction on their existing subcommunicator.
 
-When every deposited charge is zero and each component of the electric
-seed is constant on its derivative lines, the initial projection is
-the identity. All pencils check for jumps across rank boundaries
-before keeping such a seed. The Gauss gate still applies.
+A vector constant along its componentwise derivative lines has zero
+divergence. The solver keeps such a vector unchanged whenever its
+target divergence is zero. This covers B, E with zero deposited charge
+and the raw current with unchanged charge at every node. All pencils
+check for jumps across rank boundaries before keeping a transverse
+seed or trial. For each trial the existing plane reduction also
+identifies which vectors pass the local test on every rank. For each
+nonzero candidate, ranks sharing a split axis broadcast one value per
+line and check equality. A global vote determines whether to project.
 
 A fresh residual, the continuity, Gauss and magnetic-divergence gates and
 the exact rational work and momentum reductions precede publication.
@@ -306,6 +311,14 @@ closing densities and all local particles. Restore validates policy, report,
 ownership, redeposited charge and physical constraints in private storage.
 It publishes the saved arrays without recomputing the fields. Existing
 explicit and serial files have separate readers.
+
+New records include `projection = :transverse_lines_v1` in the
+configuration on every rank. Older records lack this tag. On restore
+they keep the earlier FFT order for solved field changes, including
+through a second save. A final trial with no Newton correction still
+preserves a transverse input exactly. Successful initialization selects
+the new order. A mismatch between manifest and rank policies aborts
+restore before publication. See the [continuation checks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/trial/README.md).
 
 The default restore requires identical ordered pencils. Pass
 `repartition = true` for a different valid process grid or rank count.
