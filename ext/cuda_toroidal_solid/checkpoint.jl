@@ -43,7 +43,7 @@ function _cst_host_phase(p, witnesses)
 end
 
 function _cst_snapshot(st)
-    _ces_phase(true, st.time, st.step, st.last_dt, st.configuration.dt)
+    _cst_clock(st)
     version = Base.pkgversion(CUDA)
     version isa VersionNumber ||
         throw(ArgumentError("CUDA solid torus runtime version is unavailable"))

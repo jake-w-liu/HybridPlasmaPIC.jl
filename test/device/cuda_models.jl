@@ -341,6 +341,12 @@ end
     @test only(motion.x[3]) ≈ atan(Y, X) / (2π) atol = 1e-15
     @test only(motion.velocity[1]) ≈ (X / 4 + Y / 2) / hypot(X, Y) atol = 1e-15
     @test cuda_toroidal_solid_electrostatic_host_diagnostics(st).toroidal_angular_momentum == 1.5
+    st.opening_time = -1.0
+    @test_throws "opening time differs" snap(st)
+    @test_throws "opening time differs" step!(st, 0)
+    @test_throws "opening time differs" step!(st)
+    st.opening_time = a.opening_time
+    @test isequal(snap(st), a)
     charged = build(1.0)
     step!(charged)
     r = cuda_toroidal_solid_electrostatic_host_diagnostics(charged)

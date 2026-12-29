@@ -481,6 +481,15 @@ function _CH.init!(st::_ResidentCUDASTES)
     end
 end
 
+function _cst_clock(st)
+    dt = st.configuration.dt
+    _ces_phase(true, st.time, st.step, st.last_dt, dt)
+    expected = _CH._fixed_step_replayed_time(dt, max(0, st.step - 1))
+    isequal(st.opening_time, expected) ||
+        throw(ArgumentError("CUDA solid torus opening time differs from its fixed step history"))
+    return nothing
+end
+
 function _CH.step!(st::_ResidentCUDASTES; dt::Real = st.configuration.dt)
     publish = function (clock)
         clock === nothing && return st
@@ -491,7 +500,7 @@ function _CH.step!(st::_ResidentCUDASTES; dt::Real = st.configuration.dt)
     end
     return _cst_operation(st; publish) do
         h = _ch_duration(dt, st.configuration.dt)
-        _ces_phase(true, st.time, st.step, st.last_dt, st.configuration.dt)
+        _cst_clock(st)
         iszero(h) && return nothing
         time, step = _CH._validated_step_clock(st.time, st.step, h)
         _cst_prepare_step!(st, st.state, st.candidate, st.populations)
