@@ -2506,6 +2506,10 @@ The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_
 
 [Paired kernel comparisons](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#float32-field-and-weights) on 65,537 markers reproduced the physics observations from the first guard. Both CUDA releases used eight fewer registers in D3 when each input and shape factor was Float32. The Float64 and residual-coordinate cases retain the wider product checks.
 
+#### Case 41 fine-grid boundary isolation
+
+[Two four-seed treatments](../benchmark/measurements/shock_controls_2026_12_29/fine/README.md) repeated the reference experiment at 1,536 cells. With zero exterior resistive flux just at the wall the density and magnetic gaps fell to 2.152% and 1.662%. With only the inlet matched they remained 7.870% and 6.683%. Independent reduction recovered all 22 archived comparisons and rejected 20 malformed variants.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

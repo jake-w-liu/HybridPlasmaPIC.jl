@@ -181,6 +181,12 @@ inlet left both RMS gaps above 5%. The volume and energy balances
 were evaluated on all 512,000 field stages. The fine-grid limits and
 the original comparison remain in force.
 
+[The 1,536-cell repeat](../../benchmark/measurements/shock_controls_2026_12_29/fine/README.md)
+removed 92.48% of the squared density difference and 94.24% of the
+magnetic difference by matching the wall alone. That reference passed
+all eleven comparisons. Matching the inlet alone still left the three
+misses in density, isothermal pressure and magnetic field.
+
 ## Running
 
 The case is `default=false`. It uses all threads of Julia, one for each run.

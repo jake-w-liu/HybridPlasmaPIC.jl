@@ -1,0 +1,6 @@
+(v"1.13.5", 1, 1, "<checkout>", (cells = (1536, 1), markers = 200, births = 200, steps = 400))
+(name = :wall, seed = 1, speed = 1.7910448994245627, compression = 3.0272723498154064, overshoot = 1.5213446888441164, resistivity = 0.46428791616567544, res_left = 0.0, res_right = -0.0020298631723469902, energy = 2.0695251068403309e-13, time = 241.2536425, peakMB = 689)
+(name = :wall, seed = 2, speed = 1.795979936030186, compression = 3.038453297048083, overshoot = 1.5137976625259788, resistivity = 0.45292574215829506, res_left = 0.0, res_right = -0.004526285733554247, energy = 1.9729357036979422e-13, time = 265.3425824, peakMB = 707)
+(name = :wall, seed = 3, speed = 1.7898528995040686, compression = 3.033690069404195, overshoot = 1.5150549745388426, resistivity = 0.4641587683307635, res_left = 0.0, res_right = -0.00012363619730939657, energy = 1.8564663695208594e-13, time = 265.0723115, peakMB = 738)
+(name = :wall, seed = 4, speed = 1.7916235483981096, compression = 3.034100139345712, overshoot = 1.5172330705952821, resistivity = 0.4455224166145843, res_left = 0.0, res_right = -0.002540515046722086, energy = 2.0539819844955787e-13, time = 258.6059068, peakMB = 738)
+exit = 0

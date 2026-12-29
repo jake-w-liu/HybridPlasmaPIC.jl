@@ -1,0 +1,6 @@
+(v"1.13.5", 1, 1, "<checkout>", (cells = (1536, 1), markers = 200, births = 200, steps = 400))
+(name = :inlet, seed = 1, speed = 1.842004435577944, compression = 3.0239625709284508, overshoot = 1.5375197379797683, resistivity = 0.4671021837269933, res_left = -6.273630031709212, res_right = 0.0, energy = 2.1999069232947477e-13, time = 279.1639791, peakMB = 700)
+(name = :inlet, seed = 2, speed = 1.8518902354800255, compression = 3.032121239897092, overshoot = 1.5349920047818022, resistivity = 0.459774514840692, res_left = -6.004425022345248, res_right = 0.0, energy = 1.9587109711949324e-13, time = 256.9628858, peakMB = 700)
+(name = :inlet, seed = 3, speed = 1.8363385691727854, compression = 3.030631330904425, overshoot = 1.5289817152333742, resistivity = 0.45887093066183515, res_left = -6.264851525010809, res_right = 0.0, energy = 2.1413426587457707e-13, time = 276.1552103, peakMB = 735)
+(name = :inlet, seed = 4, speed = 1.8533746985230768, compression = 3.029517959201208, overshoot = 1.5372615956139544, resistivity = 0.4667852018639884, res_left = -6.703063066848669, res_right = 0.0, energy = 2.2359891715950653e-13, time = 267.23509, peakMB = 735)
+exit = 0
