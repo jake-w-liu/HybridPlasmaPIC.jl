@@ -1180,6 +1180,16 @@ Both sources currently run on one CUDA device.
 
 ## Physical test coverage
 
+The [oblique Landau study](../benchmark/measurements/cuda_pcs_2026_12_29/README.md)
+fits both the field maximum and the fundamental mode at kλD = 0.5.
+With one centered position per cell and speed, additional grid maxima
+spoiled the fits in 12 of 14 cases on each CUDA.jl release. With four
+equal offsets, both diagnostics met the same 2% frequency and 10% damping
+bounds in 16 cases per release including Float32 and Float64 on a 24³
+grid. This result applies to that spatial loading and longitudinal
+velocity distribution. A separate plane reduction reproduces the
+extra maxima of the coarser loading.
+
 The [hardware suite](../test/device/cuda_electrostatic.jl) passed 659
 assertions with scalar indexing disabled on an RTX PRO 4000 Blackwell
 with Julia 1.13.5 and each of CUDA.jl 6.4.1 and 6.6.0. It covers both

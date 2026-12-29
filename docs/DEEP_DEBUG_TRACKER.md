@@ -2603,6 +2603,18 @@ The registered MPI file passed 29,800 rank-local assertions across
 three rank counts. A weak Float32 timing outlier and coupling between
 the two transverse polarizations remained under investigation.
 
+#### Cartesian Landau damping and spatial loading
+
+[Both CUDA releases](../benchmark/measurements/cuda_pcs_2026_12_29/README.md) failed 28 controls in 12 of 14 cases with
+one centered position per speed in each cell. A finer timestep and
+doubling the velocity sample count did not recover the missing control.
+Four diagonal offsets per speed passed all 272 checks on each release
+in D1–D3 across both precisions. The 24³ cases used 7,077,888 markers.
+A separate plane calculation reproduced the extra maxima. Re-fitting
+1,036 peak windows across 74 pilot and final runs retained the failures.
+The maximum Float64 fit discrepancy from the reduction was 3.118 × 10⁻¹².
+The independent mesh orders describe the reduced calculation only.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

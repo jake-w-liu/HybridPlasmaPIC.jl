@@ -1,0 +1,44 @@
+Failed physical controls 1 3
+Failed physical controls 2 2
+Failed physical controls 3 3
+Failed physical controls 4 2
+Failed physical controls 6 2
+Failed physical controls 7 2
+Failed physical controls 8 3
+Failed physical controls 9 2
+Failed physical controls 10 3
+Failed physical controls 11 2
+Failed physical controls 13 2
+Failed physical controls 14 2
+Failed physical controls 31 3
+Failed physical controls 32 2
+Failed physical controls 33 3
+Failed physical controls 34 2
+Failed physical controls 36 2
+Failed physical controls 37 2
+Failed physical controls 38 3
+Failed physical controls 39 2
+Failed physical controls 40 3
+Failed physical controls 41 2
+Failed physical controls 43 2
+Failed physical controls 44 2
+Failed physical controls 45 3
+Failed physical controls 46 2
+Failed physical controls 47 3
+Failed physical controls 48 2
+Failed physical controls 50 2
+Failed physical controls 51 2
+Failed physical controls 52 3
+Failed physical controls 53 2
+Failed physical controls 54 3
+Failed physical controls 55 2
+Failed physical controls 57 2
+Failed physical controls 58 2
+Largest Float64 difference from the plane reduction 3.1177282977523646e-12
+pilot CUDA 6.6.0 offsets 1 cases 14 failed controls 28
+final CUDA 6.4.1 offsets 4 cases 16 failed controls 0
+final CUDA 6.4.1 offsets 1 cases 14 failed controls 28
+final CUDA 6.6.0 offsets 1 cases 14 failed controls 28
+final CUDA 6.6.0 offsets 4 cases 16 failed controls 0
+AssertionError: retained failures
+exit = 1
