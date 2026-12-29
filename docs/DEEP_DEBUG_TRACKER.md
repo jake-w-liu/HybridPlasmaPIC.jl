@@ -2700,6 +2700,16 @@ paired cost. The branch for tiny terms and the Float64 control each
 remained within 5% of the original median paired device time. This
 measurement excludes MPI and whole-step costs.
 
+#### P19 reopened after independent review
+
+At `930d6356` [mapped-grid checks](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/README.md)
+rejected an exact axial constant on seven lengths per precision.
+Six admissions corrupted shear grid storage through tracer coordinates.
+Four raw loads accepted an altered annular divergence and propagated it
+to an archive. A second process reproduced these results. M035 and M036
+were already open. The five-row chart now counts P19 among the packages
+with scoped scientific results pending further qualification.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
