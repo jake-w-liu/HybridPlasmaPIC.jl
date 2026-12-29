@@ -251,6 +251,144 @@ function _tah_rf_summed_peak(rows, volumes, sectors)
     return maximum(pair -> pair.second / volumes[pair.first], weights) / sectors
 end
 
+# Rows follow CartesianIndices order and have no repeated nodes. For a
+# nonnegative field with integral S, its right minus left observation
+# lies between S times the extrema of (right-left) / ring volume.
+function _tah_rf_difference_bounds(left, right, volumes, sectors)
+    indices = LinearIndices(volumes)
+    lo = hi = zero(_CompositeQ)
+    i = j = 1
+    while i <= length(left) || j <= length(right)
+        if j > length(right) ||
+           (i <= length(left) && indices[left[i].first] < indices[right[j].first])
+            node, weight = left[i]
+            delta = -weight
+            i += 1
+        elseif i > length(left) || indices[right[j].first] < indices[left[i].first]
+            node, delta = right[j]
+            j += 1
+        else
+            node, weight = left[i]
+            delta = right[j].second - weight
+            i += 1
+            j += 1
+        end
+        value = delta / volumes[node]
+        lo = min(lo, value)
+        hi = max(hi, value)
+    end
+    return lo / sectors, hi / sectors
+end
+
+function _tah_rf_neighbor_inventory(
+    st::ToroidalAnnulusHybridPIC{T},
+    volumes,
+    report,
+    feedback,
+    history,
+    counts,
+    pressure,
+    cic,
+    charge,
+    erows,
+    irows,
+) where {T}
+    Q = _exact_rational
+    sectors = st.mesh.n[3]
+    # Each receiver measures the same charge and electron pressure.
+    # Retain both ends of the rounding intervals for signed differences.
+    function check(a, b, limits)
+        lo, hi = limits
+        b[1] - a[2] <= hi * charge * cic && b[2] - a[1] >= lo * charge * cic ||
+            throw(ArgumentError("annular Raycon opening density contrast exceeds the total charge"))
+        b[3] - a[4] <= hi * pressure && b[4] - a[3] >= lo * pressure || throw(
+            ArgumentError("annular Raycon opening pressure contrast exceeds the electron energy"),
+        )
+    end
+    electron = NTuple{4,_CompositeQ}[]
+    if !isempty(erows)
+        heat = st.rf_heating
+        unit = Q(heat.ray.units[1])
+        scale = unit * Q(heat.ray.temperature)
+        relative = Q(eps(T)) / 2
+        absolute = Q(nextfloat(zero(T))) / 2
+        for pair in feedback.samples
+            low = max(
+                zero(_CompositeQ),
+                (_tah_rf_cell_lower(pair[1]) / unit - absolute) / (1 + relative),
+            )
+            high = (_tah_rf_cell_upper(pair[1]) / unit + absolute) / (1 - relative)
+            push!(
+                electron,
+                (
+                    low,
+                    high,
+                    prod(_tah_rf_cell_lower, pair) / scale,
+                    prod(_tah_rf_cell_upper, pair) / scale,
+                ),
+            )
+        end
+        for j = 2:length(erows)
+            bounds = _tah_rf_difference_bounds(erows[j-1], erows[j], volumes, sectors)
+            check(electron[j-1], electron[j], bounds)
+        end
+    end
+    isempty(irows) && return nothing
+    heat, moments = st.ion_rf_heating, history.moments
+    thermal = 2 * cic * report.before[1] / 3
+    previous = ntuple(_ -> zero(_CompositeQ), 4)
+    previous_thermal = zero(_CompositeQ)
+    different = !isempty(erows) && erows != irows
+    e = 1
+    for j in eachindex(irows)
+        if moments isa Matrix
+            pe = moments[1, j]
+            number = _tah_ion_rf_charge_number(heat.ray, moments, j)
+            ion = sum(i -> moments[2i+1, j], eachindex(heat.ray.ion_populations))
+        else
+            number, ion, pe = moments[j]
+        end
+        current = (number, number, pe, pe)
+        if j > 1
+            bounds = _tah_rf_difference_bounds(irows[j-1], irows[j], volumes, sectors)
+            check(previous, current, bounds)
+            lo, hi = bounds
+            if moments isa Matrix
+                for (i, (_, population)) in enumerate(heat.ray.ion_populations)
+                    delta = moments[2i, j] - moments[2i, j-1]
+                    available = counts[population] * cic
+                    lo * available <= delta <= hi * available || throw(
+                        ArgumentError(
+                            "annular Raycon opening density contrast exceeds its population",
+                        ),
+                    )
+                end
+            end
+            lo * thermal <= ion - previous_thermal <= hi * thermal || throw(
+                ArgumentError(
+                    "annular Raycon opening ion pressure contrast exceeds kinetic energy",
+                ),
+            )
+        end
+        previous, previous_thermal = current, ion
+        # Merge the ordered label lists. Check each adjacent pair in
+        # their union as well as each receiver's own consecutive rows.
+        if different
+            labels = st.rf_heating.ray.labels
+            while e <= length(erows) && labels[e] < heat.ray.labels[j]
+                e += 1
+            end
+            for k in (e - 1, e)
+                1 <= k <= length(erows) || continue
+                erows[k] == irows[j] && continue
+                bounds = _tah_rf_difference_bounds(erows[k], irows[j], volumes, sectors)
+                check(electron[k], current, bounds)
+            end
+        end
+    end
+    return nothing
+end
+
 function _tah_rf_surface_inventory(
     st::ToroidalAnnulusHybridPIC{T},
     volumes,
@@ -314,7 +452,19 @@ function _tah_rf_surface_inventory(
             shared(Iterators.flatten((erows, irows)), ne + ni, pe + ion_pe)
         end
     end
-    return nothing
+    return _tah_rf_neighbor_inventory(
+        st,
+        volumes,
+        report,
+        feedback,
+        history,
+        counts,
+        pressure,
+        cic,
+        charge,
+        erows,
+        irows,
+    )
 end
 
 # A nonnegative field of total integral S has surface average at most

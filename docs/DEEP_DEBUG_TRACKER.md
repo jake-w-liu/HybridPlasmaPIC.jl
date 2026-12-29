@@ -2935,6 +2935,13 @@ passed 4,453 checks each. Historical native CUDA records passed
 196 replay checks per release. Standalone Metal and negative
 spline images require separate follow-up.
 
+P38, A262. [Signed surface differences](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/inventory/shared/contrast/README.md)
+rejected all 30 edits accepted by the shared-sum reader. The six
+configurations retained 12 correct continuations. Registered, sparse
+and schedule checks passed 4,687, 324 and 62 assertions respectively.
+A268 found additional cases involving individual ion pressures
+and the ratio of two small surface values.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

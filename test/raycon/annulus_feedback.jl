@@ -812,6 +812,49 @@ end
     end
 end
 
+@testset "Two nearby flux surfaces constrain changes in opening plasma" begin
+    case = (; PLAIN..., launch = (; PLAIN.launch..., s = 0.62, sigma_span = 1e-5))
+    samples(labels) = (; SURFACE..., flux_surfaces = labels, blend_span = (0.1, 0.5))
+    both = samples((0.4, 0.401))
+    for mode in (:electron, :ion, :separate)
+        e = electrons(case; feedback = mode === :separate ? samples((0.4,)) : both)
+        ion = ions(case; feedback = mode === :separate ? samples((0.401,)) : both)
+        pe = Float64(Q(case.base.T[1]) / ion.ray.temperature)
+        run = plasma(
+            case,
+            [beams(case, 1, 1, 1, pe)],
+            pe;
+            rf_heating = mode === :ion ? nothing : e,
+            ion_rf_heating = mode === :electron ? nothing : ion,
+        )
+        step!(run..., STEP)
+        function change(what)
+            return function (saved)
+                edited = deepcopy(saved)
+                if mode === :ion
+                    moments = edited.ion_rf_phase.moments
+                    k = what === :number ? 1 : what === :pressure ? 3 : 2
+                    row = moments[1]
+                    moments[1] = Base.setindex(row, row[k] / 2, k)
+                else
+                    entries = edited.rf_feedback.samples
+                    n, t = entries[1]
+                    entries[1] = what === :number ? (n / 2, 2t) : (n, t / 2)
+                end
+                return edited
+            end
+        end
+        check_damage(
+            run,
+            "opening density contrast" => change(:number),
+            "opening pressure contrast" => change(:pressure),
+        )
+        if mode === :ion
+            check_damage(run, "opening ion pressure contrast" => change(:thermal))
+        end
+    end
+end
+
 @testset "An edited opening sample cannot replace a readable checkpoint" begin
     pe = Float64(Q(HEAT[1]) / KELVIN)
     run = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; rf_heating = electrons(PLAIN))
