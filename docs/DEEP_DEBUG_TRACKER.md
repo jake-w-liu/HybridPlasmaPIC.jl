@@ -2178,6 +2178,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 resident Yee bindings, A215.** [Two-way restart](../benchmark/measurements/cuda_yee_float32_2026_12_29/README.md) retained caller ownership across replacement of arrays at load. Replacing an entire particle object with a second wrapper over the same leaves previously redirected writes into caller storage. Both CUDA builds passed 4,462 explicit checks. The first cross-version comparison incorrectly expected the live CUDA version to be the writer's. All subsequent states and step results matched with independent writer and reader provenance checks. The largest batch restore ratio against Float64 was 4.72.
 
+**P18 transverse vacuum fields, A218.** [Reduced curl](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/transverse/README.md) removed a false electric field of 0.000339505 in a uniform magnetic vacuum. The generic 11-cell implementation reached 1.88 times the previous cost. Direct selection of the two active components brought the maximum ratio down to 1.053 under Julia 1.13.5 and 1.260 under 1.13.6.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,30 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\hpic-audit218\\src\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+(n = (11,), T = Float32, biased = false, ns = (233.33333333333334, 421.99999999999994), allocated = (0.0, 0.0), ratio = 1.8085714285714283)
+(n = (11,), T = Float32, biased = true, ns = (235.33333333333334, 441.6666666666667), allocated = (0.0, 0.0), ratio = 1.8767705382436262)
+(n = (11,), T = Float64, biased = false, ns = (165.0, 293.3333333333333), allocated = (0.0, 0.0), ratio = 1.7777777777777777)
+(n = (11,), T = Float64, biased = true, ns = (172.0, 307.0), allocated = (0.0, 0.0), ratio = 1.7848837209302326)
+(n = (7, 11), T = Float32, biased = false, ns = (2498.6666666666665, 2515.0), allocated = (0.0, 0.0), ratio = 1.0065368196371398)
+(n = (7, 11), T = Float32, biased = true, ns = (3056.6666666666665, 3255.0), allocated = (0.0, 0.0), ratio = 1.0648854961832062)
+(n = (7, 11), T = Float64, biased = false, ns = (3130.6666666666665, 3125.6666666666665), allocated = (0.0, 0.0), ratio = 0.9984028960817717)
+(n = (7, 11), T = Float64, biased = true, ns = (3127.3333333333335, 3281.0), allocated = (0.0, 0.0), ratio = 1.0491366446386698)
+(n = (1025,), T = Float32, biased = false, ns = (60916.666666666664, 60752.666666666664), allocated = (0.0, 0.0), ratio = 0.9973077975376197)
+(n = (1025,), T = Float32, biased = true, ns = (59908.0, 62228.0), allocated = (0.0, 0.0), ratio = 1.038726046604794)
+(n = (1025,), T = Float64, biased = false, ns = (67087.33333333333, 68003.33333333333), allocated = (0.0, 0.0), ratio = 1.0136538442428278)
+(n = (1025,), T = Float64, biased = true, ns = (66183.0, 67528.0), allocated = (0.0, 0.0), ratio = 1.0203224392971004)
+(n = (93, 99), T = Float32, biased = false, ns = (737715.0, 733440.0), allocated = (0.0, 0.0), ratio = 0.994205079197251)
+(n = (93, 99), T = Float32, biased = true, ns = (784239.9999999999, 803224.9999999999), allocated = (0.0, 0.0), ratio = 1.0242081505661533)
+(n = (93, 99), T = Float64, biased = false, ns = (925005.0, 915160.0), allocated = (0.0, 0.0), ratio = 0.9893568142874903)
+(n = (93, 99), T = Float64, biased = true, ns = (922645.0, 934165.0), allocated = (0.0, 0.0), ratio = 1.0124858423337253)
+Test Summary:                                          | Pass  Total   Time
+Exact stationary transverse fields on lines and planes | 1008   1008  21.5s
+Test Summary:                                   | Pass  Total  Time
+Transverse vacuum field on an odd line or plane |   30     30  1.0s
+Test Summary:                                                  | Pass  Total  Time
+Curl of an axial field with a resolved transverse perturbation |   30     30  2.3s
+Test Summary:                                               | Pass  Total  Time
+The curl of a transverse impulse on axial planes in Float32 |    5      5  0.2s
+Test Summary:                                               | Pass  Total  Time
+The curl of a transverse impulse on axial planes in Float64 |    5      5  0.2s

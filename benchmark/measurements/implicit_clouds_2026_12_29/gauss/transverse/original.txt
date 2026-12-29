@@ -1,0 +1,28 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\hpic-audit218\\src\\src\\HybridPlasmaPIC.jl"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+serial (T = Float32, n = (7,), level = 512.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7,), level = 4608.0f0, changed = false, maxe = 0.00033950506f0, reported = 1.1395205f-5, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7,), level = 6.871948f10, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (11,), level = 512.0f0, error = ImplicitEMConvergenceError{Float32})
+serial (T = Float32, n = (11,), level = 4608.0f0, error = ImplicitEMConvergenceError{Float32})
+serial (T = Float32, n = (11,), level = 6.871948f10, error = ImplicitEMConvergenceError{Float32})
+serial (T = Float32, n = (17,), level = 512.0f0, changed = false, maxe = 2.845876f-5, reported = 2.2535262f-6, allowed = 1.5258789f-5)
+serial (T = Float32, n = (17,), level = 4608.0f0, changed = false, maxe = 0.00018244596f0, reported = 4.5541447f-6, allowed = 1.5258789f-5)
+serial (T = Float32, n = (17,), level = 6.871948f10, error = ImplicitEMConvergenceError{Float32})
+serial (T = Float32, n = (7, 11), level = 512.0f0, changed = false, maxe = 4.0169438f-5, reported = 3.3247616f-6, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7, 11), level = 4608.0f0, error = ImplicitEMConvergenceError{Float32})
+serial (T = Float32, n = (7, 11), level = 6.871948f10, error = ImplicitEMConvergenceError{Float32})
+serial (T = Float64, n = (7,), level = 512.0, changed = false, maxe = 9.513586858324974e-14, reported = 2.420548744805796e-14, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (7,), level = 4608.0, error = ImplicitEMConvergenceError{Float64})
+serial (T = Float64, n = (7,), level = 6.8719476736e10, error = ImplicitEMConvergenceError{Float64})
+serial (T = Float64, n = (11,), level = 512.0, changed = true, maxe = 9.366497640751637e-14, reported = 2.2264371669300774e-14, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (11,), level = 4608.0, error = ImplicitEMConvergenceError{Float64})
+serial (T = Float64, n = (11,), level = 6.8719476736e10, error = ImplicitEMConvergenceError{Float64})
+serial (T = Float64, n = (17,), level = 512.0, changed = false, maxe = 2.3593282956683016e-14, reported = 5.077756710528092e-15, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (17,), level = 4608.0, changed = false, maxe = 9.583414093936738e-14, reported = 1.3795514527253893e-14, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (17,), level = 6.8719476736e10, error = ImplicitEMConvergenceError{Float64})
+serial (T = Float64, n = (7, 11), level = 512.0, changed = true, maxe = 9.513487091647983e-14, reported = 2.4205917979598556e-14, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (7, 11), level = 4608.0, error = ImplicitEMConvergenceError{Float64})
+serial (T = Float64, n = (7, 11), level = 6.8719476736e10, error = ImplicitEMConvergenceError{Float64})

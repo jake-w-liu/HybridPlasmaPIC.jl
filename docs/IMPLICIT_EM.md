@@ -154,6 +154,9 @@ into a transverse derivative on a prime-sized grid. Subtracting a field
 of the form `e_d f(x_d)` leaves the curl invariant. The solver compares each plane
 with its first sample and subtracts that sample in scratch storage
 only if the differences are exact. Each plane qualifies independently.
+In 1D and 2D a component without a corresponding spatial axis occupies
+a single plane. A [uniform transverse field](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/transverse/README.md)
+then gives zero curl even on a prime-sized grid.
 [The per-plane check](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/planes/local/README.md)
 requires no heap allocations in the measured curls. Gathers still
 use the full field. The

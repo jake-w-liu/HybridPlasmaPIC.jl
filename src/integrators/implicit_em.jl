@@ -1077,23 +1077,45 @@ end
 # prime transverse axis FFT roundoff can turn it into a spurious derivative.
 # Subtract a plane value only when every sample is close enough for an
 # exact difference. Keep the midpoint intact for gathers and signed work.
+@inline function _implicit_em_curl_shift(plane)
+    level = first(plane)
+    iszero(level) && return level
+    bound = sqrt(eps(eltype(plane))) * abs(level)
+    return all(x -> abs(x - level) <= bound, plane) ? level : zero(level)
+end
+
+# Without an axis of its own, a transverse component occupies
+# one plane. Its uniform part vanishes from every derivative.
+@inline function _implicit_em_transverse_input!(scratch, field)
+    level = _implicit_em_curl_shift(field)
+    iszero(level) && return field
+    @inbounds @simd for i in eachindex(scratch, field)
+        scratch[i] = field[i] - level
+    end
+    return scratch
+end
+
 function _implicit_em_curl_input!(scratch, field::Array{T,D}, ::Val{d}) where {D,T,d}
-    d > D && return field
+    d > D && return _implicit_em_transverse_input!(scratch, field)
+    D == 1 && return field
     input = field
     for j in axes(field, d)
-        plane = selectdim(field, d, j)
-        level = first(plane)
+        level = _implicit_em_curl_shift(selectdim(field, d, j))
         iszero(level) && continue
-        bound = sqrt(eps(T)) * abs(level)
-        all(x -> abs(x - level) <= bound, plane) || continue
         input === field && (input = copyto!(scratch, field))
         selectdim(input, d, j) .-= level
     end
     return input
 end
 
+# A line only differentiates the two transverse components.
+@inline function _implicit_em_curl!(out, fields, g::FourierGrid{1}, scratch)
+    y = _implicit_em_transverse_input!(scratch[2], fields[2])
+    z = _implicit_em_transverse_input!(scratch[3], fields[3])
+    return curl!(out, (fields[1], y, z), g)
+end
+
 function _implicit_em_curl!(out, fields, g::FourierGrid{D}, scratch) where {D}
-    D == 1 && return curl!(out, fields, g)
     reduced = ntuple(Val(3)) do d
         _implicit_em_curl_input!(scratch[d], fields[d], Val(d))
     end

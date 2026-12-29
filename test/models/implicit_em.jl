@@ -56,6 +56,44 @@ end
     @test H._implicit_em_dc((row, -row)) == (expected, -expected)
 end
 
+@testset "Transverse vacuum field on an odd line or plane" begin
+    for T in (Float32, Float64), n in ((11,), (7, 11))
+        D = length(n)
+        g = FourierGrid(n, T.(n))
+        rows = ParticleSet{D,T}[]
+        st = ImplicitEMPICStepper(
+            g,
+            CIC(),
+            rows;
+            c = 2,
+            nonlinear_rtol = 0,
+            nonlinear_atol = 128eps(T),
+        )
+        for d = (D+1):3
+            fill!(st.fields.B[d], T(512))
+            init!(st, rows)
+            step!(st, rows, T(1 / 4))
+            @test all(a -> all(iszero, a), st.fields.E)
+            @test all(==(T(512)), st.fields.B[d])
+            @test iszero(st.last_report.initial_residual)
+            # A unit change over a large bias must retain its full curl.
+            level = T(2)^(precision(T) - 4)
+            f = ntuple(_ -> zeros(T, n), 3)
+            result = map(similar, f)
+            fill!(f[d], level)
+            selectdim(f[d], 1, 2) .+= one(T)
+            saved = copy(f[d])
+            H._implicit_em_curl!(result, f, g, map(similar, f))
+            @test f[d] == saved
+            N = n[1]
+            derivative(x) = (4pi / N^2) * sum(k -> k * sinpi(2k * (x - 2) / N), 1:(N÷2))
+            expected = [(d == 2 ? -1 : 1) * derivative(I[1]) for I in CartesianIndices(n)]
+            @test maximum(abs, result[5-d] .- expected) < 64eps(T)
+            fill!(st.fields.B[d], zero(T))
+        end
+    end
+end
+
 @testset "Curl of an axial field with a resolved transverse perturbation" begin
     for T in (Float32, Float64)
         n = (7, 7, 3)
