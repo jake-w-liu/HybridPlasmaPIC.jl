@@ -85,6 +85,11 @@ precisions. Inputs must remain unchanged by other writers during a call.
 
 ## CUDA gather and deposition
 
+A [CIC coordinate](../benchmark/measurements/cuda_explicit_cic_2026_12_29/README.md) that rounds a nonzero
+reduced displacement to zero is outside the supported range. The
+public routines reject it before publishing any output, on either
+side of the periodic seam. A representable small weight remains valid.
+
 The public `deposit_scalar!`, `gather_scalar!` and `gather_vector!`
 operate on collocated periodic `FourierGrid` metadata and dense
 `CuArray` storage with `CUDA.DeviceMemory`. Use the same Float32

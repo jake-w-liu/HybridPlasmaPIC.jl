@@ -16,6 +16,69 @@ resident(ps::ParticleSet{1,T}) where {T} = ParticleSet{1,T}(
 )
 snapshot(st) = cuda_electrostatic_host_snapshot(st)
 
+@testset "CIC coordinate lost before weighting, $T $charge_sum $pair_supply" for (
+    T,
+    charge_sum,
+    pair_supply,
+) in (
+    (Float32, nothing, nothing),
+    (Float32, :signed_bins, nothing),
+    (Float64, nothing, nothing),
+    (Float64, :signed_bins, nothing),
+    (Float64, nothing, (rate = 1, capacity = 1, weight = 1 / 8)),
+)
+    x, dx, weight =
+        T === Float32 ? (2.0f0^-120, 2.0f0^40, 2.0f0^100) : (0x1p-1000, 0x1p100, 0x1p970)
+    Q = Rational{BigInt}
+    @test iszero(x / dx)
+    @test floatmin(T) < Q(weight) * Q(x) / Q(dx)^2 < one(T)
+    function build(z, v = zero(T))
+        rows = [ParticleSet{1,T}(1; q = T(q), m = one(T)) for q in (-1, 1)]
+        for (i, ps) in enumerate(rows)
+            ps.id[1], ps.weight[1] = i, weight
+        end
+        rows[2].x[1][1], rows[2].v[1][1] = z, v
+        cuda_electrostatic_stepper(
+            (8,),
+            (8dx,),
+            map(resident, rows);
+            dt = T(1 / 8),
+            shape = CIC(),
+            charge_sum,
+            pair_supply,
+        )
+    end
+    trial = build(x)
+    @test_throws ArgumentError init!(trial)
+    @test !trial.initialized
+    st = init!(build(zero(T), 8x))
+    before = snapshot(st)
+    @test all(iszero, before.fields.rho)
+    @test_throws ArgumentError step!(st)
+    @test isequal(snapshot(st), before)
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 0)
+        original = read(raw), read(arc)
+        fill!(st.species[2].x[1], x)
+        @test_throws ArgumentError save_checkpoint(raw, st)
+        @test_throws ArgumentError archive_run(arc, st; rng_seed = 0)
+        @test (read(raw), read(arc)) == original
+        fill!(st.species[2].x[1], zero(T))
+        bad = deepcopy(before)
+        bad.species[2].x[1][1] = x
+        serialize(raw, bad)
+        save_run(arc, bad, load_run(arc).meta)
+        for (load!, file) in ((load_checkpoint!, raw), (load_archive!, arc))
+            @test_throws ArgumentError load!(st, file)
+            @test isequal(snapshot(st), before)
+        end
+    end
+    legal = init!(build(dx * floatmin(T)))
+    @test snapshot(legal).fields.rho[2] == weight * floatmin(T) / dx
+end
+
 function replay_range(T, shape, count, rule)
     # A node-centred marker deposits onto one node. The final charge is
     # unchanged after rounding even when intermediate arithmetic is invalid.

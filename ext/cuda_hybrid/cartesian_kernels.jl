@@ -75,6 +75,9 @@ end
             elseif -n[d] <= s < n[d] + 1
                 return _cx_knot_weights(shape, x[d], p, dx[d], n[d], s)
             end
+        elseif shape isa _CH.CIC && _ch_zero(s) && !_ch_zero(@inbounds(x[d][p]))
+            # Reject a lost right weight before either gather or scatter.
+            _ch_flag!(status, 3, p, d)
         end
         a = floor(s)
         if !(isfinite(s) && 0 <= a <= n[d])

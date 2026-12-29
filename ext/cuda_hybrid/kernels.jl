@@ -81,7 +81,13 @@ end
     return ((integer_base, _CH._cic_weights(s, integer_base, _CUDARNOps())),), true
 end
 
-@inline _ch_stencil(::_CH.CIC, x, L, dx, n) = _ch_stencil(x, L, dx, n)
+# In the first cell the right CIC weight is x/dx. A nonzero coordinate
+# lost in that quotient can still deposit a normal weighted charge.
+@inline function _ch_stencil(::_CH.CIC, x, L, dx, n)
+    stencil, valid = _ch_stencil(x, L, dx, n)
+    base, weights = first(stencil)
+    return stencil, valid && (base != 0 || !_ch_zero(weights[2]) || _ch_zero(x))
+end
 
 @inline function _ch_tsc_chart(x, L, dx, n)
     s = _CH._periodic_cell_position(x, L, dx)

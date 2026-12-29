@@ -1,0 +1,18 @@
+julia=1.13.5 cuda=6.4.1 gpu=NVIDIA RTX PRO 4000 Blackwell BLAS=1 path=<checkout>\src\HybridPlasmaPIC.jl
+(T = Float64, n = (8,), sum = nothing, shape = CIC(), dx = 1.2676506002282294e30, x = 9.332636185032189e-302, w = 9.9792015476736e291, target = 5.795634610449096e-70, got = 0.0, rho_max = 0.0)
+replayed
+(T = Float32, n = (8,), sum = nothing, shape = CIC(), dx = 1.0995116f12, x = 7.523164f-37, w = 1.2676506f30, target = 7.888609f-31, got = 0.0f0, rho_max = 0.0f0)
+replayed
+(T = Float32, n = (8,), sum = :signed_bins, shape = CIC(), dx = 1.0995116f12, x = 7.523164f-37, w = 1.2676506f30, target = 7.888609f-31, got = 0.0f0, rho_max = 0.0f0)
+replayed
+(T = Float64, n = (8,), sum = :signed_bins, shape = CIC(), dx = 1.2676506002282294e30, x = 9.332636185032189e-302, w = 9.9792015476736e291, target = 5.795634610449096e-70, got = 0.0, rho_max = 0.0)
+replayed
+(T = Float64, n = (8, 3), sum = nothing, shape = CIC(), dx = 1.2676506002282294e30, x = 9.332636185032189e-302, w = 9.9792015476736e291, target = 5.795634610449096e-70, got = 0.0, rho_max = 0.0)
+replayed
+(T = Float32, n = (8, 2, 2), sum = :signed_bins, shape = CIC(), dx = 1.0995116f12, x = 7.523164f-37, w = 1.2676506f30, target = 7.888609f-31, got = 0.0f0, rho_max = 0.0f0)
+replayed
+(T = Float32, sign = -1, deposit = 0.0f0, gather = 0.0f0, expected = 8.6736174f-19)
+(T = Float32, sign = 1, deposit = 0.0f0, gather = 0.0f0, expected = 8.6736174f-19)
+(T = Float64, sign = -1, deposit = 0.0, gather = 0.0, expected = 7.346839692639297e-40)
+(T = Float64, sign = 1, deposit = 0.0, gather = 0.0, expected = 7.346839692639297e-40)
+exit = 0

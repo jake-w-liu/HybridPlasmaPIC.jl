@@ -150,6 +150,32 @@ end
     end
 end
 
+@testset "CIC chart range on both sides of the seam $T" for T in (Float32, Float64)
+    x, dx, scale = T === Float32 ? (2.0f0^-120, 2.0f0^40, 2.0f0^100) : (0x1p-1000, 0x1p100, 0x1p970)
+    g = FourierGrid((8,), (8dx,))
+    Q = Rational{BigInt}
+    @test iszero(x / dx)
+    @test floatmin(T) < Q(scale) * Q(x) / Q(dx) < one(T)
+    for (sign, node) in ((1, 2), (-1, 8))
+        p = ParticleSet{1,T}(1)
+        p.x[1][1] = sign * x
+        row = dev(p)
+        mesh = zeros(T, 8)
+        mesh[node] = scale
+        field, vals = dev(mesh), dev(T[scale])
+        out = ntuple(_ -> dev(T[7]), 3)
+        density = dev(fill(T(7), 8))
+        @test_throws ArgumentError deposit_scalar!(density, row, vals, g, CIC())
+        @test_throws ArgumentError gather_scalar!(out[1], field, row, g, CIC())
+        @test_throws ArgumentError gather_vector!(out, (field, field, field), row, g, CIC())
+        @test all(==(7), Array(density)) && all(v -> only(Array(v)) == 7, out)
+        fill!(row.x[1], sign * dx * floatmin(T))
+        deposit_scalar!(density, row, vals, g, CIC())
+        gather_scalar!(out[1], field, row, g, CIC())
+        @test Array(density)[node] == only(Array(out[1])) == scale * floatmin(T)
+    end
+end
+
 @testset "Public CUDA coupling is atomic on rejection $T" for T in (Float32, Float64)
     g = FourierGrid((4,), (T(4),))
     host = ParticleSet{1,T}(4)

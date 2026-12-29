@@ -55,6 +55,11 @@ end
             end
         end
         s = CUDA.div_rn(value, dx[d])
+        # A short displacement on either side of the seam can disappear
+        # before multiplication by a large source or field restores it.
+        if shape isa _CH.CIC && _ch_zero(s) && !_ch_zero(value)
+            _ch_flag!(status, 3, p, d)
+        end
         if -n[d] <= s < 0
             base, weights = _cx_reflected_weights(shape, -s, n[d])
             return base, map(Float64, weights)

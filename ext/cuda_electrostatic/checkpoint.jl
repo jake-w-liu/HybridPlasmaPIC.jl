@@ -98,6 +98,10 @@ function _ces_pair_charge_replay(st, saved, phase)
                 continue
             end
             f = _CH._periodic_cell_position(x, L, dx)
+            st.shape isa _CH.CIC &&
+                iszero(f) &&
+                !iszero(x) &&
+                throw(ArgumentError("CUDA electrostatic pair replay lost a CIC coordinate"))
             base, factors = _CH._stencil1d(st.shape, f)
             weight = scale * Q(ps.weight[i])
             for o in eachindex(factors)

@@ -2365,6 +2365,15 @@ Each partial derivative now gets a separate reference when needed.
 The new classifications agreed on every comparable proposal.
 Both physical versions passed 4,079 registered assertions each.
 
+### A229 continued, December 29, 2026. Lost CIC coordinates
+
+[Six resident examples and four public examples](../benchmark/measurements/cuda_explicit_cic_2026_12_29/README.md)
+per version returned zero for normal weighted contributions. Both
+device coupling paths now guard the quotient, including finite-source
+replay. The 6,221 passing assertions per CUDA version include exact
+discrete replay of all 1,547 position and velocity pairs. Two initial
+unrounded displacement misses are recorded separately.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

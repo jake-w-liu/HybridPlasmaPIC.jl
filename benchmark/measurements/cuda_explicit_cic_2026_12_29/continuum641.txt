@@ -1,0 +1,153 @@
+memory free, RAM KiB 20362156 GPU MiB 22346
+julia=1.13.5 cuda=6.4.1 gpu=NVIDIA RTX PRO 4000 Blackwell BLAS=1 path=<checkout>\src\HybridPlasmaPIC.jl
+Test Summary:                              | Pass  Total   Time
+Public periodic CUDA coupling Float32 (5,) |  288    288  11.5s
+Test Summary:                                | Pass  Total  Time
+Public periodic CUDA coupling Float32 (2, 5) |  288    288  8.5s
+Test Summary:                                   | Pass  Total  Time
+Public periodic CUDA coupling Float32 (3, 2, 4) |  288    288  9.3s
+Test Summary:                              | Pass  Total  Time
+Public periodic CUDA coupling Float64 (5,) |  288    288  8.4s
+Test Summary:                                | Pass  Total  Time
+Public periodic CUDA coupling Float64 (2, 5) |  288    288  8.1s
+Test Summary:                                   | Pass  Total  Time
+Public periodic CUDA coupling Float64 (3, 2, 4) |  288    288  8.7s
+Test Summary:                                               | Pass  Total  Time
+CUDA coupling on the negative side of the seam Float32 (5,) |   18     18  0.4s
+Test Summary:                                                 | Pass  Total  Time
+CUDA coupling on the negative side of the seam Float32 (5, 3) |   18     18  0.2s
+Test Summary:                                                    | Pass  Total  Time
+CUDA coupling on the negative side of the seam Float32 (5, 3, 2) |   18     18  0.2s
+Test Summary:                                               | Pass  Total  Time
+CUDA coupling on the negative side of the seam Float64 (5,) |   18     18  0.3s
+Test Summary:                                                 | Pass  Total  Time
+CUDA coupling on the negative side of the seam Float64 (5, 3) |   18     18  0.1s
+Test Summary:                                                    | Pass  Total  Time
+CUDA coupling on the negative side of the seam Float64 (5, 3, 2) |   18     18  0.2s
+Test Summary:                                                    | Pass  Total  Time
+CUDA negative image includes the represented width error Float32 |    4      4  0.1s
+Test Summary:                                                    | Pass  Total  Time
+CUDA negative image includes the represented width error Float64 |    4      4  0.1s
+Test Summary:                                     | Pass  Total  Time
+CIC chart range on both sides of the seam Float32 |   12     12  0.6s
+Test Summary:                                     | Pass  Total  Time
+CIC chart range on both sides of the seam Float64 |   12     12  0.4s
+Test Summary:                                       | Pass  Total  Time
+Public CUDA coupling is atomic on rejection Float32 |   22     22  0.3s
+Test Summary:                                       | Pass  Total  Time
+Public CUDA coupling is atomic on rejection Float64 |   22     22  0.2s
+Test Summary:                                                 | Pass  Total   Time
+CIC coordinate lost before weighting, Float32 nothing nothing |   15     15  11.9s
+Test Summary:                                                     | Pass  Total  Time
+CIC coordinate lost before weighting, Float32 signed_bins nothing |   15     15  2.8s
+Test Summary:                                                 | Pass  Total  Time
+CIC coordinate lost before weighting, Float64 nothing nothing |   15     15  8.9s
+Test Summary:                                                     | Pass  Total  Time
+CIC coordinate lost before weighting, Float64 signed_bins nothing |   15     15  5.3s
+Test Summary:                                                                                  | Pass  Total  Time
+CIC coordinate lost before weighting, Float64 nothing (rate = 1, capacity = 1, weight = 0.125) |   15     15  6.8s
+Test Summary:                                 | Pass  Total  Time
+CUDA charge replay arithmetic, Float32, NGP() |   64     64  5.2s
+Test Summary:                                 | Pass  Total  Time
+CUDA charge replay arithmetic, Float64, NGP() |   64     64  5.6s
+Test Summary:                                 | Pass  Total  Time
+CUDA charge replay arithmetic, Float64, CIC() |   64     64  4.4s
+Test Summary:                                      | Pass  Total   Time
+CGL pressure constant on derivative lines, Float32 |   15     15  48.7s
+Test Summary:                                      | Pass  Total   Time
+CGL pressure constant on derivative lines, Float64 |   15     15  44.2s
+Test Summary:                                             | Pass  Total   Time
+Midstage CGL singularity leaves the accepted state intact |   15     15  17.8s
+Test Summary:                                       | Pass  Total  Time
+Principal stress range and device ownership Float32 |    9      9  4.0s
+Test Summary:                                       | Pass  Total  Time
+Principal stress range and device ownership Float64 |    9      9  3.8s
+Test Summary:                              | Pass  Total   Time
+Sub-ulp CGL drift and the periodic seam -1 |   13     13  17.6s
+Test Summary:                             | Pass  Total  Time
+Sub-ulp CGL drift and the periodic seam 1 |   11     11  0.3s
+Test Summary:                                                   | Pass  Total  Time
+Independent CGL scales for extreme represented pressure Float32 |    4      4  0.1s
+Test Summary:                                                   | Pass  Total  Time
+Independent CGL scales for extreme represented pressure Float64 |    4      4  0.1s
+Test Summary:                | Pass  Total  Time
+Axial CGL pressure Float32 1 |   13     13  2.5s
+Test Summary:                | Pass  Total  Time
+Axial CGL pressure Float32 2 |   13     13  0.1s
+Test Summary:                | Pass  Total  Time
+Axial CGL pressure Float32 3 |   13     13  2.3s
+Test Summary:                | Pass  Total  Time
+Axial CGL pressure Float64 1 |   13     13  2.4s
+Test Summary:                | Pass  Total  Time
+Axial CGL pressure Float64 2 |   13     13  0.2s
+Test Summary:                | Pass  Total  Time
+Axial CGL pressure Float64 3 |   13     13  2.3s
+Test Summary:                   | Pass  Total  Time
+Inclined CGL pressure Float32 1 |   16     16  2.4s
+Test Summary:                   | Pass  Total  Time
+Inclined CGL pressure Float32 2 |   16     16  1.5s
+Test Summary:                   | Pass  Total  Time
+Inclined CGL pressure Float32 3 |   16     16  1.7s
+Test Summary:                   | Pass  Total  Time
+Inclined CGL pressure Float64 1 |   16     16  0.8s
+Test Summary:                   | Pass  Total  Time
+Inclined CGL pressure Float64 2 |   16     16  1.5s
+Test Summary:                   | Pass  Total  Time
+Inclined CGL pressure Float64 3 |   16     16  1.7s
+Test Summary:                                       | Pass  Total  Time
+Device selection of parity projection and FFT scale |  520    520  4.7s
+range probe (T = Float64, n = (8, 3), charge_sum = nothing, x = 9.332636185032189e-302, dx = 1.2676506002282294e30, target = 5.795634610449096e-70)
+range probe (T = Float32, n = (8, 2, 2), charge_sum = :signed_bins, x = 7.523164f-37, dx = 1.0995116f12, target = 7.888609f-31)
+range probe (T = Float32, n = (8,), charge_sum = nothing, x = 7.523164f-37, dx = 1.0995116f12, target = 7.888609f-31)
+range probe (T = Float64, n = (8,), charge_sum = nothing, x = 9.332636185032189e-302, dx = 1.2676506002282294e30, target = 5.795634610449096e-70)
+Test Summary:                     | Pass  Total   Time
+CIC chart multidimensional direct |   36     36  33.4s
+CGL line sum (T = Float32, n = (53, 7), b = (1, 0, 0), pulse = true, errs = [8.340645667459512e-7, 0.0, 0.0])
+CGL line sum (T = Float32, n = (7, 5), b = (1, 1, 0), pulse = false, errs = [5.7722841756424614e-8, 5.7736576936084916e-8, 0.0])
+CGL line sum (T = Float32, n = (7, 5, 4), b = (1, 2, 3), pulse = false, errs = [3.513804101018536e-7, 3.5116015088820784e-7, 1.459665591313497e-7])
+CGL line sum (T = Float32, n = (7, 5, 4), b = (0.0625, 1, 0.03125), pulse = false, errs = [6.847154785001586e-8, 9.021550811949552e-8, 7.249872212983233e-9])
+CGL line sum (T = Float64, n = (53, 7), b = (1, 0, 0), pulse = true, errs = [2.6645352591003757e-15, 0.0, 0.0])
+CGL line sum (T = Float64, n = (7, 5), b = (1, 1, 0), pulse = false, errs = [1.942890293094024e-16, 1.6653345369377348e-16, 0.0])
+CGL line sum (T = Float64, n = (7, 5, 4), b = (1, 2, 3), pulse = false, errs = [4.579669976578771e-16, 5.273559366969494e-16, 3.0531133177191805e-16])
+CGL line sum (T = Float64, n = (7, 5, 4), b = (0.0625, 1, 0.03125), pulse = false, errs = [2.0816681711721685e-16, 1.249000902703301e-16, 3.642919299551295e-17])
+Test Summary:                     | Pass  Total  Time
+Tensor pressure dense line oracle |   86     86  4.3s
+ES harmonic (T = Float32, n = (13, 7, 5), sum_policy = :signed_bins, steps = 25, mem0 = 276772, mem1 = 276772, gpu_bytes = 0, seconds = 0.0006871, bytes = 34576)
+
+Oblique electrostatic NGP mode and two kicks: Test Failed at <scratch>\dynamical.jl:116
+  Expression: maximum(abs, (x .- p.x[d]) .- vec(E[d]) .* (t.time ^ 2 / 2)) < 16 * eps(T)
+   Evaluated: 2.205846250558259e-14 < 3.552713678800501e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] es_mode(T::Type{Float64}, n::Tuple{Int64, Int64}, sum_policy::Nothing)
+     @ Main <scratch>\dynamical.jl:116
+   [3] top-level scope
+     @ <scratch>\dynamical.jl:123
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\dynamical.jl:124 [inlined]
+
+Oblique electrostatic NGP mode and two kicks: Test Failed at <scratch>\dynamical.jl:116
+  Expression: maximum(abs, (x .- p.x[d]) .- vec(E[d]) .* (t.time ^ 2 / 2)) < 16 * eps(T)
+   Evaluated: 5.0665174096062304e-15 < 3.552713678800501e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] es_mode(T::Type{Float64}, n::Tuple{Int64, Int64}, sum_policy::Nothing)
+     @ Main <scratch>\dynamical.jl:116
+   [3] top-level scope
+     @ <scratch>\dynamical.jl:123
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\dynamical.jl:124 [inlined]
+ES harmonic (T = Float64, n = (13, 7), sum_policy = nothing, steps = 25, mem0 = 18764, mem1 = 18764, gpu_bytes = 0, seconds = 0.0005963, bytes = 25104)
+Test Summary:                                | Pass  Fail  Total   Time
+Oblique electrostatic NGP mode and two kicks |   27     2     29  10.4s
+RNG of the outermost testset: Random.Xoshiro(0x225e6e188dbbc103, 0x4474e9206f27eb64, 0x69a85597966a17f9, 0xf655646780d7c3c7, 0xbc5c9444512c557d)
+ERROR: LoadError: Some tests did not pass: 27 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\dynamical.jl:122
+in expression starting at <scratch>\combined.jl:16
+exit = 1

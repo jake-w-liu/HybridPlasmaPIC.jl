@@ -44,6 +44,11 @@ transport. The example supplies no general stability or accuracy bound.
 
 ## Cartesian collisionless motion
 
+A nonzero [CIC displacement](../benchmark/measurements/cuda_explicit_cic_2026_12_29/README.md) that vanishes
+in the cell coordinate can still carry ordinary charge. The solver
+rejects that stencil before publication. Finite pair replay also
+checks the quotient when reconstructing charge.
+
 The particle, length and field types must agree. Use the vector of
 device populations or a single population. In D2 for example,
 

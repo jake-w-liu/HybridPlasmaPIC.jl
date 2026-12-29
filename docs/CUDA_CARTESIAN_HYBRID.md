@@ -874,6 +874,11 @@ and [6.6.0](../benchmark/measurements/cuda_hybrid_2026_12_26/refinement-660.txt)
 
 ## Tensor weights close to underflow
 
+The [CIC quotient](../benchmark/measurements/cuda_explicit_cic_2026_12_29/README.md) must retain the nonzero
+displacement from the first node. A vanished weight in the ordinary
+chart causes rejection. Compensated Float32 coordinates can retain
+the same displacement through a wider quotient.
+
 For a three-dimensional Float64 PCS stencil with offset 2⁻¹¹⁹ on
 each axis, the weight at the far corner rounds to zero if computed
 separately. A field of 2⁸⁹⁰ at that corner contributes
