@@ -236,7 +236,7 @@ function _cc_restore!(st, species, incoming)
             _cc_admit(incoming, st)
             s = deepcopy(incoming)
             _cc_admit(s, st)
-            bank = _ch_scope(c) do
+            bank = _ch_fourier_scope(c, _ch_saved_fourier(s.core)) do
                 _ch_storage(c, species; counts = false, binding = false)
                 _cc_storage(st)
                 _ch_device_metadata(c)

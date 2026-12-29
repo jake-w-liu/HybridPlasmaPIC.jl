@@ -161,7 +161,7 @@ function _ch_stepper(
                 _ch_work(count, dissipative_grid.hyper, rubbing),
                 thermal ? _cht_storage(count, spectral) : nothing,
                 _chg_active(model.closure) ? _chg_storage(count) : nothing,
-                _ch_fourier(count),
+                _ch_fourier(count, 3),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
                 ctx,
                 dev,
@@ -532,7 +532,7 @@ end
 function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species)
     _ch_acquire(st)
     try
-        prepared = _ch_scope(st) do
+        prepared = _ch_fourier_scope(st, false) do
             _ch_storage(st, species; counts = false, binding = false)
             _ch_values(st, species)
             _ch_launch!(st, "initial B", _ch_vector_values!, st.g.n[1], st.fields.B)
@@ -583,6 +583,7 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 cgl,
             )
         end
+        st.fourier.legacy[] = false
         return _ch_commit!(st, prepared...)
     finally
         _ch_release(st)

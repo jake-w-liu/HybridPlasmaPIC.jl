@@ -113,6 +113,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T
     _cx_mixture(c) && (keys = _CH_FRICTION_SNAPSHOT_KEYS)
     _cx_compensated(c) && !_cx_cgl(c) && (keys = (keys..., :offsets))
     _ch_keys(s, keys)
+    configuration = _ch_fft_configuration(st, _ch_saved_fourier(s))
     s.integrator === (cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian) &&
         s.schema === _cx_schema(c) &&
         (
@@ -122,8 +123,8 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T
             s.policy === _cx_transverse_policy(st) ||
             s.policy === _cx_policy(st)
         ) &&
-        typeof(s.configuration) === typeof(c) &&
-        isequal(s.configuration, c) &&
+        typeof(s.configuration) === typeof(configuration) &&
+        isequal(s.configuration, configuration) &&
         s.interval_policy === _CH_INTERVAL_POLICY &&
         s.floor_count === 0 ||
         throw(ArgumentError("CUDA hybrid Cartesian checkpoint configuration or schema differs"))
@@ -229,7 +230,7 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species; cyclic_B = nothing)
             integrator = cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian,
             schema = _cx_schema(st.configuration),
             policy = st.last_policy,
-            configuration = st.configuration,
+            configuration = _ch_fft_configuration(st),
             metadata = metadata,
             initialized = st.initialized,
             primed = st.primed,
@@ -281,7 +282,8 @@ function _cx_restore!(
     s;
     cyclic_B = nothing,
 ) where {D,T,P}
-    prepared = _ch_scope(st) do
+    legacy = _ch_saved_fourier(s)
+    prepared = _ch_fourier_scope(st, legacy) do
         _cx_storage(st, species)
         _cx_metadata(st)
         _cx_host_state(s, st; cyclic = cyclic_B !== nothing)
@@ -332,5 +334,6 @@ function _cx_restore!(
             s.policy,
         )
     end
+    st.fourier.legacy[] = legacy
     return _cx_commit!(st, prepared...)
 end

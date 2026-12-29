@@ -418,31 +418,17 @@ function _cex_fft_input!(st, charge)
     fft = st.fourier
     count = length(charge)
     safe = _CH.SpectralOperators._fft_safe_magnitude(eltype(charge), count, st.g.gain)
-    partial, other = fft.accumulator, fft.input
-    values = charge
-    while true
-        blocks = cld(count, _CEX_EXTENT_TILE)
-        CUDA.@cuda fastmath = false threads = _CEX_EXTENT_TILE blocks = blocks _cex_extent_tile!(
-            st.status,
-            partial,
-            fft.decision,
-            values,
-            safe,
-            count,
-        )
-        blocks == 1 && break
-        count = blocks
-        values = partial
-        partial, other = other, partial
-    end
+    _ch_fft_decision!(st, fft.input, (charge,), safe, Val(:gradient))
     _ch_enqueue!(
         st,
         "electrostatic FFT input",
-        _cex_fft_copy!,
-        length(charge),
+        _ch_centered_copy!,
+        count,
         fft.input,
         charge,
         fft.decision,
+        Val(:gradient),
+        1,
     )
     return nothing
 end
@@ -463,7 +449,7 @@ function _cex_poisson_solve!(st::_CartesianES{T}, f; finish = true) where {T}
         _ch_enqueue!(
             st,
             label,
-            _cex_fft_store!,
+            _ch_centered_store!,
             count,
             f.E[d],
             fft.accumulator,

@@ -17,6 +17,44 @@ function device(ps::ParticleSet{D,T}) where {D,T}
     )
 end
 
+# With p_perp = 0 and no field in the direction of the density gradient,
+# every nonzero stress is constant along every axis that differentiates
+# it. For p_parallel = 0 the same holds for a gradient along an axial B.
+@testset "CGL pressure constant on derivative lines, $T" for T in (Float32, Float64)
+    for (n, b, perp) in (
+        ((53, 7), (1, 0, 0), false),
+        ((7, 53), (1, 0, 0), true),
+        ((53, 7), (1, 0, 1 / 8), false),
+        ((53, 7, 3), (1, 1 / 8, 0), false),
+        ((53, 7, 3), (1, 1, 0), false),
+    )
+        D = length(n)
+        ps = ParticleSet{D,T}(prod(n))
+        for (i, I) in enumerate(CartesianIndices(n))
+            for d = 1:D
+                ps.x[d][i] = I[d] - 1
+            end
+            ps.weight[i] = iseven(I[perp ? 1 : D]) ? 1 / 2 : 1
+        end
+        scale = maxintfloat(T) / 2
+        law = perp ? CGLElectrons{T}(scale, zero(T)) : CGLElectrons{T}(zero(T), scale)
+        st = cuda_hybrid_stepper(
+            n,
+            T.(n),
+            HybridModel(law),
+            device(ps);
+            B = map(v -> device(fill(T(v), n)), b),
+            dt = T(1 / 1024),
+            shape = NGP(),
+        )
+        seed = cuda_hybrid_host_snapshot(init!(st))
+        @test all(a -> all(iszero, a), (seed.fields.gradp..., seed.fields.E...))
+        advanced = cuda_hybrid_host_snapshot(step!(st))
+        @test advanced.species == seed.species
+        @test advanced.fields == seed.fields
+    end
+end
+
 @testset "Midstage CGL singularity leaves the accepted state intact" begin
     # With three nodes and NGP, u = (2/k) sin(kx) moves each nonzero
     # marker less than half a cell by h/2.  The midpoint moments therefore

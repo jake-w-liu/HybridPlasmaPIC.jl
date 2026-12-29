@@ -152,7 +152,18 @@ function _cx_cgl_transverse!(status, diagonal, perp, parallel, magnitude, b, c, 
     return nothing
 end
 
-function _cx_cgl_principal!(st, f, axis, bound, safe, B)
+# Each independent transform uses decision slot 1. Its differentiated
+# axes depend on the tensor component, irrespective of that slot.
+@inline _ch_null_reference(field, I::CartesianIndex, op::Tuple{Val,Int}, j) =
+    _ch_null_reference(field, I, op[1], op[2])
+
+function _cx_cgl_forward!(st, buf, p, op, safe = floatmax(eltype(p)))
+    scale = _ch_fft_decision!(st, buf, (p,), safe, op)
+    _ch_centered_forward!(st, buf, p, op, 1)
+    return scale
+end
+
+function _cx_cgl_principal!(st, f, axis, safe, B)
     D = ndims(f.pe)
     buf = first(st.fourier.inputs)
     fill!(st.status, Int64(0))
@@ -171,10 +182,10 @@ function _cx_cgl_principal!(st, f, axis, bound, safe, B)
     end
     for (parallel, p) in ((false, f.pe), (true, f.gyrotropic.fields.parallel))
         !parallel && D == 1 && continue
-        scale =
-            bound <= safe ? one(eltype(p)) :
-            _CH.SpectralOperators._fft_input_scale(maximum(abs, p), safe)
-        _cx_forward!(st, buf, p, scale)
+        # The parallel pressure is differentiated only along the
+        # principal axis and the perpendicular pressure only across it.
+        op = parallel ? (Val(:divergence), axis) : (Val(:curl), axis)
+        scale = _cx_cgl_forward!(st, buf, p, op, safe)
         for d = 1:D
             (d == axis) == parallel || continue
             _cx_derivatives!(st, f.gradp, (buf,), scale, Val(:first), d:d)
@@ -222,11 +233,11 @@ function _cx_cgl_force!(st, f, n, B, policy = _cx_policy(st))
     )
     safe = _CH.SpectralOperators._fft_safe_magnitude(eltype(n), length(n), st.g.gain)
     if policy >= 2 && ispow2(mask) && mask < (1 << D)
-        return _cx_cgl_principal!(st, f, trailing_zeros(mask) + 1, bound, safe, nothing)
+        return _cx_cgl_principal!(st, f, trailing_zeros(mask) + 1, safe, nothing)
     end
     inclined = policy >= 3 && 0 < dominant < (1 << D)
     if inclined
-        _cx_cgl_principal!(st, f, trailing_zeros(dominant) + 1, bound, safe, B)
+        _cx_cgl_principal!(st, f, trailing_zeros(dominant) + 1, safe, B)
     end
     if bound <= safe
         return _cx_cgl_derivatives!(st, f, w, inclined)
@@ -259,7 +270,7 @@ function _cx_cgl_derivatives!(st, f, w, inclined)
     a, b, c = st.fourier.inputs
     fill!(st.status, Int64(0))
     if !inclined
-        _cx_forward!(st, a, f.pe, scale)
+        _cx_cgl_forward!(st, a, f.pe, Val(:gradient))
         _cx_derivatives!(st, ntuple(d -> f.gradp[d], D), (a,), scale, Val(:first))
     end
     for row = 1:3
@@ -269,7 +280,11 @@ function _cx_cgl_derivatives!(st, f, w, inclined)
             row == 2 && col == 1 && D >= 2 && continue
             row == 3 && col == 2 && D == 3 && continue
             index = _CX_CGL_COMPONENTS[row][col]
-            _cx_forward!(st, inputs[col], w.stress[index], scale)
+            # A reused transform must preserve both differentiated
+            # axes. The third axis (6 - row - col) is unconstrained.
+            shared = row < D && col == row + 1
+            op = shared ? (Val(:curl), 6 - row - col) : (Val(:divergence), col)
+            _cx_cgl_forward!(st, inputs[col], w.stress[index], op)
         end
         dest = row <= D ? w.div : f.gradp[row]
         _cx_derivatives!(st, (dest,), inputs, scale, Val(:divergence))

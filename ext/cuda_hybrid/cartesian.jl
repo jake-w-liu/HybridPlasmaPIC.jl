@@ -288,6 +288,8 @@ function _cx_storage(st, species; rebind = false, extra = ())
             _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("CUDA hybrid FFT plan context/shape/handle changed"))
     end
+    _ch_vector_binding(fft.decision, 4, st.context, st.device)
+    push!(arrays, fft.decision)
     _ch_vector_binding(st.status, 3, st.context, st.device)
     push!(arrays, st.status)
     _ch_independent(arrays)
@@ -462,6 +464,8 @@ function _cx_stepper(
             fft = (;
                 inputs,
                 accumulator,
+                decision = _cx_array(T, (4,)),
+                legacy = Ref(false),
                 forward = CUDA.cuFFT.plan_fft!(inputs[1], dims),
                 inverse = CUDA.cuFFT.plan_bfft!(accumulator, dims),
             )
@@ -565,44 +569,34 @@ function _cx_field_values(st, f)
     length(st.g.n) == 1 ? _cx_magnetic(st, f.B) : _cx_direction(st, f.B)
 end
 
-# A single reduction returns the scale for all transformed components.
-# Every input has the same element type and Cartesian dimensions.
 @inline _cx_absmax(x, y) = max(abs(x), abs(y))
-@inline _cx_absmax(x, y, z) = max(abs(x), abs(y), abs(z))
-_cx_magnitude(field::Tuple{Any}) = maximum(abs, first(field))
-_cx_magnitude(field) = mapreduce(_cx_absmax, max, field...; init = zero(eltype(first(field))))
 
 function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Operation}
     fft = st.fourier
     T = eltype(field[1])
     n = length(field[1])
-    magnitude = _cx_magnitude(field)
     gain = Operation === :laplacian ? st.g.diffusion.laplace_gain : st.g.gain
     safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, gain)
-    scale = _CH.SpectralOperators._fft_input_scale(magnitude, safe)
     inputs = ntuple(i -> fft.inputs[i], length(field))
+    op = Operation === :first && length(field) == 3 ? Val(:curl) : Val(Operation)
     fill!(st.status, Int64(0))
-    for (buf, a) in zip(inputs, field)
-        _cx_forward!(st, buf, a, scale)
+    scale = _ch_fft_decision!(st, first(inputs), field, safe, op)
+    for j in eachindex(field)
+        _ch_centered_forward!(st, inputs[j], field[j], op, j)
     end
     _cx_derivatives!(st, out, inputs, scale, Val(Operation))
     _ch_status!(st.status, st.stream, "Cartesian derivative")
-end
-
-function _cx_forward!(st, buf, a, scale)
-    _ch_enqueue!(st, "Fourier input", _ch_fft_copy!, length(a), buf, a, scale)
-    LinearAlgebra.mul!(buf, st.fourier.forward, buf)
-    return nothing
 end
 
 function _cx_derivatives!(
     st,
     out,
     inputs,
-    scale::T,
+    scale,
     ::Val{Operation},
     components = eachindex(out),
-) where {T,Operation}
+) where {Operation}
+    T = eltype(first(out))
     fft = st.fourier
     n = length(fft.accumulator)
     for c in components
@@ -618,7 +612,7 @@ function _cx_derivatives!(
         _ch_enqueue!(
             st,
             "Fourier inverse",
-            _ch_fft_store!,
+            scale isa Real ? _ch_fft_store! : _ch_centered_store!,
             n,
             out[c],
             fft.accumulator,
@@ -887,7 +881,7 @@ end
 function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.species) where {D,T}
     _ch_acquire(st)
     try
-        prepared = _ch_scope(st) do
+        prepared = _ch_fourier_scope(st, false) do
             _cx_storage(st, species; rebind = true)
             _cx_values(st, species)
             _cx_magnetic(st, st.fields.B)
@@ -906,6 +900,7 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             CUDA.synchronize(st.stream)
             (rows, Tuple[_cx_binding(ps) for ps in rows], motion, zero(T), 0, zero(T))
         end
+        st.fourier.legacy[] = false
         return _cx_commit!(st, prepared...)
     finally
         _ch_release(st)

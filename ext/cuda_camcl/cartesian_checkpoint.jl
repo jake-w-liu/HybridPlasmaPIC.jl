@@ -145,7 +145,7 @@ function _cc_restore!(st::_CartesianCAMCL, species, incoming)
             _ccx_admit(incoming, st)
             s = deepcopy(incoming)
             _ccx_admit(s, st)
-            bank = _ch_scope(c) do
+            bank = _ch_fourier_scope(c, _ch_saved_fourier(s.core)) do
                 _cx_storage(c, species; extra = _ccx_extra(st))
                 _cx_metadata(c)
                 _ccx_replay!(st, s)

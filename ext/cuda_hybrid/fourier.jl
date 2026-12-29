@@ -1,4 +1,5 @@
 import LinearAlgebra
+include("fourier_projection.jl")
 
 function _ch_fourier(n)
     input = CUDA.CuArray{ComplexF64,1,CUDA.DeviceMemory}(undef, n)
@@ -6,6 +7,18 @@ function _ch_fourier(n)
     forward = CUDA.cuFFT.plan_fft!(input, (1,))
     inverse = CUDA.cuFFT.plan_bfft!(accumulator, (1,))
     return _CUDAHybridFourier(input, accumulator, forward, inverse)
+end
+
+function _ch_fourier(n, components)
+    fft = _ch_fourier(n)
+    return (;
+        fft.input,
+        fft.accumulator,
+        fft.forward,
+        fft.inverse,
+        decision = _ch_float(1 + components),
+        legacy = Ref(false),
+    )
 end
 
 function _ch_fft_scale(st, fields, gain = st.g.gain)
@@ -30,7 +43,7 @@ function _ch_inverse_store!(st, out, scale, launch! = _ch_launch!)
     launch!(
         st,
         "Fourier inverse/store",
-        _ch_fft_store!,
+        scale isa Real ? _ch_fft_store! : _ch_centered_store!,
         st.g.n[1],
         out,
         st.fourier.accumulator,
@@ -45,9 +58,10 @@ end
 # transforms until the complete derivative has been checked. All calls
 # consuming a derivative still see the error before using its result.
 function _ch_gradient!(st, out, field)
-    scale = _ch_fft_scale(st, (field,))
+    safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, length(field), st.g.gain)
     fill!(st.status, Int64(0))
-    _ch_forward!(st, field, scale, _ch_enqueue!)
+    scale = _ch_fft_decision!(st, st.fourier.input, (field,), safe, Val(:gradient))
+    _ch_centered_forward!(st, st.fourier.input, field, Val(:gradient), 1)
     _ch_enqueue!(
         st,
         "Fourier gradient mode",
@@ -65,9 +79,10 @@ function _ch_gradient!(st, out, field)
 end
 
 function _ch_laplacian!(st, out, field, full::_CHF)
-    scale = _ch_fft_scale(st, (field,), st.g.laplace_gain)
+    safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, length(field), st.g.laplace_gain)
     fill!(st.status, Int64(0))
-    _ch_forward!(st, field, scale, _ch_enqueue!)
+    scale = _ch_fft_decision!(st, st.fourier.input, (field,), safe, Val(:laplacian))
+    _ch_centered_forward!(st, st.fourier.input, field, Val(:laplacian), 1)
     _ch_enqueue!(
         st,
         "Fourier current Laplacian mode",
@@ -83,9 +98,10 @@ function _ch_laplacian!(st, out, field, full::_CHF)
 end
 
 function _ch_curl!(st, out, field)
-    # Release0.1.8 intentionally includes inactive A1 in the common scale.
-    scale = _ch_fft_scale(st, field)
+    # Keep all three components in the common reduction.
+    safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, st.g.n[1], st.g.gain)
     fill!(st.status, Int64(0))
+    scale = _ch_fft_decision!(st, st.fourier.input, field, safe, Val(:curl))
     terms = _CH.SpectralOperators._d1_curl_terms()
     for c = 1:3
         if isempty(terms[c])
@@ -95,7 +111,13 @@ function _ch_curl!(st, out, field)
             for term in terms[c]
                 term.axis == 1 ||
                     throw(ArgumentError("CUDA hybrid requires canonical D1 curl geometry"))
-                _ch_forward!(st, field[term.input], scale, _ch_enqueue!)
+                _ch_centered_forward!(
+                    st,
+                    st.fourier.input,
+                    field[term.input],
+                    Val(:curl),
+                    term.input,
+                )
                 _ch_enqueue!(
                     st,
                     "Fourier curl mode",

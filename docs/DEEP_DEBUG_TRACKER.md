@@ -2346,6 +2346,17 @@ tests, both readers and writers rejected each change. The sweep
 passed 1,260 checks, including the file and destination invariants.
 A valid two-stream equality remains readable.
 
+### A225 and A229, December 29, 2026. Hybrid Fourier derivatives
+
+[Constant backgrounds](../benchmark/measurements/cuda_hybrid_null_2026_12_29/README.md)
+obscured a unit pressure pulse by up to 1.84 in Float32 and 3.19
+in Float64. A first centering correction left spurious principal
+and oblique CGL forces and broke exact replay on all 18 old files
+per CUDA version. The revised derivative classes gave zero in the
+twelve CGL equilibria. The persisted Fourier policy restored exact
+continuation. Both CUDA versions passed 144 compatibility checks,
+1,232 focused checks and 1,278 registered checks apiece.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

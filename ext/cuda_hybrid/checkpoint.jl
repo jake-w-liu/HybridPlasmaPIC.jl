@@ -106,8 +106,8 @@ function _ch_host_state(s, st; cyclic = false)
     legacy ||
         s.interval_policy === _CH_INTERVAL_POLICY ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint interval policy"))
-    typeof(s.configuration) === typeof(st.configuration) &&
-        isequal(s.configuration, st.configuration) ||
+    configuration = _ch_fft_configuration(st, _ch_saved_fourier(s))
+    typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("CUDA hybrid checkpoint fixed configuration must match"))
     metadata = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
     typeof(s.metadata) === typeof(metadata) && isequal(s.metadata, metadata) ||
@@ -556,7 +556,8 @@ _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::AbstractVector,
 # CAM-CL can have a pending edit of the public B. Its carried force belongs
 # to the last published magnetic average, which the cyclic replay verifies.
 function _ch_restore_core!(st, species, s, cyclic_B)
-    prepared = _ch_scope(st) do
+    legacy = _ch_saved_fourier(s)
+    prepared = _ch_fourier_scope(st, legacy) do
         _ch_storage(st, species; counts = false, binding = false)
         _ch_host_state(s, st; cyclic = cyclic_B !== nothing) # Original links must be rejected before detachment.
         saved = deepcopy(s)
@@ -613,6 +614,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
             cgl_update,
         )
     end
+    st.fourier.legacy[] = legacy
     return _ch_commit!(st, prepared...)
 end
 

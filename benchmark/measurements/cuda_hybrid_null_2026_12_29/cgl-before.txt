@@ -1,0 +1,20 @@
+memory free, RAM KiB 22366684 GPU MiB 22561
+julia=1.13.5 cuda=6.6.0 gpu=NVIDIA RTX PRO 4000 Blackwell BLAS=1 path=<checkout>\src\HybridPlasmaPIC.jl
+(T = Float32, n = (53, 7), axis = 1, direction = 3, transverse = 0, perp = false, dev = (1.6030923f0, 0.0f0, 0.0f0), dc = (1.6030923f0, 0.0f0, 0.0f0))
+seconds=0.0004212 bytes=6832
+(T = Float32, n = (7, 53), axis = 1, direction = 3, transverse = 0, perp = true, dev = (0.0f0, 1.7776178f0, 0.0f0), dc = (0.0f0, 1.7776182f0, 0.0f0))
+(T = Float32, n = (53, 7), axis = 1, direction = 3, transverse = 0.125, perp = false, dev = (1.5181925f0, 0.0f0, 0.23671053f0), dc = (1.5181925f0, 0.0f0, 0.23671053f0))
+seconds=0.0008701 bytes=12752
+(T = Float32, n = (53, 7), axis = 1, direction = 3, transverse = 1, perp = false, dev = (0.40077308f0, 0.0f0, 0.40077308f0), dc = (0.40077308f0, 0.0f0, 0.40077308f0))
+(T = Float32, n = (53, 7, 3), axis = 1, direction = 2, transverse = 0.125, perp = false, dev = (1.9545611f0, 0.17571759f0, 0.0f0), dc = (1.9545611f0, 0.17571759f0, 0.0f0))
+seconds=0.001355 bytes=15648
+(T = Float32, n = (53, 7, 3), axis = 1, direction = 2, transverse = 1, perp = false, dev = (0.4942486f0, 0.4942486f0, 0.0f0), dc = (0.4942486f0, 0.4942486f0, 0.0f0))
+(T = Float64, n = (53, 7), axis = 1, direction = 3, transverse = 0, perp = false, dev = (2.5505807688255806, 0.0, 0.0), dc = (2.5505807688255806, 0.0, 0.0))
+seconds=0.0007256 bytes=7328
+(T = Float64, n = (7, 53), axis = 1, direction = 3, transverse = 0, perp = true, dev = (0.0, 2.088561778566435, 0.0), dc = (0.0, 2.0885617785664357, 0.0))
+(T = Float64, n = (53, 7), axis = 1, direction = 3, transverse = 0.125, perp = false, dev = (1.9039467166065902, 0.0, 0.2776615103488011), dc = (1.9039467166065902, 0.0, 0.2776615103488011))
+seconds=0.0019586 bytes=13264
+(T = Float64, n = (53, 7), axis = 1, direction = 3, transverse = 1, perp = false, dev = (0.5969684369075566, 0.0, 0.5969684369075566), dc = (0.5969684369075566, 0.0, 0.5969684369075566))
+(T = Float64, n = (53, 7, 3), axis = 1, direction = 2, transverse = 0.125, perp = false, dev = (2.9574332636183605, 0.3878173577621788, 0.0), dc = (2.9574332636183605, 0.3878173577621788, 0.0))
+seconds=0.0022816 bytes=17696
+(T = Float64, n = (53, 7, 3), axis = 1, direction = 2, transverse = 1, perp = false, dev = (0.7334304559255447, 0.7334304559255447, 0.0), dc = (0.7334304559255447, 0.7334304559255447, 0.0))

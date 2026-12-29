@@ -1020,6 +1020,9 @@ Particle leaves are one-based, ordinary contiguous DeviceMemory CuVectors
 on the same context and device. Each population can be empty within the
 nonempty ordered owner list. Weights must be nonnegative and positions lie
 in `[0,L)`. The object order and original charges/masses remain fixed.
+A [replacement population](../test/device/cuda_explicit_owners.jl)
+sharing every device array with the original still fails the identity
+check. Reinstating the original object permits further operations.
 The relativistic policy fixes counts. Nonrelativistic counts can change
 on restore, on reinitialization without a pair source or at a pair birth. Scratch, fields and particle storage
 roles are checked for independence.

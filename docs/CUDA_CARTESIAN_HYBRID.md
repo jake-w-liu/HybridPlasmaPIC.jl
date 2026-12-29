@@ -36,6 +36,44 @@ formed. In D1, Bx must be constant. In higher dimensions supply a
 solenoidal initial field. The solver does not clean an inconsistent
 initial B. Check it with `cuda_hybrid_host_diagnostics`.
 
+## Differentiation near a uniform field
+
+The derivative of a constant should vanish even when the FFT length
+is prime. Uncorrected roundoff in a large uniform background can
+exceed the derivative of a small resolved perturbation. The device
+now removes a reference in the nullspace of the operator before the
+transform when the departure from that reference is small.
+
+For a pressure gradient, each even axis gives two parity classes and
+each odd axis gives one. For the curl of a vector, component j may
+also vary freely along axis j. For the divergence, component j may
+vary freely along every axis except j. The full Laplacian uses only
+one global constant so the Nyquist mode survives. For CGL, the parallel pressure uses the field axis in the principal
+case. The perpendicular pressure uses the remaining axes. A reused
+shear stress must preserve both differentiated axes. In three
+dimensions it can vary freely along the third.
+
+For each component the device finds the largest absolute input A and
+the largest absolute difference δ from the first value of each class.
+When A > 0 and δ ≤ √eps(T) A, classes with reference magnitude above
+2δ are shifted. The subtraction is exact because the operands have
+the same sign and lie within a factor of two. Each unshifted class
+then has magnitude at most 3δ. A conservative bound of 4δ sets the
+input scale for that component. Other components use A. The common
+scale and three thresholds occupy four device scalars. Two existing
+FFT buffers hold partial reductions. Host divergence diagnostics
+apply the same subtraction to a detached field before a host FFT.
+
+The [prime-length tests](../test/device/cuda_hybrid_null.jl) compare
+a unit perturbation on a large background with a 160-bit sine sum.
+The [device measurements](../benchmark/measurements/cuda_hybrid_null_2026_12_29/README.md)
+also cover equilibrium, range, restart and host transfers. New
+checkpoints store `configuration.fourier = :derivative_null_v1`. A
+missing tag selects the original FFT inputs for exact historical
+replay, subsequent steps and later saves. This choice also applies
+to the hybrid core in CAM-CL. Successful initialization starts a new
+trajectory with centered transforms.
+
 ## Compensated particle coordinates
 
 On a Float32 grid, pass `particle_coordinates = :compensated` to carry
@@ -759,7 +797,8 @@ The [cold-wave driver](../benchmark/cuda_hybrid_wave.jl) loads one
 marker per node with unit charge, mass and number density, zero
 temperature and a unit axial field. A circular wave has transverse
 field b = By + i Bz and velocity u = uy + i uz. With phase kx + ωt,
-the axial forces cancel, u = kb/ω and ω² − k²ω − k² = 0. The two signed
+the axial forces cancel. For node-aligned CIC, u = kb/ω and
+ω² − k²ω − k² = 0. The two signed
 frequencies at k = π/4 are −0.53536177 and 1.15221204. Evaluating the
 field at time 1 and the ions at 1 − h/2 checks the Hall term, curl
 signs and leapfrog phase independently of the serial integrator.
@@ -779,6 +818,23 @@ inconclusive native combination with the shared error-free sums and
 checks the final rounding before publication. Unresolved combinations
 still reject the step. This temporal refinement uses a smooth,
 node-aligned wave.
+
+At unit spacing the stencil gain G is 1 for node-aligned NGP and
+CIC, (3 + cos k)/4 for TSC and (2 + cos k)/3 for PCS. Scattering
+and gathering each contribute a factor G. In the (b, u) basis the
+signed frequency matrix has rows (k², Gk) and (Gk, G² − 1), giving
+
+```text
+ω² − (k² + G² − 1)ω − k² = 0
+u/b = Gk / (ω + 1 − G²).
+```
+
+The [extended dispersion run](../benchmark/measurements/cuda_hybrid_null_2026_12_29/README.md)
+tests both signs on a Float32 11 × 3 × 2 grid for all four shapes
+and on a Float64 11 × 3 grid for PCS. At the finest interval it checks
+that using the ideal Alfvén frequency ±k, reversing the sign or replacing a spline
+by a point particle gives a distinguishable frequency. The original
+space and time grids and tolerances remain in the driver.
 
 ## Mesh and particle refinements
 

@@ -63,10 +63,7 @@ end
 
 # Keep the projection threshold and scale in a separate device pair
 # while cuFFT consumes both complex vectors in place.
-function _ces_fourier(n)
-    fft = _ch_fourier(n)
-    return (; fft.input, fft.accumulator, fft.forward, fft.inverse, decision = _ch_float(2))
-end
+_ces_fourier(n) = _ch_fourier(n, 1)
 
 _ces_fields(n) = _CUDAESFields(_ch_float(n), _ch_float(n))
 _ces_arrays(f::_CUDAESFields) = (f.rho, f.Ex)
@@ -681,7 +678,16 @@ function _ces_poisson!(st, electric, charge; reset = true)
     LinearAlgebra.mul!(fft.input, fft.forward, fft.input)
     _ch_enqueue!(st, label, _ces_poisson_mode!, n, fft.accumulator, fft.input, st.g.ik)
     LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
-    _ch_enqueue!(st, label, _cex_fft_store!, n, electric, fft.accumulator, 1.0 / n, fft.decision)
+    _ch_enqueue!(
+        st,
+        label,
+        _ch_centered_store!,
+        n,
+        electric,
+        fft.accumulator,
+        1.0 / n,
+        fft.decision,
+    )
     _ch_status!(st.status, st.stream, label)
     return nothing
 end

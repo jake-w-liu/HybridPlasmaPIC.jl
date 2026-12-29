@@ -1,0 +1,11 @@
+(v"1.13.5", v"6.6.0", "NVIDIA RTX PRO 4000 Blackwell", 1)
+pathof(HybridPlasmaPIC) = "<scratch>\\r503-src\\src\\HybridPlasmaPIC.jl"
+(n = (257,), T = Float64, mode = "write")
+(copies = [("[copy device to pageable memory]", 8) => 46, ("[copy device to pageable memory]", 24) => 51, ("[copy pageable to device memory]", 8) => 1], bytes = 1600)
+(n = (53, 7), T = Float32, mode = "write")
+(copies = [("[copy device to pageable memory]", 4) => 21, ("[copy device to pageable memory]", 24) => 51, ("[copy pageable to device memory]", 8) => 1], bytes = 1316)
+(n = (127, 32), T = Float32, mode = "write")
+(copies = [("[copy device to pageable memory]", 4) => 21, ("[copy device to pageable memory]", 24) => 51, ("[copy pageable to device memory]", 8) => 1], bytes = 1316)
+Test Summary:                                  | Pass  Total   Time
+Physical transfers and checkpoint continuation |    6      6  50.0s
+exit = 0

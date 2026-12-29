@@ -159,7 +159,11 @@ resolved scales and chosen interval.
   everywhere. Views, wrappers, unified/host memory, cross-device leaves,
   aliasing and out-of-domain positions are rejected.
 
-Population objects, order and q/m are fixed; counts and leaf bindings may
+The stepper keeps the original population objects in an immutable tuple.
+Even a replacement object sharing all the original device arrays fails
+the [identity check](../test/device/cuda_explicit_owners.jl). Reinstating
+the original object allows the rejected operation to be retried.
+Population order and q/m are fixed. Counts and leaf bindings may
 change only through `init!` or restore. Call `init!` after loading new
 x/v/weights/B; it treats velocities as physical and resets time and phase. An
 atomic guard rejects overlapping public operations.
@@ -272,7 +276,12 @@ Dissipative records bind the accepted interval and a
 receipt of midpoint reductions. The in-step midpoint particle
 state is outside the payload. Saved particle counts may differ from the
 destination. Exact Ohm replay requires matching native FFT and arithmetic
-results. This family accepts its own CUDA payloads.
+results. The [Fourier policy](CUDA_CARTESIAN_HYBRID.md#differentiation-near-a-uniform-field)
+records whether derivatives remove constant backgrounds. Older
+records without this tag continue in their original order, including
+through a second save. A successful `init!` enables centering. The
+reader rejects a replay mismatch before publishing any change.
+This family accepts its own CUDA payloads.
 
 For several species with positive Ohmic resistivity, the next kick
 depends on the individual friction shares and slips. Saving and restoring

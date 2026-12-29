@@ -1,0 +1,78 @@
+[testset] depth=2 seconds=64.4 compile=46.3 name=CAM-CL half subdivision and magnetic average
+[testset] depth=1 seconds=76.9 compile=46.9 name=device/cuda_camcl_limits.jl
+[testset] depth=2 seconds=5.1 compile=3.7 name=Parallel steady state
+[testset] depth=1 seconds=8.6 compile=7.1 name=device/cuda_camcl_mixed.jl
+[testset] depth=2 seconds=40.8 compile=24.3 name=CGL pressure constant on derivative lines, Float32
+[testset] depth=2 seconds=40.8 compile=23.3 name=CGL pressure constant on derivative lines, Float64
+[testset] depth=2 seconds=11.6 compile=8.3 name=Midstage CGL singularity leaves the accepted state intact
+[testset] depth=2 seconds=4.1 compile=3.1 name=Principal stress range and device ownership Float32
+[testset] depth=2 seconds=4.0 compile=2.7 name=Principal stress range and device ownership Float64
+[testset] depth=2 seconds=13.8 compile=9.6 name=Sub-ulp CGL drift and the periodic seam -1
+[testset] depth=2 seconds=2.4 compile=1.8 name=Axial CGL pressure Float32 1
+[testset] depth=2 seconds=2.2 compile=1.7 name=Axial CGL pressure Float32 3
+[testset] depth=2 seconds=2.1 compile=1.5 name=Axial CGL pressure Float64 1
+[testset] depth=2 seconds=2.2 compile=1.5 name=Axial CGL pressure Float64 3
+[testset] depth=2 seconds=2.6 compile=1.0 name=Inclined CGL pressure Float32 1
+[testset] depth=2 seconds=1.4 compile=0.6 name=Inclined CGL pressure Float32 2
+[testset] depth=2 seconds=1.6 compile=0.6 name=Inclined CGL pressure Float32 3
+[testset] depth=2 seconds=1.5 compile=0.6 name=Inclined CGL pressure Float64 2
+[testset] depth=2 seconds=1.4 compile=0.6 name=Inclined CGL pressure Float64 3
+[testset] depth=1 seconds=134.4 compile=81.7 name=device/cuda_cartesian_cgl.jl
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 21.898 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+[testset] depth=2 seconds=15.9 compile=15.6 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=11.6 compile=8.5 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=7.3 compile=6.3 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=2.7 compile=2.0 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=12.9 compile=9.9 name=Steps of the serial model, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=7.6 compile=6.4 name=Steps of the serial model, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+[testset] depth=2 seconds=3.3 compile=2.5 name=Hybrid charge follows endpoint positions and weights, CIC()
+[testset] depth=2 seconds=1.1 compile=0.1 name=Hybrid charge follows endpoint positions and weights, TSC()
+[testset] depth=2 seconds=1.8 compile=0.8 name=Fixed-interval files, CIC()
+[testset] depth=2 seconds=4.7 compile=4.1 name=A damaged force cannot be carried to the next kick
+[testset] depth=2 seconds=1.5 compile=0.9 name=CAM-CL writers check their saved phase
+[testset] depth=2 seconds=1.5 compile=1.5 name=The friction share must stay positive
+[testset] depth=2 seconds=5.4 compile=5.0 name=D1 CGL principal pressure CIC()
+[testset] depth=2 seconds=4.2 compile=4.0 name=D1 latest stages survive save FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625)
+[testset] depth=2 seconds=2.4 compile=1.4 name=Conducting pressure at the Nyquist frequency
+[testset] depth=1 seconds=89.4 compile=72.2 name=device/cuda_hybrid.jl
+[testset] depth=2 seconds=1.4 compile=1.1 name=Hybrid derivative on a large background (53,) Float64
+[testset] depth=2 seconds=14.0 compile=10.7 name=Hybrid derivative on a large background (53, 7) Float32
+[testset] depth=2 seconds=12.8 compile=9.5 name=Hybrid derivative on a large background (53, 3, 2) Float64
+[testset] depth=2 seconds=9.7 compile=6.0 name=Component-wise derivative nullspaces Float32
+[testset] depth=2 seconds=5.7 compile=3.3 name=Component-wise derivative nullspaces Float64
+[testset] depth=1 seconds=44.1 compile=31.0 name=device/cuda_hybrid_null.jl
+[testset] depth=1 seconds=0.4 compile=0.4 name=device/cuda_hybrid_rk4.jl
+[testset] depth=0 seconds=354.2 compile=239.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1278   1278  5m54.2s
+exit = 0

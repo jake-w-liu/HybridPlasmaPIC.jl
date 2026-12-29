@@ -63,7 +63,7 @@ function _ch_snapshot_locked(st, species; cyclic = false)
             integrator = :cuda_hybrid_d1,
             schema = _ch_schema(st),
             policy = st.cgl === nothing ? _CH_POLICY : st.cgl.last_policy,
-            configuration = st.configuration,
+            configuration = _ch_fft_configuration(st),
             metadata = metadata,
             initialized = st.initialized,
             primed = st.primed,
@@ -139,6 +139,24 @@ function _CH.cuda_hybrid_host_diagnostics(
     return _ch_snapshot_diagnostics(_CH.cuda_hybrid_host_snapshot(st, species))
 end
 
+# Apply the same derivative-line subtraction before the independent
+# host FFT. Preserve the magnetic arrays for energy and momentum.
+function _ch_divergence_input(field::Array{T}, j) where {T}
+    peak, spread = zero(T), zero(T)
+    for I in CartesianIndices(field)
+        v = field[I]
+        ref = _ch_null_reference(field, I, Val(:divergence), j)
+        peak = max(peak, abs(v))
+        spread = max(spread, abs(v - ref))
+    end
+    threshold = _ch_projection_threshold(peak, spread)
+    threshold < 0 && return field
+    return map(CartesianIndices(field)) do I
+        ref = _ch_null_reference(field, I, Val(:divergence), j)
+        abs(ref) > threshold ? field[I] - ref : field[I]
+    end
+end
+
 function _ch_snapshot_diagnostics(s)
     D, T = length(s.configuration.n), typeof(s.time)
     populations = _CH.ParticleSet{D,T}[
@@ -146,7 +164,8 @@ function _ch_snapshot_diagnostics(s)
     ]
     g = _CH.FourierGrid(s.configuration.n, s.configuration.L)
     divergence = zeros(T, g.n)
-    _CH.divergence!(divergence, s.fields.B, g)
+    reduced = ntuple(j -> _ch_divergence_input(s.fields.B[j], j), D)
+    _CH.divergence!(divergence, reduced, g)
     pressure = get(s.configuration, :pressure, nothing)
     thermal = get(s.configuration, :thermal, nothing)
     cgl = get(s.configuration, :cgl, nothing)

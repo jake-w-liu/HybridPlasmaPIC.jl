@@ -341,6 +341,7 @@ function _ch_owned(st::_ResidentCUDAHybrid)
         _chg_arrays(st.cgl)...,
         st.fourier.input,
         st.fourier.accumulator,
+        st.fourier.decision,
         _ch_grid_arrays(st.g)...,
         st.status,
     ]
@@ -438,6 +439,7 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
             _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("CUDA hybrid FFT plan context/shape/handle changed"))
     end
+    _ch_leaf(st.fourier.decision, 4, st.context, st.device)
     _ch_leaf(st.status, 3, st.context, st.device)
     _ch_independent(_ch_owned(st))
     return nothing
