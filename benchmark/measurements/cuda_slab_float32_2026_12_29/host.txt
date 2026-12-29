@@ -1,0 +1,12 @@
+2026-12-29T20:59:54.4781465+08:00 8422156 KiB free. Julia 1.13.6 --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing --project=../cu6 -O0 test/runtests.jl device/cuda_host.jl device/cuda_host_slab_precision
+[testset] depth=2 seconds=5.1 compile=5.1 name=Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=1.1 compile=1.1 name=Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=2.4 compile=2.4 name=Native kicks on the serial trajectory, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=1.0 compile=0.9 name=First files of the slab model, schema 1
+[testset] depth=1 seconds=106.5 compile=49.5 name=device/cuda_host.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Slab configuration and source precision (Float32)
+[testset] depth=1 seconds=2.9 compile=2.8 name=device/cuda_host_slab_precision.jl
+[testset] depth=0 seconds=109.8 compile=52.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3632   3632  1m49.8s
+exit 0

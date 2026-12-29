@@ -1,0 +1,6 @@
+(julia = v"1.13.6", cuda = v"6.4.1", name = "NVIDIA RTX PRO 4000 Blackwell", mods = 1, opt = 2, check = 0)
+Tuple{Symbol, VersionNumber}[(:LLVM, v"9.13.3"), (:GPUCompiler, v"2.10.1"), (:CUDACore, v"6.4.1"), (:CUDA, v"6.4.1")]
+(name = "CUDA primitive floor", T = Float64, status = :pass)
+(name = "CUDA primitive floor", T = Float32, status = :pass)
+(passes = Bool[1, 1],)
+exit = 0

@@ -1,40 +1,43 @@
 # Only the explicit qualification observations are assembled on rank zero.
 # Each comparison uses a per-component absolute or relative roundoff budget.
-const ERROR_LIMIT = 4096eps(Float64)
-const GAUSS_LIMIT = 1024eps(Float64)
+error_limit(::Type{Float64}) = 4096eps(Float64)
+gauss_limit(::Type{Float64}) = 1024eps(Float64)
+error_limit(::Type{Float32}) = 64eps(Float32)
+gauss_limit(::Type{Float32}) = 64eps(Float32)
 
-function check_value(x, y)
+function check_value(T, x, y)
     err = abs(x - y) / max(1.0, abs(y))
-    @assert err <= ERROR_LIMIT (x, y, err)
+    @assert err <= error_limit(T) (x, y, err)
     return err
 end
 
-function check_values(xs, ys)
+function check_values(T, xs, ys)
     @assert length(xs) == length(ys)
-    return maximum(check_value(x, y) for (x, y) in zip(xs, ys))
+    return maximum(check_value(T, x, y) for (x, y) in zip(xs, ys))
 end
 
-function check_physics(actual, expected)
+function check_physics(T, actual, expected)
     err = max(
-        check_values(actual.mesh.rho, expected.mesh.rho),
-        check_values(actual.mesh.Ex, expected.mesh.Ex),
+        check_values(T, actual.mesh.rho, expected.mesh.rho),
+        check_values(T, actual.mesh.Ex, expected.mesh.Ex),
     )
     @assert length(actual.rows) == length(expected.rows)
     for (a, b) in zip(actual.rows, sort(expected.rows; by = p -> p.id))
         @assert (a.id, a.s, a.tag, a.w) === (b.id, b.s, b.tag, b.w)
-        err = max(err, check_value(a.x, b.x), check_values(a.v, b.v))
+        err = max(err, check_value(T, a.x, b.x), check_values(T, a.v, b.v))
     end
     return err
 end
 
 function check_source(case, snapshot, diag, ref, step)
+    T = case.T
     if case.source == :bare
         return
     elseif case.source == :velocity_bath
         bath = diag.velocity_bath
         @assert isequal(bath, snapshot.phase.bath) && iszero(bath.epoch)
-        check_values((bath.last_work, bath.last_momentum...), ref.last_transfer)
-        check_values((bath.total_work, bath.total_momentum...), ref.total)
+        check_values(T, (bath.last_work, bath.last_momentum...), ref.last_transfer)
+        check_values(T, (bath.total_work, bath.total_momentum...), ref.total)
         return
     end
     src = getproperty(diag, case.source)
@@ -65,6 +68,7 @@ function check_source(case, snapshot, diag, ref, step)
 end
 
 function check_snapshot(case, records, step, layout; moved = false)
+    T = case.T
     ref = reference(case, step)
     ranks = length(records)
     @assert length(layout) == ranks
@@ -91,6 +95,8 @@ function check_snapshot(case, records, step, layout; moved = false)
         @assert d.owned == s.owned == owned
         @assert s.schema == case.schema && s.configuration.ranks == ranks
         @assert s.phase == phase && phase.initialized
+        @assert s.phase.time isa T && s.phase.last_dt isa T
+        @assert s.fields.Ex isa Vector{T} && s.fields.rho isa Vector{T}
         @assert phase.time == d.time == step * DT
         @assert phase.step == d.step == step
         @assert phase.last_dt == (step == 0 ? 0.0 : DT)
@@ -99,6 +105,7 @@ function check_snapshot(case, records, step, layout; moved = false)
         append!(Ex, s.fields.Ex)
         @assert length(s.species) == 2
         for (j, ps) in enumerate(s.species)
+            @assert all(a -> a isa Vector{T}, (ps.x..., ps.v..., ps.weight))
             @assert (ps.q, ps.m) == (CHARGES[j], MASSES[j])
             for k in eachindex(ps.id)
                 v = map(a -> a[k], ps.v)
@@ -111,28 +118,29 @@ function check_snapshot(case, records, step, layout; moved = false)
             @assert issorted(s.optical_stock)
             for (depth, id) in s.optical_stock
                 @assert mod(id - 1, ranks) == rank
-                check_value(depth, optical_depth(id))
+                check_value(Float64, depth, optical_depth(id))
             end
             append!(optical, s.optical_stock)
         end
         @assert d.global_counts == counts
-        check_value(d.projected_mean_charge, sum(ref.mesh.rho) / CELLS)
-        check_value(d.electric_mean, 0.0)
-        check_value(d.kinetic_energy, energy)
-        check_value(d.electric_energy, DX * sum(abs2, ref.mesh.Ex) / 2)
-        @assert 0 <= d.projected_gauss_error <= GAUSS_LIMIT
+        check_value(T, d.projected_mean_charge, sum(ref.mesh.rho) / CELLS)
+        check_value(T, d.electric_mean, 0.0)
+        check_value(T, d.kinetic_energy, energy)
+        check_value(T, d.electric_energy, DX * sum(abs2, ref.mesh.Ex) / 2)
+        @assert 0 <= d.projected_gauss_error <= gauss_limit(T)
         if case.migration == :arbitrary
             @assert s.winding == winding == (d.last_winding_charge, d.last_mean_current_impulse)
-            check_values(winding, ref.winding)
+            check_values(T, winding, ref.winding)
         end
         sent = moved ? count(id -> from[id] == rank != to[id], keys(from)) : 0
         received = moved ? count(id -> from[id] != rank == to[id], keys(from)) : 0
         @assert s.transfer == (sent, received)
         @assert (d.last_local_migrants_sent, d.last_local_migrants_received) == s.transfer
-        @assert d.last_local_particle_payload_bytes == (56sent, 56received)
-        download = (case.migration == :arbitrary ? 64 : 56) * sent
+        payload = T === Float64 ? 56 : 32
+        @assert d.last_local_particle_payload_bytes == (payload * sent, payload * received)
+        download = (payload + (case.migration == :arbitrary ? 8 : 0)) * sent
         @assert d.last_local_particle_host_staging ==
-                (; download, exchange = 56sent, upload = 56received)
+                (; download, exchange = payload * sent, upload = payload * received)
         migrants += sent
         check_source(case, s, d, ref, step)
     end
@@ -145,7 +153,7 @@ function check_snapshot(case, records, step, layout; moved = false)
     end
     sort!(rows; by = p -> p.id)
     state = (; rows, mesh = (; rho, Ex), phase, winding, optical)
-    err = check_physics(state, ref)
+    err = check_physics(T, state, ref)
     staging = [d.last_local_particle_host_staging for (_, d) in records]
     println((; step, layout, markers = length(rows), migrants, staging, max_scaled_error = err))
     return state
@@ -163,7 +171,7 @@ function planned_layout(case, rows, ranks)
     return (cuts[2:end]..., CELLS)
 end
 
-function check_rebalance(receipts, rows, old, layout)
+function check_rebalance(T, receipts, rows, old, layout)
     ranks = length(old)
     changed = old != layout
     load(cuts, rank) = count(p -> owner(p, cuts) == rank, rows)
@@ -182,9 +190,10 @@ function check_rebalance(receipts, rows, old, layout)
         if changed
             ncells = length(setdiff(cells(old), cells(layout)))
             np = count(p -> owner(p, old) == rank != owner(p, layout), rows)
-            download += 16size_before + 52 * load(old, rank)
-            exchange += 16ncells + 56np
-            upload = 16 * length(cells(layout)) + 52 * load(layout, rank) + 8ranks
+            cell_bytes, row_bytes, packet = T === Float64 ? (16, 52, 56) : (8, 32, 32)
+            download += cell_bytes * size_before + row_bytes * load(old, rank)
+            exchange += cell_bytes * ncells + packet * np
+            upload = cell_bytes * length(cells(layout)) + row_bytes * load(layout, rank) + 8ranks
         end
         @assert r.local_host_staging == (; download, exchange, upload)
         @assert r.local_host_staged_bytes == download + exchange + upload

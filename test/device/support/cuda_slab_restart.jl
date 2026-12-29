@@ -57,10 +57,10 @@ end
 
 # Each cell is half a length unit wide. One species occupies every left
 # boundary, the other has interior particles and at least one empty slab.
-function slab_population(cells, s)
+function slab_population(T, cells, s)
     occupied = filter(c -> s == 1 || c in (4, 5, 13), cells)
     q, m = s == 1 ? (-1.0, 2.0) : (2.0, 3.0)
-    p = ParticleSet{1,Float64}(length(occupied); q, m)
+    p = ParticleSet{1,T}(length(occupied); q, m)
     for (i, c) in enumerate(occupied)
         p.x[1][i] = (c - 1) / 2 + (s - 1) * 3 / 8
         p.v[1][i], p.v[2][i], p.v[3][i] = c / 8, -s * c / 4, isodd(c) ? -0.0 : s / 16
@@ -79,19 +79,21 @@ function slab_rows(p)
 end
 
 function slab_restart(comm, base, schema)
+    T = schema <= 20 ? Float64 : Float32
+    family = T === Float32 ? schema - 16 : schema
     # Two shards leave one reader idle. Five require a partial second round.
     # With three saved shards only the cut points change.
     saved = if schema <= 4
         isodd(schema) ? [7, 15] : [3, 6, 9, 12, 15]
     else
-        ([7, 10, 15], [6, 15], [2, 5, 7, 11, 15])[mod1(schema - 4, 3)]
+        ([7, 10, 15], [6, 15], [2, 5, 7, 11, 15])[mod1(family - 4, 3)]
     end
     arbitrary = iseven(schema)
     migration = arbitrary ? :arbitrary : :neighbor
     shape = mod1(schema, 4) <= 2 ? CIC() : TSC()
-    phase = (initialized = true, time = 0.25, step = 2, last_dt = 0.125)
+    phase = (initialized = true, time = T(0.25), step = 2, last_dt = T(0.125))
     bath = nothing
-    if schema >= 9
+    if family >= 9
         bath = (frequency = (0.5, 0.0), temperature = 1.0, seed = 7)
         ledger = (
             epoch = UInt64(3),
@@ -104,10 +106,10 @@ function slab_restart(comm, base, schema)
         )
         phase = (; phase..., bath = ledger)
     end
-    seeds = [slab_population(1:15, s) for s = 1:2]
+    seeds = [slab_population(T, 1:15, s) for s = 1:2]
     cfg = E._dcp_seed_config(
         (15,),
-        (7.5,),
+        (T(7.5),),
         seeds,
         phase.last_dt,
         0.0,
@@ -125,8 +127,9 @@ function slab_restart(comm, base, schema)
             reader.rank == 0 || return nothing
             slab_shards(base, cfg, schema, phase, saved) do rank, owned
                 cells = owned[1]:owned[2]
-                fields = (rho = collect(cells) ./ 4, Ex = -collect(cells) ./ 8)
-                species = [H._checkpoint_particle_state(slab_population(cells, s)) for s = 1:2]
+                fields = (rho = T.(cells) ./ 4, Ex = -T.(cells) ./ 8)
+                species =
+                    [H._checkpoint_particle_state(slab_population(T, cells, s)) for s = 1:2]
                 if fault === :ownership && rank == 3
                     species[1].x[1][1] = 0.0
                 end
@@ -159,19 +162,23 @@ function slab_restart(comm, base, schema)
     end
     state = remap(manifest)
     cells = (1:3, 4:8, 9:15)[reader.rank+1]
+    @test state.fields.rho isa Vector{T}
+    @test state.fields.Ex isa Vector{T}
     @test state.fields.rho == cells ./ 4
     @test state.fields.Ex == cells ./ -8
     @test state.transfer == (0, 0)
     @test isequal(state.winding, arbitrary ? winding : nothing)
     @test length(state.species) == 2
     for s = 1:2
-        @test isequal(slab_rows(state.species[s]), slab_rows(slab_population(cells, s)))
+        row = state.species[s]
+        @test all(x -> eltype(x) === T, (row.x..., row.v..., row.weight))
+        @test isequal(slab_rows(state.species[s]), slab_rows(slab_population(T, cells, s)))
     end
     if bath !== nothing
         ids = [copy(p.id) for p in state.species]
         @test E._dcp_bath_require_ids(comm, ids) === nothing
         @test E._dcp_bath_check_weight(reader, state.species, phase.bath) === nothing
-        if schema == 9
+        if family == 9
             # The second population still has positive weights, but its
             # bath frequency is zero. No rank can have made this transfer.
             empty = remap(fixture(:no_active_weight))
@@ -203,7 +210,15 @@ include("cuda_slab_sources.jl")
 H.ensure_mpi_initialized!()
 @testset failfast = true "Slab restart with three MPI readers" begin
     @test MPI.Comm_size(MPI.COMM_WORLD) == 3
-    @testset "Schema $schema preserves cell and particle data" for schema = 1:12
+    # Equal numerical values with mismatched types must fail collectively
+    # before ranks select unlike MPI datatypes or physical packet strides.
+    comm = MPI.COMM_WORLD
+    T = MPI.Comm_rank(comm) == 1 ? Float32 : Float64
+    reason = T === Float32 ? "ranks disagree on precision" : "failed on another rank"
+    @test_throws reason E._dcp_agree(comm, "precision", (dt = one(T),))
+    @test E._dcp_agree(comm, "precision", (dt = 1.0f0,)) === (dt = 1.0f0,)
+    @testset "Schema $schema preserves cell and particle data" for schema in
+                                                                   Iterators.flatten((1:12, 21:28))
         slab_restart(MPI.COMM_WORLD, only(ARGS), schema)
     end
     slab_sources(MPI.COMM_WORLD, only(ARGS))

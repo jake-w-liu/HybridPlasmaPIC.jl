@@ -29,14 +29,16 @@ const PHOTO = (
 )
 
 function experiment(schema)
+    T = schema <= 20 ? Float64 : Float32
+    family = T === Float64 ? schema : schema - 16
     shape = mod(schema - 1, 4) < 2 ? CIC() : TSC()
     migration = isodd(schema) ? :neighbor : :arbitrary
-    source = (:bare, :velocity_bath, :pair_supply, :photoionization)[cld(schema, 4)-1]
+    source = (:bare, :velocity_bath, :pair_supply, :photoionization)[cld(family, 4)-1]
     options = (dt = DT, background_charge = BACKGROUND, shape = shape, migration = migration)
     source == :velocity_bath && (options = (; options..., velocity_bath = BATH))
     source == :pair_supply && (options = (; options..., pair_supply = PAIRS))
     source == :photoionization && (options = (; options..., photoionization = PHOTO))
-    return (; schema, shape, migration, source, options)
+    return (; schema, family, T, shape, migration, source, options)
 end
 
 struct Marker
@@ -81,10 +83,10 @@ function initial_rows(case)
     return rows
 end
 
-function populations(rows, rank, ranks)
+function populations(T, rows, rank, ranks)
     return map(1:2) do s
         owned = filter(p -> p.s == s && owner(p, uniform(ranks)) == rank, rows)
-        ps = ParticleSet{1,Float64}(length(owned); q = CHARGES[s], m = MASSES[s])
+        ps = ParticleSet{1,T}(length(owned); q = CHARGES[s], m = MASSES[s])
         for (i, p) in enumerate(owned)
             ps.x[1][i], ps.id[i], ps.tag[i], ps.weight[i] = p.x, p.id, p.tag, p.w
             for axis = 1:3
@@ -143,10 +145,10 @@ end
 
 # At half a period the signed offset is exact for this 53-bit draw.
 # Adding half a period before taking the residue can lose a coordinate bit.
-function neutral_path()
-    extent = 1 / 8
+function neutral_path(T = Float64)
+    extent = T(1 / 8)
     a, b, _, _ = draw(UInt64(1), 1, 0x50414952)
-    x = unit(a, b) * extent
+    x = T(unit(a, b) * extent)
     half = extent / 2
     return extent, x, x >= half ? x - half : x + half
 end

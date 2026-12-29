@@ -80,9 +80,9 @@ end
 
 function with_solver(f, case, rows; extent = LENGTH)
     rank, ranks = Int(MPI.Comm_rank(WORLD)), Int(MPI.Comm_size(WORLD))
-    seed = populations(rows, rank, ranks)
+    seed = populations(case.T, rows, rank, ranks)
     st = measured(:construct) do
-        cuda_mpi_electrostatic_stepper((CELLS,), (extent,), seed; comm = WORLD, case.options...)
+        cuda_mpi_electrostatic_stepper((CELLS,), (case.T(extent),), seed; comm = WORLD, case.options...)
     end
     try
         checked() do
@@ -102,7 +102,7 @@ end
 function duplicate_ids(case)
     rank, ranks = Int(MPI.Comm_rank(WORLD)), Int(MPI.Comm_size(WORLD))
     rows = initial_rows(case)
-    seed = populations(rows, rank, ranks)
+    seed = populations(case.T, rows, rank, ranks)
     if rank == 0
         other = findfirst(p -> owner(p, uniform(ranks)) == ranks - 1, rows)
         seed[1].id[1] = rows[other].id
@@ -111,7 +111,7 @@ function duplicate_ids(case)
         close(
             cuda_mpi_electrostatic_stepper(
                 (CELLS,),
-                (LENGTH,),
+                (case.T(LENGTH),),
                 seed;
                 comm = WORLD,
                 case.options...,
@@ -123,8 +123,9 @@ end
 # A single pair travels half a period. Its finite individual charges divided
 # by dx overflow, so the neutral pair must cancel before atomic deposition.
 function neutral_migration(case)
-    extent, x, endpoint = neutral_path()
-    pair_supply = (; PAIRS..., weight = 0x1p1016, capacity = 1, velocity = (2.0, 0.0, 0.0))
+    extent, x, endpoint = neutral_path(case.T)
+    weight = case.T === Float64 ? 0x1p1016 : 0x1p120
+    pair_supply = (; PAIRS..., weight, capacity = 1, velocity = (2.0, 0.0, 0.0))
     options = (; case.options..., pair_supply)
     with_solver((; case..., options), Marker[]; extent) do st
         step!(st)
@@ -148,7 +149,8 @@ function neutral_migration(case)
 end
 
 # A finite transverse component is invisible to the electrostatic motion.
-# Its bath transfer overflows only after migration and both field kicks.
+# In Float64 the work overflows. In a cold Float32 bath the endpoint is
+# subnormal. Both failures occur after migration and the field kicks.
 function late_rejection(st)
     original = cuda_mpi_electrostatic_host_snapshot(st)
     function replace_velocity(values)
@@ -163,7 +165,9 @@ function late_rejection(st)
     ps = original.species[1]
     changed = checked() do
         v = copy(ps.v[2])
-        st.rank == 0 && (v[findfirst(>(0), ps.weight)] = 0x1p600)
+        if st.rank == 0
+            v[findfirst(>(0), ps.weight)] = eltype(v) === Float64 ? 0x1p600 : floatmin(Float32)
+        end
         v
     end
     replace_velocity(changed)
@@ -270,7 +274,7 @@ function reject_edited_birth(st, path)
     function set_velocity(edited)
         checked() do
             st.rank == writer || return
-            v = edited ? ps.v[2][i] + 1.0 : ps.v[2][i]
+            v = edited ? ps.v[2][i] + one(eltype(ps.v[2])) : ps.v[2][i]
             CUDA.stream!(st.stream) do
                 copyto!(st.species[1].v[2], i, [v], 1, 1)
                 CUDA.synchronize(st.stream)
@@ -292,11 +296,26 @@ function reject_edited_birth(st, path)
     end
 end
 
+function changed_owner(st)
+    row = first(st.species)
+    T = typeof(row.q)
+    clone = ParticleSet{1,T}(row.x, row.v, row.weight, row.id, row.tag, row.q, row.m)
+    unchanged(st, "population owner changed") do
+        st.rank == 0 && (st.species[1] = clone)
+        try
+            step!(st)
+        finally
+            st.species[1] = row
+        end
+    end
+end
+
 function write_case(case, directory, layout)
     with_solver(case, initial_rows(case)) do st
         old = uniform(st.size)
         observe(st, case, 0, old)
         changed_origin(st)
+        changed_owner(st)
         case.source == :photoionization && changed_optical_depth(st)
         unchanged(st, "fixed saved dt") do
             step!(st; dt = st.rank == 0 ? DT / 2 : DT)
@@ -315,15 +334,15 @@ function write_case(case, directory, layout)
             on_root() do
                 @assert old != layout
                 @assert isequal(state, moved)
-                check_rebalance(receipts, moved.rows, previous, layout)
+                check_rebalance(case.T, receipts, moved.rows, previous, layout)
             end
         end
-        case.source == :velocity_bath && late_rejection(st)
+        case.source == :velocity_bath && case.T === Float64 && late_rejection(st)
         path = joinpath(directory, "state")
         measured(:save) do
             save_mpi_checkpoint(path, st)
         end
-        case.schema in (13, 17) && reject_edited_birth(st, path)
+        case.family in (13, 17) && reject_edited_birth(st, path)
         measured(:next_step) do
             step!(st)
         end
@@ -331,7 +350,7 @@ function write_case(case, directory, layout)
         on_root() do
             Serialization.serialize(joinpath(directory, "observations.jls"), (; moved, continued))
         end
-        if case.schema == 5
+        if case.family == 5
             # Corrupt a separate copy, leaving the qualified generation intact.
             damaged = joinpath(directory, "damaged")
             on_root() do
@@ -372,7 +391,7 @@ function read_case(case, directory, saved_layout, repartition)
         end
         resumed = observe(st, case, 2, layout; moved = true)
         on_root() do
-            err = check_physics(resumed, golden.continued)
+            err = check_physics(case.T, resumed, golden.continued)
             println((; repartition, continuation_error = err))
         end
     end
@@ -420,16 +439,24 @@ function main(args)
         mode == "write" && mkdir(base)
         println((; mode, writers, ranks, CELLS, LENGTH, DT, BACKGROUND, SEED))
     end
-    for schema = 5:20
+    for schema = 5:36
         case = experiment(schema)
         directory = joinpath(base, "schema-$schema")
         layout = planned_layout(case, reference(case, 1).rows, writers)
         on_root() do
-            println((; schema, case.options))
+            println((; schema, precision = case.T, case.options))
         end
         if mode == "write"
-            schema == 9 && duplicate_ids(case)
-            schema == 16 && neutral_migration(case)
+            case.family == 9 && duplicate_ids(case)
+            case.family == 16 && neutral_migration(case)
+            if case.source == :velocity_bath && case.T === Float32
+                cold = (; BATH..., temperature = 0.0)
+                options = (; case.options..., velocity_bath = cold)
+                with_solver((; case..., options), initial_rows(case)) do st
+                    step!(st)
+                    late_rejection(st)
+                end
+            end
             write_case(case, directory, layout)
         else
             writers == ranks && read_case(case, directory, layout, false)

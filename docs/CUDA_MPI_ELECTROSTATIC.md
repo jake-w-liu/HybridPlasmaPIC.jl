@@ -3,8 +3,10 @@
 `cuda_mpi_electrostatic_stepper` couples signed kinetic populations to a
 periodic 1D electrostatic field on at least two MPI ranks. Each rank owns
 its own CUDA device, contiguous mesh slab, and spatially owned particles.
-The supported scope is Float64, three velocity components, and synchronized
-velocity Verlet. Nodal charge and face gather use either CIC with constant
+The implementation uses Float32 or Float64, three velocity components
+and synchronized velocity Verlet. Qualification on distinct physical
+GPUs is pending for both precisions. Nodal charge and face gather use
+either CIC with constant
 face weights or TSC with linear face weights.
 A uniform fixed background charge is optional. The normalized
 permittivity is one.
@@ -31,7 +33,7 @@ reject such a position.
 using HybridPlasmaPIC
 import CUDA, MPI
 
-# Prepare the ordered, spatially owned Float64 host populations on each rank.
+# Give every local host population the same precision as L.
 st = cuda_mpi_electrostatic_stepper((N,), (L,), local_species;
     comm=MPI.COMM_WORLD, dt=1e-3, background_charge=1.0)
 init!(st)
@@ -50,6 +52,36 @@ sets visibility or exposes MIG instances. Construction and all later
 operations, including `close(st)`, are collective and use the same
 operation order on all ranks. The owner restores the calling task's
 CUDA stream and device context before publishing any successful step.
+
+## Precision
+
+Choose the precision with the length, for example `L = 1.0f0` and
+`ParticleSet{1,Float32}`. Empty species also need to match. Ranks check
+their configuration types before any typed payload exchange. The Float32
+grid can have up to `2^24` cells so every global index used in the Gauss
+closure is exactly representable.
+
+Positions, velocities, weights, charges, masses, fields, charge halos,
+Verlet kicks and the clock use the grid precision. Both MPI mean reductions,
+the exclusive scan and the field overlap exchange use that same precision.
+The solver widens the represented coordinates to binary64 for the cell
+chart, matching the checkpoint reader. On six cells over unit length,
+the represented spacing is `Float32(1/6)`. The quotient of `0.5f0` by that
+spacing is just below three, so cell three owns that position.
+
+CIC and TSC evaluate weights and charge scaling in binary64. Each
+contribution rounds to the field precision before accumulation, and
+the gathered face field rounds before the kick. Float32 uses atomic
+compare-and-swap with round-to-nearest addition to retain tiny differences
+until the normal-or-zero check. The wider quantities include the winding
+and work ledgers, optical lifetimes, Philox draws and diagnostics.
+
+Both birth mechanisms classify and replay the rounded positions. A
+position rounding to the period wraps to zero. Source weights, prescribed
+drift and recoil velocities use the grid precision. Recoil speeds round
+toward zero to stay within the photon budget. Bath work and momentum use
+the actual stored velocity after rounding. The source clocks follow
+successive additions in the grid precision.
 
 ## Owned Gauss solve
 
@@ -100,22 +132,28 @@ last owned electric face at each kick phase to supply the left/right
 halo values. The field push leaves both transverse velocities unchanged.
 
 CUDA mask scans compact stayers in original order. Only the actual
-departures are packed on the GPU. Each packed particle has seven
-64-bit words carrying x, all three velocities, weight, ID and tag.
+departures are packed on the GPU. Each packet carries x, all three velocities,
+weight, a UInt64 ID and a UInt32 tag. The Float64 format uses seven 64-bit
+words. The Float32 format packs the five physical values and the tag into
+three words, followed by one full-width ID word.
 The rank exchanges these records through checked host MPI buffers and
 uploads arrivals to candidate device storage. Species charge/mass are
 bound to the agreed ordered population index. The receipt reports the
-seven-word MPI particle payload separately from control and halo messages.
+MPI particle payload separately from control and halo messages.
 The step copies no complete particle or field arrays to the host.
 
 Diagnostics report `last_local_particle_payload_bytes` as the MPI particle
 bytes sent and received. The additional `last_local_particle_host_staging`
 receipt gives packet bytes for each movement in the last accepted migration.
-`download` counts 56 bytes per neighbor departure or 64 per direct departure,
-including the temporary destination word. `exchange` counts 56 bytes per
-departure sent over MPI. `upload` counts 56 bytes per arrival. These counts
-exclude control, halo, source and diagnostic transfers. Repartition and
-an adopted rebalance reset the migration counts.
+Direct downloads include the temporary destination word. The counts
+exclude control, halo, source and diagnostic transfers.
+
+| Precision | Neighbor download per departure | Direct download per departure | MPI send per departure | Upload per arrival |
+|---|---:|---:|---:|---:|
+| Float32 | 32 bytes | 40 bytes | 32 bytes | 32 bytes |
+| Float64 | 56 bytes | 64 bytes | 56 bytes | 56 bytes |
+
+Repartition and an adopted rebalance reset the migration counts.
 
 `migration=:neighbor` is the default. It requires strictly less than
 half a cell of represented displacement and at most one checked logical
@@ -127,7 +165,7 @@ arrivals from the right. If both exits lead to the same remote cell,
 the sign of the drift selects the packet. [Single-device checks](../benchmark/measurements/slab_routes_2026_12_28/README.md)
 verify the packet order and the half-period qualification reference.
 
-Fixed step size, native normal-or-zero Float64, shape/ownership,
+Fixed step size, native normal-or-zero values, shape/ownership,
 resident numeric range, packet lengths and species counts are checked.
 Collective admission and device synchronization precede pointer and
 phase publication. Expected candidate failures leave the last
@@ -135,7 +173,9 @@ accepted public fields, particles, clocks and transfer receipt intact
 on all ranks. Communication, fatal resource or driver failures and
 interrupts are outside this recovery contract. Displacement limits
 alone provide no plasma stability guarantee. Refetch the local
-`st.fields` and particle leaves after mutation.
+`st.fields` and particle leaves after mutation. Keep the original
+`ParticleSet` objects in `st.species`. Replacing one with a clone that
+shares its arrays fails before publication.
 
 ## Direct rank routing and periodic winding
 
@@ -144,11 +184,11 @@ include both signs at the seam and at an interior partition cut.
 
 Set `migration=:arbitrary` on all ranks to permit a drift across any
 slab and repeated traversals of the periodic domain. The device divides
-the product of the normal Float64 timestep and absolute half-kicked
+the product of the normal timestep and absolute half-kicked
 velocity by the periodic length using their original binary significands
 and exponents. A two-word integer product recovers the quotient and
 rounds the normal remainder once. The raw floating-point displacement
-can exceed the Float64 range. A nonzero subnormal remainder rejects the
+can exceed the particle precision’s range. A nonzero subnormal remainder rejects the
 candidate. The absolute complete-domain quotient must be below `2^52`,
 and the final signed winding after endpoint wrapping may have magnitude
 up to `2^52`. The device combines the signed, rounded remainder with
@@ -159,8 +199,8 @@ separate from the physical timestep needed to resolve the motion.
 
 Each GPU classifies the destination by a binary search of a device copy
 of the slab upper bounds and compacts stayers. Only migrants enter the host routing buffer, with
-an eighth temporary word carrying the destination. A checked typed MPI
-exchange forwards the seven physical words directly to that owner. Each
+one extra word carrying the destination. A checked typed MPI
+exchange forwards the physical record directly to that owner. Each
 rank checks arrival capacity and validates the recorded position against
 its own slab before charge deposition. Arrivals follow local stayers in
 source-rank order and retain their order within each source. The Gauss
@@ -346,9 +386,9 @@ because atomic scatter and reduction trees round in execution order.
 fresh generation on a shared filesystem. The rank-zero manifest
 publishes only after all shards close. Prior generations are retained
 for existing readers. `load_mpi_checkpoint!(st, dir)` defaults to the
-saved rank count, rank order and slab layout. Saves write schema 5 (CIC,
+saved rank count, rank order and slab layout. Float64 saves write schema 5 (CIC,
 neighbor migration), 6 (CIC, arbitrary migration), 7 (TSC, neighbor
-migration) or 8 (TSC, arbitrary migration); the TSC schemas bind the
+migration) or 8 (TSC, arbitrary migration). The TSC schemas bind the
 configured shape. The manifest records `layout`, the vector of each
 rank's inclusive upper cell, and every shard records its owned bounds in
 that layout. For schemas 1 to 4, restore reconstructs the uniform layout
@@ -373,6 +413,11 @@ replays both products of the latest batch on their physical owner devices.
 An incompatible native optical implementation rejects the restart before
 publication.
 
+Float32 checkpoints use schemas 21–36. Add 16 to the corresponding
+Float64 schema 5–20, preserving the shape, migration and source ordering.
+All Float32 layouts are explicit. The reader requires matching precision
+even when changing the number of ranks.
+
 Before creating a checkpoint generation, the writer also replays the latest
 birth positions and velocities on their physical owners. It verifies the
 optical depths on the GPUs that own the neutral stock. When the last step
@@ -389,8 +434,8 @@ stepping uses only the opening and closing prefixes. See the
 [clock and batch tests](../benchmark/measurements/device_source_history_2026_12_28/README.md).
 
 The [host source tests](../test/device/support/cuda_slab_sources.jl)
-use three MPI readers and two or five saved slabs for schemas 13 through
-20. They check the full-width product IDs, source phase, particle rows,
+use three MPI readers and two or five saved slabs for schemas 13–20
+and 29–36. They check the full-width product IDs, source phase, particle rows,
 cyclic optical records and latest-batch masks. Rejection cases include a
 changed tag on one rank, an exhausted ID namespace and an ID that belongs
 to an unspent neutral. These tests use host-generated optical depths.
@@ -459,10 +504,12 @@ The receipt holds `changed`, `previous_layout`, `layout`,
 `max_load` describe the layout in effect after the call. Its
 `local_host_staging` field reports this rank's host traffic in bytes.
 `download` includes 8 bytes per owned histogram cell and, on adoption,
-52 bytes per particle and 16 per field cell in the owned snapshot.
+the owned snapshot. Float32 snapshots use 32 bytes per particle and
+8 per field cell. Float64 snapshots use 52 and 16, respectively.
 `exchange` includes only data sent to other ranks. Nonroot ranks send
 8 bytes per owned count to rank zero. Field and particle sends contribute
-16 bytes per field cell and 56 per particle record. `upload` counts the
+8 bytes per field cell and 32 per particle record in Float32, or 16 and
+56 in Float64. `upload` counts the
 new owned state and the 8-byte-per-rank owner table after adoption.
 `local_host_staged_bytes` is their sum. Rank zero temporarily holds the
 global `8*N` byte histogram. Other ranks hold only their local counts.
@@ -483,6 +530,12 @@ higher-dimensional domains and electromagnetic dynamics remain separate
 capabilities.
 
 ## One-device qualification on Windows
+
+The [two-precision comparison](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md)
+uses the same local CUDA kernels as the stepper. It checks charge and
+field values, two Verlet steps, migration records, winding and the source
+kernels on a single device. The changed-layout MPI reader checks run on
+the host. Neither experiment qualifies transport between GPUs.
 
 [CUDA slab kernel tests](../test/device/cuda_slab_kernels.jl) ran with
 device memory and scalar indexing disabled on an RTX PRO 4000 Blackwell.
@@ -567,7 +620,7 @@ the final barrier. A repeated parent UUID or missing device fails admission.
 Two GPUs exercise a changed slab layout at fixed rank count. A changed rank
 count needs at least two distinct launch sizes.
 
-The worker exercises schemas 5–20 on 32 cells over length 16 with
+The worker exercises schemas 5–36 on 32 cells over length 16 with
 `dt = 1/32`. It advances two species with unequal masses and marker weights,
 including an initially empty population on some ranks. The
 [reference](../benchmark/cuda_mpi_electrostatic/reference.jl) solves Gauss's
@@ -576,8 +629,11 @@ winding and integrated current, particle IDs, source transfers and energies.
 It shares the integer Philox primitive and key derivation with the solver.
 It constructs the ID and birth counters, optical thresholds and recoil
 independently. The [comparisons](../benchmark/cuda_mpi_electrostatic/checks.jl)
-allow `4096eps(Float64) * max(1, abs(reference))` per numerical component for
-these two steps, with an absolute projected Gauss limit of `1024eps(Float64)`.
+allow `4096eps(Float64) * max(1, abs(reference))` per Float64 component
+for these two steps, with an absolute projected Gauss limit of
+`1024eps(Float64)`. The Float32 limits are `64eps(Float32)` at the same
+component scale and `64eps(Float32)` for absolute projected Gauss error.
+Both precisions retain the Float64 limit for optical depth.
 The extra neutral-pair control moves both partners half a period. Its individual
 charge densities overflow unless the coincident pair cancels before deposition.
 
@@ -587,7 +643,7 @@ populations. They must preserve every field and particle bit, source phase,
 optical record and winding receipt across redistribution, then match both
 the uninterrupted run and the reference. The suite also checks collective
 rejection of duplicate IDs, a wrong timestep on one rank, an overflowing
-bath after migration, a damaged shard and an unsupported rank-count change
+bath transfer or a subnormal cold-bath endpoint after migration, a damaged shard and an unsupported rank-count change
 without repartition.
 
 The worker collects explicit observations on rank zero outside timed solver

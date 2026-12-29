@@ -1,5 +1,5 @@
 const _DCP_WIND_LIMIT = Int64(1) << 52
-const _DCP_ROUTED_WORDS = _DCP_WORDS + 1
+@inline _dcp_routed_words(T) = _dcp_words(T) + 1
 
 @inline function _dcp_binary(x::Float64)
     word = reinterpret(UInt64, x)
@@ -84,6 +84,24 @@ end
     return remainder, quotient, resolved && 0 <= remainder < L
 end
 
+# A product of two binary32 significands has at most 48 bits. Its exact
+# dyadic remainder has at most that many bits and is in binary64 range.
+# Reuse the integer divider and round the remainder once to binary32 before
+# adding it to the position. The winding uses the same integer limit.
+@inline function _dcp_drift_residue(h::Float32, v::Float32, L::Float32)
+    exact, quotient, valid = _dcp_drift_residue(Float64(h), Float64(v), Float64(L))
+    # An exact value just below floatmin could round up to floatmin.
+    # Reject it under the same pre-rounding rule as the wider divider.
+    if !valid || (0 < exact < Float64(floatmin(Float32)))
+        return 0.0f0, Int64(0), false
+    end
+    remainder, represented = _cye_store(exact, Float32)
+    if remainder == L
+        return 0.0f0, quotient + Int64(1), represented
+    end
+    return remainder, quotient, represented
+end
+
 @inline function _dcp_negative_endpoint(x, remainder, L)
     # Here 0 <= x < remainder < L. Subtract nearby values first when
     # L - remainder is exact, even for a very small wrapped endpoint.
@@ -107,7 +125,7 @@ end
 
 @inline function _dcp_general_wrap(x, h, v, L)
     remainder, quotient, resolved = _dcp_drift_residue(h, v, L)
-    resolved || return (0.0, Int64(0), false)
+    resolved || return (zero(x), Int64(0), false)
     return _dcp_wrap_residue(x, remainder, quotient, v < 0, L)
 end
 
@@ -120,7 +138,7 @@ end
             return CUDA.sub_rn(x, remainder), -quotient, true
         end
         value = _dcp_negative_endpoint(x, remainder, L)
-        return value >= L ? (0.0, -quotient, true) : (value, -quotient - Int64(1), true)
+        return value >= L ? (zero(x), -quotient, true) : (value, -quotient - Int64(1), true)
     end
     # A crossing requires the larger operand to be at least L/2, so
     # subtracting it from L is exact. Subtracting x first can round a
@@ -131,7 +149,7 @@ end
         return CUDA.sub_rn(small, room), quotient + Int64(1), true
     end
     value = CUDA.add_rn(x, remainder)
-    return value >= L ? (0.0, quotient + Int64(1), true) : (value, quotient, true)
+    return value >= L ? (zero(x), quotient + Int64(1), true) : (value, quotient, true)
 end
 
 # Binary search for the zero-based owner of a cell in 1:uppers[end].
@@ -150,7 +168,7 @@ end
 end
 
 @inline function _dcp_path_means(base0, f0, base1, f1, n, weight, q, wind)
-    charge, charged = _cye_product(weight, q)
+    charge, charged = _cye_product(Float64(weight), Float64(q))
     charged || return (0.0, 0.0, false)
     _ch_zero(charge) && return (0.0, 0.0, true)
     # Fold the winding into the cell displacement before normalizing so a
@@ -260,14 +278,15 @@ function _dcp_pack_routed!(
     p = _ch_index()
     if p <= count
         @inbounds if !iszero(mask[p])
-            offset = _DCP_ROUTED_WORDS * (Int(scan[p]) - 1)
-            if !(0 <= offset <= length(send) - _DCP_ROUTED_WORDS)
+            stride = _dcp_routed_words(eltype(x))
+            offset = stride * (Int(scan[p]) - 1)
+            if !(0 <= offset <= length(send) - stride)
                 _ch_flag!(status, 4, p, 6)
                 return nothing
             end
             record = _dcp_record(x[p], vx[p], v2[p], v3[p], weight[p], id[p], tag[p])
             _dcp_store_record!(send, offset, record)
-            send[offset+8] = UInt64(destination[p])
+            send[offset+stride] = UInt64(destination[p])
         end
     end
     return nothing
@@ -321,7 +340,7 @@ function _dcp_prepare_general!(st, h, shape, halo)
             if iszero(sent)
                 return (kept = kept, sent = sent, packets = UInt64[], winding = winding)
             end
-            packet = _CHI(undef, _DCP_ROUTED_WORDS * sent)
+            packet = _CHI(undef, _dcp_routed_words(typeof(h)) * sent)
             _ch_launch!(
                 st,
                 "slab destination packing",
@@ -344,25 +363,27 @@ function _dcp_prepare_general!(st, h, shape, halo)
     end
 end
 
-function _dcp_routed_send(p, st)
+function _dcp_routed_send(p, st, T = Float64)
+    stride = _dcp_routed_words(T)
+    payload = _dcp_words(T)
     nwords = length(p.packets)
-    nwords == _DCP_ROUTED_WORDS * p.sent ||
+    nwords == stride * p.sent ||
         throw(ArgumentError("MPI/CUDA slab routed departure packet size differs"))
     counts = zeros(Cint, st.size)
-    for offset = 0:_DCP_ROUTED_WORDS:nwords-1
-        target = p.packets[offset+_DCP_ROUTED_WORDS]
+    for offset = 0:stride:nwords-1
+        target = p.packets[offset+stride]
         target < UInt64(st.size) && target != UInt64(st.rank) ||
             throw(ArgumentError("MPI/CUDA slab departure destination is invalid"))
         index = Int(target) + 1
-        counts[index] = _CH._check_mpi_count(Int(counts[index]) + _DCP_WORDS, "routed send words")
+        counts[index] = _CH._check_mpi_count(Int(counts[index]) + payload, "routed send words")
     end
     offsets, count = _CH._mpi_byte_displacements(counts)
     words = Vector{UInt64}(undef, count)
     cursors = Int.(offsets) .+ 1
-    for offset = 0:_DCP_ROUTED_WORDS:nwords-1
-        dest = Int(p.packets[offset+_DCP_ROUTED_WORDS]) + 1
-        copyto!(words, cursors[dest], p.packets, offset + 1, _DCP_WORDS)
-        cursors[dest] += _DCP_WORDS
+    for offset = 0:stride:nwords-1
+        dest = Int(p.packets[offset+stride]) + 1
+        copyto!(words, cursors[dest], p.packets, offset + 1, payload)
+        cursors[dest] += payload
     end
     return counts, offsets, words
 end
@@ -370,20 +391,20 @@ end
 function _dcp_route_general(st, packed)
     return map(packed) do p
         send_counts, send_offsets, send = _dcp_stage(st, "rank-routed migrant preparation") do
-            _dcp_routed_send(p, st)
+            _dcp_routed_send(p, st, typeof(st.configuration.dt))
         end
         _dcp_exchange_routed(st, send_counts, send_offsets, send, p.kept)
     end
 end
 
 function _dcp_exchange_routed(st, send_counts, send_offsets, send, kept)
+    payload = _dcp_words(typeof(st.configuration.dt))
     recv_counts = _DCPMPI.Alltoall(_DCPMPI.UBuffer(send_counts, 1), st.comm)
     recv_offsets, recv = _dcp_stage(st, "rank-routed arrival allocation") do
-        all(c -> c >= 0 && rem(c, _DCP_WORDS) == 0, recv_counts) &&
-            iszero(recv_counts[st.rank+1]) ||
+        all(c -> c >= 0 && rem(c, payload) == 0, recv_counts) && iszero(recv_counts[st.rank+1]) ||
             throw(ArgumentError("MPI/CUDA slab routed arrival word count is invalid"))
         offsets, count = _CH._mpi_byte_displacements(recv_counts)
-        kept + count ÷ _DCP_WORDS <= _DCP_LIMIT ||
+        kept + count ÷ payload <= _DCP_LIMIT ||
             throw(ArgumentError("MPI/CUDA slab routed arrivals exceed local capacity"))
         offsets, Vector{UInt64}(undef, count)
     end

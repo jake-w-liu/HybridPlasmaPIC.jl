@@ -1,7 +1,7 @@
 # Host payload of one owned particle (x, three velocities, weight, id and tag)
 # and of one owned cell (rho and Ex), as copied by the rank-local snapshot.
-const _DCP_PARTICLE_HOST_BYTES = 5 * sizeof(Float64) + sizeof(UInt64) + sizeof(UInt32)
-const _DCP_CELL_HOST_BYTES = 2 * sizeof(Float64)
+_dcp_particle_host_bytes(T) = 5 * sizeof(T) + sizeof(UInt64) + sizeof(UInt32)
+_dcp_cell_host_bytes(T) = 2 * sizeof(T)
 
 function _dcp_layout_widths(layout)
     widths = Vector{Cint}(undef, length(layout))
@@ -133,7 +133,7 @@ end
 
 function _dcp_host_particle_bytes(species)
     markers = sum(p -> BigInt(length(p.weight)), species; init = BigInt(0))
-    return _DCP_PARTICLE_HOST_BYTES * markers
+    return _dcp_particle_host_bytes(eltype(first(species).weight)) * markers
 end
 
 """
@@ -187,13 +187,13 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
         loads.adopt || return receipt(false, histogram_bytes, histogram_sent, BigInt(0))
 
         saved = _dcp_snapshot_locked(st; include_stock = false)
-        cell_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(saved.fields.rho))
+        T = typeof(cfg.dt)
+        cell_bytes = _dcp_cell_host_bytes(T) * BigInt(length(saved.fields.rho))
         download = histogram_bytes + _dcp_host_particle_bytes(saved.species) + cell_bytes
         fields, species = _dcp_stage(st, "rebalance candidate allocation") do
             lower, upper = _dcp_layout_bounds(layout, st.rank)
             count = upper - lower + 1
-            candidate =
-                (rho = Vector{Float64}(undef, count), Ex = Vector{Float64}(undef, count))
+            candidate = (rho = Vector{T}(undef, count), Ex = Vector{T}(undef, count))
             (candidate, [_dcp_restart_population(q, m) for (q, m) in cfg.species])
         end
         # Each rank reads only its own snapshot: one round, one shard per reader.
@@ -214,10 +214,10 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
         end
         all(iszero, _DCPMPI.Allreduce(balance, +, st.comm)) ||
             throw(ArgumentError("MPI/CUDA slab particle inventory changed during rebalance"))
-        field_bytes = _DCP_CELL_HOST_BYTES * BigInt(field_sent)
-        record_bytes = _DCP_WORDS * sizeof(UInt64) * BigInt(routed)
+        field_bytes = _dcp_cell_host_bytes(T) * BigInt(field_sent)
+        record_bytes = _dcp_words(T) * sizeof(UInt64) * BigInt(routed)
         exchange = histogram_sent + field_bytes + record_bytes
-        owned_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(fields.rho))
+        owned_bytes = _dcp_cell_host_bytes(T) * BigInt(length(fields.rho))
         upload = _dcp_host_particle_bytes(species) + owned_bytes + sizeof(Int64) * BigInt(ranks)
         state = (; fields, species, transfer = (0, 0), winding = st.winding)
         # The ready snapshot validated accepted ID witnesses. Routing copies

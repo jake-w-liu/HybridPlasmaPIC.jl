@@ -1,0 +1,233 @@
+Original run SHA256 5030ede2a79d1d8f1c579be57a2eaccc8551ec7e8f08cbffb73eb992f07d2c01
+2026-12-29T21:14:40.5500336+08:00 22983848 KiB free. Julia 1.13.6 --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing --project=../cu641 ../gpu-controls.jl
+(julia = v"1.13.6", cuda = v"6.4.1", mpi = v"0.20.29", gpu = "NVIDIA RTX PRO 4000 Blackwell", blas = "1")
+[testset] depth=2 seconds=1.8 compile=1.8 name=Slab configuration and source precision (Float32)
+[testset] depth=2 seconds=1.1 compile=1.1 name=Slab configuration and source precision (Float64)
+[testset] depth=1 seconds=4.8 compile=4.7 name=device/cuda_host_slab_precision.jl
+
+Two-cell CUDA slab with CIC() in Float64: Error During Test at AUDIT\src\test\device\cuda_slab_kernels.jl:29
+  Test threw exception
+  Expression: all(iszero, launch!(K._dcp_owned!, x, geo..., counts, 4))
+  InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._dcp_owned!(::CUDACore.CuDeviceVector{Int64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}, ::Float64, ::Float64, ::Int64, ::Int64, ::Int64, ::CIC, ::CUDACore.CuDeviceVector{Int64, 1}, ::Int64) resulted in invalid LLVM IR
+  Reason: unsupported dynamic function invocation (call to round)
+  Stacktrace:
+   [1] floor
+     @ .\rounding.jl:479
+   [2] _ch_stencil
+     @ AUDIT\src\ext\cuda_hybrid\kernels.jl:76
+   [3] _cye_location
+     @ AUDIT\src\ext\cuda_yee_em\kernels.jl:18
+   [4] _cye_location
+     @ AUDIT\src\ext\cuda_yee_em\kernels.jl:24
+   [5] _cye_grid_location
+     @ AUDIT\src\ext\cuda_yee_em\kernels.jl:36
+[intervening output omitted]
+ERROR: LoadError: Some tests did not pass: 304 passed, 332 failed, 230 errored, 0 broken.
+in expression starting at AUDIT\src\test\runtests.jl:120
+in expression starting at AUDIT\gpu-controls.jl:12
+exit 1
+
+Original run SHA256 228ad45c104a3ca1a6c085dcabf8cb86a4ffb585578831aa777f3a96c6056dcf
+2026-12-29T21:19:57.6385174+08:00 12631364 KiB free, 21997 MiB VRAM free. Julia 1.13.6 --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing --project=../cu641 ../retest.jl
+(julia = v"1.13.6", cuda = v"6.4.1", name = "NVIDIA RTX PRO 4000 Blackwell", mods = 2, opt = 2, check = 0)
+Tuple{Symbol, VersionNumber}[(:CUDA, v"6.4.1"), (:CUDACore, v"6.4.1"), (:GPUCompiler, v"2.10.1"), (:LLVM, v"9.13.3")]
+(name = "CUDA primitive floor", T = Float64, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ AUDIT\compiler.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ JULIA_DEPOT\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(name = "CUDA primitive floor", T = Float32, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float32, 1}, ::CUDACore.CuDeviceVector{Float32, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ AUDIT\compiler.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ JULIA_DEPOT\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(project = "src",)
+(name = "slab owner", T = Float64, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._dcp_owned!(::CUDACore.CuDeviceVector{Int64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}, ::Float64, ::Float64, ::Int64, ::Int64, ::Int64, ::CIC, ::CUDACore.CuDeviceVector{Int64, 1}, ::Int64) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] _ch_stencil
+   @ AUDIT\src\ext\cuda_hybrid\kernels.jl:76
+ [3] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:18
+ [4] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:24
+ [5] _cye_grid_location
+(name = "slab owner", T = Float32, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._dcp_owned!(::CUDACore.CuDeviceVector{Int64, 1}, ::CUDACore.CuDeviceVector{Float32, 1}, ::Float32, ::Float32, ::Int64, ::Int64, ::Int64, ::CIC, ::CUDACore.CuDeviceVector{Int64, 1}, ::Int64) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] _ch_stencil
+   @ AUDIT\src\ext\cuda_hybrid\kernels.jl:76
+ [3] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:18
+ [4] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:24
+ [5] _cye_grid_location
+(passes = Bool[0, 0, 0, 0],)
+ERROR: LoadError: AssertionError: all(passes)
+Stacktrace:
+ [1] top-level scope
+   @ AUDIT\compiler.jl:51
+ [2] include(mapexpr::Function, mod::Module, _path::String)
+   @ Base .\Base.jl:310
+ [3] top-level scope
+   @ AUDIT\retest.jl:1
+ [4] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [5] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [6] _start()
+   @ Base .\client.jl:577
+in expression starting at AUDIT\compiler.jl:51
+in expression starting at AUDIT\retest.jl:1
+exit 1
+
+Original run SHA256 e79001652fc1b4351460e52c18b29194ee8f7fc2503c0631948a4a91bac22f19
+2026-12-29T21:22:29.6422402+08:00 22356592 KiB free, 21493 MiB VRAM free. Julia 1.13.6 --threads=1,0 --heap-size-hint=1250M --compiled-modules=no --project=../cu641 ../retest.jl
+(julia = v"1.13.6", cuda = v"6.4.1", name = "NVIDIA RTX PRO 4000 Blackwell", mods = 0, opt = 2, check = 0)
+Tuple{Symbol, VersionNumber}[(:CUDA, v"6.4.1"), (:CUDACore, v"6.4.1"), (:GPUCompiler, v"2.10.1"), (:LLVM, v"9.13.3")]
+(name = "CUDA primitive floor", T = Float64, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ AUDIT\compiler.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ JULIA_DEPOT\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(name = "CUDA primitive floor", T = Float32, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float32, 1}, ::CUDACore.CuDeviceVector{Float32, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ AUDIT\compiler.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ JULIA_DEPOT\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(project = "src",)
+(name = "slab owner", T = Float64, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._dcp_owned!(::CUDACore.CuDeviceVector{Int64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}, ::Float64, ::Float64, ::Int64, ::Int64, ::Int64, ::CIC, ::CUDACore.CuDeviceVector{Int64, 1}, ::Int64) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] _ch_stencil
+   @ AUDIT\src\ext\cuda_hybrid\kernels.jl:76
+ [3] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:18
+ [4] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:24
+ [5] _cye_grid_location
+(name = "slab owner", T = Float32, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._dcp_owned!(::CUDACore.CuDeviceVector{Int64, 1}, ::CUDACore.CuDeviceVector{Float32, 1}, ::Float32, ::Float32, ::Int64, ::Int64, ::Int64, ::CIC, ::CUDACore.CuDeviceVector{Int64, 1}, ::Int64) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] _ch_stencil
+   @ AUDIT\src\ext\cuda_hybrid\kernels.jl:76
+ [3] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:18
+ [4] _cye_location
+   @ AUDIT\src\ext\cuda_yee_em\kernels.jl:24
+ [5] _cye_grid_location
+(passes = Bool[0, 0, 0, 0],)
+ERROR: LoadError: AssertionError: all(passes)
+Stacktrace:
+ [1] top-level scope
+   @ AUDIT\compiler.jl:51
+ [2] include(mapexpr::Function, mod::Module, _path::String)
+   @ Base .\Base.jl:310
+ [3] top-level scope
+   @ AUDIT\retest.jl:1
+ [4] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [5] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [6] _start()
+   @ Base .\client.jl:577
+in expression starting at AUDIT\compiler.jl:51
+in expression starting at AUDIT\retest.jl:1
+exit 1
+
+Original run SHA256 08339887737a8a5caa02ce10dce2cc234b8817303b68c37bdb2afc22d9bee723
+2026-12-29T21:25:25.0193191+08:00 17926876 KiB free, 21495 MiB VRAM free. Julia 1.13.5 --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing --project=../cu641 ../floor.jl
+(julia = v"1.13.5", cuda = v"6.4.1", name = "NVIDIA RTX PRO 4000 Blackwell", mods = 2, opt = 2, check = 0)
+Tuple{Symbol, VersionNumber}[(:LLVM, v"9.13.3"), (:GPUCompiler, v"2.10.1"), (:CUDACore, v"6.4.1"), (:CUDA, v"6.4.1")]
+(name = "CUDA primitive floor", T = Float64, status = :pass)
+(name = "CUDA primitive floor", T = Float32, status = :pass)
+(passes = Bool[1, 1],)
+exit 0
+
+Original run SHA256 e81a0ed33f13cb6f26d90b198a6b0ca32a25a0d3c90c143dfc8263f40608b399
+2026-12-29T21:25:37.8224616+08:00 19320792 KiB free, 21724 MiB VRAM free. Julia 1.13.6 --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing --project=../cu641 -O1 --check-bounds=yes ../floor.jl
+(julia = v"1.13.6", cuda = v"6.4.1", name = "NVIDIA RTX PRO 4000 Blackwell", mods = 2, opt = 1, check = 1)
+Tuple{Symbol, VersionNumber}[(:CUDA, v"6.4.1"), (:CUDACore, v"6.4.1"), (:GPUCompiler, v"2.10.1"), (:LLVM, v"9.13.3")]
+(name = "CUDA primitive floor", T = Float64, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ AUDIT\floor.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ JULIA_DEPOT\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(name = "CUDA primitive floor", T = Float32, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float32, 1}, ::CUDACore.CuDeviceVector{Float32, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ AUDIT\floor.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ JULIA_DEPOT\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(passes = Bool[0, 0],)
+ERROR: LoadError: AssertionError: all(passes)
+Stacktrace:
+ [1] top-level scope
+   @ AUDIT\floor.jl:38
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at AUDIT\floor.jl:38
+exit 1

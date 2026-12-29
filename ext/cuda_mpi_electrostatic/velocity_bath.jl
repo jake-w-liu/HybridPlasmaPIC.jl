@@ -129,15 +129,26 @@ function _dcp_bath_kick!(
                 _CH._CounterCellStream(key, id % UInt32, UInt32(id >> 32), step, prefix, 0x0000ffff)
             cursor = _CH._counter_cursor()
             before = (v[1][p], v[2][p], v[3][p])
-            v1, ok1, cursor = _ces_bath_axis(before[1], stream, cursor, attenuation, noise)
-            v2, ok2, cursor = _ces_bath_axis(before[2], stream, cursor, attenuation, noise)
-            v3, ok3, cursor = _ces_bath_axis(before[3], stream, cursor, attenuation, noise)
+            v1, ok1, cursor = _ces_bath_axis(Float64(before[1]), stream, cursor, attenuation, noise)
+            v2, ok2, cursor = _ces_bath_axis(Float64(before[2]), stream, cursor, attenuation, noise)
+            v3, ok3, cursor = _ces_bath_axis(Float64(before[3]), stream, cursor, attenuation, noise)
             if cursor.exhausted || !(ok1 && ok2 && ok3)
                 _ch_flag!(status, 4, p, 0)
                 return nothing
             end
-            after = (v1, v2, v3)
-            delta = _ces_bath_particle_transfer(before, after, mass, weight[p])
+            # Charge work and momentum for the endpoint actually published.
+            rounded = map(x -> _cye_store(x, eltype(weight)), (v1, v2, v3))
+            if !all(last, rounded)
+                _ch_flag!(status, 4, p, 0)
+                return nothing
+            end
+            after = map(first, rounded)
+            delta = _ces_bath_particle_transfer(
+                map(Float64, before),
+                map(Float64, after),
+                Float64(mass),
+                Float64(weight[p]),
+            )
             if !all(isfinite, delta)
                 _ch_flag!(status, 4, p, 4)
                 return nothing

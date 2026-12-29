@@ -128,7 +128,11 @@ particle column by ID, including IDs above 2⁵³ and signed zeros. It also
 checks winding agreement, the bath ledger and global ID uniqueness.
 Second-round checksum, ownership and winding failures must reach all ranks
 before a retry. [Supply and photoionization cases](../test/device/support/cuda_slab_sources.jl)
-extend this check through schema 20.
+cover the growth policies. The Float64 reader accepts schemas 1–20.
+Float32 uses explicit layouts in 21–36, with the same ordering as 5–20.
+Changing rank count or cuts preserves the original floating-point type.
+The [two-precision reader rerun](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md)
+also checks collective rejection of conflicting rank precisions.
 
 At `239bb0ca`, all three readers passed 182 checks each with
 [CUDA.jl 6.4.1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51901713709/job/160466475984)

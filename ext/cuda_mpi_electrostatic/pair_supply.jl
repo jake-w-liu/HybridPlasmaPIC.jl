@@ -1,9 +1,9 @@
-const _DCPPairPhase = @NamedTuple{
+const _DCPPairPhase{T} = @NamedTuple{
     initial_counts::NTuple{2,Int64},
     initial_max_id::UInt64,
     born::Int,
     last_born::Int,
-    last_opening::Float64,
+    last_opening::T,
 }
 
 function _dcp_pair_configuration(settings, species)
@@ -11,7 +11,11 @@ function _dcp_pair_configuration(settings, species)
     cfg === nothing && return nothing
     cfg.capacity <= _DCP_LIMIT ||
         throw(ArgumentError("MPI/CUDA pair reservoir exceeds the ordinal packet range"))
-    return merge(cfg, (routing = :distributed_philox_ordinal_owner,))
+    T = typeof(first(species).q)
+    weight = _cex_scalar(T, settings.weight, "pair supply weight")
+    velocity =
+        map(x -> _cex_scalar(T, x, "pair supply drift"), get(settings, :velocity, cfg.velocity))
+    return merge(cfg, (; weight, velocity, routing = :distributed_philox_ordinal_owner))
 end
 
 function _dcp_pair_phase(cfg, phase, time, step, dt)
@@ -19,7 +23,7 @@ function _dcp_pair_phase(cfg, phase, time, step, dt)
         phase === nothing || throw(ArgumentError("MPI/CUDA slab has an unexpected pair phase"))
         return nothing
     end
-    phase isa _DCPPairPhase &&
+    phase isa _DCPPairPhase{typeof(dt)} &&
         all(n -> 0 <= n <= typemax(Int64) - cfg.capacity, phase.initial_counts) ||
         throw(ArgumentError("MPI/CUDA pair supply phase or global count differs"))
     _ces_pair_check_namespace(phase.initial_max_id, cfg.capacity)
@@ -31,7 +35,7 @@ function _dcp_pair_phase(cfg, phase, time, step, dt)
         throw(ArgumentError("MPI/CUDA pair supply differs from the accepted rate clock"))
     opened = phase.last_opening
     if iszero(step)
-        isequal(opened, 0.0) && iszero(phase.born) && iszero(phase.last_born) ||
+        isequal(opened, zero(dt)) && iszero(phase.born) && iszero(phase.last_born) ||
             throw(ArgumentError("MPI/CUDA initial pair phase contains births"))
     else
         isequal(opened, _CH._fixed_step_replayed_time(dt, step - 1)) &&
@@ -61,7 +65,7 @@ function _dcp_pair_seed(comm, cfg, species)
             initial_max_id = highest,
             born = 0,
             last_born = 0,
-            last_opening = 0.0,
+            last_opening = zero(cfg.weight),
         )
     end
 end
@@ -444,11 +448,12 @@ function _dcp_grow_pair_supply(st, settled, phase, optical_prefixes)
         isempty(ordinals) && return settled.particles, settled.workspace
         added = length(ordinals)
         counts = Tuple(length(ps.weight) for ps in settled.particles)
-        particles = _CHParticle[]
+        T = typeof(cfg.dt)
+        particles = _CXParticle{1,T}[]
         for (ps, n) in zip(settled.particles, counts)
             dest = _dcp_particles(n + added, ps.q, ps.m)
             if n > 0
-                for (out, input) in zip(_ch_binding(dest), _ch_binding(ps))
+                for (out, input) in zip(_cx_binding(dest), _cx_binding(ps))
                     copyto!(out, 1, input, 1, n)
                 end
             end
@@ -459,8 +464,8 @@ function _dcp_grow_pair_supply(st, settled, phase, optical_prefixes)
             "resident paired endpoint injection",
             _dcp_pair_births!,
             added,
-            _ch_binding(particles[1]),
-            _ch_binding(particles[2]),
+            _cx_binding(particles[1]),
+            _cx_binding(particles[2]),
             counts,
             _ch_device_vector(ordinals),
             phase.initial_max_id,
@@ -476,7 +481,7 @@ function _dcp_grow_pair_supply(st, settled, phase, optical_prefixes)
             _dcp_shape(cfg),
             Val(photo),
         )
-        workspace = [_dcp_motion(length(ps.weight), _dcp_is_arbitrary(cfg)) for ps in particles]
+        workspace = [_dcp_motion(length(ps.weight), _dcp_is_arbitrary(cfg), T) for ps in particles]
         _dcp_validate_particles(st, particles)
         particles, workspace
     end
@@ -541,7 +546,7 @@ function _dcp_pair_birth_replay!(
         @inbounds id = leaves[6][p]
         slot = _dcp_pair_slot(id, origin, born, species)
         if slot >= first
-            position, represented = _ces_pair_position(_ces_pair_id(origin, slot, 1), key, L)
+            position, represented = _dcp_source_position(Val(false), origin, slot, key, L)
             represented &&
                 _ces_pair_birth_row!(leaves, p, position, velocity, weight, id, tag, Val(true)) ||
                 _ch_flag!(status, 4, p, 2)
@@ -561,7 +566,7 @@ function _dcp_pair_replay(st, particles, phase)
             "latest committed pair device replay",
             _dcp_pair_birth_replay!,
             length(ps.weight),
-            _ch_binding(ps),
+            _cx_binding(ps),
             phase.initial_max_id,
             phase.born,
             first,

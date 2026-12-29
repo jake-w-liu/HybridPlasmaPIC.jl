@@ -1,0 +1,14 @@
+2026-12-29T21:09:44.2865855+08:00 12621176 KiB free. Julia 1.13.6 --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing --project=../before6 ../original.jl
+(sha = "6627032d845d790aa7dc8d6e699c93a4bd900bd8", julia = v"1.13.6", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:                        | Pass  Total  Time
+Float32 seed gate on original solver |   16     16  0.4s
+Test Summary:                                                | Pass  Total   Time
+Same CUDA leaves, replaced owner admitted on original solver |    2      2  52.2s
+(julia = v"1.13.6", cuda = v"6.6.0", name = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float64, shape = :CIC, cells = 512, markers = 16384, runs = 31, device_input_bytes = 262144, charge_bytes = 4104, median_host_bytes = 1088, median_us = 2061.7000000000003)
+(T = Float64, shape = :TSC, cells = 512, markers = 16384, runs = 31, device_input_bytes = 262144, charge_bytes = 4120, median_host_bytes = 1088, median_us = 2063.0)
+(T = Float64, markers = 16384, downloaded_packet_bytes = 1048576, payload_bytes = 917504, median_pack_us = 2097.0)
+(T = Float64, shape = :CIC, cells = 512, markers = 131072, runs = 31, device_input_bytes = 2097152, charge_bytes = 4104, median_host_bytes = 688, median_us = 74.3)
+(T = Float64, shape = :TSC, cells = 512, markers = 131072, runs = 31, device_input_bytes = 2097152, charge_bytes = 4120, median_host_bytes = 688, median_us = 109.4)
+(T = Float64, markers = 131072, downloaded_packet_bytes = 8388608, payload_bytes = 7340032, median_pack_us = 63.800000000000004)
+exit 0

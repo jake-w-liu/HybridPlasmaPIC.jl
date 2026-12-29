@@ -1,0 +1,14 @@
+Test Summary:                                       | Pass  Total  Time
+Duplicate parent GPU rejection on rank 0 in Float64 |   20     20  6.2s
+Test Summary:                                       | Pass  Total  Time
+Duplicate parent GPU rejection on rank 1 in Float64 |   20     20  6.2s
+Test Summary:                                       |
+Test Summary:                                       |
+Pass
+Pass  Total
+Total  Time
+Time
+Duplicate parent GPU rejection on rank 0 in Float32 |   20     20  1.9s
+
+Duplicate parent GPU rejection on rank 1 in Float32 |   20     20  1.9s
+exit = 0

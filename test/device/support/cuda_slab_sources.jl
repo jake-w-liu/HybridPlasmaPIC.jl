@@ -1,19 +1,24 @@
 # Exercise the host readers and actual MPI routing with two or five source shards and
 # three readers. No CUDA kernel or device transfer runs here.
 function slab_sources(comm, base)
-    @testset "Pair and neutral checkpoint routing, schema $schema" for schema = 13:20
+    @testset "Pair and neutral checkpoint routing, schema $schema" for schema in Iterators.flatten((
+        13:20,
+        29:36,
+    ))
         slab_source_case(comm, base, schema)
     end
 end
 
 function slab_source_case(comm, base, schema)
-    photo = schema >= 17
+    T = schema <= 20 ? Float64 : Float32
+    family = T === Float32 ? schema - 16 : schema
+    photo = family >= 17
     shape = mod(schema - 1, 4) < 2 ? CIC() : TSC()
     migration = isodd(schema) ? :neighbor : :arbitrary
     rank, readers = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     old = isodd(schema) ? [5, 16] : [2, 6, 8, 12, 16]
     target = [2, 9, 16]
-    clock = (initialized = true, time = 1.0, step = 2, last_dt = 0.5)
+    clock = (initialized = true, time = one(T), step = 2, last_dt = T(0.5))
     # Give each shard an uneven share of the neutral stock. The final legal product
     # ID is typemax(UInt64), so even one more reserved ID would overflow.
     capacity = 17
@@ -26,10 +31,10 @@ function slab_source_case(comm, base, schema)
     settings = (; capacity, seed, weight = 1 / 8, tag = UInt32(9))
     rate = photo ? nothing : (; settings..., rate = Float64(capacity))
     reaction = (; settings..., hazard, photon_energy = 1.0, binding_energy = 1.0)
-    seeds = [ParticleSet{1,Float64}(0; q, m) for (q, m) in ((-1, 1), (1, 4))]
+    seeds = [ParticleSet{1,T}(0; q, m) for (q, m) in ((-1, 1), (1, 4))]
     configure(nranks) = E._dcp_seed_config(
         (16,),
-        (1.0,),
+        (one(T),),
         seeds,
         clock.last_dt,
         0.0,
@@ -59,15 +64,16 @@ function slab_source_case(comm, base, schema)
     # is no recoil. In a unit box the PAIR counter's uniform draw is the position.
     identifier(slot, s) = origin - UInt64(2) + UInt64(2slot + s)
     function position(slot)
-        iszero(slot) && return 1 / 32
+        iszero(slot) && return T(1 / 32)
         id = photo ? UInt64(slot) : identifier(slot, 1)
         words = H._philox4x32_10((id % UInt32, UInt32(id >> 32), 0x00000001, 0x50414952), key)
-        return H._counter_unit((UInt64(words[1]) << 32) | UInt64(words[2]), Float64)
+        x = T(H._counter_unit((UInt64(words[1]) << 32) | UInt64(words[2]), Float64))
+        return x == one(T) ? zero(T) : x
     end
     function populations(owned)
         indices = filter(i -> owned[1] <= 1 + floor(Int, 16position(i)) <= owned[2], [0; issued])
         return map(1:2) do s
-            ps = ParticleSet{1,Float64}(length(indices); q = seeds[s].q, m = seeds[s].m)
+            ps = ParticleSet{1,T}(length(indices); q = seeds[s].q, m = seeds[s].m)
             for (p, i) in enumerate(indices)
                 ps.x[1][p] = position(i)
                 ps.id[p] = identifier(i, s)
@@ -82,7 +88,7 @@ function slab_source_case(comm, base, schema)
         rank == 0 || return nothing
         slab_shards(base, configuration, schema, phase, old) do r, owned
             n = owned[2] - owned[1] + 1
-            fields = (rho = zeros(n), Ex = zeros(n))
+            fields = (rho = zeros(T, n), Ex = zeros(T, n))
             row = (; fields, species = populations(owned), transfer = (0, 0))
             migration === :arbitrary && (row = (; row..., winding = (0.0, 0.0)))
             photo ? (; row..., optical_stock = records(r, length(old))) : row
@@ -96,6 +102,8 @@ function slab_source_case(comm, base, schema)
     @test saved == old
     state = E._dcp_remapped_state(reader, base, manifest, saved)
     owned = (rank == 0 ? 1 : target[rank] + 1, target[rank+1])
+    @test eltype(state.fields.Ex) === eltype(state.fields.rho) === T
+    @test all(p -> eltype(p.weight) === T && eltype(only(p.x)) === T, state.species)
     @test isequal(slab_rows.(state.species), slab_rows.(populations(owned)))
     validate(rows) = E._dcp_pair_checkpoint_global(reader, rows, source; admitted_ids = false)
     @test validate(state.species) === nothing
@@ -110,12 +118,12 @@ function slab_source_case(comm, base, schema)
         E._dcp_manifest((; manifest..., phase = with_source(s)), reader; repartition = true)
     too_high = (; source..., initial_max_id = origin + one(UInt64))
     @test_throws "exceeds its UInt64 ID namespace" invalid(too_high)
-    @test_throws "latest pair batch differs" invalid((; source..., last_opening = 0.0))
+    @test_throws "latest pair batch differs" invalid((; source..., last_opening = zero(T)))
     photo || return
     @test isequal(state.optical_stock, expected)
     policy = configuration.photoionization
     @test E._dcp_photo_check_shard(state.optical_stock, policy, rank, readers) === nothing
-    if schema == 17
+    if family == 17
         # Each of the three cyclic owners has at most six neutral records.
         # Three earlier intervals could have admitted eighteen reactions,
         # but all seventeen are due in the first one.
@@ -123,8 +131,8 @@ function slab_source_case(comm, base, schema)
             restricted = (; policy..., hazard, birth_limit)
             cfg = (; reader.configuration..., photoionization = restricted)
             check = HostReader(comm, cfg, target; photo_stock = stock)
-            pair = (; source..., born = capacity, last_born = 0, last_opening = 1.5)
-            at_four = (; phase..., step = 4, time = 2.0, photoionization = pair)
+            pair = (; source..., born = capacity, last_born = 0, last_opening = T(1.5))
+            at_four = (; phase..., step = 4, time = T(2), photoionization = pair)
             E._dcp_checkpoint_phase(at_four, check)
             E._dcp_photo_history(check, at_four, state.optical_stock)
         end

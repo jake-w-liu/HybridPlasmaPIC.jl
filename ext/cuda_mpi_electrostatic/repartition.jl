@@ -49,7 +49,7 @@ function _dcp_restart_fields!(
             return send_counts, send_offsets, receive_counts, receive_offsets
         end
     for name in (:rho, :Ex)
-        source = saved === nothing ? Float64[] : getproperty(saved.fields, name)
+        source = saved === nothing ? similar(fields.rho, 0) : getproperty(saved.fields, name)
         _DCPMPI.Alltoallv!(
             _DCPMPI.VBuffer(source, send_counts, send_offsets),
             _DCPMPI.VBuffer(getproperty(fields, name), receive_counts, receive_offsets),
@@ -61,7 +61,8 @@ end
 
 function _dcp_restart_cell(x, cfg)
     n = only(cfg.n)
-    s = _CH._periodic_cell_position(x, only(cfg.L), only(cfg.dx))
+    # Match the widened device chart, especially just to the left of a cut.
+    s = _CH._periodic_cell_position(Float64(x), Float64(only(cfg.L)), Float64(only(cfg.dx)))
     base = floor(s)
     fraction = s - base
     resolved = isfinite(s) && (!iszero(s) || iszero(x))
@@ -71,11 +72,11 @@ function _dcp_restart_cell(x, cfg)
     return _CH._wrapped_cell(Int(base), n)
 end
 
-function _dcp_restart_population(q, m)
+function _dcp_restart_population(q::T, m::T) where {T}
     return (
-        x = (Float64[],),
-        v = ntuple(_ -> Float64[], 3),
-        weight = Float64[],
+        x = (T[],),
+        v = ntuple(_ -> T[], 3),
+        weight = T[],
         id = UInt64[],
         tag = UInt32[],
         q = q,
@@ -101,6 +102,7 @@ function _dcp_restart_particle_send!(st, target, saved, index, target_layout)
     saved === nothing && return counts, zeros(Cint, st.size), UInt64[]
 
     cfg = st.configuration
+    stride = _dcp_words(typeof(cfg.dt))
     p = saved.species[index]
     lo, hi = saved.owned
     x = only(p.x)
@@ -124,10 +126,8 @@ function _dcp_restart_particle_send!(st, target, saved, index, target_layout)
                 p.tag[i],
             )
         else
-            counts[rank+1] = _CH._check_mpi_count(
-                Int(counts[rank+1]) + _DCP_WORDS,
-                "checkpoint particle send words",
-            )
+            counts[rank+1] =
+                _CH._check_mpi_count(Int(counts[rank+1]) + stride, "checkpoint particle send words")
         end
     end
     offsets, total = _CH._mpi_byte_displacements(counts)
@@ -138,24 +138,26 @@ function _dcp_restart_particle_send!(st, target, saved, index, target_layout)
         rank == st.rank && continue
         record = _dcp_record(x[i], v1[i], v2[i], v3[i], p.weight[i], p.id[i], p.tag[i])
         _dcp_store_record!(words, cursors[rank+1], record)
-        cursors[rank+1] += _DCP_WORDS
+        cursors[rank+1] += stride
     end
     return counts, offsets, words
 end
 
 # Returns the number of particle records this rank sent to other ranks.
 function _dcp_restart_particles!(st, targets, saved, target_layout)
+    T = typeof(st.configuration.dt)
+    stride = _dcp_words(T)
     sent = 0
     for i in eachindex(targets)
         target = targets[i]
         counts, offsets, words = _dcp_stage(st, "checkpoint particle route preparation") do
             _dcp_restart_particle_send!(st, target, saved, i, target_layout)
         end
-        sent = Base.checked_add(sent, length(words) ÷ _DCP_WORDS)
+        sent = Base.checked_add(sent, length(words) ÷ stride)
         received = _dcp_exchange_routed(st, counts, offsets, words, length(target.weight))
         _dcp_stage(st, "checkpoint particle route arrival") do
-            for offset = 0:_DCP_WORDS:length(received)-1
-                x, v1, v2, v3, weight, id, tag = _dcp_read_record(received, offset)
+            for offset = 0:stride:length(received)-1
+                x, v1, v2, v3, weight, id, tag = _dcp_read_record(received, offset, T)
                 tag <= typemax(UInt32) || throw(
                     ArgumentError("MPI/CUDA slab checkpoint particle tag is outside its range"),
                 )
@@ -179,7 +181,8 @@ function _dcp_remapped_state(st, base, manifest, saved_layout)
                 ),
             )
             n = _dcp_count(st.slab)
-            fields = (rho = Vector{Float64}(undef, n), Ex = Vector{Float64}(undef, n))
+            T = typeof(cfg.dt)
+            fields = (rho = Vector{T}(undef, n), Ex = Vector{T}(undef, n))
             species = [_dcp_restart_population(q, m) for (q, m) in cfg.species]
             stock = st.photo_stock === nothing ? nothing : _CESPhotoRecord[]
             return fields, species, zeros(Int64, length(species)), stock

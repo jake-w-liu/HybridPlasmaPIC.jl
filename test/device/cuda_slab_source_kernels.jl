@@ -40,14 +40,17 @@ function recoil(id)
     error("Reference recoil sampler ran out of trials")
 end
 
-function cyclic_sources(capacity, count, shape, photo)
+function cyclic_sources(T, capacity, count, shape, photo)
     # The last assigned ID is the largest representable UInt64.
     origin = typemax(UInt64) - UInt64(2capacity)
     tag = typemax(UInt32)
     upper = [2, 9, 16]
     bounds = dev(upper)
     id(i, s) = origin + UInt64(2i - 2 + s)
-    x(i) = pos(photo ? UInt64(i) : id(i, 1))
+    function x(i)
+        y = T(pos(photo ? UInt64(i) : id(i, 1)))
+        return y == one(T) ? zero(T) : y
+    end
     destination(i) = searchsortedfirst(upper, 1 + floor(Int, 16x(i))) - 1
     gathered = [Int[] for _ in upper]
     for r = 0:count-1
@@ -103,8 +106,8 @@ function cyclic_sources(capacity, count, shape, photo)
                 count,
                 records,
                 KEY,
-                1.0,
-                1 / 16,
+                one(T),
+                T(1 / 16),
                 16,
                 shape,
                 Val(photo),
@@ -123,11 +126,11 @@ function cyclic_sources(capacity, count, shape, photo)
         n = length(slots)
         lower = r == 1 ? 1 : upper[r-1] + 1
         function emptyrows()
-            a = ParticleSet{1,Float64}(n)
+            a = ParticleSet{1,T}(n)
             return map(dev, (a.x..., a.v..., a.weight, a.id, a.tag))
         end
         left, right = emptyrows(), emptyrows()
-        speeds = photo ? (0.5, 0.125) : (0.25, 0.125, -0.125)
+        speeds = photo ? (T(0.5), T(0.125)) : (T(0.25), T(0.125), T(-0.125))
         @test all(
             iszero,
             launch!(
@@ -139,13 +142,13 @@ function cyclic_sources(capacity, count, shape, photo)
                 dev(slots),
                 origin,
                 KEY,
-                0.125,
+                T(0.125),
                 speeds,
                 tag,
                 lower,
                 upper[r],
-                1.0,
-                1 / 16,
+                one(T),
+                T(1 / 16),
                 16,
                 shape,
                 Val(photo),
@@ -153,15 +156,15 @@ function cyclic_sources(capacity, count, shape, photo)
         )
         # The same local replay runs before saving and before restoring.
         # A changed position or velocity still has the original ID and tag.
-        policy = (; capacity, seed = SEED, tag, weight = 0.125)
+        policy = (; capacity, seed = SEED, tag, weight = T(0.125))
         source =
             photo ? (photoionization = (; policy..., speeds),) :
             (pair_supply = (; policy..., velocity = speeds),)
-        configuration = (; L = (1.0,), source...)
+        configuration = (; L = (one(T),), source...)
         owner = (; status = dev(zeros(Int64, 3)), stream = CUDA.stream(), configuration)
         particles = map(enumerate((left, right))) do (s, a)
             q, m = s == 1 ? (-1.0, 1.0) : (1.0, 4.0)
-            ParticleSet{1,Float64}((a[1],), a[2:4], a[5], a[6], a[7], q, m)
+            ParticleSet{1,T}((a[1],), a[2:4], a[5], a[6], a[7], T(q), T(m))
         end
         batch = (initial_max_id = origin, born = capacity, last_born = capacity)
         latest = photo ? [ones(UInt8, n) for _ = 1:2] : nothing
@@ -170,7 +173,7 @@ function cyclic_sources(capacity, count, shape, photo)
         if n > 0
             for a in (left[3], right[1])
                 original = last(Array(a))
-                changed = iszero(original) ? 0.125 : nextfloat(original)
+                changed = iszero(original) ? T(0.125) : nextfloat(original)
                 copyto!(a, n, [changed], 1, 1)
                 @test_throws "latest committed" verify()
                 copyto!(a, n, [original], 1, 1)
@@ -196,7 +199,7 @@ function cyclic_sources(capacity, count, shape, photo)
                 a[7],
                 origin,
                 capacity,
-                0.125,
+                T(0.125),
                 tag,
                 s,
             )
@@ -212,8 +215,8 @@ function cyclic_sources(capacity, count, shape, photo)
                         capacity,
                         s,
                         KEY,
-                        1.0,
-                        0.125,
+                        one(T),
+                        T(0.125),
                         speeds,
                         tag,
                     )
@@ -227,8 +230,8 @@ function cyclic_sources(capacity, count, shape, photo)
                     1,
                     s,
                     KEY,
-                    1.0,
-                    0.125,
+                    one(T),
+                    T(0.125),
                     speeds,
                     tag,
                 )
@@ -267,7 +270,7 @@ function cyclic_sources(capacity, count, shape, photo)
         end
         width = upper[r] - lower + 1
         for (s, a) in enumerate((left, right))
-            rho = dev(zeros(width + (shape isa CIC ? 1 : 3)))
+            rho = dev(zeros(T, width + (shape isa CIC ? 1 : 3)))
             other = s == 1 ? right : left
             @test all(
                 iszero,
@@ -283,9 +286,9 @@ function cyclic_sources(capacity, count, shape, photo)
                     origin,
                     capacity,
                     s,
-                    s == 1 ? -1.0 : 1.0,
-                    1.0,
-                    1 / 16,
+                    s == 1 ? -one(T) : one(T),
+                    one(T),
+                    T(1 / 16),
                     16,
                     lower,
                     upper[r],
@@ -298,19 +301,20 @@ function cyclic_sources(capacity, count, shape, photo)
     return sort([(i, x(i), destination(i)) for group in gathered for i in group])
 end
 
-@testset "Physical source kernels, $shape, photon=$photo" for shape in (CIC(), TSC()),
+@testset "Physical source kernels, $shape, photon=$photo, $T" for T in (Float64, Float32),
+    shape in (CIC(), TSC()),
     photo in (false, true)
 
     for n in (1, 513)
-        @test cyclic_sources(n, 2, shape, photo) == cyclic_sources(n, 5, shape, photo)
+        @test cyclic_sources(T, n, 2, shape, photo) == cyclic_sources(T, n, 5, shape, photo)
     end
 end
 
-function bath(indices, ids, step, species)
+function bath(T, indices, ids, step, species)
     local_ids = ids[indices]
     n = length(indices)
-    initial = ntuple(c -> [Float64(mod(c * i, 13) - 6) / 8 for i in indices], 3)
-    weight = [isodd(i) ? 0.5 : i % 4 == 0 ? 0.0 : 0.25 for i in indices]
+    initial = ntuple(c -> [T(mod(c * i, 13) - 6) / 8 for i in indices], 3)
+    weight = T[isodd(i) ? 0.5 : i % 4 == 0 ? 0.0 : 0.25 for i in indices]
     w = dev(weight)
     v, names = map(dev, initial), dev(local_ids)
     transfer = dev(fill(ntuple(_ -> 0.0, 4), n))
@@ -328,7 +332,7 @@ function bath(indices, ids, step, species)
             v,
             names,
             w,
-            2.0,
+            T(2),
             0.75,
             0.125,
             KEY,
@@ -341,7 +345,7 @@ function bath(indices, ids, step, species)
     worst = zeros(3)
     for p = 1:n
         id = local_ids[p]
-        a, b = map(x -> x[p], initial), map(x -> x[p], result)
+        a, b = map(x -> Float64(x[p]), initial), map(x -> Float64(x[p]), result)
         for c = 1:3
             words = HybridPlasmaPIC._philox4x32_10(
                 ((UInt32(species) << 16) | UInt32(c - 1), id % UInt32, UInt32(id >> 32), step),
@@ -351,11 +355,11 @@ function bath(indices, ids, step, species)
             # The chosen fixed sample contains no zero radius draw.
             iszero(u) && error("reference needs a second uniform")
             expected = 0.75 * a[c] + 0.125 * sqrt(-2log(u)) * cospi(2phase)
-            worst[1] = max(worst[1], abs((iszero(weight[p]) ? a[c] : expected) - b[c]))
+            worst[1] = max(worst[1], abs((iszero(weight[p]) ? a[c] : T(expected)) - b[c]))
         end
         Q = Rational{BigInt}
         work = Q(weight[p]) * (sum(abs2, Q.(b)) - sum(abs2, Q.(a)))
-        impulse = 2weight[p] .* (b .- a)
+        impulse = 2 * Float64(weight[p]) .* (b .- a)
         worst[2] = max(worst[2], abs(Float64(work) - receipts[p][1]))
         worst[3] = max(worst[3], maximum(abs, impulse .- Base.tail(receipts[p])))
     end
@@ -365,12 +369,12 @@ function bath(indices, ids, step, species)
     return [(i, map(a -> a[p], result), receipts[p]) for (p, i) in pairs(indices)]
 end
 
-@testset "A moving marker keeps its 64-bit bath address" begin
+@testset "A moving marker keeps its 64-bit bath address ($T)" for T in (Float32, Float64)
     ids = UInt64[(UInt64(i) << 32) | 0x00000017 for i = 1:511]
     append!(ids, UInt64[1, typemax(UInt64)])
     for (step, species) in ((0x00000001, 1), (typemax(UInt32), 65535))
-        original = bath(collect(eachindex(ids)), ids, step, species)
-        moved = vcat([bath(collect(r:5:length(ids)), ids, step, species) for r = 1:5]...)
+        original = bath(T, collect(eachindex(ids)), ids, step, species)
+        moved = vcat([bath(T, collect(r:5:length(ids)), ids, step, species) for r = 1:5]...)
         @test sort(moved; by = first) == original
     end
 end
@@ -378,13 +382,13 @@ end
 # A physically resident local slab, with no communicator or transport.
 # Both original populations live on this slab. No product has yet been
 # issued, so shifting the global maximum up still passes all ID kernels.
-function source_slab(shape, photo, initial; velocity_bath = nothing)
+function source_slab(shape, photo, initial; T = Float64, velocity_bath = nothing)
     seed = 0x9876543210abcdef
     settings = (; capacity = 17, seed, weight = 1 / 8, tag = UInt32(9))
     rate = photo || velocity_bath !== nothing ? nothing : (; settings..., rate = 1.0)
     reaction =
         photo ? (; settings..., hazard = 1.0, photon_energy = 1.0, binding_energy = 1.0) : nothing
-    seeds = [ParticleSet{1,Float64}(initial; q, m) for (q, m) in ((-1, 1), (1, 4))]
+    seeds = [ParticleSet{1,T}(initial; q, m) for (q, m) in ((-1, 1), (1, 4))]
     for (i, ps) in pairs(seeds)
         fill!(ps.weight, 1.0)
         fill!(ps.x[1], 1 / 8)
@@ -395,7 +399,7 @@ function source_slab(shape, photo, initial; velocity_bath = nothing)
     migration = shape isa CIC ? :neighbor : :arbitrary
     configuration = K._dcp_seed_config(
         (16,),
-        (1.0,),
+        (one(T),),
         seeds,
         0.5,
         0.0,
@@ -411,7 +415,7 @@ function source_slab(shape, photo, initial; velocity_bath = nothing)
         initial_max_id = UInt64(2initial),
         born = 0,
         last_born = 0,
-        last_opening = 0.0,
+        last_opening = zero(T),
     )
     layout = [8, 16]
     slab = K._dcp_slab(layout, 0, 2)
@@ -421,11 +425,11 @@ function source_slab(shape, photo, initial; velocity_bath = nothing)
         (; rank = 0, size = 2, stream, status),
         K._ces_photo_config(configuration),
     )
-    species = K._ch_restore_particles(seeds)
+    species = K._cye_restore_particles(T, seeds)
     cfg = K._ces_bath(configuration)
     bath = cfg === nothing ? nothing : K._ces_zero_bath(zero(UInt64))
     supply = cfg === nothing ? phase : nothing
-    fields = K._ces_fields(8)
+    fields = K._dcp_fields(T, 8)
     foreach(a -> fill!(a, 0.0), K._ces_arrays(fields))
     return (;
         rank = 0,
@@ -436,16 +440,17 @@ function source_slab(shape, photo, initial; velocity_bath = nothing)
         status,
         stream,
         species,
+        population_owners = Tuple(species),
         fields,
         context = CUDA.context(),
         device = CUDA.device(),
         owners = K._ch_device_vector(layout),
-        binding = map(K._ch_binding, species),
-        candidate = K._ces_fields(8),
-        motion = [K._dcp_motion(initial, K._dcp_is_arbitrary(configuration)) for _ in species],
+        binding = map(K._cx_binding, species),
+        candidate = K._dcp_fields(T, 8),
+        motion = [K._dcp_motion(initial, K._dcp_is_arbitrary(configuration), T) for _ in species],
         recycled = [K._dcp_particles(initial, ps.q, ps.m) for ps in species],
-        scratch = K._ch_float(8),
-        charge_halo = K._ch_float(8 + K._dcp_charge_halo_width(shape)),
+        scratch = K._cx_array(T, (8,)),
+        charge_halo = K._cx_array(T, (8 + K._dcp_charge_halo_width(shape),)),
         bath,
         bath_binding = bath,
         bath_rows = cfg === nothing ? nothing : K._dcp_bath_bind(species, nothing, cfg),
@@ -455,23 +460,24 @@ function source_slab(shape, photo, initial; velocity_bath = nothing)
         photo_stock = stock,
         initialized = true,
         step = 0,
-        time = 0.0,
-        last_dt = 0.0,
+        time = zero(T),
+        last_dt = zero(T),
     )
 end
 
-@testset "A slab keeps its accepted bath epoch and transfers" for shape in (CIC(), TSC()),
+@testset "A slab keeps its accepted bath epoch and transfers ($T)" for T in (Float64, Float32),
+    shape in (CIC(), TSC()),
     initial in (0, 1)
 
     settings = (frequency = (1.0, 0.0), temperature = 1.0, seed = 7)
-    st = source_slab(shape, false, initial; velocity_bath = settings)
+    st = source_slab(shape, false, initial; T, velocity_bath = settings)
     @test K._dcp_ready(st) === nothing
     b = st.bath
     changed = (; b..., epoch = one(UInt64))
     @test_throws "bath receipt changed" K._dcp_ready((; st..., bath = changed))
     accepted = (; st..., bath = changed, bath_binding = changed)
     @test K._dcp_ready(accepted) === nothing
-    advanced = (; st..., step = 1, time = 0.5, last_dt = 0.5)
+    advanced = (; st..., step = 1, time = T(0.5), last_dt = T(0.5))
     for edited in (
         (; b..., last_work = 99.0, total_work = 99.0),
         (; b..., last_momentum = (1.0, 0.0, 0.0), total_momentum = (1.0, 0.0, 0.0)),
@@ -482,12 +488,14 @@ end
     @test K._dcp_ready(advanced) === nothing
 end
 
-@testset "Slab optical records before the first draw" for shape in (CIC(), TSC())
-    st = source_slab(shape, true, 1)
+@testset "Slab optical records before the first draw ($T)" for T in (Float64, Float32),
+    shape in (CIC(), TSC())
+
+    st = source_slab(shape, true, 1; T)
     cfg = st.configuration.photoionization
     stock = st.photo_stock
     original = Array(stock.lifetimes)
-    counts() = K._ces_photo_counts(st, stock, cfg, 0.0, 0.5)
+    counts() = K._ces_photo_counts(st, stock, cfg, zero(T), T(0.5))
     before = counts()
     @test K._dcp_ready(st) === nothing
     # An ordered edit can introduce an early birth without changing the
@@ -519,12 +527,19 @@ end
     end
 end
 
-@testset "Accepted origin before slab growth" for shape in (CIC(), TSC()),
+@testset "Accepted origin before slab growth ($T)" for T in (Float64, Float32),
+    shape in (CIC(), TSC()),
     photo in (false, true),
     initial in (0, 1)
 
-    st = source_slab(shape, photo, initial)
+    st = source_slab(shape, photo, initial; T)
     @test K._dcp_ready(st) === nothing
+    original = first(st.species)
+    clone = first(K._dcp_recycle(st.species))
+    @test clone !== original && K._cx_binding(clone) === K._cx_binding(original)
+    st.species[1] = clone
+    @test_throws "population owner changed" K._dcp_ready(st)
+    st.species[1] = original
     p = st.pair_supply
     for modified in (
         (; p..., initial_max_id = p.initial_max_id + one(UInt64)),
@@ -534,4 +549,25 @@ end
     end
     @test K._dcp_ready(st) === nothing
     @test all(i -> Array(st.species[i].id) == collect(i:2:2initial), 1:2)
+end
+
+@testset "Float32 source accepts only representable bath endpoints" begin
+    v = ntuple(_ -> dev(Float32[floatmin(Float32)]), 3)
+    transfer = dev([(0.0, 0.0, 0.0, 0.0)])
+    status = launch!(
+        K._dcp_bath_kick!,
+        1,
+        v,
+        dev(UInt64[1]),
+        dev(Float32[1]),
+        1.0f0,
+        0.5,
+        0.0,
+        KEY,
+        UInt32(1) << 16,
+        UInt32(1),
+        transfer,
+    )
+    @test status == [4, 1, 0]
+    @test all(a -> only(Array(a)) == floatmin(Float32), v)
 end

@@ -10,7 +10,8 @@
 end
 
 @inline _dcp_shape_position(::_CH.CIC, x, L, dx, n) = true
-@inline _dcp_shape_position(shape::_CH.TSC, x, L, dx, n) = last(_cye_location(shape, x, L, dx, n))
+@inline _dcp_shape_position(shape::_CH.TSC, x, L, dx, n) =
+    last(_cye_grid_location(shape, x, L, dx, n))
 
 # At a negative nearest-node offset the center is the right node of the
 # floor-owned cell, including the nearest-even choice at a half-cell tie.
@@ -39,27 +40,48 @@ function _dcp_owned!(status, x, L, dx, n, lower, upper, shape, marker_counts, co
     return nothing
 end
 
+# The physical x, L and dx are represented at particle precision. Widen only
+# the local chart and charge scaling, as in CUDA Yee. Round each contribution
+# to the slab precision before its atomic accumulation. Native global Float32
+# atomic addition can flush a small signed difference to zero. The CAS loop
+# retains it so the usual normal-or-zero check can reject a subnormal result.
+@inline function _dcp_accumulate!(rho, i, value)
+    term, represented = _cye_store(value, eltype(rho))
+    represented || return false
+    _ch_zero(term) && return true
+    ptr = pointer(rho, i)
+    if term isa Float64
+        CUDA.atomic_add!(ptr, term)
+    else
+        old = 0.0f0
+        while true
+            assumed = old
+            old = CUDA.atomic_cas!(ptr, assumed, CUDA.add_rn(assumed, term))
+            reinterpret(UInt32, old) == reinterpret(UInt32, assumed) && break
+        end
+    end
+    return true
+end
+
 # Charge scratch for CIC contains the owned nodes and their right neighbor.
 @inline function _dcp_charge_row!(::_CH.CIC, rho, i, fraction, density, x, L, dx, n)
     left, okl = _cye_product(density, CUDA.sub_rn(1.0, fraction))
     right, okr = _cye_product(density, fraction)
     okl && okr || return false
-    !_ch_zero(left) && CUDA.atomic_add!(pointer(rho, i), left)
-    !_ch_zero(right) && CUDA.atomic_add!(pointer(rho, i + 1), right)
-    return true
+    return _dcp_accumulate!(rho, i, left) && _dcp_accumulate!(rho, i + 1, right)
 end
 
 # The TSC scratch starts with node zero, followed by the owned nodes and
 # two right neighbor nodes. The local center is i or i+1.
 @inline function _dcp_charge_row!(shape::_CH.TSC, rho, i, fraction, density, x, L, dx, n)
-    _, offset, valid = _cye_location(shape, x, L, dx, n)
+    _, offset, valid = _cye_grid_location(shape, x, L, dx, n)
     valid || return false
     center = _dcp_tsc_center(i, offset)
     weights = _cye_tsc_node_weights(offset)
     @inbounds for k = 1:3
         value, resolved = _cye_product(density, weights[k])
         resolved || return false
-        !_ch_zero(value) && CUDA.atomic_add!(pointer(rho, center + k - 1), value)
+        _dcp_accumulate!(rho, center + k - 1, value) || return false
     end
     return true
 end
@@ -160,7 +182,7 @@ end
 
 @inline function _dcp_kick(shape::_CH.TSC, v, field, halo, cell, lower, kick, x, L, dx, n)
     _ch_zero(kick) && return (v, true)
-    _, offset, valid = _cye_location(shape, x, L, dx, n)
+    _, offset, valid = _cye_grid_location(shape, x, L, dx, n)
     valid || return (v, false)
     i = _dcp_tsc_center(cell - lower + 1, offset)
     @inbounds begin
@@ -168,8 +190,9 @@ end
         right = i > length(field) ? halo[2] : field[i]
     end
     electric, gathered = _cye_weighted_gather((left, right), (1, 2), _cye_tsc_face_weights(offset))
-    gathered || return (v, false)
-    return _dcp_apply_kick(v, electric, kick)
+    represented, resolved = _cye_store(electric, typeof(v))
+    gathered && resolved || return (v, false)
+    return _dcp_apply_kick(v, represented, kick)
 end
 
 function _dcp_drift!(
@@ -250,6 +273,23 @@ function _dcp_finish!(status, vx, x, E, kick, L, dx, n, lower, upper, shape, hal
 end
 
 const _DCP_WORDS = 7
+@inline _dcp_words(::Type{Float64}) = _DCP_WORDS
+@inline _dcp_words(::Type{Float32}) = 4
+
+# Pack the five binary32 values and the tag into three words. Keep the
+# remaining full-width ID word intact. The wire format never casts an ID
+# to floating point and preserves the sign of zero in every component.
+@inline _dcp_halves(a::Float32, b::UInt32) = UInt64(reinterpret(UInt32, a)) | (UInt64(b) << 32)
+@inline _dcp_low(word) = reinterpret(Float32, word % UInt32)
+@inline _dcp_high(word) = _dcp_low(word >> 32)
+@inline function _dcp_record(x::Float32, vx, v2, v3, weight, id, tag)
+    return (
+        _dcp_halves(x, reinterpret(UInt32, vx)),
+        _dcp_halves(v2, reinterpret(UInt32, v3)),
+        _dcp_halves(weight, tag),
+        id,
+    )
+end
 
 @inline function _dcp_record(x, vx, v2, v3, weight, id, tag)
     return (
@@ -264,13 +304,28 @@ const _DCP_WORDS = 7
 end
 
 @inline function _dcp_store_record!(packet, offset, record)
-    @inbounds for c = 1:_DCP_WORDS
+    @inbounds for c in eachindex(record)
         packet[offset+c] = record[c]
     end
     return nothing
 end
 
-@inline function _dcp_read_record(packet, offset)
+@inline function _dcp_read_record(packet, offset, ::Type{Float32})
+    @inbounds begin
+        a, b, c = packet[offset+1], packet[offset+2], packet[offset+3]
+        return (
+            _dcp_low(a),
+            _dcp_high(a),
+            _dcp_low(b),
+            _dcp_high(b),
+            _dcp_low(c),
+            packet[offset+4],
+            c >> 32,
+        )
+    end
+end
+
+@inline function _dcp_read_record(packet, offset, ::Type{Float64} = Float64)
     @inbounds return (
         reinterpret(Float64, packet[offset+1]),
         reinterpret(Float64, packet[offset+2]),
@@ -287,7 +342,7 @@ function _dcp_pack!(status, send, masks, scan, x, vx, v2, v3, weight, id, tag, c
     if p <= count
         @inbounds for c = 2:3
             if !iszero(masks[c][p])
-                offset = _DCP_WORDS * (Int(scan[c][p]) - 1)
+                offset = _dcp_words(eltype(x)) * (Int(scan[c][p]) - 1)
                 packet = send[c-1]
                 record = _dcp_record(x[p], vx[p], v2[p], v3[p], weight[p], id[p], tag[p])
                 _dcp_store_record!(packet, offset, record)
@@ -314,9 +369,10 @@ function _dcp_unpack!(status, dest, packet, start, count)
     p = _ch_index()
     if p <= count
         j = start + p
-        offset = _DCP_WORDS * (p - 1)
+        T = eltype(dest[1])
+        offset = _dcp_words(T) * (p - 1)
         @inbounds begin
-            x, vx, v2, v3, weight, id, tag = _dcp_read_record(packet, offset)
+            x, vx, v2, v3, weight, id, tag = _dcp_read_record(packet, offset, T)
             if tag > typemax(UInt32)
                 _ch_flag!(status, 1, p, 7)
                 return nothing
@@ -332,7 +388,7 @@ function _dcp_scaled_sum_input!(status, scratch, values, n, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            value = CUDA.div_rn(values[i], Float64(n))
+            value = CUDA.div_rn(values[i], eltype(values)(n))
             _ch_supported(value) && (_ch_zero(values[i]) || !_ch_zero(value)) ||
                 _ch_flag!(status, 2, i, 1)
             scratch[i] = value
@@ -358,10 +414,11 @@ function _dcp_close_prefix!(status, Ex, lower, n, prefix, tail, count)
     i = _ch_index()
     if i <= count
         j = lower + i - 1
-        ratio = CUDA.div_rn(Float64(j), Float64(n))
+        T = eltype(Ex)
+        ratio = CUDA.div_rn(T(j), T(n))
         correction, resolved = _cye_product(ratio, tail)
         @inbounds begin
-            value = j == n ? 0.0 : CUDA.sub_rn(CUDA.add_rn(Ex[i], prefix), correction)
+            value = j == n ? zero(T) : CUDA.sub_rn(CUDA.add_rn(Ex[i], prefix), correction)
             resolved && _ch_supported(value) || _ch_flag!(status, 2, i, 3)
             Ex[i] = value
         end

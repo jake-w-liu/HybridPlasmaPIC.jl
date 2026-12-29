@@ -1,0 +1,8 @@
+2026-12-29T21:08:14.6838336+08:00 13979644 KiB free. Three MPI readers, Julia 1.13.6, cu641, --compiled-modules=existing -O0 --threads=1,0 --heap-size-hint=1250M
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  464    464  16.4s
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  464    464  16.4s
+Test Summary:                       | Pass  Total   Time
+Slab restart with three MPI readers |  464    464  16.4s
+exit 0

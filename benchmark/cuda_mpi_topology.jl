@@ -19,14 +19,14 @@ finally
 end
 
 ctx, stream = CUDA.context(), CUDA.stream()
-ps = ParticleSet{1,Float64}(1; q = -1, m = 1)
-ps.x[1][1] = 4.0 * rank + 0.25
-ps.id[1] = rank + 1
-@testset "Duplicate parent GPU rejection on rank $rank" begin
+@testset "Duplicate parent GPU rejection on rank $rank in $T" for T in (Float64, Float32)
+    ps = ParticleSet{1,T}(1; q = -1, m = 1)
+    ps.x[1][1] = 4.0 * rank + 0.25
+    ps.id[1] = rank + 1
     for shape in (CIC(), TSC()), migration in (:neighbor, :arbitrary)
         @test_throws "distinct physical GPU" cuda_mpi_electrostatic_stepper(
             (8,),
-            (8.0,),
+            (T(8),),
             [ps];
             dt = 1 / 16,
             background_charge = 0.25,
@@ -36,7 +36,7 @@ ps.id[1] = rank + 1
         @test CUDA.context() == ctx
         @test CUDA.stream() == stream
         @test ps.x[1][1] == 4.0 * rank + 0.25
-        probe = CUDA.CuArray{Float64,1,CUDA.DeviceMemory}([Float64(rank), 1.0])
+        probe = CUDA.CuArray{T,1,CUDA.DeviceMemory}(T[rank, 1])
         @test MPI.Allreduce(sum(probe), +, comm) == 3.0
     end
 end

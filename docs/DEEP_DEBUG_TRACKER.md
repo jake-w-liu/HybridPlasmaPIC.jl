@@ -2637,6 +2637,19 @@ distributed comparisons. All 84 primary serial timings stayed below
 pencil implementation uses replicated line scratch for these cases.
 Multi-node performance and distributed allocation remain separate gates.
 
+#### Float32 MPI/CUDA slab evolution, routing and restore
+
+[Single-GPU experiments and three-reader controls](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md) reproduced
+rejection of 16 Float32 configurations and admission of a cloned
+particle owner. The revised paths check precision and object identity,
+pack five Float32 values, the full tag and ID in 32 bytes, and keep
+all 20 Float64 reader schemas. Both CUDA versions passed 5,685 local
+checks and 736 oracle controls with Julia 1.13.5. With Julia 1.13.6,
+CUDA.jl 6.4.1 failed a CUDA-only floor kernel in several compilation
+modes. The same primitive passed with default compilation. MPI
+reader and duplicate-device refusal checks do not establish transport,
+failure recovery, restart or performance across physical devices.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

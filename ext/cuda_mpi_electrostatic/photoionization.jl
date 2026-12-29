@@ -3,7 +3,17 @@ function _dcp_photo_configuration(settings, species)
     cfg === nothing && return nothing
     cfg.capacity <= _DCP_LIMIT ||
         throw(ArgumentError("MPI/CUDA neutral stock exceeds the ordinal packet range"))
-    return merge(cfg, (routing = :cyclic_neutral_ordinals_to_slab_owner,))
+    T = typeof(first(species).q)
+    weight = _cex_scalar(T, settings.weight, "neutral marker weight")
+    # Round toward zero to keep the stored recoil below the photon budget.
+    speeds = map(cfg.speeds) do u
+        v = _cex_scalar(T, u, "photoionization recoil")
+        v > u && (v = prevfloat(v))
+        _ch_supported(v) && (iszero(u) || v > 0) ||
+            throw(ArgumentError("MPI/CUDA photoionization recoil cannot stay normal"))
+        v
+    end
+    return merge(cfg, (; weight, speeds, routing = :cyclic_neutral_ordinals_to_slab_owner))
 end
 
 _dcp_photo_local_count(capacity, rank, ranks) =
@@ -113,10 +123,13 @@ function _dcp_photo_verify_clock(st, phase, time)
     return nothing
 end
 
-@inline _dcp_source_position(::Val{false}, origin, slot, key, L) =
-    _ces_pair_position(_ces_pair_id(origin, slot, 1), key, L)
-@inline _dcp_source_position(::Val{true}, origin, slot, key, L) =
-    _ces_pair_position(UInt64(slot), key, L)
+# Classification, injection and replay all use the rounded position.
+@inline function _dcp_source_position(::Val{photo}, origin, slot, key, L::T) where {photo,T}
+    draw = photo ? UInt64(slot) : _ces_pair_id(origin, slot, 1)
+    x, valid = _ces_pair_position(draw, key, Float64(L))
+    y, represented = _cye_store(x, T)
+    return y == L ? zero(T) : y, valid && represented
+end
 
 @inline _dcp_source_slots(::Val{false}, p, first, rank, ranks, records) =
     first + rank + (p - 1) * ranks
@@ -124,8 +137,10 @@ end
     @inbounds Int(records[first+p-1][2])
 
 @inline _dcp_source_velocities(::Val{false}, slot, key, velocity) = (velocity, velocity, true)
-@inline _dcp_source_velocities(::Val{true}, slot, key, speeds) =
-    _ces_photo_recoil(UInt64(slot), key, speeds)
+@inline function _dcp_source_velocities(::Val{true}, slot, key, speeds::NTuple{2,T}) where {T}
+    left, right, sampled = _ces_photo_recoil(UInt64(slot), key, map(Float64, speeds))
+    return map(T, left), map(T, right), sampled
+end
 
 # Checkpoint records retain optical depths as well as ordinals so a changed
 # rank count verifies every new shard against the saved represented clock.
@@ -324,8 +339,8 @@ function _dcp_photo_birth_replay!(
             _ch_flag!(status, 4, p, 2)
             return nothing
         end
-        position, represented = _ces_pair_position(UInt64(slot), key, L)
-        left, right, sampled = _ces_photo_recoil(UInt64(slot), key, speeds)
+        position, represented = _dcp_source_position(Val(true), origin, slot, key, L)
+        left, right, sampled = _dcp_source_velocities(Val(true), slot, key, speeds)
         v = species == 1 ? left : right
         represented &&
             sampled &&
