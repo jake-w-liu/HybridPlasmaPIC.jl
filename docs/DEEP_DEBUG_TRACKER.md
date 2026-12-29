@@ -2042,6 +2042,15 @@ version. Both recovered and continued all 48 historical files.
 The CPU tests passed 63 checks. The combined candidate passed
 26 JET checks with no package reports.
 
+**A201 · P38 · Pressure impulse from a live ramp.** The opening
+map held at the mean gain gave excess pressure integral A Δg h²/12
+on a linear ramp. Updating the two midpoint pressures using actual
+first-half exposure passed the original [40 time checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/README.md)
+including both former misses, 95 extended controls and 2,032
+neighboring assertions. All 552 checks of new and earlier reader
+histories passed. Three timing pairs met the existing 1.5 limit.
+The depletion and material-wall policies remain unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

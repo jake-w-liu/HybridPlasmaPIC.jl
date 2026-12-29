@@ -300,6 +300,11 @@ function _tah_prepare_fields!(
         throw(ArgumentError("annular h*nu exceeds the SAT-only relaxation bound"))
     rf_density, rf_pressure_gain = _tah_rf_pressure_source(st, rf_gain, gamma - 1)
     heating = rf_density === nothing ? nothing : map(x -> rf_pressure_gain * x, rf_density)
+    for I in CartesianIndices(w.divue)
+        w.divue[I] = only(_tah_settle(T, "annular electron divergence") do number
+            (number(w.divue[I]) / _tah_node(metric, number, I)[1].J,)
+        end)
+    end
     _tah_pressure_rate!(rate.pe, st, f, targets, heating, metric)
     grid = current = magnetic = pressure = A = compression = heated = zero(_CompositeQ)
     sums = _TAHRingSums()
@@ -335,7 +340,7 @@ function _tah_prepare_fields!(
     )
 end
 
-# Finish the electron divergence and round the complete pressure rate of every node once.
+# Round the complete pressure rate of every node once using the physical divergence.
 # `heating` is the exact radio-frequency source of each ring.
 function _tah_pressure_rate!(rate, st, f, targets, heating, metric)
     mesh, w, T = st.mesh, st.work, eltype(rate)
@@ -347,10 +352,7 @@ function _tah_pressure_rate!(rate, st, f, targets, heating, metric)
     choose(::_ExactNumber, exact, bounded) = exact
     choose(::_BoundedNumber, exact, bounded) = bounded
     for I in CartesianIndices(rate)
-        divergence = only(_tah_settle(T, "annular electron divergence") do number
-            (number(w.divue[I]) / _tah_node(metric, number, I)[1].J,)
-        end)
-        w.divue[I] = divergence
+        divergence = w.divue[I]
         electron, gradient = _tah_stored(f.ue, I), _tah_stored(f.gradp, I)
         side = I[1] == 1 ? 1 : 2
         inflow = _tah_inflow(mesh, I, w.U[1][I])

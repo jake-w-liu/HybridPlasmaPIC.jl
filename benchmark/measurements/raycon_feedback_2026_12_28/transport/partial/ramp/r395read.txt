@@ -1,0 +1,65 @@
+(VERSION = v"1.13.5", path = "<scratch>\\r395-src\\src\\HybridPlasmaPIC.jl", blas = 1, threads = 1)
+(cfg = (Float64, true, :resolved), file = "<scratch>/r395out\\a190-Float64.raw", time = 21.6020173, bytes = 1810301803, rss = 0x000000004bb82000)
+(n = 3, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.616167253474913e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(n = 4, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 4.551616245365708e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(n = 5, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.679694724518985e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(cfg = (Float64, true, :resolved), file = "<scratch>/r395out\\a190-Float64.arc", time = 0.6092745, bytes = 135614249, rss = 0x000000004bb82000)
+(n = 3, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.616167253474913e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(n = 4, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 4.551616245365708e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(n = 5, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.679694724518985e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(cfg = (Float32, false, :midpoint), file = "<scratch>/r395out\\a190-Float32.raw", time = 5.3430754, bytes = 699688602, rss = 0x000000004bb82000)
+(n = 3, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.3780699070965333e-8, density = 7.159046555571535e-7, rss = 0x000000004bb82000)
+(n = 4, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 4.340445191144179e-8, density = 7.090676266141571e-7, rss = 0x000000004bb82000)
+(n = 5, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.2714989721258575e-8, density = 6.690343816728728e-7, rss = 0x000000004bb82000)
+(cfg = (Float32, false, :midpoint), file = "<scratch>/r395out\\a190-Float32.arc", time = 0.0904889, bytes = 66738267, rss = 0x000000004bb82000)
+(n = 3, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.3780699070965333e-8, density = 7.159046555571535e-7, rss = 0x000000004bb82000)
+(n = 4, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 4.340445191144179e-8, density = 7.090676266141571e-7, rss = 0x000000004bb82000)
+(n = 5, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.2714989721258575e-8, density = 6.690343816728728e-7, rss = 0x000000004bb82000)
+Test Summary:                                   | Pass  Total     Time
+A190 independent multispecies RF read           |  276    276  1m26.5s
+  Simultaneous live (Float64, true, :resolved)  |  138    138  1m00.4s
+  Simultaneous live (Float32, false, :midpoint) |  138    138    26.0s
+(n = 3, full = true, electron = 0.02147196852901349, ion = [8.36014219926298e-6, 4.116655239174229e-7], current = 4.24886549419334e-17, density = 1.1102230246251565e-15, rss = 0x000000004bb82000)
+(n = 4, full = true, electron = 0.02147196852901349, ion = [8.36014219926298e-6, 4.116655239174229e-7], current = 5.405256049608592e-17, density = 1.1102230246251565e-15, rss = 0x000000004bb82000)
+(n = 5, full = true, electron = 0.02147196852901349, ion = [8.36014219926298e-6, 4.116655239174229e-7], current = 6.123794098764415e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(T = Float64, reader = HybridPlasmaPIC.load_checkpoint!, old_equal = true, dpe = 0.0, dv = 0.0)
+(n = 3, full = true, electron = 0.02147196852901349, ion = [8.36014219926298e-6, 4.116655239174229e-7], current = 4.24886549419334e-17, density = 1.1102230246251565e-15, rss = 0x000000004bb82000)
+(n = 4, full = true, electron = 0.02147196852901349, ion = [8.36014219926298e-6, 4.116655239174229e-7], current = 5.405256049608592e-17, density = 1.1102230246251565e-15, rss = 0x000000004bb82000)
+(n = 5, full = true, electron = 0.02147196852901349, ion = [8.36014219926298e-6, 4.116655239174229e-7], current = 6.123794098764415e-17, density = 1.3322676295501878e-15, rss = 0x000000004bb82000)
+(T = Float64, reader = HybridPlasmaPIC.load_archive!, old_equal = true, dpe = 0.0, dv = 0.0)
+(n = 3, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.3780699070965333e-8, density = 7.159046555571535e-7, rss = 0x000000004bb82000)
+(n = 4, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 4.340445191144179e-8, density = 7.090676266141571e-7, rss = 0x000000004bb82000)
+(n = 5, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.2714989721258575e-8, density = 6.690343816728728e-7, rss = 0x000000004bb82000)
+(T = Float32, reader = HybridPlasmaPIC.load_checkpoint!, old_equal = true, dpe = 0.0f0, dv = 0.0f0)
+(n = 3, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.3780699070965333e-8, density = 7.159046555571535e-7, rss = 0x000000004bb82000)
+(n = 4, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 4.340445191144179e-8, density = 7.090676266141571e-7, rss = 0x000000004bb82000)
+(n = 5, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.2714989721258575e-8, density = 6.690343816728728e-7, rss = 0x000000004bb82000)
+(T = Float32, reader = HybridPlasmaPIC.load_archive!, old_equal = true, dpe = 0.0f0, dv = 0.0f0)
+Test Summary:                    | Pass  Total   Time
+A197 old histories, both readers |  276    276  10.5s
+Test Summary:                                  | Pass  Total  Time
+Shared rounding including both extreme binades | 1016   1016  0.0s
+(payload = :before, field = :hevel, bulk_differences = (5.094919515093463e-13, 1.257793509757622e-13, 3.0659841112489245e-14), bulk_order = 2.02731861524498)
+(payload = :before, field = :dvel, bulk_differences = (5.094895795518061e-13, 1.257789145945181e-13, 3.0664858393489015e-14), bulk_order = 2.027197222866907)
+(payload = :after, field = :hevel, bulk_differences = (3.240009989741441e-15, 2.4304366678127178e-15, 1.3995899790632085e-15), bulk_order = 0.6054970105676756)
+(payload = :after, field = :dvel, bulk_differences = (3.2437330206480494e-15, 2.4310506964381185e-15, 1.39879286296678e-15), bulk_order = 0.6067363707782462)
+(method = HybridPlasmaPIC.step!, rising = 2.33134976777718e-5, falling = 2.435637372439249e-5, equal_work = true)
+(method = HybridPlasmaPIC._a201_old!, rising = 0.33333333333333337, falling = 0.3333333333333333, equal_work = true)
+(method = HybridPlasmaPIC._a201_reverse!, rising = 0.6666667033921032, falling = 0.6666667176047008, equal_work = true)
+(method = HybridPlasmaPIC._a201_half!, rising = 0.1666666536598628, falling = 0.1666666222011747, equal_work = true)
+Test Summary:                                        | Pass  Total  Time
+Wrong temporal quadratures miss the ramp ion impulse |   23     23  2.6s
+(old = true, n = 2, time = 0.3628334, bytes = 267106709, gctime = 0.0981349, rss = 0x000000004bb82000)
+(old = false, n = 2, time = 0.3519184, bytes = 264457277, gctime = 0.0910202, rss = 0x000000004bb82000)
+(old = true, n = 8, time = 1.1009095, bytes = 1064564650, gctime = 0.1907375, rss = 0x000000004bb82000)
+(old = false, n = 8, time = 1.1492389, bytes = 1061032578, gctime = 0.2004586, rss = 0x000000004bb82000)
+(old = false, n = 8, time = 1.1131669, bytes = 1061032162, gctime = 0.1952032, rss = 0x000000004bb82000)
+(old = true, n = 8, time = 1.1263426, bytes = 1064501658, gctime = 0.1974205, rss = 0x000000004bb82000)
+(old = true, n = 8, time = 1.2036302, bytes = 1064566673, gctime = 0.214516, rss = 0x000000004bb82000)
+(old = false, n = 8, time = 1.1772685, bytes = 1061098345, gctime = 0.2039014, rss = 0x000000004bb82000)
+(metric = :time, a = [1.1009095, 1.1263426, 1.2036302], b = [1.1492389, 1.1131669, 1.1772685], ratio = 1.0203280067716518, paired = 0.988302227048857)
+(metric = :bytes, a = [1064564650, 1064501658, 1064566673], b = [1061032578, 1061032162, 1061098345], ratio = 0.9966821441985698, paired = 0.9967407321783617)
+Test Summary:          | Pass  Total   Time
+Paired full live steps |   34     34  10.8s
+(peak = 0x000000004bb82000,)
+exit = 0

@@ -1,0 +1,3 @@
+Test Summary:                                     | Pass  Total  Time
+Child after parent amplitude exit inside geometry |    6      6  0.5s
+exit = 0

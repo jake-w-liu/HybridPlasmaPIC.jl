@@ -331,6 +331,28 @@ end
 _tah_rf_pressure_source(st, load::_TAHRFFeedbackLoad, thermal_factor) =
     (load.density, thermal_factor * load.gain)
 
+# On a fully supplied live schedule, use the known first-half exposure
+# to construct both RK midpoint pressures. A step cut short by depletion
+# retains the prescribed mean-gain pressure coupling. In both cases the
+# stage rates and energy ledger use the mean over the whole interval.
+function _tah_rf_midpoint_heating(st, time, h, load)
+    load isa _TAHRFFeedbackLoad || return nothing
+    heat = st.rf_heating
+    envelope = heat.envelope
+    envelope === nothing && return nothing
+    limit = heat.exposure_limit
+    limit !== nothing && _tah_rf_exposure(envelope, time) > limit && return nothing
+    Q = _exact_rational
+    half = Q(h) / 2
+    middle = (Q(st.time) + Q(time)) / 2
+    before = _tah_rf_exposure(envelope, st.time)
+    during = _tah_rf_exposure(envelope, middle)
+    gain = (during - before) / half
+    gain == load.gain && return nothing
+    factor = (Q(st.closure.γ) - 1) * gain
+    return map(x -> factor * x, load.density)
+end
+
 # The RF exposure clock adds the represented timesteps exactly. Check it
 # against the opening clock when available, before the latest rounding.
 function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}

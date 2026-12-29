@@ -335,6 +335,31 @@ the newly accepted profiles. A step with zero delivered exposure skips the
 trace. A rejected trace or a rejected physical step leaves the accepted
 particles, fields and source ledger in place.
 
+For live feedback without material walls, a fully supplied schedule also
+determines the pressure used by the two midpoint evaluations. Let A be
+the gain-one pressure source from the opening map and J(s) the delivered
+exposure from the opening to fraction s of the interval. The integrator
+uses the transformed pressure z(s) = p(s) − A [J(s) − s J(1)]. At both
+ends z equals p. All four rates and the work balance retain the gain
+J(1)/h. At the midpoint, using the physical pressure in the force and
+transport terms requires A J(1/2) as the heating increment. The code
+constructs it with the first-half mean and the preceding stage's other
+pressure terms, rounding the combined rate once.
+
+On a linear ramp with gain change Δg the old mean-pressure approximation
+made the time integral of pressure too large by A Δg h²/12 for a fixed
+opening map. The adjusted midpoint integrates this contribution exactly.
+Opening-profile feedback still introduces a time discretization error.
+A constant gain yields the previous midpoint. Prescribed sources and
+the two material-wall kicks retain their previous mean-gain coupling.
+If the reservoir cannot supply the full request, the existing mean-gain
+rule for the depletion step also remains in effect.
+Restored live histories retain the recorded opening map and work.
+New fully supplied steps with unequal half exposures can produce
+different velocities. The [multi-ion refinement](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/README.md)
+measured full marker velocity orders of 0.949 for helium and 0.936
+for deuterium over a smooth part of both schedules.
+
 Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
 `gain_one_power_density`, and the recent and cumulative work, outside
 absorption and unabsorbed residual. A raw or archive checkpoint retains

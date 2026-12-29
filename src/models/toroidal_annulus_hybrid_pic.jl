@@ -893,10 +893,30 @@ function _tah_same_kick(w)
            all(i -> isequal(w.trial.species[i].v, w.old.species[i].v), eachindex(w.old.species))
 end
 
+# Apply the first-half RF exposure only to the trial midpoint. Recompute
+# the complete pressure rate from the current stage fields to avoid
+# subtracting the source from an already rounded rate. The endpoint
+# buffer is scratch until the final refresh.
+function _tah_midpoint_rate!(st, rate, heating, metric, bath)
+    heating === nothing && return rate
+    w = st.work
+    targets = _tah_pressure_targets(st, bath)
+    _tah_pressure_rate!(w.endpoint_rate.pe, st, w.fields, targets, heating, metric)
+    return _TAHRate(rate.particles, rate.beta, w.endpoint_rate.pe)
+end
+
 # `opening`, when given, is the readiness evaluation of this state with the same
 # interval, gain and bath; it then stands for the first stage, whose rates are in
 # `endpoint_rate`.
-function _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening = nothing)
+function _tah_rk4_stages!(
+    st,
+    h,
+    rf_gain,
+    metric,
+    bath_opening,
+    opening = nothing,
+    midpoint = nothing,
+)
     w = st.work
     components = st.material === nothing ? (:x, :v) : (:v,)
     p1 = if opening === nothing
@@ -905,7 +925,8 @@ function _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening = nothin
         _tah_copy_rate!(w.rates[1], w.endpoint_rate)
         opening
     end
-    _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), components)
+    first_rate = _tah_midpoint_rate!(st, w.rates[1], midpoint, metric, bath_opening)
+    _tah_affine!(w.trial, w.old, (first_rate,), _RK4Affine(h, 2), components)
     repeat = st.material !== nothing && bath_opening === nothing && _tah_same_kick(w)
     if repeat
         # Both midpoint evaluations have the same inputs as the opening.
@@ -915,7 +936,8 @@ function _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening = nothin
     else
         bath2 = _tah_bath_stage_energy(st, bath_opening, p1, h, 2)
         p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain, metric, bath2)
-        _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), components)
+        second_rate = _tah_midpoint_rate!(st, w.rates[2], midpoint, metric, bath2)
+        _tah_affine!(w.trial, w.old, (second_rate,), _RK4Affine(h, 2), components)
         bath3 = _tah_bath_stage_energy(st, bath_opening, p2, h, 2)
         p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain, metric, bath3)
     end
@@ -1438,7 +1460,8 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         opening =
             isequal(h, st.last_dt) &&
             isequal(rf_gain, _tah_rf_instant_gain(st, st.time, st.rf_elapsed)) ? observed : nothing
-        stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening)
+        midpoint = _tah_rf_midpoint_heating(st, time, h, rf_gain)
+        stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening, midpoint)
         pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
         _tah_wrap!(w.endpoint)
         ion_rf_phase = _tah_ion_rf_step!(st, w.endpoint, time, h)

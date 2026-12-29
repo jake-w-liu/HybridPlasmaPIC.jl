@@ -84,6 +84,10 @@ was 1.398 × 10⁻⁸ against an isolated response of 4.534 × 10⁻¹¹.
 The larger electron-driven response determines the measured rate
 of the total. This decomposition leaves both original misses visible.
 
+In the [ramp study](ramp/README.md), integrating the electron
+exposure up to the RK midpoints gave velocity orders of 0.949
+and 0.936. All 40 time checks passed on that revision.
+
 ## Reproduction
 
 Run in the package root at `d2e475b4`, using this directory's

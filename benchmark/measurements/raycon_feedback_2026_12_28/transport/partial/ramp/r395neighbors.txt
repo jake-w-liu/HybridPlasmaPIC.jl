@@ -1,0 +1,52 @@
+[testset] depth=2 seconds=49.3 compile=49.2 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=9.3 compile=8.4 name=A restart continues the schedule
+[testset] depth=2 seconds=2.7 compile=2.6 name=A different exact sum can round to the same accepted RF clock
+[testset] depth=1 seconds=63.1 compile=61.5 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=5.1 compile=5.0 name=Fields and powers follow from the ions, the flux and the pressure
+[testset] depth=2 seconds=1.5 compile=1.3 name=Tracers gyrate in a steady uniform field
+[testset] depth=2 seconds=2.5 compile=2.1 name=A finite bath relaxes to the pressure of the plasma
+[testset] depth=1 seconds=13.8 compile=12.1 name=models/toroidal_annulus_hybrid.jl
+[testset] depth=2 seconds=1.3 compile=0.9 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.7 compile=1.0 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=2.4 compile=1.9 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.6 compile=1.4 name=A damaged state is refused
+[testset] depth=2 seconds=1.7 compile=1.5 name=A state fits only an equal model
+[testset] depth=2 seconds=2.5 compile=2.4 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=12.0 compile=9.5 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Ions near one node take its energy, Float32
+[testset] depth=2 seconds=1.7 compile=1.6 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=1.1 compile=0.9 name=Pending ion heat cannot move between sites before release
+[testset] depth=2 seconds=3.7 compile=1.2 name=Pending ion heat can only survive whole releases
+[testset] depth=2 seconds=2.5 compile=0.4 name=A restart keeps the waiting energy
+[testset] depth=2 seconds=2.2 compile=2.0 name=Both RF sources share one clock
+[testset] depth=1 seconds=13.4 compile=8.0 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=1.7 compile=1.6 name=A sample is the average over the volume of a flux surface
+[testset] depth=2 seconds=9.8 compile=9.6 name=The earlier launch search is confined to complete historical maps
+[testset] depth=2 seconds=1.9 compile=1.4 name=A saved transmission uses the launch and damping rules of its own solver
+[testset] depth=2 seconds=11.8 compile=1.0 name=Saved 3 by 3 conversions retain an entire power partition
+[testset] depth=2 seconds=1.0 compile=0.1 name=Replay a split with the previous polarization convention
+[testset] depth=2 seconds=8.9 compile=0.1 name=Replay of the earlier equatorial conversion monitor
+[testset] depth=2 seconds=1.1 compile=0.7 name=Feedback across a deuterium resonance
+[testset] depth=2 seconds=1.0 compile=0.3 name=Both maps can replay a receipt from the original inverse phase
+[testset] depth=2 seconds=1.4 compile=1.3 name=Unchanged profiles repeat the prescribed source
+[testset] depth=2 seconds=4.1 compile=3.9 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=2.0 compile=1.8 name=Empty feedback reservoirs reproduce the unheated trajectory
+[testset] depth=2 seconds=1.9 compile=1.5 name=Live ramp pressure gives the correct ion impulse
+[testset] depth=2 seconds=5.5 compile=4.9 name=Two receivers see one opening pressure and density
+[testset] depth=2 seconds=8.1 compile=5.7 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=8.4 compile=3.6 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=2.5 compile=1.0 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=3.1 compile=1.5 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=13.3 compile=2.7 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=4.6 compile=3.7 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=2 seconds=2.9 compile=1.8 name=Resolved launch policies, release and continuation
+[testset] depth=2 seconds=1.3 compile=1.1 name=Refused sources
+[testset] depth=1 seconds=98.3 compile=50.8 name=raycon/annulus_feedback.jl
+[testset] depth=2 seconds=2.4 compile=1.9 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.6 compile=1.6 name=A supplied split keeps the transmitted ray and its own absorption
+[testset] depth=2 seconds=1.9 compile=1.9 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=10.5 compile=9.6 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=211.7 compile=152.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2032   2032  3m31.7s
+exit = 0

@@ -505,6 +505,39 @@ const WALLS = (
     end
 end
 
+@testset "Live ramp pressure gives the correct ion impulse" begin
+    # For g(t) = t/h, 1/2 or 1-t/h the integral of cumulative heat over
+    # one step is h² times 1/6, 1/4 or 1/3. The three final exposures agree.
+    # Start each run at the same plasma and subtract its unheated motion.
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    function advance(gains; launch_energy = nothing)
+        profile = (times = (0, STEP), gains = gains)
+        heat = electrons(PLAIN; power_envelope = profile, launch_energy)
+        run = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; rf_heating = heat)
+        step!(run..., STEP)
+        d = toroidal_annulus_diagnostics(run...)
+        @test iszero(d.accounting_defect)
+        return vcat(only(last(run)).v...), d.rf_heating
+    end
+    quiet, _ = advance((0, 0))
+    rising, a = advance((0, 1))
+    steady, b = advance((1 / 2, 1 / 2))
+    falling, c = advance((1, 0))
+    @test a.cumulative_work == b.cumulative_work == c.cumulative_work > 0
+    @test a.gain_one_power_density == b.gain_one_power_density == c.gain_one_power_density
+    reference = steady - quiet
+    magnitude(v) = sqrt(sum(abs2, v))
+    @test magnitude(reference) > 0
+    @test magnitude(rising - quiet - 2reference / 3) < 0.01magnitude(reference)
+    @test magnitude(falling - quiet - 4reference / 3) < 0.01magnitude(reference)
+    # Full supply exactly through the endpoint retains the ramp.
+    # A launch exhausted inside the step uses the specified mean gain.
+    exact, _ = advance((0, 1); launch_energy = POWER * STEP / 2)
+    clipped, _ = advance((0, 2); launch_energy = POWER * STEP / 2)
+    @test exact == rising
+    @test clipped == steady
+end
+
 @testset "Two receivers see one opening pressure and density" begin
     # Both positive samples are rounded independently. A power of two
     # has an asymmetric cell and the two halfway ties belong to it.
