@@ -2176,6 +2176,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 electrostatic Gauss check, A218.** [Electrostatic Gauss product](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md#electrostatic-spacing-product) showed a zero receipt after a rounded multiplication concealed a 1.11 × 10⁻¹⁶ defect. The shared electrostatic kernel now applies the implicit Yee directed bounds. The 6.6.0 focused run passed all 61 origin checks and 1,928 neighboring Yee work assertions. The integrated 6.4.1 reproducer refused the over-limit case and replayed the legal control.
 
+**P14 resident Yee bindings, A215.** [Two-way restart](../benchmark/measurements/cuda_yee_float32_2026_12_29/README.md) retained caller ownership across replacement of arrays at load. Replacing an entire particle object with a second wrapper over the same leaves previously redirected writes into caller storage. Both CUDA builds passed 4,462 explicit checks. The first cross-version comparison incorrectly expected the live CUDA version to be the writer's. All subsequent states and step results matched with independent writer and reader provenance checks. The largest batch restore ratio against Float64 was 4.72.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -44,6 +44,7 @@ mutable struct _ResidentCUDAYeeEM{T,F,C,S,K,A} <: _CH.CUDAYeeEMStepper
     const configuration::C
     const shape::S
     const species::Vector{_CXParticle{1,T}}
+    const owners::Tuple{Vararg{_CXParticle{1,T}}}
     const factors::Vector{_CH._BorisSpeciesFactors{T}}
     counts::Vector{Int}
     binding::Vector{
@@ -377,6 +378,7 @@ function _CH.cuda_yee_em_stepper(
                 cfg,
                 shape,
                 owners,
+                Tuple(owners),
                 factors,
                 counts,
                 [_cx_binding(ps) for ps in owners],
@@ -466,11 +468,11 @@ function _cye_storage(st, species; bound = true)
         throw(ArgumentError("CUDA Yee EM requires its ordered populations"))
     all(
         length(a) == length(st.species) for
-        a in (st.binding, st.counts, st.motion, st.previous_velocity, st.factors)
+        a in (st.owners, st.binding, st.counts, st.motion, st.previous_velocity, st.factors)
     ) || throw(ArgumentError("CUDA Yee EM workspace and population layout differ"))
     for (i, ps) in enumerate(species)
         f = st.factors[i]
-        ps === st.species[i] &&
+        ps === st.species[i] === st.owners[i] &&
             ps isa _CXParticle{1,typeof(st.dt)} &&
             isequal((ps.q, ps.m), (f.q, f.m)) &&
             isequal((f.q, f.m, f.qm), st.configuration.factors[i]) ||

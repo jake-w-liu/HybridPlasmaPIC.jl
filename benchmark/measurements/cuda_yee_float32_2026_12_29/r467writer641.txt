@@ -1,0 +1,31 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r465-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(mode = "write", schema = 49, files = 0, advances = 0)
+(mode = "write", schema = 61, files = 0, advances = 0)
+(mode = "write", schema = 52, files = 0, advances = 0)
+(mode = "write", schema = 64, files = 0, advances = 0)
+(mode = "write", schema = 73, files = 0, advances = 0)
+(mode = "write", schema = 85, files = 0, advances = 0)
+(mode = "write", schema = 76, files = 0, advances = 0)
+(mode = "write", schema = 88, files = 0, advances = 0)
+(mode = "write", schema = 50, files = 0, advances = 0)
+(mode = "write", schema = 62, files = 0, advances = 0)
+(mode = "write", schema = 53, files = 0, advances = 0)
+(mode = "write", schema = 65, files = 0, advances = 0)
+(mode = "write", schema = 74, files = 0, advances = 0)
+(mode = "write", schema = 86, files = 0, advances = 0)
+(mode = "write", schema = 77, files = 0, advances = 0)
+(mode = "write", schema = 89, files = 0, advances = 0)
+(mode = "write", schema = 51, files = 0, advances = 0)
+(mode = "write", schema = 63, files = 0, advances = 0)
+(mode = "write", schema = 54, files = 0, advances = 0)
+(mode = "write", schema = 66, files = 0, advances = 0)
+(mode = "write", schema = 75, files = 0, advances = 0)
+(mode = "write", schema = 87, files = 0, advances = 0)
+(mode = "write", schema = 78, files = 0, advances = 0)
+(mode = "write", schema = 90, files = 0, advances = 0)
+Test Summary:                | Pass  Total     Time
+Yee two-runtime continuation |   74     74  1m20.3s
+exit = 0

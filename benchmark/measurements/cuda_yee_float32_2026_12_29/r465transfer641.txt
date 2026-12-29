@@ -1,0 +1,8 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 257, ppc = 4, proof = :batch, owned_bytes = 243660, median_ms = 8.959399999999999, cpu_bytes = (192599, 192647), gpu_bytes = (320, 320), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 40, (:download, 4) => 28))
+(n = 4096, ppc = 4, proof = :batch, owned_bytes = 3883032, median_ms = 7.6764, cpu_bytes = (240455, 240839), gpu_bytes = (2576, 2576), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 40, (:download, 4) => 28))
+(n = 257, ppc = 4, proof = :particle, owned_bytes = 202540, median_ms = 4.8908, cpu_bytes = (124087, 124135), gpu_bytes = (128, 128), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 32, (:download, 4) => 12))
+(n = 4096, ppc = 4, proof = :particle, owned_bytes = 3227672, median_ms = 5.4413, cpu_bytes = (171367, 171415), gpu_bytes = (1104, 1104), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 32, (:download, 4) => 12))
+Test Summary:                                  | Pass  Total   Time
+Float32 resident Yee transfers and allocations |   33     33  32.0s
+exit = 0

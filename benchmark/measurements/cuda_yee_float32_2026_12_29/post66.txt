@@ -1,0 +1,16 @@
+(version = v"1.13.5", path = "<scratch>\\hpic-audit215\\src\\HybridPlasmaPIC.jl", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:                       | Pass  Total   Time
+Periodic Yee owner identity Float32 |   13     13  15.6s
+Test Summary:                       | Pass  Total  Time
+Periodic Yee owner identity Float64 |   13     13  7.1s
+Test Summary:                                     | Pass  Total   Time
+Float32 signed populations, near block boundaries |  132    132  15.1s
+Test Summary:                                       | Pass  Total  Time
+Implicit Yee grid and seed replay still use Float64 |    2      2  7.8s
+(julia = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 257, ppc = 4, proof = :batch, owned_bytes = 243660, median_ms = 6.576099999999999, cpu_bytes = (111975, 115319), gpu_bytes = (384, 384), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 40, (:download, 4) => 28))
+(n = 4096, ppc = 4, proof = :batch, owned_bytes = 3883032, median_ms = 6.8611, cpu_bytes = (128247, 135063), gpu_bytes = (688, 688), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 40, (:download, 4) => 28))
+(n = 257, ppc = 4, proof = :particle, owned_bytes = 202540, median_ms = 7.8275, cpu_bytes = (86039, 87527), gpu_bytes = (256, 256), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 32, (:download, 4) => 12))
+(n = 4096, ppc = 4, proof = :particle, owned_bytes = 3227672, median_ms = 4.5354, cpu_bytes = (93719, 97431), gpu_bytes = (368, 368), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 32, (:download, 4) => 12))
+Test Summary:                                  | Pass  Total  Time
+Float32 resident Yee transfers and allocations |   33     33  8.8s

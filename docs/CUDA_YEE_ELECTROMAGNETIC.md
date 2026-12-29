@@ -33,7 +33,9 @@ budget = cuda_yee_em_host_diagnostics(st)
 
 The example sets a small transverse current. The factory also accepts a
 fixed ordered vector of populations. Each population can be empty and the
-owner list must be nonempty. Original q/m, order, timestep, grid and wave
+owner list must be nonempty. The [original population objects](../benchmark/measurements/cuda_yee_float32_2026_12_29/README.md)
+remain bound, including after a changed-count load. A replacement object
+sharing all the same arrays is rejected. Original q/m, order, timestep, grid and wave
 speed are fixed. The default `shape=CIC()` is immutable. Pass
 `shape=TSC()` for a quadratic nodal cloud or `shape=PCS()` for a cubic
 nodal cloud with its corresponding staggered face coupling.
@@ -101,7 +103,8 @@ cover all 24 schemas in both CUDA projects. At 4,096 cells with four
 markers per cell, two subcycles and longitudinal correction, the
 per-particle proof used 655,360 fewer device bytes than batch
 admission. Its step downloaded 896 bytes through the instrumented
-array APIs, compared with 1,152 for the batch policy.
+array APIs, compared with 1,152 for the batch policy. [Driver traces](../benchmark/measurements/cuda_yee_float32_2026_12_29/README.md#driver-traces-and-cost)
+also showed one eight-byte upload per step in both policies.
 
 ## Stagger and charge conservation
 
