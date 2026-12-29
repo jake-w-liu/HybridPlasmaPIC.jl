@@ -1281,6 +1281,14 @@ function _tse_prepared_velocities(st, phase, angular)
     end
 end
 
+# Summing signed field changes telescopes to U_now - U_initial.
+# Both the initial electric and particle energies must be nonnegative.
+function _tse_field_history(phase, initial, work)
+    0 <= phase.field.energy - work[4] <= initial ||
+        throw(ArgumentError("solid toroidal work implies negative initial energy in a reservoir"))
+    return nothing
+end
+
 function _tse_ready(st, species)
     _tse_storage(st, species)
     phase = st._current
@@ -1340,6 +1348,7 @@ function _tse_ready(st, species)
     sum(st.cumulative_work) +
     _tse_total_wall_energy(st.cumulative_wall_rounding, st._restitution, absorption) ||
         throw(ArgumentError("solid toroidal energy ledger changed"))
+    _tse_field_history(phase, st.initial_energy, st.cumulative_work)
     return phase
 end
 

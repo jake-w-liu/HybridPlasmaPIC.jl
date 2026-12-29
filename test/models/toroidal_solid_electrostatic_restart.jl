@@ -155,3 +155,21 @@ end
     step!(st, 1 / 64)
     @test H._checkpoint_state(st).time == 3 / 64
 end
+
+@testset "The initial electric and kinetic energies must both be nonnegative" begin
+    p = markers([(0.0, 0.0)], [(0, 0, 0)]; q = 0)
+    st = init!(ToroidalSolidElectrostaticPIC(BOX, [p]))
+    step!(step!(st, 1 / 32), 1 / 32)
+    saved = H._checkpoint_state(st)
+    for shift in (-1, 1)
+        # The sum and the last flight still agree.
+        work = map(+, saved.work, (0, 0, -shift, shift))
+        check_damage(st, "negative initial energy" => put(work, :work))
+        st.cumulative_work = work
+        @test_throws "negative initial energy" toroidal_solid_diagnostics(st)
+        @test_throws "negative initial energy" step!(st, 1 / 32)
+        st.cumulative_work = deepcopy(saved.work)
+    end
+    @test st.step == 2
+    @test H._restore_checkpoint_state!(st, saved) === st
+end

@@ -520,6 +520,14 @@ function _tsl_require_canonical(st)
     return nothing
 end
 
+# Each interval transfers ion_work between fields and particles.
+# Its kinetic time defect is the remaining kinetic energy change.
+function _tsl_kinetic_history(state, initial, work)
+    0 <= state.kinetic_energy - work.ion_work - work.kinetic_time_defect <= initial ||
+        throw(ArgumentError("solid hybrid work implies negative initial energy in a reservoir"))
+    return nothing
+end
+
 function _tsl_boundary(st)
     _tsl_require_canonical(st)
     isequal((st.time, st.step, st.last_dt, st.opening_time), st._accepted_clock) ||
@@ -528,6 +536,12 @@ function _tsl_boundary(st)
     _tsh_flux(st, state.magnetic) == st.initial_toroidal_flux &&
         _tsl_energy(state) - st.initial_energy == _tsl_work_defect(st.total_work) ||
         throw(ArgumentError("solid hybrid flux or energy differs from the accepted history"))
+    all(w -> all(isfinite, w), (st.prior_work, st.last_work, st.total_work)) &&
+        _tsl_add_work(st.prior_work, st.last_work) == st.total_work &&
+        (st.step > 1 || st.prior_work == _tsl_zero_work()) &&
+        (st.step > 0 || st.last_work == _tsl_zero_work()) ||
+        throw(ArgumentError("solid hybrid signed work ledger differs from the accepted history"))
+    _tsl_kinetic_history(state, st.initial_energy, st.total_work)
     return nothing
 end
 

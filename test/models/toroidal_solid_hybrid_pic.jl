@@ -286,3 +286,24 @@ end
     step!(st, 1 / 64)
     @test H._tsl_checkpoint_snapshot(st).time == 3 / 64
 end
+
+@testset "The cumulative ion work bounds the initial kinetic energy" begin
+    p = markers([(0.0, 0.0)], [(0, 0, 0)])
+    st = ToroidalSolidHybridPIC(BOX, p; background_charge_density = 1)
+    step!(step!(st, 1 / 32), 1 / 32)
+    saved = H._tsl_checkpoint_snapshot(st)
+    for shift in (-1, 1)
+        # Ion work enters the reservoirs with opposite signs, leaving
+        # every total and the final step unchanged.
+        prior = merge(saved.prior_work, (; ion_work = Q(shift)))
+        total = merge(saved.total_work, (; ion_work = Q(shift)))
+        damaged = merge(saved, (; prior_work = prior, total_work = total))
+        @test_throws "negative initial energy" H._tsl_restore!(st, damaged)
+        st.prior_work, st.total_work = prior, total
+        @test_throws "negative initial energy" report(st)
+        @test_throws "negative initial energy" step!(st, 1 / 32)
+        st.prior_work, st.total_work = deepcopy((saved.prior_work, saved.total_work))
+    end
+    @test st.step == 2
+    @test H._tsl_restore!(st, saved) === st
+end

@@ -346,6 +346,7 @@ function _tse_checkpoint_data(saved, st)
     _tse_kinetic(st, phase.motion, angular, slots) + phase.field.energy - saved.initial_energy ==
     sum(saved.work) + _tse_total_wall_energy(first(wall_totals), restitution, absorption) ||
         throw(ArgumentError("solid toroidal checkpoint cumulative work differs"))
+    _tse_field_history(phase, saved.initial_energy, saved.work)
     return _tse_prepared_velocities(st, phase, angular)
 end
 

@@ -256,7 +256,13 @@ loss can fail the current replay and must be regenerated. Charge
 summed over the full nodal support is invariant. Carried axial angular
 momentum is invariant for the specular and normal-only responses. The P1
 force can jump across element faces, so the work receipt remains part of the
-numerical result.
+numerical result. Subtracting the cumulative electric change from the
+present field energy must recover a nonnegative part of the initial
+total. The same bound applies to the initial kinetic share in the solid
+hybrid after removing cumulative ion work and its kinetic time defect.
+A transfer between two signed terms can preserve the total while
+violating one of these bounds. Live diagnostics, steps and restore
+check them separately.
 
 ### Passive normal restitution
 

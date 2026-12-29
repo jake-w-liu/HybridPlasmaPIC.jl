@@ -179,6 +179,7 @@ function _tsl_checkpoint_replay(saved, st::ToroidalSolidHybridPIC{T}) where {T}
         s.magnetic_energy + s.kinetic_energy - saved.initial_energy ==
         _tsl_work_defect(saved.total_work) ||
         throw(ArgumentError("solid hybrid checkpoint flux or cumulative work does not close"))
+    _tsl_kinetic_history(s, saved.initial_energy, saved.total_work)
 
     expected = if iszero(saved.step)
         saved.opening === nothing &&
