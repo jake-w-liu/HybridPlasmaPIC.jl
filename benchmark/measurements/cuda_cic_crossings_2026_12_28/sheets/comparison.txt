@@ -1,0 +1,24 @@
+641 run 78 maximum reported device bytes 16
+32 maximum discrepancy 9.396439276443402e-06
+64 maximum discrepancy 2.3003821070233244e-13
+classical 48 orders 1.7254473563548807 1.974140450002286
+proper 108 orders 1.7610305051690907 2.1414797874183384
+641 pairs 36 maximum reported device bytes 0
+32 maximum discrepancy 1.5170654341645218e-05
+64 maximum discrepancy 1.3855583347321954e-13
+641 tail 8 maximum reported device bytes 16
+32 maximum discrepancy 4.2056074139873445e-06
+64 maximum discrepancy 1.4088730182493236e-13
+classical 8 orders 1.029527664234483 1.9343672417548154
+6 run 78 maximum reported device bytes 48
+32 maximum discrepancy 9.396439276443402e-06
+64 maximum discrepancy 2.3003821070233244e-13
+classical 48 orders 1.7254473563548807 1.974140450002286
+proper 108 orders 1.7610305051690907 2.1414797874183384
+6 pairs 36 maximum reported device bytes 0
+32 maximum discrepancy 1.5170654341645218e-05
+64 maximum discrepancy 1.3855583347321954e-13
+6 tail 8 maximum reported device bytes 48
+32 maximum discrepancy 4.2056074139873445e-06
+64 maximum discrepancy 1.4088730182493236e-13
+classical 8 orders 1.029527664234483 1.9343672417548154

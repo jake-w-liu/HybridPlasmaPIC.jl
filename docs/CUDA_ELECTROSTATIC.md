@@ -145,7 +145,13 @@ in both precisions across D1–3. A [plane calculation with cell crossings](../b
 also matched both physical CUDA runs through 128 cells per side in
 D1–3. Even after removing the time integration error, the largest
 CIC errors in the reduced calculation fell only at first order
-between 2,048 and 4,096 planes.
+between 2,048 and 4,096 planes. The [exact sheet at compression](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/README.md)
+has a finite CIC density discrepancy in every dimension. In the
+extended physical TSC study the centred classical wave passed
+through 128 cells per side. D1 missed both orders at 256 in
+both precisions. Node-loaded proper TSC passed over 8–64 cells
+per side. Signed CIC and TSC pairs matched independent discrete
+trajectories on both CUDA.jl versions.
 
 ## Signed charge accumulation
 

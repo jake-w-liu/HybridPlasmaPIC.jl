@@ -1933,6 +1933,13 @@ package and 1,620 science checks. A fresh review has also found
 inconsistent shared density and omitted-lineage cases. Their
 repair and G9 across longer histories remain open.
 
+**P14, review 194.** An independent binomial deposition and sheet
+calculation reproduced the earlier mesh failures and exposed an incorrect
+lower-weight exponent in the derivation. The implementation used D − r.
+The [new NVIDIA measurements](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/README.md) retain the two
+additional D1 TSC failures per version and two CPU Float32 discrepancies.
+Node-loaded proper TSC and all signed pairs passed in D1–3.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

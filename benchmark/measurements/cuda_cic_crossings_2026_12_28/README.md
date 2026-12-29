@@ -14,8 +14,9 @@ where m is the number of cells on each axis. With equal displacements
 x along all D axes, let a and f be the integer and fractional parts
 of 1/2 + mx/8, using floor also for negative displacements. The cloud
 of a particle on plane j contributes to plane j + Da + r modulo m
-with weight binomial(D,r) fʳ (1 − f)ᴰ for r from 0 to D. The same
-weights gather each field component. [planes.jl](planes.jl) uses
+with weight `binomial(D, r) * f^r * (1 - f)^(D - r)` for r from 0 to D.
+These weights sum to one and also gather each field component.
+[planes.jl](planes.jl) uses
 one real FFT on the planes, the diagonal Poisson multiplier
 −i/(D r π/4) for positive frequency index r below Nyquist, and the
 inverse transform. The background cancels the mean. The derivative

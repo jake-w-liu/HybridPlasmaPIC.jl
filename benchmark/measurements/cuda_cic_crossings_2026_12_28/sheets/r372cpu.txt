@@ -1,0 +1,70 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1, fftw = 1, package = "<scratch>\\r370-src\\src\\HybridPlasmaPIC.jl")
+(D = 1, T = Float64, m = 128, shape = CIC(), pair = false, wraps = 1, errors = (9.969802761133906e-14, 3.6637359812630166e-14, 0.0))
+(D = 1, T = Float64, m = 128, shape = CIC(), pair = true, wraps = 2, errors = (1.3855583347321954e-13, 3.36952687973735e-14, 0.0))
+(D = 2, T = Float64, m = 16, shape = CIC(), pair = false, wraps = 0, errors = (8.293365993949919e-14, 2.631228568361621e-14, 0.0))
+(D = 2, T = Float64, m = 16, shape = CIC(), pair = true, wraps = 0, errors = (7.72715225139109e-14, 2.5091040356528538e-14, 0.0))
+(D = 3, T = Float64, m = 8, shape = CIC(), pair = false, wraps = 0, errors = (5.2513549064769904e-14, 5.384581669432009e-15, 0.0))
+(D = 3, T = Float64, m = 8, shape = CIC(), pair = true, wraps = 0, errors = (4.973799150320701e-14, 8.104628079763643e-15, 0.0))
+(D = 1, T = Float64, m = 128, shape = TSC(), pair = false, wraps = 1, errors = (7.37188088351104e-14, 2.969846590872294e-14, 0.0))
+(D = 1, T = Float64, m = 128, shape = TSC(), pair = true, wraps = 2, errors = (9.392486788328824e-14, 3.046174423815273e-14, 0.0))
+(D = 2, T = Float64, m = 16, shape = TSC(), pair = false, wraps = 0, errors = (7.738254481637341e-14, 1.354472090042691e-14, 0.0))
+(D = 2, T = Float64, m = 16, shape = TSC(), pair = true, wraps = 0, errors = (1.0352829704629585e-13, 3.635980405647388e-15, 0.0))
+(D = 3, T = Float64, m = 8, shape = TSC(), pair = false, wraps = 0, errors = (8.049116928532385e-14, 7.327471962526033e-15, 0.0))
+(D = 3, T = Float64, m = 8, shape = TSC(), pair = true, wraps = 0, errors = (8.548717289613705e-14, 7.327471962526033e-15, 0.0))
+(D = 1, T = Float32, m = 128, shape = CIC(), pair = false, wraps = 1, errors = (6.687047502396126e-5, 1.7085433661856442e-5, 0.0))
+
+Public CPU electrostatic species model: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:34
+  Expression: maximum(gap.errors) < if T === Float32
+        6.0e-5
+    else
+        1.0e-9
+    end
+   Evaluated: 6.687047502396126e-5 < 6.0e-5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] testgrid(::Val{1}, T::Type{Float32}, m::Int64, shape::CIC, pair::Bool, N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:34
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:37
+(D = 1, T = Float32, m = 128, shape = CIC(), pair = true, wraps = 2, errors = (4.5614339630795087e-5, 1.365839415268244e-5, 0.0))
+(D = 2, T = Float32, m = 16, shape = CIC(), pair = false, wraps = 0, errors = (5.062640054420697e-5, 7.700598034010575e-6, 0.0))
+(D = 2, T = Float32, m = 16, shape = CIC(), pair = true, wraps = 0, errors = (3.497099948190918e-5, 8.664122867818591e-6, 0.0))
+(D = 3, T = Float32, m = 8, shape = CIC(), pair = false, wraps = 0, errors = (4.6033867933004124e-5, 9.371915682954146e-6, 0.0))
+(D = 3, T = Float32, m = 8, shape = CIC(), pair = true, wraps = 0, errors = (2.515910053146886e-5, 2.999631386835233e-6, 0.0))
+(D = 1, T = Float32, m = 128, shape = TSC(), pair = false, wraps = 1, errors = (5.2106236593241206e-5, 1.6171617281984796e-5, 0.0))
+(D = 1, T = Float32, m = 128, shape = TSC(), pair = true, wraps = 2, errors = (6.229631906384814e-5, 1.5857308227076872e-5, 0.0))
+
+Public CPU electrostatic species model: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:34
+  Expression: maximum(gap.errors) < if T === Float32
+        6.0e-5
+    else
+        1.0e-9
+    end
+   Evaluated: 6.229631906384814e-5 < 6.0e-5
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] testgrid(::Val{1}, T::Type{Float32}, m::Int64, shape::TSC, pair::Bool, N::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:34
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:37
+(D = 2, T = Float32, m = 16, shape = TSC(), pair = false, wraps = 0, errors = (4.352635598847687e-5, 1.6550443857010766e-5, 0.0))
+(D = 2, T = Float32, m = 16, shape = TSC(), pair = true, wraps = 0, errors = (2.9777210735382198e-5, 6.27951809828442e-6, 0.0))
+(D = 3, T = Float32, m = 8, shape = TSC(), pair = false, wraps = 0, errors = (2.4482408643167197e-5, 3.9559819026147025e-6, 0.0))
+(D = 3, T = Float32, m = 8, shape = TSC(), pair = true, wraps = 0, errors = (4.1661842313356345e-5, 6.440403997665101e-6, 0.0))
+(maxrss = 690659328,)
+Test Summary:                          | Pass  Fail  Total   Time
+Public CPU electrostatic species model |  118     2    120  20.5s
+RNG of the outermost testset: Random.Xoshiro(0xd91d2286ab73713d, 0x29661c6eb4127f4b, 0x12421daff1c9b54d, 0xb28d6e253123d785, 0x92780f46d8965e42)
+ERROR: LoadError: Some tests did not pass: 118 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\cpu_actual.jl:36
+exit = 1

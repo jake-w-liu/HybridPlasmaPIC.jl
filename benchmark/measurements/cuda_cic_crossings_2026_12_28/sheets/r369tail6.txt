@@ -1,0 +1,50 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", name = "NVIDIA RTX PRO 4000 Blackwell", package = "<scratch>\\r365-src\\src\\HybridPlasmaPIC.jl")
+(D = 1, T = Float32, case = :classical, m = 128, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 1, errors = (0.00010812311172825328, 0.0002768091287728147, 0.0)), discrepancy = (wraps = 1, errors = (3.650082579031294e-6, 7.747129381896478e-7, 0.0)), seconds = 0.000403, host_bytes = 11408, device_bytes = 0)
+(D = 1, T = Float32, case = :classical, m = 256, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 2, errors = (3.8830009555890915e-5, 0.00013528122034320994, 0.0)), discrepancy = (wraps = 2, errors = (3.6623151774828333e-6, 9.239049846287983e-7, 0.0)), seconds = 0.0003674, host_bytes = 11408, device_bytes = 0)
+(D = 1, T = Float32, case = :classical, eta = 0.5, meshes = (128, 256), p = (1.4774309702135908, 1.0329299426319063))
+
+Additional Cartesian waves with matched TSC and signed pairs: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:128
+  Expression: within(p)
+   Evaluated: within((1.4774309702135908, 1.0329299426319063))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(D::Int64, T::Type, case::Symbol, Ms::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:128
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:139 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:133
+(D = 2, T = Float32, case = :classical, m = 128, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 156, errors = (0.00020197562828627724, 0.0005399821420497553, 0.0)), discrepancy = (wraps = 156, errors = (4.2056074139873445e-6, 1.0508585716606511e-6, 0.0)), seconds = 0.0003956, host_bytes = 13920, device_bytes = 0)
+(D = 2, T = Float32, case = :classical, m = 256, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 568, errors = (5.7161422432727704e-5, 0.0001413553752558916, 0.0)), discrepancy = (wraps = 568, errors = (4.022514076496009e-6, 1.1202585522562813e-6, 0.0)), seconds = 0.0004915, host_bytes = 13920, device_bytes = 0)
+(D = 2, T = Float32, case = :classical, eta = 0.5, meshes = (128, 256), p = (1.8210674956436959, 1.9335849512472965))
+(D = 1, T = Float64, case = :classical, m = 128, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 1, errors = (0.0001071576577889033, 0.000276134180389076, 0.0)), discrepancy = (wraps = 1, errors = (7.37188088351104e-14, 2.958744360626042e-14, 0.0)), seconds = 0.001858, host_bytes = 14320, device_bytes = 48)
+(D = 1, T = Float64, case = :classical, m = 256, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 2, errors = (3.721892235624205e-5, 0.00013526999046827373, 0.0)), discrepancy = (wraps = 2, errors = (8.837375276016246e-14, 3.863576125695545e-14, 0.0)), seconds = 0.00085, host_bytes = 12848, device_bytes = 48)
+(D = 1, T = Float64, case = :classical, eta = 0.5, meshes = (128, 256), p = (1.525626763713397, 1.029527664234483))
+
+Additional Cartesian waves with matched TSC and signed pairs: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:128
+  Expression: within(p)
+   Evaluated: within((1.525626763713397, 1.029527664234483))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(D::Int64, T::Type, case::Symbol, Ms::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:128
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:139 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:133
+(D = 2, T = Float64, case = :classical, m = 128, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 156, errors = (0.0001992952179523666, 0.0005392061813219717, 0.0)), discrepancy = (wraps = 156, errors = (1.127986593019159e-13, 3.5083047578154947e-14, 0.0)), seconds = 0.000741, host_bytes = 13200, device_bytes = 0)
+(D = 2, T = Float64, case = :classical, m = 256, shape = TSC(), eta = 0.5, pair = false, control = (wraps = 568, errors = (5.367961608981897e-5, 0.00014107572791549616, 0.0)), discrepancy = (wraps = 568, errors = (1.4088730182493236e-13, 4.0772940579358874e-14, 0.0)), seconds = 0.000855, host_bytes = 13200, device_bytes = 0)
+(D = 2, T = Float64, case = :classical, eta = 0.5, meshes = (128, 256), p = (1.892460834716853, 1.9343672417548154))
+(peak_bytes = 1714655232,)
+Test Summary:                                                | Pass  Fail  Total   Time
+Additional Cartesian waves with matched TSC and signed pairs |   42     2     44  36.1s
+RNG of the outermost testset: Random.Xoshiro(0x9ae7dc66f8ac8ec2, 0x6124a9cc5e586ffc, 0x2bbf1b47bd2a5e4c, 0xdb47d8823a6bdd63, 0x98084dc25e7cc3e7)
+ERROR: LoadError: Some tests did not pass: 42 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cic_crossings_2026_12_28\sheets\device.jl:132
+exit = 1
