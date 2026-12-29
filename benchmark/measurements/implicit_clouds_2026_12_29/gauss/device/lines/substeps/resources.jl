@@ -44,7 +44,7 @@ function profile(st)
         bytes <= 8 || (startswith(name, "[copy device to ") && bytes in (72, 3600)) for
         (name, bytes) in keys(copies)
     )
-    @test sum(v for (k, v) in copies if k[2] == 3600) == st.n_sub
+    @test sum(v for (k, v) in copies if k[2] == 3600) == 1
     @test sum(v for (k, v) in copies if k[2] == 72) <= (4 + st.latest.iterations) * st.n_sub
     bytes = sum(k[2] * v for (k, v) in copies)
     return (; kernels, bytes, copies = sort!(collect(copies); by = first))

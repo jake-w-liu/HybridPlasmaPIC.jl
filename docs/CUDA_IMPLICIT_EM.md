@@ -247,14 +247,17 @@ velocity prediction share one status read per nonlinear trial. A
 bad midpoint rejects the transaction even when its endpoint is
 representable. The [uniform oscillation traces](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#one-status-read-per-nonlinear-trial)
 recorded 4,040 bytes per two-trial step on three grid sizes.
-The latest [CUPTI comparison](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/transfers/README.md)
+The [single-step CUPTI comparison](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/transfers/README.md)
 includes the extra divergence checks. The opening shares the particle
 validation status with the field check. Work kernels on the same
 stream skip unresolved velocity trials and report errors through
 the final certificate. The revised driver measurements were 3,896
 bytes in Float32 and 4,040 in Float64, saving two 72-byte reads.
-A host snapshot additionally
-copies the particle and field state.
+For multiple substeps the device checks all five work sums on
+every solve. Only [the closing bins](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/transfers/README.md)
+return to the host. Four substeps took 4,544 bytes in Float32 and
+4,904 bytes in Float64 on both measured meshes, saving 10,800 bytes.
+A host snapshot additionally copies the particle and field state.
 
 Use `save_checkpoint(path, st)` or `archive_run(path, st; rng_seed=17)`.
 Restore with `load_checkpoint!(st, path)` or `load_archive!(st, path)`.

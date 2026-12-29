@@ -136,9 +136,14 @@ Both raw checkpoints and run archives follow this rule.
 
 ## Work and transfers
 
+These are the original measurements at `a4704b93`. To reproduce
+the original download counts, use the driver and solver from that
+revision. The [later comparison](transfers/README.md) uses the current
+driver to require one work download per outer step.
+
 The [CUPTI driver](resources.jl) profiles the uniform plasma case with
 four markers per cell on 9³ and 17³ meshes. It excludes setup, replays
-and snapshots. Each substep returns one 3,600-byte signed work record
+and snapshots. Each substep originally returned a 3,600-byte signed work record
 and a bounded number of 72-byte status records. The registered tests
 also check that the same device arrays circulate through the field,
 particle and history banks.

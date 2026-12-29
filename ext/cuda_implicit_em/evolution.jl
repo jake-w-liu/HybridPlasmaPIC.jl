@@ -860,18 +860,7 @@ function _cpem_propose!(s, dt, active, kicks, gain)
         residuals = _cpem_certificate!(s, active.fields, active.candidate, h, c2; trial = true)
         residuals === nothing && continue
         ampere, faraday, gauss, magnetic_divergence, continuity = residuals
-        raw = Array(s.work_digits)
-        work = ntuple(k -> _ciy_digit_sum(raw, k, 5), Val(5))
-        return (;
-            iterations = i,
-            velocity,
-            ampere,
-            faraday,
-            gauss,
-            magnetic_divergence,
-            continuity,
-            work,
-        )
+        return (; iterations = i, velocity, ampere, faraday, gauss, magnetic_divergence, continuity)
     end
     throw(ArgumentError("CUDA implicit EM iteration limit"))
 end
@@ -918,7 +907,7 @@ function _cpem_stage(s, active, latest, cycle)
             (; x, v, next = _cpem_trial(m, !first), opening = (; ps.x, ps.v), offsets, extra),
         )
     end
-    return (; species = rows, bindings, motion, latest)
+    return (; species = rows, bindings, motion)
 end
 
 function _cpem_advance(s, h)
@@ -936,8 +925,14 @@ function _cpem_advance(s, h)
         stage = _cpem_stage(s, active, latest, cycle)
         if cycle == s.n_sub
             CUDA.synchronize(s.stream)
+            # Each solve computed all five exact sums on the device. The
+            # status check already rejected any invalid work contribution.
+            # Only the closing report survives into diagnostics and replay.
+            raw = Array(s.work_digits)
+            work = ntuple(k -> _ciy_digit_sum(raw, k, 5), Val(5))
             return (;
                 stage...,
+                latest = (; latest..., work),
                 opening = active.fields,
                 fields = active.candidate,
                 time,

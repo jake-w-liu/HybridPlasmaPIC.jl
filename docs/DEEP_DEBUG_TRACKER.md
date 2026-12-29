@@ -2406,6 +2406,10 @@ continuation controls.
 
 The [independent line study](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/divergence/README.md) reproduces a component-wide veto on offset subtraction. Both physical CUDA releases misclassified 2,592 of 15,360 stored fields and admitted six public initializations outside the original tolerance. Voting separately on each line corrected the stored decisions. All 1,492 accepted public seeds per release passed direct 256-bit differentiation and all 30 balanced-current checks agreed. The separate CPU pencil review continues.
 
+#### P18 work reporting after review 232
+
+[Both physical GPU projects](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/transfers/README.md) measured one closing work download per accepted outer step. Four substeps saved 10,800 transfer bytes and 40,133–43,637 median host allocation bytes. All 720 warm samples reported zero GPU allocations. Elapsed times varied in both directions on the shared device. Raw and archive continuation matched the earlier writer on both opposite-release readers.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
