@@ -2069,6 +2069,16 @@ refusals and 261 of 876 wider continuation refusals have relative
 field error floors above 39.5%. The other refusals and kinetic signs
 require separate investigation. No solver criterion changed.
 
+**Physical CUDA regression at `6f1ed9a2`.** All 44 device test
+files ran outside MPI under Julia 1.13.5 on one RTX PRO 4000
+Blackwell, Windows driver 596.36.
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/6f1ed9a2-6.4.1.txt)
+passed 95,537 assertions in 58m23.9s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/6f1ed9a2-6.txt)
+passed 95,537 in 56m43.8s. Both processes overlapped and the
+totals include compilation. This run predates the Float32 midpoint
+repair. Multi-GPU and multi-node qualification remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
