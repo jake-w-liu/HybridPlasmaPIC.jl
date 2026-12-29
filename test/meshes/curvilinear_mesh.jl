@@ -62,11 +62,125 @@ end
     @test close(metric_divergence(g, Ar, Aθ, Aφ), radial .+ poloidal .+ toroidal)
 end
 
+@testset "Representable toroidal gradients near the range limit in $T" for T in (Float32, Float64)
+    g = ToroidalGrid(3e6, 1e6, 4, 5, 3; T)
+    for level in (T(0.1), floatmax(T) / 2)
+        @test all(a -> all(iszero, a), metric_gradient(g, fill(level, gridsize(g))))
+    end
+    ramp = on((r, θ, φ) -> floatmax(T) * (T(0.35) + r / T(5e6)), g)
+    radial = first(metric_gradient(g, ramp))
+    slope = floatmax(T) / T(5e6)
+    @test maximum(abs, radial .- slope) <= 64eps(T) * slope
+    for d = 1:3
+        peak = T(0.75) * floatmax(T)
+        field = [peak * sign(I[d] - 2) for I in CartesianIndices(gridsize(g))]
+        h = (g.dr, g.dθ, g.dφ)[d]
+        expected = peak / (h * scale_factors(g, 2, 2)[d])
+        @test metric_gradient(g, field)[d][2, 2, 2] ≈ expected rtol = 4eps(T)
+    end
+end
+
+@testset "Toroidal divergence scales with the field in $T" for T in (Float32, Float64)
+    g = ToroidalGrid(3e6, 1e6, 4, 5, 3; T)
+    empty = zeros(T, gridsize(g))
+    for d = 1:3
+        profile = [T(0.75) * sign(I[d] - 2) for I in CartesianIndices(gridsize(g))]
+        components(a) = ntuple(i -> i == d ? a : empty, 3)
+        small = metric_divergence(g, components(profile)...)
+        large = metric_divergence(g, components(floatmax(T) .* profile)...)
+        @test all(isfinite, large)
+        @test large ./ floatmax(T) ≈ small rtol = 64eps(T)
+    end
+end
+
+@testset "Small variations and extreme toroidal scales in $T" for T in (Float32, Float64)
+    n = (5, 5, 3)
+    baseline = T(0.1)
+    h = eps(baseline)
+    grid = ToroidalGrid(10h, 5h, n...; T)
+    ramp = [baseline + T(I[1] - 1) * h for I in CartesianIndices(n)]
+    @test all(isone, first(metric_gradient(grid, ramp)))
+
+    # The radial flux r²(R₀ + r)/8 is cubic. Its fourth-order difference
+    # is exact, even when the represented denominator 12dr would overflow.
+    top = floatmax(T)
+    grid = ToroidalGrid(T(0.53) * top, T(0.45) * top, n...; T)
+    z = zeros(T, n)
+    radial = [grid.r[I[1]] / 8 for I in CartesianIndices(n)]
+    expected = (2 + grid.r[3] / (grid.R0 + grid.r[3])) / 8
+    @test metric_divergence(grid, radial, z, z)[3, 1, 1] ≈ expected rtol = 16eps(T)
+
+    # A major radius outside the precision range can still divide a
+    # representable difference to give a finite physical slope.
+    grid = ToroidalGrid(T(0.75) * top, top / 2, n...; T)
+    azimuthal = zeros(T, n)
+    azimuthal[5, 1, 3] = top / 2
+    expected = T(BigFloat(top) / (4 * BigFloat(grid.dφ) * (BigFloat(grid.R0) + grid.r[5])))
+    @test metric_gradient(grid, azimuthal)[3][5, 1, 2] == expected
+
+    # A constant poloidal component has a nonzero divergence on a thin torus.
+    grid = ToroidalGrid(ldexp(one(T), precision(T)), 1, n...; T)
+    expected = -sin(grid.θ[2]) * damping(grid.dθ) / scale_factors(grid, 2, 2)[3]
+    @test metric_divergence(grid, z, ones(T, n), z)[2, 2, 2] ≈ expected rtol = 8eps(T)
+    for side in (1, 3)
+        perturbed = ones(T, n)
+        perturbed[2, side, 2] = nextfloat(one(T))
+        major(j) = BigFloat(grid.R0) + BigFloat(grid.r[2]) * cos(grid.θ[j])
+        flux(j) = major(j) * perturbed[2, j, 2]
+        exact = (flux(3) - flux(1)) / (2 * BigFloat(grid.dθ) * grid.r[2] * major(2))
+        @test metric_divergence(grid, z, perturbed, z)[2, 2, 2] ≈ T(exact) rtol = 8eps(T)
+    end
+
+    # Away from the collapsed face, r*Ar = 315 gives a linear radial
+    # flux 315*(R0 + r). Its derivative survives even when R0 + r == R0.
+    grid = ToroidalGrid(ldexp(one(T), precision(T) + 4), 5, n...; T)
+    radial = on((r, θ, φ) -> T(315) / r, grid)
+    divergence = metric_divergence(grid, radial, z, z)
+    for i = 2:5
+        expected = T(BigFloat(radial[i, 1, 1]) / (BigFloat(grid.R0) + grid.r[i]))
+        @test divergence[i, 1, 1] ≈ expected rtol = 32eps(T)
+    end
+    # A one-spacing perturbation also enters the five-point derivative.
+    radial[2, 1, 1] = nextfloat(radial[2, 1, 1])
+    radial_flux(i) = BigFloat(grid.r[i]) * (BigFloat(grid.R0) + grid.r[i]) * radial[i, 1, 1]
+    difference = radial_flux(1) - 8radial_flux(2) + 8radial_flux(4) - radial_flux(5)
+    expected = T(difference / (12 * grid.r[3] * (BigFloat(grid.R0) + grid.r[3])))
+    @test metric_divergence(grid, radial, z, z)[3, 1, 1] ≈ expected rtol = 32eps(T)
+    radial[3, 1, 1] = 0
+    @test metric_divergence(grid, radial, z, z)[3, 1, 1] ≈ expected rtol = 32eps(T)
+
+    # Subnormal samples divided by a small length give normal derivatives.
+    grid = ToroidalGrid(16floatmin(T), 8floatmin(T), n...; T)
+    small = 3nextfloat(zero(T))
+    for d = 1:3
+        field = [I[d] == 3 ? small : zero(T) for I in CartesianIndices(n)]
+        components = ntuple(k -> k == d ? field : z, 3)
+        h = (grid.dr, grid.dθ, grid.dφ)[d]
+        scale = scale_factors(grid, 2, 2)[d]
+        slope = BigFloat(small) / (2 * BigFloat(h) * scale)
+        @test metric_gradient(grid, field)[d][2, 2, 2] ≈ T(slope) rtol = 4eps(T)
+        R(i, j) = BigFloat(grid.R0) + BigFloat(grid.r[i]) * cos(grid.θ[j])
+        factor = if d == 1
+            2 * BigFloat(grid.r[3]) * R(3, 2) / (BigFloat(grid.r[2]) * R(2, 2))
+        elseif d == 2
+            R(2, 3) / R(2, 2)
+        else
+            1
+        end
+        @test metric_divergence(grid, components...)[2, 2, 2] ≈ T(slope * factor) rtol = 4eps(T)
+    end
+end
+
 @testset "Invalid grids, points and fields are refused" begin
     g = ToroidalGrid(3, 1, 3, 4, 5)
     a = ones(3, 4, 5)
     shifted = view(ones(4, 4, 5), Base.IdentityUnitRange(2:4), :, :)
+    short = deepcopy(g)
+    resize!(short.r, 2)
+    f = ones(gridsize(short))
     check_inputs(
+        "at least three nodes" => () -> metric_gradient(short, f),
+        "at least three nodes" => () -> metric_divergence(short, f, f, f),
         "need Nr >= 3" => () -> ToroidalGrid(3, 1, 2, 8, 8),
         "Nθ,Nφ >= 3" => () -> ToroidalGrid(3, 1, 8, 2, 8),
         "need Nr >= 3" => () -> ToroidalGrid(3, 1, 8, 8, big(typemax(Int)) + 1),

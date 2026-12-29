@@ -95,11 +95,40 @@ end
 
 function _require_toroidal_field(g::ToroidalGrid, name::Symbol, A::AbstractArray{<:Any,3})
     expected_size = gridsize(g)
+    minimum(expected_size) >= 3 ||
+        throw(ArgumentError("toroidal stencils require at least three nodes on every axis"))
     size(A) == expected_size || throw(DimensionMismatch("$name must be $expected_size"))
     expected_axes = ntuple(d -> Base.OneTo(expected_size[d]), 3)
     axes(A) == expected_axes ||
         throw(ArgumentError("$name must use one-based axes $expected_axes, got $(axes(A))"))
     return nothing
+end
+
+# Difference before weighting so a common offset cancels exactly on
+# constant fields and on a ramp whose samples differ by one spacing.
+@inline function _toroidal_edge_slope(a::T, b, c, h) where {T}
+    slope = (4 * (b - a) - (c - a)) / (2h)
+    if !isfinite(slope) && all(isfinite, (a, b, c))
+        Q = _exact_rational
+        return _from_exact(T, (-3Q(a) + 4Q(b) - Q(c)) / (2Q(h)))
+    end
+    return slope
+end
+
+@inline function _toroidal_central_slope(a::T, b, h, scale) where {T}
+    slope = (a - b) / (2h)
+    if (!isfinite(slope) || (abs(slope) < floatmin(T) && a != b && !isone(scale))) &&
+       all(isfinite, (a, b, scale))
+        Q = _exact_rational
+        return _from_exact(T, (Q(a) - Q(b)) / (2Q(h) * Q(scale)))
+    end
+    return slope / scale
+end
+
+@noinline function _toroidal_large_radius_slope(g, r, cosine, a, b)
+    Q = _exact_rational
+    radius = Q(g.R0) + Q(r) * Q(cosine)
+    return _from_exact(typeof(g.R0), (Q(a) - Q(b)) / (2Q(g.dφ) * radius))
 end
 
 """
@@ -122,19 +151,25 @@ function metric_gradient(g::ToroidalGrid{T}, f::AbstractArray{T,3}) where {T}
         for j = 1:Nθ
             jp = j == Nθ ? 1 : j + 1
             jm = j == 1 ? Nθ : j - 1
+            cosine = cos(g.θ[j])
             for i = 1:Nr
                 r = g.r[i]
-                R = g.R0 + r * cos(g.θ[j])
+                R = g.R0 + r * cosine
                 if i == 1
-                    dfr = (-3f[1, j, k] + 4f[2, j, k] - f[3, j, k]) / (2 * g.dr)
+                    dfr = _toroidal_edge_slope(f[1, j, k], f[2, j, k], f[3, j, k], g.dr)
                 elseif i == Nr
-                    dfr = (3f[Nr, j, k] - 4f[Nr-1, j, k] + f[Nr-2, j, k]) / (2 * g.dr)
+                    dfr = -_toroidal_edge_slope(f[Nr, j, k], f[Nr-1, j, k], f[Nr-2, j, k], g.dr)
                 else
-                    dfr = (f[i+1, j, k] - f[i-1, j, k]) / (2 * g.dr)
+                    dfr = _toroidal_central_slope(f[i+1, j, k], f[i-1, j, k], g.dr, one(T))
                 end
                 gr[i, j, k] = dfr
-                gθ[i, j, k] = (f[i, jp, k] - f[i, jm, k]) / (2 * g.dθ) / r
-                gφ[i, j, k] = (f[i, j, kp] - f[i, j, km]) / (2 * g.dφ) / R
+                gθ[i, j, k] = _toroidal_central_slope(f[i, jp, k], f[i, jm, k], g.dθ, r)
+                a, b = f[i, j, kp], f[i, j, km]
+                gφ[i, j, k] = if isinf(R) && all(isfinite, (a, b))
+                    _toroidal_large_radius_slope(g, r, cosine, a, b)
+                else
+                    _toroidal_central_slope(a, b, g.dφ, R)
+                end
             end
         end
     end
@@ -204,6 +239,26 @@ end
     end
 end
 
+# Reuse the same radial stencil when an intermediate leaves the normal range
+# or cancellation can hide the radial change in major radius.
+# Lazy broadcasts lift only the sampled values to exact arithmetic.
+@noinline function _toroidal_divergence_recovery(g, Ar, Aθ, Aφ, node, neighbors, raw)
+    i, j, k = node
+    jp, jm, kp, km = neighbors
+    n = length(g.r)
+    all(p -> isfinite(Ar[p, j, k]), max(1, i - 2):min(n, i + 2)) &&
+        all(isfinite, (Aθ[i, jp, k], Aθ[i, jm, k], Aφ[i, j, kp], Aφ[i, j, km])) || return raw
+    Q = _exact_rational
+    grid = (r = Base.Broadcast.broadcasted(Q, g.r), R0 = Q(g.R0), dr = Q(g.dr))
+    values = Base.Broadcast.broadcasted(Q, Ar)
+    r = Q(g.r[i])
+    R(q) = grid.R0 + r * Q(cos(g.θ[q]))
+    radial = _radial_divergence(grid, values, i, j, k, Q(cos(g.θ[j])), n)
+    poloidal = (R(jp) * Q(Aθ[i, jp, k]) - R(jm) * Q(Aθ[i, jm, k])) / (2Q(g.dθ) * r)
+    toroidal = (Q(Aφ[i, j, kp]) - Q(Aφ[i, j, km])) / (2Q(g.dφ))
+    return _from_exact(typeof(g.R0), radial + (poloidal + toroidal) / R(j))
+end
+
 """
     metric_divergence(g, Ar, Aθ, Aφ) -> divA
 
@@ -222,6 +277,13 @@ function metric_divergence(
         _require_toroidal_field(g, nm, A)
     end
     out = similar(Ar)
+    # The widest radial stencil divides by 12dr. Overflow of that
+    # denominator can leave a finite zero instead of the derivative.
+    large_spacing = !isfinite(12 * g.dr)
+    tiny = 32 * floatmin(T)
+    radial_limit = tiny / g.dr
+    radial_roundoff = 32 * eps(T)
+    max_roundoff = radial_roundoff * maximum(abs, Ar)
     @inbounds for k = 1:Nφ
         kp = k == Nφ ? 1 : k + 1
         km = k == 1 ? Nφ : k - 1
@@ -237,10 +299,40 @@ function metric_divergence(
                 radial_divergence = _radial_divergence(g, Ar, i, j, k, cosθ, Nr)
                 Rjp = g.R0 + r * cosθp
                 Rjm = g.R0 + r * cosθm
-                poloidal_divergence =
-                    ((Rjp / R) * Aθ[i, jp, k] - (Rjm / R) * Aθ[i, jm, k]) / (2 * g.dθ) / r
-                toroidal_divergence = (Aφ[i, j, kp] - Aφ[i, j, km]) / (2 * g.dφ) / R
-                out[i, j, k] = radial_divergence + poloidal_divergence + toroidal_divergence
+                a, b = Aθ[i, jp, k], Aθ[i, jm, k]
+                # Split off the common component before weighting. The
+                # curvature term survives when both major radii round to R0.
+                common, radius = abs(a) < abs(b) ? (a, Rjm) : (b, Rjp)
+                change = (radius / R) * (a - b) / r
+                curvature = (cosθp - cosθm) * common / R
+                poloidal_divergence = (change + curvature) / (2 * g.dθ)
+                toroidal_divergence = _toroidal_central_slope(Aφ[i, j, kp], Aφ[i, j, km], g.dφ, R)
+                raw = radial_divergence + poloidal_divergence + toroidal_divergence
+                # A nearly constant r*Ar can leave only the derivative of R.
+                # Each normalized flux has several rounded factors. Replay a
+                # difference within their rounding scale before adding it.
+                # The central stencil does not sample its own cell.
+                delta = abs(radial_divergence) * g.dr
+                cancelled =
+                    max_roundoff > 0 &&
+                    delta <= max_roundoff &&
+                    any(
+                        p -> delta <= radial_roundoff * abs(Ar[p, j, k]) && !iszero(Ar[p, j, k]),
+                        max(1, i - 2):min(Nr, i + 2),
+                    )
+                if !isfinite(raw) ||
+                   large_spacing ||
+                   cancelled ||
+                   0 < abs(a) < tiny ||
+                   0 < abs(b) < tiny ||
+                   (
+                       abs(radial_divergence) <= radial_limit &&
+                       any(p -> 0 < abs(Ar[p, j, k]) < tiny, max(1, i - 2):min(Nr, i + 2))
+                   )
+                    node, neighbors = (i, j, k), (jp, jm, kp, km)
+                    raw = _toroidal_divergence_recovery(g, Ar, Aθ, Aφ, node, neighbors, raw)
+                end
+                out[i, j, k] = raw
             end
         end
     end
