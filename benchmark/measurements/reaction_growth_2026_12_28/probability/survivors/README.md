@@ -90,3 +90,7 @@ This keeps the same calculations and removes a JET report.
    and [four-call](qualify4.txt) observations. [metrics.py](metrics.py)
    reads both writer logs. [check49.py](check49.py) checks the CSV
    saved as `case49.txt` using NumPy and SciPy.
+
+## Additional calibration
+
+The [complete four-call repeat](calibration/README.md) includes mixed atoms and all other survivor models on both builds. All 36 additional controls passed.

@@ -91,3 +91,7 @@ letter and there is an additional A3 B3 pair. Regenerate the
 [larger-grid](cost.txt) and [long-history](long_cost.txt) tables with
 `python -B cost.py` and `python -B long_cost.py`. Shared-host costs
 include GC and give no exclusive scheduling guarantee.
+
+## Later live-source run
+
+The [post-ramp study](linked/README.md) passed all 102 pooled screens, with two individual time flags and larger peak process memory.

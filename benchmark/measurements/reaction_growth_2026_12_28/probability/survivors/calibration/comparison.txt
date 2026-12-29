@@ -1,0 +1,40 @@
+r423early
+equal_pairs same 0.987584 1.003249 true gc payments 0 1
+equal_pairs double 1.860867 1.826680 true gc payments 0 0
+equal_pairs changed 1.094444 1.033346 true gc payments 0 0
+unequal_pairs same 0.934879 0.957035 true gc payments 10 11
+unequal_pairs double 2.188566 1.866961 true gc payments 8 11
+unequal_pairs changed 0.998888 0.894108 true gc payments 7 6
+atoms same 0.733045 0.729150 true gc payments 6 9
+atoms double 2.294896 2.299587 true gc payments 7 11
+atoms changed 1.000019 0.813823 true gc payments 6 5
+mixed_atoms same 1.258925 1.206564 true gc payments 9 10
+mixed_atoms double 2.311320 2.018648 true gc payments 9 11
+mixed_atoms changed 1.135715 1.145161 true gc payments 10 8
+atoms_in_cells same 0.945610 0.828861 true gc payments 10 10
+atoms_in_cells double 1.976903 1.972055 true gc payments 10 11
+atoms_in_cells changed 1.050551 1.052563 true gc payments 10 11
+atoms_on_paths same 0.989710 0.949037 true gc payments 11 11
+atoms_on_paths double 2.052050 2.154112 true gc payments 11 11
+atoms_on_paths changed 0.928828 1.007200 true gc payments 11 11
+passes 18 of 18
+r428current
+equal_pairs same 1.018483 0.989317 true gc payments 0 0
+equal_pairs double 1.989512 2.015714 true gc payments 0 1
+equal_pairs changed 1.012079 0.985550 true gc payments 0 0
+unequal_pairs same 0.989459 1.003154 true gc payments 11 11
+unequal_pairs double 1.972699 1.986212 true gc payments 11 11
+unequal_pairs changed 1.020727 1.015966 true gc payments 11 11
+atoms same 1.026316 1.069740 true gc payments 11 11
+atoms double 1.998396 1.981972 true gc payments 11 11
+atoms changed 1.015113 1.014027 true gc payments 11 11
+mixed_atoms same 1.035612 1.056107 true gc payments 11 11
+mixed_atoms double 2.103688 2.095079 true gc payments 11 11
+mixed_atoms changed 0.961227 0.948118 true gc payments 11 11
+atoms_in_cells same 0.988837 1.002284 true gc payments 11 11
+atoms_in_cells double 2.172467 2.185691 true gc payments 11 11
+atoms_in_cells changed 0.903647 0.873759 true gc payments 11 11
+atoms_on_paths same 1.010387 1.003503 true gc payments 11 11
+atoms_on_paths double 2.005608 1.999469 true gc payments 11 11
+atoms_on_paths changed 0.999253 1.005619 true gc payments 11 11
+passes 18 of 18

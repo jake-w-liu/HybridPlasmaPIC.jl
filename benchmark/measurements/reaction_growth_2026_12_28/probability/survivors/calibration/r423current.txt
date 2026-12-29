@@ -1,0 +1,145 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r417-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(name = :equal_pairs, kind = :same, k = 1, before = (ms = 2.8795, bytes = 306796, gc_ms = 0.0), after = (ms = 2.4450000000000003, bytes = 306844, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 2, before = (ms = 3.1422, bytes = 306844, gc_ms = 0.0), after = (ms = 3.2632999999999996, bytes = 306748, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 3, before = (ms = 3.1537, bytes = 306748, gc_ms = 0.0), after = (ms = 3.3905, bytes = 306844, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 4, before = (ms = 2.9255, bytes = 306812, gc_ms = 0.0), after = (ms = 3.3762000000000003, bytes = 306780, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 5, before = (ms = 3.6643, bytes = 306764, gc_ms = 0.0), after = (ms = 3.5527, bytes = 306844, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 6, before = (ms = 3.6441, bytes = 306764, gc_ms = 0.0), after = (ms = 3.4207, bytes = 306732, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 7, before = (ms = 3.8827000000000003, bytes = 306812, gc_ms = 0.0), after = (ms = 2.9366000000000003, bytes = 306828, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 8, before = (ms = 2.6500999999999997, bytes = 306812, gc_ms = 0.0), after = (ms = 3.2506000000000004, bytes = 306780, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 9, before = (ms = 2.7445, bytes = 306812, gc_ms = 0.0), after = (ms = 3.0852000000000004, bytes = 306844, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 10, before = (ms = 3.3482, bytes = 306796, gc_ms = 0.0), after = (ms = 2.7799, bytes = 306796, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :same, k = 11, before = (ms = 2.8373, bytes = 306844, gc_ms = 0.0), after = (ms = 2.7350999999999996, bytes = 306780, gc_ms = 0.0), peak = 0x000000002ad8a000)
+SUMMARY (name = :equal_pairs, kind = :same, rm = 1.03449812233467, mp = 0.9695439783860492, first_ms = 3.1422, second_ms = 3.2506000000000004, bytesA = 306748, bytesB = 306732, screen = true)
+(name = :equal_pairs, kind = :double, k = 1, before = (ms = 3.1580000000000004, bytes = 306764, gc_ms = 0.0), after = (ms = 4.929, bytes = 613624, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 2, before = (ms = 2.3268999999999997, bytes = 306796, gc_ms = 0.0), after = (ms = 4.9902, bytes = 613656, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 3, before = (ms = 3.2331, bytes = 306828, gc_ms = 0.0), after = (ms = 6.4931, bytes = 613640, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 4, before = (ms = 2.956, bytes = 306812, gc_ms = 0.0), after = (ms = 5.2781, bytes = 613640, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 5, before = (ms = 3.0260000000000002, bytes = 306828, gc_ms = 0.0), after = (ms = 5.4818999999999996, bytes = 613592, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 6, before = (ms = 2.3765, bytes = 306812, gc_ms = 0.0), after = (ms = 5.593, bytes = 613576, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 7, before = (ms = 2.8876, bytes = 306812, gc_ms = 0.0), after = (ms = 4.9481, bytes = 613624, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 8, before = (ms = 3.2758000000000003, bytes = 306812, gc_ms = 0.0), after = (ms = 6.3392, bytes = 613672, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 9, before = (ms = 2.9137, bytes = 306844, gc_ms = 0.0), after = (ms = 5.1213, bytes = 613624, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 10, before = (ms = 2.3873, bytes = 306812, gc_ms = 0.0), after = (ms = 5.0728, bytes = 613704, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :double, k = 11, before = (ms = 2.8068, bytes = 306812, gc_ms = 0.0), after = (ms = 5.1029, bytes = 613608, gc_ms = 0.0), peak = 0x000000002ad8a000)
+SUMMARY (name = :equal_pairs, kind = :double, rm = 1.7576620791433573, mp = 1.8180490237993445, first_ms = 2.9137, second_ms = 5.1213, bytesA = 306764, bytesB = 613576, screen = true)
+(name = :equal_pairs, kind = :changed, k = 1, before = (ms = 3.5152, bytes = 306812, gc_ms = 0.0), after = (ms = 3.378, bytes = 306812, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 2, before = (ms = 2.3833, bytes = 306780, gc_ms = 0.0), after = (ms = 3.0978, bytes = 306844, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 3, before = (ms = 3.5325, bytes = 306812, gc_ms = 0.0), after = (ms = 3.4286, bytes = 306812, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 4, before = (ms = 3.211, bytes = 306780, gc_ms = 0.0), after = (ms = 3.5669, bytes = 306764, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 5, before = (ms = 3.7228, bytes = 306812, gc_ms = 0.0), after = (ms = 3.0154, bytes = 306812, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 6, before = (ms = 2.6940000000000004, bytes = 306796, gc_ms = 0.0), after = (ms = 3.0052999999999996, bytes = 306812, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 7, before = (ms = 3.2912000000000003, bytes = 306812, gc_ms = 0.0), after = (ms = 3.0806, bytes = 306812, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 8, before = (ms = 2.559, bytes = 306812, gc_ms = 0.0), after = (ms = 3.1084, bytes = 306812, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 9, before = (ms = 2.6515000000000004, bytes = 306812, gc_ms = 0.0), after = (ms = 2.7409, bytes = 306796, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 10, before = (ms = 2.8823, bytes = 306812, gc_ms = 0.0), after = (ms = 3.0855, bytes = 306780, gc_ms = 0.0), peak = 0x000000002ad8a000)
+(name = :equal_pairs, kind = :changed, k = 11, before = (ms = 3.1979, bytes = 306812, gc_ms = 0.0), after = (ms = 2.698, bytes = 306812, gc_ms = 0.0), peak = 0x000000002ad8a000)
+SUMMARY (name = :equal_pairs, kind = :changed, rm = 0.9648519340817411, mp = 1.0337167640957947, first_ms = 3.1979, second_ms = 3.0855, bytesA = 306780, bytesB = 306764, screen = true)
+(name = :unequal_pairs, kind = :same, k = 1, before = (ms = 109.8719, bytes = 78206744, gc_ms = 31.896), after = (ms = 90.3689, bytes = 78207032, gc_ms = 13.6511), peak = 0x000000002d6c3000)
+(name = :unequal_pairs, kind = :same, k = 2, before = (ms = 94.205, bytes = 78206648, gc_ms = 16.7909), after = (ms = 101.87010000000001, bytes = 78206600, gc_ms = 27.4218), peak = 0x000000002d6c3000)
+(name = :unequal_pairs, kind = :same, k = 3, before = (ms = 86.8024, bytes = 78206776, gc_ms = 16.1686), after = (ms = 106.21260000000001, bytes = 78206840, gc_ms = 30.9882), peak = 0x000000002d793000)
+(name = :unequal_pairs, kind = :same, k = 4, before = (ms = 84.1969, bytes = 78206696, gc_ms = 16.2295), after = (ms = 89.0831, bytes = 78206888, gc_ms = 17.1543), peak = 0x000000002d793000)
+(name = :unequal_pairs, kind = :same, k = 5, before = (ms = 83.1186, bytes = 78206728, gc_ms = 15.3826), after = (ms = 83.3497, bytes = 78206888, gc_ms = 15.199300000000001), peak = 0x000000002d793000)
+(name = :unequal_pairs, kind = :same, k = 6, before = (ms = 91.7333, bytes = 78206840, gc_ms = 18.473), after = (ms = 121.86470000000001, bytes = 78206904, gc_ms = 37.578100000000006), peak = 0x000000002dd02000)
+(name = :unequal_pairs, kind = :same, k = 7, before = (ms = 90.85409999999999, bytes = 78206808, gc_ms = 16.4793), after = (ms = 91.0155, bytes = 78206520, gc_ms = 18.7621), peak = 0x000000002dd02000)
+(name = :unequal_pairs, kind = :same, k = 8, before = (ms = 99.3329, bytes = 78206840, gc_ms = 18.9299), after = (ms = 94.54350000000001, bytes = 78206968, gc_ms = 19.234399999999997), peak = 0x000000002dd53000)
+(name = :unequal_pairs, kind = :same, k = 9, before = (ms = 100.3644, bytes = 78206936, gc_ms = 19.6524), after = (ms = 95.2655, bytes = 78206616, gc_ms = 18.0161), peak = 0x000000002e46f000)
+(name = :unequal_pairs, kind = :same, k = 10, before = (ms = 109.23280000000001, bytes = 78207096, gc_ms = 22.067), after = (ms = 96.0118, bytes = 78206840, gc_ms = 18.7197), peak = 0x000000002e772000)
+(name = :unequal_pairs, kind = :same, k = 11, before = (ms = 118.2906, bytes = 78206936, gc_ms = 26.321), after = (ms = 125.70990000000002, bytes = 78207304, gc_ms = 23.4807), peak = 0x000000002f139000)
+SUMMARY (name = :unequal_pairs, kind = :same, rm = 1.0112573642587974, mp = 1.002780364443097, first_ms = 94.205, second_ms = 95.2655, bytesA = 78206648, bytesB = 78206520, screen = true)
+(name = :unequal_pairs, kind = :double, k = 1, before = (ms = 75.0167, bytes = 78206808, gc_ms = 0.0), after = (ms = 225.2751, bytes = 156413728, gc_ms = 51.2238), peak = 0x000000002f441000)
+(name = :unequal_pairs, kind = :double, k = 2, before = (ms = 99.43860000000001, bytes = 78206984, gc_ms = 23.325200000000002), after = (ms = 202.1858, bytes = 156413904, gc_ms = 44.2185), peak = 0x000000002f441000)
+(name = :unequal_pairs, kind = :double, k = 3, before = (ms = 69.0588, bytes = 78206792, gc_ms = 0.0), after = (ms = 213.0048, bytes = 156414032, gc_ms = 53.7101), peak = 0x000000002fdc1000)
+(name = :unequal_pairs, kind = :double, k = 4, before = (ms = 102.282, bytes = 78206888, gc_ms = 26.3616), after = (ms = 169.1168, bytes = 156414144, gc_ms = 28.722), peak = 0x000000003045a000)
+(name = :unequal_pairs, kind = :double, k = 5, before = (ms = 102.2166, bytes = 78206904, gc_ms = 27.7092), after = (ms = 179.4259, bytes = 156414064, gc_ms = 29.5762), peak = 0x00000000308d8000)
+(name = :unequal_pairs, kind = :double, k = 6, before = (ms = 107.5589, bytes = 78206920, gc_ms = 30.206500000000002), after = (ms = 186.67079999999999, bytes = 156414240, gc_ms = 30.1355), peak = 0x00000000308d8000)
+(name = :unequal_pairs, kind = :double, k = 7, before = (ms = 106.44539999999999, bytes = 78206904, gc_ms = 28.936400000000003), after = (ms = 165.41310000000001, bytes = 156414032, gc_ms = 29.6381), peak = 0x0000000031001000)
+(name = :unequal_pairs, kind = :double, k = 8, before = (ms = 101.9827, bytes = 78206984, gc_ms = 27.8965), after = (ms = 174.32639999999998, bytes = 156414112, gc_ms = 31.1184), peak = 0x000000003127f000)
+(name = :unequal_pairs, kind = :double, k = 9, before = (ms = 62.812099999999994, bytes = 78207176, gc_ms = 0.0), after = (ms = 206.4677, bytes = 156413824, gc_ms = 57.0744), peak = 0x000000003137e000)
+(name = :unequal_pairs, kind = :double, k = 10, before = (ms = 104.3674, bytes = 78207144, gc_ms = 29.307199999999998), after = (ms = 169.1123, bytes = 156414016, gc_ms = 30.7689), peak = 0x0000000031703000)
+(name = :unequal_pairs, kind = :double, k = 11, before = (ms = 59.1959, bytes = 78206808, gc_ms = 0.0), after = (ms = 167.11319999999998, bytes = 156414208, gc_ms = 30.1907), peak = 0x0000000031c87000)
+SUMMARY (name = :unequal_pairs, kind = :double, rm = 1.7593758549244138, mp = 1.7553499138104771, first_ms = 101.9827, second_ms = 179.4259, bytesA = 78206792, bytesB = 156413728, screen = true)
+(name = :unequal_pairs, kind = :changed, k = 1, before = (ms = 116.56429999999999, bytes = 78207016, gc_ms = 39.5302), after = (ms = 62.5255, bytes = 78207064, gc_ms = 0.0), peak = 0x0000000031c87000)
+(name = :unequal_pairs, kind = :changed, k = 2, before = (ms = 62.8281, bytes = 78207208, gc_ms = 0.0), after = (ms = 118.6623, bytes = 78206936, gc_ms = 37.4393), peak = 0x000000003273c000)
+(name = :unequal_pairs, kind = :changed, k = 3, before = (ms = 108.9747, bytes = 78206760, gc_ms = 31.1011), after = (ms = 67.05609999999999, bytes = 78207208, gc_ms = 0.0), peak = 0x000000003273c000)
+(name = :unequal_pairs, kind = :changed, k = 4, before = (ms = 109.94149999999999, bytes = 78207112, gc_ms = 30.808100000000003), after = (ms = 114.8433, bytes = 78207096, gc_ms = 33.4285), peak = 0x000000003273c000)
+(name = :unequal_pairs, kind = :changed, k = 5, before = (ms = 63.93, bytes = 78206600, gc_ms = 0.0), after = (ms = 116.85900000000001, bytes = 78207432, gc_ms = 36.251), peak = 0x000000003273c000)
+(name = :unequal_pairs, kind = :changed, k = 6, before = (ms = 110.096, bytes = 78207208, gc_ms = 31.100800000000003), after = (ms = 59.799699999999994, bytes = 78206808, gc_ms = 0.0), peak = 0x000000003273c000)
+(name = :unequal_pairs, kind = :changed, k = 7, before = (ms = 59.297799999999995, bytes = 78207000, gc_ms = 0.0), after = (ms = 115.6588, bytes = 78206984, gc_ms = 34.4775), peak = 0x000000003294c000)
+(name = :unequal_pairs, kind = :changed, k = 8, before = (ms = 117.74419999999999, bytes = 78206936, gc_ms = 37.2581), after = (ms = 64.2132, bytes = 78206856, gc_ms = 0.0), peak = 0x000000003294c000)
+(name = :unequal_pairs, kind = :changed, k = 9, before = (ms = 61.000699999999995, bytes = 78207032, gc_ms = 0.0), after = (ms = 128.4031, bytes = 78207000, gc_ms = 38.752), peak = 0x000000003316c000)
+(name = :unequal_pairs, kind = :changed, k = 10, before = (ms = 112.4342, bytes = 78206808, gc_ms = 32.4662), after = (ms = 68.2359, bytes = 78206968, gc_ms = 0.0), peak = 0x000000003316c000)
+(name = :unequal_pairs, kind = :changed, k = 11, before = (ms = 66.5196, bytes = 78206920, gc_ms = 0.0), after = (ms = 112.7834, bytes = 78207000, gc_ms = 33.1367), peak = 0x000000003316c000)
+SUMMARY (name = :unequal_pairs, kind = :changed, rm = 1.0349503141554874, mp = 1.0445855295770934, first_ms = 108.9747, second_ms = 112.7834, bytesA = 78206600, bytesB = 78206808, screen = true)
+(name = :atoms, kind = :same, k = 1, before = (ms = 261.9576, bytes = 92646694, gc_ms = 127.7519), after = (ms = 81.3222, bytes = 92012504, gc_ms = 0.0), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 2, before = (ms = 194.33919999999998, bytes = 92012824, gc_ms = 70.9006), after = (ms = 90.0956, bytes = 92013000, gc_ms = 0.0), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 3, before = (ms = 81.1793, bytes = 92012632, gc_ms = 0.0), after = (ms = 157.91310000000001, bytes = 92012920, gc_ms = 49.229), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 4, before = (ms = 155.5614, bytes = 92012728, gc_ms = 48.6121), after = (ms = 79.0724, bytes = 92012696, gc_ms = 0.0), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 5, before = (ms = 75.2883, bytes = 92012600, gc_ms = 0.0), after = (ms = 140.4184, bytes = 92012936, gc_ms = 44.4614), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 6, before = (ms = 145.92340000000002, bytes = 92013000, gc_ms = 46.9418), after = (ms = 74.0813, bytes = 92012728, gc_ms = 0.0), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 7, before = (ms = 73.88029999999999, bytes = 92012680, gc_ms = 0.0), after = (ms = 146.9393, bytes = 92012728, gc_ms = 48.4795), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 8, before = (ms = 138.8115, bytes = 92012376, gc_ms = 45.286300000000004), after = (ms = 75.9457, bytes = 92012808, gc_ms = 0.0), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 9, before = (ms = 148.24360000000001, bytes = 92013000, gc_ms = 47.7406), after = (ms = 76.7343, bytes = 92012488, gc_ms = 0.0), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 10, before = (ms = 76.9578, bytes = 92012600, gc_ms = 0.0), after = (ms = 155.19299999999998, bytes = 92012728, gc_ms = 48.4644), peak = 0x0000000039347000)
+(name = :atoms, kind = :same, k = 11, before = (ms = 151.07319999999999, bytes = 92012664, gc_ms = 48.113099999999996), after = (ms = 75.3427, bytes = 92012600, gc_ms = 0.0), peak = 0x0000000039347000)
+SUMMARY (name = :atoms, kind = :same, rm = 0.5572937582320586, mp = 0.5176230204878997, first_ms = 145.92340000000002, second_ms = 81.3222, bytesA = 92012376, bytesB = 92012488, screen = true)
+(name = :atoms, kind = :double, k = 1, before = (ms = 151.4003, bytes = 92012664, gc_ms = 48.2827), after = (ms = 226.7457, bytes = 184025456, gc_ms = 46.8253), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 2, before = (ms = 81.60430000000001, bytes = 92012632, gc_ms = 0.0), after = (ms = 237.4165, bytes = 184025232, gc_ms = 53.809000000000005), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 3, before = (ms = 165.56109999999998, bytes = 92012792, gc_ms = 49.654900000000005), after = (ms = 255.38100000000003, bytes = 184025312, gc_ms = 63.7799), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 4, before = (ms = 100.69930000000001, bytes = 92012456, gc_ms = 17.6171), after = (ms = 259.87320000000005, bytes = 184025408, gc_ms = 55.470800000000004), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 5, before = (ms = 77.26719999999999, bytes = 92012552, gc_ms = 0.0), after = (ms = 231.806, bytes = 184025360, gc_ms = 45.7518), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 6, before = (ms = 147.6419, bytes = 92012648, gc_ms = 48.0307), after = (ms = 255.86740000000003, bytes = 184025056, gc_ms = 69.8758), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 7, before = (ms = 81.907, bytes = 92012632, gc_ms = 0.0), after = (ms = 264.3445, bytes = 184025280, gc_ms = 70.8391), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 8, before = (ms = 81.2172, bytes = 92012920, gc_ms = 0.0), after = (ms = 230.2431, bytes = 184025312, gc_ms = 48.4807), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 9, before = (ms = 165.851, bytes = 92012472, gc_ms = 54.858200000000004), after = (ms = 247.97240000000002, bytes = 184025232, gc_ms = 65.05199999999999), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 10, before = (ms = 193.0799, bytes = 92012536, gc_ms = 81.4006), after = (ms = 158.2312, bytes = 184025216, gc_ms = 0.0), peak = 0x0000000039347000)
+(name = :atoms, kind = :double, k = 11, before = (ms = 72.9986, bytes = 92012440, gc_ms = 0.0), after = (ms = 220.8135, bytes = 184025552, gc_ms = 47.58), peak = 0x0000000039347000)
+SUMMARY (name = :atoms, kind = :double, rm = 2.357677759428318, mp = 2.580685267921426, first_ms = 100.69930000000001, second_ms = 237.4165, bytesA = 92012440, bytesB = 184025056, screen = true)
+(name = :atoms, kind = :changed, k = 1, before = (ms = 174.964, bytes = 92012680, gc_ms = 60.8887), after = (ms = 111.74879999999999, bytes = 92019480, gc_ms = 21.988899999999997), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 2, before = (ms = 152.73909999999998, bytes = 92012824, gc_ms = 50.022200000000005), after = (ms = 80.9903, bytes = 92019416, gc_ms = 0.0), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 3, before = (ms = 90.3245, bytes = 92012600, gc_ms = 0.0), after = (ms = 180.8187, bytes = 92019816, gc_ms = 55.2907), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 4, before = (ms = 82.145, bytes = 92012824, gc_ms = 0.0), after = (ms = 108.7605, bytes = 92019160, gc_ms = 16.349700000000002), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 5, before = (ms = 155.5488, bytes = 92012584, gc_ms = 44.8914), after = (ms = 89.9922, bytes = 92019592, gc_ms = 0.0), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 6, before = (ms = 84.1922, bytes = 92012600, gc_ms = 0.0), after = (ms = 195.119, bytes = 92019448, gc_ms = 74.1678), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 7, before = (ms = 168.1224, bytes = 92012872, gc_ms = 49.7905), after = (ms = 84.16, bytes = 92019288, gc_ms = 0.0), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 8, before = (ms = 184.0772, bytes = 92012568, gc_ms = 72.8686), after = (ms = 104.1555, bytes = 92019576, gc_ms = 0.0), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 9, before = (ms = 85.0128, bytes = 92012488, gc_ms = 0.0), after = (ms = 152.7645, bytes = 92019640, gc_ms = 48.9874), peak = 0x00000000393cb000)
+(name = :atoms, kind = :changed, k = 10, before = (ms = 182.0065, bytes = 92012936, gc_ms = 60.9072), after = (ms = 80.1216, bytes = 92019432, gc_ms = 0.0), peak = 0x00000000394da000)
+(name = :atoms, kind = :changed, k = 11, before = (ms = 111.05569999999999, bytes = 92012408, gc_ms = 18.1003), after = (ms = 99.9604, bytes = 92019448, gc_ms = 0.0), peak = 0x00000000394da000)
+SUMMARY (name = :atoms, kind = :changed, rm = 0.6819177276807316, mp = 0.6386959603118355, first_ms = 152.73909999999998, second_ms = 104.1555, bytesA = 92012408, bytesB = 92019160, screen = true)
+ERROR: LoadError: AssertionError: same(execute(old, st, record), execute(current, st, record))
+Stacktrace:
+  [1] examine(name::Symbol)
+    @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\probability\survivors\calibration\all.jl:97
+  [2] (::Base.var"#foreach##0#foreach##1"{typeof(examine)})(::Nothing, x::Symbol)
+    @ Base .\tuple.jl:687
+  [3] BottomRF
+    @ .\reduce.jl:84 [inlined]
+  [4] afoldl(::Base.BottomRF{Base.var"#foreach##0#foreach##1"{typeof(examine)}}, ::Nothing, ::Symbol, ::Symbol, ::Symbol, ::Symbol, ::Symbol, ::Symbol)
+    @ Base .\operators.jl:613
+  [5] _foldl_impl
+    @ .\reduce.jl:66 [inlined]
+  [6] foldl_impl
+    @ .\reduce.jl:46 [inlined]
+  [7] mapfoldl_impl
+    @ .\reduce.jl:42 [inlined]
+  [8] mapfoldl
+    @ .\reduce.jl:173 [inlined]
+  [9] foldl
+    @ .\reduce.jl:196 [inlined]
+ [10] foreach(f::typeof(examine), itr::NTuple{6, Symbol})
+    @ Base .\tuple.jl:687
+ [11] top-level scope
+    @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\probability\survivors\calibration\all.jl:106
+ [12] include(mod::Module, _path::String)
+    @ Base .\Base.jl:309
+ [13] exec_options(opts::Base.JLOptions)
+    @ Base .\client.jl:344
+ [14] _start()
+    @ Base .\client.jl:577
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\probability\survivors\calibration\all.jl:106
+exit = 1

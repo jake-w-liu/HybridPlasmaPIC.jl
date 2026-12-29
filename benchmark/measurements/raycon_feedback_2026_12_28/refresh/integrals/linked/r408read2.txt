@@ -1,0 +1,9 @@
+own[] = 0x0000000000000010
+system[] = 0x00000000000fffff
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r408-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Test Summary:                                 | Pass  Total     Time
+Resolved live receiver costs and continuation |  120    120  1m44.9s
+exit = 0

@@ -2142,6 +2142,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P18 serial and pencil constraints, A208.** [Cardinal derivatives](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md) distinguish a physical five-spacing pulse from FFT noise. Use the same global component offsets in all pencils. Raw and archive checks preserve valid fields and failed saves leave prior bytes intact. Device checks require a separate batched transform change.
 
+**P36 and P38 resource controls.** [Six survivor workloads](../benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/calibration/README.md) passed all 36 additional four-call screens across two revisions. [Live receiver checks through b9ddb6db](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/integrals/linked/README.md) passed 102 pooled comparisons with 36.7–58.8% lower writer allocation. Individual electron read and save times exceeded 1.5. Peak RSS rose 20.7–22.7% in long histories. Earlier one-call and per-process flags remain on record.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
