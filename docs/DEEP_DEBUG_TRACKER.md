@@ -2385,6 +2385,14 @@ device allocation on 180 warm advances. The work record still
 crosses the host boundary once per solve. A232 separately found a
 longitudinal issue where lines at very different levels share an FFT.
 
+### A227 follow-up, December 29, 2026. Primary matching cost
+
+[Eleven alternating pairs](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/direction/cost/README.md)
+per case confirmed the scalar allocation penalty and its removal.
+The solver and checkpoint schema are unchanged. The cold and
+exhaust checks passed all controls against the earlier readers,
+including the deliberate double-work controls.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

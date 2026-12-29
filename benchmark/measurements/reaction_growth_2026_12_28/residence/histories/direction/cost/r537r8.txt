@@ -1,0 +1,257 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+sample,8,1,0,7,364,0.00739026875,1.811840875e6,0.00358564375,1308459008
+sample,8,1,1,7,364,0.00014208125,84096.0,0.0,1308459008
+(groups = 8, call = 1, local_rank = 1, source = 1, sent = 7, received = 0, moved = 7, payload = 364)
+sample,8,1,2,7,364,0.00011795,84096.0,0.0,1308459008
+sample,8,1,3,7,364,8.42875e-5,84096.0,0.0,1308459008
+sample,8,1,4,7,364,0.0001143125,84096.0,0.0,1308459008
+sample,8,1,5,7,364,0.00016453125,84096.0,0.0,1308459008
+sample,8,1,6,7,364,8.0225e-5,84096.0,0.0,1308459008
+sample,8,1,7,7,364,8.11375e-5,84096.0,0.0,1308459008
+sample,8,1,8,7,364,8.65e-5,84096.0,0.0,1308459008
+sample,8,1,9,7,364,8.581875e-5,84096.0,0.0,1308459008
+sample,8,2,0,7,364,0.00254704375,236564.125,0.0,1308459008
+sample,8,2,1,7,364,9.9875e-5,84096.0,0.0,1308459008
+(groups = 8, call = 2, local_rank = 1, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+sample,8,2,2,7,364,0.00015316875,84096.0,0.0,1308459008
+sample,8,2,3,7,364,0.00011305625,84096.0,0.0,1308459008
+sample,8,2,4,7,364,8.06875e-5,84096.0,0.0,1308459008
+sample,8,2,5,7,364,7.571875e-5,84096.0,0.0,1308459008
+sample,8,2,6,7,364,7.683125e-5,84096.0,0.0,1308459008
+sample,8,2,7,7,364,8.0475e-5,84096.0,0.0,1308459008
+sample,8,2,8,7,364,6.755625e-5,84096.0,0.0,1308459008
+sample,8,2,9,7,364,6.77125e-5,84096.0,0.0,1308459008
+sample,8,3,0,7,364,0.000158625,84096.0,0.0,1308459008
+sample,8,3,1,7,364,9.333125e-5,84096.0,0.0,1308459008
+(groups = 8, call = 3, local_rank = 1, source = 1, sent = 7, received = 0, moved = 7, payload = 364)
+sample,8,3,2,7,364,0.00014474375,84096.0,0.0,1308459008
+sample,8,3,3,7,364,9.63625e-5,84096.0,0.0,1308459008
+sample,8,3,4,7,364,8.06125e-5,84096.0,0.0,1308459008
+sample,8,3,5,7,364,7.938125e-5,84096.0,0.0,1308459008
+sample,8,3,6,7,364,7.68875e-5,84096.0,0.0,1308459008
+sample,8,3,7,7,364,9.8375e-5,84096.0,0.0,1308459008
+sample,8,3,8,7,364,7.709375e-5,84096.0,0.0,1308459008
+sample,8,3,9,7,364,0.0002612125,84096.0,0.0,1308459008
+sample,8,4,0,7,364,0.00015126875,84096.0,0.0,1308459008
+sample,8,4,1,7,364,0.00037678125,84096.0,0.0,1308459008
+(groups = 8, call = 4, local_rank = 1, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+sample,8,4,2,7,364,0.00017635,84096.0,0.0,1308459008
+sample,8,4,3,7,364,0.00014075,84096.0,0.0,1308459008
+sample,8,4,4,7,364,0.00012045625,84096.0,0.0,1308459008
+sample,8,4,5,7,364,0.00114801875,84096.0,0.0,1308459008
+sample,8,4,6,7,364,9.775e-5,84096.0,0.0,1308459008
+sample,8,4,7,7,364,0.00014185,84096.0,0.0,1308459008
+sample,8,4,8,7,364,0.000129275,84096.0,0.0,1308459008
+sample,8,4,9,7,364,0.0001103875,84096.0,0.0,1308459008
+sample,8,5,0,53,2756,0.00016380625,101231.0,0.0,1308459008
+sample,8,5,1,53,2756,0.0001137875,101230.0,0.0,1308459008
+(groups = 8, call = 5, local_rank = 1, source = 8, sent = 0, received = 7, moved = 53, payload = 2756)
+sample,8,5,2,53,2756,8.551875e-5,101235.0,0.0,1308459008
+sample,8,5,3,53,2756,0.0001978,101231.0,0.0,1308459008
+sample,8,5,4,53,2756,0.0005839625,101228.0,0.0,1308459008
+sample,8,5,5,53,2756,0.00031340625,101229.0,0.0,1308459008
+sample,8,5,6,53,2756,0.00011054375,101232.0,0.0,1308459008
+sample,8,5,7,53,2756,0.0002031875,101234.0,0.0,1308459008
+sample,8,5,8,53,2756,0.00042310625,101233.0,0.0,1308459008
+sample,8,5,9,53,2756,0.00036220625,101234.0,0.0,1308459008
+sample,8,6,0,57,2964,0.00011048125,103794.0,0.0,1308459008
+sample,8,6,1,57,2964,0.000127525,103792.0,0.0,1308459008
+(groups = 8, call = 6, local_rank = 1, source = 1, sent = 57, received = 0, moved = 57, payload = 2964)
+sample,8,6,2,57,2964,0.0001119875,103790.0,0.0,1308459008
+sample,8,6,3,57,2964,0.00013320625,103797.0,0.0,1308459008
+sample,8,6,4,57,2964,9.49e-5,103787.0,0.0,1308459008
+sample,8,6,5,57,2964,9.6575e-5,103793.0,0.0,1308459008
+sample,8,6,6,57,2964,0.00011126875,103788.0,0.0,1308459008
+sample,8,6,7,57,2964,0.00010418125,103792.0,0.0,1308459008
+sample,8,6,8,57,2964,9.59e-5,103792.0,0.0,1308459008
+sample,8,6,9,57,2964,0.0001429875,103790.0,0.0,1308459008
+sample,8,7,0,53,2756,0.0004621125,101229.0,0.0,1308459008
+sample,8,7,1,53,2756,0.00021256875,101229.0,0.0,1308459008
+(groups = 8, call = 7, local_rank = 1, source = 8, sent = 0, received = 7, moved = 53, payload = 2756)
+sample,8,7,2,53,2756,0.00010505625,101233.0,0.0,1308459008
+sample,8,7,3,53,2756,0.0002219125,101233.0,0.0,1308459008
+sample,8,7,4,53,2756,0.00015045,101227.0,0.0,1308459008
+sample,8,7,5,53,2756,0.00013733125,101231.0,0.0,1308459008
+sample,8,7,6,53,2756,0.00010921875,101232.0,0.0,1308459008
+sample,8,7,7,53,2756,0.0001458875,101230.0,0.0,1308459008
+sample,8,7,8,53,2756,0.00016129375,101231.0,0.0,1308459008
+sample,8,7,9,53,2756,0.00034306875,101233.0,0.0,1308459008
+sample,8,8,0,57,2964,0.000151675,103794.0,0.0,1308459008
+sample,8,8,1,57,2964,0.00016558125,103789.0,0.0,1308459008
+(groups = 8, call = 8, local_rank = 1, source = 1, sent = 57, received = 0, moved = 57, payload = 2964)
+sample,8,8,2,57,2964,0.000139175,103793.0,0.0,1308459008
+sample,8,8,3,57,2964,0.0001904875,103787.0,0.0,1308459008
+sample,8,8,4,57,2964,0.00014948125,103794.0,0.0,1308459008
+sample,8,8,5,57,2964,0.00011005625,103794.0,0.0,1308459008
+sample,8,8,6,57,2964,9.543125e-5,103791.0,0.0,1308459008
+sample,8,8,7,57,2964,0.000129475,103790.0,0.0,1308459008
+sample,8,8,8,57,2964,0.0001193375,103794.0,0.0,1308459008
+sample,8,8,9,57,2964,0.0001141375,103791.0,0.0,1308459008
+sample,8,9,0,50,2600,0.0001634875,102464.0,0.0,1308459008
+sample,8,9,1,50,2600,8.794375e-5,102465.0,0.0,1308459008
+(groups = 8, call = 9, local_rank = 1, source = 8, sent = 0, received = 5, moved = 50, payload = 2600)
+sample,8,9,2,50,2600,7.92625e-5,102463.0,0.0,1308459008
+sample,8,9,3,50,2600,9.0325e-5,102464.0,0.0,1308459008
+sample,8,9,4,50,2600,0.0050988,102463.0,0.0047638875,1308459008
+sample,8,9,5,50,2600,8.345625e-5,102468.0,0.0,1308459008
+sample,8,9,6,50,2600,8.183125e-5,102463.0,0.0,1308459008
+sample,8,9,7,50,2600,0.00020730625,102466.0,0.0,1308459008
+sample,8,9,8,50,2600,0.0001927875,102462.0,0.0,1308459008
+sample,8,9,9,50,2600,9.465625e-5,102465.0,0.0,1308459008
+sample,8,10,0,59,3068,9.2925e-5,106203.0,0.0,1308459008
+sample,8,10,1,59,3068,9.35125e-5,106209.0,0.0,1308459008
+(groups = 8, call = 10, local_rank = 1, source = 1, sent = 59, received = 0, moved = 59, payload = 3068)
+sample,8,10,2,59,3068,7.8875e-5,106208.0,0.0,1308459008
+sample,8,10,3,59,3068,8.52625e-5,106213.0,0.0,1308459008
+sample,8,10,4,59,3068,7.133125e-5,106204.0,0.0,1308459008
+sample,8,10,5,59,3068,0.0001736,106208.0,0.0,1308459008
+sample,8,10,6,59,3068,8.20375e-5,106210.0,0.0,1308459008
+sample,8,10,7,59,3068,7.746875e-5,106202.0,0.0,1308459008
+sample,8,10,8,59,3068,7.516875e-5,106210.0,0.0,1308459008
+sample,8,10,9,59,3068,7.101875e-5,106206.0,0.0,1308459008
+sample,8,11,0,50,2600,9.97875e-5,102461.0,0.0,1308459008
+sample,8,11,1,50,2600,9.01125e-5,102463.0,0.0,1308459008
+(groups = 8, call = 11, local_rank = 1, source = 8, sent = 0, received = 5, moved = 50, payload = 2600)
+sample,8,11,2,50,2600,0.00014190625,102461.0,0.0,1308459008
+sample,8,11,3,50,2600,0.00030556875,102467.0,0.0,1308459008
+sample,8,11,4,50,2600,9.911875e-5,102459.0,0.0,1308459008
+sample,8,11,5,50,2600,0.0001569625,102463.0,0.0,1308459008
+sample,8,11,6,50,2600,7.914375e-5,102463.0,0.0,1308459008
+sample,8,11,7,50,2600,8.60875e-5,102465.0,0.0,1308459008
+sample,8,11,8,50,2600,7.604375e-5,102462.0,0.0,1308459008
+sample,8,11,9,50,2600,8.016875e-5,102462.0,0.0,1308459008
+sample,8,12,0,59,3068,0.0002311125,106207.0,0.0,1308459008
+sample,8,12,1,59,3068,0.00011740625,106209.0,0.0,1308459008
+(groups = 8, call = 12, local_rank = 1, source = 1, sent = 59, received = 0, moved = 59, payload = 3068)
+sample,8,12,2,59,3068,0.0001419625,106203.0,0.0,1308459008
+sample,8,12,3,59,3068,0.00013115625,106210.0,0.0,1308459008
+sample,8,12,4,59,3068,9.690625e-5,106207.0,0.0,1308459008
+sample,8,12,5,59,3068,0.000106575,106204.0,0.0,1308459008
+sample,8,12,6,59,3068,0.0001192875,106209.0,0.0,1308459008
+sample,8,12,7,59,3068,9.496875e-5,106204.0,0.0,1308459008
+sample,8,12,8,59,3068,0.00053320625,106202.0,0.0,1308459008
+sample,8,12,9,59,3068,9.966875e-5,106206.0,0.0,1308459008
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.6s
+peak=1286893568
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+(groups = 8, call = 1, local_rank = 2, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 2, local_rank = 2, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 3, local_rank = 2, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 4, local_rank = 2, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 5, local_rank = 2, source = 8, sent = 0, received = 7, moved = 53, payload = 2756)
+(groups = 8, call = 6, local_rank = 2, source = 1, sent = 0, received = 7, moved = 57, payload = 2964)
+(groups = 8, call = 7, local_rank = 2, source = 8, sent = 0, received = 7, moved = 53, payload = 2756)
+(groups = 8, call = 8, local_rank = 2, source = 1, sent = 0, received = 7, moved = 57, payload = 2964)
+(groups = 8, call = 9, local_rank = 2, source = 8, sent = 0, received = 6, moved = 50, payload = 2600)
+(groups = 8, call = 10, local_rank = 2, source = 1, sent = 0, received = 6, moved = 59, payload = 3068)
+(groups = 8, call = 11, local_rank = 2, source = 8, sent = 0, received = 6, moved = 50, payload = 2600)
+(groups = 8, call = 12, local_rank = 2, source = 1, sent = 0, received = 6, moved = 59, payload = 3068)
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.7s
+peak=1296920576
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+(groups = 8, call = 1, local_rank = 3, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 2, local_rank = 3, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 3, local_rank = 3, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 4, local_rank = 3, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 5, local_rank = 3, source = 8, sent = 0, received = 11, moved = 53, payload = 2756)
+(groups = 8, call = 6, local_rank = 3, source = 1, sent = 0, received = 11, moved = 57, payload = 2964)
+(groups = 8, call = 7, local_rank = 3, source = 8, sent = 0, received = 11, moved = 53, payload = 2756)
+(groups = 8, call = 8, local_rank = 3, source = 1, sent = 0, received = 11, moved = 57, payload = 2964)
+(groups = 8, call = 9, local_rank = 3, source = 8, sent = 0, received = 6, moved = 50, payload = 2600)
+(groups = 8, call = 10, local_rank = 3, source = 1, sent = 0, received = 6, moved = 59, payload = 3068)
+(groups = 8, call = 11, local_rank = 3, source = 8, sent = 0, received = 6, moved = 50, payload = 2600)
+(groups = 8, call = 12, local_rank = 3, source = 1, sent = 0, received = 6, moved = 59, payload = 3068)
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.6s
+peak=1249800192
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+(groups = 8, call = 1, local_rank = 4, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 2, local_rank = 4, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 3, local_rank = 4, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 4, local_rank = 4, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 5, local_rank = 4, source = 8, sent = 0, received = 5, moved = 53, payload = 2756)
+(groups = 8, call = 6, local_rank = 4, source = 1, sent = 0, received = 5, moved = 57, payload = 2964)
+(groups = 8, call = 7, local_rank = 4, source = 8, sent = 0, received = 5, moved = 53, payload = 2756)
+(groups = 8, call = 8, local_rank = 4, source = 1, sent = 0, received = 5, moved = 57, payload = 2964)
+(groups = 8, call = 9, local_rank = 4, source = 8, sent = 0, received = 3, moved = 50, payload = 2600)
+(groups = 8, call = 10, local_rank = 4, source = 1, sent = 0, received = 3, moved = 59, payload = 3068)
+(groups = 8, call = 11, local_rank = 4, source = 8, sent = 0, received = 3, moved = 50, payload = 2600)
+(groups = 8, call = 12, local_rank = 4, source = 1, sent = 0, received = 3, moved = 59, payload = 3068)
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.7s
+peak=1202372608
+Source <checkout>\src\HybridPlasmaPIC.jl rank 4 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+(groups = 8, call = 1, local_rank = 5, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 2, local_rank = 5, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 3, local_rank = 5, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 4, local_rank = 5, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 5, local_rank = 5, source = 8, sent = 0, received = 9, moved = 53, payload = 2756)
+(groups = 8, call = 6, local_rank = 5, source = 1, sent = 0, received = 9, moved = 57, payload = 2964)
+(groups = 8, call = 7, local_rank = 5, source = 8, sent = 0, received = 9, moved = 53, payload = 2756)
+(groups = 8, call = 8, local_rank = 5, source = 1, sent = 0, received = 9, moved = 57, payload = 2964)
+(groups = 8, call = 9, local_rank = 5, source = 8, sent = 0, received = 11, moved = 50, payload = 2600)
+(groups = 8, call = 10, local_rank = 5, source = 1, sent = 0, received = 11, moved = 59, payload = 3068)
+(groups = 8, call = 11, local_rank = 5, source = 8, sent = 0, received = 11, moved = 50, payload = 2600)
+(groups = 8, call = 12, local_rank = 5, source = 1, sent = 0, received = 11, moved = 59, payload = 3068)
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.7s
+peak=1246101504
+Source <checkout>\src\HybridPlasmaPIC.jl rank 5 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+(groups = 8, call = 1, local_rank = 6, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 2, local_rank = 6, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 3, local_rank = 6, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 4, local_rank = 6, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 5, local_rank = 6, source = 8, sent = 0, received = 6, moved = 53, payload = 2756)
+(groups = 8, call = 6, local_rank = 6, source = 1, sent = 0, received = 6, moved = 57, payload = 2964)
+(groups = 8, call = 7, local_rank = 6, source = 8, sent = 0, received = 6, moved = 53, payload = 2756)
+(groups = 8, call = 8, local_rank = 6, source = 1, sent = 0, received = 6, moved = 57, payload = 2964)
+(groups = 8, call = 9, local_rank = 6, source = 8, sent = 0, received = 10, moved = 50, payload = 2600)
+(groups = 8, call = 10, local_rank = 6, source = 1, sent = 0, received = 10, moved = 59, payload = 3068)
+(groups = 8, call = 11, local_rank = 6, source = 8, sent = 0, received = 10, moved = 50, payload = 2600)
+(groups = 8, call = 12, local_rank = 6, source = 1, sent = 0, received = 10, moved = 59, payload = 3068)
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.7s
+peak=1204424704
+Source <checkout>\src\HybridPlasmaPIC.jl rank 6 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+(groups = 8, call = 1, local_rank = 7, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 2, local_rank = 7, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 3, local_rank = 7, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 4, local_rank = 7, source = 8, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 5, local_rank = 7, source = 8, sent = 0, received = 8, moved = 53, payload = 2756)
+(groups = 8, call = 6, local_rank = 7, source = 1, sent = 0, received = 8, moved = 57, payload = 2964)
+(groups = 8, call = 7, local_rank = 7, source = 8, sent = 0, received = 8, moved = 53, payload = 2756)
+(groups = 8, call = 8, local_rank = 7, source = 1, sent = 0, received = 8, moved = 57, payload = 2964)
+(groups = 8, call = 9, local_rank = 7, source = 8, sent = 0, received = 9, moved = 50, payload = 2600)
+(groups = 8, call = 10, local_rank = 7, source = 1, sent = 0, received = 9, moved = 59, payload = 3068)
+(groups = 8, call = 11, local_rank = 7, source = 8, sent = 0, received = 9, moved = 50, payload = 2600)
+(groups = 8, call = 12, local_rank = 7, source = 1, sent = 0, received = 9, moved = 59, payload = 3068)
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.6s
+peak=1239859200
+Source <checkout>\src\HybridPlasmaPIC.jl rank 7 / 8
+Testing ../benchmark/measurements/reaction_growth_2026_12_28/transport/batch
+(groups = 8, call = 1, local_rank = 8, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 2, local_rank = 8, source = 8, sent = 7, received = 0, moved = 7, payload = 364)
+(groups = 8, call = 3, local_rank = 8, source = 1, sent = 0, received = 1, moved = 7, payload = 364)
+(groups = 8, call = 4, local_rank = 8, source = 8, sent = 7, received = 0, moved = 7, payload = 364)
+(groups = 8, call = 5, local_rank = 8, source = 8, sent = 53, received = 0, moved = 53, payload = 2756)
+(groups = 8, call = 6, local_rank = 8, source = 1, sent = 0, received = 11, moved = 57, payload = 2964)
+(groups = 8, call = 7, local_rank = 8, source = 8, sent = 53, received = 0, moved = 53, payload = 2756)
+(groups = 8, call = 8, local_rank = 8, source = 1, sent = 0, received = 11, moved = 57, payload = 2964)
+(groups = 8, call = 9, local_rank = 8, source = 8, sent = 50, received = 0, moved = 50, payload = 2600)
+(groups = 8, call = 10, local_rank = 8, source = 1, sent = 0, received = 14, moved = 59, payload = 3068)
+(groups = 8, call = 11, local_rank = 8, source = 8, sent = 50, received = 0, moved = 50, payload = 2600)
+(groups = 8, call = 12, local_rank = 8, source = 1, sent = 0, received = 14, moved = 59, payload = 3068)
+Test Summary:                                                        | Pass  Total   Time
+../benchmark/measurements/reaction_growth_2026_12_28/transport/batch | 3988   3988  23.7s
+peak=1308459008
+exit = 0

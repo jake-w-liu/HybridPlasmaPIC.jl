@@ -1241,15 +1241,20 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
         end
         return true
     end
-    births = length(last_e)
-    n = first(last_e) - 1
+    _ionizing_es_greedy_match(matches, first(last_e) - 1, length(last_e))
+    return matches, incident === nothing ? nothing : incident.changed
+end
+
+# Specialize the walk on the selected matcher. Otherwise the scalar
+# batch can box both indices on every row of a large checkpoint.
+function _ionizing_es_greedy_match(matches, n, births)
     k = 0
     for primary = 1:n
         k == births && break
         matches(primary, k + 1) && (k += 1)
     end
     k == births || throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
-    return matches, incident === nothing ? nothing : incident.changed
+    return nothing
 end
 
 function _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source, forced)
