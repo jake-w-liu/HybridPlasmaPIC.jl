@@ -123,4 +123,210 @@ end
     end
 end
 
+@testset "One Fourier pair on every axis preserves isolated transverse pulses" begin
+    # Check the directed interval on the irrational weight with exact squares.
+    Q = Rational{BigInt}
+    center = Q(0x1.279a74590331cp-1) + Q(0x1.34863e0792bedp-55)
+    error = Q(0x1p-107)
+    @test 3(center - error)^2 < 1 < 3(center + error)^2
+    for (D, transverse) in ((2, true), (3, true), (3, false)), amplitude in (256.0, 2048.0)
+        n = ntuple(d -> 3, D)
+        L = ntuple(d -> d == 1 ? 3.0 : 3 * 0x1p64, D)
+        E = ntuple(d -> zeros(n), 3)
+        seed = CartesianIndex(ntuple(d -> d == 2 ? 2 : 1, D))
+        # A transverse E3 pulse is constant in z. A single nonzero
+        # plane also exercises the initial longitudinal projection.
+        for I in CartesianIndices(n)
+            if I == seed || (transverse && I[1] == 1 && I[2] == 2)
+                E[3][I] = amplitude
+            end
+        end
+        st = init!(
+            cuda_implicit_empic(
+                n,
+                L,
+                vacuum(Float64, D);
+                E = map(device, E),
+                dt = 1,
+                c = 0x1p-44,
+                max_iterations = 2,
+            ),
+        )
+        before = cuda_implicit_em_host_snapshot(st)
+        k = BigFloat(Array(st.g.k[1])[2]) / sqrt(BigFloat(3))
+        if transverse
+            @test before.fields.E == E
+        else
+            @test before.fields.E != E
+        end
+        target = -k * BigFloat(amplitude)
+        best = abs(target - BigFloat(Float64(target)))
+        if amplitude == 256.0
+            @test best < 64eps()
+            saved = cuda_implicit_em_host_snapshot(step!(st))
+            @test saved.latest.faraday <= 64eps()
+            @test saved.fields.E == before.fields.E
+            projected = map(a -> BigFloat.(a), before.fields.E)
+            wave = map(a -> BigFloat(Array(a)[2]) / sqrt(BigFloat(3)), st.g.k)
+            for I in CartesianIndices(n)
+                if transverse
+                    expected =
+                        I[2] != 2 || I[1] == 1 ? 0.0 :
+                        I[1] == 2 ? Float64(target) : -Float64(target)
+                    @test saved.fields.B[2][I] == expected
+                else
+                    # The stored field after projection supplies both
+                    # terms of Faraday's law on a three-dimensional grid.
+                    index(d, off) = CartesianIndex(Base.setindex(Tuple(I), mod1(I[d] + off, 3), d))
+                    function deriv(c, d)
+                        weight = wave[d]
+                        return weight * (projected[c][index(d, 1)] - projected[c][index(d, -1)])
+                    end
+                    for d = 1:3
+                        j, l = mod1(d + 1, 3), mod1(d + 2, 3)
+                        value = deriv(j, l) - deriv(l, j)
+                        @test abs(BigFloat(saved.fields.B[d][I]) - value) <= 64eps()
+                    end
+                end
+            end
+            @test isequal(saved, cuda_implicit_em_host_snapshot(step!(st; dt = 0)))
+        else
+            @test best > 64eps()
+            @test_throws ArgumentError step!(st)
+            @test isequal(before, cuda_implicit_em_host_snapshot(st))
+        end
+    end
+end
+
+# The weak line is far below one spacing at the level. A complete
+# inverse transform may fail in either the endpoint or the midpoint.
+function vacuum_pulse(T, variable, h; budget = 2, tolerance = 64eps(T), substeps = 1)
+    E = ntuple(_ -> zeros(T, 3, 3), 3)
+    E[3][1, :] .= eps(T) / 16
+    E[3][:, 1] .= eps(T) / eps(Float64)
+    st = cuda_implicit_empic(
+        (3, 3),
+        (T(3 * 0x1p-7), T(3 * 0x1p58)),
+        vacuum(T, 2);
+        E = map(device, E),
+        c = T(T === Float32 ? 0x1p-20 : 0x1p-32),
+        dt = variable ? 1 : h,
+        variable_dt = variable,
+        max_iterations = budget,
+        nonlinear_atol = tolerance,
+        n_sub = substeps,
+    )
+    return init!(st), E
+end
+
+function check_pulse(T, variable, h)
+    st, E = vacuum_pulse(T, variable, h)
+    first, _ = vacuum_pulse(T, variable, h; budget = 1)
+    before = cuda_implicit_em_host_snapshot(first)
+    direct = try
+        step!(first; dt = h)
+        true
+    catch err
+        err isa ArgumentError &&
+            (occursin("category 8", err.msg) || occursin("Maxwell residual", err.msg)) ||
+            rethrow()
+        @test isequal(cuda_implicit_em_host_snapshot(first), before)
+        false
+    end
+    step!(st; dt = h)
+    saved = cuda_implicit_em_host_snapshot(st)
+    @test saved.latest.iterations == (direct ? 1 : 2)
+    @test direct
+    @test saved.schema === 7 && saved.vacuum_solver === :line_curls
+    if direct
+        @test isequal(saved.fields, cuda_implicit_em_host_snapshot(first).fields)
+        @test isequal(st.latest, first.latest)
+    end
+    r = saved.latest
+    @test max(r.ampere, r.faraday, r.velocity) <= 64eps(T)
+    @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps(T)
+    @test all(iszero, r.work[1:4])
+    @test isfinite(r.work[5])
+    # A real-space derivative at the average of the two stored
+    # endpoints independently tests all three active Maxwell rows.
+    a = Float64.(E[3])
+    e = Float64.(saved.fields.E[3])
+    bx, by = map(x -> Float64.(x), saved.fields.B[1:2])
+    dx(f) = factor(0x1p-7) .* (circshift(f, (-1, 0)) .- circshift(f, (1, 0)))
+    dy(f) = factor(0x1p58) .* (circshift(f, (0, -1)) .- circshift(f, (0, 1)))
+    c = Float64(st.configuration.c)
+    @test maximum(abs, bx .+ (h / 2) .* (dy(a) .+ dy(e))) <= 64eps(T)
+    @test maximum(abs, by .- (h / 2) .* (dx(a) .+ dx(e))) <= 64eps(T)
+    @test maximum(abs, (e .- a) .- (h * c^2 / 2) .* (dx(by) .- dy(bx))) <= 64eps(T)
+    @test maximum(abs, dx(bx) .+ dy(by)) <= 256eps(T)
+    @test abs(by[2, 2]) > 0
+    @test isequal(cuda_implicit_em_host_snapshot(step!(st; dt = 0)), saved)
+
+    h == 2 || return
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 17)
+        continued = cuda_implicit_em_host_snapshot(step!(st; dt = h))
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            target, _ = vacuum_pulse(T, variable, h)
+            @test restore!(target, path) === target
+            @test isequal(cuda_implicit_em_host_snapshot(target), saved)
+            @test isequal(cuda_implicit_em_host_snapshot(step!(target; dt = h)), continued)
+        end
+    end
+end
+
+@testset "Independent vacuum proposal retains both Maxwell limits and replay" begin
+    for T in (Float32, Float64), variable in (false, true), h in (1, 2)
+        check_pulse(T, variable, h)
+    end
+    # A steep field on the short axis needs the coupled inverse.
+    # Keep the single-iteration budget even on a very long box.
+    for T in (Float32, Float64)
+        E = ntuple(_ -> zeros(T, 3, 3), 3)
+        E[3] .= 1
+        E[3][1, :] .= 2
+        c = T(T === Float32 ? 0x1p-8 : 0x1p-15)
+        st = init!(
+            cuda_implicit_empic(
+                (3, 3),
+                (T(3), T(3 * 0x1p65)),
+                vacuum(T, 2);
+                dt = 1,
+                c,
+                E = map(device, E),
+                max_iterations = 1,
+            ),
+        )
+        f = cuda_implicit_em_host_snapshot(step!(st))
+        @test f.latest.iterations == 1
+        @test max(f.latest.ampere, f.latest.faraday) <= 64eps(T)
+        k = 2pi / 3
+        gain = inv(1 + (k * Float64(c) / 2)^2)
+        corrected = 4 / 3 + (2gain - 1) * (2 / 3)
+        @test abs(f.fields.E[3][1, 1] - corrected) <= 4eps(T)
+        @test abs(f.fields.B[2][2, 1] + factor(1.0) * gain) <= 4eps(T)
+        @test isequal(cuda_implicit_em_host_snapshot(step!(st; dt = 0)), f)
+    end
+    # Invalid device residuals must fail before any retry can replace them.
+    st, _ = vacuum_pulse(Float64, false, 2)
+    X._ces_scope(st) do
+        for i = 4:9, bad in (NaN, Inf), retry in (false, true)
+            data = zeros(Int64, length(st.status))
+            data[i] = reinterpret(Int64, bad)
+            copyto!(st.status, data)
+            @test_throws "nonfinite" X._cpem_constraints(st; trial = true, retry)
+        end
+        fill!(st.status, 0)
+    end
+    # A second proposal still has to pass the original absolute bounds.
+    for T in (Float32, Float64)
+        st, _ = vacuum_pulse(T, false, 2; tolerance = zero(T))
+        before = cuda_implicit_em_host_snapshot(st)
+        @test_throws ArgumentError step!(st)
+        @test isequal(cuda_implicit_em_host_snapshot(st), before)
+    end
+end
+
 end

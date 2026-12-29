@@ -1,0 +1,157 @@
+[testset] depth=2 seconds=60.9 compile=45.5 name=Both Maxwell curls resolve a small signal on another line
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:157
+  Expression: saved.fields.E == E
+   Evaluated: ([0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 4.6259292692714846e-18 1.4471000400976072e-34; 0.0 -4.6259292692714846e-18 -1.4471000400976072e-34;;; 0.0 0.0 0.0; 0.0 -4.6259292692714846e-18 -1.4471000400976072e-34; 0.0 4.6259292692714846e-18 1.4471000400976072e-34], [0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; -14.22222222222222 6.829720700081707e-16 14.22222222222222; -14.22222222222222 6.829720700081707e-16 14.22222222222222; -14.22222222222222 6.829720700081707e-16 14.22222222222222;;; 14.22222222222222 -6.829720700081707e-16 -14.22222222222222; 14.22222222222222 -6.829720700081707e-16 -14.22222222222222; 14.22222222222222 -6.829720700081707e-16 -14.22222222222222], [-9.481481481481481 218.07407407407408 -9.481481481481477; -9.481481481481481 -37.925925925925924 -9.481481481481481; -9.481481481481481 -37.925925925925924 -9.481481481481481;;; 4.7407407407407405 18.962962962962962 4.740740740740741; 4.7407407407407405 18.962962962962962 4.740740740740741; 4.7407407407407405 18.962962962962962 4.740740740740741;;; 4.7407407407407405 18.962962962962962 4.740740740740741; 4.7407407407407405 18.962962962962962 4.740740740740741; 4.7407407407407405 18.962962962962962 4.740740740740741]) == ([0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0], [0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0], [0.0 256.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:157 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: -4.295939874609705e-15 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: 4.295939874609705e-15 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: 3.032335511014939e-37 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: -3.032335511014939e-37 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: 9.485862373053914e-54 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: -9.485862373053914e-54 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: 3.032335511014939e-37 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: -3.032335511014939e-37 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: 9.485862373053914e-54 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+One Fourier pair on every axis preserves isolated transverse pulses: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:162
+  Expression: (saved.fields.B[2])[I] == expected
+   Evaluated: -9.485862373053914e-54 == 0.0
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:128
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\device\cuda_implicit_em_curls.jl:162 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=2 seconds=6.1 compile=4.6 name=One Fourier pair on every axis preserves isolated transverse pulses
+[testset] depth=2 seconds=14.4 compile=12.2 name=Independent vacuum proposal retains both Maxwell limits and replay
+[testset] depth=1 seconds=102.5 compile=65.2 name=device/cuda_implicit_em_curls.jl
+[testset] depth=0 seconds=103.0 compile=65.6 name=HybridPlasmaPIC
+Test Summary:                                                           | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                         |  758    11    769  1m43.0s
+  device/cuda_implicit_em_curls.jl                                      |  758    11    769  1m42.5s
+    Both Maxwell curls resolve a small signal on another line           |  536          536  1m00.9s
+    One Fourier pair on every axis preserves isolated transverse pulses |   40    11     51     6.1s
+    Independent vacuum proposal retains both Maxwell limits and replay  |  182          182    14.4s
+ERROR: LoadError: Some tests did not pass: 758 passed, 11 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1

@@ -1,0 +1,63 @@
+[testset] depth=2 seconds=20.2 compile=17.2 name=Initial Gauss and magnetic divergence across a uniform offset
+[testset] depth=2 seconds=4.3 compile=2.7 name=Oblique vacuum modes on a uniform electric field
+[testset] depth=3 seconds=12.4 compile=9.9 name=Float32 (5,) CIC()
+[testset] depth=3 seconds=18.1 compile=13.1 name=Float32 (5, 3) TSC()
+[testset] depth=3 seconds=17.8 compile=12.6 name=Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=10.0 compile=7.7 name=Float64 (5,) CIC()
+[testset] depth=3 seconds=17.6 compile=12.0 name=Float64 (5, 3) TSC()
+[testset] depth=3 seconds=10.5 compile=8.1 name=Float64 (5, 3, 3) PCS()
+[testset] depth=2 seconds=105.9 compile=78.3 name=Prescribed spectral intervals
+[testset] depth=3 seconds=3.8 compile=2.6 name=Oscillator Float32 (5,) TSC()
+[testset] depth=3 seconds=4.0 compile=2.7 name=Oscillator Float32 (5,) PCS()
+[testset] depth=3 seconds=4.4 compile=3.0 name=Oscillator Float32 (5, 3) CIC()
+[testset] depth=3 seconds=2.2 compile=2.2 name=Oscillator Float32 (5, 3) TSC()
+[testset] depth=3 seconds=4.2 compile=2.9 name=Oscillator Float32 (5, 3) PCS()
+[testset] depth=3 seconds=4.3 compile=2.9 name=Oscillator Float32 (5, 3, 3) TSC()
+[testset] depth=3 seconds=2.2 compile=2.2 name=Oscillator Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=2.4 compile=1.6 name=Replay Float32 (5,)
+[testset] depth=3 seconds=5.6 compile=4.3 name=Replay Float32 (5, 3)
+[testset] depth=3 seconds=5.2 compile=3.8 name=Replay Float32 (5, 3, 3)
+[testset] depth=3 seconds=1.7 compile=1.6 name=Represented endpoint defects Float32
+[testset] depth=3 seconds=11.9 compile=10.6 name=Signed constant mode Float32
+[testset] depth=3 seconds=3.1 compile=2.6 name=Atomic rejection Float32
+[testset] depth=3 seconds=3.7 compile=2.5 name=Oscillator Float64 (5,) TSC()
+[testset] depth=3 seconds=3.8 compile=2.5 name=Oscillator Float64 (5,) PCS()
+[testset] depth=3 seconds=2.3 compile=2.3 name=Oscillator Float64 (5, 3) CIC()
+[testset] depth=3 seconds=2.1 compile=2.1 name=Oscillator Float64 (5, 3) TSC()
+[testset] depth=3 seconds=4.2 compile=2.7 name=Oscillator Float64 (5, 3) PCS()
+[testset] depth=3 seconds=2.2 compile=0.7 name=Oscillator Float64 (5, 3, 3) CIC()
+[testset] depth=3 seconds=4.3 compile=2.9 name=Oscillator Float64 (5, 3, 3) TSC()
+[testset] depth=3 seconds=2.1 compile=2.1 name=Oscillator Float64 (5, 3, 3) PCS()
+[testset] depth=3 seconds=2.8 compile=1.4 name=Replay Float64 (5,)
+[testset] depth=3 seconds=5.2 compile=4.0 name=Replay Float64 (5, 3)
+[testset] depth=3 seconds=4.6 compile=3.8 name=Replay Float64 (5, 3, 3)
+[testset] depth=3 seconds=1.5 compile=1.4 name=Represented endpoint defects Float64
+[testset] depth=3 seconds=9.8 compile=9.6 name=Signed constant mode Float64
+[testset] depth=3 seconds=2.9 compile=2.4 name=Atomic rejection Float64
+[testset] depth=2 seconds=125.0 compile=96.6 name=Coupled CUDA spectral midpoint PIC
+[testset] depth=2 seconds=6.4 compile=5.5 name=Integrated continuity beside a uniform stream
+[testset] depth=1 seconds=270.0 compile=203.5 name=device/cuda_implicit_em.jl
+[testset] depth=2 seconds=3.5 compile=2.8 name=Both Maxwell curls resolve a small signal on another line
+[testset] depth=2 seconds=7.0 compile=5.9 name=Independent vacuum proposal retains both Maxwell limits and replay
+[testset] depth=1 seconds=10.9 compile=8.9 name=device/cuda_implicit_em_curls.jl
+[testset] depth=2 seconds=4.8 compile=3.3 name=Longitudinal derivatives on different transverse levels
+[testset] depth=2 seconds=2.3 compile=1.4 name=A large transverse offset next to a weak longitudinal signal
+[testset] depth=1 seconds=7.3 compile=4.8 name=device/cuda_implicit_em_lines.jl
+[testset] depth=1 seconds=1.9 compile=1.5 name=device/cuda_implicit_em_publication.jl
+[testset] depth=2 seconds=3.6 compile=3.5 name=Neutral tracer on a small spline tail
+[testset] depth=2 seconds=3.5 compile=3.4 name=Neutral tracer on a small spline tail
+[testset] depth=2 seconds=3.1 compile=3.1 name=Cubic tail in stationary charge and in a neutral tracer
+[testset] depth=2 seconds=2.1 compile=2.1 name=Implicit neutral velocity signs on a second trial
+[testset] depth=2 seconds=66.2 compile=61.0 name=Common implicit particle and Maxwell substeps
+[testset] depth=1 seconds=80.8 compile=75.1 name=device/cuda_implicit_em_substeps.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=Nearly transverse current in Float32
+[testset] depth=2 seconds=1.4 compile=1.4 name=Three-component implicit Maxwell block on (9,), Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=Three-component implicit Maxwell block on (9, 7), Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=Three-component implicit Maxwell block on (9, 7), Float64
+[testset] depth=2 seconds=2.2 compile=2.2 name=Three-component implicit Maxwell block on (9, 7, 5), Float32
+[testset] depth=2 seconds=1.6 compile=1.6 name=Three-component implicit Maxwell block on (9, 7, 5), Float64
+[testset] depth=1 seconds=15.2 compile=15.0 name=device/cuda_spectral_maxwell.jl
+[testset] depth=0 seconds=386.5 compile=309.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6660   6660  6m26.5s
+exit = 0

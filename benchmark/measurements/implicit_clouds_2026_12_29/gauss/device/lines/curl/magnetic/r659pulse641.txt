@@ -1,0 +1,8 @@
+[testset] depth=2 seconds=62.8 compile=46.5 name=Both Maxwell curls resolve a small signal on another line
+[testset] depth=2 seconds=5.2 compile=3.6 name=One Fourier pair on every axis preserves isolated transverse pulses
+[testset] depth=2 seconds=16.0 compile=13.6 name=Independent vacuum proposal retains both Maxwell limits and replay
+[testset] depth=1 seconds=108.5 compile=66.8 name=device/cuda_implicit_em_curls.jl
+[testset] depth=0 seconds=109.0 compile=67.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  863    863  1m49.0s
+exit = 0

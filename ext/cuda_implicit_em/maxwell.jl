@@ -510,10 +510,18 @@ function _cpem_solve_modes!(status, output, input, wave, h, c2, legacy, varied, 
     return nothing
 end
 
-@inline function _cpem_store(status, x, T, i, d)
+@inline function _cpem_store(status, x, T, i, d, retry = false)
     v = T(x)
     if !_ch_supported(v) || (!iszero(x) && iszero(v))
-        _ch_flag!(status, 8, i, d)
+        # Only underflow of an unpacked field can request another vacuum
+        # proposal. Overflows, currents and every certificate remain fatal.
+        if retry && abs(x) < floatmin(T)
+            # In an empty vacuum the velocity slot is idle until the
+            # predictor status read. Keep fatal errors in their own slot.
+            CUDA.atomic_or!(pointer(status, 4), Int64(1))
+        else
+            _ch_flag!(status, 8, i, d)
+        end
         return zero(T)
     end
     return v
@@ -554,11 +562,11 @@ function _cpem_unpack!(status, fields, mid, opening, output, means, raw, varied,
                     bound <= old.atol || _cpem_max!(status, 5, bound, i)
                 end
             end
-            v = _cpem_store(status, x, T, i, d)
+            v = _cpem_store(status, x, T, i, d, solve.retry && d <= 6)
             fields[d][i] = v
             if d <= 6
                 m = (Float64(opening[d][i]) + Float64(v)) / 2
-                mid[d][i] = _cpem_store(status, m, T, i, d + 9)
+                mid[d][i] = _cpem_store(status, m, T, i, d + 9, solve.retry)
             end
         end
     end
@@ -742,7 +750,7 @@ function _cpem_fft!(
     )
     return nothing
 end
-function _cpem_solve!(s, w, opening, f, h, c2, legacy = false, rounded_sum = false)
+function _cpem_solve!(s, w, opening, f, h, c2, legacy = false, rounded_sum = false; retry = false)
     count = length(f.rho)
     initial = (opening.E..., opening.B...)
     old = legacy || rounded_sum ? (; h, atol = Float64(s.configuration.nonlinear_atol)) : nothing
@@ -773,16 +781,162 @@ function _cpem_solve!(s, w, opening, f, h, c2, legacy = false, rounded_sum = fal
         legacy ? nothing : w.input,
         f.Jraw,
         w.varied,
-        (; wave = s.g.k, h, c2, old),
+        (; wave = s.g.k, h, c2, old, retry),
     )
     return nothing
 end
+
+# On three points the Fourier derivative contains one conjugate
+# pair. Each row is k/sqrt(3) times the difference of its neighbors.
+# Work on each physical line to avoid mixing roundoff between lines.
+@inline function _cpem_pair_delta(fields, wave, component, axis, i)
+    axis > length(wave) && return _ciy_exact(0.0)
+    @inbounds begin
+        stride_d = stride(first(fields), axis)
+        position = ((i - 1) ÷ stride_d) % 3
+        left = i + (position == 0 ? 2 : -1) * stride_d
+        right = i + (position == 2 ? -2 : 1) * stride_d
+        a = _cpem_delta(fields[component][right], fields[component][left])
+        b = _cpem_delta(fields[component+6][right], fields[component+6][left])
+        return _ciy_scale(0.5 * Float64(wave[axis][2]), _ciy_compensated_add(a, b))
+    end
+end
+
+@inline function _cpem_pair_curl(fields, wave, d, i)
+    axis = (d - 1) % 3 + 1
+    j, k = _cye_next(axis, 3), _cye_previous(axis, 3)
+    off = d <= 3 ? 3 : 0
+    a = _cpem_pair_delta(fields, wave, off + k, j, i)
+    b = _cpem_pair_delta(fields, wave, off + j, k, i)
+    v = _ciy_difference(a, b)
+    # Enclose 1/sqrt(3) by a high part and one spacing about its tail.
+    x = _ciy_compensated_add(
+        _ciy_scale(0x1.279a74590331cp-1, v),
+        _ciy_scale(0x1.34863e0792bedp-55, v),
+    )
+    error = CUDA.mul_rp(0x1p-107, _ciy_abs_bound(v))
+    return x[1], CUDA.sub_rm(x[2], error), CUDA.add_rp(x[3], error)
+end
+
+function _cpem_pair_defects!(status, fields, currents, wave, h, c2, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds for d = 1:6
+            curl = _cpem_pair_curl(fields, wave, d, i)
+            delta = _cpem_delta(fields[d+6][i], fields[d][i])
+            if d <= 3
+                rhs = _ciy_difference(_ciy_scale(c2, curl), _ciy_exact(Float64(currents[d][i])))
+                gap = _ciy_difference(delta, _ciy_scale(h, rhs))
+                _cpem_max!(status, 5, _ciy_abs_bound(gap), i)
+            else
+                gap = _ciy_compensated_add(delta, _ciy_scale(h, curl))
+                _cpem_max!(status, 6, _ciy_abs_bound(gap), i)
+            end
+        end
+    end
+    return nothing
+end
+
+# In vacuum the first Picard iterate of the midpoint equations only
+# needs the two opening curls. Form these with separate line offsets.
+# No endpoint from a failed inverse transform enters this proposal.
+function _cpem_vacuum_trial!(
+    status,
+    fields,
+    mid,
+    opening,
+    currents,
+    out,
+    h,
+    c2,
+    screen,
+    wave,
+    count,
+)
+    i = _ch_index()
+    if i <= count
+        T = eltype(fields[1])
+        @inbounds for d = 1:6
+            curl = if wave === nothing
+                z = out[i+(d-1)*count]
+                isfinite(z) || _ch_flag!(status, 8, i, d)
+                real(z) / count
+            else
+                x = _cpem_pair_curl((opening..., opening...), wave, d, i)
+                CUDA.add_rn(x[1], CUDA.add_rn(x[2], x[3]) * 0.5)
+            end
+            scale = d <= 3 ? h * c2 : -h
+            a = Float64(opening[d][i])
+            _, resolved = _cye_product(curl, scale)
+            isfinite(curl) && resolved || _ch_flag!(status, 8, i, d)
+            x = CUDA.fma_rn(scale, curl, a)
+            if screen !== nothing
+                # Select the coupled solve if the neglected feedback
+                # or rounding of this estimate could use the tolerance.
+                delta = Float64(T(x)) - a
+                feedback = screen.gain * abs(delta) * (d <= 3 ? 1.0 : c2)
+                rounding = abs(CUDA.fma_rn(-scale, curl, delta))
+                if max(feedback, rounding) > screen.half || !isfinite(T(x))
+                    CUDA.atomic_or!(pointer(status, 4), Int64(1))
+                    continue
+                end
+            end
+            v = _cpem_store(status, x, T, i, d, screen !== nothing)
+            fields[d][i] = v
+            mid[d][i] = _cpem_store(status, (a + Float64(v)) / 2, T, i, d + 9, screen !== nothing)
+        end
+        @inbounds for d = 1:3
+            _ch_zero(currents[d][i]) || _ch_flag!(status, 5, i, d)
+            fields[6+d][i] = zero(T)
+        end
+    end
+    return nothing
+end
+
+function _cpem_line_curls!(s, w, fields, count)
+    _ch_enqueue!(s, "Maxwell curl inputs", _cpem_curl_inputs!, count, w.input, fields)
+    LinearAlgebra.mul!(w.input, w.forward, w.input)
+    _ch_enqueue!(
+        s,
+        "Maxwell line derivatives",
+        _cpem_derivatives!,
+        count,
+        w.output,
+        w.input,
+        s.g.k,
+        Val(true),
+    )
+    LinearAlgebra.mul!(w.output, w.inverse, w.output)
+    return nothing
+end
+
+function _cpem_vacuum_step!(s, w, opening, f, h, c2, screen, pair)
+    count = length(f.rho)
+    fields = (opening.E..., opening.B...)
+    pair || _cpem_line_curls!(s, w, (fields..., fields...), count)
+    _ch_enqueue!(
+        s,
+        "vacuum midpoint trial",
+        _cpem_vacuum_trial!,
+        count,
+        (f.E..., f.B..., f.J...),
+        (w.mid.E..., w.mid.B...),
+        fields,
+        f.Jraw,
+        w.output,
+        h,
+        c2,
+        screen,
+        pair ? s.g.k : nothing,
+    )
+    return nothing
+end
+
 function _cpem_check!(s, w, opening, f, h, c2, legacy = false; line_curls = false)
     count = length(f.rho)
     if line_curls
         fields = (opening.E..., opening.B..., f.E..., f.B...)
-        _ch_enqueue!(s, "Maxwell curl inputs", _cpem_curl_inputs!, count, w.input, fields)
-        LinearAlgebra.mul!(w.input, w.forward, w.input)
+        _cpem_line_curls!(s, w, fields, count)
     else
         # A divergence-only recheck omits the Maxwell coefficients but
         # still needs the accepted duration for integrated continuity.
@@ -791,18 +945,18 @@ function _cpem_check!(s, w, opening, f, h, c2, legacy = false; line_curls = fals
         a = initial ? f : (legacy ? w.mid : opening)
         fields = (a.E..., a.B..., f.E..., f.B..., f.J...)
         _cpem_fft!(s, w, fields, count, nothing, legacy || initial; initial, recheck)
+        _ch_enqueue!(
+            s,
+            "Maxwell constraints",
+            _cpem_derivatives!,
+            count,
+            w.output,
+            w.input,
+            s.g.k,
+            Val(false),
+        )
+        LinearAlgebra.mul!(w.output, w.inverse, w.output)
     end
-    _ch_enqueue!(
-        s,
-        "Maxwell constraints",
-        _cpem_derivatives!,
-        count,
-        w.output,
-        w.input,
-        s.g.k,
-        Val(line_curls),
-    )
-    LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(
         s,
         "Maxwell residuals",

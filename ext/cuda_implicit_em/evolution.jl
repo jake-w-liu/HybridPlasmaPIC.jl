@@ -36,6 +36,7 @@ mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
     const busy::Threads.Atomic{Bool}
     legacy::Bool
     rounded_sum::Bool
+    vacuum_lines::Bool
     relaxation::Float64
     response::Vector{Rational{BigInt}}
     interval::NamedTuple{(:start, :prior, :dt),Tuple{T,Int,T}}
@@ -398,6 +399,7 @@ function _CH.cuda_implicit_empic(
                 Threads.Atomic{Bool}(false),
                 false,
                 false,
+                false,
                 1.0,
                 Rational{BigInt}[],
                 _cpem_origin(T),
@@ -462,27 +464,47 @@ function _cpem_particles(s, rows, motion, primed; synchronize = true)
     return nothing
 end
 
-function _cpem_constraints(s; trial = false, endpoint = nothing)
+function _cpem_constraints(s; trial = false, endpoint = nothing, retry = false, pair = false)
     CUDA.synchronize(s.stream)
     data = Array(s.status)
     _ch_check_status(data, "implicit EM field certificate")
     velocity = reinterpret(Float64, data[4])
-    trial && abs(velocity) > s.configuration.nonlinear_atol && return nothing
     e, b, g, d, r = ntuple(i -> reinterpret(Float64, data[i+4]), Val(5))
+    all(isfinite, (velocity, e, b, g, d, r)) ||
+        throw(ArgumentError("nonfinite CUDA implicit EM field certificate"))
+    trial && abs(velocity) > s.configuration.nonlinear_atol && return nothing
     limit = s.configuration.nonlinear_atol
-    if endpoint !== nothing && data[3] == -1
+    if endpoint !== nothing && (pair || data[3] == -1)
         opening, f, h, c2 = endpoint
         fill!(s.status, 0)
-        _cpem_check!(s, s.fourier, opening, f, h, c2; line_curls = true)
-        ampere, faraday, _, _, _ = _cpem_constraints(s)
+        if pair
+            _ch_enqueue!(
+                s,
+                "Maxwell single-pair bounds",
+                _cpem_pair_defects!,
+                length(f.rho),
+                (opening.E..., opening.B..., f.E..., f.B...),
+                f.J,
+                s.g.k,
+                h,
+                c2,
+            )
+        else
+            _cpem_check!(s, s.fourier, opening, f, h, c2; line_curls = true)
+        end
+        line_result = _cpem_constraints(s; retry)
+        line_result === nothing && return nothing
+        ampere, faraday, _, _, _ = line_result
         # Preserve a passing receipt for exact replay. Historical mean
         # checks also use the Ampere slot and must remain binding.
         if max(e, b) > limit && !s.legacy && !s.rounded_sum
             e, b = ampere, faraday
         end
     end
-    max(e, b) <= limit ||
+    if max(e, b) > limit
+        retry && return nothing
         throw(ArgumentError("CUDA implicit EM Maxwell residual exceeds tolerance"))
+    end
     atol = s.configuration.constraint_atol
     if endpoint !== nothing && signbit(velocity)
         # Remove large offsets before taking the three divergences.
@@ -491,14 +513,18 @@ function _cpem_constraints(s; trial = false, endpoint = nothing)
         opening, f, h = endpoint
         fill!(s.status, 0)
         _cpem_check!(s, s.fourier, opening, f, h, nothing)
-        _, _, gauss, divB, continuity = _cpem_constraints(s)
+        centered = _cpem_constraints(s; retry)
+        centered === nothing && return nothing
+        _, _, gauss, divB, continuity = centered
         r > atol && (r = continuity)
         if max(g, d) > atol
             g, d = gauss, divB
         end
     end
-    max(g, d, r) <= atol ||
+    if max(g, d, r) > atol
+        retry && return nothing
         throw(ArgumentError("CUDA implicit EM constraint residual exceeds tolerance"))
+    end
     return e, b, g, d, r
 end
 
@@ -554,7 +580,12 @@ function _cpem_opening!(s, rows, initial)
     )
     duration = _cpem_interval(s) ? s.interval.dt : s.dt
     h = report === nothing ? 0.0 : Float64(_cpem_fast(duration, s.n_sub))
-    residuals = _cpem_certificate!(s, opening, f, h, Float64(s.configuration.c)^2)
+    pair =
+        report !== nothing &&
+        s.vacuum_lines &&
+        all(==(3), s.configuration.n) &&
+        _cpem_vacuum_order(s, _cpem_fast(duration, s.n_sub)) == 1
+    residuals = _cpem_certificate!(s, opening, f, h, Float64(s.configuration.c)^2; pair)
     if report !== nothing
         (; ampere, faraday, gauss, magnetic_divergence, continuity) = report
         isequal(residuals, (ampere, faraday, gauss, magnetic_divergence, continuity)) ||
@@ -598,6 +629,7 @@ function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
         s.interval = _cpem_origin(T)
         s.legacy = false
         s.rounded_sum = false
+        s.vacuum_lines = false
         s.step = 0
         s.time = zero(T)
         s.latest = nothing
@@ -713,7 +745,7 @@ function _cpem_gain(response, kicks, h)
     return _CH._from_exact(Float64, inv(1 + min(diagonal, one(diagonal))))
 end
 
-function _cpem_prediction!(s, first, midpoints, kicks, gain, active)
+function _cpem_prediction!(s, first, midpoints, kicks, gain, active; retry = false)
     g, c, mid = s.g, s.configuration, s.fourier.mid
     for (i, (ps, w, x)) in enumerate(zip(active.species, active.motion, midpoints))
         c.mobile[i] || continue
@@ -738,6 +770,7 @@ function _cpem_prediction!(s, first, midpoints, kicks, gain, active)
     CUDA.synchronize(s.stream)
     data = Array(s.status)
     _ch_check_status(data, "implicit EM particle and field trial")
+    retry && !iszero(data[4]) && return nothing
     return reinterpret(Float64, data[4])
 end
 
@@ -822,11 +855,11 @@ end
 # A schema 1 receipt records curls of the rounded midpoint fields. Preserve
 # that exact replay comparison and independently require the endpoint
 # residuals to pass. Both passes must meet the same tolerances.
-function _cpem_certificate!(s, opening, f, h, c2; trial = false)
+function _cpem_certificate!(s, opening, f, h, c2; trial = false, retry = false, pair = false)
     legacy = s.legacy && !iszero(h)
     _cpem_check!(s, s.fourier, opening, f, h, c2, legacy)
     endpoint = iszero(h) ? nothing : (opening, f, h, c2)
-    report = _cpem_constraints(s; trial, endpoint)
+    report = _cpem_constraints(s; trial, endpoint, retry, pair)
     if legacy && report !== nothing
         _cpem_check!(s, s.fourier, opening, f, h, c2)
         _cpem_constraints(s; endpoint)
@@ -834,8 +867,35 @@ function _cpem_certificate!(s, opening, f, h, c2; trial = false)
     return report
 end
 
-function _cpem_propose!(s, dt, active, kicks, gain)
+# In the (E,cB) norm each vacuum midpoint mode has contraction
+# |h c k| / 2. At a small squared contraction a first Picard iterate
+# can meet the complete endpoint test without a coupled inverse.
+function _cpem_wave_scale(cfg)
+    k2, low = 0.0, Inf
+    for d in eachindex(cfg.n)
+        fundamental = 2pi / Float64(cfg.L[d])
+        k2 += ((cfg.n[d] ÷ 2) * fundamental)^2
+        low = min(low, fundamental)
+    end
+    return sqrt(k2), low
+end
+
+function _cpem_vacuum_order(s, h)
     cfg = s.configuration
+    !s.legacy && !s.rounded_sum && iszero(cfg.background_charge) || return 0
+    all(p -> isempty(p.weight), s.species) || return 0
+    high, low = _cpem_wave_scale(cfg)
+    (Float64(h) * Float64(cfg.c) * high)^2 <= 4sqrt(eps(typeof(h))) || return 0
+    # If the wave scales span all binary64 significand bits, a single
+    # transformed component can lose a whole line even in a passing
+    # proposal. Differentiate each line separately from the outset.
+    low <= eps(Float64) * high && return 1
+    return cfg.max_iterations >= 2 ? 2 : 0
+end
+
+function _cpem_propose!(s, dt, active, kicks, gain, lines = 0)
+    cfg = s.configuration
+    pair = lines == 1 && all(==(3), cfg.n)
     midpoints = map(w -> _cx_chart(s, w.xmid, w, :middle), active.motion)
     positions = map(eachindex(active.motion)) do i
         m = active.motion[i]
@@ -848,16 +908,55 @@ function _cpem_propose!(s, dt, active, kicks, gain)
         first = isodd(i)
         _cpem_paths!(s, first, i == 1, dt, active)
         _cpem_sources!(s, midpoints, positions, active)
-        _cpem_solve!(s, s.fourier, active.fields, active.candidate, h, c2, s.legacy, s.rounded_sum)
-        velocity = _cpem_prediction!(s, first, midpoints, kicks, gain, active)
+        retry = lines != 0 && i == 1 && cfg.max_iterations >= 2
+        coupled = lines != i
+        if !coupled
+            # In an empty vacuum the predictor status is idle. Before
+            # choosing a line estimate for the first trial, compare its
+            # feedback with the budget. The spectral curl has 2-norm at
+            # most kmax, and a three-vector on N cells has 2-norm at
+            # most sqrt(3N) times its largest component.
+            screen = if i == 1
+                high, _ = _cpem_wave_scale(cfg)
+                gain_bound = h * high * sqrt(3.0 * prod(cfg.n)) / 2
+                (; gain = gain_bound, half = Float64(cfg.nonlinear_atol) / 2)
+            end
+            _cpem_vacuum_step!(s, s.fourier, active.fields, active.candidate, h, c2, screen, pair)
+            velocity = _cpem_prediction!(s, first, midpoints, kicks, gain, active; retry = i == 1)
+            if velocity === nothing
+                # The estimate was unsuitable. Assemble the first trial
+                # with the inverse, even for a single iteration budget.
+                fill!(s.status, 0)
+                lines = 2
+                coupled = true
+            end
+        end
+        if coupled
+            _cpem_solve!(
+                s,
+                s.fourier,
+                active.fields,
+                active.candidate,
+                h,
+                c2,
+                s.legacy,
+                s.rounded_sum;
+                retry,
+            )
+            velocity = _cpem_prediction!(s, first, midpoints, kicks, gain, active; retry)
+            velocity === nothing && continue
+        end
         velocity <= cfg.nonlinear_atol || continue
+        # A second proposal consumes an iteration and must pass
+        # every independent force, field and work check again.
         # Publish the velocity that generated the accepted sources. The
         # prediction serves only as the independent velocity residual.
         _cpem_endpoint_forces!(s, first, midpoints, kicks, active)
         # The five signed work bins are disjoint from the FFT workspace.
         # Reuse the certificate status read before copying any work back.
         _cpem_enqueue_work!(s, first, midpoints, h, c2, active)
-        residuals = _cpem_certificate!(s, active.fields, active.candidate, h, c2; trial = true)
+        residuals =
+            _cpem_certificate!(s, active.fields, active.candidate, h, c2; trial = true, retry, pair)
         residuals === nothing && continue
         ampere, faraday, gauss, magnetic_divergence, continuity = residuals
         return (; iterations = i, velocity, ampere, faraday, gauss, magnetic_divergence, continuity)
@@ -910,18 +1009,21 @@ function _cpem_stage(s, active, latest, cycle)
     return (; species = rows, bindings, motion)
 end
 
-function _cpem_advance(s, h)
+function _cpem_advance(s, h; historical = false)
     0x1p-80 <= h <= 0x1p80 ||
         throw(ArgumentError("CUDA implicit EM interval outside the admitted range"))
     fast = _cpem_fast(h, s.n_sub)
     kicks, gain = _cpem_factors(s, fast)
+    lines = historical ? 0 : _cpem_vacuum_order(s, fast)
+    vacuum_lines = false
     s.step < typemax(Int) || throw(ArgumentError("CUDA implicit EM step count exhausted"))
     # Exact replay jumps over equal-spacing runs. Preflight every addition
     # before the first particle trial, even if a large count would stall the clock.
     time = _CH._fixed_step_replayed_time(fast, s.n_sub, s.time)
     active = (; s.species, s.motion, s.fields, s.candidate)
     for cycle = 1:s.n_sub
-        latest = _cpem_propose!(s, fast, active, kicks, gain)
+        latest = _cpem_propose!(s, fast, active, kicks, gain, lines)
+        vacuum_lines |= lines == 1 || latest.iterations == lines
         stage = _cpem_stage(s, active, latest, cycle)
         if cycle == s.n_sub
             CUDA.synchronize(s.stream)
@@ -932,6 +1034,7 @@ function _cpem_advance(s, h)
             work = ntuple(k -> _ciy_digit_sum(raw, k, 5), Val(5))
             return (;
                 stage...,
+                vacuum_lines,
                 latest = (; latest..., work),
                 opening = active.fields,
                 fields = active.candidate,
@@ -956,6 +1059,7 @@ function _cpem_publish!(s, trial, dt)
     end
     s.opening, s.fields, s.candidate = trial.opening, trial.fields, s.opening
     _cpem_interval(s) && (s.interval = (start = s.time, prior = s.step, dt = dt))
+    s.vacuum_lines = trial.vacuum_lines
     s.latest, s.time, s.step = trial.latest, trial.time, trial.step
     return s
 end

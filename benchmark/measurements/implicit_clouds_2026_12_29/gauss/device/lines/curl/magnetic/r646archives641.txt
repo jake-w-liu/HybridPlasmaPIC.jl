@@ -1,0 +1,12 @@
+(VERSION = v"1.13.6", cuda = v"6.4.1", cufft = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+(T = Float32, variable = false, cycles = 1, schema = 4, new_schema = 7)
+(T = Float32, variable = false, cycles = 2, schema = 5, new_schema = 7)
+(T = Float32, variable = true, cycles = 1, schema = 3, new_schema = 7)
+(T = Float32, variable = true, cycles = 2, schema = 6, new_schema = 7)
+(T = Float64, variable = false, cycles = 1, schema = 4, new_schema = 7)
+(T = Float64, variable = false, cycles = 2, schema = 5, new_schema = 7)
+(T = Float64, variable = true, cycles = 1, schema = 3, new_schema = 7)
+(T = Float64, variable = true, cycles = 2, schema = 6, new_schema = 7)
+Test Summary:          | Pass  Total     Time
+Vacuum restart on read |  240    240  1m00.7s
+exit = 0

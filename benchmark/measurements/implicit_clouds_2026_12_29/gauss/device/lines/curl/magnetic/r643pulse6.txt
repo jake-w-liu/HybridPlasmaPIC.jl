@@ -1,0 +1,7 @@
+[testset] depth=2 seconds=50.1 compile=36.7 name=Both Maxwell curls resolve a small signal on another line
+[testset] depth=2 seconds=14.1 compile=12.1 name=Independent vacuum proposal retains both Maxwell limits and replay
+[testset] depth=1 seconds=77.9 compile=50.8 name=device/cuda_implicit_em_curls.jl
+[testset] depth=0 seconds=78.5 compile=51.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  694    694  1m18.5s
+exit = 0

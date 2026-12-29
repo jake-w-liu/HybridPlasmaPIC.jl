@@ -6,6 +6,7 @@ function _cpem_host_state(s, st::_CPEM{T}) where {T}
     D = length(cfg.n)
     legacy = s isa NamedTuple && haskey(s, :schema) && s.schema === 1
     current = s isa NamedTuple && haskey(s, :schema) && s.schema === 4
+    lines = s isa NamedTuple && haskey(s, :schema) && s.schema === 7
     keys = (
         :integrator,
         :schema,
@@ -25,15 +26,18 @@ function _cpem_host_state(s, st::_CPEM{T}) where {T}
     split = st.n_sub > 1
     expected =
         split ? (keys..., :relaxation, :interval, :spectral_mean, :interval_opening) :
+        variable && lines ? (keys..., :relaxation, :interval, :spectral_mean) :
         variable ? (keys..., :relaxation, :interval) :
-        current ? (keys..., :relaxation, :spectral_mean) : legacy ? keys : (keys..., :relaxation)
-    _ch_keys(s, expected)
+        current || lines ? (keys..., :relaxation, :spectral_mean) :
+        legacy ? keys : (keys..., :relaxation)
+    _ch_keys(s, lines ? (expected..., :vacuum_solver) : expected)
     schema_ok =
+        lines ? s.vacuum_solver === :line_curls && s.step isa Int && s.step > 0 :
         split ? s.schema === (variable ? 6 : 5) :
         variable ? s.schema === 3 : (legacy || s.schema === 2 || current)
     s.integrator === :cuda_implicit_empic &&
         schema_ok &&
-        (!(current || split) || s.spectral_mean === :single_round) &&
+        (!(current || split || lines) || s.spectral_mean === :single_round) &&
         (legacy || (s.relaxation isa Float64 && 0.5 <= s.relaxation <= 1.0)) &&
         s.phase === :synchronized_integer &&
         typeof(s.configuration) === typeof(cfg) &&
@@ -112,6 +116,7 @@ function _cpem_snapshot(st, rows)
     opening = history(false)
     variable = _cpem_variable(st.configuration)
     schema =
+        st.vacuum_lines ? 7 :
         st.n_sub > 1 ? (variable ? 6 : 5) : variable ? 3 : (st.legacy ? 1 : st.rounded_sum ? 2 : 4)
     state = (;
         integrator = :cuda_implicit_empic,
@@ -132,6 +137,7 @@ function _cpem_snapshot(st, rows)
     _cpem_interval(st) && (state = (; state..., st.interval))
     schema >= 4 && (state = (; state..., spectral_mean = :single_round))
     st.n_sub > 1 && (state = (; state..., interval_opening = history(true)))
+    st.vacuum_lines && (state = (; state..., vacuum_solver = :line_curls))
     _cpem_host_state(state, st)
     return state
 end
@@ -202,7 +208,8 @@ function _cpem_replay(st::_CPEM{T,P}, s) where {T,P}
                 _CH._fixed_step_replayed_time(cfg.dt, s.step - 1)
             fresh.step = s.step - 1
             # Recompute all internal solves, including the penultimate state.
-            _cpem_publish!(fresh, _cpem_advance(fresh, h), h)
+            trial = _cpem_advance(fresh, h; historical = s.schema != 7)
+            _cpem_publish!(fresh, trial, h)
         end
         actual = _cpem_snapshot(fresh, rows)
         isequal(actual, (; s..., runtime = actual.runtime)) ||
@@ -276,6 +283,7 @@ function _cpem_restore!(st, rows, read_state)
         st.motion, st.bindings = temp.motion, temp.bindings
         st.legacy, st.relaxation = temp.legacy, temp.relaxation
         st.rounded_sum = temp.rounded_sum
+        st.vacuum_lines = temp.vacuum_lines
         st.response, st.interval = temp.response, temp.interval
         st.time, st.step, st.latest = temp.time, temp.step, temp.latest
         st.initialized = true

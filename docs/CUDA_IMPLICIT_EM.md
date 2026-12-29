@@ -232,14 +232,48 @@ can exhaust the FFT or deposition bounds. The solver rejects
 unsupported storage values. A small absolute residual alone gives
 no relative accuracy guarantee for a weak impulse.
 
-A [host reference for the transverse pulse](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/paired/README.md#transverse-storage-on-the-device)
-separates the 84 earlier Float32 storage refusals from failures
-of the Maxwell test. All 432 inputs per interval policy have
-a representable trial within both absolute limits. The exact
-coupled solution also has a small nonzero magnetic component
-below the Float32 range. The archived device logs do not identify
-the offending samples. These trials leave the device path and its
-storage checks unchanged.
+### Vacuum pulses on unequal axes
+
+The [pulse sweep](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/README.md)
+identified the samples behind 84 Float32 storage refusals. They
+were small electric fields in the endpoint or midpoint. The
+[host solution](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/paired/README.md#transverse-storage-on-the-device)
+also has a magnetic component smaller than Float32 can store.
+The independent tests bound the absolute error in all components
+and check that the representable transverse impulse survives.
+
+With no markers and zero background charge, the first midpoint
+iterate uses the opening fields to form both curls. It gives
+`E₁ = E₀ + h c² curl B₀` and `B₁ = B₀ − h curl E₀`.
+Line offsets are removed separately for each derivative. The
+device can use this estimate when `(h c kmax / 2)² ≤ √ε`, where
+`kmax` bounds the magnitude of every wave vector. It tries
+the estimate first if the smallest fundamental wave number
+is at most `eps(Float64) kmax`. In this regime a single transform
+can lose an entire weak line.
+
+Before using that first estimate, the solver checks rounding
+and bounds the omitted feedback using `h kmax √(3N) / 2` times
+the largest component of ΔE or c²ΔB on N cells. If either
+estimate exceeds half the nonlinear tolerance, the coupled
+inverse supplies the first trial. In less extreme boxes the
+inverse always comes first. A refused first trial can use the
+other proposal only within the configured iteration limit.
+A storage retry applies only to field underflow. Every accepted
+trial must still satisfy all endpoint, current, constraint and
+work checks. There is no retry on a nonfinite certificate.
+
+For a box in the first regime with exactly three points on
+each axis, every nonconstant mode on each line belongs to one
+conjugate pair. The derivative is k times the right neighbor
+minus the left neighbor, divided by √3. The GPU uses this
+formula on each physical line for the proposal and checks both
+endpoint equations independently with directed rounding. The
+[isolated pulse study](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/README.md#isolated-pulses-with-one-conjugate-pair)
+compares all three-dimensional curl components after projection.
+In the two-dimensional sweep, 96 of 180 cases passed at each
+iteration budget and all 84 refusals exceeded the limit even
+at the nearest magnetic value with E fixed.
 
 ## Ownership, work and restart
 
@@ -307,6 +341,16 @@ residuals exactly. The destination must match both the count and
 the interval policy. Two additional particle and field banks retain
 the interval opening and alternate trial outputs. This storage stays
 constant as the substep count increases above one.
+
+Schema 7 records `vacuum_solver = :line_curls` when the interval
+used the new proposal policy, including a preliminary estimate
+that selected the coupled inverse. The interval policy and
+substep count remain in the configuration. Prescribed intervals
+and split steps keep their clocks and split steps keep their
+interval opening. Earlier readers cannot load schema 7.
+Schemas 3–6 replay the stored interval with the original inverse.
+A later live step can select the new policy. The schema describes
+the last accepted interval. Zero-duration checks preserve it.
 
 Schema 2 retains the earlier fixed-step mean calculation, which
 rounded the sum before dividing. Both earlier formats must still

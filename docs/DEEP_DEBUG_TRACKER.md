@@ -2833,6 +2833,22 @@ registered checks, 1,186 independent 3D checks and all 18 paired
 timing screens passed. These checks leave histories outside the
 common cold drift and full reconstruction of earlier steps open.
 
+P18, A256. [Separate line derivatives](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/README.md)
+resolved all 84 Float32 storage refusals and both precisions'
+Maxwell failures in the weak pulse sweep. An interrupted independent
+review found a stronger isolated pulse that still failed Faraday's law.
+The two CUDA releases each reproduced 101 false admissions per
+iteration budget. With one conjugate pair per axis, the direct
+derivative on this vacuum branch accepted 96 valid cases and
+refused the other 84. All accepted states met the independent
+384-bit bounds. Both installations passed 6,829 neighboring checks.
+A259 subsequently identified separate failures at other length
+ratios, with neutral markers, at magnetic initialization and in
+the three-point charge constraints. Those remain under review.
+
+The [contact search revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52558006244)
+at `e33b08e4` passed all eleven hosted jobs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

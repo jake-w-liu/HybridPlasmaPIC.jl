@@ -1,0 +1,8 @@
+(VERSION = v"1.13.6", cuda = v"6.6.0", cufft = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+(budget = 1, axis = 1, profile = 0, q = 8, line = 2, got = (ok = false, f = 4.4188035069839124e-14, g = 1.209473394688763e-24, d = 5.237288519074299e-33, reported = 0.0, leakage = -2.3053169640034666e-14, actual = -309.5550914959731))
+(budget = 1, total = 180, passed = 79, missed = 101, refused = 0, maxerror = 5.754332760790655e-12)
+(budget = 2, axis = 1, profile = 0, q = 8, line = 2, got = (ok = false, f = 4.4188035069839124e-14, g = 1.209473394688763e-24, d = 5.237288519074299e-33, reported = 0.0, leakage = -2.3053169640034666e-14, actual = -309.5550914959731))
+(budget = 2, total = 180, passed = 79, missed = 101, refused = 0, maxerror = 5.754332760790655e-12)
+Test Summary:                                        | Pass  Total   Time
+One Fourier pair per axis, separated pulse locations |  728    728  23.4s
+exit = 0

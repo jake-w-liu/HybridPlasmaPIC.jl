@@ -1,0 +1,47 @@
+(VERSION = v"1.13.6", cuda = v"6.6.0", cufft = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+(T = Float32, case = :wave, budget = 1, earlier = true, schema = 4, iterations = 1, ampere = 5.043594089831053e-8, faraday = 4.436212686087515e-8)
+(T = Float32, case = :wave, budget = 1, earlier = false, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+
+Vacuum field comparisons at fixed iteration budgets: Test Failed at <checkout>\benchmark\measurements\implicit_clouds_2026_12_29\gauss\device\lines\curl\magnetic\branches.jl:61
+  Expression: prior === nothing || current !== nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\implicit_clouds_2026_12_29\gauss\device\lines\curl\magnetic\branches.jl:61 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\implicit_clouds_2026_12_29\gauss\device\lines\curl\magnetic\branches.jl:58
+(T = Float32, case = :wave, budget = 2, earlier = true, schema = 4, iterations = 1, ampere = 5.043594089831053e-8, faraday = 4.436212686087515e-8)
+(T = Float32, case = :wave, budget = 2, earlier = false, schema = 7, iterations = 2, ampere = 5.043594089831053e-8, faraday = 4.436212686087515e-8)
+(T = Float32, case = :pulse, budget = 1, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float32, case = :pulse, budget = 1, earlier = false, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float32, case = :pulse, budget = 2, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float32, case = :pulse, budget = 2, earlier = false, schema = 7, iterations = 2, ampere = 2.077859684083861e-14, faraday = 8.933084341689046e-10)
+(T = Float64, case = :wave, budget = 1, earlier = true, schema = 4, iterations = 1, ampere = 7.690356067888135e-17, faraday = 0.0)
+(T = Float64, case = :wave, budget = 1, earlier = false, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+
+Vacuum field comparisons at fixed iteration budgets: Test Failed at <checkout>\benchmark\measurements\implicit_clouds_2026_12_29\gauss\device\lines\curl\magnetic\branches.jl:61
+  Expression: prior === nothing || current !== nothing
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <checkout>\benchmark\measurements\implicit_clouds_2026_12_29\gauss\device\lines\curl\magnetic\branches.jl:61 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <checkout>\benchmark\measurements\implicit_clouds_2026_12_29\gauss\device\lines\curl\magnetic\branches.jl:58
+(T = Float64, case = :wave, budget = 2, earlier = true, schema = 4, iterations = 1, ampere = 7.690356067888135e-17, faraday = 0.0)
+(T = Float64, case = :wave, budget = 2, earlier = false, schema = 7, iterations = 2, ampere = 7.690356067888135e-17, faraday = 0.0)
+(T = Float64, case = :pulse, budget = 1, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float64, case = :pulse, budget = 1, earlier = false, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float64, case = :pulse, budget = 2, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float64, case = :pulse, budget = 2, earlier = false, schema = 7, iterations = 2, ampere = 2.3068874257491362e-30, faraday = 0.0)
+Test Summary:                                       | Pass  Fail  Total   Time
+Vacuum field comparisons at fixed iteration budgets |   46     2     48  31.6s
+RNG of the outermost testset: Random.Xoshiro(0xa10d4ce352338dda, 0xbfa7a295e4f8d6b4, 0x1e0b792e71113faf, 0xa5caee2bb84b6a35, 0xfeca15bf408437d4)
+ERROR: LoadError: Some tests did not pass: 46 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\benchmark\measurements\implicit_clouds_2026_12_29\gauss\device\lines\curl\magnetic\branches.jl:57
+exit = 1

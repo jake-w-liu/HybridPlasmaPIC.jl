@@ -1,0 +1,48 @@
+[testset] depth=2 seconds=52.5 compile=36.9 name=Both Maxwell curls resolve a small signal on another line
+
+Independent vacuum proposal retains both Maxwell limits and replay: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:185
+  Expression: abs(by[2, 2]) > 0
+   Evaluated: 0.0 > 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_pulse(T::Type, variable::Bool, h::Int64)
+     @ Main.device_cuda_implicit_em_curls_module.CUDAImplicitEMCurls <checkout>\test\device\cuda_implicit_em_curls.jl:185
+
+Independent vacuum proposal retains both Maxwell limits and replay: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:185
+  Expression: abs(by[2, 2]) > 0
+   Evaluated: 0.0 > 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_pulse(T::Type, variable::Bool, h::Int64)
+     @ Main.device_cuda_implicit_em_curls_module.CUDAImplicitEMCurls <checkout>\test\device\cuda_implicit_em_curls.jl:185
+
+Independent vacuum proposal retains both Maxwell limits and replay: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:185
+  Expression: abs(by[2, 2]) > 0
+   Evaluated: 0.0 > 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_pulse(T::Type, variable::Bool, h::Int64)
+     @ Main.device_cuda_implicit_em_curls_module.CUDAImplicitEMCurls <checkout>\test\device\cuda_implicit_em_curls.jl:185
+
+Independent vacuum proposal retains both Maxwell limits and replay: Test Failed at <checkout>\test\device\cuda_implicit_em_curls.jl:185
+  Expression: abs(by[2, 2]) > 0
+   Evaluated: 0.0 > 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check_pulse(T::Type, variable::Bool, h::Int64)
+     @ Main.device_cuda_implicit_em_curls_module.CUDAImplicitEMCurls <checkout>\test\device\cuda_implicit_em_curls.jl:185
+[testset] depth=2 seconds=12.7 compile=11.0 name=Independent vacuum proposal retains both Maxwell limits and replay
+[testset] depth=1 seconds=94.3 compile=53.0 name=device/cuda_implicit_em_curls.jl
+[testset] depth=0 seconds=95.0 compile=53.5 name=HybridPlasmaPIC
+Test Summary:                                                          | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                        |  660     4    664  1m35.0s
+  device/cuda_implicit_em_curls.jl                                     |  660     4    664  1m34.3s
+    Both Maxwell curls resolve a small signal on another line          |  536          536    52.5s
+    Independent vacuum proposal retains both Maxwell limits and replay |  124     4    128    12.7s
+ERROR: LoadError: Some tests did not pass: 660 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1
