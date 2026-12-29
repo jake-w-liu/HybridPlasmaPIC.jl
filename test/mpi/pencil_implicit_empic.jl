@@ -1060,3 +1060,47 @@ end
         @test st.last_report.initial_residual > 0
     end
 end
+
+@testset "A constant axial field stays stationary in vacuum in $T" for T in (Float32, Float64)
+    n = (7, 11, 3)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(n, T.(n); process_grid = layout)
+    ps = ParticleSet{3,T}[]
+    for magnetic in (false, true)
+        st =
+            distributed_implicit_empic(g, ps; c = 2, nonlinear_rtol = 0, nonlinear_atol = 128eps(T))
+        # For h = 1/4, c = 2 the two curl coefficients differ by four.
+        level = T(T === Float32 ? 4608 : 2304) / (magnetic ? 4 : 1)
+        seed = magnetic ? st.fields.B[3] : st.fields.E[3]
+        fill!(parent(seed), level)
+        init!(st, ps)
+        step!(st, ps, T(1 / 4))
+        @test iszero(st.last_report.initial_residual)
+        @test iszero(st.last_report.energy_change)
+        @test all(==(level), parent(seed))
+        @test all(a -> a === seed || all(iszero, parent(a)), (st.fields.E..., st.fields.B...))
+
+        # A unit step across y pencils is physical, even though each
+        # pencil alone can see a constant. The odd trigonometric cardinal
+        # derivative differentiates this step without using an FFT.
+        base = T(2)^(precision(T) - 4)
+        profile(cell) = base + (cell[2] >= 6)
+        fill_cells!(profile, seed)
+        init!(st, ps)
+        HybridPlasmaPIC._implicit_em_stage!(st, ps, T(1 / 4))
+        w = st.work
+        HybridPlasmaPIC._implicit_pic_residual!(w.residual, st, w.z)
+        result = magnetic ? w.curlB : w.curlE
+        function slope(cell)
+            return sum(6:10) do j
+                k = cell[2] - j
+                iszero(k) ? 0.0 : (-1)^abs(k) * (pi / 11) / sinpi(k / 11)
+            end
+        end
+        wrapped(a) = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), a)
+        @test largest_error(slope, wrapped(result[1])) <= 32eps(T)
+        @test maximum(abs, result[2]) <= 32eps(T)
+        @test all(iszero, result[3])
+        @test iszero(largest_error(profile, wrapped((magnetic ? w.midpoint.B : w.midpoint.E)[3])))
+    end
+end

@@ -1,0 +1,60 @@
+(v"1.13.5", "<scratch>\\r402b-src\\src\\HybridPlasmaPIC.jl", 2, 1, 1)
+(T = Float32, magnetic = false, level = 4608.0f0, defect = 8.994813106255606e-5, receipt = 1.0939344f-5, tolerance = 1.5258789f-5, ratio = 5.894840717315674, serial = 0.0f0, steady = false, same_as_serial = false)
+(T = Float32, magnetic = true, level = 1152.0f0, defect = 8.99481528904289e-5, receipt = 1.0939366f-5, tolerance = 1.5258789f-5, ratio = 5.894842147827148, serial = 0.0f0, steady = false, same_as_serial = false)
+(T = Float64, magnetic = false, level = 2304.0, defect = 8.792473951085821e-14, receipt = 2.7710132569652474e-14, tolerance = 2.842170943040401e-14, ratio = 3.093576750763664, serial = 0.0, steady = false, same_as_serial = false)
+(T = Float64, magnetic = true, level = 576.0, defect = 8.79247395108582e-14, receipt = 2.7710132569652456e-14, tolerance = 2.842170943040401e-14, ratio = 3.0935767507636633, serial = 0.0, steady = false, same_as_serial = false)
+Source <checkout>\src\HybridPlasmaPIC.jl version 1.13.5 size 2 threads 1 BLAS 1
+reject (Float32, (7, 11, 3), (2, 1), 3, 0.25f0, 1.125) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (7, 11, 3), (2, 1), 3, 0.25f0, -1.25) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (7, 7, 3), (2, 1), 3, 0.25f0, 1.125) (:linear_residual, 0.08656717f0, 164)
+reject (Float32, (7, 7, 3), (2, 1), 3, 0.25f0, -1.25) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (11, 7, 3), (2, 1), 3, 0.25f0, 1.125) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (11, 7, 3), (2, 1), 3, 0.25f0, -1.25) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (13, 7, 3), (2, 1), 3, 0.25f0, 1.125) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (13, 7, 3), (2, 1), 3, 0.25f0, -1.25) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (17, 7, 3), (2, 1), 3, 0.25f0, 1.125) (:nonfinite_jv_direction, 0.04714337f0, 141)
+reject (Float32, (17, 7, 3), (2, 1), 3, 0.25f0, -1.25) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (19, 7, 3), (2, 1), 3, 0.25f0, 1.125) ArgumentError: invalid rational: zero(BigInt)//zero(BigInt)
+reject (Float32, (19, 7, 3), (2, 1), 3, 0.25f0, -1.25) (:nonfinite_jv_direction, 0.25921133f0, 181)
+reject (Float32, (23, 7, 3), (2, 1), 3, 0.25f0, 1.125) (:nonfinite_jv_direction, 0.118756495f0, 161)
+reject (Float32, (23, 7, 3), (2, 1), 3, 0.25f0, -1.25) (:nonfinite_jv_direction, 0.061058424f0, 161)
+reject (Float64, (7, 11, 3), (2, 1), 3, 0.25, 1.125) (:linear_residual, 155.1942898129379, 201)
+reject (Float64, (7, 11, 3), (2, 1), 3, 0.25, -1.25) (:linear_residual, 245.9754769375615, 201)
+reject (Float64, (7, 7, 3), (2, 1), 3, 0.25, 1.125) (:linear_residual, 308.2823039000028, 201)
+reject (Float64, (7, 7, 3), (2, 1), 3, 0.25, -1.25) (:linear_residual, 1.461393193985672e6, 125)
+reject (Float64, (11, 7, 3), (2, 1), 3, 0.25, 1.125) (:linear_residual, 806576.2463574549, 201)
+reject (Float64, (11, 7, 3), (2, 1), 3, 0.25, -1.25) (:linear_residual, 0.07346420847065316, 164)
+reject (Float64, (13, 7, 3), (2, 1), 3, 0.25, 1.125) (:linear_residual, 1.1032326135979209e6, 201)
+reject (Float64, (13, 7, 3), (2, 1), 3, 0.25, -1.25) (:linear_residual, 1.2749277626552156e6, 201)
+reject (Float64, (17, 7, 3), (2, 1), 3, 0.25, 1.125) (:linear_residual, 1.0829987371758595e6, 201)
+reject (Float64, (17, 7, 3), (2, 1), 3, 0.25, -1.25) (:linear_residual, 866.226747206706, 201)
+reject (Float64, (19, 7, 3), (2, 1), 3, 0.25, 1.125) (:linear_residual, 11262.040894485699, 201)
+reject (Float64, (19, 7, 3), (2, 1), 3, 0.25, -1.25) (:linear_residual, 133.6868810842662, 201)
+reject (Float64, (23, 7, 3), (2, 1), 3, 0.25, 1.125) (:linear_residual, 30.02351485902296, 201)
+reject (Float64, (23, 7, 3), (2, 1), 3, 0.25, -1.25) (:linear_residual, 16.935802626570347, 201)
+Test Failed at
+Test Failed at
+<home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\curl\independent.jl:117
+  Expression: MPI.Allreduce(Int(stable), min, COMM) == 1
+   Evaluated: 0 == 1
+<home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\curl\independent.jl:117
+  Expression: MPI.Allreduce(Int(stable), min, COMM) == 1
+   Evaluated: 0 == 1
+ERROR: LoadError: There was an error during testing
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\implicit_clouds_2026_12_29\curl\independent.jl:117
+
+job aborted:
+[ranks] message
+
+[0] process exited without calling finalize
+
+[1] terminated
+
+---- error analysis -----
+
+[0] on <machine>
+<home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe ended prematurely and may have crashed. exit code 1
+
+---- error analysis -----
+ERROR: LoadError:
+exit = -3

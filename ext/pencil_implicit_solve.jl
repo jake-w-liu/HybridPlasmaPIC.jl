@@ -212,6 +212,29 @@ function _implicit_return_forces!(
     return nothing
 end
 
+# A component that depends only on its own axis has zero curl. As on
+# the serial grid, subtract a nearly constant plane in scratch only.
+# Every pencil must use the same level, even when it sees no variation
+# locally. The global maximum and minimum also bound the subtraction
+# within a factor of two, so none of the transverse signal is rounded away.
+function _implicit_pencil_curl!(out, fields, scratch, bounds, owned, g, start)
+    reduced = ntuple(Val(3)) do d
+        field = parent(fields[d])
+        input = field
+        offset = start + 2sum(g.n[1:(d-1)]; init = 0)
+        for (j, i) in enumerate(owned[d])
+            level = bounds[offset+i]
+            iszero(level) && continue
+            spread = level + bounds[offset+i+g.n[d]]
+            spread <= sqrt(eps(eltype(field))) * abs(level) || continue
+            input === field && (input = copyto!(parent(scratch[d]), field))
+            selectdim(input, d, j) .-= level
+        end
+        input === field ? fields[d] : scratch[d]
+    end
+    return SpectralOperators.curl!(out, reduced, g)
+end
+
 function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, final::Bool) where {T}
     w, g, context = st.work, st.g, _PENCIL_IMPLICIT_CONTEXT
     endpoint, midpoint, moving, nearby = _implicit_trial(st, "trial orbits") do
@@ -274,13 +297,17 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         projection = projection[4:6],
     )
     _pencil_project_divfree!(endpoint.B, g, projection[7:9])
-    curlE, curlB = _implicit_trial(st, "field midpoint") do
+    owned = st._layout.by_rank[st._layout.rank]
+    curlE, curlB, scratch, bounds = _implicit_trial(st, "field midpoint") do
         HPIC._implicit_em_midpoint!(w)
         wrap(a) = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), a)
-        map(wrap, w.curlE), map(wrap, w.curlB)
+        fields = (w.midpoint.E..., w.midpoint.B...)
+        planes = HPIC._implicit_em_planes(fields, g.n, owned)
+        map(wrap, w.curlE), map(wrap, w.curlB), map(wrap, w.divergence), planes
     end
-    SpectralOperators.curl!(curlE, midpoint.E, g)
-    SpectralOperators.curl!(curlB, midpoint.B, g)
+    MPI.Allreduce!(bounds, MPI.MAX, g.fft.comm)
+    _implicit_pencil_curl!(curlE, midpoint.E, scratch, bounds, owned, g, 0)
+    _implicit_pencil_curl!(curlB, midpoint.B, scratch, bounds, owned, g, 2sum(g.n))
     groups = (midpoint.E, midpoint.B)
     electric, magnetic = _pencil_gather_fields(
         groups,

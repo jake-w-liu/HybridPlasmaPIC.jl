@@ -1,0 +1,5 @@
+setup_s control 0.00350005 curl 0.0035308 ratio 1.00879 paired 1.08348 max 1.17219 above_1.5 0
+step_s control 0.050276487499999994 curl 0.051067725 ratio 1.01574 paired 1.03137 max 1.11 above_1.5 0
+step_bytes control 20538367.625 curl 20624329.375 ratio 1.00419 paired 1.00417 max 1.00422 above_1.5 0
+diagnostics_s control 0.0026567 curl 0.00264075 ratio 0.994 paired 1.00378 max 1.23595 above_1.5 0
+peak_bytes control 1099657216.0 curl 1061085184.0 ratio 0.96492 paired 0.96492 max 0.96492 above_1.5 0

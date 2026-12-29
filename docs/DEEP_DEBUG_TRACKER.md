@@ -2134,6 +2134,8 @@ open. The 518 historical checks passed. Two additional comparisons
 missed the 10⁻⁹ threshold by about 1.16 × 10⁻¹⁰. Advancing each
 absolute plane translate reproduced both archived D2 orders exactly.
 
+**P18 distributed midpoint curls, A208.** [Independent differentiations](../benchmark/measurements/implicit_clouds_2026_12_29/curl/README.md) found that uniform fields evolved on prime transverse grids. Share the plane extrema and remove a curl-free offset in scratch. Two, four and eight local ranks preserve the fields exactly and retain a unit transverse jump. The charged wave retains second order with one more collective per residual. Distributed Gauss checks and device qualification are separate.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

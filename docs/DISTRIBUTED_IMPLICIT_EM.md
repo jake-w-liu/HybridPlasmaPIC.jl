@@ -217,6 +217,16 @@ scale and accept or retry decision uses all ranks. The right preconditioner
 inverts the vacuum Maxwell equations on each rank's spectral modes. GMRES
 uses at most `min(memory, 6prod(grid.n))` vectors on every rank.
 
+A component that depends only on its own coordinate has zero curl.
+The two midpoint curls use one more maximum reduction over
+4(nx + ny + nz) plane extrema. If the spread of a plane is at most
+√ε times the magnitude of its maximum, the solver subtracts that
+maximum in scratch before the transform. The subtraction is exact
+within this range. Every pencil sharing a plane uses the same offset,
+preserving transverse jumps across ranks. The force and work use the
+full midpoint. [Uniform fields and a transverse step](../benchmark/measurements/implicit_clouds_2026_12_29/curl/README.md)
+test both cases against direct trigonometric derivatives.
+
 A fresh residual, the continuity, Gauss and magnetic-divergence gates and
 the exact rational work and momentum reductions precede publication.
 The final [Maxwell check](IMPLICIT_EM.md#actual-coupled-map) uses the
