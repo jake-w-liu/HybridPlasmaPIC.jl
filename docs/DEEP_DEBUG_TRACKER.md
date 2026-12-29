@@ -2526,6 +2526,10 @@ The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_
 
 The independent [rotation experiment](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/README.md) confirmed a false birth despite correct variation. Comparing the squared mass loss to the distance from a whole-cell shift detected the change. Both formats retained the destination and recovered valid state. The fresh review itself was interrupted. The reruns establish this finding only.
 
+#### Review 242, exact stock totals and velocity frames
+
+[Six model comparisons](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/README.md#common-drift-and-binary-weights) reproduced the earlier state, diagnostics and continuation. Shared drift and integer sums cut moving-cell diagnostic allocations from 51.96 to 3.81 MB. The warm and stream controls include small allocation increases, and the sustained resource gate is still open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

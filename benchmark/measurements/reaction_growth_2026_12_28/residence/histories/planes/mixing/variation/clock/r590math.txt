@@ -1,0 +1,12 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<scratch>\\r589-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                              | Pass  Total  Time
+dual arithmetic vs exact integer reference | 3200   3200  0.4s
+Test Summary:                           |  Pass  Total  Time
+moment and stock vs exact displacements | 11392  11392  6.6s
+calls[] = 1280
+uncertain_count[] = 64
+Sys.maxrss() = 0x000000002567d000
+exit = 0

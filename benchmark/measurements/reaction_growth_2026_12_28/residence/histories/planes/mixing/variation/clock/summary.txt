@@ -1,0 +1,9 @@
+8 altered loads accepted before and refused after, 8 unmodified loads continued per build
+model, median ms before/after, median step bytes before/after, diagnostic bytes before/after, file bytes
+cells 31.442 24.867 8363225 3482041 16417140 1344812 7984242
+moving_cells 35.937 31.245 13807949 8611397 51961510 3813598 8190114
+warm_cells 50.378 47.004 21359462 21359542 16771042 16770978 8486818
+moving_warm_cells 222.921 210.679 91382606 91104406 45209423 45209391 8961233
+warm_gas 32.066 28.009 3184262 3184182 82736 82736 8200095
+streams 25.798 25.792 1489027 1489195 89032 89104 7956891
+Independent checks 14592. Registered checks 7400.

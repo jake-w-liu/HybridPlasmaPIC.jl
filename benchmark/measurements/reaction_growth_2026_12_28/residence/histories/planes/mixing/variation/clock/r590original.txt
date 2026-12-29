@@ -1,0 +1,59 @@
+version=1.13.5 threads=1 BLAS=1 pkg=<checkout>\src\HybridPlasmaPIC.jl
+mode=cells T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+ 11.317832 seconds (20.03 M allocations: 1.050 GiB, 3.72% gc time, 99.04% compilation time)
+mode=moments T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  1.998625 seconds (5.03 M allocations: 267.997 MiB, 3.36% gc time, 94.65% compilation time)
+mode=cells T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  9.065153 seconds (27.35 M allocations: 1.433 GiB, 5.45% gc time, 98.96% compilation time)
+mode=moments T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  1.604215 seconds (3.79 M allocations: 205.091 MiB, 91.93% compilation time)
+cells                   31.4 ms      8.02 MB   1467 created      0 removed
+(name = :cells, setup = (ms = 8.9685, bytes = 8108593), steps = [(ms = 32.0725, bytes = 11235686), (ms = 30.508, bytes = 8482545), (ms = 31.441700000000004, bytes = 8198882), (ms = 30.9387, bytes = 8363225), (ms = 35.2551, bytes = 8022994)], diagnostics = (ms = 17.0008, bytes = 16417140))
+(name = :cells, save = (ms = 70.5495, bytes = 33642014), load = (ms = 55.2476, bytes = 59956539), file_bytes = 7984242, peak_bytes = 0x000000004a432000)
+moving_cells            35.9 ms     13.51 MB   1463 created      0 removed
+(name = :moving_cells, setup = (ms = 9.4728, bytes = 8633817), steps = [(ms = 33.9113, bytes = 16572554), (ms = 35.9289, bytes = 13963069), (ms = 35.937, bytes = 13671726), (ms = 35.968, bytes = 13807949), (ms = 40.1128, bytes = 13509150)], diagnostics = (ms = 173.16500000000002, bytes = 51961510))
+(name = :moving_cells, save = (ms = 96.1414, bytes = 63902294), load = (ms = 133.77919999999997, bytes = 76759595), file_bytes = 8190114, peak_bytes = 0x000000004d7d9000)
+warm_cells              50.4 ms     20.70 MB   1655 created      0 removed
+(name = :warm_cells, setup = (ms = 15.2158, bytes = 17186017), steps = [(ms = 90.5262, bytes = 24745139), (ms = 48.5368, bytes = 21516214), (ms = 51.3837, bytes = 20701591), (ms = 49.3595, bytes = 21359462), (ms = 50.378, bytes = 21066207)], diagnostics = (ms = 32.1972, bytes = 16771042))
+(name = :warm_cells, save = (ms = 234.99439999999998, bytes = 126534024), load = (ms = 302.4373, bytes = 147902436), file_bytes = 8486818, peak_bytes = 0x000000004eaa3000)
+moving_warm_cells      222.9 ms     87.31 MB   1593 created      0 removed
+(name = :moving_warm_cells, setup = (ms = 396.0918, bytes = 17349951), steps = [(ms = 222.92120000000003, bytes = 87308818), (ms = 265.0409, bytes = 88964965), (ms = 160.3936, bytes = 91482238), (ms = 291.81469999999996, bytes = 92709837), (ms = 160.3049, bytes = 91382606)], diagnostics = (ms = 67.0009, bytes = 45209423))
+(name = :moving_warm_cells, save = (ms = 657.7695, bytes = 250190840), load = (ms = 598.1675, bytes = 261518363), file_bytes = 8961233, peak_bytes = 0x0000000051ef0000)
+warm_gas                32.1 ms      2.99 MB   1736 created      0 removed
+(name = :warm_gas, setup = (ms = 7.9334, bytes = 7677196), steps = [(ms = 55.969199999999994, bytes = 6141147), (ms = 27.497600000000002, bytes = 3184262), (ms = 27.6486, bytes = 2991143), (ms = 32.0655, bytes = 3336318), (ms = 33.1322, bytes = 3114855)], diagnostics = (ms = 3.5415, bytes = 82736))
+(name = :warm_gas, save = (ms = 56.5277, bytes = 20562206), load = (ms = 356.3112, bytes = 49400913), file_bytes = 8200095, peak_bytes = 0x0000000052709000)
+streams                 25.8 ms      1.41 MB   1631 created      0 removed
+(name = :streams, setup = (ms = 6.7924999999999995, bytes = 7668172), steps = [(ms = 24.043, bytes = 4391776), (ms = 24.8141, bytes = 1489027), (ms = 26.2565, bytes = 1413972), (ms = 25.7978, bytes = 1589331), (ms = 27.1522, bytes = 1429084)], diagnostics = (ms = 3.4953, bytes = 89032))
+(name = :streams, save = (ms = 31.0808, bytes = 4885888), load = (ms = 52.014199999999995, bytes = 33470556), file_bytes = 7956891, peak_bytes = 0x0000000052709000)
+(label = (:cells, :bulk), median_us = 4364, minbytes = 5357512, medianbytes = 5357512, rss = 0x0000000052709000)
+(label = (:cells, :batch), median_us = 844, minbytes = 985810, medianbytes = 985906, rss = 0x0000000052709000)
+(label = (:cells, :boundary), median_us = 949, minbytes = 910400, medianbytes = 910400, rss = 0x0000000052709000)
+(label = (:moving_cells, :bulk), median_us = 4313, minbytes = 5586992, medianbytes = 5586992, rss = 0x0000000052709000)
+(label = (:moving_cells, :batch), median_us = 1184, minbytes = 1136618, medianbytes = 1136682, rss = 0x0000000052709000)
+(label = (:moving_cells, :boundary), median_us = 639, minbytes = 721888, medianbytes = 721888, rss = 0x0000000052709000)
+(label = (:round, :small), median_us = 726, minbytes = 548935, medianbytes = 548951, rss = 0x0000000052709000)
+(label = (:round, :large), median_us = 706, minbytes = 550039, medianbytes = 550055, rss = 0x0000000052709000)
+(label = (:round, :odd), median_us = 692, minbytes = 560967, medianbytes = 560983, rss = 0x0000000052709000)
+(label = ("quiet_cells", :step), median_us = 15548, minbytes = 2960045, medianbytes = 2960501, rss = 0x0000000052709000)
+(label = ("quiet_cells", :diagnostics), median_us = 24198, minbytes = 18834746, medianbytes = 18834810, rss = 0x0000000052709000)
+(label = ("quiet_cells", :restore_validation), median_us = 23381, minbytes = 20753250, medianbytes = 20753554, rss = 0x0000000052709000)
+(label = ("quiet_moments", :step), median_us = 43762, minbytes = 29538967, medianbytes = 29562719, rss = 0x0000000052709000)
+(label = ("quiet_moments", :diagnostics), median_us = 27660, minbytes = 26093735, medianbytes = 26093799, rss = 0x0000000052709000)
+(label = ("quiet_moments", :restore_validation), median_us = 222727, minbytes = 101746321, medianbytes = 101746385, rss = 0x0000000055edc000)
+exit = 0

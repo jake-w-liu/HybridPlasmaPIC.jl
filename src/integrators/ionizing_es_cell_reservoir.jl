@@ -130,7 +130,10 @@ _ionizing_es_cell_integral(rate, opening, closing) =
     _ionizing_es_maxwell_exposure(rate, opening, closing)
 
 function _ionizing_es_cell_available(phase, last_reaction, j)
-    return phase.opening[j] - last_reaction[j] - phase.last[j]
+    available = phase.opening[j]
+    iszero(last_reaction[j]) || (available -= last_reaction[j])
+    iszero(phase.last[j]) || (available -= phase.last[j])
+    return available
 end
 
 function _ionizing_es_cell_displacement(g::FourierGrid{D}, velocity, dt) where {D}

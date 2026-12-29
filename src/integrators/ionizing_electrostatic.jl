@@ -1006,8 +1006,8 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
         redistributes = _ionizing_es_cell_redistribution(cell_stock)
         length(history.targets) == st.total.events &&
             length(history.used) == length(history.last_used) == length(st.neutral_streams) &&
-            sum(history.used) == st.total.neutral &&
-            sum(history.last_used) == st.last.neutral &&
+            _ionizing_es_sum_weights(history.used) == st.total.neutral &&
+            _ionizing_es_sum_weights(history.last_used) == st.last.neutral &&
             all(
                 j ->
                     0 <= history.last_used[j] <= history.used[j] &&
@@ -1336,7 +1336,36 @@ _ionizing_es_target_velocities(stock::_IonizingESCellStock) = map(row -> row.vel
 _ionizing_es_cell_active(st, step, primaries, populated) =
     step > 0 && primaries > 0 && populated && _ionizing_es_has_cross_section(st.cross_section)
 
+# The debits are sums of binary weights. Accumulate their integers
+# without allocating a new reduced fraction for each cell. An integrated
+# schedule can have an odd denominator and still needs the full sum.
+function _ionizing_es_sum_weights(amounts)
+    total = _DyadicSum()
+    scratch = BigInt(0)
+    for x in amounts
+        d = denominator(x)
+        d > 0 && count_ones(d) == 1 || return sum(amounts)
+        iszero(x) && continue
+        Base.GMP.MPZ.set!(scratch, numerator(x))
+        _dyadic_add!(total, scratch, -trailing_zeros(d))
+    end
+    return _exact_rational(total)
+end
+
+function _ionizing_es_common_cell_velocity(stock::_IonizingESCellStock)
+    velocity = first(stock.rows).velocity
+    return all(row -> isequal(row.velocity, velocity), stock.rows) ? velocity : nothing
+end
+
 function _ionizing_es_stream_bulk(st, amounts)
+    # All three moments are linear in inventory for a common velocity.
+    stock = st.neutral_streams
+    if stock isa _IonizingESCellStock
+        velocity = _ionizing_es_common_cell_velocity(stock)
+        if velocity !== nothing
+            return _ionizing_es_bulk(st, _ionizing_es_sum_weights(amounts), velocity)
+        end
+    end
     z = zero(_IonizingESQ)
     mass = energy = z
     momentum = (z, z, z)
@@ -1465,7 +1494,12 @@ function _ionizing_es_cell_batch(
     cell_scale = n * scale
     rates = map(weight -> cell_scale * weight, opening_inventory)
     velocities = _ionizing_es_target_velocities(stock)
-    frames = map(v -> map(_exact_rational, v), velocities)
+    common = _ionizing_es_common_cell_velocity(stock)
+    frames = if common === nothing
+        map(v -> map(_exact_rational, v), velocities)
+    else
+        fill(map(_exact_rational, common), n)
+    end
     g = st.inner.g
     inverse_cell_length = map((cells, period) -> cells / _exact_rational(period), g.n, g.L)
     threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)

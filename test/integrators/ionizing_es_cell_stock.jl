@@ -116,6 +116,23 @@ end
     @test maximum(bits, diagnostics(run).remaining_weight) <= 400
 end
 
+@testset "Exact stock rounding and totals on a shared drift" begin
+    # Around one the 128th significant bit is 2^-127. Exercise either
+    # sign, both sides of the rounding boundary, and an odd denominator.
+    quantum = Q(1, big(1) << 127)
+    for sign in (-1, 1), remainder in (Q(0), Q(1, 2), Q(2, 3))
+        amount = sign * (1 + (1 + remainder) * quantum)
+        @test H._ionizing_es_round_down(amount) == sign * (1 + quantum)
+    end
+    weights = Q[1, 1//8, 0, quantum]
+    for first_weight in (Q(1), Q(1, 7))
+        weights[1] = first_weight
+        original = deepcopy(weights)
+        @test H._ionizing_es_sum_weights(weights) == sum(weights)
+        @test weights == original
+    end
+end
+
 @testset "Supply comes before the reactions and exhaust after them" begin
     options = (; cross_section = CERTAIN, E_iz = 0, neutral_cells = stock((0, 0, 3, 1)))
     rates = (; neutral_cell_supply = (0, 16, 0, 0), neutral_cell_exhaust = (8, 8, 8, 0))

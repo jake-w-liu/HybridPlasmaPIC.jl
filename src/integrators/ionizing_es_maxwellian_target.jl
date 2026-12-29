@@ -281,14 +281,22 @@ function _ionizing_es_round_down(value::_IonizingESQ)
     iszero(value) && return value
     value < 0 && return -_ionizing_es_round_down(-value)
     n, d = numerator(value), denominator(value)
-    power = _IONIZING_ES_STOCK_BITS - ndigits(n; base = 2) + ndigits(d; base = 2)
+    bits = ndigits(n; base = 2)
+    if d > 0 && count_ones(d) == 1
+        # A binary denominator fixes the leading bit exactly. Keep the
+        # original rational if possible and otherwise drop its low bits.
+        discard = bits - _IONIZING_ES_STOCK_BITS
+        discard <= 0 && return value
+        return _exact_rational(_DyadicSum(n >> discard, discard - trailing_zeros(d)))
+    end
+    power = _IONIZING_ES_STOCK_BITS - bits + ndigits(d; base = 2)
     quotient = power >= 0 ? div(n << power, d) : div(n, d << -power)
     # The bit lengths place the leading bit within one position.
     if ndigits(quotient; base = 2) > _IONIZING_ES_STOCK_BITS
         quotient >>= 1
         power -= 1
     end
-    return _exact_binary_scale(quotient, -power)
+    return _exact_rational(_DyadicSum(quotient, -power))
 end
 
 _ionizing_es_maxwell_in_cone(row) =
