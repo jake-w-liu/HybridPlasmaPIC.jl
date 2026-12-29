@@ -2170,6 +2170,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 classical single-precision Yee PIC, A215.** [Float32 Yee tests](../benchmark/measurements/cuda_yee_float32_2026_12_29/initial/README.md) include an independent path integral, the exact rotation, transverse dispersion and temporal refinement, file damage and late rejection. Each physical runtime passed 4,304 explicit, 1,787 implicit and 33 resource assertions. The earlier CUDA.jl 6.4.1 allocation report failed on the field name and was corrected. These runs precede the fix for replacing a bound particle object with one sharing its leaves.
 
+**P36 migration after A216.** [Two, four and eight local ranks](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/README.md#post-reaction-migration) passed 57,890 migration and population assertions with the cold reader. The largest process peak was 1,309,020,160 bytes. Reaction advancement in these tests is serial.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

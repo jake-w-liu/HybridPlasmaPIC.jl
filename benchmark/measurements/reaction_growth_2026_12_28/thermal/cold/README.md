@@ -65,3 +65,17 @@ under separate names. The original benchmark used the same file in
 a private directory and formatted before timing. Repeat the
 [partner tests and file protocol](../donors/partners/README.md)
 with the new source and use [compare.py](compare.py) to reduce the logs.
+
+## Post-reaction migration
+
+The integrated reader also passed the [two](r462r2.txt),
+[four](r462r4.txt) and [eight](r462r8.txt) rank tests on the same
+Windows host. Each of the 14 processes passed 147 migration assertions
+and 3,988 additional population checks. Peak process RSS ranged up to
+1,309,020,160 bytes. This test advances the source serially before
+migration. It gives no distributed reaction or multi-node timing claim.
+
+Follow the [Microsoft MPI procedure](../../transport/README.md) with
+the cold reader applied to the partner selection sources, using
+the tags r462r2, r462r4 and r462r8. Run with a single Julia and BLAS
+thread per rank, bounds checking on and `-O1`.
