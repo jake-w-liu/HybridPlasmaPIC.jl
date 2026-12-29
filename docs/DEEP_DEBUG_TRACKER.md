@@ -2022,6 +2022,15 @@ intersections. The [single and double precision probes](../benchmark/measurement
 passed 26 checks on the integrated candidate. Full opening fields
 are unavailable for replay.
 
+**A202 · P36 · Forced ionization.** Both readers published 48
+impossible cold-target histories and 12 product histories. A
+certain hit now needs its own ordered birth at the correct site
+and weight. The [repeat](../benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/forced/README.md)
+passed 120 reader checks, 68 late-exhaustion checks and 7,081
+package assertions. A further test at repeated sites exposed a
+remaining ambiguity when the full and forced sequences use different
+primary assignments.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -249,6 +249,38 @@ end
     H._restore_checkpoint_state!(timed..., H._checkpoint_state(timed...))
 end
 
+@testset "A certain reaction with an older donor needs a matching birth" begin
+    for policy in (true, :cell_local, :ballistic_residence), x in (3 / 16, 1 / 8)
+        options = policy === :ballistic_residence ? (residence_budget = 16,) : (;)
+        nearby = (1 / 8, (0.0, 0.0, 0.0), 1)
+        remote = (7 / 8, (0.0, 0.0, 0.0), 1)
+        idle = (x, (0.0, 0.0, 0.0), 1)
+        primary = (1 / 8, (0.0, 5 / 8, 0.0), 1)
+        species = rows([nearby, nearby, idle, primary], [nearby, nearby, remote, remote])
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = 0,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+            recombination = ALWAYS,
+            reuse_products = policy,
+            options...,
+        )
+        step!(run..., 1 / 16)
+        step!(run..., 1 / 16)
+        @test run[1].last.events == 1 && species[1].v[2][2] == 3 / 8
+        # The sole birth cooled the second primary. Changing the first
+        # forces another hit. Even at the same position, the first
+        # primary lacks the recorded final velocity.
+        check_damage(
+            run,
+            "survivors require a chance to escape ionization" =>
+                put(1.0, :source, :inner, :species, 1, :v, 2, 1),
+        )
+    end
+end
+
 @testset "One electron scatters before it recombines" begin
     run = started(
         UNIT,

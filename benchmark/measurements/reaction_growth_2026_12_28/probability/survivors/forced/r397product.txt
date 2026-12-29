@@ -1,0 +1,21 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r392b-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, policy = true, loader = HybridPlasmaPIC.load_checkpoint!, result = "ACCEPTED", unchanged = false)
+(T = Float32, policy = true, loader = HybridPlasmaPIC.load_archive!, result = "ACCEPTED", unchanged = false)
+(T = Float32, policy = :cell_local, loader = HybridPlasmaPIC.load_checkpoint!, result = "ACCEPTED", unchanged = false)
+(T = Float32, policy = :cell_local, loader = HybridPlasmaPIC.load_archive!, result = "ACCEPTED", unchanged = false)
+(T = Float32, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_checkpoint!, result = "ACCEPTED", unchanged = false)
+(T = Float32, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_archive!, result = "ACCEPTED", unchanged = false)
+(T = Float64, policy = true, loader = HybridPlasmaPIC.load_checkpoint!, result = "ACCEPTED", unchanged = false)
+(T = Float64, policy = true, loader = HybridPlasmaPIC.load_archive!, result = "ACCEPTED", unchanged = false)
+(T = Float64, policy = :cell_local, loader = HybridPlasmaPIC.load_checkpoint!, result = "ACCEPTED", unchanged = false)
+(T = Float64, policy = :cell_local, loader = HybridPlasmaPIC.load_archive!, result = "ACCEPTED", unchanged = false)
+(T = Float64, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_checkpoint!, result = "ACCEPTED", unchanged = false)
+(T = Float64, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_archive!, result = "ACCEPTED", unchanged = false)
+Test Summary:                 | Pass  Total   Time
+Orphaned forced product birth |   24     24  47.7s
+Sys.maxrss() = 0x00000000402ad000
+exit = 0

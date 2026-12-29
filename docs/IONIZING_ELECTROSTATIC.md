@@ -808,6 +808,12 @@ the birth history, replays the latest birth batch (cooling, recoil, newborn
 back-priming and the RNG draws where recorded) and resumes the saved RNG
 streams.
 
+The ionization checkpoint requires the same Julia version, machine
+word size, architecture and operating-system kernel as the writer.
+Both readers check this before replacing the destination. In particular,
+a different Julia patch release cannot continue the saved Xoshiro
+streams through this interface.
+
 For legacy batches without primary IDs or sampled witnesses, the latest
 newborns must match surviving primaries in order, with the same positions
 and weights. With exactly one birth the recorded recoil and the candidate's
@@ -918,6 +924,16 @@ batch still constrain the hazard. Untouched ions have no earlier
 position record. These checks bound probabilities without reconstructing
 missing random draws.
 
+An unreacted primary keeps its incident velocity. For a cold gas or
+velocity quadrature the reader uses the stock at the start of the
+latest batch to check the probability at each closing primary velocity.
+When that probability rounds to one, the primary must account for a
+birth at its position and weight. Each such primary needs a separate
+pair in storage order. A cooled primary can fall below threshold, so
+this check gives a lower bound on the required births. When a file
+admits both a rounded and an exact subnormal rate, the reader requires
+a birth only if both rates force it.
+
 For each homogeneous or cell-local product birth the reader checks
 the combined probability at the recorded step duration. If the chosen
 donor alone does not establish a positive probability, the reader sums
@@ -925,11 +941,10 @@ the hazards of the eligible donors before rounding. Ballistic residence
 uses its own recorded clock and competing donor draws.
 Older product weight that remains at the end of the step was available
 on every turn. It gives a lower bound on the hazard for an electron that
-did not react. The reader counts closing primaries that would certainly
-react with that stock, including those whose largest possible residence
-clock would expire. That count cannot exceed the recorded births, since
-each birth may have cooled one of those primaries. New products become
-available on the following step.
+did not react. Each closing primary that would certainly react with that
+stock needs its own matching birth in storage order. This includes
+primaries whose largest possible residence clock would expire. New
+products become available on the following step.
 
 For elastic scattering, the reader adds removed electron moments,
 cooling loss, recoil and target work back to the surviving primaries.

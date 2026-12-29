@@ -105,8 +105,8 @@ end
 
 # Older products left over at the end of this interval were available
 # throughout the batch. They give a lower bound on every primary's hazard.
-# Newborn electrons have no turn. The latest cooled primaries are not
-# identified, so allow one apparent forced reaction for each recorded birth.
+# Newborn electrons have no turn. Each forced reaction needs a separate
+# birth at the primary's position and weight, in primary order.
 function _ionizing_es_product_survivors(
     st::IonizingElectrostaticPIC{D,T},
     phase,
@@ -163,7 +163,7 @@ function _ionizing_es_product_survivors(
             st.product_stock.residence_budget,
         )
     end
-    forced = 0
+    previous = n
     for p = 1:n
         position = map(x -> x[p], e.x)
         before = map(v -> v[p], e.v)
@@ -187,9 +187,10 @@ function _ionizing_es_product_survivors(
             cell = _ionizing_es_residence_cell(g, residence_geometry, position)
             _ionizing_es_residence_event(batch, before, cell, () -> latest) === nothing && continue
         end
-        forced += 1
-        forced <= births ||
-            throw(ArgumentError("neutral product survivors require a chance to escape ionization"))
+        previous = _ionizing_es_forced_birth(e, p, previous, "neutral product") do k
+            use = record.product_uses[length(record.product_uses)-births+k-n]
+            isequal(before, use.after)
+        end
     end
     return nothing
 end

@@ -902,6 +902,54 @@ end
     end
 end
 
+@testset "An untouched primary must have a chance to escape ionization" begin
+    function batch(velocity; positions = spread(length(velocity)), options...)
+        ps = together(UNIT, positions; speed = 0)
+        ps[1].v[2] .= velocity
+        run = started(
+            UNIT,
+            ps;
+            neutral_inventory = 8,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+            options...,
+        )
+        step!(run..., 1 / 16)
+        return run
+    end
+    refusal = "survivors require a chance to escape ionization"
+    for options in (
+        (;),
+        (neutral_velocity = (0.0, 1 / 4, 0.0),),
+        (neutral_streams = STREAMS,),
+        (cross_section = table((0, 4), (CERTAIN, CERTAIN)),),
+    )
+        # Editing the transverse speed leaves the line charge, positions
+        # and fields intact but forces another birth.
+        run = batch((2, 0); E_iz = 1 / 2, options...)
+        @test run[1].last.events == 1
+        check_damage(run, refusal => put(2.0, :inner, :species, 1, :v, 2, 2))
+        idle = batch((0,); E_iz = 1 / 2, options...)
+        @test iszero(idle[1].last.events)
+        check_damage(idle, refusal => put(2.0, :inner, :species, 1, :v, 2, 1))
+    end
+    # The one birth cools its primary from 5/8 to 3/8, below threshold.
+    # A different primary cannot explain this birth, even if the two
+    # positions coincide. The measured recoil fixes the incoming speed.
+    for positions in (spread(2), fill((1 / 8,), 2))
+        run = batch((0, 5 / 8); positions)
+        @test run[2][1].v[2][2] == 3 / 8
+        check_damage(run, refusal => put(2.0, :inner, :species, 1, :v, 2, 1))
+    end
+
+    # The largest draw can still miss at optical depth 37.
+    rng = Xoshiro(0, 1, 0, typemax(UInt64))
+    @test rand(copy(rng)) == prevfloat(1.0) == -expm1(-37.0)
+    miss = batch((1,); rng, cross_section = 74)
+    @test iszero(miss[1].last.events)
+    H._restore_checkpoint_state!(miss..., H._checkpoint_state(miss...))
+end
+
 @testset "A run continues from a file" begin
     law = table((0, 1), (1 / 8, 1 / 8))
     function source(cross_section; options...)

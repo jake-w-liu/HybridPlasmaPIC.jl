@@ -858,6 +858,80 @@ function _ionizing_es_partial_survivors(st, phase, saved, e, i, last_e, history,
     return (; records, events = saved.events)
 end
 
+# A primary that could not have escaped must have cooled at a recorded
+# birth. The positions and weights of these primaries form a subsequence
+# of the appended pairs, even if several primaries occupy the same point.
+function _ionizing_es_forced_birth(compatible, e, p, previous, source)
+    for k = (previous+1):length(e.weight)
+        e.weight[k] == e.weight[p] &&
+            all(x -> isequal(x[k], x[p]), e.x) &&
+            compatible(k) &&
+            return k
+    end
+    throw(ArgumentError("$source survivors require a chance to escape ionization"))
+end
+
+# Unreacted primaries still have their incident velocities. A closing
+# velocity with probability one therefore needs a corresponding birth.
+# This is a necessary condition even when cooling changed that velocity.
+function _ionizing_es_cold_survivors(st, phase, e, history)
+    births = phase.last.events
+    n = length(e.id) - births
+    n > births && phase.step > 0 || return nothing
+    remaining = phase.initial_neutral - phase.total.neutral + phase.last.neutral
+    section = st.cross_section
+    remaining > 0 && _ionizing_es_has_cross_section(section) || return nothing
+
+    # Bound all relative speeds by four times the largest absolute
+    # component. Allow a factor of two for rounding a subnormal rate.
+    # Ordinary dilute cases need no per-primary hazard reconstruction.
+    T = typeof(e.m)
+    Q = _exact_rational
+    h = phase.inner.last_dt
+    u = maximum(v -> maximum(abs, view(v, 1:n)), e.v)
+    if history === nothing
+        u = max(u, maximum(abs, st.neutral_velocity))
+    else
+        u = max(u, maximum(row -> maximum(abs, row.velocity), st.neutral_streams))
+    end
+    scale, law = _ionizing_es_target_law(st, section)
+    area = law === nothing ? 1 : maximum(law.cross_section)
+    upper = 8Q(u) * scale * area * remaining
+    _ionization_hazard_probability(T, h, upper) < 1 && return nothing
+
+    rate, batch = if history === nothing && section isa Real
+        _ionizing_es_target_rates(st, section, remaining)
+    else
+        used = history === nothing ? nothing : map(-, history.used, history.last_used)
+        zero(T), _ionizing_es_target_batch(st, scale, law, remaining, used)
+    end
+    frame = _ionizing_es_moving(st) ? map(Q, st.neutral_velocity) : nothing
+    previous = n
+    for p = 1:n
+        v = map(a -> a[p], e.v)
+        if batch === nothing
+            probability = _ionization_candidate_probability(frame, v, e.m, st.E_iz, rate, h)
+            probability === one(T) || continue
+            # Files without the exact-rate tag can use the earlier rounded
+            # scalar rate. Require certainty under both interpretations.
+            if rate isa _IonizingESQ && phase.source_policy !== _IONIZING_ES_EXACT_COLD_RATE
+                rounded = _from_exact(T, rate)
+                _ionization_candidate_probability(frame, v, e.m, st.E_iz, rounded, h) === one(T) ||
+                    continue
+            end
+        else
+            incoming = map(Q, v)
+            hazard =
+                sum(j -> _ionization_velocity_hazard(batch, incoming, j), eachindex(batch.rates))
+            _ionization_hazard_probability(T, h, hazard) == 1 || continue
+        end
+        previous = _ionizing_es_forced_birth(e, p, previous, "cold target") do _
+            births != 1 || _ionizing_es_single_primary(st, e, p, history, phase, nothing)
+        end
+    end
+    return nothing
+end
+
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
 # still precede the newborns, which were appended in primary order. Matching
 # the first possible row leaves all later choices open, even at repeated
@@ -1327,6 +1401,12 @@ function _validate_ionizing_es_checkpoint(
         phase.energy == s.last.birth_phase_energy &&
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
+    end
+    if impact === nothing &&
+       thermal_bath === nothing &&
+       product_stock === nothing &&
+       !(cell_stock isa _IonizingESCellStock)
+        _ionizing_es_cold_survivors(st, s, e, history)
     end
     _ionizing_es_check_earlier_births(
         s,
