@@ -1,0 +1,151 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r442-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(sigma = 0.013969822258604884, transmitted = 0.5552018640400657, prior = 0.00018979229911264648, claimed = 0.694002330050082, converted = 0.44062553404849414, fraction = 0.5593744659515059)
+(deposition = :midpoint, ordinary = 0.28734871349039354, overdrawn_standalone = 0.9816353954585162, ion = 0.347001165025041)
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:midpoint), deposition = :midpoint, key = :direct, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:midpoint), deposition = :midpoint, key = :logged_child, status = "ArgumentError: Raycon split power exceeds the available incident power")
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:midpoint), deposition = :midpoint, key = :converted, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:midpoint), deposition = :midpoint, key = :unlogged_child, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:midpoint), deposition = :midpoint, key = :direct, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:midpoint), deposition = :midpoint, key = :logged_child, status = "ArgumentError: Raycon split power exceeds the available incident power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:midpoint), deposition = :midpoint, key = :converted, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:midpoint), deposition = :midpoint, key = :unlogged_child, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:midpoint), deposition = :midpoint, key = :direct, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:midpoint), deposition = :midpoint, key = :logged_child, status = "ArgumentError: Raycon split power exceeds the available incident power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:midpoint), deposition = :midpoint, key = :converted, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:midpoint), deposition = :midpoint, key = :unlogged_child, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(deposition = :resolved, ordinary = 0.28929266063479125, overdrawn_standalone = 0.9816854898331875, ion = 0.347001165025041)
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:resolved), deposition = :resolved, key = :direct, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:resolved), deposition = :resolved, key = :logged_child, status = "ArgumentError: Raycon split power exceeds the available incident power")
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:resolved), deposition = :resolved, key = :converted, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#e#testers##0"{Symbol}(:resolved), deposition = :resolved, key = :unlogged_child, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:resolved), deposition = :resolved, key = :direct, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:resolved), deposition = :resolved, key = :logged_child, status = "ArgumentError: Raycon split power exceeds the available incident power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:resolved), deposition = :resolved, key = :converted, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#i#testers##1"{Symbol}(:resolved), deposition = :resolved, key = :unlogged_child, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:resolved), deposition = :resolved, key = :direct, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:resolved), deposition = :resolved, key = :logged_child, status = "ArgumentError: Raycon split power exceeds the available incident power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:resolved), deposition = :resolved, key = :converted, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(f = Main.SplitStudy.var"#j#testers##2"{Symbol}(:resolved), deposition = :resolved, key = :unlogged_child, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(name = :native, sample = 1, time = 0.0019329, bytes = 98304, gctime = 0.0, rss = 1232584704)
+(name = :native, sample = 2, time = 0.0017566, bytes = 98304, gctime = 0.0, rss = 1232584704)
+(name = :native, sample = 3, time = 0.0017058, bytes = 98304, gctime = 0.0, rss = 1232584704)
+(name = :native, sample = 4, time = 0.001742, bytes = 98304, gctime = 0.0, rss = 1232584704)
+(name = :native, sample = 5, time = 0.0017324, bytes = 98304, gctime = 0.0, rss = 1232584704)
+(name = :partial, sample = 1, time = 0.0115806, bytes = 18087936, gctime = 0.0, rss = 1232584704)
+(name = :partial, sample = 2, time = 0.011128, bytes = 18087936, gctime = 0.0, rss = 1232584704)
+(name = :partial, sample = 3, time = 0.0114711, bytes = 18087936, gctime = 0.0, rss = 1232584704)
+(name = :partial, sample = 4, time = 0.0122877, bytes = 18087936, gctime = 0.0, rss = 1232584704)
+(name = :partial, sample = 5, time = 0.0152522, bytes = 18087936, gctime = 0.0, rss = 1232584704)
+(name = :split, sample = 1, time = 0.0403273, bytes = 18907136, gctime = 0.0203018, rss = 1232584704)
+(name = :split, sample = 2, time = 0.0133959, bytes = 18907136, gctime = 0.0, rss = 1232584704)
+(name = :split, sample = 3, time = 0.0130298, bytes = 18907136, gctime = 0.0, rss = 1232584704)
+(name = :split, sample = 4, time = 0.0134807, bytes = 18907136, gctime = 0.0, rss = 1232584704)
+(name = :split, sample = 5, time = 0.0141266, bytes = 18907136, gctime = 0.0, rss = 1232584704)
+Test Summary:                              | Pass  Total   Time
+Missing log powers after an absolute split |   75     75  14.0s
+(name = :SplitStudy, failed = false, rss = 1232584704)
+(wall = false, n = 1, key = :rising, ratio = 0.6666666676663626, physical = 0.6666666666666666, residual = 9.706113726714198e-7, p_error = 1.1472944071480753e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 1, key = :falling, ratio = 1.3333333323331176, physical = 1.3333333333333333, residual = 9.706112412876548e-7, p_error = 3.442976788947292e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 1, key = :early, ratio = 1.666666664665998, physical = 1.75, residual = 0.08333333535661254, p_error = 4.591444403354344e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 1, key = :late, ratio = 0.3333333353328035, physical = 0.25, residual = 0.08333333535541346, p_error = 8.096101528917643e-14, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 1, key = :earlycap, ratio = 1.0000000000000002, physical = 1.75, residual = 0.7500000000000001, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 1, key = :turn, ratio = 1.2222222215553558, physical = 1.1666666666666667, residual = 0.05555555489245725, p_error = 3.060295161266005e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 1, key = :half, ratio = 1.0000000000000002, physical = 1.5, residual = 0.5, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 4, key = :rising, ratio = 0.6666660043630417, physical = 0.6666666666666666, residual = 1.2180579341769114e-6, p_error = 1.4175489799488126e-5, work = 0.03923506994228464, rss = 1232584704)
+(wall = false, n = 4, key = :falling, ratio = 1.3333337743439477, physical = 1.3333333333333333, residual = 1.086967054899333e-6, p_error = 1.4173476725095514e-5, work = 0.0392350699317642, rss = 1232584704)
+(wall = false, n = 4, key = :early, ratio = 1.7499837407387895, physical = 1.75, residual = 1.842376865636655e-5, p_error = 5.308901405791719e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 4, key = :late, ratio = 0.24999767897612332, physical = 0.25, residual = 2.805616254394955e-6, p_error = 1.4345510419067367e-10, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 4, key = :earlycap, ratio = 1.7499837407387895, physical = 1.75, residual = 1.842376865636655e-5, p_error = 5.308901405791719e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = false, n = 4, key = :turn, ratio = 1.166668018291843, physical = 1.1666666666666667, residual = 1.5078773111983577e-6, p_error = 1.4650367844591879e-5, work = 0.039235103015207703, rss = 1232584704)
+(wall = false, n = 4, key = :half, ratio = 1.4999993347745935, physical = 1.5, residual = 1.6354130834776632e-6, p_error = 1.0546745803077495e-5, work = 0.03923481802108267, rss = 1232584704)
+(wall = true, n = 1, key = :rising, ratio = 1.0000000000000007, physical = 0.6666666666666666, residual = 0.3333333333333333, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 1, key = :falling, ratio = 1.0000000000000007, physical = 1.3333333333333333, residual = 0.33333333333333326, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 1, key = :early, ratio = 1.0000000000000007, physical = 1.75, residual = 0.75, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 1, key = :late, ratio = 1.0000000000000007, physical = 0.25, residual = 0.75, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 1, key = :earlycap, ratio = 1.0000000000000007, physical = 1.75, residual = 0.75, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 1, key = :turn, ratio = 1.0000000000000007, physical = 1.1666666666666667, residual = 0.16666666666666674, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 1, key = :half, ratio = 1.0000000000000007, physical = 1.5, residual = 0.5, p_error = 2.294936995629426e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 4, key = :rising, ratio = 0.687499337593351, physical = 0.6666666666666666, residual = 0.020832670949032978, p_error = 1.4175437166499477e-5, work = 0.03923506994230075, rss = 1232584704)
+(wall = true, n = 4, key = :falling, ratio = 1.3125001646240206, physical = 1.3333333333333333, residual = 0.020833168729324794, p_error = 1.417354593542819e-5, work = 0.03923506993214995, rss = 1232584704)
+(wall = true, n = 4, key = :early, ratio = 1.7499837406827146, physical = 1.75, residual = 1.842381113102925e-5, p_error = 5.3088239756856875e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 4, key = :late, ratio = 0.2499976789680665, physical = 0.25, residual = 2.8056220007186114e-6, p_error = 1.434609322843428e-10, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 4, key = :earlycap, ratio = 1.7499837406827146, physical = 1.75, residual = 1.842381113102925e-5, p_error = 5.3088239756856875e-9, work = 0.039234085189740114, rss = 1232584704)
+(wall = true, n = 4, key = :turn, ratio = 1.1666674774661638, physical = 1.1666666666666667, residual = 9.115328181444142e-7, p_error = 1.4650356819632198e-5, work = 0.03923510301623083, rss = 1232584704)
+(wall = true, n = 4, key = :half, ratio = 1.4999993346704545, physical = 1.5, residual = 1.6354492927463702e-6, p_error = 1.0546704978156359e-5, work = 0.039234818020084106, rss = 1232584704)
+Test Summary:                                                        | Pass  Total   Time
+Equal-work RF response over a step and resolved quarter-step windows |  387    387  31.3s
+(name = :PulseStudy, failed = false, rss = 1232584704)
+[testset] depth=2 seconds=1.2 compile=1.2 name=Points map to space and back in Float32
+[testset] depth=2 seconds=1.1 compile=1.0 name=Shapes without a smooth nested map are refused
+[testset] depth=1 seconds=4.4 compile=4.2 name=meshes/toroidal_annulus_mesh.jl
+[testset] depth=2 seconds=15.4 compile=15.3 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=7.3 compile=6.6 name=A restart continues the schedule
+[testset] depth=2 seconds=2.3 compile=2.2 name=A different exact sum can round to the same accepted RF clock
+[testset] depth=1 seconds=26.4 compile=25.0 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=1.2 compile=1.1 name=The canonical load carries flow and potential
+[testset] depth=2 seconds=2.2 compile=2.1 name=Loads and tables outside their range change nothing
+[testset] depth=1 seconds=7.2 compile=6.5 name=initial_conditions/toroidal_annulus_hybrid.jl
+[testset] depth=2 seconds=3.4 compile=3.3 name=Fields and powers follow from the ions, the flux and the pressure
+[testset] depth=2 seconds=1.1 compile=1.0 name=Tracers gyrate in a steady uniform field
+[testset] depth=2 seconds=1.2 compile=0.8 name=A finite bath relaxes to the pressure of the plasma
+[testset] depth=1 seconds=10.0 compile=8.5 name=models/toroidal_annulus_hybrid.jl
+[testset] depth=2 seconds=1.2 compile=0.9 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.3 compile=0.9 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=2.0 compile=1.5 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.4 compile=1.2 name=A damaged state is refused
+[testset] depth=2 seconds=1.4 compile=1.1 name=A state fits only an equal model
+[testset] depth=2 seconds=1.5 compile=1.5 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=9.5 compile=7.3 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=4.6 compile=3.4 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=2.4 compile=2.2 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=7.8 compile=7.1 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=3.4 compile=2.6 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=19.7 compile=16.1 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=1.2 compile=1.0 name=Each choice of walls has a configuration of its own
+[testset] depth=2 seconds=1.0 compile=0.6 name=An archive describes its walls
+[testset] depth=1 seconds=5.0 compile=3.6 name=models/toroidal_annulus_hybrid_walls.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Ions near one node take its energy, Float32
+[testset] depth=2 seconds=1.5 compile=1.4 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=1.0 compile=0.8 name=Pending ion heat cannot move between sites before release
+[testset] depth=2 seconds=3.7 compile=1.0 name=Pending ion heat can only survive whole releases
+[testset] depth=2 seconds=2.3 compile=0.5 name=A restart keeps the waiting energy
+[testset] depth=2 seconds=2.0 compile=1.9 name=Both RF sources share one clock
+[testset] depth=1 seconds=13.2 compile=8.0 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=2.0 compile=2.0 name=Contacts with closed forms are exact in Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=Contacts with closed forms are exact in Float64
+[testset] depth=2 seconds=2.3 compile=1.7 name=Every wall law holds in shaped sections
+[testset] depth=1 seconds=8.1 compile=7.1 name=models/toroidal_annulus_walls.jl
+[testset] depth=2 seconds=11.8 compile=0.6 name=Saved 3 by 3 conversions retain an entire power partition
+[testset] depth=2 seconds=8.5 compile=0.1 name=Replay of the earlier equatorial conversion monitor
+[testset] depth=2 seconds=3.3 compile=3.1 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=1.5 compile=1.4 name=Empty feedback reservoirs reproduce the unheated trajectory
+[testset] depth=2 seconds=4.4 compile=4.1 name=Two receivers see one opening pressure and density
+[testset] depth=2 seconds=5.7 compile=4.7 name=Opening samples cannot consume more than the entire plasma
+[testset] depth=2 seconds=1.1 compile=0.9 name=An edited opening sample cannot replace a readable checkpoint
+[testset] depth=2 seconds=5.9 compile=3.5 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=8.3 compile=3.5 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=2.4 compile=1.0 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=3.2 compile=1.4 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=13.6 compile=2.8 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=3.3 compile=2.1 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=2 seconds=2.6 compile=1.4 name=Resolved launch policies, release and continuation
+[testset] depth=2 seconds=1.1 compile=1.0 name=Refused sources
+[testset] depth=1 seconds=83.0 compile=35.1 name=raycon/annulus_feedback.jl
+[testset] depth=2 seconds=2.4 compile=2.0 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.2 compile=1.1 name=A supplied split keeps the transmitted ray and its own absorption
+[testset] depth=2 seconds=2.8 compile=2.7 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=10.8 compile=9.7 name=raycon/annulus_heating.jl
+[testset] depth=2 seconds=1.5 compile=1.2 name=The finite eigenvalue on both sides of ion cyclotron resonance
+[testset] depth=2 seconds=1.2 compile=1.2 name=A wave converts into another one
+[testset] depth=2 seconds=1.2 compile=1.2 name=Normalized units
+[testset] depth=2 seconds=2.5 compile=2.4 name=Refused inputs
+[testset] depth=1 seconds=15.8 compile=13.6 name=raycon/raycon.jl
+[testset] depth=0 seconds=213.5 compile=145.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 7418   7418  3m33.5s
+(peak = 1518755840,)
+(name = :Main, failed = false, rss = 1518755840)
+exit = 0

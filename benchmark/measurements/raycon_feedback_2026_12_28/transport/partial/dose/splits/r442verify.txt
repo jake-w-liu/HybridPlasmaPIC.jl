@@ -1,0 +1,161 @@
+(VERSION = v"1.13.5", julia = 1, blas = 1, path = "<scratch>\\r442-src\\src\\HybridPlasmaPIC.jl")
+(time = 0.013969822258604884, child_end = 0.02, root_end = 0.02, child_dose = 0.00018979229911264648, root_dose = 0.008983729066076451)
+excess = 0.0002079610092670105711656413021927360440394449550818846790562050706266159409258364
+(policy = :midpoint, label = :full, annulus = 0.28734871349039354)
+(policy = :midpoint, label = :trimmed, err = ArgumentError("Raycon geometric branches disagree on the end of span"))
+(policy = :midpoint, label = :still_lit, annulus = 0.005923755219106066)
+(policy = :midpoint, label = :declared_dark, err = ArgumentError("Raycon child was born before parent absorption"))
+(policy = :resolved, label = :full, annulus = 0.28929266063479125)
+(policy = :resolved, label = :trimmed, err = ArgumentError("Raycon geometric branches disagree on the end of span"))
+(policy = :resolved, label = :still_lit, annulus = 0.005963830105478151)
+(policy = :resolved, label = :declared_dark, err = ArgumentError("Raycon child was born before parent absorption"))
+(peak = 0x000000004914d000,)
+Test Summary:                     | Pass  Total   Time
+Linked standalone Raycon branches |   99     99  21.5s
+incident = -0.007487367697273098
+exp(incident) = 0.9925405928131835
+exp(first((altered.amplitude[2]).lnP)) = 2.977621778439551
+first((earlier.amplitude[2]).sigma) = -1.0e-5
+name = :valid
+f = Main.PriorLimits.e
+result = "accepted"
+expect = true
+name = :valid
+f = Main.PriorLimits.i
+result = "accepted"
+expect = true
+name = :valid
+f = Main.PriorLimits.j
+result = "accepted"
+expect = true
+name = :earlier
+f = Main.PriorLimits.e
+result = "ArgumentError: Raycon child was born before its parent"
+expect = false
+name = :earlier
+f = Main.PriorLimits.i
+result = "ArgumentError: Raycon child was born before its parent"
+expect = false
+name = :earlier
+f = Main.PriorLimits.j
+result = "ArgumentError: Raycon child was born before its parent"
+expect = false
+name = :altered
+f = Main.PriorLimits.e
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :altered
+f = Main.PriorLimits.i
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :altered
+f = Main.PriorLimits.j
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :ok_nested
+f = Main.PriorLimits.e
+result = "accepted"
+expect = true
+name = :ok_nested
+f = Main.PriorLimits.i
+result = "accepted"
+expect = true
+name = :ok_nested
+f = Main.PriorLimits.j
+result = "accepted"
+expect = true
+name = :inflated_nested
+f = Main.PriorLimits.e
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :inflated_nested
+f = Main.PriorLimits.i
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :inflated_nested
+f = Main.PriorLimits.j
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+Test Summary: | Pass  Total  Time
+Parent only   |   15     15  0.6s
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r442-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+event.sigma = 0.013969822258604884
+post.sigma[var"end"] = 0.013964612231788949
+leaf.dep[1, var"end"] = 0.00018979229911264648
+upper = -1.1693596570513487
+exp(first((last(inflated.amplitude)).lnP)) = 0.9316972385780771
+exp(root.lnP[k]) = 0.9925405928131835
+deposition = :midpoint
+Float64((e(onlyroot)).annulus_power) = 0.22353923969335224
+err = ArgumentError("Raycon ray carries power after parent absorption")
+deposition = :resolved
+Float64((e(onlyroot)).annulus_power) = 0.235723069877404
+err = ArgumentError("Raycon ray carries power after parent absorption")
+length(d.rays) = 3
+test.time = 0.0164551
+test.bytes = 22085632
+Sys.maxrss() = 0x000000004914d000
+length(d.rays) = 2
+test.time = 0.0017417
+test.bytes = 98304
+Sys.maxrss() = 0x000000004914d000
+Test Summary:                     | Pass  Total  Time
+Chronology and finite descendants |   51     51  1.6s
+(unpowered = 1.0, early = 0.3333333333333333)
+ArgumentError: Raycon split power cannot revive an extinguished branch
+Test Summary:                               | Pass  Total  Time
+Recorded lineage without conversion records |   24     24  1.2s
+[testset] depth=2 seconds=1.1 compile=1.1 name=The momentum decays exponentially at a frozen rate
+[testset] depth=1 seconds=4.2 compile=4.0 name=particles/radiation_reaction.jl
+[testset] depth=1 seconds=1.9 compile=1.8 name=fields/antenna.jl
+[testset] depth=2 seconds=7.2 compile=7.2 name=The antenna changes the field and its energy by its time integral
+[testset] depth=2 seconds=5.9 compile=5.7 name=An antenna and its power supply keep independent schedules
+[testset] depth=2 seconds=2.4 compile=2.3 name=The antenna must not remove the direction of field-aligned conduction
+[testset] depth=2 seconds=7.8 compile=4.4 name=A restart repeats the next step bit for bit
+[testset] depth=2 seconds=3.1 compile=0.8 name=Prescribed work replays the magnetic update before publication
+[testset] depth=1 seconds=31.9 compile=24.5 name=models/antenna_hybrid.jl
+[testset] depth=2 seconds=27.5 compile=27.3 name=Only accepted intervals can charge or cool a receiver
+[testset] depth=3 seconds=1.4 compile=1.3 name=common, K = 0, true
+[testset] depth=3 seconds=1.0 compile=1.0 name=strides, K = 0.125, true
+[testset] depth=2 seconds=2.9 compile=2.8 name=The kicked and cooled electrons drive the field
+[testset] depth=1 seconds=31.1 compile=30.5 name=models/radiating_empic.jl
+[testset] depth=2 seconds=5.4 compile=4.6 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=8.7 compile=4.7 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=1.8 compile=0.2 name=The exact radiation clock agrees with earlier rounded field steps
+[testset] depth=2 seconds=1.5 compile=0.2 name=A stride change preserves the previous kick interval
+[testset] depth=2 seconds=2.7 compile=0.3 name=Changing both receiver totals cannot hide impossible transfers
+[testset] depth=2 seconds=1.9 compile=1.8 name=Invalid input and altered models are rejected
+[testset] depth=1 seconds=23.0 compile=12.4 name=models/radiating_empic_restart.jl
+[testset] depth=2 seconds=27.6 compile=27.2 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.4 compile=1.4 name=Ray and mesh errors in the radial heat moments, Float32
+[testset] depth=2 seconds=2.0 compile=2.0 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=37.1 compile=36.1 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=129.6 compile=109.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 5144   5144  2m09.6s
+(peak = 1226100736,)
+Test Summary:                                              | Pass  Total  Time
+A203 span boundaries, missing ancestors, independent roots |   12     12  0.4s
+(n = 2, j = 1, f = HybridPlasmaPIC._a203_original_paths, result = (time = 0.003716, bytes = 950272))
+(n = 2, j = 1, f = HybridPlasmaPIC._tah_ray_absorption_paths, result = (time = 0.0031128, bytes = 950272))
+(n = 2, j = 2, f = HybridPlasmaPIC._tah_ray_absorption_paths, result = (time = 0.0032508, bytes = 950272))
+(n = 2, j = 2, f = HybridPlasmaPIC._a203_original_paths, result = (time = 0.0037225, bytes = 950272))
+(n = 2, j = 3, f = HybridPlasmaPIC._a203_original_paths, result = (time = 0.0032835, bytes = 950272))
+(n = 2, j = 3, f = HybridPlasmaPIC._tah_ray_absorption_paths, result = (time = 0.0037668, bytes = 950272))
+(n = 12, j = 1, f = HybridPlasmaPIC._a203_original_paths, result = (time = 0.0212357, bytes = 5046272))
+(n = 12, j = 1, f = HybridPlasmaPIC._tah_ray_absorption_paths, result = (time = 0.0203693, bytes = 5046272))
+(n = 12, j = 2, f = HybridPlasmaPIC._tah_ray_absorption_paths, result = (time = 0.0232672, bytes = 5046272))
+(n = 12, j = 2, f = HybridPlasmaPIC._a203_original_paths, result = (time = 0.0209864, bytes = 5046272))
+(n = 12, j = 3, f = HybridPlasmaPIC._a203_original_paths, result = (time = 0.0175764, bytes = 5046272))
+(n = 12, j = 3, f = HybridPlasmaPIC._tah_ray_absorption_paths, result = (time = 0.0228713, bytes = 5046272))
+Test Summary:                     | Pass  Total  Time
+Standalone input validation costs |   16     16  0.6s
+Test Summary:                                              | Pass  Total  Time
+A203 span boundaries, missing ancestors, independent roots |   12     12  0.1s
+Test Summary:             | Pass  Total  Time
+Optional amplitude bounds |    7      7  0.0s
+(peak = 1226100736,)
+exit = 0

@@ -2152,6 +2152,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P38 live Raycon histories, A212.** [Opening inventory checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/inventory/README.md) exposed 28 impossible raw and archive restores even though the two receivers agreed and the ray map replayed exactly. The new bounds account for ring volume, particle weight and rounding at both projections. All 28 refusals preserved the previous solution. The two neighboring suites passed 881 checks. Missing power histories at later splits are under separate review.
 
+**P38 missing branch histories, A212.** [Transmitted power](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/splits/README.md) was spent twice at a descendant split in three configurations. A fourth ray claimed 0.6940 after inheriting 0.5552. All four are refused. Earlier complete histories and 1,620 scientific checks passed. Large absolute log powers and separately rounded species have additional range cases under investigation.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

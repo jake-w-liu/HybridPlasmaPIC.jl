@@ -146,25 +146,55 @@ function _tah_ray_dose_limit(wave, start, stop)
 end
 
 
+# A transmitted ray can omit its power history while inheriting a
+# finite launch bound from a logged ancestor. Subtract only the dose
+# since the last split. All species must be nondecreasing, so the final
+# dose bounds every earlier one. Split the exponential in two to keep
+# the fraction representable even if the power overflows.
+function _tah_ray_unlogged_remainder(wave, start, stop, limit)
+    (limit === nothing || start == stop || !isfinite(limit)) && return limit
+    initial = nextfloat(limit)
+    scale = exp(-initial / 2)
+    dose = wave.dep::Matrix{Float64}
+    if initial < log(floatmin()) && iszero(exp(initial))
+        view(dose, :, stop) == view(dose, :, start) ||
+            throw(ArgumentError("Raycon deposition exceeds inherited split power"))
+        return limit
+    end
+    fraction = 0.0
+    for j in axes(dose, 1)
+        final = dose[j, stop]
+        amount = final - dose[j, start] - 8eps(final)
+        amount > 0 && (fraction += (amount * scale) * scale)
+    end
+    # Round down the share already spent to allow for normalization
+    # and summation. Unobserved attenuation can only lower the limit.
+    spent = fraction - 8size(dose, 1) * eps(fraction)
+    spent <= 1 || throw(ArgumentError("Raycon deposition exceeds inherited split power"))
+    spent > 0 || return limit
+    return min(limit, nextfloat(initial + nextfloat(log1p(-spent))))
+end
+
 # The adaptive solve advances a nonincreasing log power between
 # conversions. A Maslov stop counts as absorption only once the
 # remaining power fraction of this segment is at most eps().
-function _tah_ray_segment_power(wave, start, stop, complete = false)
-    hasproperty(wave, :lnP) || return nothing
+function _tah_ray_segment_power(wave, start, stop, limit = nothing)
+    hasproperty(wave, :lnP) || return _tah_ray_unlogged_remainder(wave, start, stop, limit)
+    powers = wave.lnP
     # Old feedback receipts can predate the rejection of increasing
     # power. Replay still requires an exact historical map and shares.
-    Raycon._legacy_branches() && return nothing
-    powers = wave.lnP
+    Raycon._legacy_branches() && return powers[stop]
     for k = (start+1):stop
         powers[k] <= powers[k-1] ||
             throw(ArgumentError("Raycon tube power increased between conversions"))
     end
-    complete && _tah_ray_dose_limit(wave, start, stop)
+    # A prescribed standalone profile has its own scale.
+    limit === nothing || _tah_ray_dose_limit(wave, start, stop)
     if wave.status === :absorbed && stop == length(powers)
         start < stop && powers[stop] <= powers[start] + log(eps()) ||
             throw(ArgumentError("Raycon absorbed branch retained power above the stop limit"))
     end
-    return nothing
+    return powers[stop]
 end
 
 # All three solver flags can survive an edit to the supplied coefficients.
@@ -249,13 +279,10 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
             throw(ArgumentError("Raycon converted amplitude differs from its split"))
         restarts += origin.sigma[restart-1] == t
         segment = segments[p]
-        _tah_ray_segment_power(origin, segment.start, restart - 1, true)
-        # Without an incident log, the most that can reach this split
-        # is the segment's launch power. Carry this upper bound across
-        # omitted histories on both outgoing branches. The initial Inf
-        # means unknown. A zero fraction still extinguishes the branch.
+        # Carry the remaining power bound across omitted histories on
+        # both outgoing branches. The initial Inf means unknown.
+        incoming = _tah_ray_segment_power(origin, segment.start, restart - 1, segment.limit)
         recorded = hasproperty(origin, :lnP)
-        incoming = recorded ? origin.lnP[restart-1] : segment.limit
         decrement, fraction = 2π * split.eta2, abs2(split.beta)
         transmitted = isinf(decrement) ? -Inf : incoming - decrement
         converted = iszero(fraction) ? -Inf : incoming + log(fraction)
@@ -292,7 +319,8 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     # incident transport still has a repeated sample at the split.
     for (i, wave) in enumerate(amplitude)
         wave.status === :parent_absorbed && continue
-        _tah_ray_segment_power(wave, segments[i].start, length(wave.sigma), true)
+        segment = segments[i]
+        _tah_ray_segment_power(wave, segment.start, length(wave.sigma), segment.limit)
         for k = 2:length(wave.sigma)
             restarts -= wave.sigma[k-1] == wave.sigma[k]
         end

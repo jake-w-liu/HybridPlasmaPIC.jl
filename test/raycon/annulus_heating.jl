@@ -457,9 +457,34 @@ end
     # energy than its entire launch. The incident branch is unaffected.
     overdrawn = deepcopy(data)
     overdrawn.amplitude[2].dep[1, end] += 2exp(first(outgoing.lnP))
+    # Even without a child log, each channel can look admissible while
+    # their combined deposit exceeds the known transmitted power.
+    available = exp(first(outgoing.lnP))
+    empty_log = deepcopy(partial)
+    fill!(empty_log.amplitude[2].dep, 0)
+    empty_log.amplitude[2].dep[1:2, end] .= 5available / 8
+    # Spend half the transmitted power before a second conversion.
+    # The earlier dose remains in the converted branch's ledger.
+    function remaining(post, next)
+        r = descendant(log(next))
+        d = r.amplitude[2].dep
+        d[1, 2:4] .= available / 2
+        d[1, 4] += post * available * abs2(c.beta)
+        return r
+    end
+    unlogged = remaining(1 / 2, 1 / 2)
+    leaf = last(unlogged.amplitude)
+    unlogged.amplitude[3] = (; leaf.sigma, leaf.y, leaf.dep, leaf.status)
+    leaf.dep[1, end] = available * c.tau^2 * 3 / 4
     @test 0 < source(data).annulus_power < 1
     for prepare in (source, receiver, pair)
         @test_throws "segment tube power loss" prepare(overdrawn)
+        @test_throws "inherited split power" prepare(empty_log)
+        @test prepare(independent(empty_log)) !== nothing
+        @test prepare(remaining(1 / 2, 1 / 2)) !== nothing
+        @test_throws "inherited split power" prepare(remaining(3 / 4, 1 / 2))
+        @test_throws "split power" prepare(remaining(1 / 2, 3 / 4))
+        @test_throws "inherited split power" prepare(unlogged)
         @test prepare(data) !== nothing
         @test_throws "one transmitted ray per conversion" prepare(lost)
         @test_throws "amplitude launch" prepare(reversed)
@@ -509,6 +534,14 @@ end
     @test sample(0.0, 0.0) === nothing
     @test_throws "segment tube power loss" sample(0.0, 1 / 1024)
     @test_throws "segment tube power loss" sample(710.0, 1e305)
+    # Two finite channels can straddle an unrepresentable launch.
+    function bounded(launch, dose)
+        wave = (; dep = [0.0 dose; 0.0 dose])
+        return H._tah_ray_unlogged_remainder(wave, 1, 2, launch)
+    end
+    @test bounded(710.0, 1e308) < 710
+    @test_throws "inherited split power" bounded(710.0, 1.2e308)
+    @test_throws "inherited split power" bounded(-800.0, nextfloat(0.0))
 end
 
 @testset "The incident and converted waves meet at the same parameter" begin

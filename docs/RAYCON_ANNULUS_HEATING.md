@@ -54,8 +54,12 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   repeated parameter the first sample is the incident power. Without
   coefficients this incident power still bounds the transmitted power.
   If both supply power, the transmitted sample must also match.
-  If an intermediate history omits its log powers, a descendant can
-  carry at most the power left by the intervening splits with no damping.
+  If a conversion list fixes a branch's launch power but its log
+  history is missing, the total deposit across all species still
+  cannot exceed that launch. At each later split subtract the dose
+  since the last split before applying both outgoing fractions. The
+  resulting upper bounds also apply to descendants that omit their
+  log powers. Without a logged ancestor the absolute scale is unknown.
   The conversion must have finite nonnegative coupling `eta2`,
   transmission `exp(−π eta2)` and converted power fraction
   `−expm1(−2π eta2)` within floating-point rounding. The two adaptive
