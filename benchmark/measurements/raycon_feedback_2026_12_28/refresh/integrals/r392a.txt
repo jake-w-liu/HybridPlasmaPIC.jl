@@ -1,0 +1,45 @@
+own[] = 0x0000000000000010
+system[] = 0x00000000000fffff
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(H) = "<scratch>\\r392a-src\\src\\HybridPlasmaPIC.jl"
+cells = 8
+ions = false
+st.mesh.elongation = 1.6
+nparticles(only(st.owners)) = 1632
+diagnostic,8,false,1,0.1442676,99731373,0.0
+diagnostic,8,false,2,0.1510837,99731357,0.0
+diagnostic,8,false,3,0.1540923,99731453,0.0
+diagnostic,8,false,4,0.144922,99731389,0.0
+diagnostic,8,false,5,0.1547188,99731341,0.0
+cells = 16
+ions = false
+st.mesh.elongation = 1.6
+nparticles(only(st.owners)) = 6336
+diagnostic,16,false,1,0.7296589,373485090,0.0
+diagnostic,16,false,2,0.7875069,373485074,0.0
+diagnostic,16,false,3,0.8117925,373485074,0.0
+diagnostic,16,false,4,0.7752589,373484978,0.0
+diagnostic,16,false,5,0.8620749,373485138,0.0
+cells = 8
+ions = true
+st.mesh.elongation = 1.6
+nparticles(only(st.owners)) = 3264
+diagnostic,8,true,1,0.2522517,112542847,0.0
+diagnostic,8,true,2,0.2307308,112542927,0.0
+diagnostic,8,true,3,0.2152228,112542975,0.0
+diagnostic,8,true,4,0.2243321,112542863,0.0
+diagnostic,8,true,5,0.2479359,112543007,0.0
+cells = 16
+ions = true
+st.mesh.elongation = 1.6
+nparticles(only(st.owners)) = 12672
+diagnostic,16,true,1,1.0120884,429820212,0.0
+diagnostic,16,true,2,1.3059321,429820164,0.0
+diagnostic,16,true,3,1.4996481,429820292,0.0
+diagnostic,16,true,4,1.3636122,429820100,0.0
+diagnostic,16,true,5,1.0967198,429820180,0.0
+Test Summary:                            | Pass  Total     Time
+Exact comparison with a saved diagnostic |   36     36  1m43.0s
+exit = 0

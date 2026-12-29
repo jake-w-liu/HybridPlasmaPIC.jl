@@ -1,3 +1,93 @@
+# A circular section uses the exact R0 + r cos(theta), even when this
+# differs from the stored major radius. Expand each transverse term of
+# w (x vy - y vx) into two products of stored binary values. The sums
+# and the two temporary integers live only for this observation.
+function _tah_axial_product!(total, term, scratch, factors)
+    _set_int64!(term, Int64(1))
+    power = 0
+    for value in factors
+        m, e = _dyadic_parts(value)
+        iszero(m) && return nothing
+        _mul_int64!(term, term, m, scratch)
+        power += e
+    end
+    _dyadic_add!(total, term, power)
+    return nothing
+end
+
+function _tah_circular_axial(mesh, p)
+    total, term, scratch = _DyadicSum(), BigInt(0), BigInt(0)
+    for i in eachindex(p.weight)
+        r, _, (_, cu), (sv, cv) = _tah_point_radii(mesh, ntuple(c -> p.x[c][i], 3))
+        for (v, direction) in ((p.v[2][i], cv), (p.v[1][i], -sv))
+            factors = (p.weight[i], v, direction)
+            _tah_axial_product!(total, term, scratch, (factors..., mesh.R0))
+            _tah_axial_product!(total, term, scratch, (factors..., r, cu))
+        end
+    end
+    return _exact_rational(p.m) * _exact_rational(total)
+end
+
+function _tah_axial_momentum(mesh, species, material)
+    if material === nothing && _tah_orthogonal(mesh)
+        return sum(p -> _tah_circular_axial(mesh, p), species; init = zero(_CompositeQ))
+    end
+    # The shaped map uses the represented major coordinate and exact
+    # unit directions. Wall trajectories already have Cartesian positions.
+    Q, terms = _exact_rational, _TAHPartialSums()
+    for (k, p) in enumerate(species), marker in eachindex(p.weight)
+        x, y = if material === nothing
+            _, R, _, turn = _tah_point_radii(mesh, ntuple(c -> p.x[c][marker], 3))
+            sv, cv = _exact_unit_circle(turn...)
+            Q(R) * cv, Q(R) * sv
+        else
+            position = material.phases[k][marker].position
+            position[1], position[2]
+        end
+        moment = Q(p.m) * Q(p.weight[marker]) * (x * Q(p.v[2][marker]) - y * Q(p.v[1][marker]))
+        _tah_add_term!(terms, moment)
+    end
+    return _tah_sum_terms(terms)
+end
+
+# Sum density and Cartesian field squares before applying the common
+# ring volume. Keep all three flux sums exact until the angular measures
+# are applied. The detached volume array still contains one entry per node.
+function _tah_snapshot_integrals(mesh, f, beta, metric)
+    volume = grid_charge = snapshot_magnetic = zero(_CompositeQ)
+    volumes = Array{_CompositeQ}(undef, mesh.n)
+    density, squares = _ExactProductSum(), _ExactProductSum()
+    radial, poloidal, toroidal = map(n -> [_ExactProductSum() for _ = 1:n], mesh.n)
+    for ring in CartesianIndices(metric.volumes)
+        _reset_product_sum!(density)
+        _reset_product_sum!(squares)
+        V = metric.volumes[ring]
+        i, j = Tuple(ring)
+        h = mesh.op.sbp.H[i]
+        for k in axes(f.n, 3)
+            I = CartesianIndex(ring, k)
+            volumes[I] = V
+            _add_product!(density, f.n[I], one(eltype(f.n)))
+            for field in f.B
+                _add_product!(squares, field[I], field[I])
+            end
+            _add_product!(radial[i], beta[1][I], one(eltype(f.n)))
+            _add_product!(poloidal[j], beta[2][I], h)
+            _add_product!(toroidal[k], beta[3][I], h)
+        end
+        volume += V * mesh.n[3]
+        grid_charge += V * _exact_rational(density)
+        snapshot_magnetic += V * _exact_rational(squares) / 2
+    end
+    du, dv = _exact_rational(mesh.dx[2]), _exact_rational(mesh.dx[3])
+    flux = (
+        radial = [du * dv * _exact_rational(x) for x in radial],
+        poloidal = [dv * _exact_rational(x) for x in poloidal],
+        toroidal = [du * _exact_rational(x) for x in toroidal],
+    )
+    return volume, grid_charge, snapshot_magnetic, volumes, flux
+end
+
 """
     toroidal_annulus_diagnostics(state, species=state.owners)
 
@@ -16,55 +106,19 @@ function toroidal_annulus_diagnostics(
         Q, mesh, f = _exact_rational, st.mesh, st.fields
         number = [_exact_float_sum(p.weight) for p in species]
         charge = [Q(p.q) * n for (p, n) in zip(species, number)]
-        momentum = ntuple(
-            c -> sum(
-                (
-                    Q(p.m) * Q(p.weight[i]) * Q(p.v[c][i]) for p in species for
-                    i in eachindex(p.weight)
-                );
-                init = zero(_CompositeQ),
-            ),
-            3,
-        )
-        axial_terms = _TAHPartialSums()
+        momentum = _momentum_rational(species)
         material = st.material === nothing ? nothing : st.material.history
-        for (k, p) in enumerate(species), marker in eachindex(p.weight)
-            position = if material === nothing
-                point = _tah_point_geometry(mesh, ntuple(c -> p.x[c][marker], 3))
-                _tah_cartesian_point(mesh, point)
-            else
-                material.phases[k][marker].position
-            end
-            moment =
-                Q(p.m) *
-                Q(p.weight[marker]) *
-                (position[1] * Q(p.v[2][marker]) - position[2] * Q(p.v[1][marker]))
-            _tah_add_term!(axial_terms, moment)
-        end
-        axial_momentum = _tah_sum_terms(axial_terms)
-        volume = grid_charge = snapshot_magnetic = zero(_CompositeQ)
-        volumes = Array{_CompositeQ}(undef, mesh.n)
-        for I in CartesianIndices(f.n)
-            V = metric.volumes[I[1], I[2]]
-            volumes[I] = V
-            volume += V
-            grid_charge += V * Q(f.n[I])
-            snapshot_magnetic += V * sum(abs2, _tah_row(f.B, I)) / 2
-        end
-        radial_flux = fill(zero(_CompositeQ), mesh.n[1])
-        poloidal_flux = fill(zero(_CompositeQ), mesh.n[2])
-        toroidal_flux = fill(zero(_CompositeQ), mesh.n[3])
-        for I in CartesianIndices(f.n)
-            radial_flux[I[1]] += Q(st.beta[1][I]) * Q(mesh.dx[2]) * Q(mesh.dx[3])
-            poloidal_flux[I[2]] += Q(st.beta[2][I]) * Q(mesh.op.sbp.H[I[1]]) * Q(mesh.dx[3])
-            toroidal_flux[I[3]] += Q(st.beta[3][I]) * Q(mesh.op.sbp.H[I[1]]) * Q(mesh.dx[2])
-        end
+        axial_momentum = _tah_axial_momentum(mesh, species, material)
+        volume, grid_charge, snapshot_magnetic, volumes, flux =
+            _tah_snapshot_integrals(mesh, f, st.beta, metric)
         ion_trace, current_trace, electron_trace =
             ntuple(_ -> [zero(_CompositeQ), zero(_CompositeQ)], 3)
+        face_measure = _tah_face_measure(mesh)
         for (face, side) in enumerate((1, mesh.n[1])), index in CartesianIndices(Base.tail(mesh.n))
             I = CartesianIndex((side, Tuple(index)...))
             normal = face == 1 ? -1 : 1
-            area = _tah_area_vector(mesh, I)
+            section, turn = _tah_node(metric, _ExactNumber(), I)
+            area = _tah_area_vector(section, turn, face_measure)
             ion_trace[face] += normal * _tah_dot(_tah_row(f.Ji, I), area)
             current_trace[face] += normal * _tah_dot(_tah_row(f.J, I), area)
             electron_trace[face] += normal * Q(f.n[I]) * _tah_dot(_tah_row(f.ue, I), area)
@@ -150,11 +204,7 @@ function toroidal_annulus_diagnostics(
             geometry = geometry,
             fields = fields,
             beta = map(copy, st.beta),
-            cross_section_flux = (
-                radial = radial_flux,
-                poloidal = poloidal_flux,
-                toroidal = toroidal_flux,
-            ),
+            cross_section_flux = flux,
             grid_boundary_trace = (
                 ion_charge = Tuple(ion_trace),
                 total_current = Tuple(current_trace),

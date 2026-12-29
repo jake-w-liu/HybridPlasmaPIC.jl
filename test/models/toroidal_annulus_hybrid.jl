@@ -377,3 +377,45 @@ end
     end
     @test_throws ArgumentError H._tah_position_rate(mesh, T.((0.6, 0, 0)), T.((1, 0, 0)))
 end
+
+@testset "Exact annulus observables on $T sections $shape" for T in (Float32, Float64),
+    shape in ((;), (; SHAPE..., triangularity = 0.25))
+
+    mesh = ToroidalAnnulusGrid((3, 5, 3); R0 = 3, r_inner = 0.5, r_outer = 1, T, shape...)
+    rng = Xoshiro(53)
+    p = ParticleSet{3,T}(11; m = 1.25, q = 1)
+    for d = 1:3
+        p.x[d] .= mesh.L[d] .* rand(rng, T, 11)
+        p.v[d] .= randn(rng, T, 11)
+    end
+    p.weight .= rand(rng, T, 11)
+    p.weight[1] = 0
+    p.v[1][2], p.v[2][3] = floatmax(T), nextfloat(zero(T))
+    # Evaluate the complete map, including the Cartesian radius before
+    # rounding in a circular section and after rounding on a shaped grid.
+    spin = zero(Q)
+    for i in eachindex(p.weight)
+        point = H._tah_point_geometry(mesh, ntuple(c -> p.x[c][i], 3))
+        x, y, _ = H._tah_cartesian_point(mesh, point)
+        spin += Q(p.m) * Q(p.weight[i]) * (x * Q(p.v[2][i]) - y * Q(p.v[1][i]))
+    end
+    @test H._tah_axial_momentum(mesh, [p], nothing) == spin
+
+    f = (; n = rand(rng, T, mesh.n), B = ntuple(_ -> randn(rng, T, mesh.n), 3))
+    f.B[2][1], f.B[3][end] = floatmax(T), nextfloat(zero(T))
+    beta = ntuple(_ -> randn(rng, T, mesh.n), 3)
+    metric = H._tah_metric(mesh)
+    vol, deposited, magnetic, V, sections = H._tah_snapshot_integrals(mesh, f, beta, metric)
+    expected = [H._tah_volume(mesh, I) for I in NODES]
+    @test V == expected && vol == sum(expected)
+    @test deposited == sum(expected .* Q.(f.n))
+    @test magnetic == sum(sum(expected .* Q.(b) .^ 2) for b in f.B) / 2
+    for (d, values) in enumerate(sections)
+        total = fill(zero(Q), mesh.n[d])
+        for I in NODES
+            widths = (mesh.op.sbp.H[I[1]], mesh.dx[2], mesh.dx[3])
+            total[I[d]] += Q(beta[d][I]) * prod(Q(widths[j]) for j = 1:3 if j != d)
+        end
+        @test values == total
+    end
+end

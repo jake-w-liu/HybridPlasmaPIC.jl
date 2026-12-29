@@ -275,8 +275,12 @@ _tah_face_measure(mesh) = _exact_rational(mesh.dx[2]) * _exact_rational(mesh.dx[
 
 function _tah_area_vector(mesh, I)
     section = _tah_nodal_section(_ExactNumber(), mesh, I[1], I[2])
-    sine, cosine = map(_exact_rational, _tah_toroidal(mesh, I[3]))
-    measure = section.J * _tah_face_measure(mesh)
+    turn = map(_exact_rational, _tah_toroidal(mesh, I[3]))
+    return _tah_area_vector(section, turn, _tah_face_measure(mesh))
+end
+
+function _tah_area_vector(section::_TAHSection, (sine, cosine), face_measure)
+    measure = section.J * face_measure
     radial, vertical = section.dual[1]
     return (measure * radial * cosine, measure * radial * sine, measure * vertical)
 end
