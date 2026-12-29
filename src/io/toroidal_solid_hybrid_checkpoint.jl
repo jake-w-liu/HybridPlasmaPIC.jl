@@ -232,6 +232,7 @@ function _tsl_restore!(st, saved)
         st._accepted_canonical = accepted
         st.time, st.step, st.last_dt, st.opening_time =
             saved.time, saved.step, saved.last_dt, saved.opening_time
+        st._accepted_clock = (st.time, st.step, st.last_dt, st.opening_time)
         st.initial_energy, st.initial_toroidal_flux =
             saved.initial_energy, saved.initial_toroidal_flux
         st.prior_work, st.last_work, st.total_work =

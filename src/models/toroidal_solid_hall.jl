@@ -122,6 +122,7 @@ mutable struct ToroidalSolidHall{T,C,S,W<:Union{_TSHWork,_TSHDrivenWork}} <: Abs
     step::Int
     last_dt::T
     opening_time::T
+    _accepted_clock::Tuple{T,Int,T,T}
     opening::Union{Nothing,Vector{_CompositeQ}}
     initial_energy::_CompositeQ
     initial_toroidal_flux::_CompositeQ
@@ -669,6 +670,7 @@ function ToroidalSolidHall(
         0,
         zero(T),
         zero(T),
+        (zero(T), 0, zero(T), zero(T)),
         nothing,
         z,
         sum(flux),
@@ -699,6 +701,7 @@ function init!(st::ToroidalSolidHall{T}) where {T}
         flux, work = _tsh_flux(st, state.magnetic), _tsh_zero_work(st.drive)
         st.state = state
         st.time, st.step, st.last_dt, st.opening_time = zero(T), 0, zero(T), zero(T)
+        st._accepted_clock = (zero(T), 0, zero(T), zero(T))
         st.opening = nothing
         st.initial_energy, st.initial_toroidal_flux = state.energy, flux
         st.prior_work, st.last_work, st.total_work = work, work, work
@@ -738,6 +741,8 @@ end
 
 function _tsh_boundary(st)
     state, total = st.state, st.total_work
+    isequal((st.time, st.step, st.last_dt, st.opening_time), st._accepted_clock) ||
+        throw(ArgumentError("solid toroidal clock changed since publication"))
     all(w -> _tsh_valid_work(st, w), (st.prior_work, st.last_work, total)) &&
         _tsh_add_work(st.prior_work, st.last_work) == total &&
         (st.step > 1 || st.prior_work == _tsh_zero_work(st.drive)) &&
@@ -764,6 +769,7 @@ function step!(st::ToroidalSolidHall{T}, dt::Real) where {T}
             throw(ArgumentError("solid Hall cumulative energy does not close"))
         st.opening, st.opening_time = old.magnetic, st.time
         st.state, st.time, st.step, st.last_dt = state, time, step, h
+        st._accepted_clock = (time, step, h, st.opening_time)
         st.prior_work, st.last_work, st.total_work = prior, work, total
         st
     end

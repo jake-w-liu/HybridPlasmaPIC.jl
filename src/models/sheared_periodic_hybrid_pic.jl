@@ -73,6 +73,7 @@ mutable struct ShearedPeriodicHybridPIC{T,G,M,F}
     time::T
     step::Int
     last_dt::T
+    _accepted_clock::Tuple{T,Int,T}
     last_report::Union{Nothing,ShearedHybridFieldReport{T}}
     busy::Bool
 
@@ -117,6 +118,7 @@ mutable struct ShearedPeriodicHybridPIC{T,G,M,F}
             time,
             step,
             last_dt,
+            (time, step, last_dt),
             last_report,
             busy,
         )
@@ -210,6 +212,8 @@ function _sh_boundary(st)
     st.initialized ||
         throw(ArgumentError("initialize the sheared hybrid before stepping or saving"))
     _sh_phase(st.time, st.step, st.last_dt, st.last_report, st.div_atol)
+    isequal((st.time, st.step, st.last_dt), st._accepted_clock) ||
+        throw(ArgumentError("mapped hybrid clock changed since publication"))
     all(a -> all(isfinite, a), (st.beta..., _sh_field_arrays(st.fields)...)) &&
         all(>(0), st.fields.n) &&
         all(>(0), st.fields.ninv) || throw(
@@ -481,6 +485,7 @@ function _sh_publish!(st, stage, fields, time, count, h, report, provenance = no
     st.time = time
     st.step = count
     st.last_dt = h
+    st._accepted_clock = (time, count, h)
     st.last_report = report
     return st
 end

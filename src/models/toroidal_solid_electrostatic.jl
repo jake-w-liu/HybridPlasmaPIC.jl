@@ -223,6 +223,7 @@ mutable struct ToroidalSolidElectrostaticPIC{T<:Union{Float32,Float64}} <: Abstr
     step::Int
     last_dt::T
     opening_time::T
+    _accepted_clock::Tuple{T,Int,T,T}
     initial_energy::_CompositeQ
     cumulative_work::NTuple{4,_CompositeQ}
     cumulative_wall_rounding::_CompositeQ
@@ -286,6 +287,7 @@ mutable struct ToroidalSolidElectrostaticPIC{T<:Union{Float32,Float64}} <: Abstr
             0,
             zero(T),
             zero(T),
+            (zero(T), 0, zero(T), zero(T)),
             zero(_CompositeQ),
             _tse_zero_work(),
             zero(_CompositeQ),
@@ -1260,6 +1262,8 @@ function _tse_ready(st, species)
     _tse_storage(st, species)
     phase = st._current
     phase === nothing && throw(ArgumentError("initialize the solid toroidal PIC before evolution"))
+    isequal((st.time, st.step, st.last_dt, st.opening_time), st._accepted_clock) ||
+        throw(ArgumentError("solid toroidal clock changed since publication"))
     _tse_check_wall_history(
         st,
         st.step,
@@ -1351,6 +1355,7 @@ function _tse_publish!(
     st._current, st._opening, st._ell = phase, opening, angular
     st.time, st.step, st.last_dt = time, count, h
     st.opening_time = opening_time
+    st._accepted_clock = (time, count, h, opening_time)
     st.initial_energy, st.cumulative_work, st.last_report = initial, work, report
     st.cumulative_wall_rounding, st.wall_contacts = wall_totals
     st._restitution = restitution

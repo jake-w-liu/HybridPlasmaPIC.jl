@@ -552,3 +552,15 @@ end
         )
     end
 end
+
+@testset "A plausible replacement clock cannot move the accepted shear wave" begin
+    st, species = wave()
+    step!(st, species, 1 / 32)
+    st.time = st.last_dt = 1 / 16
+    @test_throws "clock changed" sheared_hybrid_diagnostics(st)
+    @test_throws "clock changed" step!(st, species, 1 / 64)
+    @test st.step == 1
+    st.time = st.last_dt = 1 / 32
+    step!(st, species, 1 / 64)
+    @test H._checkpoint_state(st, species).time == 3 / 64
+end

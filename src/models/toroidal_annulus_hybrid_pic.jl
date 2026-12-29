@@ -112,6 +112,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     time::T
     step::Int
     last_dt::T
+    _accepted_clock::Tuple{T,Int,T}
     initial_energy::_CompositeQ
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
@@ -191,6 +192,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             time,
             step,
             last_dt,
+            (time, step, last_dt),
             initial_energy,
             controller_work,
             stage_defect,
@@ -1321,6 +1323,8 @@ function _tah_live_phase(st, species)
     st.rf_heating === nothing ||
         isequal((st.rf_elapsed, st.rf_opening), st._committed_rf_clock) ||
         throw(ArgumentError("annular RF clock differs from the accepted interval"))
+    isequal((st.time, st.step, st.last_dt), st._accepted_clock) ||
+        throw(ArgumentError("mapped hybrid clock changed since publication"))
     return metric, reservoirs
 end
 
@@ -1381,6 +1385,7 @@ function _tah_publish!(
     st._committed = stage
     st.work.endpoint = old
     st.time, st.step, st.last_dt = time, count, h
+    st._accepted_clock = (time, count, h)
     st.initial_energy, st.controller_work = initial, controller
     st.stage_defect, st.rk_defect = defect, rk
     st.rf_elapsed, st.rf_opening = rf_elapsed, rf_opening

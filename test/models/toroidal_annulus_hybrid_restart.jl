@@ -426,3 +426,18 @@ end
         "must be finite and non-negative" => faces((; BATH..., initial_temperature = -1.0), 0.0),
     )
 end
+
+@testset "The live annular clock belongs to the published phase" begin
+    st, ions = advanced()
+    step!(st, ions, STEP)
+    old = st.last_report
+    st.time = 3STEP
+    st.last_report = change(old; time = st.time)
+    @test_throws "clock changed" H._checkpoint_state(st, ions)
+    @test_throws "clock changed" step!(st, ions, STEP)
+    @test st.step == 2
+    st.time = 2STEP
+    st.last_report = old
+    step!(st, ions, STEP / 64)
+    @test H._checkpoint_state(st, ions).time == 2STEP + STEP / 64
+end

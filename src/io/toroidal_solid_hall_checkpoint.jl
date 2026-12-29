@@ -168,6 +168,7 @@ function _tsh_restore!(st, s)
         opening = s.opening === nothing ? nothing : copy(s.opening)
         st.state, st.opening = state, opening
         st.time, st.step, st.last_dt, st.opening_time = s.time, s.step, s.last_dt, s.opening_time
+        st._accepted_clock = (st.time, st.step, st.last_dt, st.opening_time)
         st.initial_energy, st.initial_toroidal_flux = s.initial_energy, s.initial_toroidal_flux
         st.prior_work, st.last_work, st.total_work = s.prior_work, s.last_work, s.total_work
         st

@@ -72,6 +72,7 @@ mutable struct ToroidalSolidHybridPIC{T,C,S} <: AbstractIntegrator
     step::Int
     last_dt::T
     opening_time::T
+    _accepted_clock::Tuple{T,Int,T,T}
     opening::Union{Nothing,_TSLOpening{T}}
     initial_energy::_CompositeQ
     initial_toroidal_flux::_CompositeQ
@@ -379,6 +380,7 @@ function ToroidalSolidHybridPIC(
         0,
         zero(T),
         zero(T),
+        (zero(T), 0, zero(T), zero(T)),
         nothing,
         _tsl_energy(state),
         sum(flux),
@@ -520,6 +522,8 @@ end
 
 function _tsl_boundary(st)
     _tsl_require_canonical(st)
+    isequal((st.time, st.step, st.last_dt, st.opening_time), st._accepted_clock) ||
+        throw(ArgumentError("solid toroidal clock changed since publication"))
     state = st.state
     _tsh_flux(st, state.magnetic) == st.initial_toroidal_flux &&
         _tsl_energy(state) - st.initial_energy == _tsl_work_defect(st.total_work) ||
@@ -534,6 +538,7 @@ function init!(st::ToroidalSolidHybridPIC{T}) where {T}
         flux, work = _tsh_flux(st, state.magnetic), _tsl_zero_work()
         st.state = state
         st.time, st.step, st.last_dt, st.opening_time = zero(T), 0, zero(T), zero(T)
+        st._accepted_clock = (zero(T), 0, zero(T), zero(T))
         st.opening = nothing
         st.initial_energy, st.initial_toroidal_flux = _tsl_energy(state), flux
         st.prior_work, st.last_work, st.total_work, st.last_continuity =
@@ -558,6 +563,7 @@ function step!(st::ToroidalSolidHybridPIC{T}, dt::Real) where {T}
         opening = _TSLOpening(old.motion, old.magnetic)
         st.opening, st.opening_time = opening, st.time
         st.state, st.time, st.step, st.last_dt = state, time, step, h
+        st._accepted_clock = (time, step, h, st.opening_time)
         st.prior_work, st.last_work, st.total_work, st.last_continuity =
             prior, last, total, continuity
         st

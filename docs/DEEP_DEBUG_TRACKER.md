@@ -2983,6 +2983,14 @@ CIC and TSC retain small signed seam distances. [Host arithmetic](../benchmark/m
 passed 1,746 comparisons. The Apple device tests are registered
 but remain physically unverified.
 
+P19 and P20, A270. [Mapped model controls](../benchmark/measurements/mapped_replay_2026_12_30/README.md)
+reproduced 38 failed assertions and two errors on seven test files.
+All 3,584 assertions passed with accepted clocks, the solid opening
+count, RF exposure bounds and a finite toroidal RK4 recovery. The
+four-bit exposure experiment still admits some impossible histories.
+The independent wall calculation confirms reduced axial induction
+order at the boundary.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

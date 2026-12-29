@@ -1,0 +1,737 @@
+[testset] depth=2 seconds=46.5 compile=46.4 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=9.6 compile=8.3 name=A restart continues the schedule
+[testset] depth=2 seconds=2.7 compile=2.6 name=A different exact sum can round to the same accepted RF clock
+[testset] depth=2 seconds=5.0 compile=3.9 name=Material steps resolve RF events with two exact halves in Float32
+[testset] depth=2 seconds=5.1 compile=4.0 name=Material steps resolve RF events with two exact halves in Float64
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:179
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:192 [inlined]
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:179
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:192 [inlined]
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:179
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:192 [inlined]
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:179
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:192 [inlined]
+
+The last RF step can cross into coarser clock spacing: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=2 seconds=1.4 compile=1.2 name=The last RF step can cross into coarser clock spacing
+
+Exact RF histories through narrow clock spacings in Float32: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:247 [inlined]
+
+Exact RF histories through narrow clock spacings in Float32: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float32: Test Failed at <checkout>\test\electrons\annulus_rf_heating.jl:249
+  Expression: rf.cumulative_work == count * Q(h) * rf.annulus_power
+   Evaluated: 15581963266238300858302611101168993625//3794275180128377091639574036764685364535950857523710002444946112771297432041422848 == 3116392653247660171660522220233798725//948568795032094272909893509191171341133987714380927500611236528192824358010355712
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:249 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float32: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:247 [inlined]
+
+Exact RF histories through narrow clock spacings in Float32: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float32: Test Failed at <checkout>\test\electrons\annulus_rf_heating.jl:249
+  Expression: rf.cumulative_work == count * Q(h) * rf.annulus_power
+   Evaluated: 21814748572733621201623655541636591075//1897137590064188545819787018382342682267975428761855001222473056385648716020711424 == 9349177959742980514981566660701396175//948568795032094272909893509191171341133987714380927500611236528192824358010355712
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:249 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float32: Test Failed at <checkout>\test\electrons\annulus_rf_heating.jl:252
+  Expression: !(H._tah_rf_elapsed_valid(5 * Q(tick), 3tick, 4tick, 4, tick))
+   Evaluated: !(H._tah_rf_elapsed_valid(5//713623846352979940529142984724747568191373312, 4.0f-45, 6.0f-45, 4, 1.0f-45))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:252 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=2 seconds=1.0 compile=0.2 name=Exact RF histories through narrow clock spacings in Float32
+
+Exact RF histories through narrow clock spacings in Float64: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:247 [inlined]
+
+Exact RF histories through narrow clock spacings in Float64: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float64: Test Failed at <checkout>\test\electrons\annulus_rf_heating.jl:249
+  Expression: rf.cumulative_work == count * Q(h) * rf.annulus_power
+   Evaluated: 347489348900672814191584541429872401466088351506349370126881416551474321806569125//23999057691437043887069202423019124410998207175174304630946604575129749712063628468040331104354675761614575726371131279373344982544668565348549285431167703402517242737236645905282861128379442991337253774889339669995479524728138451967041446443129483042459420318088641545704892277675025877361714278865150595073024618990975056270233334572466675730583270985368637055741378830046740949908011306010433632075776 == 69497869780134562838316908285974480293217670301269874025376283310294864361313825//5999764422859260971767300605754781102749551793793576157736651143782437428015907117010082776088668940403643931592782819843336245636167141337137321357791925850629310684309161476320715282094860747834313443722334917498869881182034612991760361610782370760614855079522160386426223069418756469340428569716287648768256154747743764067558333643116668932645817746342159263935344707511685237477002826502608408018944
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:249 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float64: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: exposure differs from the completed clock
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:247 [inlined]
+
+Exact RF histories through narrow clock spacings in Float64: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.rf_elapsed"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float64: Test Failed at <checkout>\test\electrons\annulus_rf_heating.jl:249
+  Expression: rf.cumulative_work == count * Q(h) * rf.annulus_power
+   Evaluated: 486485088460941939868218358001821362052523692108889118177633983172064050529196775//11999528845718521943534601211509562205499103587587152315473302287564874856031814234020165552177337880807287863185565639686672491272334282674274642715583851701258621368618322952641430564189721495668626887444669834997739762364069225983520723221564741521229710159044320772852446138837512938680857139432575297536512309495487528135116667286233337865291635492684318527870689415023370474954005653005216816037888 == 208493609340403688514950724857923440879653010903809622076128849930884593083941475//5999764422859260971767300605754781102749551793793576157736651143782437428015907117010082776088668940403643931592782819843336245636167141337137321357791925850629310684309161476320715282094860747834313443722334917498869881182034612991760361610782370760614855079522160386426223069418756469340428569716287648768256154747743764067558333643116668932645817746342159263935344707511685237477002826502608408018944
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:249 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Exact RF histories through narrow clock spacings in Float64: Test Failed at <checkout>\test\electrons\annulus_rf_heating.jl:252
+  Expression: !(H._tah_rf_elapsed_valid(5 * Q(tick), 3tick, 4tick, 4, tick))
+   Evaluated: !(H._tah_rf_elapsed_valid(5//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784, 1.5e-323, 2.0e-323, 4, 5.0e-324))
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\electrons\annulus_rf_heating.jl:252 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=2 seconds=1.6 compile=0.4 name=Exact RF histories through narrow clock spacings in Float64
+[testset] depth=1 seconds=74.2 compile=67.9 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=2.7 compile=2.7 name=Sheared ions cannot overwrite the grid in Float32
+[testset] depth=2 seconds=2.3 compile=2.3 name=Sheared ions cannot overwrite the grid in Float64
+[testset] depth=2 seconds=1.4 compile=1.4 name=A density wave gives the pressure force and all sums
+[testset] depth=2 seconds=2.6 compile=1.1 name=A restart repeats the run, and a damaged file is refused
+[testset] depth=2 seconds=2.1 compile=1.6 name=Rejected steps change nothing, and invalid input is reported
+
+A plausible replacement clock cannot move the accepted shear wave: Test Failed at <checkout>\test\models\sheared_hybrid.jl:560
+  Expression: sheared_hybrid_diagnostics(st)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\sheared_hybrid.jl:557
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\sheared_hybrid.jl:560 [inlined]
+
+A plausible replacement clock cannot move the accepted shear wave: Test Failed at <checkout>\test\models\sheared_hybrid.jl:561
+  Expression: step!(st, species, 1 / 64)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\sheared_hybrid.jl:557
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\sheared_hybrid.jl:561 [inlined]
+
+A plausible replacement clock cannot move the accepted shear wave: Test Failed at <checkout>\test\models\sheared_hybrid.jl:562
+  Expression: st.step == 1
+   Evaluated: 2 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\sheared_hybrid.jl:557
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\models\sheared_hybrid.jl:562 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=1 seconds=17.3 compile=14.2 name=models/sheared_hybrid.jl
+[testset] depth=2 seconds=2.3 compile=2.0 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.4 compile=0.8 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=2.1 compile=1.7 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.5 compile=1.3 name=A damaged state is refused
+[testset] depth=2 seconds=2.0 compile=1.7 name=A state fits only an equal model
+[testset] depth=2 seconds=2.3 compile=2.3 name=Models without a valid plasma are refused
+
+The live annular clock belongs to the published phase: Test Failed at <checkout>\test\models\toroidal_annulus_hybrid_restart.jl:436
+  Expression: H._checkpoint_state(st, ions)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_annulus_hybrid_restart.jl:431
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_annulus_hybrid_restart.jl:436 [inlined]
+
+The live annular clock belongs to the published phase: Test Failed at <checkout>\test\models\toroidal_annulus_hybrid_restart.jl:437
+  Expression: step!(st, ions, STEP)
+    Expected: "clock changed"
+     Message: "ArgumentError: annular particle stage leaves its admitted radial interval"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_annulus_hybrid_restart.jl:431
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_annulus_hybrid_restart.jl:437 [inlined]
+[testset] depth=1 seconds=13.2 compile=10.8 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=2.5 compile=2.5 name=A uniform physical population stays uniform up to the axis and wall
+[testset] depth=2 seconds=1.3 compile=1.3 name=Virtual work of Ampère, ion gather and the moving Hall plasma
+[testset] depth=2 seconds=1.2 compile=1.1 name=Wall exclusion, clock provenance and weighted range in Float32
+[testset] depth=2 seconds=2.1 compile=0.9 name=Rejection, recovery and latest-step replay
+
+A contained ion with finite energy and large velocity in Float32: Error During Test at <checkout>\test\models\toroidal_hybrid_pic.jl:500
+  Got exception outside of a @test
+  ArgumentError: invalid toroidal ion phase or precision
+  Stacktrace:
+    [1] _tg_validate_state(g::ToroidalGrid{Float32}, config::@NamedTuple{grid::Tuple{Float32, Float32, Tuple{Int64, Int64, Int64}}, permeability::Float32, background_charge_density::Float32, toroidal_field::Float32, q::Float32, m::Float32, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}}, s::@NamedTuple{potential::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}, x::Vector{Tuple{Float32, Float32, Float32}}, v::Vector{Tuple{Float32, Float32, Float32}}})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:40
+    [2] _tg_rhs(g::ToroidalGrid{Float32}, metrics::@NamedTuple{volume::Matrix{Float32}, area::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}, hodge::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, config::@NamedTuple{grid::Tuple{Float32, Float32, Tuple{Int64, Int64, Int64}}, permeability::Float32, background_charge_density::Float32, toroidal_field::Float32, q::Float32, m::Float32, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}}, s::@NamedTuple{potential::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}, x::Vector{Tuple{Float32, Float32, Float32}}, v::Vector{Tuple{Float32, Float32, Float32}}}, legacy::Bool, weights::@NamedTuple{radial::Matrix{Tuple{Float32, Float32}}, fan::Vector{Float32}, polar::Vector{Tuple{Float64, Float64}}, offset::Vector{Int64}, rounded_axis::Bool})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:73
+    [3] _tg_endpoint
+      @ <checkout>\src\models\toroidal_hybrid_pic.jl:215 [inlined]
+    [4] _tg_rk4(g::ToroidalGrid{Float32}, metrics::@NamedTuple{volume::Matrix{Float32}, area::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}, hodge::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, config::@NamedTuple{grid::Tuple{Float32, Float32, Tuple{Int64, Int64, Int64}}, permeability::Float32, background_charge_density::Float32, toroidal_field::Float32, q::Float32, m::Float32, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}}, old::@NamedTuple{potential::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}, x::Vector{Tuple{Float32, Float32, Float32}}, v::Vector{Tuple{Float32, Float32, Float32}}}, h::Float32, schema::Int64)
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:354
+    [5] _tg_rk4
+      @ <checkout>\src\models\toroidal_hybrid_pic.jl:340 [inlined]
+    [6] (::HybridPlasmaPIC.var"#step!##49#step!##50"{Float32, ToroidalHybridPIC{Float32, @NamedTuple{grid::Tuple{Float32, Float32, Tuple{Int64, Int64, Int64}}, permeability::Float32, background_charge_density::Float32, toroidal_field::Float32, q::Float32, m::Float32, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}}}, Float32})(metrics::@NamedTuple{volume::Matrix{Float32}, area::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}, hodge::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:374
+    [7] _tg_operation(f::HybridPlasmaPIC.var"#step!##49#step!##50"{Float32, ToroidalHybridPIC{Float32, @NamedTuple{grid::Tuple{Float32, Float32, Tuple{Int64, Int64, Int64}}, permeability::Float32, background_charge_density::Float32, toroidal_field::Float32, q::Float32, m::Float32, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}}}, Float32}, st::ToroidalHybridPIC{Float32, @NamedTuple{grid::Tuple{Float32, Float32, Tuple{Int64, Int64, Int64}}, permeability::Float32, background_charge_density::Float32, toroidal_field::Float32, q::Float32, m::Float32, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}}})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:294
+    [8] step!(st::ToroidalHybridPIC{Float32, @NamedTuple{grid::Tuple{Float32, Float32, Tuple{Int64, Int64, Int64}}, permeability::Float32, background_charge_density::Float32, toroidal_field::Float32, q::Float32, m::Float32, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}}}, dt::Float32)
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:368
+    [9] top-level scope
+      @ <checkout>\test\models\toroidal_hybrid_pic.jl:2072
+   [10] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [11] macro expansion
+      @ <checkout>\test\models\toroidal_hybrid_pic.jl:514 [inlined]
+   [12] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [13] run_file(file::String)
+      @ Main <checkout>\test\runtests.jl:70
+   [14] macro expansion
+      @ <checkout>\test\runtests.jl:89 [inlined]
+   [15] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [16] run_files(files::Vector{String})
+      @ Main <checkout>\test\runtests.jl:89
+   [17] top-level scope
+      @ <checkout>\test\runtests.jl:121
+   [18] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [19] macro expansion
+      @ <checkout>\test\runtests.jl:132 [inlined]
+   [20] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [21] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [22] _start()
+      @ Base .\client.jl:577
+
+A contained ion with finite energy and large velocity in Float64: Error During Test at <checkout>\test\models\toroidal_hybrid_pic.jl:500
+  Got exception outside of a @test
+  ArgumentError: invalid toroidal ion phase or precision
+  Stacktrace:
+    [1] _tg_validate_state(g::ToroidalGrid{Float64}, config::@NamedTuple{grid::Tuple{Float64, Float64, Tuple{Int64, Int64, Int64}}, permeability::Float64, background_charge_density::Float64, toroidal_field::Float64, q::Float64, m::Float64, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}}, s::@NamedTuple{potential::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, x::Vector{Tuple{Float64, Float64, Float64}}, v::Vector{Tuple{Float64, Float64, Float64}}})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:40
+    [2] _tg_rhs(g::ToroidalGrid{Float64}, metrics::@NamedTuple{volume::Matrix{Float64}, area::Tuple{Matrix{Float64}, Matrix{Float64}, Matrix{Float64}}, hodge::Tuple{Matrix{Float64}, Matrix{Float64}, Matrix{Float64}}}, config::@NamedTuple{grid::Tuple{Float64, Float64, Tuple{Int64, Int64, Int64}}, permeability::Float64, background_charge_density::Float64, toroidal_field::Float64, q::Float64, m::Float64, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}}, s::@NamedTuple{potential::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, x::Vector{Tuple{Float64, Float64, Float64}}, v::Vector{Tuple{Float64, Float64, Float64}}}, legacy::Bool, weights::@NamedTuple{radial::Matrix{Tuple{Float64, Float64}}, fan::Vector{Float64}, polar::Vector{Tuple{Float64, Float64}}, offset::Vector{Int64}, rounded_axis::Bool})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:73
+    [3] _tg_endpoint
+      @ <checkout>\src\models\toroidal_hybrid_pic.jl:215 [inlined]
+    [4] _tg_rk4(g::ToroidalGrid{Float64}, metrics::@NamedTuple{volume::Matrix{Float64}, area::Tuple{Matrix{Float64}, Matrix{Float64}, Matrix{Float64}}, hodge::Tuple{Matrix{Float64}, Matrix{Float64}, Matrix{Float64}}}, config::@NamedTuple{grid::Tuple{Float64, Float64, Tuple{Int64, Int64, Int64}}, permeability::Float64, background_charge_density::Float64, toroidal_field::Float64, q::Float64, m::Float64, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}}, old::@NamedTuple{potential::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, x::Vector{Tuple{Float64, Float64, Float64}}, v::Vector{Tuple{Float64, Float64, Float64}}}, h::Float64, schema::Int64)
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:354
+    [5] _tg_rk4
+      @ <checkout>\src\models\toroidal_hybrid_pic.jl:340 [inlined]
+    [6] (::HybridPlasmaPIC.var"#step!##49#step!##50"{Float64, ToroidalHybridPIC{Float64, @NamedTuple{grid::Tuple{Float64, Float64, Tuple{Int64, Int64, Int64}}, permeability::Float64, background_charge_density::Float64, toroidal_field::Float64, q::Float64, m::Float64, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}}}, Float64})(metrics::@NamedTuple{volume::Matrix{Float64}, area::Tuple{Matrix{Float64}, Matrix{Float64}, Matrix{Float64}}, hodge::Tuple{Matrix{Float64}, Matrix{Float64}, Matrix{Float64}}})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:374
+    [7] _tg_operation(f::HybridPlasmaPIC.var"#step!##49#step!##50"{Float64, ToroidalHybridPIC{Float64, @NamedTuple{grid::Tuple{Float64, Float64, Tuple{Int64, Int64, Int64}}, permeability::Float64, background_charge_density::Float64, toroidal_field::Float64, q::Float64, m::Float64, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}}}, Float64}, st::ToroidalHybridPIC{Float64, @NamedTuple{grid::Tuple{Float64, Float64, Tuple{Int64, Int64, Int64}}, permeability::Float64, background_charge_density::Float64, toroidal_field::Float64, q::Float64, m::Float64, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}}})
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:294
+    [8] step!(st::ToroidalHybridPIC{Float64, @NamedTuple{grid::Tuple{Float64, Float64, Tuple{Int64, Int64, Int64}}, permeability::Float64, background_charge_density::Float64, toroidal_field::Float64, q::Float64, m::Float64, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}}}, dt::Float64)
+      @ HybridPlasmaPIC <checkout>\src\models\toroidal_hybrid_pic.jl:368
+    [9] top-level scope
+      @ <checkout>\test\models\toroidal_hybrid_pic.jl:2072
+   [10] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [11] macro expansion
+      @ <checkout>\test\models\toroidal_hybrid_pic.jl:514 [inlined]
+   [12] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [13] run_file(file::String)
+      @ Main <checkout>\test\runtests.jl:70
+   [14] macro expansion
+      @ <checkout>\test\runtests.jl:89 [inlined]
+   [15] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [16] run_files(files::Vector{String})
+      @ Main <checkout>\test\runtests.jl:89
+   [17] top-level scope
+      @ <checkout>\test\runtests.jl:121
+   [18] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [19] macro expansion
+      @ <checkout>\test\runtests.jl:132 [inlined]
+   [20] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [21] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [22] _start()
+      @ Base .\client.jl:577
+[testset] depth=1 seconds=10.9 compile=8.5 name=models/toroidal_hybrid_pic.jl
+[testset] depth=2 seconds=9.7 compile=9.6 name=Each law of the wall has its own format
+[testset] depth=2 seconds=7.9 compile=7.7 name=Float32 mixed walls retain the original thermal slot after compaction
+
+A solid electrostatic opening must admit every preceding advance: Test Failed at <checkout>\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: lacks its opening phase
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:73
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:80 [inlined]
+
+A solid electrostatic opening must admit every preceding advance: Test Failed at <checkout>\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.step"])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=2 seconds=1.8 compile=1.8 name=A solid electrostatic opening must admit every preceding advance
+[testset] depth=2 seconds=1.0 compile=0.5 name=A restart repeats the contacts with a tangential wall
+[testset] depth=2 seconds=1.1 compile=0.8 name=A restart repeats the contacts with a thermal wall
+[testset] depth=2 seconds=1.2 compile=0.9 name=A restart repeats the contacts with a collecting wall
+[testset] depth=2 seconds=1.1 compile=0.8 name=A restart repeats the contacts with a mixed wall
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:151
+  Expression: toroidal_solid_diagnostics(st)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:149
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:151 [inlined]
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:152
+  Expression: step!(st, 1 / 64)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:149
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:152 [inlined]
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:153
+  Expression: st.step == 1
+   Evaluated: 2 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:149
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\models\toroidal_solid_electrostatic_restart.jl:153 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=1 seconds=27.8 compile=24.6 name=models/toroidal_solid_electrostatic_restart.jl
+[testset] depth=2 seconds=3.9 compile=3.8 name=The fields satisfy the laws of Ampère, Ohm and Faraday
+[testset] depth=2 seconds=2.0 compile=0.7 name=A restart repeats the run
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_hall.jl:279
+  Expression: toroidal_solid_diagnostics(st)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_solid_hall.jl:277
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_solid_hall.jl:279 [inlined]
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_hall.jl:280
+  Expression: step!(st, 1 / 64)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_solid_hall.jl:277
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_solid_hall.jl:280 [inlined]
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_hall.jl:281
+  Expression: st.step == 1
+   Evaluated: 2 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\toroidal_solid_hall.jl:277
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\models\toroidal_solid_hall.jl:281 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=1 seconds=9.4 compile=7.4 name=models/toroidal_solid_hall.jl
+[testset] depth=2 seconds=2.9 compile=2.9 name=Fields and ions satisfy the equations of motion
+[testset] depth=2 seconds=2.7 compile=2.2 name=A compressional wave turns by the Hall drift
+[testset] depth=2 seconds=2.8 compile=0.7 name=A restart repeats the run
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_hybrid_pic.jl:282
+  Expression: toroidal_solid_diagnostics(st)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_solid_hybrid_pic.jl:280
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_solid_hybrid_pic.jl:282 [inlined]
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_hybrid_pic.jl:283
+  Expression: step!(st, 1 / 64)
+    Expected: clock changed
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\toroidal_solid_hybrid_pic.jl:280
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\toroidal_solid_hybrid_pic.jl:283 [inlined]
+
+Only a published clock can start the next solid toroidal step: Test Failed at <checkout>\test\models\toroidal_solid_hybrid_pic.jl:284
+  Expression: st.step == 1
+   Evaluated: 2 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\models\toroidal_solid_hybrid_pic.jl:280
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\models\toroidal_solid_hybrid_pic.jl:284 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=1 seconds=10.0 compile=6.7 name=models/toroidal_solid_hybrid_pic.jl
+[testset] depth=0 seconds=163.4 compile=140.4 name=HybridPlasmaPIC
+Test Summary:                                                                | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                                              | 3492    38      2   3532  2m43.4s
+  electrons/annulus_rf_heating.jl                                            |  203    22           225  1m14.2s
+    A step applies the mean power of its schedule                            |    8                   8    46.5s
+    The work is the integral of the power, with a schedule                   |   25                  25     0.3s
+    The work is the integral of the power, with a schedule and a limit       |   30                  30     0.3s
+    The work is the integral of the power, with a limit                      |   30                  30     0.4s
+    A restart continues the schedule                                         |   23                  23     9.6s
+    A different exact sum can round to the same accepted RF clock            |   16                  16     2.7s
+    Material steps resolve RF events with two exact halves in Float32        |   17                  17     5.0s
+    Material steps resolve RF events with two exact halves in Float64        |   17                  17     5.1s
+    The last RF step can cross into coarser clock spacing                    |    6     8            14     1.4s
+    The RF sum can retain a step hidden by clock rounding                    |   20                  20     0.0s
+    Refused schedules                                                        |    7                   7     0.1s
+    Exact RF histories through narrow clock spacings in Float32              |    2     7             9     1.0s
+    Exact RF histories through narrow clock spacings in Float64              |    2     7             9     1.6s
+  models/sheared_hybrid.jl                                                   | 1696     3          1699    17.3s
+    The map keeps the position under translations of any size                |   12                  12     0.6s
+    Particle and metric rates are rounded once from the exact value          |  884                 884     0.6s
+    The divergence maxima equal those over all exact modes                   |    8                   8     0.7s
+    Sheared ions cannot overwrite the grid in Float32                        |   12                  12     2.7s
+    Sheared ions cannot overwrite the grid in Float64                        |   12                  12     2.3s
+    Whole periods of free drift preserve a sheared lattice in Float32        |   17                  17     0.1s
+    Whole periods of free drift preserve a sheared lattice in Float64        |   17                  17     0.2s
+    A circular wave follows its discrete dispersion relation                 |  452                 452     0.4s
+    A gather rounds the exact sum over its stencil once                      |    1                   1     0.1s
+    A quiet load divides each cell evenly                                    |    7                   7     0.1s
+    A density wave gives the pressure force and all sums                     |  101                 101     1.4s
+    Diagnostics give the energy, charge and work of the wave                 |    9                   9     0.1s
+    A restart repeats the run, and a damaged file is refused                 |   47                  47     2.6s
+    The magnetic divergence ignores only line constants in Float32           |   13                  13     0.6s
+    The magnetic divergence ignores only line constants in Float64           |   13                  13     0.4s
+    A relative block tolerance cannot erase positive pressure                |   13                  13     0.7s
+    A stored electric peak must still resolve an underflowing product        |    5                   5     0.2s
+    Rejected steps change nothing, and invalid input is reported             |   72                  72     2.1s
+    A plausible replacement clock cannot move the accepted shear wave        |    1     3             4     0.0s
+  models/toroidal_annulus_hybrid_restart.jl                                  |  216     2           218    13.2s
+    A run restarts bit for bit                                               |    5                   5     2.3s
+    The latest interval must advance the annular clock                       |    5                   5     0.3s
+    Steps outside the scheme change nothing                                  |   17                  17     1.4s
+    Only one operation runs at a time                                        |   10                  10     0.3s
+    A model that was changed by hand is refused                              |   90                  90     2.1s
+    A damaged state is refused                                               |   26                  26     1.5s
+    A state fits only an equal model                                         |   19                  19     2.0s
+    Models without a valid plasma are refused                                |   42                  42     2.3s
+    The live annular clock belongs to the published phase                    |    2     2             4     0.5s
+  models/toroidal_hybrid_pic.jl                                              |  946            2    948    10.9s
+    Tangential line integrals up to the PEC in Float32                       |  163                 163     0.6s
+    Tangential line integrals up to the PEC in Float64                       |  163                 163     0.1s
+    Oriented fluxes of a uniform vertical field in Float32                   |   70                  70     0.4s
+    Oriented fluxes of a uniform vertical field in Float64                   |   70                  70     0.2s
+    A uniform physical population stays uniform up to the axis and wall      |   12                  12     2.5s
+    The first Cartesian moment has no leading radial shift                   |   18                  18     0.1s
+    Virtual work of Ampère, ion gather and the moving Hall plasma            |  268                 268     1.3s
+    Wall exclusion, clock provenance and weighted range in Float32           |   36                  36     1.2s
+    Wall exclusion, clock provenance and weighted range in Float64           |   36                  36     0.4s
+    Both ions and fluxes converge at RK4 order on a smooth segment           |    8                   8     0.0s
+    A rounded cylindrical radius cannot move an ion onto the axis in Float32 |    5                   5     0.2s
+    A rounded cylindrical radius cannot move an ion onto the axis in Float64 |    5                   5     0.1s
+    An ion passes through the axis, and the vacuum field is stationary       |    8                   8     0.4s
+    Rejection, recovery and latest-step replay                               |   43                  43     2.1s
+    A schema 1 opening survives until the first new step                     |   13                  13     0.4s
+    A schema 2 opening survives until the first new step                     |   13                  13     0.2s
+    A schema 3 opening survives until the first new step                     |   13                  13     0.2s
+    A contained ion with finite energy and large velocity in Float32         |    1            1      2     0.2s
+    A contained ion with finite energy and large velocity in Float64         |    1            1      2     0.1s
+  models/toroidal_solid_electrostatic_restart.jl                             |   93     5            98    27.8s
+    Each law of the wall has its own format                                  |    2                   2     9.7s
+    Float32 mixed walls retain the original thermal slot after compaction    |    8                   8     7.9s
+    A solid electrostatic opening must admit every preceding advance         |    2     2             4     1.8s
+    A restart repeats free flights                                           |   20                  20     0.8s
+    A restart repeats the contacts with a specular wall                      |    9                   9     0.8s
+    A restart repeats the contacts with a normal wall                        |    9                   9     0.8s
+    A restart repeats the contacts with a tangential wall                    |   10                  10     1.0s
+    A restart repeats the contacts with a thermal wall                       |   11                  11     1.1s
+    A restart repeats the contacts with a collecting wall                    |   11                  11     1.2s
+    A restart repeats the contacts with a mixed wall                         |   10                  10     1.1s
+    Only a published clock can start the next solid toroidal step            |    1     3             4     0.2s
+  models/toroidal_solid_hall.jl                                              |  209     3           212     9.4s
+    The fields satisfy the laws of Ampère, Ohm and Faraday                   |  119                 119     3.9s
+    A field proportional to 1/R carries no current                           |    3                   3     0.7s
+    Diffusion follows the lowest modes of a square column                    |    2                   2     0.5s
+    The time integration has the fourth order                                |    3                   3     0.5s
+    A restart repeats the run                                                |   31                  31     2.0s
+    The opening clock has room for every earlier solid Hall step             |    4                   4     0.2s
+    Absent Hall loads cannot contribute earlier work                         |   24                  24     0.6s
+    Refused steps and inputs                                                 |   19                  19     0.7s
+    The scaled mass matrix rounds its product once                           |    3                   3     0.1s
+    Only a published clock can start the next solid toroidal step            |    1     3             4     0.0s
+  models/toroidal_solid_hybrid_pic.jl                                        |  129     3           132    10.0s
+    Fields and ions satisfy the equations of motion                          |    9                   9     2.9s
+    Energy, canonical momentum and flux are kept                             |   13                  13     0.6s
+    A compressional wave turns by the Hall drift                             |    2                   2     2.7s
+    A restart repeats the run                                                |   39                  39     2.8s
+    Replay checks the carried momentum before rounding the velocity          |   38                  38     0.2s
+    The fixed ion inventory agrees with the checkpoint                       |   12                  12     0.0s
+    Refused steps and inputs                                                 |   15                  15     0.5s
+    Only a published clock can start the next solid toroidal step            |    1     3             4     0.1s
+ERROR: LoadError: Some tests did not pass: 3492 passed, 38 failed, 2 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1

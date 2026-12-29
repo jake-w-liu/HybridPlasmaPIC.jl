@@ -1,0 +1,35 @@
+face cases 24 max RMS gap 2.2537511130613086e-07 max absolute gap in relative L2 2.43508562164374e-06
+current 16 relative wall axis interior last3pct [2.94160015e-02 7.29894192e-02 2.06798042e-02 2.08136240e-02
+ 7.55684780e+01] rates [0. 0.]
+current 32 relative wall axis interior last3pct [7.18653517e-03 2.06206605e-02 5.75042925e-03 6.06864929e-03
+ 5.78489670e+01] rates [2.03323287 1.8235968 ]
+current 64 relative wall axis interior last3pct [1.75554980e-03 5.47639273e-03 1.80340301e-03 1.71352435e-03
+ 3.81256045e+01] rates [2.03337345 1.91279273]
+current 128 relative wall axis interior last3pct [4.32074306e-04 1.41095945e-03 7.04539686e-04 4.61126823e-04
+ 2.24730034e+01] rates [2.02257158 1.95654938]
+axial 16 relative wall axis interior last3pct [5.66208843e-02 1.49601741e-02 1.32014277e-02 1.38293708e-03
+ 9.75840000e+01] rates [0. 0.]
+axial 32 relative wall axis interior last3pct [2.06370273e-02 7.64346627e-03 6.72372638e-03 3.47340526e-04
+ 9.85726624e+01] rates [1.45609911 0.96882801]
+axial 64 relative wall axis interior last3pct [7.39945111e-03 3.87016277e-03 3.37771665e-03 8.92956687e-05
+ 9.91883359e+01] rates [1.47974501 0.9818328 ]
+axial 128 relative wall axis interior last3pct [2.63334219e-03 1.94825789e-03 1.69086150e-03 2.32351766e-05
+ 9.95444959e+01] rates [1.49052325 0.99020958]
+geometry (3, 5, 2.75, 1) partition 3.3306690738754696e-16 range 0.0 0.9908532213270919 scaled work gap 6.463559723262335e-18 max density gap 6.661338147750939e-16
+   mutant radial max density gap 0.09504701848098107
+   mutant angular max density gap 0.01912768056314018
+   mutant fan max density gap 0.0021963159651839925
+geometry (3, 4, 1.01, 1) partition 3.3306690738754696e-16 range 0.0 0.9951589437395352 scaled work gap 2.9214451610057986e-18 max density gap 8.881784197001252e-16
+   mutant radial max density gap 0.11088962403297331
+   mutant angular max density gap 0.29195223023185046
+   mutant fan max density gap 0.007719431182638514
+geometry (5, 7, 3.1, 0.9) partition 3.3306690738754696e-16 range 0.0 0.9904750313885843 scaled work gap 8.709101544851464e-18 max density gap 6.661338147750939e-16
+   mutant radial max density gap 0.08934553972720272
+   mutant angular max density gap 0.00972520791319309
+   mutant fan max density gap 0.0011272886988501485
+float32 opening 1e-45 positive representable ticks through opening 1 last_dt 0.03125 saved time 0.03125 step 2 reachable, step 3 impossible
+float32 valid public time 0.046875 edited time after re-publication 0.078125
+float64 opening 5e-324 positive representable ticks through opening 1 last_dt 0.03125 saved time 0.03125 step 2 reachable, step 3 impossible
+float64 valid public time 0.046875 edited time after re-publication 0.078125
+Case44 historical checks 49 unique 49 passing 49
+Failures []

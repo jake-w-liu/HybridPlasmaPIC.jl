@@ -144,3 +144,14 @@ end
     check_damage(advance!(torus(law)), rows...)
     @test toroidal_solid_diagnostics(advance!(torus(law))).wall_contacts >= 4
 end
+
+@testset "Only a published clock can start the next solid toroidal step" begin
+    st = step!(torus(:reject, disk((2, 8))), 1 / 32)
+    st.time = 1 / 16
+    @test_throws "clock changed" toroidal_solid_diagnostics(st)
+    @test_throws "clock changed" step!(st, 1 / 64)
+    @test st.step == 1
+    st.time = 1 / 32
+    step!(st, 1 / 64)
+    @test H._checkpoint_state(st).time == 3 / 64
+end

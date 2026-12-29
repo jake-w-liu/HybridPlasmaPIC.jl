@@ -272,3 +272,14 @@ end
         @test mul!(zeros(n), A, input) == exact(input)
     end
 end
+
+@testset "Only a published clock can start the next solid toroidal step" begin
+    st = step!(ToroidalSolidHall(BOX), 1 / 32)
+    st.time = 1 / 16
+    @test_throws "clock changed" toroidal_solid_diagnostics(st)
+    @test_throws "clock changed" step!(st, 1 / 64)
+    @test st.step == 1
+    st.time = 1 / 32
+    step!(st, 1 / 64)
+    @test H._tsh_checkpoint_snapshot(st).time == 3 / 64
+end

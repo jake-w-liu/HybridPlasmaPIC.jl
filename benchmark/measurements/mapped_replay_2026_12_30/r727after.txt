@@ -1,0 +1,48 @@
+[testset] depth=2 seconds=39.5 compile=39.4 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=8.4 compile=7.4 name=A restart continues the schedule
+[testset] depth=2 seconds=2.3 compile=2.2 name=A different exact sum can round to the same accepted RF clock
+[testset] depth=2 seconds=4.4 compile=3.5 name=Material steps resolve RF events with two exact halves in Float32
+[testset] depth=2 seconds=4.9 compile=3.6 name=Material steps resolve RF events with two exact halves in Float64
+[testset] depth=2 seconds=1.0 compile=0.2 name=Exact RF histories through narrow clock spacings in Float32
+[testset] depth=2 seconds=1.2 compile=0.3 name=Exact RF histories through narrow clock spacings in Float64
+[testset] depth=1 seconds=63.5 compile=57.7 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=2.5 compile=2.5 name=Sheared ions cannot overwrite the grid in Float32
+[testset] depth=2 seconds=2.5 compile=2.5 name=Sheared ions cannot overwrite the grid in Float64
+[testset] depth=2 seconds=1.1 compile=1.1 name=A density wave gives the pressure force and all sums
+[testset] depth=2 seconds=2.4 compile=1.0 name=A restart repeats the run, and a damaged file is refused
+[testset] depth=2 seconds=1.8 compile=1.4 name=Rejected steps change nothing, and invalid input is reported
+[testset] depth=1 seconds=15.8 compile=13.1 name=models/sheared_hybrid.jl
+[testset] depth=2 seconds=2.1 compile=1.8 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.1 compile=0.7 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=2.2 compile=1.8 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.3 compile=1.1 name=A damaged state is refused
+[testset] depth=2 seconds=1.7 compile=1.5 name=A state fits only an equal model
+[testset] depth=2 seconds=2.1 compile=2.1 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=11.5 compile=9.5 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=2.4 compile=2.4 name=A uniform physical population stays uniform up to the axis and wall
+[testset] depth=2 seconds=1.1 compile=1.1 name=Virtual work of Ampère, ion gather and the moving Hall plasma
+[testset] depth=2 seconds=1.1 compile=1.0 name=Wall exclusion, clock provenance and weighted range in Float32
+[testset] depth=2 seconds=2.0 compile=0.9 name=Rejection, recovery and latest-step replay
+[testset] depth=1 seconds=11.1 compile=8.4 name=models/toroidal_hybrid_pic.jl
+[testset] depth=2 seconds=9.0 compile=8.9 name=Each law of the wall has its own format
+[testset] depth=2 seconds=8.2 compile=7.9 name=Float32 mixed walls retain the original thermal slot after compaction
+[testset] depth=2 seconds=2.5 compile=2.5 name=A solid electrostatic opening must admit every preceding advance
+[testset] depth=2 seconds=1.1 compile=0.7 name=A restart repeats free flights
+[testset] depth=2 seconds=1.0 compile=0.4 name=A restart repeats the contacts with a specular wall
+[testset] depth=2 seconds=1.1 compile=0.7 name=A restart repeats the contacts with a tangential wall
+[testset] depth=2 seconds=1.5 compile=0.9 name=A restart repeats the contacts with a thermal wall
+[testset] depth=2 seconds=1.3 compile=0.9 name=A restart repeats the contacts with a collecting wall
+[testset] depth=2 seconds=1.5 compile=1.0 name=A restart repeats the contacts with a mixed wall
+[testset] depth=1 seconds=29.5 compile=25.9 name=models/toroidal_solid_electrostatic_restart.jl
+[testset] depth=2 seconds=4.6 compile=4.4 name=The fields satisfy the laws of Ampère, Ohm and Faraday
+[testset] depth=2 seconds=2.6 compile=0.8 name=A restart repeats the run
+[testset] depth=2 seconds=1.0 compile=0.8 name=Refused steps and inputs
+[testset] depth=1 seconds=11.3 compile=8.6 name=models/toroidal_solid_hall.jl
+[testset] depth=2 seconds=3.4 compile=3.3 name=Fields and ions satisfy the equations of motion
+[testset] depth=2 seconds=3.3 compile=2.6 name=A compressional wave turns by the Hall drift
+[testset] depth=2 seconds=3.2 compile=1.0 name=A restart repeats the run
+[testset] depth=1 seconds=11.4 compile=7.9 name=models/toroidal_solid_hybrid_pic.jl
+[testset] depth=0 seconds=154.5 compile=131.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3584   3584  2m34.5s
+exit = 0
