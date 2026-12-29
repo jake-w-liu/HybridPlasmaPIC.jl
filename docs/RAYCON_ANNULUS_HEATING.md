@@ -780,6 +780,20 @@ absorption for different opening pressures or densities. The
 include reversed D and He order and corrupt records that preserve
 the pressure product.
 
+Each live source also checks its opening samples against the available
+particles and energy. For a surface row with nonnegative weights w,
+let C be the largest w divided by the corresponding ring volume
+(one nodal volume times the number of toroidal sectors). A nonnegative
+field of volume integral S has a surface average of at most C S.
+The fixed particle weights bound each species' number and the total
+charge. The opening electron thermal energy bounds the projected
+pressure through its factor γ−1. Removing bulk velocity leaves a sum
+of ion pressures bounded by two thirds of the opening kinetic energy
+times C. These bounds allow for the represented CIC weights, rounding
+of the grid density and the independent rounding of both electron
+samples. They apply even when a ray misses the profile blend or only
+one receiver traces. They cannot reconstruct the earlier nodal fields.
+
 Splitting one species into two equal halves reproduced the single-species shares in the
 same run. The tests also trace deuterium with helium-4 and compare the electron
 density, its first two logarithmic derivatives inside both blends and the share of

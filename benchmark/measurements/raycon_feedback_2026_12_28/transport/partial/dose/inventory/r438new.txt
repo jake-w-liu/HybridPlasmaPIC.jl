@@ -1,0 +1,229 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r438-src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<scratch>\\r438dep\\Project.toml"
+args = (Float64, :single, :midpoint, false)
+ratios = (n = 29.511115374480983, pe = 28.733749151748054, pii = 29.511115374481008)
+(T = Float64, fl = :single, deposition = :midpoint, walls = false, what = :pe, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float64, fl = :single, deposition = :midpoint, walls = false, what = :pe, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float64, fl = :single, deposition = :midpoint, walls = false, what = :n, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+(T = Float64, fl = :single, deposition = :midpoint, walls = false, what = :n, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+(T = Float64, fl = :single, deposition = :midpoint, walls = false, what = :pi, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+(T = Float64, fl = :single, deposition = :midpoint, walls = false, what = :pi, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+Sys.maxrss() = 0x000000004dfbe000
+args = (Float32, :joint, :resolved, true)
+ratios = (n = 29.510997514811542, pe = 28.733636539807936, pii = 29.51099751481152)
+(T = Float32, fl = :joint, deposition = :resolved, walls = true, what = :pe, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float32, fl = :joint, deposition = :resolved, walls = true, what = :pe, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float32, fl = :joint, deposition = :resolved, walls = true, what = :n, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+(T = Float32, fl = :joint, deposition = :resolved, walls = true, what = :n, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+(T = Float32, fl = :joint, deposition = :resolved, walls = true, what = :pi, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+(T = Float32, fl = :joint, deposition = :resolved, walls = true, what = :pi, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+Sys.maxrss() = 0x000000004dfbe000
+args = (Float64, :multi, :resolved, false)
+ratios = (n = 29.511115374480983, pe = 28.733749151748054, pii = 29.511115374481008)
+(T = Float64, fl = :multi, deposition = :resolved, walls = false, what = :pe, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float64, fl = :multi, deposition = :resolved, walls = false, what = :pe, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float64, fl = :multi, deposition = :resolved, walls = false, what = :n, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+(T = Float64, fl = :multi, deposition = :resolved, walls = false, what = :n, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+(T = Float64, fl = :multi, deposition = :resolved, walls = false, what = :pi, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+(T = Float64, fl = :multi, deposition = :resolved, walls = false, what = :pi, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+Sys.maxrss() = 0x000000004dfbe000
+args = (Float32, :eonly, :midpoint, false)
+ratios = (n = 29.510996846384646, pe = 28.733636539807936, pii = NaN)
+(T = Float32, fl = :eonly, deposition = :midpoint, walls = false, what = :pe, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float32, fl = :eonly, deposition = :midpoint, walls = false, what = :pe, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float32, fl = :eonly, deposition = :midpoint, walls = false, what = :n, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+(T = Float32, fl = :eonly, deposition = :midpoint, walls = false, what = :n, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening density exceeds the total charge", step = 2)
+Sys.maxrss() = 0x000000004dfbe000
+args = (Float64, :ionly, :midpoint, true)
+ratios = (n = 29.51111537448098, pe = 28.733749151748054, pii = 29.511115374481008)
+(T = Float64, fl = :ionly, deposition = :midpoint, walls = true, what = :pe, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float64, fl = :ionly, deposition = :midpoint, walls = true, what = :pe, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening pressure exceeds the electron energy", step = 2)
+(T = Float64, fl = :ionly, deposition = :midpoint, walls = true, what = :n, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening density exceeds its population", step = 2)
+(T = Float64, fl = :ionly, deposition = :midpoint, walls = true, what = :n, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening density exceeds its population", step = 2)
+(T = Float64, fl = :ionly, deposition = :midpoint, walls = true, what = :pi, f = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+(T = Float64, fl = :ionly, deposition = :midpoint, walls = true, what = :pi, f = HybridPlasmaPIC.load_archive!, result = "ArgumentError: annular Raycon opening ion pressure exceeds kinetic energy", step = 2)
+Sys.maxrss() = 0x000000004dfbe000
+Test Summary:                            | Pass  Total     Time
+Physical bounds on saved opening moments |   96     96  1m02.2s
+perf,single,0,init,0.0175844,17868763,0.0,1308352512,54713,55269
+perf,single,0,advancing,0.0551785,15739495,0.0304513,1308352512,54713,55269
+perf,single,0,diag,0.003739,3002413,0.0,1308352512,54713,55269
+perf,single,0,raw,0.0208506,11080000,0.0,1308352512,54713,55269
+perf,single,0,archive,0.0227093,11223136,0.0,1308352512,54713,55269
+perf,single,0,read_raw,0.0161868,14415821,0.0,1308352512,54713,55269
+perf,single,0,read_archive,0.052465,16777481,0.0261549,1308352512,54713,55269
+perf,joint,0,init,0.0417609,46409639,0.0,1308352512,79181,79756
+perf,joint,0,advancing,0.3814731,221620057,0.1143681,1308352512,79181,79756
+perf,joint,0,diag,0.029434,27202702,0.0,1308352512,79181,79756
+perf,joint,0,raw,0.0649771,50864402,0.0,1308352512,79181,79756
+perf,joint,0,archive,0.1178904,51119202,0.0377729,1308352512,79181,79756
+perf,joint,0,read_raw,0.1195296,57912939,0.0402451,1308352512,79181,79756
+perf,joint,0,read_archive,0.073171,61703527,0.0,1308352512,79181,79756
+perf,multi,0,init,0.0765158,22458930,0.040131,1308352512,64668,65224
+perf,multi,0,advancing,0.0216906,22265214,0.0,1308352512,64668,65224
+perf,multi,0,diag,0.0049591,3929683,0.0,1308352512,64668,65224
+perf,multi,0,raw,0.0225565,13124071,0.0,1308352512,64668,65224
+perf,multi,0,archive,0.0247248,13381479,0.0,1308352512,64668,65224
+perf,multi,0,read_raw,0.0205748,17902565,0.0,1308352512,64668,65224
+perf,multi,0,read_archive,0.021571,20306673,0.0,1308352512,64668,65224
+perf,eonly,0,init,0.0125265,13978572,0.0,1308352512,27726,28282
+perf,eonly,0,advancing,0.0055793,5706090,0.0,1308352512,27726,28282
+perf,eonly,0,diag,0.002546,2470302,0.0,1308352512,27726,28282
+perf,eonly,0,raw,0.0144557,5016627,0.0,1308352512,27726,28282
+perf,eonly,0,archive,0.0145332,5103459,0.0,1308352512,27726,28282
+perf,eonly,0,read_raw,0.0102566,8078621,0.0,1308352512,27726,28282
+perf,eonly,0,read_archive,0.0111958,8925097,0.0,1308352512,27726,28282
+perf,ionly,0,init,0.0307324,28295403,0.0,1308352512,93145,93720
+perf,ionly,0,advancing,0.2207839,121780387,0.0407692,1308352512,93145,93720
+perf,ionly,0,diag,0.0208595,15777880,0.0,1308352512,93145,93720
+perf,ionly,0,raw,0.1022523,29753509,0.0388242,1308352512,93145,93720
+perf,ionly,0,archive,0.0494161,30010229,0.0,1308352512,93145,93720
+perf,ionly,0,read_raw,0.093568,32641110,0.0366865,1308352512,93145,93720
+perf,ionly,0,read_archive,0.0492553,34575357,0.0,1308352512,93145,93720
+perf,ionly,1,init,0.0321926,28295515,0.0,1310392320,93145,93720
+perf,ionly,1,advancing,0.2177776,121780419,0.0397885,1310392320,93145,93720
+perf,ionly,1,diag,0.0210565,15777752,0.0,1310392320,93145,93720
+perf,ionly,1,raw,0.1028442,29753333,0.0383419,1310392320,93145,93720
+perf,ionly,1,archive,0.0495699,30010389,0.0,1310392320,93145,93720
+perf,ionly,1,read_raw,0.0859698,32641094,0.0315582,1310392320,93145,93720
+perf,ionly,1,read_archive,0.0463887,34575437,0.0,1310392320,93145,93720
+perf,eonly,1,init,0.0129519,13978588,0.0,1313681408,27726,28282
+perf,eonly,1,advancing,0.0057997,5706042,0.0,1313681408,27726,28282
+perf,eonly,1,diag,0.0025692,2470270,0.0,1313681408,27726,28282
+perf,eonly,1,raw,0.0148043,5016627,0.0,1313681408,27726,28282
+perf,eonly,1,archive,0.0150699,5103443,0.0,1313681408,27726,28282
+perf,eonly,1,read_raw,0.0098726,8012902,0.0,1313681408,27726,28282
+perf,eonly,1,read_archive,0.0119513,8922834,0.0,1313681408,27726,28282
+perf,multi,1,init,0.0221059,22458946,0.0,1313681408,64668,65224
+perf,multi,1,advancing,0.0568519,22248823,0.0269038,1313681408,64668,65224
+perf,multi,1,diag,0.0050163,3913116,0.0,1313681408,64668,65224
+perf,multi,1,raw,0.0219403,13058512,0.0,1313681408,64668,65224
+perf,multi,1,archive,0.0232715,13315984,0.0,1313681408,64668,65224
+perf,multi,1,read_raw,0.0197408,17902421,0.0,1313681408,64668,65224
+perf,multi,1,read_archive,0.021396,20310136,0.0,1313681408,64668,65224
+perf,joint,1,init,0.0752982,46409575,0.0253121,1344581632,79181,79756
+perf,joint,1,advancing,0.3252109,221620089,0.0769237,1344581632,79181,79756
+perf,joint,1,diag,0.0804533,27202750,0.0375312,1344581632,79181,79756
+perf,joint,1,raw,0.0655853,50864274,0.0,1344581632,79181,79756
+perf,joint,1,archive,0.119099,51119346,0.0390316,1344581632,79181,79756
+perf,joint,1,read_raw,0.0641988,57910836,0.0,1344581632,79181,79756
+perf,joint,1,read_archive,0.1227155,61637888,0.0379479,1344581632,79181,79756
+perf,single,1,init,0.0685872,17868859,0.0373167,1344581632,54713,55269
+perf,single,1,advancing,0.0147368,15755822,0.0,1344581632,54713,55269
+perf,single,1,diag,0.0038187,3021003,0.0,1344581632,54713,55269
+perf,single,1,raw,0.0195731,11080112,0.0,1344581632,54713,55269
+perf,single,1,archive,0.0203767,11223152,0.0,1344581632,54713,55269
+perf,single,1,read_raw,0.0155383,14418084,0.0,1344581632,54713,55269
+perf,single,1,read_archive,0.0187061,16779584,0.0,1344581632,54713,55269
+perf,single,2,init,0.0174711,17868667,0.0,1344581632,54713,55269
+perf,single,2,advancing,0.0472551,15739431,0.0242112,1344581632,54713,55269
+perf,single,2,diag,0.0034863,3018804,0.0,1344581632,54713,55269
+perf,single,2,raw,0.0216521,11080192,0.0,1344581632,54713,55269
+perf,single,2,archive,0.0203155,11223184,0.0,1344581632,54713,55269
+perf,single,2,read_raw,0.0155745,14417988,0.0,1344581632,54713,55269
+perf,single,2,read_archive,0.052485,16777353,0.0252331,1344581632,54713,55269
+perf,joint,2,init,0.0849269,46409607,0.0331867,1386135552,79181,79756
+perf,joint,2,advancing,0.3330746,221617954,0.0788232,1386135552,79181,79756
+perf,joint,2,diag,0.0301272,27200631,0.0,1386135552,79181,79756
+perf,joint,2,raw,0.1159749,50864434,0.0386652,1386135552,79181,79756
+perf,joint,2,archive,0.0656623,51119170,0.0,1386135552,79181,79756
+perf,joint,2,read_raw,0.0643248,57910916,0.0,1386135552,79181,79756
+perf,joint,2,read_archive,0.1210049,61638064,0.038967,1386135552,79181,79756
+perf,multi,2,init,0.0892715,22458994,0.0473013,1386135552,64668,65224
+perf,multi,2,advancing,0.0220457,22265390,0.0,1386135552,64668,65224
+perf,multi,2,diag,0.0050671,3929491,0.0,1386135552,64668,65224
+perf,multi,2,raw,0.0249103,13123991,0.0,1386135552,64668,65224
+perf,multi,2,archive,0.0254768,13381703,0.0,1386135552,64668,65224
+perf,multi,2,read_raw,0.0199888,17902629,0.0,1386135552,64668,65224
+perf,multi,2,read_archive,0.0224502,20306897,0.0,1386135552,64668,65224
+perf,eonly,2,init,0.0120632,13978556,0.0,1386135552,27726,28282
+perf,eonly,2,advancing,0.0056008,5706090,0.0,1386135552,27726,28282
+perf,eonly,2,diag,0.0025484,2470270,0.0,1386135552,27726,28282
+perf,eonly,2,raw,0.0138964,4885445,0.0,1386135552,27726,28282
+perf,eonly,2,archive,0.0136209,4972213,0.0,1386135552,27726,28282
+perf,eonly,2,read_raw,0.0094417,8013206,0.0,1386135552,27726,28282
+perf,eonly,2,read_archive,0.0106844,8925017,0.0,1386135552,27726,28282
+perf,ionly,2,init,0.0279234,28295419,0.0,1386135552,93145,93720
+perf,ionly,2,advancing,0.21443,121763932,0.0398589,1386135552,93145,93720
+perf,ionly,2,diag,0.0211417,15761361,0.0,1386135552,93145,93720
+perf,ionly,2,raw,0.0467516,29753493,0.0,1386135552,93145,93720
+perf,ionly,2,archive,0.0467267,30010277,0.0,1386135552,93145,93720
+perf,ionly,2,read_raw,0.0437141,32640902,0.0,1386135552,93145,93720
+perf,ionly,2,read_archive,0.0475033,34575181,0.0,1386135552,93145,93720
+perf,ionly,3,init,0.0294464,28295419,0.0,1386135552,93145,93720
+perf,ionly,3,advancing,0.221882,121764028,0.0407165,1386135552,93145,93720
+perf,ionly,3,diag,0.0215564,15761329,0.0,1386135552,93145,93720
+perf,ionly,3,raw,0.047583,29753429,0.0,1386135552,93145,93720
+perf,ionly,3,archive,0.0471654,30010277,0.0,1386135552,93145,93720
+perf,ionly,3,read_raw,0.0436097,32640870,0.0,1386135552,93145,93720
+perf,ionly,3,read_archive,0.1044262,34575501,0.0409191,1386135552,93145,93720
+perf,eonly,3,init,0.0136986,13978636,0.0,1386135552,27726,28282
+perf,eonly,3,advancing,0.0056612,5705978,0.0,1386135552,27726,28282
+perf,eonly,3,diag,0.0025413,2470382,0.0,1386135552,27726,28282
+perf,eonly,3,raw,0.013316,4885333,0.0,1386135552,27726,28282
+perf,eonly,3,archive,0.0137637,4972261,0.0,1386135552,27726,28282
+perf,eonly,3,read_raw,0.0101481,8015101,0.0,1386135552,27726,28282
+perf,eonly,3,read_archive,0.062549,8924841,0.0373726,1386135552,27726,28282
+perf,multi,3,init,0.0222541,22458946,0.0,1386135552,64668,65224
+perf,multi,3,advancing,0.0236994,22248887,0.0,1386135552,64668,65224
+perf,multi,3,diag,0.0051811,3913164,0.0,1386135552,64668,65224
+perf,multi,3,raw,0.0206268,13124215,0.0,1386135552,64668,65224
+perf,multi,3,archive,0.0759926,13381623,0.0371569,1386135552,64668,65224
+perf,multi,3,read_raw,0.0194829,17902821,0.0,1386135552,64668,65224
+perf,multi,3,read_archive,0.0227501,20308792,0.0,1386135552,64668,65224
+perf,joint,3,init,0.0432316,46409575,0.0,1386135552,79181,79756
+perf,joint,3,advancing,0.3438085,221619961,0.0839691,1386135552,79181,79756
+perf,joint,3,diag,0.0856075,27202590,0.0404752,1386135552,79181,79756
+perf,joint,3,raw,0.0645397,50864354,0.0,1386135552,79181,79756
+perf,joint,3,archive,0.0674819,51119138,0.0,1386135552,79181,79756
+perf,joint,3,read_raw,0.0656529,57912715,0.0,1386135552,79181,79756
+perf,joint,3,read_archive,0.1251149,61703399,0.0401485,1386135552,79181,79756
+perf,single,3,init,0.0668189,17868891,0.0360685,1386135552,54713,55269
+perf,single,3,advancing,0.0142988,15739319,0.0,1386135552,54713,55269
+perf,single,3,diag,0.0034821,3004468,0.0,1386135552,54713,55269
+perf,single,3,raw,0.0199685,11080048,0.0,1386135552,54713,55269
+perf,single,3,archive,0.021567,11223104,0.0,1386135552,54713,55269
+perf,single,3,read_raw,0.0160758,14418148,0.0,1386135552,54713,55269
+perf,single,3,read_archive,0.0183016,16779360,0.0,1386135552,54713,55269
+perf,single,4,init,0.01786,17868763,0.0,1386135552,54713,55269
+perf,single,4,advancing,0.0514648,15741406,0.0262354,1386135552,54713,55269
+perf,single,4,diag,0.0035814,3004548,0.0,1386135552,54713,55269
+perf,single,4,raw,0.0191638,11145655,0.0,1386135552,54713,55269
+perf,single,4,archive,0.0216935,11288903,0.0,1386135552,54713,55269
+perf,single,4,read_raw,0.0161961,14416029,0.0,1386135552,54713,55269
+perf,single,4,read_archive,0.0483093,16777097,0.0225497,1386135552,54713,55269
+perf,joint,4,init,0.0413928,46409655,0.0,1386135552,79181,79756
+perf,joint,4,advancing,0.3755434,221619913,0.115125,1386135552,79181,79756
+perf,joint,4,diag,0.0281841,27202718,0.0,1386135552,79181,79756
+perf,joint,4,raw,0.0608887,50864386,0.0,1386135552,79181,79756
+perf,joint,4,archive,0.1161394,51119170,0.0369543,1386135552,79181,79756
+perf,joint,4,read_raw,0.120183,57976411,0.0407107,1386135552,79181,79756
+perf,joint,4,read_archive,0.0761614,61640055,0.0,1386135552,79181,79756
+perf,multi,4,init,0.0235523,22458930,0.0,1386135552,64668,65224
+perf,multi,4,advancing,0.0215271,22267317,0.0,1386135552,64668,65224
+perf,multi,4,diag,0.004864,3929667,0.0,1386135552,64668,65224
+perf,multi,4,raw,0.0751532,13124295,0.0385654,1386135552,64668,65224
+perf,multi,4,archive,0.0223861,13381639,0.0,1386135552,64668,65224
+perf,multi,4,read_raw,0.019951,17902629,0.0,1386135552,64668,65224
+perf,multi,4,read_archive,0.0222703,20306641,0.0,1386135552,64668,65224
+perf,eonly,4,init,0.0140068,13978492,0.0,1386135552,27726,28282
+perf,eonly,4,advancing,0.0061252,5706090,0.0,1386135552,27726,28282
+perf,eonly,4,diag,0.0028439,2468167,0.0,1386135552,27726,28282
+perf,eonly,4,raw,0.0130612,5016515,0.0,1386135552,27726,28282
+perf,eonly,4,archive,0.0537341,5103427,0.0288345,1386135552,27726,28282
+perf,eonly,4,read_raw,0.0103187,8015293,0.0,1386135552,27726,28282
+perf,eonly,4,read_archive,0.0114095,8922866,0.0,1386135552,27726,28282
+perf,ionly,4,init,0.0294777,28295451,0.0,1386135552,93145,93720
+perf,ionly,4,advancing,0.2346703,121764012,0.0424854,1386135552,93145,93720
+perf,ionly,4,diag,0.026281,15777848,0.0,1386135552,93145,93720
+perf,ionly,4,raw,0.0516183,29753477,0.0,1386135552,93145,93720
+perf,ionly,4,archive,0.1070277,30010133,0.0399502,1386135552,93145,93720
+perf,ionly,4,read_raw,0.0463054,32641094,0.0,1386135552,93145,93720
+perf,ionly,4,read_archive,0.0473424,34575389,0.0,1386135552,93145,93720
+Test Summary:               | Pass  Total   Time
+Warm costs and exact replay |  175    175  27.7s
+exit = 0

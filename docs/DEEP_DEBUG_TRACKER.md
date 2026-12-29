@@ -2150,6 +2150,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P36 neutral product draws, A210.** [Donor and residence checks](../benchmark/measurements/reaction_growth_2026_12_28/thermal/donors/README.md) caught a positive-probability donor that no scalar Xoshiro draw could select and recorded samples outside the generator's range. The indexed reader passed 252 file assertions and 2,041 neighboring checks after resolving a branch flagged by JET. A fresh review of cold streams and unequal ion weights has found further gaps in selection replay.
 
+**P38 live Raycon histories, A212.** [Opening inventory checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/inventory/README.md) exposed 28 impossible raw and archive restores even though the two receivers agreed and the ray map replayed exactly. The new bounds account for ring volume, particle weight and rounding at both projections. All 28 refusals preserved the previous solution. The two neighboring suites passed 881 checks. Missing power histories at later splits are under separate review.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

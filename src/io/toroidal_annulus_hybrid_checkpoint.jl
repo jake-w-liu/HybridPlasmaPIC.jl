@@ -227,20 +227,91 @@ function _tah_checkpoint_stage_graph(stage, @nospecialize(saved), populations, s
     return nothing
 end
 
+# The smallest positive value that can round to the recorded Float64
+# (a limiting value when the recorded significand is odd).
+_tah_rf_cell_lower(x) = (_exact_rational(prevfloat(x)) + _exact_rational(x)) / 2
+_tah_rf_cell_upper(x) = _exact_rational(x) + _exact_rational(eps(x)) / 2
+_tah_rf_cell_even(x) = iseven(reinterpret(UInt64, x))
+
+function _tah_rf_sample_fits(sample, available)
+    least = prod(_tah_rf_cell_lower, sample)
+    return least < available || (least == available && all(_tah_rf_cell_even, sample))
+end
+
+# A nonnegative field of total integral S has surface average at most
+# S * max(w / (nt * V)). The opening fields are gone, but the previous
+# report retains their energies and each population has fixed weights.
+function _tah_rf_opening_inventory(
+    st::ToroidalAnnulusHybridPIC{T},
+    volumes,
+    report,
+    feedback,
+    history,
+) where {T}
+    electrons = feedback !== nothing && !isempty(feedback.samples)
+    ions = st.ion_rf_heating isa _TAHIonRFTraceSource && !isempty(history.moments)
+    electrons || ions || return nothing
+    Q = _exact_rational
+    peak(row) = maximum(pair -> pair.second / volumes[pair.first], row) / st.mesh.n[3]
+    pressure = (Q(st.closure.γ) - 1) * report.before[3]
+    counts = map(_exact_float_sum, st._weights)
+    # The material stencil uses exact complements. For ordinary CIC
+    # each represented 1-f can raise the axis sum by at most eps(T)/2.
+    rounding = Q(eps(T)) / 2
+    cic = st.material === nothing ? (1 + rounding)^3 : one(_CompositeQ)
+    if electrons
+        heat = st.rf_heating
+        unit = Q(heat.ray.units[1])
+        scale = unit * Q(heat.ray.temperature)
+        charge = sum(i -> Q(st._qm[i][1]) * counts[i], eachindex(counts))
+        for (row, sample) in zip(heat.projection, feedback.samples)
+            factor = peak(row)
+            # The density is first rounded on the grid. Normalized
+            # positive averaging preserves this absolute rounding bound.
+            number = factor * charge * cic
+            upper = number * (1 + rounding) + Q(nextfloat(zero(T))) / 2
+            _tah_rf_sample_fits((first(sample),), upper * unit) ||
+                throw(ArgumentError("annular Raycon opening density exceeds the total charge"))
+            _tah_rf_sample_fits(sample, factor * pressure * scale) ||
+                throw(ArgumentError("annular Raycon opening pressure exceeds the electron energy"))
+        end
+    end
+    if ions
+        heat, moments = st.ion_rf_heating, history.moments
+        for (j, row) in enumerate(heat.projection)
+            factor = peak(row)
+            if moments isa Matrix
+                pe = moments[1, j]
+                thermal = zero(_CompositeQ)
+                for (i, (_, population)) in enumerate(heat.ray.ion_populations)
+                    moments[2i, j] <= factor * cic * counts[population] || throw(
+                        ArgumentError("annular Raycon opening density exceeds its population"),
+                    )
+                    thermal += moments[2i+1, j]
+                end
+            else
+                number, thermal, pe = moments[j]
+                number <= factor * cic * counts[heat.population] ||
+                    throw(ArgumentError("annular Raycon opening density exceeds its population"))
+            end
+            pe <= factor * pressure ||
+                throw(ArgumentError("annular Raycon opening pressure exceeds the electron energy"))
+            # Removing each local bulk velocity cannot increase energy.
+            3thermal <= 2 * factor * cic * report.before[1] ||
+                throw(ArgumentError("annular Raycon opening ion pressure exceeds kinetic energy"))
+        end
+    end
+    return nothing
+end
+
 # Electron feedback records the density and temperature rounded
 # separately to Float64. For positive values the product interval
 # follows from the two rounding cells. Both endpoints require even
 # significands. eps(x) also gives the upper spacing at floatmax.
 function _tah_rf_pressure_matches(sample, scaled)
-    Q = _exact_rational
-    lower(x) = (Q(prevfloat(x)) + Q(x)) / 2
-    upper(x) = Q(x) + Q(eps(x)) / 2
-    n, t = sample
-    lo, hi = lower(n) * lower(t), upper(n) * upper(t)
+    lo, hi = prod(_tah_rf_cell_lower, sample), prod(_tah_rf_cell_upper, sample)
     lo < scaled < hi && return true
-    return (scaled == lo || scaled == hi) &&
-           iseven(reinterpret(UInt64, n)) &&
-           iseven(reinterpret(UInt64, t))
+    return (scaled == lo || scaled == hi) && all(_tah_rf_cell_even, sample)
 end
 
 # The ion sample uses exact charge moments. The electron source first
@@ -250,18 +321,16 @@ end
 # to Float64 in SI units as well.
 function _tah_rf_density_matches(::Type{T}, density, number, unit, thermal = nothing) where {T}
     Q = _exact_rational
-    lower(x) = (Q(prevfloat(x)) + Q(x)) / 2
-    upper(x) = Q(x) + Q(eps(x)) / 2
     radius = (Q(eps(T)) * number + Q(nextfloat(zero(T)))) * unit / 2
-    lo = max(lower(density), number * unit - radius)
-    hi = min(upper(density), number * unit + radius)
+    lo = max(_tah_rf_cell_lower(density), number * unit - radius)
+    hi = min(_tah_rf_cell_upper(density), number * unit + radius)
     # The same projected density x must also give the recorded temperature
     # by rounding pressure / x. The two marginal checks can each admit a
     # different part of the density cell while sharing no possible x.
     if thermal !== nothing
         temperature, pressure = thermal
-        lo = max(lo, pressure / upper(temperature))
-        hi = min(hi, pressure / lower(temperature))
+        lo = max(lo, pressure / _tah_rf_cell_upper(temperature))
+        hi = min(hi, pressure / _tah_rf_cell_lower(temperature))
     end
     lo < hi && return true
     lo == hi && _from_exact(Float64, lo) == density || return false
@@ -327,6 +396,13 @@ function _tah_validate_checkpoint_locked(
     if _tah_rf_feedback(st) && st.ion_rf_heating isa _TAHIonRFTraceSource
         _tah_rf_shared_opening(st.rf_heating, saved.rf_feedback, st.ion_rf_heating, ion_rf_phase)
     end
+    _tah_rf_opening_inventory(
+        st,
+        metric.volumes,
+        saved.last_report,
+        _tah_checkpoint_entry(saved, :rf_feedback, nothing),
+        ion_rf_phase,
+    )
     if st.material !== nothing && saved.last_report !== nothing
         _tah_material_replay(
             st,

@@ -611,6 +611,50 @@ end
     end
 end
 
+@testset "Opening samples cannot consume more than the entire plasma" begin
+    # A ray outside the blend never sees the changed profiles. Scaling
+    # both records together also preserves the cross-receiver checks.
+    for (T, parts) in ((Float64, 1), (Float32, 2))
+        base = setup((parts == 1 ? [DEUTERIUM] : HALVES)...; T)
+        case = (; base..., launch = (; base.launch..., s = 0.62, sigma_span = 1e-5))
+        sample = (; SURFACE..., blend_span = (0.1, 0.50))
+        electron = electrons(case; feedback = sample)
+        ion =
+            parts == 1 ? ions(case; feedback = sample) :
+            joint(case; feedback = (; sample..., ion_populations = PAIRS))
+        pe = T(Q(case.base.T[1]) / ion.ray.temperature)
+        populations = [beams(case, 1, 1, 1 / parts, pe) for _ = 1:parts]
+        walls = parts == 1 ? (;) : WALLS
+        run = plasma(case, populations, pe; rf_heating = electron, ion_rf_heating = ion, walls...)
+        step!(run..., T(STEP))
+        # Hold pressure fixed when changing the density. In the last
+        # fault, keep both the density and the electron pressure fixed.
+        change(what) = function (saved)
+            altered = deepcopy(saved)
+            data = altered.rf_feedback.samples
+            n, t = only(data)
+            what === :density && (data[1] = (64n, t / 64))
+            what === :pressure && (data[1] = (n, 64t))
+            m = altered.ion_rf_phase.moments
+            if m isa Matrix
+                what === :density && (m[2:2:end, 1] .*= 64)
+                what === :pressure && (m[1, 1] *= 64)
+                what === :thermal && (m[3:2:end, 1] .*= 64)
+            else
+                i = what === :density ? 1 : what === :thermal ? 2 : 3
+                m[1] = Base.setindex(m[1], 64m[1][i], i)
+            end
+            return altered
+        end
+        check_damage(
+            run,
+            "opening density exceeds the total charge" => change(:density),
+            "opening pressure exceeds the electron energy" => change(:pressure),
+            "opening ion pressure exceeds kinetic energy" => change(:thermal),
+        )
+    end
+end
+
 @testset "An edited opening sample cannot replace a readable checkpoint" begin
     pe = Float64(Q(HEAT[1]) / KELVIN)
     run = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; rf_heating = electrons(PLAIN))
