@@ -1,0 +1,20 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r360-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.active_project() = "<scratch>\\r360dep\\Project.toml"
+pathof(H) = "<scratch>\\r360-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+tag = "base193"
+calls1 = 70092
+calls2 = 51441
+bytes1 = 3072654352
+bytes2 = 3027757096
+time1 = 8.67252850000001
+time2 = 8.620790700000015
+ok 4476 changed=0 physical changes=0 old changes=0 lost=Int64[] more=0
+first(delta, 35) = Int64[]
+first(earlier, 35) = Int64[]
+ 32.333053 seconds (216.88 M allocations: 7.377 GiB, 13.10% gc time, 19.33% compilation time)
+exit = 0

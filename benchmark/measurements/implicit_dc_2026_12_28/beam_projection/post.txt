@@ -1,0 +1,82 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.active_project() = "<audit>\\r360dep\\Project.toml"
+pathof(H) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+tag = "early"
+calls1 = 70092
+calls2 = 51365
+bytes1 = 3072651824
+bytes2 = 3025341640
+time1 = 9.368164000000002
+time2 = 8.580980100000014
+ok 4476 changed=57 physical changes=3 old changes=0 lost=Int64[] more=0
+first(delta, 35) = [3175, 4263, 5351]
+first(earlier, 35) = Int64[]
+ 35.191690 seconds (232.36 M allocations: 7.963 GiB, 13.86% gc time, 21.93% compilation time)
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+c = [496, 441, 441]
+ 13.945122 seconds (49.16 M allocations: 2.641 GiB, 6.98% gc time, 46.66% compilation time)
+[testset] depth=2 seconds=1.0 compile=1.0 name=GMRES finds a chosen solution, Float32
+[testset] depth=1 seconds=3.7 compile=3.5 name=test/utils/krylov_solvers.jl
+[testset] depth=2 seconds=8.0 compile=7.8 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=6.8 compile=6.6 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=1.9 compile=1.9 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=3.4 compile=3.2 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=2.5 compile=1.1 name=Counterstreaming markers need independent axial corrections
+[testset] depth=2 seconds=5.2 compile=5.2 name=Transverse work on (3, 5) in Float32
+[testset] depth=2 seconds=1.7 compile=1.7 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=5.0 compile=5.0 name=Transverse work on (3, 5) in Float64
+[testset] depth=2 seconds=3.6 compile=3.5 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.0 compile=3.0 name=Tied final residuals in Float64
+[testset] depth=2 seconds=4.0 compile=3.9 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=6.7 compile=3.8 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.8 compile=1.8 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=5.5 compile=5.3 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=1.9 compile=1.9 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=1.8 compile=1.8 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.1 compile=0.5 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.3 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=77.1 compile=64.9 name=test/models/implicit_em.jl
+[testset] depth=2 seconds=3.2 compile=1.6 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=9.0 compile=8.3 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=3.9 compile=3.3 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=17.7 compile=13.5 name=test/models/implicit_em_moments.jl
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+nchecks = 1024
+[testset] depth=1 seconds=0.7 compile=0.6 name=benchmark/measurements/implicit_dc_2026_12_28/beams/onepair.jl
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+force = false
+sgn = -1
+low = 3
+high = 21
+lost = 15
+won = 6
+force = false
+sgn = 1
+low = 3
+high = 21
+lost = 15
+won = 6
+force = true
+sgn = -1
+low = 3
+high = 21
+lost = 15
+won = 6
+force = true
+sgn = 1
+low = 3
+high = 21
+lost = 15
+won = 6
+[testset] depth=1 seconds=1.2 compile=0.3 name=benchmark/measurements/implicit_dc_2026_12_28/beams/boundsaudit.jl
+[testset] depth=0 seconds=100.4 compile=82.9 name=P18 serial
+Test Summary: | Pass  Total     Time
+P18 serial    | 8069   8069  1m40.4s

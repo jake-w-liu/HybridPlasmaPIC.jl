@@ -1,0 +1,32 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+pathof(H) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<audit>\\r360dep\\Project.toml"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+n = 4476
+ 33.241934 seconds (219.01 M allocations: 8.031 GiB, 14.10% gc time, 20.33% compilation time)
+typ = Float32
+forcing = false
+result = [(0.004330725023278692, 4.08965758191826e-6), (0.001092643091210821, 6.518357419382781e-7), (0.00027367527199695374, 5.2080657786390816e-8)]
+order = [1.9867863465925717, 1.9972852350821884]
+typ = Float32
+forcing = true
+result = [(0.0043416326732725885, 7.800471799823683e-6), (0.001092643091210821, 6.518357419382781e-7), (0.00027367527199695374, 5.2080657786390816e-8)]
+order = [1.9904154452535263, 1.9972852350821884]
+typ = Float64
+forcing = false
+result = [(0.00433481468086061, 0.0), (0.0010926483337149184, 2.220446049250313e-16), (0.00027372735261810277, 4.8405723873656825e-14)]
+order = [1.9881411698938718, 1.997017637229979]
+typ = Float64
+forcing = true
+result = [(0.004334814680860832, 2.220446049250313e-16), (0.0010926483337149184, 2.220446049250313e-16), (0.00027372735261810277, 4.8405723873656825e-14)]
+order = [1.9881411698939457, 1.997017637229979]
+Test Summary:                      | Pass  Total  Time
+Cold transverse plasma, fixed mesh |   16     16  9.3s
+extrema(bytes) = (569104, 569248)
+bytes[var"end"] = 569248
+Test Summary:                                       | Pass  Total  Time
+Persistent workspace reuse on repeated beam replays |   96     96  2.2s

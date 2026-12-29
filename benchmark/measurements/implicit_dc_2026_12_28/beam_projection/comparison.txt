@@ -1,0 +1,12 @@
+Completions retained 4255 + 221
+Changed 57 with changed signed work [3175, 4263, 5351]
+Evaluation delta on gains -185 increases [28, 34]
+Size 4255 max |relative kinetic, work, field errors| and v / eps 99.30122993036126 0.00461244180274529 0.0014601933848634608 1.9973700302645323
+stored reversed 66 zero 2004
+rounded reference reversed 64 zero 1668
+Size 221 max |relative kinetic, work, field errors| and v / eps 0.11017665499955165 5.072727833799788e-07 6.207633372848664e-07 1.4726189222512165
+stored reversed 0 zero 0
+rounded reference reversed 0 zero 0
+3175 relative kinetic error -0.18421154332170864 to -0.11015427065773051
+4263 relative kinetic error -0.18421154332170864 to -0.11015427065773051
+5351 relative kinetic error -0.18421154332170864 to -0.11015427065773051

@@ -1912,6 +1912,15 @@ reading at sixteen cells still flagged. The comparison used
 passed all 11 jobs. The [next geometry comparison](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/geometry/plan.md)
 retains both earlier timing records.
 
+**A193 · P18, forecast the projected field.** A first-update
+[projection check](../benchmark/measurements/implicit_dc_2026_12_28/beam_projection/README.md) reduced the
+maximum relative kinetic error among the 221 gains from 18.42%
+to 11.02%. It kept 4,476 wider successes and saved 76 residual
+evaluations. The 256-bit comparison identified 66 sign reversals
+and 2,004 zero kinetic changes in the original 4,255 rows. The
+parent repeated 8,069 focused and 112 physics checks, 4,618
+related serial tests and 1,440 unchanged 3D controls.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

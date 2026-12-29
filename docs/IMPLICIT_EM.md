@@ -270,7 +270,12 @@ derivative with certified component rounding at high current.
 The history sweep reached 441/496 and a wider Float32 study
 reached 4,476/5,400. For the extra 221 wider completions, all
 signed work checks passed but the stored kinetic change differed
-by up to 18.42% from the 256-bit midpoint solution.
+by up to 18.42% from the 256-bit midpoint solution. An
+[earlier projection check](../benchmark/measurements/implicit_dc_2026_12_28/beam_projection/README.md) lowered
+that maximum to 11.02%. Across the older 4,255 accepted rows,
+66 kinetic changes had the wrong sign and 2,004 rounded to zero.
+Particle work retained its sign throughout. Use the separate
+stored energy and work diagnostics when the net impulse is small.
 
 A nonfinite charge or current deposited by a serial trial is a
 [trial range failure](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range).

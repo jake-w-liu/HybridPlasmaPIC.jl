@@ -1,0 +1,325 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.active_project() = "<audit>\\r360dep\\Project.toml"
+pathof(H) = "<audit>\\r360-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+tag = "base193"
+calls1 = 70092
+calls2 = 51441
+bytes1 = 3072648656
+bytes2 = 3027761368
+time1 = 8.902139500000029
+time2 = 9.233283300000014
+ok 4476 changed=0 physical changes=0 old changes=0 lost=Int64[] more=0
+first(delta, 35) = Int64[]
+first(earlier, 35) = Int64[]
+ 34.138301 seconds (216.88 M allocations: 7.377 GiB, 12.66% gc time, 18.40% compilation time)
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:188
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:188
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:188
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:188
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+
+A projected axial miss can require an earlier beam correction: Test Failed at <audit>\projtest.jl:46
+  Expression: abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+   Evaluated: 44765648719734525//137438953472 <= 243011960520337149//1099511627776
+  Stacktrace:
+    [1] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+    [2] (::var"#advance!#advance!##0"{Type{Rational{BigInt}}, Type{Float32}})(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Tuple{Bool, Bool, Bool}, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ps::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}})
+      @ Main <audit>\projtest.jl:46
+    [3] _check_restart(directory::String, build::Any, advance!::Any, refused::Any, refused_manifests::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:197
+    [4] (::Main.TestSupport.var"#13#14"{Vector{Pair}, Vector{Pair}, Main.TestSupport.var"#build#12"})(directory::String)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:169
+    [5] in_directory(f::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:45
+    [6] #check_restart#10
+      @ <audit>\r360-src\test\support\TestSupport.jl:168 [inlined]
+    [7] check_restart(fresh::Any, advance!::Any)
+      @ Main.TestSupport <audit>\r360-src\test\support\TestSupport.jl:161
+    [8] top-level scope
+      @ <audit>\projtest.jl:5
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <audit>\projtest.jl:53 [inlined]
+Test Summary:                                                 | Pass  Fail  Total  Time
+A projected axial miss can require an earlier beam correction |  116    12    128  6.9s
+RNG of the outermost testset: Random.Xoshiro(0x87fc748307b70095, 0x958ed81d13647a9b, 0xb9bfc5333f603257, 0x9bc8c14ce3e1d925, 0x2be51ff4b9f25c1c)
+ERROR: LoadError: Some tests did not pass: 116 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <audit>\projtest.jl:1
+in expression starting at <audit>\before.jl:3

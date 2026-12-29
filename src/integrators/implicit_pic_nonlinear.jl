@@ -401,6 +401,25 @@ function _implicit_em_axial_binades(w)
     return true
 end
 
+# The nearest raw axial field can pass while its projection misses.
+# The current fixes the raw targets, and their mean is the only raw
+# mode retained by the Float32 longitudinal projection. Forecast the
+# projected miss to try a beam shift before the next Newton update.
+# This estimate only selects a proposal. The solve checks both rows.
+function _implicit_em_axial_projection_miss(w)
+    w.longitudinal === nothing && return false
+    j, opening = w.endpoint.J[1], w.old.E[1]
+    h = Float64(w.h)
+    h * maximum(abs, j) >= 64.0 * w.electric_scale || return false
+    center = sum(i -> Float64(fma(-w.h, j[i], opening[i])), eachindex(j)) / length(j)
+    bound = Float64(w.electric_scale) * w.tolerance
+    for i in eachindex(j)
+        e = Float32(center + real(w.longitudinal.modes[i, 2]))
+        abs(Float64(e) - opening[i] + h * j[i]) > bound && return true
+    end
+    return false
+end
+
 # For two counterstreaming clouds a coherent shift can miss a change
 # in the charge distribution that enters the nonuniform current.
 # Try the two signs of motion independently at the highest weight in
@@ -555,11 +574,13 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
     # GMRES is finished for this update. Its scratch holds the alternate trial.
     u, f, update = w.solver.update, w.solver.w, w.solver.p
     negative_mean = false
+    if axial && !_implicit_em_axial_blocked(st, nearest)
+        !beams && _implicit_em_axial_projection_miss(w) || return
+        beams = true
+    end
     if beams
-        _implicit_em_axial_blocked(st, nearest) || return
         copyto!(w.solver.V[1], w.action)
     elseif axial
-        _implicit_em_axial_blocked(st, nearest) || return
         mean = only(_implicit_em_dc((w.endpoint.Jraw[1],)))
         iszero(mean) && return
         negative_mean = signbit(mean)
