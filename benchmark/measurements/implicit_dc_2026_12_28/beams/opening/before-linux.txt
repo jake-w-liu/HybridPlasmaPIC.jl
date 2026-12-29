@@ -1,0 +1,8 @@
+VERSION = v"1.13.6"
+(Base.JLOptions()).opt_level = 0
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 2
+FFTW.get_num_threads() = 1
+  implicit EM unresolved_line_search; velocity/E/B residuals=(8.881771726625088e-16, 3.23862961021353e-14, 0.0), tolerance=2.842170943040401e-14, Newton iterations=4
+Counterstreaming markers need independent axial corrections |  152      1    153  17.9s
+exit = 1

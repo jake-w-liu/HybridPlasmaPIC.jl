@@ -1,0 +1,14 @@
+Float32 rows 480
+step 1 control 480 revised 480 gain []
+step 2 control 426 revised 426 gain []
+step 3 control 426 revised 426 gain []
+Float64 rows 16
+step 1 control 16 revised 16 gain []
+step 2 control 15 revised 16 gain [('Float64', '14', '14', 'slow', '1', 'false', '12', '6')]
+step 3 control 15 revised 16 gain [('Float64', '14', '14', 'slow', '1', 'false', '12', '6')]
+current local spacings 2.3695198980820433
+electric local spacings 1.5806398728240971
+velocity epsilons 12.966860191780674
+relative kinetic 1.867802971484427e-09
+relative work 1.6374741693368516e-15
+relative electric 2.2354350867004776e-15

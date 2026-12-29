@@ -277,6 +277,13 @@ that maximum to 11.02%. Across the older 4,255 accepted rows,
 Particle work retained its sign throughout. Use the separate
 stored energy and work diagnostics when the net impulse is small.
 
+On a three-node Float64 line starting with zero axial field, the
+[opening correction](../benchmark/measurements/implicit_dc_2026_12_28/beams/opening/README.md)
+tries the once-rounded kick when the peak raw axial current exceeds
+64 times the corrected peak. Small velocity differences can otherwise
+move the next projected field outside the error budget. The sweep
+then completed all 16 Float64 histories and 426/480 Float32 histories.
+
 A nonfinite charge or current deposited by a serial trial is a
 [trial range failure](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range).
 An initial failure rejects the solve without changing the accepted

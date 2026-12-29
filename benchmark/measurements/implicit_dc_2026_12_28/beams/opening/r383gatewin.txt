@@ -1,0 +1,10 @@
+VERSION = v"1.13.6"
+(Base.JLOptions()).opt_level = 0
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 2
+FFTW.get_num_threads() = 1
+Test Summary:                                               | Pass  Total   Time
+Counterstreaming markers need independent axial corrections |  308    308  19.1s
+Test Summary:                                                 | Pass  Total  Time
+A projected axial miss can require an earlier beam correction |  128    128  1.2s
+exit = 0

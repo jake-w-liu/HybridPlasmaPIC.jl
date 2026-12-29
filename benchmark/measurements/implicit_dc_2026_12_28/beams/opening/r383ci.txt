@@ -1,0 +1,11 @@
+wsl: Processing /etc/fstab with mount -a failed.
+VERSION = v"1.13.6"
+(Base.JLOptions()).opt_level = 0
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 2
+FFTW.get_num_threads() = 1
+Test Summary:                                               | Pass  Total   Time
+Counterstreaming markers need independent axial corrections |  304    304  42.1s
+Test Summary:                                                 | Pass  Total  Time
+A projected axial miss can require an earlier beam correction |  128    128  0.5s
+exit = 0

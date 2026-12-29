@@ -495,7 +495,15 @@ end
             return st, ps
         end
         function advance!(st, ps)
-            iszero(st.step[]) && return step!(st, ps, T(12))
+            if iszero(st.step[])
+                step!(st, ps, T(12))
+                # An opening kick unresolved by a few spacings can make
+                # the next Float64 Ampere target unrepresentable.
+                if double
+                    @test st.last_report.velocity_residual <= eps(T)
+                end
+                return st
+            end
             opening = copy(st.fields.E[1])
             before = map(p -> copy(p.v[1]), ps[2:3])
             h = double ? T(12 / 64) : T(12 / 16)

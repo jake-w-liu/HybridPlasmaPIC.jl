@@ -1940,6 +1940,14 @@ The [new NVIDIA measurements](../benchmark/measurements/cuda_cic_crossings_2026_
 additional D1 TSC failures per version and two CPU Float32 discrepancies.
 Node-loaded proper TSC and all signed pairs passed in D1–3.
 
+**P18, Linux counterstreaming regression.** The opening velocity
+difference changed which axial fields were representable on the
+next step. The [full-kick trial](../benchmark/measurements/implicit_dc_2026_12_28/beams/opening/README.md) passed 436
+targeted checks on Linux and 436 on Windows with Julia 1.13.6.
+All 16 Float64 histories completed on Windows and 54 Float32
+histories still refused an update. The independent linear bound
+and endpoint checks remain in force.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

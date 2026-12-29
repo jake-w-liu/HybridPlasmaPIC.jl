@@ -424,16 +424,33 @@ end
 # in the charge distribution that enters the nonuniform current.
 # Try the two signs of motion independently at the highest weight in
 # a population. A shift never exceeds one spacing of the velocity scale.
-function _implicit_em_axial_beams!(st::ImplicitEMPICStepper{1}, A, delta, nv, start, limit, nearest)
+function _implicit_em_axial_beams!(
+    st::ImplicitEMPICStepper{1},
+    A,
+    delta,
+    nv,
+    start,
+    limit,
+    nearest,
+    opening = false,
+)
     w = st.work
     T = eltype(delta)
     T === Float32 && !_implicit_em_axial_binades(w) && return
     u, f, native = w.solver.update, w.solver.w, w.solver.p
     spacing = eps(w.velocity_scale)
     try_native = false
-    for i = 1:nv
-        native[i] = fma(-w.velocity_scale, w.trial_residual[i], w.trial[i])
-        try_native |= native[i] != w.trial[i]
+    if opening
+        # With no opening field use just the once-rounded kick. Shifting
+        # it to reach another field binade is unnecessary at this stage.
+        _implicit_em_target!(native, w)
+        view(native, 1:nv) != view(w.trial, 1:nv) || return
+        try_native = true
+    else
+        for i = 1:nv
+            native[i] = fma(-w.velocity_scale, w.trial_residual[i], w.trial[i])
+            try_native |= native[i] != w.trial[i]
+        end
     end
     # A shift dv changes momentum by m*w*dv and the integrated raw
     # current by q*w*dv/2 before rounding the mean. Try the largest
@@ -472,6 +489,7 @@ function _implicit_em_axial_beams!(st::ImplicitEMPICStepper{1}, A, delta, nv, st
         # then cancel the leading change in kinetic energy.
         directions = ((0, 0), (1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1))
         for (left, right) in directions
+            opening && !try_native && return
             st.controls.max_linear - (w.linear_iterations - start) >= 3 || return
             probes < 16 || return
             if left == right == 0
@@ -564,6 +582,16 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
                 beams = true
             end
         end
+    elseif st isa ImplicitEMPICStepper{1,Float64} &&
+           length(w.old.E[1]) == 3 &&
+           all(iszero, w.old.E[1]) &&
+           _boris_accuracy_mode() &&
+           maximum(abs, w.endpoint.Jraw[1]) > 64maximum(abs, w.endpoint.J[1])
+        # A cancelling pair can leave a small physical current with an
+        # appreciable error from an otherwise converged velocity. A later
+        # strongly driven step then sees a different opening field on the
+        # Ampere lattice. Resolve the full kick before publishing the pair.
+        beams = true
     else
         iszero(metrics[1]) && return
         _implicit_pic_any(st, _implicit_em_missed_response(w, w.trial, w.trial_residual, true)) ||
@@ -574,7 +602,11 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
     # GMRES is finished for this update. Its scratch holds the alternate trial.
     u, f, update = w.solver.update, w.solver.w, w.solver.p
     negative_mean = false
-    if axial && !_implicit_em_axial_blocked(st, nearest)
+    # An admissible raw field at the line velocity does not imply an
+    # admissible one after resolving a multi-spacing velocity defect.
+    if axial &&
+       !_implicit_em_axial_blocked(st, nearest) &&
+       !(st isa ImplicitEMPICStepper{1,Float64} && metrics[1] > eps(T))
         !beams && _implicit_em_axial_projection_miss(w) || return
         beams = true
     end
@@ -609,7 +641,8 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
         end
     end
     try
-        beams && return _implicit_em_axial_beams!(st, A, delta, nv, start, limit, nearest)
+        beams &&
+            return _implicit_em_axial_beams!(st, A, delta, nv, start, limit, nearest, !projected)
         for pass = 1:4
             w.linear_iterations - start < st.controls.max_linear || return
             _implicit_pic_all(st, all(isfinite, delta)) || return
