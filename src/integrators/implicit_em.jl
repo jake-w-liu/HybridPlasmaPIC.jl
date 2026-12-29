@@ -1541,7 +1541,9 @@ function init!(st::ImplicitEMPICStepper{D,T}, species::AbstractVector) where {D,
         )
         _implicit_em_charge!(w.endpoint.rho_n, st, w.endpoint_species)
         copyto!(w.endpoint.rho_np1, w.endpoint.rho_n)
-        _implicit_em_project!(w.endpoint.E, w.endpoint.rho_n, st.g)
+        if D == 1 || !_implicit_em_transverse_seed(w.endpoint.E, w.endpoint.rho_n)
+            _implicit_em_project!(w.endpoint.E, w.endpoint.rho_n, st.g)
+        end
         foreach(a -> fill!(a, zero(T)), (w.endpoint.J..., w.endpoint.Jraw...))
         _implicit_em_initial_constraints!(st, w.endpoint, w.endpoint_species)
         prepared, counts = _implicit_em_replacements(w.endpoint_species)

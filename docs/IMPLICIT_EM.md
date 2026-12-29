@@ -343,12 +343,18 @@ The default settings follow.
 | `max_backtrack`, `max_jv_shrink` | 12, 8 |
 | `constraint_rtol`, `constraint_atol` | `256eps(T)`, 0 |
 
-A uniform offset has zero divergence but can hide a small pulse in
-the FFT. Before computing the divergences of E, B and J the solver
-subtracts a component's maximum in scratch when its range is at most
-√ε times the magnitude of that maximum. This subtraction is exact.
-The same [pulse controls](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md) cover initialization,
-accepted states and restart.
+A component independent of its own coordinate has zero derivative
+in the divergence. Its transverse variation can hide a small longitudinal
+pulse in the FFT. For E, B and J the solver treats each line along the
+derivative axis separately. If the range on a line is at most √ε times
+the magnitude of its maximum, the solver subtracts that maximum in
+scratch. The subtraction is exact. The [pulse controls](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md)
+cover initialization, accepted states and restart.
+
+On a plane or volume with zero deposited charge, an initial electric
+field that is constant on every such line already satisfies Gauss's law.
+The solver keeps this seed exactly and checks its constraints without
+an FFT projection that could introduce a longitudinal error.
 
 Continuity, Gauss and `div B` defects are gated separately against fixed
 opening scales. In both the serial and pencil solvers, Gauss and `div B` must

@@ -26,6 +26,33 @@ include("../support/implicit_em.jl")
     @test a == before && iszero(st.step[]) && !st.busy
 end
 
+@testset "A transverse field cannot hide a longitudinal pulse in $T" for T in (Float32, Float64)
+    for n in ((7, 11), (7, 11, 3))
+        ps = ParticleSet{length(n),T}[]
+        st = ImplicitEMPICStepper(FourierGrid(n, T.(n)), CIC(), ps)
+        init!(st, ps)
+        for d = 1:length(n)
+            a = st.fields.E[d]
+            line = selectdim(a, mod1(d + 1, length(n)), 1)
+            fill!(line, T(4608))
+            saved = copy(a)
+            init!(st, ps)
+            @test a == saved && iszero(implicit_em_diagnostics(st).gauss)
+            level, direction = T === Float32 ? (T(91), 1) : (T(94), -1)
+            fill!(line, level)
+            # A single sample changes only its own derivative line.
+            a[1] = nextfloat(level, 3direction)
+            expected = 3eps(level) * pi / (n[d] * sinpi(1 / n[d]))
+            @test implicit_em_diagnostics(st).gauss ≈ expected rtol = 32eps(T)
+            a[1] = nextfloat(level, 5direction)
+            saved = copy(a)
+            @test_throws H._ImplicitEMTrialError step!(st, ps, zero(T))
+            @test a == saved && iszero(st.step[]) && !st.busy
+            fill!(a, zero(T))
+        end
+    end
+end
+
 @testset "Continuity keeps the largest exact row in $T" for T in (Float32, Float64)
     e, tiny, hi = eps(T), nextfloat(zero(T)), floatmax(T)
     Q = Rational{BigInt}

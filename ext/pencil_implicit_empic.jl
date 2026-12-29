@@ -304,18 +304,20 @@ function HPIC.init!(st::DistributedImplicitEMPIC{T}, species) where {T}
         end
         _pencil_deposit_charge!(f.rho_n, st, prepared, context)
         copyto!(w.endpoint.rho_np1, w.endpoint.rho_n)
-        projection = _implicit_pencil_projection(st, w.endpoint.E)
-        _pencil_empic_constraint!(
-            st,
-            f.E,
-            f.E,
-            f.rho_n,
-            nothing,
-            one(T),
-            Val(false),
-            context;
-            projection,
-        )
+        if !_implicit_transverse_seed(st, f)
+            projection = _implicit_pencil_projection(st, w.endpoint.E)
+            _pencil_empic_constraint!(
+                st,
+                f.E,
+                f.E,
+                f.rho_n,
+                nothing,
+                one(T),
+                Val(false),
+                context;
+                projection,
+            )
+        end
         _implicit_constraints!(st, f, charges)
         _implicit_publish!(st, prepared, zero(T), 0, zero(T), nothing)
     end

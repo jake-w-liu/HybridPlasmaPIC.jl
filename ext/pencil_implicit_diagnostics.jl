@@ -1,28 +1,68 @@
-# Only scalar work, momentum and constraint extrema cross the communicator.
+# Only ranks sharing a derivative line need its extrema. Use the existing
+# pencil subcommunicators and pack E, B and (for a step) J together.
+# A complete local line takes the serial path with no extra storage.
+function _implicit_line_bounds(w, vectors, count, pencil, axis::Val{d}) where {d}
+    partition = findfirst(==(d), PencilArrays.decomposition(pencil))
+    partition === nothing && return nothing
+    topology = PencilArrays.topology(pencil)
+    size(topology)[partition] == 1 && return nothing
+    sample = parent(vectors[1][d])
+    lines = HPIC._implicit_em_lines(sample, axis)
+    # Physical pencils split at most two axes. Derivative probes are
+    # inactive during constraint checks. Each work vector holds at least
+    # six entries per local cell, enough for both extrema of E, B and J
+    # even on a one-cell slice. Keep the two split axes disjoint.
+    storage = partition == 1 ? w.probe : w.probe_residual
+    packed = view(storage, 1:(2count*length(lines)))
+    bounds = reshape(packed, 2, length(lines), count)
+    for j = 1:count
+        field = parent(vectors[j][d])
+        for (i, I) in enumerate(lines)
+            lo, hi = extrema(HPIC._implicit_em_line(field, I, axis))
+            bounds[1, i, j], bounds[2, i, j] = -lo, hi
+        end
+    end
+    comm = topology.subcomms[partition]
+    # A wide, thin pencil can have more line bounds than fit one MPI count.
+    if length(bounds) <= typemax(Cint)
+        MPI.Allreduce!(packed, MPI.MAX, comm)
+    else
+        for first = 1:Int(typemax(Cint)):length(bounds)
+            last = min(length(bounds), first + Int(typemax(Cint)) - 1)
+            MPI.Allreduce!(view(packed, first:last), MPI.MAX, comm)
+        end
+    end
+    return bounds
+end
+
+# Local constancy alone could hide a discontinuity at a rank seam.
+# Complete every split-axis reduction before the final global vote.
+function _implicit_transverse_seed(st, f)
+    w = st.work.endpoint
+    HPIC._implicit_pic_all(st, HPIC._implicit_em_transverse_seed(w.E, w.rho_n)) || return false
+    pencil = PencilArrays.pencil(st.g.physical)
+    transverse = true
+    for d = 1:3
+        bounds = _implicit_line_bounds(st.work, (f.E,), 1, pencil, Val(d))
+        bounds === nothing && continue
+        for i in axes(bounds, 2)
+            transverse &= -bounds[1, i, 1] == bounds[2, i, 1]
+        end
+    end
+    return HPIC._implicit_pic_all(st, transverse)
+end
+
 function _implicit_divergences!(st, f, h, history = nothing)
     w, g = st.work, st.g
     pencil = PencilArrays.pencil(g.physical)
-    # One set of global extrema for all active components. An offset
-    # chosen on a single pencil could introduce a jump at the seam.
     vectors = (f.E, f.B, f.J)
     count = iszero(h) ? 2 : 3
-    bounds = Vector{eltype(w.density)}(undef, 6count)
-    for j = 1:count, d = 1:3
-        lo, hi = extrema(parent(vectors[j][d]))
-        i = 6(j - 1) + 2d
-        bounds[i-1], bounds[i] = -lo, hi
-    end
-    MPI.Allreduce!(bounds, MPI.MAX, g.fft.comm)
+    bounds = ntuple(d -> _implicit_line_bounds(w, vectors, count, pencil, Val(d)), Val(3))
     for j = 1:count
         inputs = ntuple(Val(3)) do d
             a = vectors[j][d]
-            i = 6(j - 1) + 2d
-            values = HPIC._implicit_em_divergence_input!(
-                w.curlE[d],
-                parent(a),
-                -bounds[i-1],
-                bounds[i],
-            )
+            values =
+                HPIC._implicit_em_divergence_lines!(w.curlE[d], parent(a), Val(d), bounds[d], j)
             values === parent(a) ? a : PencilArrays.PencilArray(pencil, values)
         end
         SpectralOperators.divergence!(PencilArrays.PencilArray(pencil, w.divergence[j]), inputs, g)

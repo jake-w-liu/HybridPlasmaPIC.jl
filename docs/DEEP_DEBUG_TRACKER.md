@@ -2227,6 +2227,15 @@ zero on division. The exact origin and minimum normal quotient remain
 valid. Independent plate rollback, wave, work and cross-version
 restart checks passed on both runtimes.
 
+#### P18 divergence of a transverse seed on CPU ranks
+
+[Line extrema on CPU pencils](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/README.md) exposed 273 classification errors. All owners now use the same
+shift on each split derivative line. Exact transverse seeds skip an
+identity projection at initialization. The corrected two-rank run
+passed 3,024 decisions and twelve initializations. Repartition and
+damaged-file rollback passed on both layouts. The trial projection
+on tiny positive intervals remains under examination.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

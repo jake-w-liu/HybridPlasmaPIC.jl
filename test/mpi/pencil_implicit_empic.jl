@@ -59,6 +59,55 @@ end
     @test state(st) == before && !st.busy
 end
 
+@testset "Transverse levels and one longitudinal pulse on a split line in $T" for T in
+                                                                                  (Float32, Float64)
+
+    n = (5, 11, 5)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(n, T.(n); process_grid = layout)
+    ps = ParticleSet{3,T}[]
+    st = distributed_implicit_empic(g, ps)
+    init!(st, ps)
+    a = st.fields.E[2]
+    fill_cells!(c -> c[3] == 0 ? T(4608) : zero(T), a)
+    saved = copy(parent(a))
+    init!(st, ps)
+    @test parent(a) == saved && iszero(implicit_em_diagnostics(st).gauss)
+    level, direction = T === Float32 ? (T(91), 1) : (T(94), -1)
+    function pulse!(field, k)
+        fill_cells!(field) do c
+            c[3] == 0 || return zero(T)
+            c[2] == 0 ? nextfloat(level, k * direction) : level
+        end
+    end
+    pulse!(a, 3)
+    unit = eps(level) * pi / (11sinpi(1 / 11))
+    @test implicit_em_diagnostics(st).gauss ≈ 3unit rtol = 32eps(T)
+    # All three constraints use their own line levels. The largest
+    # derivative of the y pulse is at the first neighbor on either side.
+    pulse!(st.fields.B[2], -5)
+    pulse!(st.fields.J[2], 7)
+    defects = EXT._implicit_divergences!(st, st.fields, T(1 / 4))
+    for (value, factor) in zip(defects, (7 / 4, 3, 5))
+        @test Float64(value) ≈ factor * unit rtol = 32eps(T)
+    end
+    fill!(parent(st.fields.B[2]), zero(T))
+    fill!(parent(st.fields.J[2]), zero(T))
+    pulse!(a, 5)
+    before = state(st)
+    @test_throws HybridPlasmaPIC._ImplicitEMTrialError step!(st, ps, zero(T))
+    @test_throws HybridPlasmaPIC._ImplicitEMTrialError implicit_em_diagnostics(st)
+    @test state(st) == before && !st.busy
+
+    # Different constants on either side of a rank seam still need the
+    # initial longitudinal projection, even when each local line is flat.
+    split = first(st._layout.by_rank[1][2])
+    stop = last(st._layout.by_rank[1][2])
+    fill_cells!(c -> c[2] + 1 in split:stop ? one(T) : zero(T), a)
+    init!(st, ps)
+    @test maximum(abs, parent(a) .- (stop - split + 1) / n[2]) <= 32eps(T)
+end
+
 @testset "A residual tied on one pencil rejects all pencils in $T" for T in (Float32, Float64)
     layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
     g = distributed_fourier_grid(ROW_CELLS, T.(ROW_CELLS); process_grid = layout)

@@ -227,13 +227,20 @@ preserving transverse jumps across ranks. The force and work use the
 full midpoint. [Uniform fields and a transverse step](../benchmark/measurements/implicit_clouds_2026_12_29/curl/README.md)
 test both cases against direct trigonometric derivatives.
 
-For each [divergence check](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/README.md), one maximum
-reduction supplies the global extrema of every E and B component and,
-on positive intervals, J. The solver subtracts the component maximum
-in scratch when the full range is at most √ε times its magnitude.
-The check uses 12 values at zero duration and 18 on a positive step.
-This keeps a small longitudinal perturbation visible over a large
-uniform field, including when it lies on a different pencil.
+For each [divergence check](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/README.md)
+the solver computes extrema along each derivative line of E, B and, on
+positive intervals, J. Levels may differ between transverse lines.
+When the range on a line is at most √ε times the magnitude of its
+maximum, subtracting that maximum in scratch is exact. This preserves
+a weak axial pulse on a large transverse wave. Complete local lines
+need no communication. For a split axis, ranks sharing the lines
+reduce four values per line at zero duration or six on a positive
+step in one maximum reduction on their existing subcommunicator.
+
+When every deposited charge is zero and each component of the electric
+seed is constant on its derivative lines, the initial projection is
+the identity. All pencils check for jumps across rank boundaries
+before keeping such a seed. The Gauss gate still applies.
 
 A fresh residual, the continuity, Gauss and magnetic-divergence gates and
 the exact rational work and momentum reductions precede publication.

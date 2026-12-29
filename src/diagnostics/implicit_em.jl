@@ -68,19 +68,59 @@ function _implicit_em_reference_scales!(st, fields, absolute_charge)
     w.divergence_scale = _implicit_em_magnetic_scale(st, fields)
     return w.charge_floor
 end
-# A uniform offset has zero divergence. On a prime axis even a constant
-# can leak into the derivative, or hide a small physical Gauss defect.
-# Subtract only within the factor-of-two bound for exact differences.
-# A pencil uses extrema of the entire component, including distant ranks.
+# The derivative along d ignores any level independent of x_d. A large
+# transverse wave can otherwise leak into div E or hide a weak longitudinal
+# perturbation on an odd axis. Shift each nearly uniform line exactly and
+# leave the physical samples intact for the force and signed work checks.
+@inline _implicit_em_divergence_shift(lo::T, hi::T) where {T} =
+    !iszero(hi) && hi - lo <= sqrt(eps(T)) * abs(hi)
+
 function _implicit_em_divergence_input!(scratch, field::Array{T}, lo, hi) where {T}
-    !iszero(hi) && hi - lo <= sqrt(eps(T)) * abs(hi) || return field
+    _implicit_em_divergence_shift(lo, hi) || return field
     @. scratch = field - hi
     return scratch
 end
 
-function _implicit_em_divergence!(out, fields, g, scratch)
-    reduced = map(fields, scratch) do field, work
-        _implicit_em_divergence_input!(work, field, extrema(field)...)
+@inline _implicit_em_lines(field, ::Val{d}) where {d} =
+    CartesianIndices(Base.setindex(size(field), 1, d))
+@inline _implicit_em_line(field, I, ::Val{d}) where {d} =
+    view(field, Base.setindex(Tuple(I), Colon(), d)...)
+
+# With zero charge and a constant value on every derivative line the
+# initial electric projection is the identity. An FFT round trip can
+# introduce a longitudinal field even if every input line is exact.
+function _implicit_em_flat_lines(field, axis)
+    for I in _implicit_em_lines(field, axis)
+        line = _implicit_em_line(field, I, axis)
+        all(==(first(line)), line) || return false
+    end
+    return true
+end
+function _implicit_em_transverse_seed(fields, rho)
+    all(iszero, rho) || return false
+    return all(d -> _implicit_em_flat_lines(fields[d], Val(d)), 1:ndims(rho))
+end
+
+function _implicit_em_divergence_lines!(scratch, field, axis, bounds = nothing, j = 1)
+    input = field
+    for (i, I) in enumerate(_implicit_em_lines(field, axis))
+        lo, hi = if bounds === nothing
+            extrema(_implicit_em_line(field, I, axis))
+        else
+            -bounds[1, i, j], bounds[2, i, j]
+        end
+        _implicit_em_divergence_shift(lo, hi) || continue
+        input === field && (input = copyto!(scratch, field))
+        _implicit_em_line(input, I, axis) .-= hi
+    end
+    return input
+end
+
+function _implicit_em_divergence!(out, fields, g::FourierGrid{D}, scratch) where {D}
+    reduced = ntuple(Val(D)) do d
+        field = fields[d]
+        D == 1 && return _implicit_em_divergence_input!(scratch[d], field, extrema(field)...)
+        _implicit_em_divergence_lines!(scratch[d], field, Val(d))
     end
     return divergence!(out, reduced, g)
 end
