@@ -239,6 +239,15 @@ total weight, mass, momentum and kinetic energy. Repeated fractional
 translations average the density back into cells and produce numerical
 diffusion.
 
+For cold stock with one common velocity, the restore check also uses
+the direction of travel. Reversing two fractional translations can
+preserve the histogram, contrast and total mass while changing the next
+birth. The [directional bound](../benchmark/measurements/reaction_drift_2026_12_29/README.md)
+compares the stored mass at each cell against a weighted average of the
+neighboring whole-cell shifts. It allows for the variance of earlier
+remaps, uncertainty in the saved clock and rounding of transfers.
+Passing a necessary bound does not reconstruct a unique step history.
+
 The source translates the prior accepted stock over the interval before
 adding the integrated local supply at the closing positions. Ionization
 follows supply, then exhaust acts on the remaining stock. The next interval

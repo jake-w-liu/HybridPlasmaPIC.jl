@@ -284,7 +284,7 @@ function _ionizing_es_cold_motion(
     offsets = ntuple(Val(D)) do d
         if g.n[d] == 1 || iszero(velocity[d])
             z = zero(_IonizingESQ)
-            return (0, true, (z, z))
+            return (shift = 0, certain = true, variance = (z, z), base = 0, fraction = z, error = z)
         end
         rate = _exact_rational(velocity[d]) * g.n[d] / _exact_rational(g.L[d])
         mean = rate * elapsed
@@ -293,16 +293,52 @@ function _ionizing_es_cold_motion(
         r = max(zero(distance), distance - spread)
         f = min(one(distance) / 2, (abs(mean) + spread) / steps)
         limits = (r * (1 - r), steps * f * (1 - f))
-        return Int(mod(whole, g.n[d])), 3 * (distance + spread) <= 2, limits
+        base = floor(BigInt, mean)
+        fraction = mean - base
+        error =
+            limits[2] - fraction * (1 - fraction) + spread * (1 + abs(2fraction - 1) + spread)
+        return (;
+            shift = Int(mod(whole, g.n[d])),
+            certain = 3 * (distance + spread) <= 2,
+            variance = limits,
+            base = Int(mod(base, g.n[d])),
+            fraction,
+            error,
+        )
     end
     # If the rounded clock leaves a shift uncertain by more than 2/3,
-    # use the variance bounds alone.
-    shift = all(row -> row[2], offsets) ? map(first, offsets) : nothing
-    return (; shift, variance = map(last, offsets))
+    # use only the bounds that allow for that uncertainty.
+    shift = all(row -> row.certain, offsets) ? map(row -> row.shift, offsets) : nothing
+    drift = _ionizing_es_cold_drift(g.n, offsets)
+    return (; shift, variance = map(row -> row.variance, offsets), drift)
 end
 
 _ionizing_es_cold_shift(g, velocity, elapsed, uncertainty) =
     _ionizing_es_cold_motion(g, velocity, elapsed, uncertainty, 1).shift
+
+# Write the estimated mean shift as m + f with integer m and 0 <= f < 1.
+# For an integer shift m + L, linear extrapolation from m and m + 1
+# differs from the shifted mass by at most L(L-1) times the initial
+# range (zero at L = 0 and 1). If E[L] = f + e, averaging gives
+# E[L(L-1)] = Var(L) - f(1-f) + (2f-1)e + e². Add |e| times the
+# range for the difference between the actual and estimated means.
+# Across axes these errors add because each average is a contraction.
+function _ionizing_es_cold_drift(shape::NTuple{D,Int}, offsets) where {D}
+    error = sum(row -> row.error, offsets)
+    error >= 1 && return nothing
+    fractions = map(row -> row.fraction, offsets)
+    scale = prod(denominator, fractions)
+    corners = map(f -> iszero(f) ? 1 : 2, fractions)
+    terms = map(CartesianIndices(corners)) do corner
+        shift = ntuple(d -> mod(offsets[d].base + corner[d] - 1, shape[d]), Val(D))
+        weight = prod(1:D) do d
+            a, b = numerator(fractions[d]), denominator(fractions[d])
+            corner[d] == 1 ? b - a : a
+        end
+        return (; shift, weight)
+    end
+    return (; error, scale, terms)
+end
 
 # The initial masses and all rounded transfers are dyadic. In a coherent
 # cold bath the carrier holds the conserved total less the other rounded
@@ -321,6 +357,48 @@ end
 
 function _ionizing_es_cold_integer!(integer, w, power)
     return Base.GMP.MPZ.mul_2exp!(integer, numerator(w), power - trailing_zeros(denominator(w)))
+end
+
+# Once the masses share a binary unit, compare and sum the integers
+# directly, including masses that came from different clock intervals.
+function _ionizing_es_cold_stats(weights, power)
+    mpz = Base.GMP.MPZ
+    lo = _ionizing_es_cold_integer!(BigInt(0), first(weights), power)
+    hi, total, x = deepcopy(lo), BigInt(0), BigInt(0)
+    for w in weights
+        _ionizing_es_cold_integer!(x, w, power)
+        x < lo && mpz.set!(lo, x)
+        x > hi && mpz.set!(hi, x)
+        mpz.add!(total, x)
+    end
+    return map(n -> _exact_rational(_DyadicSum(n, -power)), (lo, hi, total))
+end
+
+function _ionizing_es_check_cold_drift(
+    start::AbstractArray{Q,D},
+    values,
+    drift,
+    power,
+    margin,
+    span,
+) where {Q,D}
+    mpz = Base.GMP.MPZ
+    tolerance = margin + drift.error * span
+    limit = floor(BigInt, _exact_binary_scale(tolerance * drift.scale, power))
+    x, delta = BigInt(0), BigInt(0)
+    for cell in CartesianIndices(start)
+        _ionizing_es_cold_integer!(delta, values[cell], power)
+        mpz.mul!(delta, drift.scale)
+        for term in drift.terms
+            src = ntuple(d -> mod1(cell[d] - term.shift[d], size(start, d)), Val(D))
+            _ionizing_es_cold_integer!(x, start[src...], power)
+            mpz.mul!(x, term.weight)
+            mpz.sub!(delta, x)
+        end
+        delta < 0 && mpz.neg!(delta)
+        delta <= limit || throw(ArgumentError("cold cell drift disagrees with the transport clock"))
+    end
+    return nothing
 end
 
 function _ionizing_es_cell_jumps(weights, axis, power)
@@ -383,28 +461,29 @@ function _ionizing_es_check_cold_mixing(
     moments = false,
     shift = nothing,
     variance = nothing,
+    drift = nothing,
 ) where {D}
     regions = _ionizing_es_transport_region(velocity, shape)
     axes_moved = count(d -> regions[d] != shape[d], 1:D)
     factor = _exact_binary_scale(steps, 1 - _IONIZING_ES_STOCK_BITS)
-    global_error = moments ? factor * sum(initial) : zero(_IonizingESQ)
+    global_error = moments ? factor * _ionizing_es_sum_weights(initial) : zero(_IonizingESQ)
     seeds, saved = reshape(initial, shape), reshape(opening, shape)
     for region in CartesianIndices(regions)
         cells = ntuple(Val(D)) do d
             iszero(velocity[d]) ? (region[d]:region[d]) : (1:shape[d])
         end
         start = view(seeds, cells...)
-        lo, hi = extrema(start)
-        margin = moments || lo == hi ? global_error : factor * axes_moved * sum(start)
         values = view(saved, cells...)
+        power = max(_ionizing_es_cold_power(start), _ionizing_es_cold_power(values))
+        lo, hi, initial_mass = _ionizing_es_cold_stats(start, power)
+        low, high, saved_mass = _ionizing_es_cold_stats(values, power)
+        margin = moments || lo == hi ? global_error : factor * axes_moved * initial_mass
         if moments && prod(regions) > 1
-            abs(sum(values) - sum(start)) <= global_error ||
+            abs(saved_mass - initial_mass) <= global_error ||
                 throw(ArgumentError("cold cell transport changed a region's mass"))
         end
-        low, high = extrema(values)
         lo - margin <= low && high <= hi + margin ||
             throw(ArgumentError("periodic transport cannot concentrate or dilute this cold gas"))
-        power = max(_ionizing_es_cold_power(start), _ionizing_es_cold_power(values))
         lo == hi && continue
         # Each overlap is a convex average of periodic shifts, so it cannot
         # increase the sum of absolute jumps along any axis. Each rounding
@@ -449,6 +528,8 @@ function _ionizing_es_check_cold_mixing(
             least - error <= loss <= most + error ||
                 throw(ArgumentError("cold cell contrast disagrees with the transport clock"))
         end
+        drift === nothing ||
+            _ionizing_es_check_cold_drift(start, values, drift, power, margin, hi - lo)
     end
     return nothing
 end

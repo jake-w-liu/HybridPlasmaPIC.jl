@@ -2662,6 +2662,17 @@ Schema 2 used its original writer. Schema 1 used the historical replay
 operator in that writer. Both continued in schema 3 after an accepted
 step. Full M037 boundary and backend qualification remains separate.
 
+#### Preserving the sign of cold transport across restart
+
+[Reversed fractional travel](../benchmark/measurements/reaction_drift_2026_12_29/README.md) created eight extra and eight
+missing pairs while preserving the previous mass and contrast controls.
+The revised necessary bound uses the neighboring integer shifts,
+clock uncertainty and a variance allowance. Independent arithmetic
+covered 23,148 shift distributions. Both Julia patch releases passed
+the 16 rejection and recovery cases and 26,496 supporting checks.
+One further 1.13.5 run passed all 18 timing screens. The measured
+allocation reduction applies to the compressed history validator.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

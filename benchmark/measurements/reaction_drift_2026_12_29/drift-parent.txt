@@ -1,0 +1,44 @@
+12/29/2026 21:19:22 free_kib=15117788 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O1 --check-bounds=yes <audit>/check.jl <audit>/drift.jl original
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+version=1.13.5 threads=1 BLAS=1 pkg=<audit>\src\src\HybridPlasmaPIC.jl
+CHECK (T = Float32, mode = :cells, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0, observed = 1)
+CHECK (T = Float32, mode = :cells, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0, observed = 1)
+Test Summary:   | Pass  Total   Time
+Cold cell drift |    8      8  14.6s
+CHECK (T = Float32, mode = :cells, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1, observed = 0)
+CHECK (T = Float32, mode = :cells, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1, observed = 0)
+Test Summary:   | Pass  Total  Time
+Cold cell drift |    8      8  0.1s
+CHECK (T = Float32, mode = :moments, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0, observed = 1)
+CHECK (T = Float32, mode = :moments, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0, observed = 1)
+Test Summary:   | Pass  Total  Time
+Cold cell drift |    8      8  3.5s
+CHECK (T = Float32, mode = :moments, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1, observed = 0)
+CHECK (T = Float32, mode = :moments, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1, observed = 0)
+Test Summary:   | Pass  Total  Time
+Cold cell drift |    8      8  0.1s
+CHECK (T = Float64, mode = :cells, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0, observed = 1)
+CHECK (T = Float64, mode = :cells, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0, observed = 1)
+Test Summary:   | Pass  Total   Time
+Cold cell drift |    8      8  12.1s
+CHECK (T = Float64, mode = :cells, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1, observed = 0)
+CHECK (T = Float64, mode = :cells, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1, observed = 0)
+Test Summary:   | Pass  Total  Time
+Cold cell drift |    8      8  0.1s
+CHECK (T = Float64, mode = :moments, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0, observed = 1)
+CHECK (T = Float64, mode = :moments, dir = -1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0, observed = 1)
+Test Summary:   | Pass  Total  Time
+Cold cell drift |    8      8  3.2s
+CHECK (T = Float64, mode = :moments, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1, observed = 0)
+CHECK (T = Float64, mode = :moments, dir = 1, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1, observed = 0)
+Test Summary:   | Pass  Total  Time
+Cold cell drift |    8      8  0.1s
+Sys.maxrss() = 0x000000004493d000
+exit = 0

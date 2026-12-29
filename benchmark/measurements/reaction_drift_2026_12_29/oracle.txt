@@ -1,0 +1,4 @@
+direction -1 valid (Fraction(65, 64), Fraction(79, 64), Fraction(127, 64), Fraction(113, 64)) valid error 1/64 limit 1/32 reversed, unshifted, omitted interval and flat errors 15/64 1/4 1/8 1/2
+direction 1 valid (Fraction(79, 64), Fraction(65, 64), Fraction(113, 64), Fraction(127, 64)) valid error 1/64 limit 1/32 reversed, unshifted, omitted interval and flat errors 15/64 1/4 1/8 1/2
+integer-shift comparisons, informative, attaining equality 23148 13668 90
+exit = 0

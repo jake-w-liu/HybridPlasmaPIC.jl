@@ -589,3 +589,58 @@ end
         @test (first(run).last.events, first(run).nextid) == (flat ? (0, 3) : (1, 5))
     end
 end
+
+@testset "Fractional transport mixes a plateau in the direction of the drift" begin
+    weights = [1, 1, 2, 2]
+    for moments in (false, true), direction in (-1, 1)
+        wind = (direction, 0, 0)
+        gas = if moments
+            (
+                neutral_cell_baths = [
+                    (inventory = w, velocity = wind, thermal_energy = 0) for w in weights
+                ],
+                neutral_cell_bath_transport = :ballistic_moments,
+            )
+        else
+            (
+                neutral_cells = stock(weights, fill(wind, 4)),
+                neutral_cell_transport = :ballistic_periodic,
+            )
+        end
+        run = started(
+            UNIT,
+            together(UNIT, [(5 / 8,)]; speed = 0);
+            gas...,
+            rng = Xoshiro(430),
+            cross_section = 0.3,
+            E_iz = 1 / 8,
+        )
+        for dt in (1 / 32, 1 / 32, 1 / 4)
+            step!(run..., dt)
+        end
+        @test iszero(first(run).total.events)
+        # Two eighth-cell shifts in the opposite direction preserve the
+        # histogram, variation, squared loss and distance from the seeds.
+        # Apply the correct last shift to the altered opening.
+        function reverse_drift(s)
+            bad = deepcopy(s)
+            reverse = (-direction // 8,)
+            data = shifted(shifted(Q.(weights), reverse), reverse)
+            if moments
+                before, after = bad.cell_bath_transport_opening, bad.cell_bath_remaining
+                parcel(w) = (mass = 5w, energy = 5w / 2, momentum = (5direction * w, Q(0), Q(0)))
+                before .= parcel.(data)
+            else
+                before, after = bad.cell_transport_opening, bad.cell_reservoir_phase.opening
+                before .= data
+            end
+            after .= deepcopy(circshift(before, direction))
+            return bad
+        end
+        check_damage(run, "cold cell drift" => reverse_drift)
+        # The fourth uniform draw separates the two possible hazards for
+        # masses 65/64 and 79/64.
+        step!(run..., 1 / 4)
+        @test (first(run).last.events, first(run).nextid) == (direction > 0 ? (1, 5) : (0, 3))
+    end
+end

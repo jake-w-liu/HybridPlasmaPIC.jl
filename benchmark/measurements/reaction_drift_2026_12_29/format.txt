@@ -1,0 +1,16 @@
+12/29/2026 21:26:34 free_kib=17693976 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O1 --check-bounds=yes <audit>/check.jl <audit>/format.jl <audit>/drift.jl <audit>/paired_cost.jl <audit>/profile.jl
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+format src/integrators/ionizing_es_cell_reservoir.jl initial false
+format test/integrators/ionizing_es_cell_stock.jl initial false
+format <audit>/drift.jl initial false
+format <audit>/paired_cost.jl initial false
+format <audit>/profile.jl initial false
+Sys.maxrss() = 0x000000001daee000
+exit = 0

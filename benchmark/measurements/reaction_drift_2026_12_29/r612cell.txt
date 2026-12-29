@@ -1,0 +1,14 @@
+[testset] depth=2 seconds=11.5 compile=11.4 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=3.2 compile=3.2 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.2 compile=1.2 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=1.0 compile=0.9 name=A first half-cell shift and an exact exhaust receipt
+[testset] depth=2 seconds=13.1 compile=11.0 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid neutral cells are refused
+[testset] depth=2 seconds=4.3 compile=4.3 name=Transport alone cannot concentrate a moving cold gas
+[testset] depth=2 seconds=1.9 compile=1.9 name=Cold mixing respects periodic jumps and the transport clock
+[testset] depth=2 seconds=1.8 compile=1.7 name=A cold projection can lose contrast without following a whole-cell shift
+[testset] depth=1 seconds=44.1 compile=41.4 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=0 seconds=44.5 compile=41.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  330    330  44.5s
+exit = 0
