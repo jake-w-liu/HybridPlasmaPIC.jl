@@ -1,0 +1,51 @@
+(T = Float32, D = 1, m = 16, e1 = 0.03727235799414458 + 6.071532165918825e-18im, error = 1.5396540709035832e-9, orbit = 2.3511248659069395e-7, field = 1.7728271281547414e-9, shell = 6.586725742607769e-8, transverse = 0.0, vmax = 1.3480901786680561, charge = 1.8917489796876907e-10, gauss = 2.782837849046975e-10, dp = 7.450580596923828e-9, de = 4.718983233065188e-7, de_err = 3.923337210665068e-9)
+(T = Float32, D = 1, m = 32, e1 = 0.03790329206538937 + 8.239936510889834e-18im, error = 4.690590360567652e-9, orbit = 2.3745567784283494e-7, field = 1.76320577582878e-9, shell = 5.8890913257059196e-8, transverse = 0.0, vmax = 1.3480765234052057, charge = -1.5825207810848951e-10, gauss = 1.9517987226436187e-9, dp = 7.450580596923828e-9, de = 4.786799023825949e-7, de_err = 3.6162401961803425e-9)
+(T = Float32, D = 2, m = 16, e1 = 0.03160423844581984 + 9.893344823930228e-18im, error = 1.749496880698771e-9, orbit = 2.3640605029129347e-7, field = 1.8008112223633077e-9, shell = 3.7902501026643165e-8, transverse = 2.220446049250313e-16, vmax = 1.3488746488143482, charge = 4.0745362639427185e-10, gauss = 9.816908508319956e-9, dp = 7.450580596923828e-9, de = 5.9999698520663e-7, de_err = 4.293015276601864e-9)
+(T = Float32, D = 2, m = 32, e1 = 0.03267822732441285 - 4.092863201132779e-18im, error = 7.921413858191789e-9, orbit = 2.3816574845625382e-7, field = 1.2901191295822123e-9, shell = 3.773094192638382e-8, transverse = 2.220446049250313e-16, vmax = 1.3487919186928543, charge = -2.219167072325945e-10, gauss = 1.0549945805848893e-8, dp = 7.450580596923828e-9, de = 6.224487605344109e-7, de_err = 6.318908729596728e-9)
+(T = Float32, D = 3, m = 16, e1 = 0.0265437835253843 + 1.8273465287590648e-17im, error = 1.7583651201925944e-10, orbit = 2.3801438508996853e-7, field = 1.025716428459944e-9, shell = 6.97296687057758e-8, transverse = 4.190393965153305e-8, vmax = 1.3494947655316016, charge = -3.9972292142920196e-10, gauss = 7.129601353740298e-10, dp = 6.542497432704408e-9, de = 5.895158232682718e-7, de_err = 5.5254780750857435e-9)
+(T = Float32, D = 3, m = 32, e1 = 0.02790144998488414 + 1.3691228801181697e-18im, error = 7.1361477282927435e-9, orbit = 2.383634610247931e-7, field = 1.5434194061691997e-9, shell = 6.354847670309027e-8, transverse = 4.190393965153305e-8, vmax = 1.3494295015595041, charge = 9.964651326299645e-11, gauss = 1.3015132305227443e-9, dp = 4.872374503861465e-9, de = 6.462170532017808e-7, de_err = 5.080046161509699e-9)
+(T = Float64, D = 1, m = 16, e1 = 0.0372723578979162 + 5.355958732078392e-17im, error = 0.0, orbit = 8.881784197001252e-16, field = 0.0, shell = 2.220446049250313e-16, transverse = 0.0, vmax = 1.348090094469325, charge = -1.22514845490862e-17, gauss = 5.551115603112215e-17, dp = 2.220446049250313e-16, de = 4.758216600730947e-7, de_err = 4.440892098500626e-16)
+(T = Float64, D = 1, m = 32, e1 = 0.03790329235855127 + 3.9193908535350985e-17im, error = 0.0, orbit = 8.881784197001252e-16, field = 0.0, shell = 2.220446049250313e-16, transverse = 0.0, vmax = 1.3480764893499333, charge = 2.371692252312041e-17, gauss = 7.942542338793042e-18, dp = 1.7763568394002505e-15, de = 4.822961425787753e-7, de_err = 0.0)
+(T = Float64, D = 2, m = 16, e1 = 0.03160423855516346 + 5.876375774871434e-17im, error = 9.994175390735497e-16, orbit = 8.881784197001252e-16, field = 0.0, shell = 2.220446049250313e-16, transverse = 2.220446049250313e-16, vmax = 1.3488746585386042, charge = 4.038653092508504e-18, gauss = 8.889603826946389e-16, dp = 2.220446049250313e-15, de = 6.042900009273211e-7, de_err = 4.440892098500626e-16)
+(T = Float64, D = 2, m = 32, e1 = 0.03267822781950139 - 2.2924099684490384e-17im, error = 2.775580026903318e-15, orbit = 8.881784197001252e-16, field = 0.0, shell = 2.220446049250313e-16, transverse = 2.220446049250313e-16, vmax = 1.3487919319307127, charge = -1.398281989327399e-17, gauss = 2.220903378501732e-16, dp = 4.440892098500626e-15, de = 6.287676683758292e-7, de_err = 8.881784197001252e-16)
+
+host-only geometry and metric checks at largest sizes: Test Failed at <study>\observe.jl:95
+  Expression: gauss < 64 * eps(T)
+   Evaluated: 2.575720253841589e-14 < 1.4210854715202004e-14
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(row0::@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, id::Vector{Int64}, weight::Vector{Float64}, q::Float64, m::Float64}, initial::@NamedTuple{energy::Float64, momentum::Tuple{Float64, Float64, Float64}}, s::@NamedTuple{species::Tuple{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, id::Vector{Int64}, weight::Vector{Float64}, q::Float64, m::Float64}}, proper::Tuple{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, fields::@NamedTuple{E::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, rho::Array{Float64, 3}}}, z::@NamedTuple{mode::ComplexF64, denergy::Float64, dmom::Float64, E::Vector{Float64}, rho::Vector{Float64}, x::Matrix{Float64}, u::Matrix{Float64}, w::Vector{Float64}}, ::Val{3}, m::Int64, K::Int64)
+     @ Main.WarmMeasurement <study>\observe.jl:95
+   [3] layout(::Type{Float64}, ::Val{3}, m::Int64, K::Int64)
+     @ Main.WarmMeasurement <study>\observe.jl:137
+   [4] macro expansion
+     @ <study>\largelayout.jl:6 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <study>\largelayout.jl:5
+(T = Float64, D = 3, m = 16, e1 = 0.02654378351439586 + 6.878796916299536e-17im, error = 2.1482820535774808e-14, orbit = 8.881784197001252e-16, field = 0.0, shell = 2.220446049250313e-16, transverse = 2.220446049250313e-16, vmax = 1.3494947094969454, charge = -2.5431317208363113e-17, gauss = 2.575720253841589e-14, dp = 1.9984014443252818e-15, de = 5.950413026756252e-7, de_err = 1.3322676295501878e-15)
+
+host-only geometry and metric checks at largest sizes: Test Failed at <study>\observe.jl:95
+  Expression: gauss < 64 * eps(T)
+   Evaluated: 2.331468359490561e-13 < 1.4210854715202004e-14
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(row0::@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, id::Vector{Int64}, weight::Vector{Float64}, q::Float64, m::Float64}, initial::@NamedTuple{energy::Float64, momentum::Tuple{Float64, Float64, Float64}}, s::@NamedTuple{species::Tuple{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, id::Vector{Int64}, weight::Vector{Float64}, q::Float64, m::Float64}}, proper::Tuple{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, fields::@NamedTuple{E::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, rho::Array{Float64, 3}}}, z::@NamedTuple{mode::ComplexF64, denergy::Float64, dmom::Float64, E::Vector{Float64}, rho::Vector{Float64}, x::Matrix{Float64}, u::Matrix{Float64}, w::Vector{Float64}}, ::Val{3}, m::Int64, K::Int64)
+     @ Main.WarmMeasurement <study>\observe.jl:95
+   [3] layout(::Type{Float64}, ::Val{3}, m::Int64, K::Int64)
+     @ Main.WarmMeasurement <study>\observe.jl:137
+   [4] macro expansion
+     @ <study>\largelayout.jl:6 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <study>\largelayout.jl:5
+(T = Float64, D = 3, m = 32, e1 = 0.02790145043089845 - 1.0243698826738288e-17im, error = 8.121281492243505e-14, orbit = 8.881784197001252e-16, field = 0.0, shell = 2.220446049250313e-16, transverse = 2.220446049250313e-16, vmax = 1.3494294724487543, charge = 1.0532240517502404e-18, gauss = 2.331468359490561e-13, dp = 8.881784197001252e-16, de = 6.512970995853351e-7, de_err = 2.220446049250313e-16)
+Test Summary:                                         | Pass  Fail  Total  Time
+host-only geometry and metric checks at largest sizes |  106     2    108  5.3s
+RNG of the outermost testset: Random.Xoshiro(0x6d43634b0c2d40df, 0x08e5deac1767af58, 0x8ce1fbfdf68d22a7, 0x854d198517502f96, 0xed7a9de8c6574944)
+ERROR: LoadError: Some tests did not pass: 106 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <study>\largelayout.jl:4

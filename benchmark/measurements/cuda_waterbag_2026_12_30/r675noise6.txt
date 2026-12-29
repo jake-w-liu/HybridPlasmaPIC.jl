@@ -1,0 +1,14 @@
+backend (VERSION = v"1.13.5", threads = 1, blas = 1, source = "<scratch>\\r665-src\\src\\HybridPlasmaPIC.jl", cuda = v"6.6.0", driver = v"13.2.0", runtime = v"13.5.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(K = 4, seeds = 260001:260064, err = 1.3537894038431546e-14, gauss = 1.7798229048217483e-15)
+(K = 16, seeds = 260001:260064, err = 9.828452728412632e-15, gauss = 8.899114524108741e-16)
+(K = 64, seeds = 260001:260064, err = 1.3949655196203786e-14, gauss = 4.440892098500626e-16)
+(seeds = 260001:260064, metrics = (sigma = (0.18432580777401536, 0.08416962190414595, 0.04672860961641411), exponent = 0.4949700157395108, se = 0.027511381129294417))
+Test Summary:                                        | Pass  Total   Time
+D1 random uniform proper speeds, fixed grid and time |    6      6  22.5s
+(K = 4, seeds = 261001:261064, err = 1.2085123128486688e-14, gauss = 1.790180836524724e-15)
+(K = 16, seeds = 261001:261064, err = 8.1531501406827e-15, gauss = 8.899114524108741e-16)
+(K = 64, seeds = 261001:261064, err = 1.7118784256449616e-14, gauss = 4.440892098500626e-16)
+(seeds = 261001:261064, metrics = (sigma = (0.1868239852423492, 0.0971293286516482, 0.04264371377156907), exponent = 0.5328186738755042, se = 0.03238605696454544))
+Test Summary:                                        | Pass  Total  Time
+D1 random uniform proper speeds, fixed grid and time |    6      6  3.0s
+exit = 0

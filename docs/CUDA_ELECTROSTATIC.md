@@ -180,6 +180,18 @@ markers per cell at the quarter points passed all 8–256 cell orders
 in both precisions on both CUDA.jl versions. The 128-step position
 order still missed on the last pair with that load.
 
+In a separate [warm relativistic waterbag](../benchmark/measurements/cuda_waterbag_2026_12_30/README.md)
+with cubic coupling, both physical CUDA releases passed 688
+checks per release across one to three dimensions and both
+precisions. Time orders were 2.0004–2.0131 and mesh orders
+were 1.9093–2.0023 for the complex fundamental at unit time.
+A D1 study with two blocks of 64 seeds measured noise exponents
+of 0.495 and 0.533 for uniform proper velocities. The continuum
+comparison follows both edges of the distribution. A separate
+discrete model checks the particles, grid and signed energy
+change. The three-dimensional Gauss measurement retains the
+low part of its Fourier sums after two errors with direct sums.
+
 ## Signed charge accumulation
 
 Set `charge_sum=:signed_bins` when large opposing contributions can

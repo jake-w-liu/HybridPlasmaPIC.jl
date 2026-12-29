@@ -2896,6 +2896,17 @@ empty boxes and initializing screened midpoint slots restored
 all 32 comparisons. Each release passed 552 checks including
 the preceding 72. This verifies a 3 × 3 and 5 × 3 pulse family.
 
+P14, A260. A [warm waterbag](../benchmark/measurements/cuda_waterbag_2026_12_30/README.md)
+on the physical device missed two projected Gauss checks with
+direct sums. The same host measurement failed twice on an
+independently constructed plane. Retaining the low part of the
+Fourier sums restored all 108 controls at 64ε. Each CUDA release
+passed 688 checks in 36 trajectories and 12 checks in 384
+stochastic trajectories. All measured time and mesh orders
+of the fundamental were strictly between 1.7 and 2.2. The D1
+proper speed noise exponents were 0.495 and 0.533. This study
+uses cubic clouds. A separate nearest-node failure remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
