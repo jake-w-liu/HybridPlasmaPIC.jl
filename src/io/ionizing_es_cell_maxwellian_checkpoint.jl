@@ -77,7 +77,7 @@ end
 function _ionizing_es_replay_cell_maxwell_transport(
     s,
     st::IonizingElectrostaticPIC{D,T},
-    bath,
+    bath::_IonizingESCellMaxwellBath{T},
     older,
     recent,
 ) where {D,T}
