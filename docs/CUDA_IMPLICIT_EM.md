@@ -135,6 +135,18 @@ curl calculation subtracts the first node's midpoint before rounding
 each input. Differencing compensated sums retains small changes on a
 strong uniform field without changing its derivative.
 
+A transverse level can vary from one grid line to the next. A global
+shift can then erase a small difference on another line, and the
+transform can mix the scales even when that difference survives.
+If a midpoint component varies along multiple axes, or the shifted
+samples coincide despite a change in either transverse endpoint,
+the solver checks both curls again. Each of the twelve partial
+derivatives uses its own input, relative to the first midpoint on
+that line. The extra transform pair reuses the existing device
+buffers. These residuals must meet the same Maxwell tolerance.
+When both evaluations pass, the original report survives for replay.
+An older file with an excessive line-centered residual can fail to load.
+
 A nearly uniform endpoint can hide a longitudinal perturbation in the
 transform. [Direct divergence checks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/README.md)
 cover this case. Each component contributes to the divergence only

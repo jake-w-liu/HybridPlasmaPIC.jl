@@ -2357,6 +2357,14 @@ twelve CGL equilibria. The persisted Fourier policy restored exact
 continuation. Both CUDA versions passed 144 compatibility checks,
 1,232 focused checks and 1,278 registered checks apiece.
 
+### A228, December 29, 2026. Transverse implicit Maxwell residuals
+
+[Direct differentiation](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/README.md)
+found both false admissions and false refusals on a 3 × 3 grid.
+Each partial derivative now gets a separate reference when needed.
+The new classifications agreed on every comparable proposal.
+Both physical versions passed 4,079 registered assertions each.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

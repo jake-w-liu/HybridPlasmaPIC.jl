@@ -28,6 +28,17 @@ function _cpem_field_storage(T, n)
     )
 end
 
+# Subtract the reference midpoint before rounding either mean. Half a
+# spacing can otherwise disappear in a strong field.
+@inline function _cpem_midpoint_delta(fields, d, i, j)
+    @inbounds begin
+        a, r = _cx_two_sum(Float64(fields[d][i]), Float64(fields[d+6][i]))
+        b, t = _cx_two_sum(Float64(fields[d][j]), Float64(fields[d+6][j]))
+    end
+    z, e = _cx_two_sum(a, -b)
+    return CUDA.add_rn(z, CUDA.add_rn(e, CUDA.sub_rn(r, t))) / 2
+end
+
 # Subtract the two stored densities at the node. In Fourier space a
 # small change can disappear behind an unrelated static charge, even
 # with complex binary64 transforms. The solve passes eleven fields.
@@ -39,15 +50,7 @@ end
         @inbounds y = Float64(fields[11][i])
         return CUDA.sub_rn(y, x)
     elseif N == 15 && d <= 6 && !legacy
-        # Curl annihilates constants. Subtract the first node's midpoint
-        # before rounding the row for the transform. Half a spacing can
-        # otherwise disappear at every node of a strong guide field.
-        @inbounds begin
-            a, r = _cx_two_sum(x, Float64(fields[d+6][i]))
-            b, t = _cx_two_sum(Float64(fields[d][1]), Float64(fields[d+6][1]))
-        end
-        z, e = _cx_two_sum(a, -b)
-        return CUDA.add_rn(z, CUDA.add_rn(e, CUDA.sub_rn(r, t))) / 2
+        return _cpem_midpoint_delta(fields, d, i, 1)
     end
     return x
 end
@@ -111,8 +114,25 @@ function _cpem_pack!(
             end
             if d <= N
                 for a in eachindex(origin)
-                    if x != _cpem_input(fields, d, origin[a], legacy)
+                    y = _cpem_input(fields, d, origin[a], legacy)
+                    if x != y
                         changes |= Int64(1) << (3 * (d - 1) + a - 1)
+                    end
+                    # One global reference can hide a transverse derivative.
+                    # Compare both endpoints even when the shifted samples
+                    # are identical. Bits 45:53 belong to the divergences.
+                    if N == 15 &&
+                       !legacy &&
+                       length(origin) > 1 &&
+                       d <= 6 &&
+                       a != (d - 1) % 3 + 1 &&
+                       i != origin[a] &&
+                       x == y &&
+                       (
+                           fields[d][i] != fields[d][origin[a]] ||
+                           fields[d+6][i] != fields[d+6][origin[a]]
+                       )
+                        changes |= Int64(1) << 54
                     end
                     # The rounded increment alone cannot prove that the
                     # charge change is independent of this axis. Keep the
@@ -282,6 +302,19 @@ function _cpem_constants!(
                 input[i+(d+5)*count] = input[i+(d-1)*count]
             end
         elseif N == 15 && i == 1
+            # A successful status has no error component. A later kernel
+            # error overwrites this request together with its category.
+            @inbounds if !legacy && iszero(status[1])
+                lines = !iszero(changes & (Int64(1) << 54))
+                # A strong level on any other line can also contaminate
+                # the transform without changing the first sample. Check
+                # fields varying along two or more axes in the same way.
+                for d = 0:5
+                    bits = (changes >> (3d)) & Int64(7)
+                    lines |= !iszero(bits & (bits - 1))
+                end
+                lines && (status[3] = -1)
+            end
             # Recheck only a component with nearly flat lines varying on its
             # divergence axis. The velocity maximum is complete on this
             # stream. Its unused sign bit shares the existing status read.
@@ -494,13 +527,52 @@ function _cpem_unpack!(status, fields, mid, opening, output, means, raw, varied,
     return nothing
 end
 
+# Each curl contains two different derivatives. Give each its own lane
+# and subtract the first midpoint along its differentiation axis. The
+# two shifts can vary independently across the other grid directions.
+function _cpem_curl_inputs!(status, input, fields, count)
+    i = _ch_index()
+    if i <= count
+        field = first(fields)
+        idx = CartesianIndices(size(field))[i]
+        origin = ntuple(a -> i - (idx[a] - 1) * stride(field, a), Val(ndims(field)))
+        @inbounds for d = 1:6
+            axis = (d - 1) % 3 + 1
+            j, k = _cye_next(axis, 3), _cye_previous(axis, 3)
+            # The residual reads curl B first, then curl E.
+            off = d <= 3 ? 3 : 0
+            a = j <= length(origin) ? _cpem_midpoint_delta(fields, off + k, i, origin[j]) : 0.0
+            b = k <= length(origin) ? _cpem_midpoint_delta(fields, off + j, i, origin[k]) : 0.0
+            _ch_supported(a) && _ch_supported(b) || _ch_flag!(status, 8, i, d)
+            input[i+(d-1)*count] = complex(a)
+            input[i+(d+5)*count] = complex(b)
+        end
+        @inbounds for d = 13:15
+            input[i+(d-1)*count] = complex(0.0)
+        end
+    end
+    return nothing
+end
+
 # Evaluate Maxwell and continuity independently of the elimination.
 # Form the curls from a fresh transform of the stored endpoints.
 # The particles also check the rounded midpoint used by the predictor.
-function _cpem_derivatives!(status, output, input, wave, count)
+function _cpem_derivatives!(status, output, input, wave, ::Val{Lines}, count) where {Lines}
     i = _ch_index()
     if i <= count
         k = _cpem_wave(wave, i)
+        if Lines
+            @inbounds for d = 1:6
+                axis = (d - 1) % 3 + 1
+                j, m = _cye_next(axis, 3), _cye_previous(axis, 3)
+                a, b = input[i+(d-1)*count], input[i+(d+5)*count]
+                output[i+(d-1)*count] = _cpem_i(k[j] * a - k[m] * b)
+            end
+            @inbounds for d = 7:9
+                output[i+(d-1)*count] = complex(0.0)
+            end
+            return nothing
+        end
         db = _cpem_curl(k, _cpem_vector(input, i, count, 3))
         de = _cpem_curl(k, _cpem_vector(input, i, count, 0))
         @inbounds for d = 1:3
@@ -554,6 +626,8 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
                 _cpem_max!(status, 5, de, i)
                 _cpem_max!(status, 6, db, i)
             end
+            # A line-centered curl pass carries no divergence rows.
+            r1 === nothing && return nothing
             if !iszero(h)
                 continuity = _ciy_compensated_add(
                     _cpem_delta(r1[i], r0[i]),
@@ -650,16 +724,31 @@ function _cpem_solve!(s, w, opening, f, h, c2, legacy = false, rounded_sum = fal
     )
     return nothing
 end
-function _cpem_check!(s, w, opening, f, h, c2, legacy = false)
+function _cpem_check!(s, w, opening, f, h, c2, legacy = false; line_curls = false)
     count = length(f.rho)
-    # A divergence-only recheck omits the Maxwell coefficients but
-    # still needs the accepted duration for integrated continuity.
-    recheck = c2 === nothing
-    initial = iszero(h) || recheck
-    a = initial ? f : (legacy ? w.mid : opening)
-    fields = (a.E..., a.B..., f.E..., f.B..., f.J...)
-    _cpem_fft!(s, w, fields, count, nothing, legacy || initial; initial, recheck)
-    _ch_enqueue!(s, "Maxwell constraints", _cpem_derivatives!, count, w.output, w.input, s.g.k)
+    if line_curls
+        fields = (opening.E..., opening.B..., f.E..., f.B...)
+        _ch_enqueue!(s, "Maxwell curl inputs", _cpem_curl_inputs!, count, w.input, fields)
+        LinearAlgebra.mul!(w.input, w.forward, w.input)
+    else
+        # A divergence-only recheck omits the Maxwell coefficients but
+        # still needs the accepted duration for integrated continuity.
+        recheck = c2 === nothing
+        initial = iszero(h) || recheck
+        a = initial ? f : (legacy ? w.mid : opening)
+        fields = (a.E..., a.B..., f.E..., f.B..., f.J...)
+        _cpem_fft!(s, w, fields, count, nothing, legacy || initial; initial, recheck)
+    end
+    _ch_enqueue!(
+        s,
+        "Maxwell constraints",
+        _cpem_derivatives!,
+        count,
+        w.output,
+        w.input,
+        s.g.k,
+        Val(line_curls),
+    )
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(
         s,
@@ -672,7 +761,7 @@ function _cpem_check!(s, w, opening, f, h, c2, legacy = false)
         f.E,
         f.B,
         f.J,
-        f.rho,
+        line_curls ? nothing : f.rho,
         w.output,
         h,
         c2,

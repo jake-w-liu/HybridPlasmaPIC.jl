@@ -1,0 +1,8 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", cufft = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+(T = Float64, variable_dt = false, accepted = 316, rejected = 116, storage = 0, bad_accept = 0, bad_reject = 0, worst = 51.59251524932886, gap = 6.476686475719191)
+(T = Float64, variable_dt = true, accepted = 316, rejected = 116, storage = 0, bad_accept = 0, bad_reject = 0, worst = 51.59251524932886, gap = 6.476686475719191)
+(T = Float32, variable_dt = false, accepted = 277, rejected = 113, storage = 42, bad_accept = 0, bad_reject = 0, worst = 51.59251501677403, gap = 6.4766845703125)
+(T = Float32, variable_dt = true, accepted = 277, rejected = 113, storage = 42, bad_accept = 0, bad_reject = 0, worst = 51.59251501677403, gap = 6.4766845703125)
+Test Summary:                    | Pass  Total   Time
+Transverse level and pulse sweep |   12     12  33.1s
+exit = 0
