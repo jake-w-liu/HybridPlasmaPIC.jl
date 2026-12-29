@@ -252,7 +252,7 @@ function _gather_vector!(
     ps::ParticleSet{D,T},
     g::FourierGrid{D,T},
     shape::ShapeFunction,
-    complete::Val,
+    complete::Union{Val{false},Val{true},Val{:implicit}},
 ) where {D,T}
     for c = 1:3
         length(out[c]) == nparticles(ps) ||

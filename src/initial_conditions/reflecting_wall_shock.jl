@@ -280,7 +280,7 @@ function _shock_push_target(ps::ParticleSet{D,T}) where {D,T}
     return _copy_shock_particles!(ParticleSet{D,T}(0), ps)
 end
 
-function _publish_shock_push!(ps, trial)
+function _publish_shock_push!(ps::ParticleSet{D,T}, trial::ParticleSet{D,T}) where {D,T}
     ps === trial && return ps
     _require_particle_resize_support(ps, nparticles(trial), "shock")
     return _copy_shock_particles!(ps, trial)

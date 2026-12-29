@@ -2144,7 +2144,7 @@ function _sg_mode_operators(
     epsilon,
     flr_symbol,
 ) where {N}
-    kx, ky, kz = map((k, i) -> number(k[i]), g.kfull, Tuple(I))
+    kx, ky, kz = ntuple(d -> number(g.kfull[d][I[d]]), Val(3))
     kperp_squared = kx * kx + ky * ky
     polarization =
         flr_symbol === nothing ? number(chi) * kperp_squared : number(flr_symbol[I[1], I[2]])

@@ -2542,6 +2542,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [Both limits on mixing](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/contrast/README.md) were needed to protect the next birth. The first and second moments of the random shift restrict the lost contrast even when all extrema, budgets, variation and the last remap agree.
 
+#### Package analysis on Julia 1.13.6
+
+[The full local JET run](../benchmark/measurements/jet_contracts_2026_12_29/README.md) reproduced the 87-report failure. Preserving the bath type and the dimensions of the slab, vector and shock operations left zero package reports and 84 external reports. The limit remains 86. The associated CPU selection passed 5,978 assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

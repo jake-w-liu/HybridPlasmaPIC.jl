@@ -64,3 +64,9 @@ end
         @test count_reports(JET.report_call(H._ec_identical, Tuple{Any,typeof(record)})) == 0
     end
 end
+
+@testset "A slab mode always samples three wave numbers" begin
+    Q = Rational{BigInt}
+    args = Tuple{H._ExactNumber,FourierGrid{3},CartesianIndex{3},Q,Q,Q,Nothing}
+    @test count_reports(JET.report_call(H._sg_mode_operators, args)) == 0
+end
