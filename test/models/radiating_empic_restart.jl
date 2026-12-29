@@ -388,8 +388,67 @@ end
     damaged = invented_loss(saved)
     refusal = "inactive radiating EMPIC ledger must be zero"
     @test_throws refusal H._validate_checkpoint_state(damaged.inner, st.inner)
+    check_restart(() -> empty_beam(SCHEDULES.calendar, 1), step!; refused = [refusal => fictitious])
     check_restart(coupled, twice; refused = [refusal => invented_loss])
     check_restart(() -> empty_beam(FULL_TIME, 1), twice; refused = [refusal => invented_loss])
+end
+
+@testset "A zero-weight kick cannot deliver radiation or reset the cooling clock" begin
+    capacity = Q(2)^-20
+    function source(active, variable_dt, receiver)
+        sets = [
+            particles((reim(START)..., 0); q = -1),
+            particles((reim(START)..., 0); q = -1),
+            particles((0, 0, 0); q = 1),
+        ]
+        fill!(sets[3-active].weight, 0)
+        inner = EMPIC(
+            grid(),
+            sets;
+            c = C,
+            mobile = [true, true, false],
+            relativistic = true,
+            species_dt = [1.0, 1 / 4, 0],
+            event_budget = 16,
+        )
+        foreach(fill!, (inner.E[1], inner.E[2], inner.B[3]), (reim(SEED)..., B))
+        st = RadiatingEMPICStepper(
+            inner,
+            sets;
+            dt = 1 / 4,
+            radiation_coefficients = (DRAG, DRAG, 0),
+            radiation_receiver = receiver,
+            variable_dt,
+        )
+        return init!(st, sets), sets
+    end
+    for variable_dt in (false, true), cooled in (false, true)
+        receiver = cooled ? (; capacity, cooling_power = capacity) : nothing
+        run = advance(source(1, variable_dt, receiver), 1 / 4, 1 / 4, 1 / 4, 1 / 4)
+        state = H._checkpoint_state(run...)
+        # Only the first population carries weight. It kicks at zero and
+        # at one. The second kicks every quarter and carries no weight.
+        @test iszero(state.ledger.last.energy)
+        if cooled
+            @test state.receiver_history.after.released == 3capacity / 4
+            # A variable first interval of 1/2 + 2^-54 does not fit Float64.
+            shift = capacity * (1 // 4 + (variable_dt ? Q(2)^-54 : 0))
+            change(key) = put(x -> x - shift, :receiver_history, key, :released)
+            bad = (change(:before) ∘ change(:after))(state)
+            message = "cooling differs from its kick calendar"
+        else
+            bad = (put(raise, :ledger, :total, :energy) ∘ put(Q(1), :ledger, :last, :energy))(state)
+            message = "without an active due kick"
+        end
+        # The destination has the opposite weight assignment.
+        dest = source(2, variable_dt, receiver)
+        step!(dest...)
+        check_rejected(() -> H._restore_checkpoint_state!(dest..., bad), message, dest...)
+        H._restore_checkpoint_state!(dest..., state)
+        step!(run...)
+        step!(dest...)
+        @test isempty(differences(saved_state(run...), saved_state(dest...)))
+    end
 end
 
 @testset "Dry steps cannot create more room for an earlier deposit" begin

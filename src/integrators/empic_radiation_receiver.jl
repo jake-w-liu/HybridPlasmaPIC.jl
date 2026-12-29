@@ -119,11 +119,22 @@ end
 # The opening calendar records the last kick of every active row. No
 # radiation can arrive in a later completed interval. Return true when
 # the whole prior collection came from the first macro interval.
-function _empic_receiver_calendar(st, config, event, before, step, demand, elapsed, first_duration)
+function _empic_receiver_calendar(
+    st,
+    config,
+    event,
+    before,
+    step,
+    demand,
+    elapsed,
+    first_duration,
+    populations = nothing,
+)
     (step <= 2 || event === nothing || iszero(demand)) && return false
     last = zero(_EMPICRadiationQ)
     for i in eachindex(st.coefficients)
-        _empic_radiation_emitter(st, i) && (last = max(last, event.report.initial.last[i]))
+        _empic_radiation_emitter(st, i, populations) &&
+            (last = max(last, event.report.initial.last[i]))
     end
     power = config.cooling_power
     stored = _empic_receiver_energy(before)
@@ -163,7 +174,17 @@ function _empic_receiver_calendar(st, config, event, before, step, demand, elaps
     return true
 end
 
-function _validate_empic_receiver(st, history, ledger, step, full, fast, phase, event)
+function _validate_empic_receiver(
+    st,
+    history,
+    ledger,
+    step,
+    full,
+    fast,
+    phase,
+    event,
+    populations = st.species,
+)
     config = st.receiver
     if config === nothing
         history === nothing || throw(ArgumentError("unexpected radiation receiver history"))
@@ -224,8 +245,17 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast, phase, 
     # With positive cooling, a deposit before the last opening interval
     # would have caused a positive release. With none released the entire
     # collection must come from a single interval, just as at step two.
-    initial =
-        _empic_receiver_calendar(st, config, event, before, step, demand, elapsed, first_duration)
+    initial = _empic_receiver_calendar(
+        st,
+        config,
+        event,
+        before,
+        step,
+        demand,
+        elapsed,
+        first_duration,
+        populations,
+    )
     single = initial || step == 2 || (config.cooling_power > 0 && iszero(before.released))
     if !single && config.cooling_power > 0 && collected.energy == config.capacity < demand
         # Saturation used the entire cumulative collection. Any earlier

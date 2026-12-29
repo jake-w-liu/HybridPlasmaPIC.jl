@@ -8,10 +8,16 @@ const _EMPICRadiationPhase{T} = NamedTuple{
     Tuple{T,_EMPICRadiationQ,_EMPICRadiationQ},
 }
 
-# The constructor binds the particle counts for the entire run. An
-# empty population may have a kick deadline but cannot supply work.
-_empic_radiation_emitter(st, i) = !iszero(st.coefficients[i]) && st.identities[i][2] > 0
-_empic_radiation_active(st) = any(i -> _empic_radiation_emitter(st, i), eachindex(st.coefficients))
+# All schedules bind particle counts. Persistent calendars also bind
+# marker weights, so a tracer-only population can never supply work.
+function _empic_radiation_emitter(st, i, populations = nothing)
+    return !iszero(st.coefficients[i]) &&
+           st.identities[i][2] > 0 &&
+           (populations === nothing || any(!iszero, populations[i].weight))
+end
+
+_empic_radiation_active(st, populations = nothing) =
+    any(i -> _empic_radiation_emitter(st, i, populations), eachindex(st.coefficients))
 
 _empty_empic_radiation_transfer() =
     (energy = zero(_EMPICRadiationQ), momentum = ntuple(_ -> zero(_EMPICRadiationQ), 3))
@@ -438,8 +444,19 @@ function _validate_radiating_empic_variable_clock(
     return nothing
 end
 
-function _validate_radiating_empic_source_phase(st, phase, time, count, full, fast, event, ledger)
-    _validate_empic_radiation_ledger(ledger, count, _empic_radiation_active(st))
+function _validate_radiating_empic_source_phase(
+    st,
+    phase,
+    time,
+    count,
+    full,
+    fast,
+    event,
+    ledger,
+    populations = st.species,
+)
+    active = _empic_radiation_active(st, event === nothing ? nothing : populations)
+    _validate_empic_radiation_ledger(ledger, count, active)
     if st.variable_dt
         _validate_radiating_empic_variable_clock(st, phase, time, count, full, fast, event)
     else
@@ -462,10 +479,11 @@ function _validate_radiating_empic_source_phase(st, phase, time, count, full, fa
             )
         end
     end
-    if event !== nothing &&
-       count > 0 &&
-       !any(kick -> _empic_radiation_emitter(st, kick.species), event.report.kicks)
-        ledger.last == _empty_empic_radiation_transfer() ||
+    if event !== nothing && count > 0 && !iszero(ledger.last.energy)
+        # The calendar verifies the final kick of each row against all
+        # the report's kicks. Inspect its weights at most once per row.
+        due(i) = event.last[i] >= event.report.start && _empic_radiation_emitter(st, i, populations)
+        any(due, eachindex(st.coefficients)) ||
             throw(ArgumentError("radiating EMPIC received drag work without an active due kick"))
     end
     return nothing

@@ -38,9 +38,11 @@ charge and mass factors for your normalization into `K`. Neutral and fixed
 populations must use `K = 0`. Fixed populations (`mobile[i] = false`) deposit
 charge only and require zero stored velocity. Positive coefficients must
 survive conversion to the particle precision. Empty populations retain
-their kick schedule but cannot contribute radiation work. The full-time
-solver also checks that nonzero work has a positive-weight emitter,
-even when a change to the saved particle defect balances the energy.
+their kick schedule but cannot contribute radiation work. Persistent
+calendars and the full-time solver fix the marker weights between
+initializations. Both check that nonzero work has a positive-weight
+emitter, even when a change to the saved particle defect balances the
+full-time energy.
 See the [receiver history checks](../benchmark/measurements/radiation_receiver_2026_12_29/refills/README.md).
 With every `K = 0` the wrapper
 reproduces the bare EMPIC step and the ledger stays zero. A zero timestep only
@@ -264,7 +266,10 @@ and their rounded clock in the dividing and synchronous schemes.
 The persistent schedule also records the last kick time of each species
 at the opening of the latest step. For a fixed macro duration, every
 whole interval after the last kick with a positive drag coefficient
-on a nonempty population could only cool the receiver. Only cooling
+on a population with positive marker weight could only cool the receiver.
+A kick of zero-weight tracers cannot supply a transfer or delay the start
+of those cooling intervals. Restore checks the saved particles, which
+can have different weights from the destination. Only cooling
 through that last kick interval can have freed space for another deposit.
 When all earlier kicks with positive drag
 coefficients fell in the first macro interval, the opening absorption

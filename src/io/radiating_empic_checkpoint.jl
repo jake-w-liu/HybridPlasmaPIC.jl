@@ -94,6 +94,8 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         throw(ArgumentError("radiating EMPIC checkpoint requires its matching relativistic model"))
     s.source_clock isa Tuple{T,Int} && isequal(s.source_clock, (inner.time, inner.step)) ||
         throw(ArgumentError("radiating EMPIC checkpoint source and field clocks differ"))
+    length(inner.species) == length(st.identities) ||
+        throw(DimensionMismatch("radiating EMPIC checkpoint population count differs"))
     phase = get(s, :source_phase, nothing)
     if base == 6
         get(s, :variable_dt, nothing) === st.variable_dt ||
@@ -113,6 +115,7 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
             inner.last_sub_dt,
             event,
             s.ledger,
+            inner.species,
         )
         if inner.schema_version === 2
             _radiating_stride_history(st.n_sub, inner.last_dt, inner.last_species_dt)
@@ -130,10 +133,9 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
             inner.last_sub_dt,
             phase,
             get(inner, :event_phase, nothing),
+            inner.species,
         )
     end
-    length(inner.species) == length(st.identities) ||
-        throw(DimensionMismatch("radiating EMPIC checkpoint population count differs"))
     for (p, binding) in zip(inner.species, st.identities)
         isequal((length(p.weight), p.q, p.m), Base.tail(binding)) ||
             throw(ArgumentError("radiating EMPIC checkpoint requires matching counts and q/m"))

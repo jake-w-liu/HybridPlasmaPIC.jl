@@ -1,0 +1,2 @@
+before clean accepted 12, fabricated work 8 incorrect receiver contents 4 rejected 0
+after clean accepted 12, fabricated work 0 incorrect receiver contents 0 rejected 12

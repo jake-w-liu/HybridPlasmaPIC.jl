@@ -2414,6 +2414,10 @@ The [independent line study](../benchmark/measurements/implicit_clouds_2026_12_2
 
 [Line and plane balances](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/README.md) reject eight wrong-row restarts that generated an extra pair on the next step. Both Julia patches reproduced the earlier failure and passed 750 valid controls after correction. The broader 1.13.5 run passed 7,354 registered assertions. This accounts for all feed, reaction and exhaust through the previous interval in each region. Earlier translations inside the same region remain only partly observable.
 
+#### Review 234, persistent radiation calendars
+
+[Two populations with different periods](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/README.md) separated a scheduled kick from the ability to deliver radiation. The previous reader accepted eight fictitious energy transfers and four incorrect receiver inventories. All twelve are now refused with destination preservation, valid reload and next-step identity. The related CPU selection passed 5,483 assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
