@@ -245,9 +245,14 @@ count. The regular free-flight rounding term includes final chart storage.
 Diagnostics distinguish ideal kick work, kick rounding, free-flight rounding
 and field energy change. Their signed sum together with wall rounding equals
 the exact change in stored canonical kinetic and electrostatic energy. The
-energy and the kick work of each particle enter these sums as two Float64
-numbers with a relative error near 2⁻¹⁰⁰. The sums themselves are exact and
-stay short, although every particle has its own major radius. Charge
+energy and kick work of each particle usually enter as two Float64
+numbers with a relative error near 2⁻¹⁰⁰. Near or beyond the exponent
+limits, a short binary rational carries about 106 bits with an independent
+exponent. For example, four unit masses with axial speed 2⁻⁵³⁷ contribute
+2⁻¹⁰⁷³ in total even when each sector holds only one particle. The sums
+are exact for these short terms. Previously a tiny term could round to
+zero before summation. A saved energy or kick report affected by that
+loss can fail the current replay and must be regenerated. Charge
 summed over the full nodal support is invariant. Carried axial angular
 momentum is invariant for the specular and normal-only responses. The P1
 force can jump across element faces, so the work receipt remains part of the

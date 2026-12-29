@@ -137,3 +137,14 @@ end
         check_rejected(call, message, model)
     end
 end
+
+@testset "Individually subnormal-range energies survive sector reduction" begin
+    mesh = ToroidalSolidGrid((1, 4); R0 = 3, a = 1)
+    tiny = ldexp(1.0, -537)
+    rows = ntuple(k -> (k, 1, (0.0, 0.0, (k - 1) / 4), (0, 0, tiny)), 4)
+    serial = init!(ToroidalSolidElectrostaticPIC(mesh, [population(0, 1, rows)]))
+    model = divided(serial)
+    @test check_ranks(model, serial).kinetic_energy == 2 * Rational{BigInt}(tiny)^2
+    foreach(st -> step!(st, DT), (serial, model))
+    @test check_ranks(model, serial).kinetic_energy == 2 * Rational{BigInt}(tiny)^2
+end

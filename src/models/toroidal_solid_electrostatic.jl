@@ -1010,10 +1010,33 @@ function _tsm_cartesian_velocity(mesh::ToroidalSolidGrid{T}, row, ell, i) where 
     )
 end
 
+# The two Float64 parts of a marker's work or energy normally give
+# about 106 bits. Outside their exponent range keep that precision as
+# a dyadic term in the accumulator's wide part. This also lets an MPI
+# rank contribute a term smaller than the smallest positive Float64.
+function _tse_add_short!(total::_ExactTripleSum, formula::F, nearest) where {F}
+    certified = nearest ? formula(_BoundedNumber()) : _BOUNDED_UNDECIDED
+    if _bounded_decided(certified)
+        parts = certified.value
+    else
+        value = formula(_ExactNumber())
+        iszero(value) && return nothing
+        power = ndigits(numerator(value); base = 2) - ndigits(denominator(value); base = 2)
+        if !(-968 <= power <= 1022)
+            term = _round_significant(value, 106)
+            _dyadic_add!(total.rest, numerator(term), -Int(trailing_zeros(denominator(term))))
+            return nothing
+        end
+        parts = _rational_pair(value)
+    end
+    foreach(part -> _add_product!(total.products, part, 1.0), parts)
+    return nothing
+end
+
 # Each marker enters with about a hundred bits. The major radii are different divisors, and an
 # exact sum would grow with every marker.
 function _tse_kinetic(st, motion, angular, slots = nothing)
-    total, nearest = _ExactProductSum(), _boris_accuracy_mode()
+    total, nearest = _ExactTripleSum(), _boris_accuracy_mode()
     for (k, row) in enumerate(motion), i in eachindex(row.radial)
         weight, mass = st._weights[k][_tse_slot(slots, k, i)], st._factors[k][2]
         ell = _PreparedRational(angular[k][i])
@@ -1023,7 +1046,7 @@ function _tse_kinetic(st, motion, angular, slots = nothing)
             speed2 = radial * radial + axial * axial + toroidal * toroidal
             return number(weight) * number(mass) * speed2 / number(2.0)
         end
-        _add_short!(total, energy, nearest)
+        _tse_add_short!(total, energy, nearest)
     end
     return _exact_rational(total)
 end
@@ -1101,7 +1124,7 @@ end
 # enters with about a hundred bits, like its energy.
 function _tse_kick!(st, motion, field, half, slots = nothing)
     Q = _exact_rational
-    total, nearest = _ExactProductSum(), _boris_accuracy_mode()
+    total, nearest = _ExactTripleSum(), _boris_accuracy_mode()
     for (k, row) in enumerate(motion)
         charge, mass = st._factors[k]
         ratio = _PreparedRational(-half * Q(charge) / Q(mass))
@@ -1117,7 +1140,7 @@ function _tse_kick!(st, motion, field, half, slots = nothing)
                 end
                 return number(mass) * number(weight) * (gain[1] + gain[2]) / number(2.0)
             end
-            _add_short!(total, work, nearest)
+            _tse_add_short!(total, work, nearest)
             row.radial[i], row.axial[i] =
                 _tah_settle(eltype(row.radial), "solid toroidal velocity after a kick") do number
                     map((v, dv) -> number(v) + dv, velocity, kick(number))

@@ -401,3 +401,18 @@ end
         refused("wall temperature must be finite and positive"; hot..., wall_temperature = 0),
     )
 end
+
+@testset "A solid marker's energy can lie beyond the Float64 exponent range" begin
+    for k in (-1074, -538, -537, -536, 0, 511, 512, 513)
+        speed = ldexp(1.0, k)
+        p = markers([(0.0, 0.0)], [(0, 0, speed)]; q = 0)
+        st = started(BOX, [p])
+        expected = Q(speed)^2 / 2
+        @test report(st).kinetic_energy == expected
+        @test iszero(report(st).cartesian_kinetic_rounding)
+        step!(st, ldexp(1.0, -max(k, 0) - 4))
+        @test H._checkpoint_state(st).initial_energy == expected
+        @test report(st).kinetic_energy == expected
+        @test iszero(report(st).cumulative_energy_change)
+    end
+end
