@@ -267,7 +267,8 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     return nothing
 end
 
-function _tah_ray_powered_parent(ray, i, amplitude)
+function _tah_ray_powered_parent(rays, i, amplitude)
+    ray = rays[i]
     hasproperty(ray, :parent) || return nothing
     parent = ray.parent
     parent isa Integer && !(parent isa Bool) && (i == 1 ? iszero(parent) : 1 <= parent < i) ||
@@ -283,6 +284,14 @@ function _tah_ray_powered_parent(ray, i, amplitude)
     origin.status === :absorbed &&
         birth > last(origin.sigma) &&
         throw(ArgumentError("Raycon ray carries power after parent absorption"))
+    # A conversion has to occur on the parent's geometric trajectory
+    # and before the amplitude leaves the plasma. The amplitude can miss
+    # the last conversion by the final step floor on earlier traces.
+    source = rays[parent]
+    stop = last(origin.sigma)
+    floor = 16eps(max(abs(first(origin.sigma)), abs(stop), abs(birth)))
+    (!hasproperty(source, :sigma) || birth <= last(source.sigma)) && birth - stop <= floor ||
+        throw(ArgumentError("Raycon child was born after its parent ended"))
     return nothing
 end
 
@@ -346,7 +355,7 @@ function _tah_ray_absorption_paths(normalized_trace, species_count)
         end
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
             _tah_ray_absorption_history(ray, transport, species_count)
-            _tah_ray_powered_parent(ray, i, amplitude)
+            _tah_ray_powered_parent(rays, i, amplitude)
             limits === nothing || _tah_ray_inherited_power!(limits, ray, i, amplitude)
             if standalone && hasproperty(transport, :lnP)
                 # Standalone histories have no event list. A repeated σ

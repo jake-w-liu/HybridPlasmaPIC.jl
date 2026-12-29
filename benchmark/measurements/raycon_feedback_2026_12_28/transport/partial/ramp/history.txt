@@ -1,0 +1,29 @@
+A201. Extract from the fresh reader, starting with the supplied-history challenges.
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<audit>\\tree\\src\\HybridPlasmaPIC.jl"
+(T = Float64, count = 1, d = 8.791583244896161e19, t = 2.5003550996075035, delta = -1.3671268332283728e-16, pressure_changed = true, density_bound_ulp = -0.1220656246436747, required_ulp = 0.2558687507126506)
+(T = Float64, count = 1, reader = HybridPlasmaPIC.load_checkpoint!, status = "ArgumentError: annular Raycon receivers disagree on opening electron density", step = 2)
+(T = Float64, count = 1, reader = HybridPlasmaPIC.load_archive!, status = "ArgumentError: annular Raycon receivers disagree on opening electron density", step = 2)
+(T = Float32, count = 2, d = 8.791582243770368e19, t = 2.5003554585308163, delta = -5.231262595560305e-8, pressure_changed = false, density_bound_ulp = -0.3111690651839937, required_ulp = -0.12233813036798731)
+(T = Float32, count = 2, reader = HybridPlasmaPIC.load_checkpoint!, status = "ArgumentError: annular Raycon receivers disagree on opening electron density", step = 2)
+(T = Float32, count = 2, reader = HybridPlasmaPIC.load_archive!, status = "ArgumentError: annular Raycon receivers disagree on opening electron density", step = 2)
+Test Summary:                  | Pass  Total  Time
+Shared density and temperature |   26     26  8.6s
+(parent = 0.02, birth = 0.033969822258604884, electron = 0.00018979229911264648)
+(deposition = :midpoint, root = 0.27229308067495345, with_child = 0.28734871349039354, unchanged = -1.8305387985190522, bound = -0.8305387985190521)
+(deposition = :resolved, root = 0.27427809608790366, with_child = 0.28929266063479125, unchanged = -1.8305387985190522, bound = -0.8305387985190521)
+Test Summary:               | Pass  Total  Time
+Child after the parent span |   28     28  3.0s
+Test Summary:                                     | Pass  Total  Time
+Child after parent amplitude exit inside geometry |    6      6  0.3s
+[testset] depth=2 seconds=4.2 compile=3.9 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.1 compile=1.1 name=A supplied split keeps the transmitted ray and its own absorption
+[testset] depth=2 seconds=2.0 compile=2.0 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=13.4 compile=12.6 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=13.8 compile=13.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  409    409  13.8s
+(peak = 0x000000004b4b5000,)
+Exit 0 at 2026-12-29T12:23:49.8092168+08:00

@@ -34,7 +34,9 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   no power. Its amplitude history must be empty. If a parent index
   is present it must name an earlier absorbed ray or one of its unpowered
   descendants. The launch ray cannot have that status. A powered child
-  cannot predate its parent or start after the parent has lost its power.
+  must start within the parent’s trajectory, before or at loss of power.
+  The [parent span tests](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/history.md) also cover
+  amplitude histories that end before the geometric ray.
   The amplitude launch gives that time even when the geometric samples
   are absent. For a complete
   `trace_rays` result, each conversion must match its incident sample and

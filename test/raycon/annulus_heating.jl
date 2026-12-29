@@ -587,7 +587,16 @@ end
         @test_throws "after parent absorption" prepare(born_late)
         bare = [(; ray.status), (; child.status, child.parent)]
         @test_throws "after parent absorption" prepare((; born_late..., rays = bare))
+        # A completed parent with finite power cannot supply a new
+        # conversion beyond its span, even without the event list.
+        ended = (rays = [ray, late], amplitude = [history, wave])
+        @test_throws "after its parent ended" prepare(ended)
+        @test_throws "after its parent ended" prepare((; ended..., rays = bare))
         early = (; history..., sigma = history.sigma ./ 2 .+ 0.5)
+        # The amplitude can exit the plasma before the geometric ray.
+        exited = (; history..., status = :left_domain, sigma = history.sigma ./ 8)
+        edge = (rays = [ray, (; child..., sigma = early.sigma)], amplitude = [exited, early])
+        @test_throws "after its parent ended" prepare(edge)
         @test prepare((rays = bare, amplitude = [root, early])) !== nothing
         @test_throws "complete geometric ray" prepare(missing)
         @test_throws "parent that was not absorbed" prepare(pair(child, history))

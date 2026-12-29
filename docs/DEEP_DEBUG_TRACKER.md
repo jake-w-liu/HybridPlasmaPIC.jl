@@ -2007,6 +2007,12 @@ in four receiver cases and reduced allocated bytes by 41.68–70.20%.
 All 5,506 neighboring assertions passed with no package JET reports.
 The separate full history comparison retains both original thresholds.
 
+**A201 · P38 · Child launch span.** An attenuated child could
+start beyond the last parent sample without violating its power
+limit. The [history challenges](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/history.md) now reject those
+launches on both deposition paths across all three preparations,
+including an amplitude ending before its geometric trajectory.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
