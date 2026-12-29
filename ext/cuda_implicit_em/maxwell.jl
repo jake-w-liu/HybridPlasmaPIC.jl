@@ -189,8 +189,9 @@ function _cpem_pack!(
                 # is in [1/2,2] and their difference is exact.
                 anchor = Float64(fields[d][1])
                 near = sqrt(eps(Float64))
-                close = abs(delta) <= near * abs(level) ||
-                        max(abs(x - anchor), abs(level - anchor)) <= near * abs(anchor)
+                close =
+                    abs(delta) <= near * abs(level) ||
+                    max(abs(x - anchor), abs(level - anchor)) <= near * abs(anchor)
                 axis = (d - 1) % 3 + 1
                 component = d <= 6 ? d : d - 6
                 if lines !== nothing
@@ -201,8 +202,10 @@ function _cpem_pack!(
                     initial && (x = delta)
                     # Bits 55:63 flag a possible nonzero shift on any
                     # parallel line. The second pass verifies its full extent.
-                    if length(origin) > 1 && axis <= length(origin) &&
-                       i != origin[axis] && !iszero(level)
+                    if length(origin) > 1 &&
+                       axis <= length(origin) &&
+                       i != origin[axis] &&
+                       !iszero(level)
                         changes |= Int64(1) << (54 + component)
                     end
                 else
