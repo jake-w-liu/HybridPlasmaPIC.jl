@@ -77,6 +77,12 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   A repeated σ starts a new segment in those histories. Independent
   integrations can reach the plasma edge on different sampling grids.
   A supplied geometric trajectory must still have completed.
+  With a conversion list, including an empty one, recorded log powers
+  also bound the [total deposit across species](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/README.md)
+  at each sample. Count only the increase since the latest split. It
+  cannot exceed the power lost over that interval, up to rounding in
+  absolute logs and cumulative doses. This permits unobserved losses.
+  A prescribed standalone profile without the list has its own scale.
   The check rejects a decreasing
   absorption history in any species or a nonpositive major radius on an
   absorbing segment. When provided, the wave representation needs one

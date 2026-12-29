@@ -453,8 +453,13 @@ end
     too_strong.amplitude[2].lnP[1] = first(data.amplitude).lnP[restart-1] + log(3.0)
     premature = deepcopy(data)
     premature.rays[2].sigma[1] = premature.amplitude[2].sigma[1] = -1e-5
+    # Retain the split and log powers, but let a child deposit more
+    # energy than its entire launch. The incident branch is unaffected.
+    overdrawn = deepcopy(data)
+    overdrawn.amplitude[2].dep[1, end] += 2exp(first(outgoing.lnP))
     @test 0 < source(data).annulus_power < 1
     for prepare in (source, receiver, pair)
+        @test_throws "segment tube power loss" prepare(overdrawn)
         @test prepare(data) !== nothing
         @test_throws "one transmitted ray per conversion" prepare(lost)
         @test_throws "amplitude launch" prepare(reversed)
@@ -493,6 +498,17 @@ end
         @test_throws "split power" prepare(nonfinite)
         @test_throws "before parent absorption" prepare(late)
     end
+end
+
+@testset "Each sample respects the power lost since the last conversion" begin
+    function sample(logpower, amount)
+        dep = [0.0 1.0 1.0+amount; 0.0 2.0 2.0+amount]
+        wave = (; lnP = [logpower, logpower, logpower], dep)
+        H._tah_ray_dose_limit(wave, 2, 3)
+    end
+    @test sample(0.0, 0.0) === nothing
+    @test_throws "segment tube power loss" sample(0.0, 1 / 1024)
+    @test_throws "segment tube power loss" sample(710.0, 1e305)
 end
 
 @testset "The incident and converted waves meet at the same parameter" begin

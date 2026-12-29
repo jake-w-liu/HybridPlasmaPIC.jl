@@ -1,0 +1,15 @@
+Error excerpt
+Expression: f(extinguished) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(extinguished) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(extinguished) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(extinguished) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(extinguished) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(extinguished) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+ERROR: LoadError: Some tests did not pass: 86 passed, 0 failed, 6 errored, 0 broken.
+exit = 1

@@ -96,7 +96,17 @@ function experiment()
             amplitude = Any[root, mid, lastwave],
         )
     end
-    normal = cascade(upper)
+    # Retain the constant-power cascade with positive absorption as a
+    # negative control. A damped grandchild inherits the split fraction
+    # of each dose and the corresponding log-power offset.
+    undamped = cascade(upper)
+    @test sum(last(undamped.amplitude).dep[:, end]) > 0
+    normal = deepcopy(undamped)
+    descendant = last(normal.amplitude)
+    descendant.lnP .= leaf.lnP .- 2pi * cv.eta2
+    descendant.dep .*= exp(-2pi * cv.eta2)
+    lossless = deepcopy(undamped)
+    fill!(last(lossless.amplitude).dep, 0)
     inflated = cascade(upper + log(3))
     @show event.sigma post.sigma[end] leaf.dep[1, end] upper exp(
         first(last(inflated.amplitude).lnP),
@@ -114,6 +124,8 @@ function experiment()
             @test f(data) !== nothing
             @test f(early) !== nothing
             @test f(normal) !== nothing
+            @test f(lossless) !== nothing
+            @test_throws "segment tube power loss" f(undamped)
             @test_throws "after parent absorption" f(complete)
             @test_throws "after parent absorption" f(late)
             @test_throws "split power" f(inflated)

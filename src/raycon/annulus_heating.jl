@@ -111,10 +111,45 @@ function _tah_ray_absorption(mesh, prob, normalized_trace, species, deposition =
     return power, total, mapped
 end
 
+# trace_rays stores a cumulative ledger and absolute log power. A converted
+# segment inherits the preceding cumulative dose, but starts with a new
+# power. Only compare doses since the beginning of this segment. Round
+# the logs outwards to allow sub-ulp losses in the public absolute logs.
+function _tah_ray_dose_limit(wave, start, stop)
+    powers = wave.lnP
+    dose = wave.dep::Matrix{Float64}
+    initial = nextfloat(Float64(powers[start]))
+    launch = exp(initial)
+    for k = (start+1):stop
+        closing = prevfloat(Float64(powers[k]))
+        fraction = -expm1(min(0.0, prevfloat(closing - initial)))
+        loss = fraction * launch
+        if !isfinite(launch)
+            # A large tube can lose a representable fraction of its
+            # power even when its full power exceeds Float64.
+            root = exp(initial / 2)
+            loss = (fraction * root) * root
+            isinf(loss) && continue
+        end
+        absorbed = 0.0
+        spacing = eps(loss)
+        for j in axes(dose, 1)
+            absorbed += dose[j, k] - dose[j, start]
+            spacing += eps(dose[j, k])
+        end
+        # The differences include a rounded addition of the previous
+        # cumulative dose. Allow also for summing across the species.
+        absorbed <= loss + 8size(dose, 1) * spacing ||
+            throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
+    end
+    return nothing
+end
+
+
 # The adaptive solve advances a nonincreasing log power between
 # conversions. A Maslov stop counts as absorption only once the
 # remaining power fraction of this segment is at most eps().
-function _tah_ray_segment_power(wave, start, stop)
+function _tah_ray_segment_power(wave, start, stop, complete = false)
     hasproperty(wave, :lnP) || return nothing
     # Old feedback receipts can predate the rejection of increasing
     # power. Replay still requires an exact historical map and shares.
@@ -124,6 +159,7 @@ function _tah_ray_segment_power(wave, start, stop)
         powers[k] <= powers[k-1] ||
             throw(ArgumentError("Raycon tube power increased between conversions"))
     end
+    complete && _tah_ray_dose_limit(wave, start, stop)
     if wave.status === :absorbed && stop == length(powers)
         start < stop && powers[stop] <= powers[start] + log(eps()) ||
             throw(ArgumentError("Raycon absorbed branch retained power above the stop limit"))
@@ -213,7 +249,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
             throw(ArgumentError("Raycon converted amplitude differs from its split"))
         restarts += origin.sigma[restart-1] == t
         segment = segments[p]
-        _tah_ray_segment_power(origin, segment.start, restart - 1)
+        _tah_ray_segment_power(origin, segment.start, restart - 1, true)
         # Without an incident log, the most that can reach this split
         # is the segment's launch power. Carry this upper bound across
         # omitted histories on both outgoing branches. The initial Inf
@@ -256,7 +292,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     # incident transport still has a repeated sample at the split.
     for (i, wave) in enumerate(amplitude)
         wave.status === :parent_absorbed && continue
-        _tah_ray_segment_power(wave, segments[i].start, length(wave.sigma))
+        _tah_ray_segment_power(wave, segments[i].start, length(wave.sigma), true)
         for k = 2:length(wave.sigma)
             restarts -= wave.sigma[k-1] == wave.sigma[k]
         end

@@ -1,0 +1,4 @@
+(VERSION = v"1.13.5", path = "<scratch>\\r408-src\\src\\HybridPlasmaPIC.jl", n = 1, blas = 1)
+Test Summary:          | Pass  Total   Time
+Recorded segment power |   24     24  18.8s
+exit = 0

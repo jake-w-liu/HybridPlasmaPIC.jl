@@ -2136,6 +2136,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P18 distributed midpoint curls, A208.** [Independent differentiations](../benchmark/measurements/implicit_clouds_2026_12_29/curl/README.md) found that uniform fields evolved on prime transverse grids. Share the plane extrema and remove a curl-free offset in scratch. Two, four and eight local ranks preserve the fields exactly and retain a unit transverse jump. The charged wave retains second order with one more collective per residual. Distributed Gauss checks and device qualification are separate.
 
+**P38 supplied Raycon energy, A209.** [Direct budget tests](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/README.md) exposed undamped and premature deposits. Check all channels before calibrating either map. Two earlier synthetic controls also exceeded their budgets. Preserve them as rejection cases alongside physically consistent positive controls. The bound requires a conversion list and logged powers. The timing of short pulses and reservoir exhaustion needs separate study.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,16 @@
+Error excerpt
+Expression: f(normal) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(normal) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(normal) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(normal) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(normal) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+Expression: f(normal) !== nothing
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+ArgumentError: Raycon deposited energy exceeds segment tube power loss
+ERROR: LoadError: Some tests did not pass: 32 passed, 0 failed, 7 errored, 0 broken.
+exit = 1

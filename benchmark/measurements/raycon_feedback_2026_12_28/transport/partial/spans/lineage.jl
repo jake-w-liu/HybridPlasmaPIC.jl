@@ -78,7 +78,21 @@ function checks()
     r = first(extinguished.amplitude)
     r.lnP[end] = -44
     r.lnE2[end] = -44
-    r.dep[1, end] += exp(r.lnP[end-1])
+    # The original test added the entire preterminal power on top of
+    # the last interval's existing dose. Keep that input as a negative.
+    overdrawn = deepcopy(extinguished)
+    rr = first(overdrawn.amplitude)
+    rr.dep[1, end] += exp(rr.lnP[end-1])
+    split = findlast(==(time), rr.sigma)
+    excess = setprecision(BigFloat, 256) do
+        absorbed = sum(BigFloat.(rr.dep[:, end]) .- BigFloat.(rr.dep[:, split]))
+        absorbed - (exp(BigFloat(rr.lnP[split])) - exp(BigFloat(rr.lnP[end])))
+    end
+    @show excess
+    @test excess > 0
+    # Replace the last interval and leave the earlier history intact.
+    r.dep[:, end] .= r.dep[:, end-1]
+    r.dep[1, end] += exp(r.lnP[end-1]) - exp(r.lnP[end])
     dark = (; status = :parent_absorbed)
     premature = (; extinguished..., amplitude = Any[r, dark])
     # An independent standalone solve has its own end time.
@@ -110,6 +124,7 @@ function checks()
             @test f(separate) !== nothing
             @test f(parent_indices(edge)) !== nothing
             @test f(extinguished) !== nothing
+            @test_throws "segment tube power loss" f(overdrawn)
             @test_throws "end of span" f(shortened)
             @test_throws "end of span" f(parent_indices(shortened))
             for mask = 1:3
