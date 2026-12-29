@@ -1,0 +1,3 @@
+p= 24 prior Cauchy and divergence pass eight impossible transverse edits. Reconstructed Ampere requires 1/4 vs 0. Three row controls retained.
+p= 53 prior Cauchy and divergence pass eight impossible transverse edits. Reconstructed Ampere requires 1/4 vs 0. Three row controls retained.
+Analytic checks only. No Julia implementation run.

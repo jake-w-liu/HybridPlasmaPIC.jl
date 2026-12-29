@@ -1,0 +1,21 @@
+Neutral solid marker v_z=2^-1074, exact K=2^-2149. Old exact? False. New exact.
+Neutral solid marker v_z=2^-768, exact K=2^-1537. Old exact? False. New exact.
+Neutral solid marker v_z=2^-538, exact K=2^-1077. Old exact? False. New exact.
+Neutral solid marker v_z=2^-537, exact K=2^-1075. Old exact? False. New exact.
+Neutral solid marker v_z=2^-536, exact K=2^-1073. Old exact? True. New exact.
+Neutral solid marker v_z=2^-510, exact K=2^-1021. Old exact? True. New exact.
+Neutral solid marker v_z=2^0, exact K=2^-1. Old exact? True. New exact.
+Neutral solid marker v_z=2^511, exact K=2^1021. Old exact? True. New exact.
+Neutral solid marker v_z=2^512, exact K=2^1023. Old exact? True. New exact.
+Neutral solid marker v_z=2^513, exact K=2^1025. Old exact? overflow. New exact.
+Neutral solid marker v_z=2^768, exact K=2^1535. Old exact? overflow. New exact.
+Neutral solid marker v_z=2^1023, exact K=2^2045. Old exact? overflow. New exact.
+TSE and TSL work integrity: old accepts negative inferred initial reservoir -1 -1
+TSE and TSL work integrity: old accepts negative inferred initial reservoir -13/8 -8/7
+36,774 toy precision exact sum checks passed
+RF precision 24 edit -minsub old known/unknown True True new mantissa fit False spacing fit True
+RF precision 24 edit +ulp(2dt) old known/unknown True True new mantissa fit True spacing fit False
+RF precision 24 4000 positive histories passed
+RF precision 53 edit -minsub old known/unknown True True new mantissa fit False spacing fit True
+RF precision 53 edit +ulp(2dt) old known/unknown True True new mantissa fit True spacing fit False
+RF precision 53 4000 positive histories passed

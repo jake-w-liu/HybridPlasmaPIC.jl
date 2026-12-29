@@ -1,0 +1,16 @@
+Test Summary:                                                          | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                        |  182     4    186  3m23.6s
+  device/cuda_models.jl                                                |  182     4    186  3m23.1s
+    Implicit electrostatic midpoint evolution and seam crossing        |   40           40    25.7s
+    Implicit electrostatic face quadrature across TSC chart boundaries |   15           15     1.5s
+    CGL tensor divergence in a helical magnetic field                  |    9            9    29.1s
+    CAM-CL cyclic pair and frozen ion current                          |    7            7    11.3s
+    Axial Hall absorption and cold emission at the closing time        |   16           16    21.9s
+    Periodic vacuum wave in both transverse polarizations              |   23           23     2.7s
+    Slab gyrokinetics, cancelling rings and anisotropic susceptibility |   15           15     9.9s
+    Solid torus, contained flight and grounded reaction                |   15     4     19    12.6s
+    Adaptive vacuum kicks on two levels and transfer                   |   28           28  1m12.9s
+    Guide-field Hall induction against the SBP adjoint                 |    5            5     3.3s
+    A small positive axial coordinate must retain its CIC displacement |    9            9     1.8s
+ERROR: LoadError: Some tests did not pass: 182 passed, 4 failed, 0 errored, 0 broken.
+exit = 1

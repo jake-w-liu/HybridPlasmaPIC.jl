@@ -1,0 +1,20 @@
+Test Summary:                                                             | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                                           |  808     1      1    810  2m15.2s
+  electrons/annulus_rf_heating.jl                                         |  257                 257  1m15.2s
+  models/toroidal_solid_electrostatic.jl                                  |  305                 305    22.3s
+  models/toroidal_solid_electrostatic_restart.jl                          |  106     1      1    108    21.5s
+    Each law of the wall has its own format                               |    2                   2     2.4s
+    Float32 mixed walls retain the original thermal slot after compaction |    8                   8     8.7s
+    A solid electrostatic opening must admit every preceding advance      |    4                   4     0.1s
+    A restart repeats free flights                                        |   20                  20     1.3s
+    A restart repeats the contacts with a specular wall                   |    9                   9     0.8s
+    A restart repeats the contacts with a normal wall                     |    9                   9     1.1s
+    A restart repeats the contacts with a tangential wall                 |   10                  10     0.8s
+    A restart repeats the contacts with a thermal wall                    |   11                  11     1.6s
+    A restart repeats the contacts with a collecting wall                 |   11                  11     1.3s
+    A restart repeats the contacts with a mixed wall                      |   10                  10     1.5s
+    Only a published clock can start the next solid toroidal step         |    4                   4     0.0s
+    The initial electric and kinetic energies must both be nonnegative    |    8     1      1     10     1.6s
+  models/toroidal_solid_hybrid_pic.jl                                     |  140                 140    15.8s
+ERROR: LoadError: Some tests did not pass: 808 passed, 1 failed, 1 errored, 0 broken.
+exit = 1

@@ -1,0 +1,25 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/toroidal_solid_electrostatic
+Test Summary:                    | Pass  Total   Time
+mpi/toroidal_solid_electrostatic |  139    139  28.7s
+peak=1032482816
+
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/toroidal_solid_electrostatic
+Test Summary:                    | Pass  Total   Time
+mpi/toroidal_solid_electrostatic |  139    139  28.7s
+peak=975986688
+
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/toroidal_solid_electrostatic
+Test Summary:                    | Pass  Total   Time
+mpi/toroidal_solid_electrostatic |  139    139  28.4s
+peak=1002762240
+
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/toroidal_solid_electrostatic
+Test Summary:                    | Pass  Total   Time
+mpi/toroidal_solid_electrostatic |  139    139  28.7s
+peak=969428992
+
+exit = 0

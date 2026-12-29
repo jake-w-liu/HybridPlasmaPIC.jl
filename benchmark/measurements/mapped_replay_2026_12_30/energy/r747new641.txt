@@ -1,0 +1,16 @@
+[testset] depth=2 seconds=23.2 compile=18.3 name=Implicit electrostatic midpoint evolution and seam crossing
+[testset] depth=2 seconds=1.5 compile=1.4 name=Implicit electrostatic face quadrature across TSC chart boundaries
+[testset] depth=2 seconds=28.7 compile=21.5 name=CGL tensor divergence in a helical magnetic field
+[testset] depth=2 seconds=10.5 compile=9.6 name=CAM-CL cyclic pair and frozen ion current
+[testset] depth=2 seconds=21.3 compile=15.7 name=Axial Hall absorption and cold emission at the closing time
+[testset] depth=2 seconds=2.8 compile=2.1 name=Periodic vacuum wave in both transverse polarizations
+[testset] depth=2 seconds=10.5 compile=7.2 name=Slab gyrokinetics, cancelling rings and anisotropic susceptibility
+[testset] depth=2 seconds=11.0 compile=8.7 name=Solid torus, contained flight and grounded reaction
+[testset] depth=2 seconds=76.5 compile=23.7 name=Adaptive vacuum kicks on two levels and transfer
+[testset] depth=2 seconds=2.6 compile=2.4 name=Guide-field Hall induction against the SBP adjoint
+[testset] depth=2 seconds=2.1 compile=2.0 name=A small positive axial coordinate must retain its CIC displacement
+[testset] depth=1 seconds=203.1 compile=113.4 name=device/cuda_models.jl
+[testset] depth=0 seconds=203.7 compile=113.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  186    186  3m23.7s
+exit = 0

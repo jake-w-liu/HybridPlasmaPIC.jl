@@ -1,0 +1,28 @@
+[testset] depth=2 seconds=17.7 compile=17.3 name=Zero Newton updates constrain the previous periodic current
+[testset] depth=2 seconds=3.9 compile=3.6 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=13.0 compile=12.4 name=Periodic line Ampère uses the stored endpoint
+[testset] depth=2 seconds=2.9 compile=2.9 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=8.4 compile=8.3 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=14.1 compile=13.7 name=Live fields match the conditioned subcycle solution
+[testset] depth=2 seconds=11.0 compile=10.6 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=7.4 compile=6.8 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=4.3 compile=4.2 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=1.1 compile=0.4 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=5.0 compile=3.8 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=6.2 compile=2.6 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=6.6 compile=2.8 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=2.1 compile=1.0 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=107.9 compile=93.0 name=models/implicit_yee_em.jl
+[testset] depth=2 seconds=10.4 compile=10.4 name=A transverse plate field must match the accepted interval
+[testset] depth=2 seconds=6.2 compile=5.8 name=Orbits between the plates solve the midpoint equations
+[testset] depth=2 seconds=9.4 compile=8.6 name=Orbits that turn back at the plates solve the midpoint equations
+[testset] depth=2 seconds=1.7 compile=1.2 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=3.6 compile=3.4 name=An invisible change to a starting position cannot suppress a plate contact
+[testset] depth=2 seconds=2.9 compile=0.8 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=4.5 compile=1.7 name=Restarts continue orbits with contacts, and damaged files are refused
+[testset] depth=2 seconds=3.7 compile=3.3 name=A subcycle remainder must lie on the displacement lattice
+[testset] depth=1 seconds=44.6 compile=36.4 name=models/implicit_yee_em_pec.jl
+[testset] depth=0 seconds=153.0 compile=129.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1842   1842  2m33.0s
+exit = 0

@@ -1,0 +1,59 @@
+Test Summary:                                                             | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                                           |  759    46      1    806  2m13.9s
+  electrons/annulus_rf_heating.jl                                         |  239    18           257  1m19.3s
+    A step applies the mean power of its schedule                         |    8                   8    48.1s
+    The work is the integral of the power, with a schedule                |   25                  25     0.3s
+    The work is the integral of the power, with a schedule and a limit    |   30                  30     0.3s
+    The work is the integral of the power, with a limit                   |   30                  30     0.5s
+    A restart continues the schedule                                      |   23                  23     9.8s
+    A different exact sum can round to the same accepted RF clock         |   16                  16     2.6s
+    Material steps resolve RF events with two exact halves in Float32     |   17                  17     5.3s
+    Material steps resolve RF events with two exact halves in Float64     |   17                  17     5.8s
+    The last RF step can cross into coarser clock spacing                 |   14                  14     0.6s
+    The RF sum can retain a step hidden by clock rounding                 |   20                  20     0.0s
+    Refused schedules                                                     |    7                   7     0.1s
+    Exact RF histories through narrow clock spacings in Float32           |    9                   9     1.3s
+    Exact RF histories through narrow clock spacings in Float64           |    9                   9     1.8s
+    Three preceding RF durations must fit the clock in Float32            |    7     9            16     2.1s
+    Three preceding RF durations must fit the clock in Float64            |    7     9            16     0.3s
+  models/toroidal_solid_electrostatic.jl                                  |  288    12      1    301    22.5s
+    Reflected orbits agree with Cartesian flights                         |   42                  42     7.1s
+    Certified flights agree with exact ones in Float32                    |   47                  47     0.5s
+    Certified flights agree with exact ones in Float64                    |   47                  47     0.1s
+    An inner-wall tangency and a short excursion between admissible ends  |    5                   5     4.3s
+    A contact at the end of a step stays on the wall                      |   31                  31     0.7s
+    The angular momentum follows from the velocity along the torus        |    1                   1     0.1s
+    Collectors keep the charge, the momentum and the energy               |   16                  16     1.2s
+    Signed and zero-weight markers collected on the same facet            |    8                   8     0.2s
+    A hot facet emits a flux-weighted Maxwellian                          |    8                   8     1.0s
+    The same diffuse release can reach a collector in one step            |   11                  11     2.1s
+    Collecting and emitting facets act side by side                       |    7                   7     0.1s
+    The field accelerates each particle by q*E/m                          |    1                   1     0.9s
+    The energy error has the second order                                 |    5                   5     0.2s
+    Refused steps and inputs                                              |   36                  36     1.3s
+    A solid marker's energy can lie beyond the Float64 exponent range     |   23    12      1     36     0.8s
+  models/toroidal_solid_electrostatic_restart.jl                          |   99     9           108    17.3s
+    Each law of the wall has its own format                               |    2                   2     1.8s
+    Float32 mixed walls retain the original thermal slot after compaction |    8                   8     7.9s
+    A solid electrostatic opening must admit every preceding advance      |    4                   4     0.1s
+    A restart repeats free flights                                        |   20                  20     1.0s
+    A restart repeats the contacts with a specular wall                   |    9                   9     0.8s
+    A restart repeats the contacts with a normal wall                     |    9                   9     0.7s
+    A restart repeats the contacts with a tangential wall                 |   10                  10     0.9s
+    A restart repeats the contacts with a thermal wall                    |   11                  11     1.0s
+    A restart repeats the contacts with a collecting wall                 |   11                  11     1.3s
+    A restart repeats the contacts with a mixed wall                      |   10                  10     1.2s
+    Only a published clock can start the next solid toroidal step         |    4                   4     0.0s
+    The initial electric and kinetic energies must both be nonnegative    |    1     9            10     0.1s
+  models/toroidal_solid_hybrid_pic.jl                                     |  133     7           140    14.3s
+    Fields and ions satisfy the equations of motion                       |    9                   9     6.1s
+    Energy, canonical momentum and flux are kept                          |   13                  13     0.5s
+    A compressional wave turns by the Hall drift                          |    2                   2     3.1s
+    A restart repeats the run                                             |   39                  39     3.3s
+    Replay checks the carried momentum before rounding the velocity       |   38                  38     0.3s
+    The fixed ion inventory agrees with the checkpoint                    |   12                  12     0.0s
+    Refused steps and inputs                                              |   15                  15     0.6s
+    Only a published clock can start the next solid toroidal step         |    4                   4     0.0s
+    The cumulative ion work bounds the initial kinetic energy             |    1     7             8     0.1s
+ERROR: LoadError: Some tests did not pass: 759 passed, 46 failed, 1 errored, 0 broken.
+exit = 1

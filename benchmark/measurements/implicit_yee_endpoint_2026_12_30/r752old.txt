@@ -1,0 +1,31 @@
+Test Summary:                                                                          | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                                        | 1813    29   1842  2m38.3s
+  models/implicit_yee_em.jl                                                            |  924    29    953  1m48.4s
+    Zero Newton updates constrain the previous periodic current                        |    9     5     14    17.5s
+    Vacuum and tracers cannot carry a transverse current                               |   12           12     4.4s
+    Periodic line Ampère uses the stored endpoint                                      |   44    24     68    12.6s
+    The conditioned electric field must pass its own Gauss check                       |    7            7     2.6s
+    The conditioned electric field must pass its own Gauss check                       |    7            7     0.2s
+    Gauss still holds when a transverse wave loses its electric amplitude              |    5            5     9.0s
+    Exactly zero defects cannot certify an arbitrary opening charge scale              |   14           14     0.3s
+    Live fields match the conditioned subcycle solution                                |   16           16    13.8s
+    The completed interval agrees with the live velocities                             |   20           20    10.7s
+    Straight orbits on a line solve the midpoint equations                             |  164          164     7.6s
+    Relativistic substeps on a line solve the midpoint equations                       |  138          138     0.6s
+    Relativistic orbits in a plane solve the midpoint equations                        |   47           47     4.2s
+    Substeps in space solve the midpoint equations                                     |   74           74     1.5s
+    Trial points agree with exact numbers, which decide in case of doubt               |   54           54     5.1s
+    The inverse of the vacuum equations leaves one Krylov vector for each iteration    |   12           12     0.3s
+    Exact numbers enclose the Lorentz factor                                           |    9            9     0.1s
+    Restarts continue straight orbits, and damaged files are refused                   |   91           91     6.2s
+    The saved opening must allow every earlier half leg in Float32                     |    7            7     0.0s
+    The saved opening must allow every earlier half leg in Float64                     |    7            7     0.0s
+    Restarts continue substeps at their exact positions, and damaged files are refused |   58           58     6.9s
+    Each combination of options has its own file format                                |    9            9     0.3s
+    A failed solve leaves the model unchanged                                          |   36           36     2.2s
+    Invalid arguments are refused                                                      |   24           24     0.9s
+    Damaged models are refused                                                         |   52           52     0.5s
+    Subcycle coordinates retain the exact dyadic representation                        |    8            8     0.0s
+  models/implicit_yee_em_pec.jl                                                        |  889          889    49.4s
+ERROR: LoadError: Some tests did not pass: 1813 passed, 29 failed, 0 errored, 0 broken.
+exit = 1

@@ -1,0 +1,9 @@
+Exact independent rational controls: 24
+p= 24 w= 64 row/tol= 0.75 field= 3/524288 deltaU= 3/137438953472 old= True dual= True
+p= 24 w= 128 row/tol= 1.5 field= 3/262144 deltaU= 3/34359738368 old= True dual= False
+p= 24 w= 8388608 row/tol= 98304.0 field= 3/4 deltaU= 3/8 old= True dual= False
+p= 53 w= 64 row/tol= 0.75 field= 3/281474976710656 deltaU= 3/39614081257132168796771975168 old= True dual= True
+p= 53 w= 128 row/tol= 1.5 field= 3/140737488355328 deltaU= 3/9903520314283042199192993792 old= True dual= False
+p= 53 w= 4503599627370496 row/tol= 52776558133248.0 field= 3/4 deltaU= 3/8 old= True dual= False
+All 24 rows satisfy raw solver, continuity and Gauss. Published Maxwell rejects eight.
+This script checks the analytic examples. It does not run Julia.

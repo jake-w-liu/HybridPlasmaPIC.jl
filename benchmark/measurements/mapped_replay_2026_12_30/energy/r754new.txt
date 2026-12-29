@@ -1,0 +1,33 @@
+[testset] depth=2 seconds=51.1 compile=51.0 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=10.7 compile=9.4 name=A restart continues the schedule
+[testset] depth=2 seconds=3.5 compile=3.3 name=A different exact sum can round to the same accepted RF clock
+[testset] depth=2 seconds=6.1 compile=4.9 name=Material steps resolve RF events with two exact halves in Float32
+[testset] depth=2 seconds=6.5 compile=4.7 name=Material steps resolve RF events with two exact halves in Float64
+[testset] depth=2 seconds=1.5 compile=0.3 name=Exact RF histories through narrow clock spacings in Float32
+[testset] depth=2 seconds=1.6 compile=0.5 name=Exact RF histories through narrow clock spacings in Float64
+[testset] depth=2 seconds=1.0 compile=0.8 name=Three preceding RF durations must fit the clock in Float32
+[testset] depth=1 seconds=84.4 compile=76.4 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=8.4 compile=8.3 name=Reflected orbits agree with Cartesian flights
+[testset] depth=2 seconds=4.4 compile=4.3 name=An inner-wall tangency and a short excursion between admissible ends
+[testset] depth=2 seconds=1.4 compile=1.4 name=Collectors keep the charge, the momentum and the energy
+[testset] depth=2 seconds=1.0 compile=0.9 name=A hot facet emits a flux-weighted Maxwellian
+[testset] depth=2 seconds=2.1 compile=2.0 name=The same diffuse release can reach a collector in one step
+[testset] depth=2 seconds=1.0 compile=1.0 name=The field accelerates each particle by q*E/m
+[testset] depth=2 seconds=1.4 compile=0.9 name=Refused steps and inputs
+[testset] depth=1 seconds=24.2 compile=22.4 name=models/toroidal_solid_electrostatic.jl
+[testset] depth=2 seconds=2.2 compile=2.1 name=Each law of the wall has its own format
+[testset] depth=2 seconds=8.9 compile=8.5 name=Float32 mixed walls retain the original thermal slot after compaction
+[testset] depth=2 seconds=1.1 compile=0.6 name=A restart repeats free flights
+[testset] depth=2 seconds=1.2 compile=0.4 name=A restart repeats the contacts with a tangential wall
+[testset] depth=2 seconds=1.2 compile=0.8 name=A restart repeats the contacts with a thermal wall
+[testset] depth=2 seconds=1.2 compile=0.8 name=A restart repeats the contacts with a collecting wall
+[testset] depth=2 seconds=1.6 compile=0.9 name=A restart repeats the contacts with a mixed wall
+[testset] depth=1 seconds=19.8 compile=15.2 name=models/toroidal_solid_electrostatic_restart.jl
+[testset] depth=2 seconds=6.2 compile=6.1 name=Fields and ions satisfy the equations of motion
+[testset] depth=2 seconds=3.7 compile=2.6 name=A compressional wave turns by the Hall drift
+[testset] depth=2 seconds=4.1 compile=1.0 name=A restart repeats the run
+[testset] depth=1 seconds=15.8 compile=11.0 name=models/toroidal_solid_hybrid_pic.jl
+[testset] depth=0 seconds=144.6 compile=125.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  810    810  2m24.6s
+exit = 0

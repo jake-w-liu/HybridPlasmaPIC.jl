@@ -2998,6 +2998,21 @@ and ratio limits while exceeding the joint ring inventory. Raw and
 archive readers now reject all eight bad files. Registered tests passed
 4,718 assertions, with 324 sparse checks and 62 schedule assertions.
 
+P19 and P20, A273. [Energy and RF checks](../benchmark/measurements/mapped_replay_2026_12_30/energy/README.md)
+reproduced underflow and overflow of marker energy, edits to
+initial energy shares and impossible RF exposure. The serial tests
+passed 810 assertions after correcting a fixture that retained live
+work storage. Each of four MS-MPI ranks passed 139 assertions. The
+solid CUDA opening clock now rejects a changed time at each entry,
+with 186 checks passing on each version.
+
+P18, A274. [Periodic Yee admission](../benchmark/measurements/implicit_yee_endpoint_2026_12_30/README.md)
+reproduced 24 failed endpoint checks and five history failures.
+`fbf5ebd2` applied the nonlinear tolerance to the represented field
+and `ac5f96dd` bound the current after a zero-update solve.
+The line and plate tests passed 1,842 assertions and the separate
+two-preconditioner study passed 448 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
