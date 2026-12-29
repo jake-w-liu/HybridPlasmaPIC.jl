@@ -84,10 +84,17 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   A supplied geometric trajectory must still have completed.
   With a conversion list, including an empty one, recorded log powers
   also bound the [total deposit across species](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/README.md)
-  at each sample. Count only the increase since the latest split. It
-  cannot exceed the power lost over that interval, up to rounding in
-  absolute logs and cumulative doses. This permits unobserved losses.
-  A species can use only the rounding allowance of its own deposit.
+  at each sample. Both the increase since the latest split and the
+  increase on [each individual chord](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md) must fit the tube power lost over
+  the corresponding span. An unobserved loss on one chord cannot supply
+  a deposit on a later chord. A segment whose launch power rounds to
+  zero cannot supply a positive deposit. The checks account for rounding
+  of absolute logs and each species' own cumulative dose. Raycon also
+  computes each new deposit by subtracting previous doses from the
+  rounded cumulative loss. If the dominant absorbing species changes,
+  the new species can carry that subtraction error. The check allows
+  this rounding only when the previously recorded absorption accounts
+  for the previous loss, using the current segment's power scale.
   When the launch power approaches or exceeds the largest finite
   Float64, the validator [compares fractions](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/splits/range/README.md)
   before summing over channels.

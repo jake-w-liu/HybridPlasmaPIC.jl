@@ -1,0 +1,33 @@
+[testset] depth=2 seconds=1.1 compile=1.1 name=The momentum decays exponentially at a frozen rate
+[testset] depth=1 seconds=3.9 compile=3.7 name=particles/radiation_reaction.jl
+[testset] depth=1 seconds=1.7 compile=1.6 name=fields/antenna.jl
+[testset] depth=2 seconds=6.0 compile=6.0 name=The antenna changes the field and its energy by its time integral
+[testset] depth=2 seconds=5.3 compile=5.1 name=An antenna and its power supply keep independent schedules
+[testset] depth=2 seconds=2.1 compile=2.1 name=The antenna must not remove the direction of field-aligned conduction
+[testset] depth=2 seconds=6.8 compile=3.7 name=A restart repeats the next step bit for bit
+[testset] depth=2 seconds=3.0 compile=0.9 name=Prescribed work replays the magnetic update before publication
+[testset] depth=1 seconds=27.8 compile=20.9 name=models/antenna_hybrid.jl
+[testset] depth=2 seconds=25.1 compile=24.9 name=Only accepted intervals can charge or cool a receiver
+[testset] depth=3 seconds=1.5 compile=1.4 name=common, K = 0, true
+[testset] depth=3 seconds=1.4 compile=1.4 name=strides, K = 0.125, true
+[testset] depth=2 seconds=3.4 compile=3.3 name=The kicked and cooled electrons drive the field
+[testset] depth=1 seconds=29.2 compile=28.8 name=models/radiating_empic.jl
+[testset] depth=2 seconds=4.7 compile=4.4 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=6.7 compile=3.7 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=1.0 compile=0.1 name=The exact radiation clock agrees with earlier rounded field steps
+[testset] depth=2 seconds=1.4 compile=0.2 name=Changing both receiver totals cannot hide impossible transfers
+[testset] depth=2 seconds=3.3 compile=1.6 name=An empty species has no radiation work
+[testset] depth=2 seconds=1.9 compile=1.4 name=A zero-weight kick cannot deliver radiation or reset the cooling clock
+[testset] depth=2 seconds=2.4 compile=0.5 name=Cooling and collection respect the earlier kick calendar
+[testset] depth=2 seconds=1.5 compile=1.4 name=Invalid input and altered models are rejected
+[testset] depth=1 seconds=25.2 compile=14.3 name=models/radiating_empic_restart.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Cumulative deposits share a finite loss across scales
+[testset] depth=2 seconds=34.3 compile=33.8 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.6 compile=1.6 name=Ray and mesh errors in the radial heat moments, Float32
+[testset] depth=2 seconds=13.2 compile=13.1 name=A supplied split keeps the transmitted ray and its own absorption
+[testset] depth=2 seconds=2.5 compile=2.5 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=60.7 compile=59.6 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=148.9 compile=129.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 5311   5311  2m28.9s
+exit = 0

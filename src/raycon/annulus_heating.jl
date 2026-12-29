@@ -113,38 +113,82 @@ end
 
 # trace_rays stores a cumulative ledger and absolute log power. A converted
 # segment inherits the preceding cumulative dose, but starts with a new
-# power. Only compare doses since the beginning of this segment. Round
+# power. Check the dose of each chord and the running total since the split. Round
 # the logs outwards to allow sub-ulp losses in the public absolute logs.
 function _tah_ray_dose_limit(wave, start, stop)
     powers = wave.lnP
     dose = wave.dep::Matrix{Float64}
     initial = nextfloat(Float64(powers[start]))
     launch = exp(initial)
+    if iszero(launch)
+        view(dose, :, stop) == view(dose, :, start) ||
+            throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
+        return nothing
+    end
     # The lost power and the sum of individually representable
     # deposits can both exceed floatmax. In that range compare
     # fractions, scaling each channel before summing.
     scaled = launch > floatmax(Float64) / 2
     scale = scaled ? exp(-initial / 2) : 1.0
     allowance = 8size(dose, 1)
+    opening = initial
     for k = (start+1):stop
-        closing = prevfloat(Float64(powers[k]))
+        current = Float64(powers[k])
+        closing = prevfloat(current)
         fraction = -expm1(min(0.0, prevfloat(closing - initial)))
         loss = scaled ? fraction : fraction * launch
-        absorbed = 0.0
+        energy = exp(opening)
+        large = energy > floatmax(Float64) / 2
+        factor = large ? exp(-opening / 2) : 1.0
+        absorbed = increment = 0.0
         for j in axes(dose, 1)
-            # Use each cumulative addition's rounding allowance only
-            # for that species. An unchanged large channel cannot
-            # supply a different channel on a weak converted branch.
+            # A species cannot spend another species' rounding allowance.
             final = dose[j, k]
-            amount = final - dose[j, start] - allowance * eps(final)
+            margin = allowance * eps(final)
+            amount = final - dose[j, start] - margin
+            gain = final - dose[j, k-1] - margin
             amount > 0 && (absorbed += scaled ? (amount * scale) * scale : amount)
+            gain > 0 && (increment += large ? (gain * factor) * factor : gain)
         end
         absorbed <= loss + allowance * eps(loss) ||
             throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
+        # A channel can omit some absorption, but a later chord
+        # cannot spend that unrecorded loss at a different location.
+        if k > start + 1 && increment > 0
+            change = -expm1(min(0.0, prevfloat(closing - opening)))
+            available = large ? change : change * energy
+            excess = increment - available
+            increment <= available + allowance * eps(available) ||
+                _tah_ray_booked_roundoff(wave, start, k, opening, fraction, factor, excess) ||
+                throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
+        end
+        opening = nextfloat(current)
     end
     return nothing
 end
 
+# _book_deposition! subtracts the earlier sum from a rounded cumulative
+# loss. If a different species takes the next increment, its own small
+# cumulative dose need not contain that subtraction's rounding error.
+# Allow only segment-scale arithmetic error, and only if the previous
+# doses can account for the previous loss. Exclude all pre-split work.
+function _tah_ray_booked_roundoff(wave, start, k, opening, fraction, factor, excess)
+    dose = wave.dep::Matrix{Float64}
+    allowance = 8size(dose, 1)
+    initial = Float64(wave.lnP[start])
+    launch = exp(initial)
+    isfinite(launch) || return false
+    margin = allowance * eps(fraction * launch)
+    excess <= (margin * factor) * factor || return false
+    lower = prevfloat(initial)
+    loss = -expm1(min(0.0, nextfloat(opening - lower))) * exp(lower)
+    prior = 0.0
+    for j in axes(dose, 1)
+        held = dose[j, k-1]
+        prior += held - dose[j, start] + allowance * eps(held)
+    end
+    return loss <= prior + allowance * eps(loss)
+end
 
 # A transmitted ray can omit its power history while inheriting a
 # finite launch bound from a logged ancestor. Subtract only the dose

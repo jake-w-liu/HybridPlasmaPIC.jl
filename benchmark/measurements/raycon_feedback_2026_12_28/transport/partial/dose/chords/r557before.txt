@@ -1,0 +1,43 @@
+VERSION = v"1.13.6"
+pathof(HybridPlasmaPIC) = "<scratch>\\r550-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(name = :correct, id = 1, deposition = :midpoint, delivered = 3.0)
+(name = :correct, id = 2, deposition = :midpoint, delivered = 0.125)
+(name = :correct, id = 3, deposition = :midpoint, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(1//8, 0), (1//4, 0)])
+(name = :correct, id = 1, deposition = :resolved, delivered = 3.0)
+(name = :correct, id = 2, deposition = :resolved, delivered = 0.125)
+(name = :correct, id = 3, deposition = :resolved, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(1//8, 0), (1//4, 0)])
+(name = :correct, valid = true, count = 6)
+(name = :late, id = 1, deposition = :midpoint, delivered = 0.0)
+(name = :late, id = 2, deposition = :midpoint, delivered = 0.0)
+(name = :late, id = 3, deposition = :midpoint, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(0, 1//8), (0, 1//4)])
+(name = :late, id = 1, deposition = :resolved, delivered = 0.0)
+(name = :late, id = 2, deposition = :resolved, delivered = 0.0)
+(name = :late, id = 3, deposition = :resolved, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(0, 1//8), (0, 1//4)])
+(name = :late, valid = false, count = 6)
+(name = :delayed, id = 1, deposition = :midpoint, delivered = 0.0)
+(name = :delayed, id = 2, deposition = :midpoint, delivered = 0.0)
+(name = :delayed, id = 3, deposition = :midpoint, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(0, 1//8), (0, 1//4)])
+(name = :delayed, id = 1, deposition = :resolved, delivered = 0.0)
+(name = :delayed, id = 2, deposition = :resolved, delivered = 0.0)
+(name = :delayed, id = 3, deposition = :resolved, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(0, 1//8), (0, 1//4)])
+(name = :delayed, valid = false, count = 6)
+(name = :subnormal, id = 1, deposition = :midpoint, delivered = 3.0)
+(name = :subnormal, id = 2, deposition = :midpoint, delivered = 5.0e-324)
+(name = :subnormal, id = 3, deposition = :midpoint, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784, 0), (1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784, 0)])
+(name = :subnormal, id = 1, deposition = :resolved, delivered = 3.0)
+(name = :subnormal, id = 2, deposition = :resolved, delivered = 5.0e-324)
+(name = :subnormal, id = 3, deposition = :resolved, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784, 0), (1//202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784, 0)])
+(name = :subnormal, valid = false, count = 6)
+(name = :standalone, id = 1, deposition = :midpoint, delivered = 0.0)
+(name = :standalone, id = 2, deposition = :midpoint, delivered = 0.0)
+(name = :standalone, id = 3, deposition = :midpoint, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(0, 1//8), (0, 1//4)])
+(name = :standalone, id = 1, deposition = :resolved, delivered = 0.0)
+(name = :standalone, id = 2, deposition = :resolved, delivered = 0.0)
+(name = :standalone, id = 3, deposition = :resolved, delivered = Tuple{Rational{BigInt}, Rational{BigInt}}[(0, 1//8), (0, 1//4)])
+(name = :standalone, valid = true, count = 6)
+Test Summary:                                      | Pass  Total  Time
+Recorded tube loss is local to the absorbing chord |    5      5  3.4s
+exit = 0

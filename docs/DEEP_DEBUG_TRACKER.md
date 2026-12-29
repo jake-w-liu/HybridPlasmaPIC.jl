@@ -2422,6 +2422,10 @@ The [independent line study](../benchmark/measurements/implicit_clouds_2026_12_2
 
 The [archived comparison](../validation/41_open_hall_shock/run_51974675496/README.md) could not run from a clean archive because two retained text files were ignored. Both are now included, and the reduced validation suite runs the independent replay. Julia 1.13.5 and 1.13.6 each passed 4,233 assertions including all 593 consistency checks. The original between-model density, magnetic field and pressure failures remain open.
 
+#### Review 234, local Raycon absorption
+
+[Checking each chord](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md) prevents moving a deposit to an undamped or weakly damped location. The first trial rejected 20 legitimate native switches. Accounting for subtraction of cumulative doses, conditional on earlier loss closure, retained all 144 switches and correctly classified the independent 4,674-case sweep. Six measured temporal orders and 276 fresh RF restart assertions passed. The separate exact cooled radiation history continues growing.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

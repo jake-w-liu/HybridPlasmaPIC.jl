@@ -1,0 +1,10 @@
+before accepted invalid maps 18
+after accepted invalid maps 0
+next loss cases 3438 native switches 144, chords 6053
+r557after loss cases 4674 native switches 144, chords 6053
+logged 4096 calls ms 26.7691 30.3145 ratio of medians 1.13244 median ratio 1.12958
+partial 4096 calls ms 77.896 79.6122 ratio of medians 1.02203 median ratio 1.02739
+nolog 4096 calls ms 38.9949 44.4259 ratio of medians 1.13927 median ratio 1.05361
+RF orders 0.9212462705474902 0.9489810104258488
+cool history bytes at steps 16 and 512 4616 127632
+sealed history bytes at steps 16 and 512 992 992

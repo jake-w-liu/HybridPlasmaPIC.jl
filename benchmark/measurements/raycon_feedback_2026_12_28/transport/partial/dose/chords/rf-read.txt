@@ -1,0 +1,26 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<review>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(VERSION = v"1.13.5", path = "<review>\\src\\src\\HybridPlasmaPIC.jl", blas = 1, threads = 1)
+(cfg = (Float64, true, :resolved), file = "<review>\\rf-run\\a190-Float64.raw", time = 16.9322771, bytes = 1855435449, rss = 0x00000000682b7000)
+(n = 3, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.616167253474913e-17, density = 1.3322676295501878e-15, rss = 0x00000000682b7000)
+(n = 4, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 4.551616245365708e-17, density = 1.3322676295501878e-15, rss = 0x00000000682b7000)
+(n = 5, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.679694724518985e-17, density = 1.3322676295501878e-15, rss = 0x00000000682b7000)
+(cfg = (Float64, true, :resolved), file = "<review>\\rf-run\\a190-Float64.arc", time = 0.520493, bytes = 136400214, rss = 0x00000000682b7000)
+(n = 3, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.616167253474913e-17, density = 1.3322676295501878e-15, rss = 0x00000000682b7000)
+(n = 4, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 4.551616245365708e-17, density = 1.3322676295501878e-15, rss = 0x00000000682b7000)
+(n = 5, full = true, electron = 0.021471968529014777, ion = [8.360142218867716e-6, 4.1166552619422476e-7], current = 5.679694724518985e-17, density = 1.3322676295501878e-15, rss = 0x00000000682b7000)
+(cfg = (Float32, false, :midpoint), file = "<review>\\rf-run\\a190-Float32.raw", time = 4.8198902, bytes = 728778971, rss = 0x00000000682b7000)
+(n = 3, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.3780699070965333e-8, density = 7.159046555571535e-7, rss = 0x00000000682b7000)
+(n = 4, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 4.340445191144179e-8, density = 7.090676266141571e-7, rss = 0x00000000682b7000)
+(n = 5, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.2714989721258575e-8, density = 6.690343816728728e-7, rss = 0x00000000682b7000)
+(cfg = (Float32, false, :midpoint), file = "<review>\\rf-run\\a190-Float32.arc", time = 0.079371, bytes = 66616220, rss = 0x00000000682b7000)
+(n = 3, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.3780699070965333e-8, density = 7.159046555571535e-7, rss = 0x00000000682b7000)
+(n = 4, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 4.340445191144179e-8, density = 7.090676266141571e-7, rss = 0x00000000682b7000)
+(n = 5, full = false, electron = 0.02152323900711516, ion = [9.604465941117911e-6, 0.0], current = 2.2714989721258575e-8, density = 6.690343816728728e-7, rss = 0x00000000682b7000)
+Test Summary:                                   | Pass  Total     Time
+A190 independent multispecies RF read           |  276    276  1m08.4s
+  Simultaneous live (Float64, true, :resolved)  |  138    138    46.0s
+  Simultaneous live (Float32, false, :midpoint) |  138    138    22.3s

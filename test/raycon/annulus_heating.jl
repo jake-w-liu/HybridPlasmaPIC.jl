@@ -56,6 +56,54 @@ end
 const JOINT = (receivers = RECEIVERS, launch_power = Q(1 // 4), calibration = 1)
 joint(traced) = H._tah_joint_ion_ray_maps(MESH, PROBLEM, traced, JOINT)
 
+@testset "Earlier unobserved losses cannot heat a later chord" begin
+    # Half a unit is lost on the first chord, entirely inside the mesh.
+    # The final chord lies outside. Shifting 7/16 there still passes a
+    # cumulative launch test, even when that chord loses no power.
+    function pulse(column, tail = 0.0)
+        dose = zeros(3, 4)
+        dose[:, column:end] .= [1 / 16, 1 / 8, 1 / 4]
+        base = path([PLACES; (2.93, 0.0)], dose)
+        rays = [(; base.sigma, base.y, base.status, parent = 0)]
+        lnP = [0.0, -log(2), -log(2), -log(2) - tail]
+        return (; rays, amplitude = [(; base..., lnP)], conversions = [])
+    end
+    for deposition in (:midpoint, :resolved)
+        @test electrons(MESH, pulse(2); deposition).annulus_power == 3
+        @test ions(MESH, pulse(2); deposition).annulus_power == 1 // 32
+        for prepare in (
+                t -> electrons(MESH, t; deposition),
+                t -> ions(MESH, t; deposition),
+                t -> H._tah_joint_ion_ray_maps(MESH, PROBLEM, t, JOINT, deposition),
+            ),
+            tail in (0.0, 0.04)
+
+            @test_throws "segment tube power loss" prepare(pulse(4, tail))
+        end
+    end
+    # The cumulative bookkeeping subtracts near-unit totals. At a change
+    # of species the entire subtraction error can go to the new channel.
+    x, y = -36.5, -37.5
+    first = H.Raycon._book_deposition!([-expm1(x), 0.0, x], zeros(3), 1:2, 0.0)
+    loss = exp(x) * -expm1(y - x)
+    second = H.Raycon._book_deposition!([first[1], loss, y], first, 1:2, 0.0)
+    @test second[2] > loss
+    for launch in (0.0, -0.827, -41.0, 709.5)
+        dep = hcat(zeros(2), first[1:2], second[1:2]) .* exp(launch)
+        dep[1, :] .+= 0.5
+        wave = (; lnP = launch .+ [0.0, x, y], dep)
+        @test H._tah_ray_dose_limit(wave, 1, 3) === nothing
+    end
+    # The same slight excess is inadmissible if the earlier total is
+    # actually missing. A large unobserved loss cannot pay for this chord.
+    absent = (; lnP = [0.0, x, y], dep = [0.0 0.0 second[2]])
+    @test_throws "segment tube power loss" H._tah_ray_dose_limit(absent, 1, 3)
+    # A launch too weak to supply even one represented tick cannot
+    # leave a nonzero cumulative deposit in any channel.
+    dark = (; lnP = [-800.0, -801.0], dep = [0.0 nextfloat(0.0)])
+    @test_throws "segment tube power loss" H._tah_ray_dose_limit(dark, 1, 2)
+end
+
 @testset "Each species takes its part of the launch" begin
     source = electrons(MESH)
     @test source.annulus_power == 3 * Q(0.1) / Q(0.15)
