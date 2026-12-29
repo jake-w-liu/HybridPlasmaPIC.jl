@@ -1,0 +1,7 @@
+First registered run on the original solver, failure headers only
+An empty species has no radiation work: Test Failed
+An empty species has no radiation work: Test Failed
+Dry steps cannot create more room for an earlier deposit: Test Failed
+Dry steps cannot create more room for an earlier deposit: Test Failed
+Cooling and collection respect the earlier kick calendar: Test Failed
+ERROR: LoadError: Some tests did not pass: 396 passed, 5 failed, 0 errored, 0 broken.

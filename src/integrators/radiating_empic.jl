@@ -8,6 +8,11 @@ const _EMPICRadiationPhase{T} = NamedTuple{
     Tuple{T,_EMPICRadiationQ,_EMPICRadiationQ},
 }
 
+# The constructor binds the particle counts for the entire run. An
+# empty population may have a kick deadline but cannot supply work.
+_empic_radiation_emitter(st, i) = !iszero(st.coefficients[i]) && st.identities[i][2] > 0
+_empic_radiation_active(st) = any(i -> _empic_radiation_emitter(st, i), eachindex(st.coefficients))
+
 _empty_empic_radiation_transfer() =
     (energy = zero(_EMPICRadiationQ), momentum = ntuple(_ -> zero(_EMPICRadiationQ), 3))
 _empty_empic_radiation_ledger() =
@@ -342,6 +347,9 @@ function _validate_radiating_coupled_source(st, coupled, phase, ledger, count, f
     schedule = _empic_collection(st.inner).schedule
     isequal(schedule.radiation, st.coefficients) && isequal(ledger, coupled.radiation) ||
         throw(ArgumentError("radiating EMPIC full-time source configuration or ledger differs"))
+    _empic_radiation_active(st) ||
+        iszero(ledger.total.energy) ||
+        throw(ArgumentError("inactive radiating EMPIC ledger must be zero"))
     isequal(phase, _radiating_coupled_source_phase(st, coupled)) ||
         throw(ArgumentError("radiating EMPIC full-time source clock differs"))
     if !st.variable_dt && count > 0
@@ -431,7 +439,7 @@ function _validate_radiating_empic_variable_clock(
 end
 
 function _validate_radiating_empic_source_phase(st, phase, time, count, full, fast, event, ledger)
-    _validate_empic_radiation_ledger(ledger, count, any(!iszero, st.coefficients))
+    _validate_empic_radiation_ledger(ledger, count, _empic_radiation_active(st))
     if st.variable_dt
         _validate_radiating_empic_variable_clock(st, phase, time, count, full, fast, event)
     else
@@ -456,7 +464,7 @@ function _validate_radiating_empic_source_phase(st, phase, time, count, full, fa
     end
     if event !== nothing &&
        count > 0 &&
-       !any(kick -> !iszero(st.coefficients[kick.species]), event.report.kicks)
+       !any(kick -> _empic_radiation_emitter(st, kick.species), event.report.kicks)
         ledger.last == _empty_empic_radiation_transfer() ||
             throw(ArgumentError("radiating EMPIC received drag work without an active due kick"))
     end

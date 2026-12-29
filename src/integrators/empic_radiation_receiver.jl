@@ -88,12 +88,32 @@ function _empic_receiver_two_durations(st, phase, second)
     return _fixed_step_replayed_time(b, n, opening) == phase.public_before
 end
 
-function _empic_receiver_dry_time(st, phase, dry, elapsed)
+# A positive sum of k represented durations fits in k windows of p
+# consecutive binary digits. Add terms in order of increasing low bit.
+# A disjoint term starts a new block. An overlapping term extends the
+# current block by at most p bits, including a possible carry. Covering
+# from each lowest remaining bit therefore gives a lower bound on k.
+function _empic_receiver_min_intervals(sum_fast, ::Type{T}, n) where {T}
+    bits = numerator(sum_fast)
+    count = 0
+    while !iszero(bits)
+        bits >>= trailing_zeros(bits) + precision(T)
+        count += 1
+    end
+    # A rounded division by n can skip an otherwise representable value.
+    count == 1 && _radiating_prior_fast(sum_fast, T, n) === nothing && return 2
+    return count
+end
+
+function _empic_receiver_dry_time(st, phase, dry, elapsed, step)
     st.variable_dt || return isinteger(dry / elapsed)
     n = _empic_receiver_macro_clock(st) ? 1 : st.n_sub
     T = typeof(st.dt)
-    return _empic_valid_interval_sum(dry / n, T) &&
-           _empic_valid_interval_sum((phase.exact_before - dry) / n, T)
+    wet = (phase.exact_before - dry) / n
+    dry /= n
+    _empic_valid_interval_sum(dry, T) && _empic_valid_interval_sum(wet, T) || return false
+    return _empic_receiver_min_intervals(dry, T, n) + _empic_receiver_min_intervals(wet, T, n) <=
+           step - 1
 end
 
 # The opening calendar records the last kick of every active row. No
@@ -103,7 +123,7 @@ function _empic_receiver_calendar(st, config, event, before, step, demand, elaps
     (step <= 2 || event === nothing || iszero(demand)) && return false
     last = zero(_EMPICRadiationQ)
     for i in eachindex(st.coefficients)
-        iszero(st.coefficients[i]) || (last = max(last, event.report.initial.last[i]))
+        _empic_radiation_emitter(st, i) && (last = max(last, event.report.initial.last[i]))
     end
     power = config.cooling_power
     stored = _empic_receiver_energy(before)
@@ -119,15 +139,23 @@ function _empic_receiver_calendar(st, config, event, before, step, demand, elaps
             dry = before.released / power
             T = typeof(st.dt)
             _empic_valid_macro_sum(event.report.start - dry, 1, T) &&
-                _empic_valid_macro_sum(dry, step - 2, T) ||
+                _empic_valid_macro_sum(dry, step - 2, T) &&
+                _empic_receiver_min_intervals(dry, T, 1) <= step - 2 ||
                 throw(ArgumentError("radiation receiver cooling differs from its kick calendar"))
         end
     else
         # A kick exactly at a macro boundary belongs to the next interval.
-        dry_steps = step - 2 - fld(last, elapsed)
+        refills = fld(last, elapsed)
+        dry_steps = step - 2 - refills
         remaining = max(0, available - dry_steps * power * elapsed)
         stored <= remaining && (last >= elapsed || stored == remaining) ||
             throw(ArgumentError("radiation receiver cooling differs from its kick calendar"))
+        # Only cooling through the interval of the last possible kick
+        # can make space for more collection. Later cooling may drain
+        # the tank completely but cannot fund a refill.
+        before.absorbed.energy <=
+        config.capacity + refills * min(config.capacity, power * elapsed) ||
+            throw(ArgumentError("radiation receiver collection differs from its kick calendar"))
         last < elapsed || return false
     end
     before.absorbed.energy == available ||
@@ -206,7 +234,7 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast, phase, 
         single = true
         if step > 3 && before.released < config.capacity
             dry = before.released / config.cooling_power
-            _empic_receiver_dry_time(st, phase, dry, elapsed) ||
+            _empic_receiver_dry_time(st, phase, dry, elapsed, step) ||
                 throw(ArgumentError("radiation receiver cooling differs from its durations"))
         end
     end

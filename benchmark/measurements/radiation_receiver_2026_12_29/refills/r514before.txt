@@ -1,0 +1,43 @@
+[testset] depth=2 seconds=9.6 compile=9.6 name=An operation locks the model, and a locked model refuses all of them
+[testset] depth=2 seconds=33.5 compile=32.9 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=13.8 compile=7.1 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=3.0 compile=0.2 name=The exact radiation clock agrees with earlier rounded field steps
+[testset] depth=2 seconds=1.1 compile=0.1 name=A stride change preserves the previous kick interval
+[testset] depth=2 seconds=2.3 compile=0.3 name=Changing both receiver totals cannot hide impossible transfers
+
+An empty species has no radiation work: Test Failed at <checkout>\test\models\radiating_empic_restart.jl:389
+  Expression: H._validate_checkpoint_state(damaged.inner, st.inner)
+    Expected: inactive radiating EMPIC ledger must be zero
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <checkout>\test\models\radiating_empic_restart.jl:349
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <checkout>\test\models\radiating_empic_restart.jl:389 [inlined]
+[testset] depth=2 seconds=3.8 compile=2.6 name=An empty species has no radiation work
+[testset] depth=2 seconds=1.2 compile=0.3 name=Dry steps cannot create more room for an earlier deposit
+[testset] depth=2 seconds=5.2 compile=0.6 name=Cooling and collection respect the earlier kick calendar
+[testset] depth=2 seconds=1.8 compile=1.7 name=Invalid input and altered models are rejected
+[testset] depth=1 seconds=76.5 compile=56.0 name=models/radiating_empic_restart.jl
+[testset] depth=0 seconds=76.9 compile=56.3 name=HybridPlasmaPIC
+Test Summary:                                                            | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                          |  408     1    409  1m16.9s
+  models/radiating_empic_restart.jl                                      |  408     1    409  1m16.5s
+    An operation locks the model, and a locked model refuses all of them |   12           12     9.6s
+    Each checkpoint schema continues its run                             |   20           20    33.5s
+    Damaged and foreign checkpoints are rejected                         |   79           79    13.8s
+    The exact radiation clock agrees with earlier rounded field steps    |   30           30     3.0s
+    A fixed field clock must replay before observation, advance or save  |   36           36     0.5s
+    A stride change preserves the previous kick interval                 |   40           40     1.1s
+    Changing both receiver totals cannot hide impossible transfers       |   44           44     2.3s
+    An empty species has no radiation work                               |   14     1     15     3.8s
+    Dry steps cannot create more room for an earlier deposit             |    8            8     1.2s
+    Cooling and collection respect the earlier kick calendar             |   66           66     5.2s
+    Invalid input and altered models are rejected                        |   59           59     1.8s
+ERROR: LoadError: Some tests did not pass: 408 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+exit = 1

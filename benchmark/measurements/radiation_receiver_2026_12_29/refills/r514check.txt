@@ -1,0 +1,12 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r514-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+86400 admissible sums retained
+163800 finite receiver histories retained
+rejected coordinated changes in both formats, clean continuations restored
+ledger calendar=false variable_dt=false median(us)=31.5 bytes=34815
+ledger calendar=false variable_dt=true median(us)=39.1 bytes=37943
+ledger calendar=true variable_dt=false median(us)=119.7 bytes=116503
+ledger calendar=true variable_dt=true median(us)=123.3 bytes=119591
+exit = 0

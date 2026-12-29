@@ -37,7 +37,12 @@ w = E + v×B,   χ² = |w|² − (v·E/c)²,   F_rad = −K γ² χ² v
 charge and mass factors for your normalization into `K`. Neutral and fixed
 populations must use `K = 0`. Fixed populations (`mobile[i] = false`) deposit
 charge only and require zero stored velocity. Positive coefficients must
-survive conversion to the particle precision. With every `K = 0` the wrapper
+survive conversion to the particle precision. Empty populations retain
+their kick schedule but cannot contribute radiation work. The full-time
+solver also checks that nonzero work has a positive-weight emitter,
+even when a change to the saved particle defect balances the energy.
+See the [receiver history checks](../benchmark/measurements/radiation_receiver_2026_12_29/refills/README.md).
+With every `K = 0` the wrapper
 reproduces the bare EMPIC step and the ledger stays zero. A zero timestep only
 validates the state.
 
@@ -240,7 +245,10 @@ the cumulative collection equals exactly one full receiver, only
 one interval could have collected energy. A previous deposit would
 have cooled before saturation and a later deposit would have found
 space. Any partial release then measures a whole number of fixed
-steps or a sum of admissible variable durations.
+steps or a sum of admissible variable durations. The exact sums through
+that deposit and after it must together fit the number of completed
+intervals. The receiver bounds the number required by counting groups
+of significant bits in each sum.
 
 Each earlier release is bounded by one full receiver and the integrated
 cooling power. The first interval begins empty, so it contributes no
@@ -256,7 +264,9 @@ and their rounded clock in the dividing and synchronous schemes.
 The persistent schedule also records the last kick time of each species
 at the opening of the latest step. For a fixed macro duration, every
 whole interval after the last kick with a positive drag coefficient
-could only cool the receiver. When all earlier kicks with positive drag
+on a nonempty population could only cool the receiver. Only cooling
+through that last kick interval can have freed space for another deposit.
+When all earlier kicks with positive drag
 coefficients fell in the first macro interval, the opening absorption
 and momentum must match one deposit. This also holds for variable
 intervals if all those kicks occurred at time zero or the two earlier

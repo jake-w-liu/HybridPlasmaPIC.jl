@@ -1719,9 +1719,16 @@ function _ec_validate_phase(
     if coefficients !== nothing
         length(coefficients) == length(species) ||
             throw(DimensionMismatch("coupled radiation population rows differ"))
+        emits = false
         for (ps, K, mobile) in zip(species, coefficients, es.collection.mobile)
             _radiating_empic_coefficient(K, ps.q, mobile, eltype(es.rho_n))
+            emits |= !iszero(K) && any(!iszero, ps.weight)
         end
+        # Coupled intervals preserve every marker weight. Check availability
+        # independently of the receiver and the matching energy defect.
+        emits ||
+            iszero(phase.radiation.total.energy) ||
+            throw(ArgumentError("inactive radiating EMPIC ledger must be zero"))
     end
     if initialized
         iszero(clock[2]) && _ec_seed_fields(fields)

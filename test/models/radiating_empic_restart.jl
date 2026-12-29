@@ -345,6 +345,80 @@ end
     )
 end
 
+@testset "An empty species has no radiation work" begin
+    function empty_beam(options = (;), rows = 0)
+        species = [ParticleSet{1,Float64}(rows; q = -1, m = 1), particles((0, 0, 0); q = 1)]
+        fill!(first(species).weight, 0)
+        inner = EMPIC(
+            grid(),
+            species;
+            c = C,
+            relativistic = true,
+            mobile = [true, false],
+            background_charge = -DENSITY,
+            options...,
+        )
+        st = RadiatingEMPICStepper(inner, species; dt = 1 / 4, radiation_coefficients = (DRAG, 0))
+        return init!(st, species), species
+    end
+    fictitious = put(Q(1), :ledger, :total, :energy) ∘ put(Q(1), :ledger, :last, :energy)
+    check_restart(
+        empty_beam,
+        step!;
+        refused = ["inactive radiating EMPIC ledger must be zero" => fictitious],
+    )
+
+    # A matching edit to the particle defect closes the energy identities
+    # without supplying a radiating particle in either interval.
+    coupled() = empty_beam(FULL_TIME)
+    twice(st, sets) = (step!(st, sets); step!(st, sets))
+    function invented_loss(state)
+        phase = (:inner, :coupled_phase)
+        for tail in ((:radiation_before, :energy), (:defects_before, :particle))
+            state = put(Q(1), phase..., :report, tail...)(state)
+        end
+        for tail in ((:radiation, :total, :energy), (:particle_defect,))
+            state = put(Q(1), phase..., tail...)(state)
+        end
+        return put(Q(1), :ledger, :total, :energy)(state)
+    end
+    st, sets = coupled()
+    twice(st, sets)
+    saved = H._checkpoint_state(st, sets)
+    damaged = invented_loss(saved)
+    refusal = "inactive radiating EMPIC ledger must be zero"
+    @test_throws refusal H._validate_checkpoint_state(damaged.inner, st.inner)
+    check_restart(coupled, twice; refused = [refusal => invented_loss])
+    check_restart(() -> empty_beam(FULL_TIME, 1), twice; refused = [refusal => invented_loss])
+end
+
+@testset "Dry steps cannot create more room for an earlier deposit" begin
+    # Kicks at zero and 3/8 are the only ones before time 1. A tank
+    # emptied by either of the next two intervals cannot refill then.
+    capacity = Q(2)^-20
+    function delayed()
+        calendar = (; species_dt = [3 / 8, 0], event_budget = 16)
+        receiver = (; capacity, cooling_power = 3capacity)
+        st, sets = beam(calendar; variable_dt = false, receiver)
+        step!(st, sets)
+        set_empic_schedule!(st; species_dt = [1.0, 0])
+        return advance((st, sets), 1 / 4, 1 / 4, 1 / 4)
+    end
+    function excess(state)
+        # At most 3/4 tank can be released before the second deposit.
+        # Add 1/4 to both sums while leaving the empty inventory intact.
+        for endpoint in (:before, :after)
+            path = (:receiver_history, endpoint)
+            state = put(x -> x + capacity / 4, path..., :released)(state)
+            state = put(x -> x + capacity / 4, path..., :absorbed, :energy)(state)
+        end
+        return state
+    end
+    receipt = radiation_ledger(first(delayed())).receiver.total
+    @test receipt.absorbed.energy == receipt.released == 7capacity / 4
+    check_restart(delayed, step!; refused = ["collection differs from its kick calendar" => excess])
+end
+
 @testset "Cooling and collection respect the earlier kick calendar" begin
     capacity = Q(2)^-20
     receiver = (; capacity, cooling_power = capacity)
@@ -458,6 +532,20 @@ end
         released = capacity * (variable_dt ? 1 // 3 : 3 // 8)
         damaged = replay(state, (; absorbed, released))
         check_rejected(() -> H._restore_checkpoint_state!(run..., damaged), duration_error, run...)
+        if variable_dt
+            # Three prior intervals leave either one interval up to the
+            # single deposit or one after it. Neither sum fits Float64.
+            dry = Q(1) / 8 + Q(2)^-100
+            for part in (dry, Q(3) / 4 - dry)
+                @test Q(Float64(part)) != part
+            end
+            damaged = deepcopy(replay(state, (; absorbed, released = capacity * dry)))
+            check_rejected(
+                () -> H._restore_checkpoint_state!(run..., damaged),
+                duration_error,
+                run...,
+            )
+        end
     end
 end
 

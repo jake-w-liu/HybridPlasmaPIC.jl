@@ -2275,6 +2275,16 @@ distributed assertions include rank seams, damaged manifests,
 unchanged destinations and second-generation checks. Wider M034 and
 fresh independent review remain open.
 
+### A226, December 29, 2026. Radiation receiver histories
+
+[Calendar and full-time replay](../benchmark/measurements/radiation_receiver_2026_12_29/refills/README.md) exposed false
+refills, empty emitters and impossible variable duration splits.
+A separate coordinated energy edit survived the first wrapper fix.
+The coupled reader now checks the weighted emitter inventory.
+Both Julia releases passed 18,223 checks and both checkpoint
+formats retained clean continuation. Cooled rational histories
+still grow with run length. P38 remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
