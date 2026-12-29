@@ -887,6 +887,15 @@ work `W` must give `|P + R|² ≤ 2 M (K + L + W)`. Equality fixes a
 common incident velocity `(P + R)/M` at grid precision. The reader
 then checks the reaction probability and cooling at that velocity.
 Each candidate whose velocity changed must account for a birth.
+With positive incident variance, the closing velocity `v` still lies
+between the incoming velocity `v + δ` and target `U` in each component.
+The loss per mass is `|δ|²/2 + (v − U)⋅δ`. Each term of the dot product
+is nonnegative. A recoil component must have a possible sign, and if
+all candidate velocities lie beyond all the selected targets in that
+direction, even the smallest gap times the absolute recoil must come
+out of the energy budget. What remains must cover at least `|R|²/(2m)`
+for reacting mass `m`. Equality fixes every reacting change at `R/m`
+and every loss per mass at `L/m`, so the reader can replay each match.
 Reused products record the cooled primary velocities individually.
 Identical rows cannot be distinguished further. Earlier batches have moved.
 For earlier finite-mass impacts, the momentum of the primaries must

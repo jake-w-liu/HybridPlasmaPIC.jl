@@ -786,6 +786,15 @@ function _ionizing_es_stream_draw(batch, dt::T, velocity, chosen) where {T}
            _ionizing_es_possible_quantile(lower, upper, total, precision(T))
 end
 
+function _ionizing_es_recoil_velocity(m::T, final, last) where {T}
+    Q = _exact_rational
+    mass = Q(m) * last.neutral
+    incoming = map((v, r) -> Q(v) + r / mass, final, last.recoil)
+    stored = map(x -> _from_exact(T, x), incoming)
+    all(isfinite, stored) && map(Q, stored) == incoming || return nothing
+    return stored
+end
+
 # In a batch of one the entire recoil belongs to one primary. For each
 # possible row, recover its stored incoming velocity before testing the
 # threshold, the area at that energy, cooling and the target-frame loss.
@@ -794,10 +803,8 @@ function _ionizing_es_single_primary(st, e, p, history, phase, before)
     T = typeof(e.m)
     last = phase.last
     final = map(v -> v[p], e.v)
-    mass = Q(e.m) * last.neutral
-    incoming = map((v, r) -> Q(v) + r / mass, final, last.recoil)
-    stored = map(x -> _from_exact(T, x), incoming)
-    all(isfinite, stored) && map(Q, stored) == incoming || return false
+    stored = _ionizing_es_recoil_velocity(e.m, final, last)
+    stored === nothing && return false
     before === nothing || before == stored || return false
     n = history === nothing ? 0 : length(history.targets)
     _ionizing_es_primary_transition(st, e.m, stored, final, history, n, last) || return false
@@ -1082,6 +1089,36 @@ function _ionizing_es_incident_moments(st, e, rows, last, history)
     return mass, map(+, momentum, last.recoil), energy + last.kinetic_loss + work
 end
 
+# Write a cooling loss per mass as |delta|²/2 + (after - drift)⋅delta.
+# Each term of the dot product is nonnegative. If a whole component
+# lies beyond every target, even the closest endpoint costs energy.
+function _ionizing_es_recoil_floor(st, e, rows, last, history)
+    Q = _exact_rational
+    work = zero(_IonizingESQ)
+    for d = 1:3
+        r = last.recoil[d]
+        iszero(r) && continue
+        lo, hi = extrema(view(e.v[d], rows))
+        a, b = if history === nothing
+            st.neutral_velocity[d], st.neutral_velocity[d]
+        else
+            extrema(
+                st.neutral_streams[j].velocity[d] for
+                j in eachindex(history.last_used) if history.last_used[j] > 0
+            )
+        end
+        (r > 0 ? hi >= a : lo <= b) ||
+            throw(ArgumentError("primary recoil points away from every possible incident velocity"))
+        work += r * clamp(zero(_IonizingESQ), Q(lo) - Q(b), Q(hi) - Q(a))
+    end
+    mass = Q(e.m) * last.neutral
+    gap = 2 * mass * (last.kinetic_loss - work) - sum(abs2, last.recoil)
+    gap >= 0 || throw(ArgumentError("primary recoil requires more than the recorded cooling"))
+    # Equality in the weighted sum of squares forces every reacting
+    # primary to have one common change and the same loss per mass.
+    return iszero(gap) ? (; velocity = nothing, changed = nothing) : nothing
+end
+
 # A legacy multi-birth record lacks incoming velocities. Only rows at
 # a birth site with the newborn weight could have reacted. Keep every
 # candidate at repeated sites so no particular matching is assumed.
@@ -1099,7 +1136,7 @@ function _ionizing_es_cold_incident(st, e, last_e, last, history, residuals)
     mass, momentum, energy = _ionizing_es_incident_moments(st, e, rows, last, history)
     spread = 2 * mass * energy - sum(abs2, momentum)
     spread >= 0 || throw(ArgumentError("incident primary momentum exceeds the energy budget"))
-    iszero(spread) || return nothing
+    iszero(spread) || return _ionizing_es_recoil_floor(st, e, rows, last, history)
 
     # At equality every candidate had one common, representable velocity.
     # A candidate with another closing velocity cannot have skipped its turn.
@@ -1130,10 +1167,11 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
     # binding is too small to change the stored values.
     unchanged = iszero(phase.last.kinetic_loss)
     multiple = uses === nothing && length(last_e) > 1
-    beam = if multiple && !unchanged
+    incident = if multiple && !unchanged
         _ionizing_es_cold_incident(st, e, last_e, phase.last, history, residuals)
     end
-    batch = if multiple && (residuals !== nothing || unchanged || beam !== nothing)
+    uniform_recoil = incident !== nothing && incident.velocity === nothing
+    batch = if multiple && (residuals !== nothing || unchanged || incident !== nothing)
         if history === nothing && st.cross_section isa Real
             remaining = phase.initial_neutral - phase.total.neutral + phase.last.neutral
             first(_ionizing_es_target_rates(st, st.cross_section, remaining))
@@ -1150,8 +1188,8 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
         all(x -> isequal(x[primary], x[birth]), e.x) || return false
         # A partial removal fixes the incoming velocity even when the
         # saved row appears unchanged after ionization.
-        before = beam === nothing ? nothing : beam.velocity
-        if residuals !== nothing && beam === nothing
+        before = incident === nothing ? nothing : incident.velocity
+        if residuals !== nothing && before === nothing
             j = get(residuals.records, e.id[primary], 0)
             iszero(j) || (before = residuals.events[j].electron_velocity)
         end
@@ -1160,12 +1198,22 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
             isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || return false
         elseif length(last_e) == 1
             _ionizing_es_single_primary(st, e, primary, history, phase, before) || return false
-        elseif batch !== nothing && (before !== nothing || unchanged)
+        elseif batch !== nothing && (before !== nothing || unchanged || uniform_recoil)
             after = map(v -> v[primary], e.v)
-            incoming = something(before, after)
-            unchanged && incoming != after && return false
             event = phase.total.events - length(last_e) + k
             target = history === nothing ? 1 : history.targets[event]
+            if uniform_recoil
+                prev_target, prev_incoming, prev_after = previous[]
+                if target == prev_target && after == prev_after
+                    return before === nothing || before == prev_incoming
+                end
+                stored = _ionizing_es_recoil_velocity(e.m, after, phase.last)
+                stored === nothing && return false
+                before === nothing || before == stored || return false
+                before = stored
+            end
+            incoming = something(before, after)
+            unchanged && incoming != after && return false
             previous[] === (target, incoming, after) && return true
             if before !== nothing || !iszero(st.E_iz)
                 _ionizing_es_primary_transition(
@@ -1175,7 +1223,7 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
                     after,
                     history,
                     event,
-                    nothing,
+                    uniform_recoil ? phase.last : nothing,
                 ) || return false
             end
             if batch isa Real
@@ -1201,7 +1249,7 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
         matches(primary, k + 1) && (k += 1)
     end
     k == births || throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
-    return matches, beam === nothing ? nothing : beam.changed
+    return matches, incident === nothing ? nothing : incident.changed
 end
 
 function _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source, forced)

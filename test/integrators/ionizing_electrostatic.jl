@@ -247,6 +247,19 @@ end
             "incident primary momentum" => change,
             "matching ordered primary" => shift,
         )
+        # All three edits allow positive incident variance. Reversal
+        # contradicts the recoil sign. Opposite transverse shifts spend
+        # all the loss along y, leaving no change in z despite cooling.
+        # Raising y as well requires more than the saved energy.
+        flip = put(v -> [fill(u - T(3 / 8), 2); v[3:end]], :inner, :species, 1, :v, 2)
+        cross = put(v -> [T(1 / 2); T(-1 / 2); v[3:end]], :inner, :species, 1, :v, 3)
+        increase = put(v -> [fill(u + T(1 / 2), 2); v[3:end]], :inner, :species, 1, :v, 2)
+        check_damage(
+            run,
+            "primary recoil points" => flip,
+            "matching ordered primary" => cross,
+            "primary recoil requires" => increase ∘ cross,
+        )
         if kind === :stationary
             # Equality also requires the common velocity to exist at
             # particle precision. Move it a fraction of one spacing.
@@ -273,6 +286,26 @@ end
     @test run[1].last.events == 2
     H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
     @test sort(ps[1].v[2][1:3]) == [3 / 8, 3 / 8, 5 / 8]
+
+    # A common change can be valid even when the incoming velocities
+    # differ. The area table selects only the stream comoving in z.
+    ps = together(UNIT, spread(2); speed = 0)
+    ps[1].v[2] .= 5 / 8
+    ps[1].v[3] .= (-1 / 8, 1 / 8)
+    streams = Tuple((fraction = 1, velocity = (0, 0, w)) for w in ps[1].v[3])
+    law = table((0, 1 / 5), (64, 64), :zero)
+    run = started(
+        UNIT,
+        ps;
+        neutral_inventory = 8,
+        neutral_streams = streams,
+        cross_section = law,
+        E_iz = 1 / 8,
+    )
+    step!(run..., 1 / 16)
+    @test run[1].last.recoil == (0, 1 // 2, 0)
+    H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
+    @test ps[1].v[3][1:2] == [-1 / 8, 1 / 8]
 end
 
 @testset "Only an energy above the binding energy ionizes" begin

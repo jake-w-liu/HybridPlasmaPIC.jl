@@ -2338,6 +2338,14 @@ now checks common units when both traces are live. Both launches
 agree with matching units and the state loads successfully. The Julia 1.13.6 annular
 selection passed all 2,891 checks.
 
+### A227 continued, December 29, 2026. Direction of primary recoil
+
+The [positive-variance replay](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/direction/README.md)
+previously admitted all 168 edited files. With the sign and energy
+tests, both readers and writers rejected each change. The sweep
+passed 1,260 checks, including the file and destination invariants.
+A valid two-stream equality remains readable.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
