@@ -85,7 +85,7 @@ end
 function _cye_particle_kick!(status, out, v, x, E, B, L, dx, n, shape, q, m, half, count)
     p = _ch_index()
     if p <= count
-        @inbounds cell, f, valid = _cye_grid_location(shape, x[p], L, dx, n)
+        @inbounds cell, f, valid = _cye_force_location(shape, x[p], L, dx, n)
         if !valid
             _ch_flag!(status, 3, p, 0)
             return nothing

@@ -474,6 +474,9 @@ function _cye_replay_particles!(
         for (i, w) in enumerate(motion)
             x, v = k == 1 ? (opening[i], velocity[i]) : (w.x, w.v)
             count = length(x)
+            # Neutral orbits bypass both the force gather and the host
+            # charge replay. Check each opening before reusing its bank.
+            _ch_zero(st.factors[i].q) && _cye_check_pcs_locations!(st, x)
             if k == 1 || !_ch_zero(st.factors[i].q)
                 _cye_kick!(st, w, v, x, before, i, fine)
             end

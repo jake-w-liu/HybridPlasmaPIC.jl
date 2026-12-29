@@ -35,6 +35,20 @@ end
 @inline _cye_grid_location(shape, x, L, dx, n) =
     _cye_location(shape, Float64(x), Float64(L), Float64(dx), n)
 
+@inline function _cye_force_location(shape, x, L, dx, n)
+    cell, f, valid = _cye_grid_location(shape, x, L, dx, n)
+    # CIC face fields jump at cell planes. The quotient of a point
+    # just to the left can round to the plane, even at the seam.
+    # Evaluate that same nodal weight from the physical cell instead.
+    if shape isa _CH.CIC &&
+       cell > 0 &&
+       iszero(f) &&
+       CUDA.fma_rn(-Float64(cell), Float64(dx), Float64(x)) < 0
+        return cell - 1, 1.0, valid
+    end
+    return cell, f, valid
+end
+
 @inline _cye_tsc_node_weights(f) = _CH._tsc_weights(f, 0, _CUDARNOps())
 @inline _cye_tsc_face_weights(f) = (CUDA.sub_rn(0.5, f), CUDA.add_rn(0.5, f))
 
@@ -123,7 +137,7 @@ end
 function _cye_gather!(status, Ep, Bp, E, B, x, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
-        @inbounds cell, f, valid = _cye_grid_location(shape, x[p], L, dx, n)
+        @inbounds cell, f, valid = _cye_force_location(shape, x[p], L, dx, n)
         if !valid
             _ch_flag!(status, 3, p, 0)
             return nothing

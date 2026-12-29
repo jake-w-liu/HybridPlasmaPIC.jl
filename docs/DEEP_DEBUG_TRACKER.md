@@ -2196,6 +2196,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P38 annulus, audit 220.** An unlogged child could claim absorption at launch and lower mapped power from 0.287349 to 0.272293. [The new checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/knots/replay/README.md) also require splittable material intervals, feasible total exposure and compatible earlier ion kinetic work and impulse. The 4,436-check selection passed. Conversion validator time ratios were 0.920–1.046 and allocations matched.
 
+**P14 periodic Yee, audit 223.** [Static charge and geometry](../benchmark/measurements/cuda_yee_float32_2026_12_29/geometry/README.md) cover a constant background on odd meshes, an unresolved side of a CIC face and neutral PCS replay at each internal opening. All 5,262 assertions passed per physical runtime. Earlier affected files can require recomputation. The 144 cross-version cases in each direction replayed exactly.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

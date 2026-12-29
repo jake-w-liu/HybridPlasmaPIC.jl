@@ -118,7 +118,12 @@ node one. For a node, the backward face derivative is
 For CIC, charge, gather and drift current use the same native periodic
 cell coordinate and local fraction `f`. The two node weights are `1-f`
 and `f`. Each face gather is constant inside the cell. An exact node
-selects the cell to its right for the face gather.
+selects the cell to its right for the face gather. When `x/dx` rounds
+to an integer `k`, the sign of the fused difference `x − k·dx`
+determines the side of the plane for `Ex`, `By` and `Bz`. The two
+charts give identical nodal weights at the rounded plane. Older
+checkpoints with a saved orbit that used the wrong face can fail
+trajectory replay and require recomputation from an earlier state.
 A crossing drift is split at the node between cells. The integer wind is
 applied to the lifted cell index, preserving the endpoint fraction.
 
@@ -202,8 +207,19 @@ cuFFT inverse multiplier `dx/(1-exp(-im*θ))` on every nonzero mode. The
 even-grid Nyquist is included with real multiplier `dx/2`. Only the
 charge DC mode is projected. The raw stored charge preserves the fixed
 background and the full charge deposit, and diagnostics expose its
-mean. `mean_electric_x` supplies the initial uniform field. When
-the prescribed mean is nonzero, the solver sums the stored longitudinal
+mean. `mean_electric_x` supplies the initial uniform field.
+
+For exactly uniform stored charge the solver sets every face to the
+prescribed mean. When the densities have one sign and their magnitudes
+are within a factor of two, it subtracts the minimum density in the
+device workspace before the transform. This subtraction is exact and
+keeps a large constant component from obscuring small variations on
+[odd grids](../test/device/cuda_yee_dc.jl). A checkpoint at step zero or
+one from a previous version can fail the bitwise seed check if its
+original transform produced different face values. Reinitialize those
+trajectories from the original particles and transverse fields.
+
+When the prescribed mean is nonzero, the solver sums the stored longitudinal
 field in signed integer bins on the device. Initialization and replay
 of the initial field require relative error at most `sqrt(eps(T))` for field type `T`
 in that mean. This catches loss of a small imposed field against a

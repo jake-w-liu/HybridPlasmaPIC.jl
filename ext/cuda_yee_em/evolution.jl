@@ -671,15 +671,34 @@ function _cye_initial_electric_sum(st, f, n)
     end
 end
 
+function _cye_projected_bootstrap!(st, f)
+    # Removing only the transformed DC coefficient can leave roundoff
+    # from a large constant density in every other mode. Strip an exact
+    # shift before cuFFT when the samples share a sign and lie within
+    # a factor of two. Sterbenz subtraction then preserves every contrast.
+    lo, hi = minimum(f.rho), maximum(f.rho)
+    if lo == hi
+        mean = Float64(st.configuration.mean_electric_x)
+        fill!(f.E[1], iszero(mean) ? 0.0 : mean)
+        return nothing
+    elseif (lo > 0 && hi <= 2lo) || (hi < 0 && lo >= 2hi)
+        # The forward transform consumes its input before the inverse
+        # writes Ex. Keep the original deposit for diagnostics and replay.
+        f.E[1] .= f.rho .- lo
+        return _cye_bootstrap!(st, (; rho = f.E[1], E = f.E))
+    end
+    return _cye_bootstrap!(st, f)
+end
+
 function _cye_explicit_seed!(st, f)
     if st.wide === nothing
-        _cye_bootstrap!(st, f)
+        _cye_projected_bootstrap!(st, f)
     else
         # Apply the inverse and bias in binary64, then check the stored
         # binary32 field itself, including its independent harmonic mode.
         w = st.wide
         w.rho .= f.rho
-        _cye_bootstrap!(st, (; rho = w.rho, E = w.impulse))
+        _cye_projected_bootstrap!(st, (; rho = w.rho, E = w.impulse))
         _cye_finish_deposit!(st, "Yee initial Ex", (f.E[1],), (w.impulse[1],), only(st.g.n))
     end
     bias = st.configuration.mean_electric_x
