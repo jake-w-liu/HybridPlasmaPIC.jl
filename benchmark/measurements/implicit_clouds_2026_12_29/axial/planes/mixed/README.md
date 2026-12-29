@@ -74,8 +74,9 @@ inputs. Strong and weak mixed inputs in multiple dimensions gave 1.020
 and 1.063. Oblique data gave 1.078. The packed weak Float32 case on
 9 × 11 × 13 exceeded 1.5. Seven repeats each at 9 and 144 calls per
 batch gave median ratios 1.992 and 1.863. A separate probe also detected
-a transfer between the two transverse polarizations. Both issues need
-a further correction.
+a transfer between the two transverse polarizations. The [paired inverse](polarization/README.md) subsequently
+resolved both issues. The extended suite keeps the four historical
+controls and adds the paired solver as a fifth comparison.
 
 ## Reproduction
 

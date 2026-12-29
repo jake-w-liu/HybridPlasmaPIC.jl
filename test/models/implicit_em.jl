@@ -1097,6 +1097,47 @@ end
     end
 end
 
+@testset "Transverse polarizations evolve independently in $T" for T in (Float32, Float64)
+    weak = T(2)^-(T === Float32 ? 50 : 100)
+    for (n, d) in (((9,), 1), ((11, 9), 2), ((11, 13, 9), 3))
+        t, r = mod1(d + 1, 3), mod1(d + 2, 3)
+        D, m = length(n), prod(n)
+        rows = ParticleSet{D,T}[]
+        st = ImplicitEMPICStepper(FourierGrid(n, T.(n)), CIC(), rows; c = 2)
+        st.work.h = T(1 / 4)
+        inverse = H._implicit_pic_right_preconditioner(st)
+        src, want = zeros(T, 6m), zeros(T, 6m)
+        a = π / (2n[d])
+        for (i, I) in enumerate(CartesianIndices(n))
+            phase = 2I[d] / n[d]
+            s, q = sinpi(phase), cospi(phase)
+            src[(t-1)*m+i] = T(s)
+            src[(t+2)*m+i] = weak * T(q)
+            want[(t-1)*m+i] = s / (1 + a^2)
+            want[(r+2)*m+i] = -a * q / (2 * (1 + a^2))
+            want[(r-1)*m+i] = -2a * weak * s / (1 + a^2)
+            want[(t+2)*m+i] = weak * q / (1 + a^2)
+        end
+        out = mul!(similar(src), inverse, src)
+        for c in (t, r + 3, r, t + 3)
+            idx = (c-1)*m+1:c*m
+            scale = c == r || c == t + 3 ? weak : one(T)
+            @test maximum(abs, out[idx] - want[idx]) <= 64eps(T) * scale
+        end
+        if D == 1
+            # The y-polarized pulse drives B_z. A uniform B_y and the
+            # initial zero E_z remain unchanged in the same solve.
+            st.fields.E[t] .= src[m+1:2m]
+            fill!(st.fields.B[t], weak)
+            init!(st, rows)
+            step!(st, rows, T(1 / 4))
+            @test maximum(abs, st.fields.B[r]) > 0.1
+            @test all(==(weak), st.fields.B[t])
+            @test iszero(st.fields.E[r])
+        end
+    end
+end
+
 @testset "Axial inputs avoid mixing the fields in $T" for T in (Float32, Float64)
     for n in ((9, 3), (3, 9, 5))
         D, m = length(n), prod(n)

@@ -1,0 +1,448 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 8
+Testing ../benchmark/pencil_polar
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 4.1611894f-8, error = 4.1611894f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 4.1611894f-8, error = 4.1611894f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 1.0402974f-7, error = 1.0402974f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (2, 4), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 1.0402974f-7, error = 1.0402974f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 8.940697f-8, error = 8.940697f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 1.1920929f-7, error = 1.1920929f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 8.940697f-8, error = 8.940697f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 1.1920929f-7, error = 1.1920929f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 1.0587912f-22, error = 1.0587912f-22, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 1.0587912f-22, error = 1.0587912f-22, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 9.633074f-9, error = 9.633074f-9, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 6.809219f-8, error = 6.809219f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 9.633074f-9, error = 9.633074f-9, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 6.809219f-8, error = 6.809219f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 1.0587912f-21, error = 1.0587912f-21, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 5.761647f-8, error = 5.761647f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 1.0587912f-21, error = 1.0587912f-21, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (2, 4), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 5.761647f-8, error = 5.761647f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 4.1611894f-8, error = 4.1611894f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 4.1611894f-8, error = 4.1611894f-8, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 1.0402974f-7, error = 1.0402974f-7, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 2.1175824f-22, error = 2.1175824f-22, leak = 0.0f0)
+(T = Float32, n = (9, 9, 9), layout = (4, 2), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 1.0402974f-7, error = 1.0402974f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 2.3841858f-7, error = 2.3841858f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 1.7881393f-7, error = 1.7881393f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 8.940697f-8, error = 8.940697f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 1.1920929f-7, error = 1.1920929f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 8.940697f-8, error = 8.940697f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.0f0, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 1.1920929f-7, error = 1.1920929f-7, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (2, 6), isolated = 1.0587912f-22, error = 1.0587912f-22, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 1, e = 1.0f0, b = 8.881784f-16, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (2, 6), isolated = 1.0587912f-22, error = 1.0587912f-22, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 1, e = 8.881784f-16, b = 1.0f0, cols = (3, 5), isolated = 8.322379f-8, error = 8.322379f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (3, 4), isolated = 9.633074f-9, error = 9.633074f-9, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 2, e = 1.0f0, b = 8.881784f-16, cols = (1, 6), isolated = 6.809219f-8, error = 6.809219f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (3, 4), isolated = 9.633074f-9, error = 9.633074f-9, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 2, e = 8.881784f-16, b = 1.0f0, cols = (1, 6), isolated = 6.809219f-8, error = 6.809219f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (1, 5), isolated = 1.0587912f-21, error = 1.0587912f-21, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 3, e = 1.0f0, b = 8.881784f-16, cols = (2, 4), isolated = 5.761647f-8, error = 5.761647f-8, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (1, 5), isolated = 1.0587912f-21, error = 1.0587912f-21, leak = 0.0f0)
+(T = Float32, n = (9, 11, 13), layout = (4, 2), c = 2.6843546f8, d = 3, e = 8.881784f-16, b = 1.0f0, cols = (2, 4), isolated = 5.761647f-8, error = 5.761647f-8, leak = 0.0f0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 3.4211388289180104e-48, error = 3.4211388289180104e-48, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 3.4211388289180104e-48, error = 3.4211388289180104e-48, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 9.746813933609055e-18, error = 9.746813933609055e-18, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 9.746813933609055e-18, error = 9.746813933609055e-18, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 1.6653345369377348e-16, error = 1.6653345369377348e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 1.6653345369377348e-16, error = 1.6653345369377348e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 2.914335439641036e-16, error = 2.914335439641036e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 2.914335439641036e-16, error = 2.914335439641036e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 1.794299837778031e-17, error = 1.794299837778031e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 2.536631634915369e-16, error = 2.536631634915369e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 1.794299837778031e-17, error = 1.794299837778031e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 2.536631634915369e-16, error = 2.536631634915369e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 5.520922577778556e-18, error = 5.520922577778556e-18, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 5.365951535397894e-16, error = 5.365951535397894e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 5.520922577778556e-18, error = 5.520922577778556e-18, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (2, 4), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 5.365951535397894e-16, error = 5.365951535397894e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 3.4211388289180104e-48, error = 3.4211388289180104e-48, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 3.4211388289180104e-48, error = 3.4211388289180104e-48, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 9.746813933609055e-18, error = 9.746813933609055e-18, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 9.746813933609055e-18, error = 9.746813933609055e-18, leak = 0.0)
+(T = Float64, n = (9, 9, 9), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 4.650491330678175e-16, error = 4.650491330678175e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 1.6653345369377348e-16, error = 1.6653345369377348e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 1.6653345369377348e-16, error = 1.6653345369377348e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 2.220446049250313e-16, error = 2.220446049250313e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 2.914335439641036e-16, error = 2.914335439641036e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 3.3306690738754696e-16, error = 3.3306690738754696e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 2.0, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 2.914335439641036e-16, error = 2.914335439641036e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 1.0, b = 7.888609052210118e-31, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (2, 6), isolated = 1.2335811384723962e-17, error = 1.2335811384723962e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 1, e = 7.888609052210118e-31, b = 1.0, cols = (3, 5), isolated = 5.425573219124538e-16, error = 5.425573219124538e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (3, 4), isolated = 1.794299837778031e-17, error = 1.794299837778031e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 1.0, b = 7.888609052210118e-31, cols = (1, 6), isolated = 2.536631634915369e-16, error = 2.536631634915369e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (3, 4), isolated = 1.794299837778031e-17, error = 1.794299837778031e-17, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 2, e = 7.888609052210118e-31, b = 1.0, cols = (1, 6), isolated = 2.536631634915369e-16, error = 2.536631634915369e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (1, 5), isolated = 5.520922577778556e-18, error = 5.520922577778556e-18, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 1.0, b = 7.888609052210118e-31, cols = (2, 4), isolated = 5.365951535397894e-16, error = 5.365951535397894e-16, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (1, 5), isolated = 5.520922577778556e-18, error = 5.520922577778556e-18, leak = 0.0)
+(T = Float64, n = (9, 11, 13), layout = (4, 2), c = 1.4411518807585587e17, d = 3, e = 7.888609052210118e-31, b = 1.0, cols = (2, 4), isolated = 5.365951535397894e-16, error = 5.365951535397894e-16, leak = 0.0)
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.1s
+peak=947007488
+Testing ../benchmark/pencil_axis
+(T = Float32, layout = (2, 4), axis = 1, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 4), axis = 1, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 4), axis = 2, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 4), axis = 2, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 4), axis = 3, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 4), axis = 3, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 4), stop = 4, peak = 0.10031152f0)
+(T = Float32, layout = (4, 2), axis = 1, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (4, 2), axis = 1, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (4, 2), axis = 2, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (4, 2), axis = 2, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (4, 2), axis = 3, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (4, 2), axis = 3, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (4, 2), stop = 2, peak = 0.11127218f0)
+(T = Float64, layout = (2, 4), axis = 1, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 4), axis = 1, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 4), axis = 2, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 4), axis = 2, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 4), axis = 3, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 4), axis = 3, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 4), stop = 4, peak = 0.10031150982336617)
+(T = Float64, layout = (4, 2), axis = 1, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (4, 2), axis = 1, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (4, 2), axis = 2, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (4, 2), axis = 2, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (4, 2), axis = 3, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (4, 2), axis = 3, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (4, 2), stop = 2, peak = 0.11127219606352445)
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.7s
+peak=947007488
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, n = (9, 9, 9), d = 1, layout = (2, 4), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 1, layout = (2, 4), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 1, layout = (4, 2), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 1, layout = (4, 2), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (2, 4), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (2, 4), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (4, 2), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (4, 2), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (2, 4), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (2, 4), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (4, 2), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (4, 2), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (2, 4), strong = :E, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (2, 4), strong = :B, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (4, 2), strong = :E, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (4, 2), strong = :B, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (2, 4), strong = :E, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (2, 4), strong = :B, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (4, 2), strong = :E, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (4, 2), strong = :B, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (2, 4), strong = :E, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (2, 4), strong = :B, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (4, 2), strong = :E, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (4, 2), strong = :B, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=947007488
+Testing ../benchmark/pencil_implicit_sheet
+(VERSION = v"1.13.5", RANKS = 8, path = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl")
+(order = 1, steps = 4, tol = 1.0e-12, raw_error = 0.02054712491171693, gauss = 1.942890293094024e-16, transverse = 0.0, defect = -0.0006689480961458438, error = 6.490918913470978e-13, seconds = 8.2170973, bytes = 537844879, peak = 1175052288)
+(order = 1, steps = 4, tol = 1.0e-9, raw_error = 0.020547124911436218, gauss = 1.1102230246251565e-16, transverse = 0.0, defect = -0.0006689480962032146, error = 2.3868927667702877e-11, seconds = 0.5764257, bytes = 51055137, peak = 1175052288)
+(order = 1, steps = 8, tol = 1.0e-12, raw_error = 0.012490990394398549, gauss = 2.7755575615628914e-16, transverse = 0.0, defect = -0.0005357171011701675, error = 7.291944825738028e-13, seconds = 1.406411, bytes = 96430686, peak = 1175052288)
+(order = 1, steps = 16, tol = 1.0e-12, raw_error = 0.008699482043341047, gauss = 2.498001805406602e-16, transverse = 0.0, defect = -4.46844673880481e-5, error = 3.049865915372152e-12, seconds = 1.8948991000000004, bytes = 181653421, peak = 1175052288)
+(axis = :time, order = 1, level = 8, error = (0.00027973561735581505, 0.0004080788822080616, 0.0002786479942315934), power = (1.9642780863810247, 1.9501775301807274, 1.9598680951434193))
+(axis = :time, order = 1, level = 16, error = (6.572034212285923e-5, 9.619173623337045e-5, 6.546221922565506e-5), power = (2.089652061037927, 2.084863190603492, 2.089709351693364))
+(order = 2, steps = 4, tol = 1.0e-12, raw_error = 0.0015024437398493407, gauss = 1.734723475976807e-16, transverse = 0.0, defect = -4.756303088040981e-5, error = 1.16157083951407e-14, seconds = 1.1721185, bytes = 122659099, peak = 1175052288)
+(order = 2, steps = 4, tol = 1.0e-9, raw_error = 0.0015024437398510615, gauss = 1.249000902703301e-16, transverse = 0.0, defect = -4.756303088290781e-5, error = 4.394812291863559e-11, seconds = 0.41827299999999995, bytes = 53516079, peak = 1175052288)
+(order = 2, steps = 8, tol = 1.0e-12, raw_error = 0.000998721877178664, gauss = 1.942890293094024e-16, transverse = 0.0, defect = -1.4408566382691224e-5, error = 1.2686449113452625e-12, seconds = 0.7193826, bytes = 111505630, peak = 1175052288)
+(order = 2, steps = 16, tol = 1.0e-12, raw_error = 0.0005903426506907259, gauss = 1.6653345369377348e-16, transverse = 0.0, defect = -2.9700780229367785e-6, error = 1.1439460489981457e-12, seconds = 1.0477663, bytes = 202124792, peak = 1175052288)
+(axis = :time, order = 2, level = 8, error = (0.0002657659614680081, 0.0003765199068802623, 0.00026732698291522954), power = (1.9937933294675012, 1.9880623924850012, 1.9931808659958365))
+(axis = :time, order = 2, level = 16, error = (6.653092837604244e-5, 9.433010107345282e-5, 6.692917624655718e-5), power = (1.9980592698427655, 1.9969360246043153, 1.997898301722628))
+(order = 3, steps = 4, tol = 1.0e-12, raw_error = 0.0003505509397379314, gauss = 1.942890293094024e-16, transverse = 0.0, defect = -1.4130745103174691e-5, error = 1.2878587085651816e-14, seconds = 1.2003419, bytes = 131900024, peak = 1175052288)
+(order = 3, steps = 4, tol = 1.0e-9, raw_error = 0.0003505509397382367, gauss = 1.3877787807814457e-16, transverse = 0.0, defect = -1.4130745103480002e-5, error = 1.7673987273703062e-11, seconds = 0.34151830000000005, bytes = 60860663, peak = 1175052288)
+(order = 3, steps = 8, tol = 1.0e-12, raw_error = 0.0001882968507243496, gauss = 1.8041124150158794e-16, transverse = 0.0, defect = -1.9666506548068896e-6, error = 1.0355171581322153e-12, seconds = 0.7603663, bytes = 130965416, peak = 1175052288)
+(order = 3, steps = 16, tol = 1.0e-12, raw_error = 9.549776960410435e-5, gauss = 1.6653345369377348e-16, transverse = 0.0, defect = -4.0023361256094625e-7, error = 1.1974587987850782e-12, seconds = 1.2698509999999998, bytes = 231210911, peak = 1175052288)
+(axis = :time, order = 3, level = 8, error = (0.0002618913045580168, 0.0003646628392177383, 0.000259979103906613), power = (1.9928123558861985, 1.9887229358352936, 1.9924120003194097))
+(axis = :time, order = 3, level = 16, error = (6.555447671085418e-5, 9.134439884602894e-5, 6.508042497138548e-5), power = (1.9982019489517433, 1.997175018102324, 1.998100092916795))
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1129447424
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2484   2484  2m46.6s
+peak=1386147840
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 8
+Testing ../benchmark/pencil_polar
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.1s
+peak=932315136
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.7s
+peak=932315136
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=932315136
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1105174528
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2039   2039  2m46.6s
+peak=1321418752
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 8
+Testing ../benchmark/pencil_polar
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.3s
+peak=898740224
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.7s
+peak=898740224
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=898740224
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1091207168
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 1963   1963  2m46.6s
+peak=1343737856
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 8
+Testing ../benchmark/pencil_polar
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.1s
+peak=934277120
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.7s
+peak=934277120
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=934277120
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1110876160
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 1970   1970  2m46.6s
+peak=1397190656
+Source <checkout>\src\HybridPlasmaPIC.jl rank 4 / 8
+Testing ../benchmark/pencil_polar
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.4s
+peak=941400064
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.7s
+peak=941400064
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=941400064
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1097854976
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 1955   1955  2m46.6s
+peak=1345163264
+Source <checkout>\src\HybridPlasmaPIC.jl rank 5 / 8
+Testing ../benchmark/pencil_polar
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.4s
+peak=920248320
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.7s
+peak=920248320
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=920248320
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1175052288
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2050   2050  2m46.6s
+peak=1351405568
+Source <checkout>\src\HybridPlasmaPIC.jl rank 6 / 8
+Testing ../benchmark/pencil_polar
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.3s
+peak=928301056
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.7s
+peak=928301056
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=928301056
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1092472832
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 1995   1995  2m46.6s
+peak=1363349504
+Source <checkout>\src\HybridPlasmaPIC.jl rank 7 / 8
+Testing ../benchmark/pencil_polar
+Test Summary:             | Pass  Total   Time
+../benchmark/pencil_polar |  576    576  15.4s
+peak=919060480
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |   28     28  0.6s
+peak=919060480
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r605-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   48     48  0.8s
+peak=919060480
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  34.9s
+peak=1129095168
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2062   2062  2m46.6s
+peak=1371066368
+exit = 0

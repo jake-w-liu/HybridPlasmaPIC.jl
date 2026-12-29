@@ -2601,7 +2601,7 @@ noise contaminated 160 of 256 responses. Bypassing both transforms
 eliminated that dependence. Serial model tests passed 2,789 checks.
 The registered MPI file passed 29,800 rank-local assertions across
 three rank counts. A weak Float32 timing outlier and coupling between
-the two transverse polarizations remained under investigation.
+the two transverse polarizations prompted the paired correction below.
 
 #### Cartesian Landau damping and spatial loading
 
@@ -2625,6 +2625,17 @@ and failed ten Gauss checks. Including them gives at most 3.054 ×
 NVIDIA runs passed 5,103 checks each. The matched 3D serial and
 pencil runs passed 1,119 checks per rank. The scope is Float64,
 nonrelativistic dynamics to time one, with an extra restart step.
+
+#### Separate transverse polarizations on repeated lines
+
+[Eight vacuum steps and two MPI ranks](../benchmark/measurements/implicit_clouds_2026_12_29/axial/planes/mixed/polarization/README.md) reproduced interference
+between independent transverse modes. The initial MPI driver failed
+112 of 576 checks per rank. Pairing E and B by their physical polarization
+kept the other response exactly unchanged across 192 dense and 480
+distributed comparisons. All 84 primary serial timings stayed below
+1.125 times the original cost, with zero warmed allocation. The
+pencil implementation uses replicated line scratch for these cases.
+Multi-node performance and distributed allocation remain separate gates.
 
 ### Current audit coverage
 

@@ -531,8 +531,11 @@ On the affected sample the maximum residual fell from 1.019e−11 to
 ## Maxwell inverse and physical controls
 
 All ranks choose the [packed or separate transforms](../benchmark/measurements/pencil_independent_2026_12_28/vacuum/README.md)
-from the global scales and grid metadata. Each rank retains only
-its own spectra. The inverse handles a wave parameter that underflows
+from the global scales and grid metadata. For a general field each
+rank retains only its own spectra. For an exactly repeated line the
+[paired inverse](../benchmark/measurements/implicit_clouds_2026_12_29/axial/planes/mixed/polarization/README.md)
+uses a temporary one-dimensional spectrum per rank, derived from
+the same samples that verified agreement across pencil seams. The inverse handles a wave parameter that underflows
 before division by the scale ratio. The [uniform two-species test](../benchmark/measurements/pencil_independent_2026_12_28/homogeneous/README.md)
 matched an exact fractional midpoint solution at 2, 4 and 8 ranks.
 A separate charged-plane and traveling-wave experiment passed all

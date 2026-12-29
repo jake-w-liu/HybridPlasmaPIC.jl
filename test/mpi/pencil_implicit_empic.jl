@@ -1525,3 +1525,38 @@ end
     out = HybridPlasmaPIC.mul!(similar(src), inverse, src)
     @test MPI.Allreduce(maximum(abs, out[5m+1:6m]), max, COMM) > 1e-3
 end
+
+@testset "Pencil inverse keeps Maxwell polarizations independent in $T" for T in (Float32, Float64)
+    n = (5, 9, 5)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    weak = T(2)^-(T === Float32 ? 50 : 100)
+    for c in (T(2), T(2)^(T === Float32 ? 28 : 57))
+        g = distributed_fourier_grid(n, T.(n); process_grid = layout)
+        st = distributed_implicit_empic(g, ParticleSet{3,T}[]; c)
+        st.work.h = T(1 / 4)
+        inverse = HybridPlasmaPIC._implicit_pic_right_preconditioner(st)
+        cells = CartesianIndices(st._layout.by_rank[st._layout.rank])
+        m = length(cells)
+        for d = 1:3
+            t, r = mod1(d + 1, 3), mod1(d + 2, 3)
+            rhs, isolated = zeros(T, 6m), zeros(T, 6m)
+            a = π * c / (4n[d])
+            gain = c * a / (1 + a^2)
+            for (i, I) in enumerate(cells)
+                phase = 2I[d] / n[d]
+                rhs[(t-1)*m+i] = T(sinpi(phase))
+                isolated[(t+2)*m+i] = weak * T(cospi(phase))
+            end
+            result = HybridPlasmaPIC.mul!(similar(rhs), inverse, rhs + isolated)
+            control = HybridPlasmaPIC.mul!(similar(rhs), inverse, isolated)
+            for j in (r - 1, t + 2)
+                range = j*m+1:(j+1)*m
+                @test result[range] == control[range]
+            end
+            err = maximum(enumerate(cells)) do (i, I)
+                abs(result[(r-1)*m+i] + weak * gain * sinpi(2I[d] / n[d]))
+            end
+            @test MPI.Allreduce(err, max, COMM) <= 64eps(T) * weak * max(1, gain)
+        end
+    end
+end

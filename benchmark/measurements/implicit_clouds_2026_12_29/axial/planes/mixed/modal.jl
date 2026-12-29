@@ -1,4 +1,4 @@
-module AuditModal
+module AuditAllFive
 using HybridPlasmaPIC, Test, LinearAlgebra
 const H = HybridPlasmaPIC
 @assert VERSION >= v"1.13.0" && Threads.nthreads() == BLAS.get_num_threads() == 1
@@ -37,7 +37,7 @@ function experiment(n, d, T, c)
     weak = T(2)^-(T === Float32 ? 50 : 100)
     row(q) = 3+(q-1)*m+1:3+q*m
     cols = [q for q = 1:6 if mod1(q, 3) != d]
-    methods = (H._audit_old!, H._audit_retain!, H._audit_drop!, mul!)
+    methods = (H._audit_old!, H._audit_retain!, H._audit_drop!, H._audit_axial!)
     for b in (false, true), amplitude in (one(T), weak)
         v = [amplitude * T(sinpi(2i / n[d])) for i = 1:n[d]]
         force = t + 3b
@@ -59,6 +59,11 @@ function experiment(n, d, T, c)
             @test transverse_error(only[j], expected) <= 64eps(T)
             @test same(only[1], only[j])
         end
+        paired_only = mul!(similar(raw), N, raw)
+        @test transverse_error(paired_only, expected) <= 64eps(T)
+        for quiet in setdiff(cols, [force, response])
+            @test iszero(paired_only[row(quiet)])
+        end
         for strongB in (false, true)
             src = copy(raw)
             for (i, I) in enumerate(cells)
@@ -78,7 +83,14 @@ function experiment(n, d, T, c)
             )
             @test bits[4]
             @test error[4] <= 64eps(T)
-            println((; T, n, d, c, b, strongB, amplitude, error, delta, bits))
+            paired = mul!(similar(src), N, src)
+            @test paired[1:3] == src[1:3]
+            @test paired[row(d)] == src[row(d)]
+            @test paired[row(d + 3)] == src[row(d + 3)]
+            @test same(paired_only, paired)
+            paired_error = transverse_error(paired, expected)
+            @test paired_error <= 64eps(T)
+            println((; T, n, d, c, b, strongB, amplitude, error, delta, bits, paired_error))
             flush(stdout)
         end
     end

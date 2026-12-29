@@ -153,11 +153,11 @@ function _implicit_plane_agreement(st, src::Vector{T}, axis) where {T}
     for c = 1:6
         width = g.n[iszero(axis) ? mod1(c, 3) : axis]
         for i = 1:width
-            bounds[offset+i] == -bounds[offset+width+i] || return false
+            bounds[offset+i] == -bounds[offset+width+i] || return nothing
         end
         offset += 2width
     end
-    return true
+    return bounds
 end
 
 function _implicit_pencil_vacuum_axes(st, src)
@@ -167,16 +167,52 @@ function _implicit_pencil_vacuum_axes(st, src)
     mask = axis < 0 ? 0 : iszero(axis) ? 7 : 1 << (axis - 1)
     gradient && (mask |= 8)
     candidates = MPI.Allreduce(st._legacy_projection ? 0 : mask, MPI.BAND, st.g.fft.comm)
-    iszero(candidates) && return (false, -1)
-    if !iszero(candidates & 8) && _implicit_plane_agreement(st, src, 0)
-        return (true, 0)
+    iszero(candidates) && return (false, -1, nothing)
+    if !iszero(candidates & 8) && _implicit_plane_agreement(st, src, 0) !== nothing
+        return (true, 0, nothing)
     end
     for d = 1:3
-        if !iszero(candidates & (1 << (d - 1))) && _implicit_plane_agreement(st, src, d)
-            return (false, d)
+        iszero(candidates & (1 << (d - 1))) && continue
+        bounds = _implicit_plane_agreement(st, src, d)
+        bounds === nothing || return (false, d, bounds)
+    end
+    return (false, -1, nothing)
+end
+
+# The plane test already has the complete line on each rank. Use it
+# directly so that opposite modes of a polarization need no further
+# exchange, even when a pencil boundary separates them. Replicate only
+# the one-dimensional response and write back the locally owned cells.
+function _implicit_pencil_paired_axis!(out, N, axis, bounds::Vector{T}) where {T}
+    st, ratio = N.state, N.ratio
+    n = st.g.n[axis]
+    sample = Vector{Complex{T}}(undef, n)
+    result = similar(sample)
+    owned = CartesianIndices(st._layout.by_rank[st._layout.rank])
+    cells = length(owned)
+    base = length(out) - 6cells
+    t = mod1(axis + 1, 3)
+    r = 6 - axis - t
+    plan = HPIC.FFTW.plan_fft!(sample)
+    for (electric, magnetic, sense) in ((t, r, 1), (r, t, -1))
+        e, b = electric - 1, magnetic + 2
+        # Maximum and negated minimum each occupy n entries per row.
+        # For constant input copyto! has already given the exact answer.
+        any(j -> bounds[2n*e+j] != bounds[2n*e+1] || bounds[2n*b+j] != bounds[2n*b+1], 2:n) ||
+            continue
+        for j = 1:n
+            sample[j] = complex(bounds[2n*e+j], ratio * bounds[2n*b+j])
+        end
+        plan * sample
+        HPIC._implicit_em_paired_modes!(result, sample, N.t[axis], sense, 1)
+        inv(plan) * result
+        for (i, I) in enumerate(owned)
+            z = result[I[axis]]
+            out[base+cells*e+i] = real(z)
+            out[base+cells*b+i] = imag(z) / ratio
         end
     end
-    return (false, -1)
+    return out
 end
 
 # The same vacuum Maxwell inverse as the serial solver. Each rank owns a
@@ -195,8 +231,15 @@ function mul!(
     cells = length(input)
     electric(c) = length(src) - (7 - c) * cells
     copyto!(out, src)
-    gradient, axis = _implicit_pencil_vacuum_axes(N.state, src)
+    gradient, axis, bounds = _implicit_pencil_vacuum_axes(N.state, src)
     gradient && return out
+    if packed && axis > 0
+        HPIC._mpi_collective_stage(comm, context, "paired axial inverse") do
+            _implicit_pencil_paired_axis!(out, N, axis, bounds)
+            nothing
+        end
+        return out
+    end
     axial(c) = axis > 0 && (c == axis || c == axis + 3)
     for (c, wave) in enumerate(spectra)
         if axial(c)
@@ -212,6 +255,12 @@ function mul!(
     HPIC._mpi_collective_stage(comm, context, "vacuum inverse") do
         waves = map(PencilArrays.global_view, spectra)
         for I in CartesianIndices(first(waves))
+            if axis > 0 && any(d -> d != axis && I[d] != 1, 1:3)
+                for wave in waves
+                    wave[I] = zero(Complex{T})
+                end
+                continue
+            end
             t = ntuple(d -> N.t[d][I[d]], 3)
             if packed
                 HPIC._implicit_em_vacuum_mode!(waves, t, I)

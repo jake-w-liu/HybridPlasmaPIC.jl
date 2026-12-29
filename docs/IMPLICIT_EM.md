@@ -223,7 +223,10 @@ have zero curl. The serial and pencil inverses preserve them directly.
 The [mixed-wave checks](../benchmark/measurements/implicit_clouds_2026_12_29/axial/planes/mixed/README.md)
 show why both forward and inverse transforms of these rows must be
 omitted. The pencil solver verifies equality across the full transverse
-plane before using this property. A jump across a rank boundary can
+plane before using this property. For an exactly repeated line,
+[the packed solve](../benchmark/measurements/implicit_clouds_2026_12_29/axial/planes/mixed/polarization/README.md)
+transforms each independent transverse polarization separately.
+A jump across a rank boundary can
 still drive a curl even if every rank sees a constant local field.
 
 At a CIC node, different Krylov directions can sample different slopes of

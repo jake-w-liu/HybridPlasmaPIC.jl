@@ -1,0 +1,27 @@
+serial Float32 worst scaled error 8.14866e+07 nonzero changes 38 of 96
+serial Float64 worst scaled error 1.40737e+14 nonzero changes 38 of 96
+inverse_B peak relative to weak seed 4.06658e+13
+inverse_E peak relative to weak seed 1.55171e+13
+reported_B peak relative to weak seed 574177
+reported_E peak relative to weak seed 1.49131e+07
+serial Float32 worst scaled error 1.78814e-07 nonzero changes 0 of 96
+serial Float64 worst scaled error 3.76723e-16 nonzero changes 0 of 96
+inverse_B peak relative to weak seed 0
+inverse_E peak relative to weak seed 0
+reported_B peak relative to weak seed 0
+reported_E peak relative to weak seed 0
+old 2 ranks Float32 worst scaled error 1.0679e+08 nonzero changes 28 of 96
+old 2 ranks Float64 worst scaled error 2.23955e+14 nonzero changes 28 of 96
+2 ranks Float32 worst scaled error 2.38419e-07 nonzero changes 0 of 96
+2 ranks Float64 worst scaled error 5.42557e-16 nonzero changes 0 of 96
+4 ranks Float32 worst scaled error 2.38419e-07 nonzero changes 0 of 48
+4 ranks Float64 worst scaled error 5.42557e-16 nonzero changes 0 of 48
+8 ranks Float32 worst scaled error 2.38419e-07 nonzero changes 0 of 96
+8 ranks Float64 worst scaled error 5.42557e-16 nonzero changes 0 of 96
+30304 registered MPI assertions across ranks
+axial bypass worst of 84 1.9634 median oblique 1.0775
+axial bypass packed weak Float32 9 calls per batch 1.9924
+axial bypass packed weak Float32 144 calls per batch 1.8633
+paired worst of 84 1.1248 median oblique 1.1029
+paired packed weak Float32 9 calls per batch 0.2402
+paired packed weak Float32 144 calls per batch 0.2373

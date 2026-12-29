@@ -722,6 +722,70 @@ function _implicit_em_vacuum_axes(src, n::NTuple{D,Int}) where {D}
 end
 _implicit_em_axial_rows(src, n) = first(_implicit_em_vacuum_axes(src, n))
 
+# For a single axis d, the independent Maxwell pairs are (E_t, B_r)
+# and (E_r, B_t) where d, t, r are cyclic. In either pair write
+# z = E + im*ratio*B and a = ±h*c*k_d/2. Then the Fourier solution
+# is (z[k] + a*conj(z[-k]))/(1+a^2). This keeps the two polarizations
+# independent even when one is far weaker than the other.
+@inline function _implicit_em_paired_modes!(
+    result,
+    sample,
+    modes::Vector{T},
+    sense,
+    line_stride,
+) where {T}
+    n = length(modes)
+    for j = 1:n
+        i = 1 + (j - 1) * line_stride
+        opposite = j == 1 ? 1 : 1 + (n + 1 - j) * line_stride
+        a = sense * modes[j]
+        s = inv(hypot(one(T), a))
+        result[i] = s * (s * sample[i] + (s * a) * conj(sample[opposite]))
+    end
+    return result
+end
+
+function _implicit_em_paired_axis!(
+    out,
+    N::_ImplicitEMVacuumInverse{<:ImplicitEMPICStepper{D,T}},
+    src,
+    axis,
+) where {D,T}
+    g, ratio = N.state.g, N.ratio
+    sample, result = g.cbuf, g.tbuf
+    count = length(sample)
+    base = length(src) - 6count
+    n = g.n[axis]
+    line_stride = stride(sample, axis)
+    t = mod1(axis + 1, 3)
+    r = 6 - axis - t
+    for (electric, magnetic, sense) in ((t, r, 1), (r, t, -1))
+        e = base + (electric - 1) * count
+        b = base + (magnetic + 2) * count
+        active = false
+        for j = 2:n
+            i = 1 + (j - 1) * line_stride
+            if src[e+i] != src[e+1] || src[b+i] != src[b+1]
+                active = true
+                break
+            end
+        end
+        active || continue
+        for i in eachindex(sample)
+            sample[i] = complex(src[e+i], ratio * src[b+i])
+        end
+        g.plan * sample
+        D > 1 && fill!(result, zero(Complex{T}))
+        _implicit_em_paired_modes!(result, sample, N.t[axis], sense, line_stride)
+        g.iplan * result
+        for i in eachindex(result)
+            out[e+i] = real(result[i])
+            out[b+i] = imag(result[i]) / ratio
+        end
+    end
+    return out
+end
+
 function LinearAlgebra.mul!(
     out::Vector{T},
     N::_ImplicitEMVacuumInverse{<:ImplicitEMPICStepper{D,T}},
@@ -735,6 +799,7 @@ function LinearAlgebra.mul!(
     copyto!(out, src)
     gradient, axis = D == 1 ? (false, 1) : _implicit_em_vacuum_axes(src, g.n)
     gradient && return out
+    packed && axis > 0 && return _implicit_em_paired_axis!(out, N, src, axis)
     # For variation on just one axis, the axial rows have zero curl. Their
     # inverse is the identity. Packing them into one complex transform
     # can replace a weak guide field with roundoff from the electric row.
@@ -753,6 +818,14 @@ function LinearAlgebra.mul!(
         g.plan * wave
     end
     for I in CartesianIndices(g.cbuf)
+        # An exactly repeated line has no off-axis modes. Roundoff in
+        # those modes can contaminate a weak signal and create subnormals.
+        if D > 1 && axis > 0 && any(d -> d != axis && I[d] != 1, 1:D)
+            for wave in waves
+                wave[I] = zero(Complex{T})
+            end
+            continue
+        end
         t = ntuple(d -> d <= D ? N.t[d][I[d]] : zero(T), Val(3))
         if packed
             _implicit_em_vacuum_mode!(waves, t, I)
