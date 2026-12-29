@@ -689,6 +689,25 @@ function _implicit_pic_right_preconditioner(st::_AbstractImplicitEM{D,T}, previo
     return _ImplicitEMVacuumInverse(st, t, ratio, magnetic)
 end
 
+# E_d(x_d) and B_d(x_d) contribute no curls. If every input has this
+# form, the entire inverse is the identity. A component without a grid
+# direction must be constant. Inspect only the field suffix of the vector.
+function _implicit_em_axial_rows(src, n::NTuple{D,Int}) where {D}
+    cells = prod(n)
+    base = length(src) - 6cells
+    stride = 1
+    for d = 1:3
+        e = base + (d - 1) * cells
+        b = e + 3cells
+        for (i, I) in enumerate(CartesianIndices(n))
+            j = d <= D ? 1 + (I[d] - 1) * stride : 1
+            src[e+i] == src[e+j] && src[b+i] == src[b+j] || return false
+        end
+        d <= D && (stride *= n[d])
+    end
+    return true
+end
+
 function LinearAlgebra.mul!(
     out::Vector{T},
     N::_ImplicitEMVacuumInverse{<:ImplicitEMPICStepper{D,T}},
@@ -700,6 +719,7 @@ function LinearAlgebra.mul!(
     waves = packed ? electric_waves : (electric_waves..., N.magnetic...)
     electric(c) = length(src) - (7 - c) * cells
     copyto!(out, src)
+    D > 1 && _implicit_em_axial_rows(src, g.n) && return out
     # On a line the axial components have identically zero curl. Their
     # inverse is the identity. Packing them into one complex transform
     # can replace a weak guide field with roundoff from the electric row.

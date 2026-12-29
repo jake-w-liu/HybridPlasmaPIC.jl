@@ -1065,6 +1065,32 @@ end
     @test all(==(seed), st.fields.B[1])
 end
 
+@testset "Axial inputs avoid mixing the fields in $T" for T in (Float32, Float64)
+    for n in ((9, 3), (3, 9, 5))
+        D, m = length(n), prod(n)
+        st = ImplicitEMPICStepper(FourierGrid(n, T.(n)), CIC(), ParticleSet{D,T}[]; c = 2)
+        st.work.h = T(1 / 4)
+        inverse = H._implicit_pic_right_preconditioner(st)
+        weak = T(2)^-(T === Float32 ? 50 : 100)
+        cells = CartesianIndices(n)
+        for offset in (0, 3m)
+            src = zeros(T, 6m)
+            for d = 1:D, i = 1:m
+                base = (d - 1) * m + i
+                src[offset+base] = T(sinpi(2cells[i][d] / n[d]) + 0.5) / 2
+                src[3m-offset+base] = weak
+            end
+            @test mul!(similar(src), inverse, src) == src
+        end
+        # E_z that varies in x has a curl even on a two-dimensional grid.
+        src = zeros(T, 6m)
+        for i = 1:m
+            src[2m+i] = T(sinpi(2cells[i][1] / n[1]))
+        end
+        out = mul!(similar(src), inverse, src)
+        @test maximum(abs, out[4m+1:5m]) > 1e-3
+    end
+end
 
 @testset "The inverse of the vacuum equations is exact for every wave" begin
     st, species = plasma(; numbers = [0, 0, 0])

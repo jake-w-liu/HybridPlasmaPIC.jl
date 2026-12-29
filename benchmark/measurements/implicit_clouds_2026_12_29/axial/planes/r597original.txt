@@ -1,0 +1,37 @@
+VERSION = v"1.13.6"
+pathof(HybridPlasmaPIC) = "<scratch>\\r592-src\\src\\HybridPlasmaPIC.jl"
+(T = Float64, n = (9, 3), axis = 1, strong = 0, rel = 2.88925204576333e13, nonaxial = 0.0)
+(T = Float64, n = (9, 3), axis = 1, strong = 81, rel = 1.155700818305282e14, nonaxial = 0.0)
+(T = Float64, n = (9, 3), axis = 1, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (-3.1187599794360604e-25, -3.1187599794360604e-25), rel = 5.0116540618681916e35, trans = 0.0, residual = 8.793123784650757e-24)
+(T = Float32, n = (9, 3), axis = 1, strong = 0, rel = 1.3581098f7, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3), axis = 1, strong = 81, rel = 5.432439f7, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3), axis = 1, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (1.1372069f-13, 1.1372069f-13), rel = 1.441581f17, trans = 0.0f0, residual = 1.0848059f-12)
+(T = Float64, n = (3, 9), axis = 2, strong = 0, rel = 1.4240813656162566e13, nonaxial = 0.0)
+(T = Float64, n = (3, 9), axis = 2, strong = 81, rel = 5.6963254624650266e13, nonaxial = 0.0)
+(T = Float64, n = (3, 9), axis = 2, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (-4.771210138082821e-26, -4.771210138082821e-26), rel = 7.6670390880394755e34, trans = 0.0, residual = 5.4053945759314376e-24)
+(T = Float32, n = (3, 9), axis = 2, strong = 0, rel = 1.540062f7, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9), axis = 2, strong = 81, rel = 6.1602484f7, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9), axis = 2, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (-6.899586f-14, -6.899586f-14), rel = 8.7462645f16, trans = 0.0f0, residual = 1.1967805f-12)
+(T = Float64, n = (9, 3, 5), axis = 1, strong = 0, rel = 2.278530184986011e13, nonaxial = 0.0)
+(T = Float64, n = (9, 3, 5), axis = 1, strong = 405, rel = 9.114120739944044e13, nonaxial = 0.0)
+(T = Float64, n = (9, 3, 5), axis = 1, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (-1.4186514044386513e-25, -1.4186514044386513e-25), rel = 2.279684913333916e35, trans = 0.0, residual = 6.869694341085457e-24)
+(T = Float32, n = (9, 3, 5), axis = 1, strong = 0, rel = 7.953643f6, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3, 5), axis = 1, strong = 405, rel = 3.1814572f7, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3, 5), axis = 1, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (1.3781802f-13, 1.3781802f-13), rel = 1.747051f17, trans = 0.0f0, residual = 2.1900901f-12)
+(T = Float64, n = (3, 9, 5), axis = 2, strong = 0, rel = 2.0550605769884125e13, nonaxial = 0.0)
+(T = Float64, n = (3, 9, 5), axis = 2, strong = 405, rel = 8.22024230795365e13, nonaxial = 0.0)
+(T = Float64, n = (3, 9, 5), axis = 2, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (-1.940432095141922e-25, -1.940432095141922e-25), rel = 3.1181541559847352e35, trans = 0.0, residual = 3.603832747813361e-24)
+(T = Float32, n = (3, 9, 5), axis = 2, strong = 0, rel = 1.1930465f7, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9, 5), axis = 2, strong = 405, rel = 4.7721856f7, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9, 5), axis = 2, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (2.2030823f-13, 2.2030823f-13), rel = 2.7927386f17, trans = 0.0f0, residual = 4.821643f-12)
+(T = Float64, n = (3, 5, 9), axis = 3, strong = 0, rel = 1.8615302194887426e13, nonaxial = 0.0)
+(T = Float64, n = (3, 5, 9), axis = 3, strong = 405, rel = 7.446120877954972e13, nonaxial = 0.0)
+(T = Float64, n = (3, 5, 9), axis = 3, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (3.9265948338379124e-25, 3.9265948338437196e-25), rel = 6.309794622894282e35, trans = 8.267865731988865e-38, residual = 3.7773169677088616e-24)
+(T = Float32, n = (3, 5, 9), axis = 3, strong = 0, rel = 1.5907286f7, nonaxial = 0.0f0)
+(T = Float32, n = (3, 5, 9), axis = 3, strong = 405, rel = 6.3629144f7, nonaxial = 0.0f0)
+(T = Float32, n = (3, 5, 9), axis = 3, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (2.5412317f-13, 2.5412317f-13), rel = 3.221394f17, trans = 0.0f0, residual = 4.99468f-12)
+original = true
+shifted[] = 10
+mixed[] = 20
+Sys.maxrss() = 0x0000000037d83000
+exit = 0

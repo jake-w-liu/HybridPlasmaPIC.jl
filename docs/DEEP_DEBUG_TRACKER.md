@@ -2546,6 +2546,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [The full local JET run](../benchmark/measurements/jet_contracts_2026_12_29/README.md) reproduced the 87-report failure. Preserving the bath type and the dimensions of the slab, vector and shock operations left zero package reports and 84 external reports. The limit remains 86. The associated CPU selection passed 5,978 assertions.
 
+#### Review 244, Cartesian gradients
+
+[The serial multidimensional experiment](../benchmark/measurements/implicit_clouds_2026_12_29/axial/planes/README.md) found changes in all ten weak guides. When every field component depends only on its own coordinate the solver now copies those rows exactly. A transverse control still excites the coupled component.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

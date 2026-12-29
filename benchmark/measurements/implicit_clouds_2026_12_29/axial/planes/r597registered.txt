@@ -1,0 +1,37 @@
+[testset] depth=2 seconds=21.7 compile=21.7 name=A transverse offset cannot hide a Maxwell pulse in Float32
+[testset] depth=2 seconds=19.2 compile=19.0 name=A transverse offset cannot hide a Maxwell pulse in Float64
+[testset] depth=2 seconds=4.7 compile=4.6 name=A positive step preserves transverse trial data in Float32
+[testset] depth=2 seconds=4.0 compile=4.0 name=A positive step preserves transverse trial data in Float64
+[testset] depth=2 seconds=2.1 compile=1.9 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=1.2 compile=1.0 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=2.7 compile=2.7 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=2.2 compile=2.2 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=4.5 compile=4.3 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=5.6 compile=3.9 name=Counterstreaming markers need independent axial corrections
+[testset] depth=2 seconds=2.0 compile=2.0 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=3.8 compile=3.7 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.6 compile=3.5 name=Tied final residuals in Float64
+[testset] depth=2 seconds=3.9 compile=3.9 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=7.1 compile=3.9 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=5.6 compile=5.5 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.2 compile=2.2 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=2.0 compile=2.0 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=1.6 compile=0.4 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.3 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=115.6 compile=102.4 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.0 compile=1.6 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=8.1 compile=7.5 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=3.8 compile=3.3 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=15.6 compile=12.7 name=models/implicit_em_moments.jl
+[testset] depth=3 seconds=10.9 compile=10.5 name=TSC() in Float32
+[testset] depth=3 seconds=10.0 compile=9.7 name=PCS() in Float32
+[testset] depth=3 seconds=9.9 compile=9.5 name=TSC() in Float64
+[testset] depth=3 seconds=9.2 compile=8.8 name=PCS() in Float64
+[testset] depth=2 seconds=41.1 compile=39.7 name=Higher-order periodic implicit shapes
+[testset] depth=2 seconds=3.7 compile=3.7 name=A uniform one-quantum electric field accelerates a tracer in Float32
+[testset] depth=2 seconds=3.5 compile=3.5 name=A uniform one-quantum electric field accelerates a tracer in Float64
+[testset] depth=1 seconds=48.5 compile=47.0 name=models/implicit_em_shapes.jl
+[testset] depth=0 seconds=180.0 compile=162.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2741   2741  3m00.0s
+exit = 0

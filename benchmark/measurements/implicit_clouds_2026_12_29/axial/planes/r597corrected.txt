@@ -1,0 +1,37 @@
+VERSION = v"1.13.6"
+pathof(HybridPlasmaPIC) = "<scratch>\\r597-src\\src\\HybridPlasmaPIC.jl"
+(T = Float64, n = (9, 3), axis = 1, strong = 0, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (9, 3), axis = 1, strong = 81, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (9, 3), axis = 1, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (6.223015277861142e-61, 6.223015277861142e-61), rel = 0.0, trans = 0.0, residual = 0.0)
+(T = Float32, n = (9, 3), axis = 1, strong = 0, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3), axis = 1, strong = 81, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3), axis = 1, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (7.888609f-31, 7.888609f-31), rel = 0.0f0, trans = 0.0f0, residual = 0.0f0)
+(T = Float64, n = (3, 9), axis = 2, strong = 0, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (3, 9), axis = 2, strong = 81, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (3, 9), axis = 2, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (6.223015277861142e-61, 6.223015277861142e-61), rel = 0.0, trans = 0.0, residual = 0.0)
+(T = Float32, n = (3, 9), axis = 2, strong = 0, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9), axis = 2, strong = 81, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9), axis = 2, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (7.888609f-31, 7.888609f-31), rel = 0.0f0, trans = 0.0f0, residual = 0.0f0)
+(T = Float64, n = (9, 3, 5), axis = 1, strong = 0, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (9, 3, 5), axis = 1, strong = 405, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (9, 3, 5), axis = 1, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (6.223015277861142e-61, 6.223015277861142e-61), rel = 0.0, trans = 0.0, residual = 0.0)
+(T = Float32, n = (9, 3, 5), axis = 1, strong = 0, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3, 5), axis = 1, strong = 405, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (9, 3, 5), axis = 1, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (7.888609f-31, 7.888609f-31), rel = 0.0f0, trans = 0.0f0, residual = 0.0f0)
+(T = Float64, n = (3, 9, 5), axis = 2, strong = 0, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (3, 9, 5), axis = 2, strong = 405, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (3, 9, 5), axis = 2, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (6.223015277861142e-61, 6.223015277861142e-61), rel = 0.0, trans = 0.0, residual = 0.0)
+(T = Float32, n = (3, 9, 5), axis = 2, strong = 0, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9, 5), axis = 2, strong = 405, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (3, 9, 5), axis = 2, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (7.888609f-31, 7.888609f-31), rel = 0.0f0, trans = 0.0f0, residual = 0.0f0)
+(T = Float64, n = (3, 5, 9), axis = 3, strong = 0, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (3, 5, 9), axis = 3, strong = 405, rel = 0.0, nonaxial = 0.0)
+(T = Float64, n = (3, 5, 9), axis = 3, seed = 6.223015277861142e-61, init = (6.223015277861142e-61, 6.223015277861142e-61), B = (6.223015277861142e-61, 6.223015277861142e-61), rel = 0.0, trans = 0.0, residual = 0.0)
+(T = Float32, n = (3, 5, 9), axis = 3, strong = 0, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (3, 5, 9), axis = 3, strong = 405, rel = 0.0f0, nonaxial = 0.0f0)
+(T = Float32, n = (3, 5, 9), axis = 3, seed = 7.888609f-31, init = (7.888609f-31, 7.888609f-31), B = (7.888609f-31, 7.888609f-31), rel = 0.0f0, trans = 0.0f0, residual = 0.0f0)
+original = false
+shifted[] = 0
+mixed[] = 0
+Sys.maxrss() = 0x0000000038a36000
+exit = 0
