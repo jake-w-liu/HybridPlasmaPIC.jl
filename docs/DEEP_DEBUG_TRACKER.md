@@ -2096,6 +2096,15 @@ in the predeclared follow-up. The pooled maxima were 1.1782 and 1.0912.
 No allocation flag appeared. The migration code is unchanged.
 Distributed reaction evolution and exclusive scaling remain open.
 
+**P38 receiver costs before the ramp and ancestry changes.**
+[All 24 processes](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/integrals/README.md#full-receiver-and-continuation-costs) passed 1,747 assertions comparing
+`c12fad74` with `c56fec97`. The 68 larger and 34 longer pooled
+screens passed. The second pair exceeded the 1.5 time threshold
+for eight- and 16-cell electron archive reads. All eight larger
+writers became faster and used less memory. The
+[repeat plan](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/integrals/linked/plan.md) retains both thresholds
+on `b9ddb6db`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
