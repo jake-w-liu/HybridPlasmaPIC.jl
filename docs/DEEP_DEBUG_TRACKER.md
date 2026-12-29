@@ -2430,6 +2430,10 @@ The [archived comparison](../validation/41_open_hall_shock/run_51974675496/READM
 
 The [independent endpoint test](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/README.md) found 866 incorrect acceptances. Shifting each rounded midpoint line removed 862. Restoring its discarded sum remainder resolved the other four. The final check left 130 earlier nonlinear exits outside that comparison. [Two rotating branches](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/README.md) tested unequal substeps, moving charged species, energy, work and continuation separately on both CUDA versions and CPU pencils. These runs cover a single node.
 
+#### Receiver inventory follow-up to review 237
+
+Private work from an unfinished review suggested checking which fractions a staggered receiver could accumulate. The [four-step reproduction](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/totals/README.md) confirmed 16 false acceptances through checkpoint and archive readers across timing policies. Both now reject all 16. The full-time solver and momentum share may introduce other factors and are excluded. The reproduction and regression runs count as local verification. The independent review remains incomplete.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

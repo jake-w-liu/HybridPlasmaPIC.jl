@@ -1,0 +1,21 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r557-src\\src\\HybridPlasmaPIC.jl"
+ACCEPTED load_checkpoint! (variable = true, periodic = true, shift = :heat, storage = 2//3, last = 0//1, release = 3//4, next = 5//12)
+ACCEPTED load_archive! (variable = true, periodic = true, shift = :heat, storage = 2//3, last = 0//1, release = 3//4, next = 5//12)
+ACCEPTED load_checkpoint! (variable = true, periodic = true, shift = :cool, storage = 3//4, last = 0//1, release = 2//3, next = 1//2)
+ACCEPTED load_archive! (variable = true, periodic = true, shift = :cool, storage = 3//4, last = 0//1, release = 2//3, next = 1//2)
+ACCEPTED load_checkpoint! (variable = true, periodic = false, shift = :heat, storage = 1//1, last = 1//3, release = 3//4, next = 1//1)
+ACCEPTED load_archive! (variable = true, periodic = false, shift = :heat, storage = 1//1, last = 1//3, release = 3//4, next = 1//1)
+ACCEPTED load_checkpoint! (variable = true, periodic = false, shift = :cool, storage = 1//1, last = 1//4, release = 2//3, next = 1//1)
+ACCEPTED load_archive! (variable = true, periodic = false, shift = :cool, storage = 1//1, last = 1//4, release = 2//3, next = 1//1)
+ACCEPTED load_checkpoint! (variable = false, periodic = true, shift = :heat, storage = 2//3, last = 0//1, release = 3//4, next = 5//12)
+ACCEPTED load_archive! (variable = false, periodic = true, shift = :heat, storage = 2//3, last = 0//1, release = 3//4, next = 5//12)
+ACCEPTED load_checkpoint! (variable = false, periodic = true, shift = :cool, storage = 3//4, last = 0//1, release = 2//3, next = 1//2)
+ACCEPTED load_archive! (variable = false, periodic = true, shift = :cool, storage = 3//4, last = 0//1, release = 2//3, next = 1//2)
+ACCEPTED load_checkpoint! (variable = false, periodic = false, shift = :heat, storage = 1//1, last = 1//3, release = 3//4, next = 1//1)
+ACCEPTED load_archive! (variable = false, periodic = false, shift = :heat, storage = 1//1, last = 1//3, release = 3//4, next = 1//1)
+ACCEPTED load_checkpoint! (variable = false, periodic = false, shift = :cool, storage = 1//1, last = 1//4, release = 2//3, next = 1//1)
+ACCEPTED load_archive! (variable = false, periodic = false, shift = :cool, storage = 1//1, last = 1//4, release = 2//3, next = 1//1)
+Test Summary:          | Pass  Total   Time
+Energy history lattice |   32     32  13.8s
+exit = 0

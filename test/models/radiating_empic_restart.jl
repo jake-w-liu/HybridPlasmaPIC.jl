@@ -743,3 +743,49 @@ end
         @test_throws "nearest rounding and gradual underflow" build()()
     end
 end
+
+@testset "Staggered heat and release use only the denominators of the configured rates" begin
+    capacity = Q(2)^-20
+    for variable_dt in (false, true), event in (false, true)
+        options = event ? (; species_dt = [1 / 4, 0], event_budget = 16) : (;)
+        cfg = (; capacity, fraction = 3 // 4, cooling_power = capacity)
+        run = beam(options; variable_dt, receiver = cfg)
+        for i = 1:4
+            if i == 3 && event
+                set_empic_schedule!(first(run); species_dt = [1.0, 0])
+            end
+            step!(run...)
+        end
+        s = H._checkpoint_state(run...)
+        before = s.receiver_history.before
+        @test before.absorbed.energy == 3capacity / 2
+        @test before.released == capacity / 2
+        # A twelfth cannot arise from any earlier sequence of these
+        # binary rates, even when the last addition and release replay.
+        for cool in (true, false)
+            prior = put(x -> x - capacity / 12, :absorbed, :energy)(before)
+            cool && (prior = put(x -> x - capacity / 12, :released)(prior))
+            after = H._empic_receiver_advance(s.receiver, prior, s.ledger.last, Q(1 // 4))
+            bad = (; s..., receiver_history = (; before = prior, after))
+            check_rejected(
+                () -> H._restore_checkpoint_state!(run..., bad),
+                "radiation receiver totals",
+                run...,
+            )
+        end
+        # A configured rational capacity and cooling rate can legitimately
+        # introduce two distinct odd factors into a staggered history.
+        arbitrary = (; capacity = capacity / 3, fraction = 5 // 7, cooling_power = capacity / 5)
+        good = beam(options; variable_dt, receiver = arbitrary)
+        for _ = 1:4
+            step!(good...)
+        end
+        saved = H._checkpoint_state(good...)
+        @test !ispow2(denominator(saved.receiver_history.before.absorbed.energy))
+        dest = beam(options; variable_dt, receiver = arbitrary)
+        H._restore_checkpoint_state!(dest..., saved)
+        step!(good...)
+        step!(dest...)
+        @test isempty(differences(saved_state(good...), saved_state(dest...)))
+    end
+end

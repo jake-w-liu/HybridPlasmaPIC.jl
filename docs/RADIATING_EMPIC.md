@@ -252,6 +252,13 @@ that deposit and after it must together fit the number of completed
 intervals. The receiver bounds the number required by counting groups
 of significant bits in each sum.
 
+For staggered kicks, each earlier absorbed energy and release has a
+denominator whose odd part divides the least common multiple of the
+capacity, fraction and power denominators. The incident energy and
+elapsed interval are dyadic and each update selects between two such
+balances. [This constraint](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/totals/README.md)
+does not apply to the momentum share or full-time stage quadrature.
+
 Each earlier release is bounded by one full receiver and the integrated
 cooling power. The first interval begins empty, so it contributes no
 release. If collection was limited by capacity and the receiver is now

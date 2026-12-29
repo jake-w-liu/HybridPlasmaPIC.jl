@@ -1,0 +1,21 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r562-src\\src\\HybridPlasmaPIC.jl"
+REJECTED load_checkpoint! (variable = true, periodic = true, shift = :heat)
+REJECTED load_archive! (variable = true, periodic = true, shift = :heat)
+REJECTED load_checkpoint! (variable = true, periodic = true, shift = :cool)
+REJECTED load_archive! (variable = true, periodic = true, shift = :cool)
+REJECTED load_checkpoint! (variable = true, periodic = false, shift = :heat)
+REJECTED load_archive! (variable = true, periodic = false, shift = :heat)
+REJECTED load_checkpoint! (variable = true, periodic = false, shift = :cool)
+REJECTED load_archive! (variable = true, periodic = false, shift = :cool)
+REJECTED load_checkpoint! (variable = false, periodic = true, shift = :heat)
+REJECTED load_archive! (variable = false, periodic = true, shift = :heat)
+REJECTED load_checkpoint! (variable = false, periodic = true, shift = :cool)
+REJECTED load_archive! (variable = false, periodic = true, shift = :cool)
+REJECTED load_checkpoint! (variable = false, periodic = false, shift = :heat)
+REJECTED load_archive! (variable = false, periodic = false, shift = :heat)
+REJECTED load_checkpoint! (variable = false, periodic = false, shift = :cool)
+REJECTED load_archive! (variable = false, periodic = false, shift = :cool)
+Test Summary:          | Pass  Total   Time
+Energy history lattice |   80     80  13.6s
+exit = 0

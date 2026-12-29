@@ -1,0 +1,20 @@
+[testset] depth=2 seconds=1.1 compile=1.0 name=The momentum decays exponentially at a frozen rate
+[testset] depth=1 seconds=3.5 compile=3.3 name=particles/radiation_reaction.jl
+[testset] depth=2 seconds=26.2 compile=26.0 name=Only accepted intervals can charge or cool a receiver
+[testset] depth=3 seconds=1.2 compile=1.2 name=common, K = 0, true
+[testset] depth=3 seconds=1.0 compile=0.9 name=strides, K = 0.125, true
+[testset] depth=2 seconds=2.6 compile=2.5 name=The kicked and cooled electrons drive the field
+[testset] depth=1 seconds=29.6 compile=29.0 name=models/radiating_empic.jl
+[testset] depth=2 seconds=3.9 compile=3.7 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=7.1 compile=4.0 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=1.2 compile=0.2 name=The exact radiation clock agrees with earlier rounded field steps
+[testset] depth=2 seconds=1.3 compile=0.2 name=Changing both receiver totals cannot hide impossible transfers
+[testset] depth=2 seconds=3.3 compile=1.6 name=An empty species has no radiation work
+[testset] depth=2 seconds=1.9 compile=1.3 name=A zero-weight kick cannot deliver radiation or reset the cooling clock
+[testset] depth=2 seconds=2.6 compile=0.4 name=Cooling and collection respect the earlier kick calendar
+[testset] depth=2 seconds=1.3 compile=1.2 name=Invalid input and altered models are rejected
+[testset] depth=1 seconds=26.2 compile=13.8 name=models/radiating_empic_restart.jl
+[testset] depth=0 seconds=59.6 compile=46.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 4192   4192  59.6s
+exit = 0

@@ -1,0 +1,3 @@
+before ACCEPTED 16 records, 32 assertions
+after REJECTED 16 records, 80 assertions
+registered 4192

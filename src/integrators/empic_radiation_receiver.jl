@@ -174,6 +174,23 @@ function _empic_receiver_calendar(
     return true
 end
 
+# Staggered work and all represented durations are dyadic. Each heat
+# or release is selected from an available balance, a fraction of the
+# work, or a power times a duration. Addition, subtraction and selection
+# cannot introduce an odd factor outside the three input denominators.
+# A partial momentum share can have an arbitrary denominator.
+function _empic_receiver_energy_units(config, total)
+    heat, cooled = denominator(total.absorbed.energy), denominator(total.released)
+    ispow2(heat) && ispow2(cooled) && return true
+    scale = lcm(
+        denominator(config.capacity),
+        denominator(config.cooling_power),
+        denominator(config.fraction),
+    )
+    return iszero(rem(scale, heat >> trailing_zeros(heat))) &&
+           iszero(rem(scale, cooled >> trailing_zeros(cooled)))
+end
+
 function _validate_empic_receiver(
     st,
     history,
@@ -273,6 +290,10 @@ function _validate_empic_receiver(
         collected.momentum == map(p -> share * p, incident.momentum) ||
             throw(ArgumentError("radiation receiver momentum differs from the incident share"))
     end
+    # The full-time solver can integrate non-dyadic stage work.
+    _empic_collection(st.inner).schedule isa _EMPICCoupledSchedule ||
+        _empic_receiver_energy_units(config, before) ||
+        throw(ArgumentError("radiation receiver totals cannot arise from the configured rates"))
     history.after == _empic_receiver_advance(config, before, ledger.last, elapsed) ||
         throw(ArgumentError("radiation receiver latest cooling and absorption do not replay"))
     return nothing
