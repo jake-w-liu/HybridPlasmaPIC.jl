@@ -2306,6 +2306,14 @@ Later changes require another run. The [Julia 1.13.6 MPICH selection](../benchma
 passed 10,015 checks on four local ranks. GitHub [passed all 11 jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52491352799)
 on the implicit projection revision `58438b26`.
 
+### A227, December 29, 2026. Cold multibirth histories
+
+The [independent controls](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/beam/README.md) identified 92
+impossible raw or archived histories. Reconstructing the incident
+moments and checking the equality case passed 508 independent and
+7,246 registered assertions. Positive spread, exhaust and resource
+checks are tracked separately.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -218,6 +218,63 @@ end
     end
 end
 
+@testset "Cold births must admit the incident momentum and energy" begin
+    for T in (Float32, Float64), kind in (:stationary, :moving, :streams)
+        g = FourierGrid((4,), (one(T),))
+        u = kind === :stationary ? zero(T) : T(1 / 4)
+        drift = (zero(T), u, zero(T))
+        streams = (
+            (fraction = 1, velocity = drift),
+            (fraction = 1, velocity = (zero(T), u + T(5 / 8), zero(T))),
+        )
+        gas = kind === :streams ? (; neutral_streams = streams) : (; neutral_velocity = drift)
+        # The last electron is below both thresholds at another site.
+        ps = together(g, spread(3); speed = 0)
+        ps[1].v[2] .= u .+ T[5/8, 5/8, 5/16]
+        run = started(g, ps; neutral_inventory = 8, cross_section = 64, E_iz = 1 / 8, gas...)
+        step!(run..., 1 / 16)
+        @test ps[1].v[2][1:2] == fill(u + T(3 / 8), 2)
+        last = run[1].last
+        @test (last.events, last.kinetic_loss, last.recoil) == (2, 1 // 4, (0, 1 // 2, 0))
+        H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
+        # A change from 3/8 to 1/2 in the target frame gives negative
+        # incident velocity variance. An equal transverse shift keeps
+        # it zero, but cooling the inferred beam must shrink that shift.
+        change = put(u + T(1 / 2), :inner, :species, 1, :v, 2, 2)
+        shift = put(v -> [fill(T(1 / 4), 2); v[3:end]], :inner, :species, 1, :v, 3)
+        check_damage(
+            run,
+            "incident primary momentum" => change,
+            "matching ordered primary" => shift,
+        )
+        if kind === :stationary
+            # Equality also requires the common velocity to exist at
+            # particle precision. Move it a fraction of one spacing.
+            function between(record)
+                v = Q(5 // 8) + Q(eps(T))^2
+                recoil = (Q(0), 2 * (v - 3 // 8), Q(0))
+                receipt = merge(record.last, (; recoil, kinetic_loss = v^2 - Q(3 // 8)^2))
+                return merge(record, (last = receipt, total = receipt))
+            end
+            check_damage(run, "incident primary velocity" => between)
+        end
+    end
+
+    # Three identical sites can contain an unreacted member of the
+    # incident beam. A probability between the two highest draws
+    # gives two births, and the unchanged candidate may be skipped.
+    rng = Xoshiro(3)
+    draws = sort([rand(rng) for _ = 1:3])
+    rate = -log1p(-(draws[2] + draws[3]) / 2) / 5
+    ps = together(UNIT, fill((1 / 8,), 3); speed = 0)
+    ps[1].v[2] .= 5 / 8
+    run = started(UNIT, ps; neutral_inventory = 8, cross_section = rate, E_iz = 1 / 8)
+    step!(run..., 1)
+    @test run[1].last.events == 2
+    H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
+    @test sort(ps[1].v[2][1:3]) == [3 / 8, 3 / 8, 5 / 8]
+end
+
 @testset "Only an energy above the binding energy ionizes" begin
     # The energy in the frame of the target is 1/4 before the step.
     for (E_iz, events) in ((1 / 4, 0), (prevfloat(1 / 4), 2), (0, 2))

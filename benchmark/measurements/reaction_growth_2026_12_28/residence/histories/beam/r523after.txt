@@ -1,0 +1,11 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r523-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                | Pass  Total   Time
+Independent public histories |  252    252  54.0s
+(n = 128, kind = :rest, ms = 0.4768, bytes = 172927, rss = 0x00000000414c7000)
+(n = 128, kind = :streams, ms = 0.37770000000000004, bytes = 240206, rss = 0x00000000414c7000)
+(n = 8192, kind = :rest, ms = 3.4379, bytes = 563209, rss = 0x00000000414c7000)
+(n = 8192, kind = :streams, ms = 7.7494, bytes = 3727087, rss = 0x0000000042c87000)
+Test Summary:                              | Pass  Total  Time
+Common incident beam and absent spectators |  256    256  0.6s
+exit = 0

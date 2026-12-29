@@ -1066,6 +1066,59 @@ function _ionizing_es_scalar_draw(rate, dt::T, velocity, drift) where {T}
     return rate isa _IonizingESQ && _collision_exact_probability(velocity, rounded, dt, drift) > 0
 end
 
+# Undo the latest cooling on any set containing every reacting primary.
+# Unchanged electrons contribute the same moments before and after.
+function _ionizing_es_incident_moments(st, e, rows, last, history)
+    Q = _exact_rational
+    weights = view(e.weight, rows)
+    velocities = map(v -> view(v, rows), e.v)
+    m = Q(e.m)
+    mass = m * _exact_float_sum(weights)
+    momentum = map(p -> m * p, _weighted_velocity_sum(weights, velocities))
+    energy = m * _weighted_speed_square_sum(weights, velocities) / 2
+    work =
+        history === nothing ? sum(map(*, map(Q, st.neutral_velocity), last.recoil)) :
+        history.last_bath_work
+    return mass, map(+, momentum, last.recoil), energy + last.kinetic_loss + work
+end
+
+# A legacy multi-birth record lacks incoming velocities. Only rows at
+# a birth site with the newborn weight could have reacted. Keep every
+# candidate at repeated sites so no particular matching is assumed.
+function _ionizing_es_cold_incident(st, e, last_e, last, history, residuals)
+    n = first(last_e) - 1
+    rows = if n == length(last_e)
+        Base.OneTo(n)
+    else
+        key(p) = (e.weight[p], map(x -> x[p], e.x))
+        sites = Set(key(p) for p in last_e)
+        filter(p -> key(p) in sites, Base.OneTo(n))
+    end
+    length(rows) >= length(last_e) ||
+        throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+    mass, momentum, energy = _ionizing_es_incident_moments(st, e, rows, last, history)
+    spread = 2 * mass * energy - sum(abs2, momentum)
+    spread >= 0 || throw(ArgumentError("incident primary momentum exceeds the energy budget"))
+    iszero(spread) || return nothing
+
+    # At equality every candidate had one common, representable velocity.
+    # A candidate with another closing velocity cannot have skipped its turn.
+    velocity = map(x -> _from_exact(typeof(e.m), x / mass), momentum)
+    all(isfinite, velocity) && map(x -> mass * _exact_rational(x), velocity) == momentum ||
+        throw(ArgumentError("incident primary velocity is not representable"))
+    changed = falses(n)
+    for p in rows
+        if residuals !== nothing
+            j = get(residuals.records, e.id[p], 0)
+            iszero(j) ||
+                residuals.events[j].electron_velocity == velocity ||
+                throw(ArgumentError("incident primary velocity differs from recombination"))
+        end
+        changed[p] = map(v -> v[p], e.v) != velocity
+    end
+    return (; velocity, changed)
+end
+
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
 # still precede the newborns, which were appended in primary order. Matching
 # the first possible row leaves all later choices open, even at repeated
@@ -1076,7 +1129,11 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
     # zero total loss fixes every incoming velocity, even when positive
     # binding is too small to change the stored values.
     unchanged = iszero(phase.last.kinetic_loss)
-    batch = if uses === nothing && length(last_e) > 1 && (residuals !== nothing || unchanged)
+    multiple = uses === nothing && length(last_e) > 1
+    beam = if multiple && !unchanged
+        _ionizing_es_cold_incident(st, e, last_e, phase.last, history, residuals)
+    end
+    batch = if multiple && (residuals !== nothing || unchanged || beam !== nothing)
         if history === nothing && st.cross_section isa Real
             remaining = phase.initial_neutral - phase.total.neutral + phase.last.neutral
             first(_ionizing_es_target_rates(st, st.cross_section, remaining))
@@ -1093,8 +1150,8 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
         all(x -> isequal(x[primary], x[birth]), e.x) || return false
         # A partial removal fixes the incoming velocity even when the
         # saved row appears unchanged after ionization.
-        before = nothing
-        if residuals !== nothing
+        before = beam === nothing ? nothing : beam.velocity
+        if residuals !== nothing && beam === nothing
             j = get(residuals.records, e.id[primary], 0)
             iszero(j) || (before = residuals.events[j].electron_velocity)
         end
@@ -1144,7 +1201,7 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
         matches(primary, k + 1) && (k += 1)
     end
     k == births || throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
-    return matches
+    return matches, beam === nothing ? nothing : beam.changed
 end
 
 function _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source, forced)
@@ -1570,7 +1627,7 @@ function _validate_ionizing_es_checkpoint(
     replay =
         impact === nothing ? nothing :
         _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i, history)
-    matches = nothing
+    matches = changed = nothing
     if s.last.events > 0
         # The energy before redepositing the newborns cannot be negative.
         s.last.field_rounding <= 0 ||
@@ -1578,7 +1635,7 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionization field work exceeds the closing field energy"))
         if replay === nothing && maxwell === nothing && !(cell_stock isa _IonizingESCellStock)
             uses = feedback === nothing ? nothing : recombination.product_uses
-            matches =
+            matches, changed =
                 _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, s, residuals)
         end
         newborns = (
@@ -1614,6 +1671,9 @@ function _validate_ionizing_es_checkpoint(
     end
     if impact === nothing && thermal_bath === nothing && !(cell_stock isa _IonizingESCellStock)
         required = feedback === nothing ? _ionizing_es_cold_survivors(st, s, e, history) : nothing
+        if changed !== nothing
+            required = required === nothing ? changed : required .| changed
+        end
         source = feedback === nothing ? "cold target" : "neutral product"
         _ionizing_es_check_survivors(
             matches,
@@ -1689,14 +1749,10 @@ function _ionizing_es_check_elastic_moments(
     Q = _exact_rational
     e, last = phase.inner.species[1], phase.last
     rows = Base.OneTo(length(e.weight) - last.events)
-    weights = view(e.weight, rows)
-    velocities = map(v -> view(v, rows), e.v)
-    m = Q(e.m)
-    mass = m * _exact_float_sum(weights)
-    momentum = map(p -> m * p, _weighted_velocity_sum(weights, velocities))
-    energy = m * _weighted_speed_square_sum(weights, velocities) / 2
+    mass, after, kinetic = _ionizing_es_incident_moments(st, e, rows, last, history)
     if rec !== nothing && rec.last.events > 0
         # A surviving residual is already in the primary sum above.
+        m = Q(e.m)
         mass += m * rec.last.neutral
         linear = ntuple(_ -> _ExactProductSum(), 3)
         square = _ExactTripleSum()
@@ -1709,14 +1765,9 @@ function _ionizing_es_check_elastic_moments(
                 _add_product!(square, w, v, v)
             end
         end
-        momentum = map((p, a) -> p + m * Q(a), momentum, linear)
-        energy += m * Q(square) / 2
+        after = map((p, a) -> p + m * Q(a), after, linear)
+        kinetic += m * Q(square) / 2
     end
-    work =
-        history === nothing ? sum(map(*, map(Q, st.neutral_velocity), last.recoil)) :
-        history.last_bath_work
-    after = map(+, momentum, last.recoil)
-    kinetic = energy + last.kinetic_loss + work
     before = map(+, after, transfer.bath_momentum)
     for (p, k, incident) in
         ((after, kinetic, false), (before, kinetic + transfer.bath_energy, true))

@@ -855,6 +855,15 @@ For velocity streams the selected target must also have a reachable
 scalar draw among the opening hazards. A scalar batch with several
 births has no rate or depth tag, so the reader allows either the
 historical or current rounding rule near underflow.
+For several cold births with positive kinetic loss, the reader takes
+all surviving primaries at a birth position with the corresponding
+weight. This includes ambiguous matches at coincident sites. Let
+`M, P, K` be their closing mass, momentum and kinetic energy. Adding
+back the recorded recoil `R`, target-frame loss `L` and signed frame
+work `W` must give `|P + R|² ≤ 2 M (K + L + W)`. Equality fixes a
+common incident velocity `(P + R)/M` at grid precision. The reader
+then checks the reaction probability and cooling at that velocity.
+Each candidate whose velocity changed must account for a birth.
 Reused products record the cooled primary velocities individually.
 Identical rows cannot be distinguished further. Earlier batches have moved.
 For earlier finite-mass impacts, the momentum of the primaries must

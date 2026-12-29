@@ -1,0 +1,39 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r514-src\\src\\HybridPlasmaPIC.jl"
+pre accepted (Float64, :rest, :raw, -7//64)
+pre accepted (Float64, :rest, :archive, -7//64)
+pre accepted (Float64, :moving, :raw, -7//64)
+pre accepted (Float64, :moving, :archive, -7//64)
+pre accepted (Float64, :table, :raw, -7//64)
+pre accepted (Float64, :table, :archive, -7//64)
+pre accepted (Float64, :streams, :raw, -7//64)
+pre accepted (Float64, :streams, :archive, -7//64)
+pre accepted (Float64, :equal, :raw, -7//64)
+pre accepted (Float64, :equal, :archive, -7//64)
+pre accepted (Float64, :unequal, :raw, -7//64)
+pre accepted (Float64, :unequal, :archive, -7//64)
+pre accepted (Float64, :elastic, :raw, -7//64)
+pre accepted (Float64, :elastic, :archive, -7//64)
+pre accepted (Float32, :rest, :raw, -7//64)
+pre accepted (Float32, :rest, :archive, -7//64)
+pre accepted (Float32, :moving, :raw, -7//64)
+pre accepted (Float32, :moving, :archive, -7//64)
+pre accepted (Float32, :table, :raw, -7//64)
+pre accepted (Float32, :table, :archive, -7//64)
+pre accepted (Float32, :streams, :raw, -7//64)
+pre accepted (Float32, :streams, :archive, -7//64)
+pre accepted (Float32, :equal, :raw, -7//64)
+pre accepted (Float32, :equal, :archive, -7//64)
+pre accepted (Float32, :unequal, :raw, -7//64)
+pre accepted (Float32, :unequal, :archive, -7//64)
+pre accepted (Float32, :elastic, :raw, -7//64)
+pre accepted (Float32, :elastic, :archive, -7//64)
+Test Summary:                | Pass  Total   Time
+Independent public histories |  140    140  50.1s
+(n = 128, kind = :rest, ms = 0.3747, bytes = 144855, rss = 0x0000000040045000)
+(n = 128, kind = :streams, ms = 0.31339999999999996, bytes = 216310, rss = 0x0000000040045000)
+(n = 8192, kind = :rest, ms = 2.554, bytes = 534097, rss = 0x000000004085f000)
+(n = 8192, kind = :streams, ms = 6.2807, bytes = 3701015, rss = 0x00000000423bb000)
+Test Summary:                              | Pass  Total  Time
+Common incident beam and absent spectators |  128    128  1.7s
+exit = 0
