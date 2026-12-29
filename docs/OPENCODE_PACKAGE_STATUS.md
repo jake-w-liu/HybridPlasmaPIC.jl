@@ -29,6 +29,7 @@ passed all 11 as well.
 [All 11 jobs at `9639a970`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52536594136) passed with the D1 sampling study.
 [All 11 jobs at `4fe02bc2`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52538313924) passed after the Float32 slab atomic change.
 [All 11 jobs at `a7732c4a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52539572884) passed after the beam continuation change.
+[All 11 jobs at `6ac2efb9`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52542433221) passed with the annular endpoint check.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.

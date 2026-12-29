@@ -121,11 +121,23 @@ function _sh_pressure_gate(pe, Te)
     return nothing
 end
 
+# Both curls live on the same three-dimensional logical mesh. Keep that
+# contract visible at the dispatch to the dimension-specific Maxwell kernels.
+function _sheared_curl!(
+    out::NTuple{3,Array{T,3}},
+    field::NTuple{3,Array{T,3}},
+    g::FourierGrid{3,T},
+    scratch::NTuple{3,Array{T,3}},
+    legacy::Bool,
+) where {T}
+    return legacy ? curl!(out, field, g) : _implicit_em_curl!(out, field, g, scratch)
+end
+
 function _sheared_complete_fields!(
     st,
     beta::NTuple{3,Array{T,3}},
     stored_E,
-    legacy = false,
+    legacy::Bool = false,
 ) where {T}
     f, w, g = st.work.fields, st.work, st.g
     _shear_flux_to_physical!(f.B, beta, st.mesh)
@@ -133,13 +145,14 @@ function _sheared_complete_fields!(
     # A covector component depending only on its own coordinate has
     # zero curl. Even a uniform Cartesian field can have such a component
     # in the shear basis. Shift it before the FFT of each transverse plane.
-    legacy ? curl!(w.curl, w.Bcov, g) : _implicit_em_curl!(w.curl, w.Bcov, g, w.lapJ)
+    _sheared_curl!(w.curl, w.Bcov, g, w.lapJ, legacy)
     all(a -> all(isfinite, a), w.curl) ||
         throw(ArgumentError("sheared logical current is not finite"))
     _shear_flux_to_physical!(f.J, w.curl, st.mesh)
-    electron_pressure!(f.pe, f.n, st.closure)
-    _sh_pressure_gate(f.pe, st.closure.Te)
-    pressure = legacy ? f.pe : _implicit_em_transverse_input!(w.lapJ[1], f.pe)
+    pe = f.pe::Array{T,3}
+    electron_pressure!(pe, f.n, st.closure)
+    _sh_pressure_gate(pe, st.closure.Te)
+    pressure = legacy ? pe : _implicit_em_transverse_input!(w.lapJ[1], pe)
     gradient!(w.gradient, pressure, g)
     all(a -> all(isfinite, a), w.gradient) ||
         throw(ArgumentError("sheared pressure gradient is not finite"))
@@ -162,8 +175,7 @@ end
 
 function _sheared_faraday!(out, st, legacy)
     _shear_covariant!(st.work.Ecov, st.work.fields.E, st.mesh)
-    legacy ? curl!(out, st.work.Ecov, st.g) :
-    _implicit_em_curl!(out, st.work.Ecov, st.g, st.work.lapJ)
+    _sheared_curl!(out, st.work.Ecov, st.g, st.work.lapJ, legacy)
     _faraday_negate!(out)
     all(a -> all(isfinite, a), out) ||
         throw(ArgumentError("sheared magnetic rate is not representable"))

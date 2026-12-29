@@ -2775,6 +2775,17 @@ within it in a separate 25-sample run. Neither observation supersedes
 the other. The original crosswalk assigns M035 and M036 to P19 alone.
 The deployment and equilibrium work in M037 remains with P20.
 
+P19 static analysis. [Tests 7/8 at `60ea68f2`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52545172944/job/162573145662)
+and [at `9efa5b4c`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52545791810/job/162580464766)
+reported 87 findings in dependencies. The limit is 86. JET followed
+the shear field calculation into the one-dimensional Maxwell curl
+and mixed Cartesian and linear indices. The grid constructor only
+admits three dimensions. Both shear curls now pass the grid and all
+three dense vector components through the same typed method. The
+pressure input also retains its three-dimensional array type.
+All 1,661 shear tests passed on Julia 1.13.6. The hosted JET test
+and its cap are unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
