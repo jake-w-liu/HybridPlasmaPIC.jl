@@ -396,17 +396,48 @@ function _tah_rf_midpoint_heating(st, time, h, load)
     return map(x -> factor * x, load.density)
 end
 
-# Unscheduled heat keeps only the final clock. Bound its possible opening
-# using the exact exposure before this step. The first addition is exact.
-# Each subsequent addition has at most half the largest earlier spacing.
+# A positive binary sum needs at least one duration per group of p
+# significant bits. Taking the leading p bits first minimizes this count.
+# Indeed, combine any two positive p-bit terms into their sum rounded down
+# and the exact remainder. The increment of the larger term is a multiple
+# of the smaller term's spacing, so the remainder still fits in p bits.
+# In a split with the largest possible first term the other terms cannot
+# supply another spacing. Otherwise combine them the same way first.
+# The prior is already on the grid of binary timesteps.
+function _tah_rf_duration_count(::Type{T}, prior, count) where {T}
+    bits = precision(T)
+    rest = numerator(prior)
+    while !iszero(rest)
+        count > 0 || return false
+        width = ndigits(rest; base = 2)
+        cld(width, bits) <= count && return true
+        shift = width - bits
+        rest -= (rest >> shift) << shift
+        count -= 1
+    end
+    return true
+end
+
+# The first addition is exact. Only the last addition before the
+# retained interval can use the spacing at its opening. All earlier
+# clocks are strictly smaller. The finest lattice admits no rounding.
+function _tah_rf_opening_allowance(latest::T, step) where {T}
+    tick = nextfloat(zero(T))
+    half(x) = eps(x) == tick ? zero(_CompositeQ) : _exact_rational(eps(x)) / 2
+    return half(latest) + (step - 3) * half(prevfloat(latest))
+end
+
+# Find the greatest permitted opening using the upper rounding midpoint
+# of the final time. At an odd endpoint the tie itself is excluded.
 function _tah_rf_possible_opening(prior, time::T, step, h) where {T}
     Q = _exact_rational
-    latest = min(prevfloat(time), time - h + eps(time))
-    spacing = eps(latest)
-    # Until the spacing grows, every positive sum lies on the same lattice.
-    allowance = spacing == nextfloat(zero(T)) ? zero(prior) : (step - 2) * Q(spacing) / 2
+    upper = Q(time) - Q(h) + Q(eps(time)) / 2
+    latest = min(prevfloat(time), _from_exact(T, upper))
+    latest + h > time && (latest = prevfloat(latest))
+    latest > 0 || return false
+    allowance = _tah_rf_opening_allowance(latest, step)
     low = max((step - 1) * Q(nextfloat(zero(T))), prior - allowance)
-    high = min(Q(prevfloat(time)), prior + allowance)
+    high = min(Q(latest), prior + allowance)
     low <= high || return false
     a, b = _from_exact(T, low), _from_exact(T, high)
     Q(a) < low && (a = nextfloat(a))
@@ -431,7 +462,8 @@ function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}
     if opening === nothing
         if step > 3
             _source_elapsed_matches(elapsed, time, step, minimum_step) || return false
-            return _tah_rf_possible_opening(prior, time, step, h)
+            return _tah_rf_duration_count(T, prior, step - 1) &&
+                   _tah_rf_possible_opening(prior, time, step, h)
         end
         # One or two earlier durations uniquely determine their public sum,
         # even when the latest addition swallowed a tiny opening time.
@@ -439,7 +471,13 @@ function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}
         0 < opening < time && isequal(opening + h, time) || return false
     end
     eps(opening) == minimum_step && prior != _exact_rational(opening) && return false
-    return _source_elapsed_matches(prior, opening, step - 1, minimum_step)
+    _source_elapsed_matches(prior, opening, step - 1, minimum_step) || return false
+    step <= 3 && return true
+    _tah_rf_duration_count(T, prior, step - 1) || return false
+    allowance = _tah_rf_opening_allowance(opening, step)
+    gap = abs(prior - _exact_rational(opening))
+    return gap < allowance ||
+           (gap == allowance && (iszero(gap) || iseven(_fixed_clock_bits(opening))))
 end
 
 function _tah_rf_phase(st, time, step, h, elapsed, opening)

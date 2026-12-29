@@ -256,3 +256,26 @@ end
     @test dt + nextfloat(dt) + dt + dt == 4dt
     @test H._tah_rf_elapsed_valid(genuine, nothing, 4dt, 4, dt)
 end
+
+@testset "Three preceding RF durations must fit the clock in $T" for T in (Float32, Float64)
+    dt, tick = T(STEP), nextfloat(zero(T))
+    h = (dt / 2, dt / 2, dt, dt)
+    # The first three end at 2dt. Only the third addition can incur
+    # half the spacing there. The second has at most half that error.
+    for envelope in (nothing, (times = (0, 1), gains = (1, 1)))
+        run = annulus(T; rf_heating = heat(T; envelope, limit = 5Q(dt)))
+        foreach(delta -> step!(run..., delta), h)
+        @test first(run).time == 3dt
+        message = "exposure differs from the completed clock"
+        check_damage(run, message => put(x -> x + Q(eps(2dt)), :rf_elapsed))
+        # 2dt minus a tick needs more than three positive binary durations.
+        check_damage(run, message => put(x -> x - Q(tick), :rf_elapsed))
+        @test report(run...).cumulative_exposure == 3Q(dt)
+    end
+    for opening in (nothing, 2dt)
+        # A tick added at the beginning can be hidden by the second addition.
+        @test H._tah_rf_elapsed_valid(3Q(dt) + Q(tick), opening, 3dt, 4, dt)
+        # A genuine half-spacing tie can round to the even opening.
+        @test H._tah_rf_elapsed_valid(3Q(dt) + Q(eps(dt)), opening, 3dt, 4, dt)
+    end
+end
