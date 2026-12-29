@@ -1,0 +1,40 @@
+Julia 1.13.6 CPU arrowlake-s threads 1
+quadrature peak density errors 2.6947555298306725e-11 1.2212453270876722e-15
+live electric field relative L2 difference between quadratures 2.1603374380027425e-8
+512 density relative RMS 0.181925509705607 SE 0.005199695254078997
+512 electric relative RMS 0.08622583242232444 SE 0.002073534607358984
+2048 density relative RMS 0.09613233224113651 SE 0.0030365745466622864
+2048 electric relative RMS 0.04573480925053221 SE 0.0010418894346379203
+8192 density relative RMS 0.04821922475907018 SE 0.0012434262663273835
+8192 electric relative RMS 0.023149136505805287 SE 0.0006092966627475148
+32768 density relative RMS 0.023622644866721824 SE 0.0007510360387017625
+32768 electric relative RMS 0.010688763251629999 SE 0.0003234592019920437
+density endpoint exponent 0.4908509075194834
+electric endpoint exponent 0.5020042027487078
+gyroangle reference (1.193398412412912, (3.1113522385869055, 0.0, 0.3115802371070754), (0.31193262618908174, 0.0, 0.4650785274755035))
+4 orbit (a = 0.0002935456848799752, b = 0.0002694208975151678, speed = 5.1519677413125464e-11, axial = 0.0002555672844296031)
+8 orbit (a = 0.00017162927038584053, b = 0.00012091733682925747, speed = 1.0766498803604918e-10, axial = 0.00012545411718556387)
+16 orbit (a = 7.125726995083168e-5, b = 5.607497380873068e-5, speed = 7.190059658768178e-11, axial = 5.7466450427312576e-5)
+position orders [0.7742894320626006, 1.268186500882229]
+
+Sampling and tracer: Test Failed at <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:141
+  Expression: minimum(orders) > 1
+   Evaluated: 0.7742894320626006 > 1
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] orbit()
+     @ Main <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:141
+   [3] top-level scope
+     @ <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:147
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:148 [inlined]
+velocity orders [1.1558406476851428, 1.1085921628945519]
+axial momentum orders [1.026543348179456, 1.1263679732340202]
+Test Summary:       | Pass  Fail  Total   Time
+Sampling and tracer |    8     1      9  12.7s
+RNG of the outermost testset: Xoshiro(0x711c5f50e719025c, 0x52e19cdea91dedf7, 0x671f98a2e97a51e3, 0xb195ab92925df290, 0x4876e21d726807a0)
+ERROR: LoadError: Some tests did not pass: 8 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:146

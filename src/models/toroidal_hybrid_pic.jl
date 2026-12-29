@@ -1,5 +1,6 @@
 # A synchronous, three-dimensional ideal Hall model on the solid ToroidalGrid.
 # The edge potential carries the exact topology of all magnetic increments.
+const _TG_SCHEMA = 3
 const _TGState{T} =
     @NamedTuple{potential::_TGTriplet{T}, x::Vector{_TGVector{T}}, v::Vector{_TGVector{T}}}
 
@@ -26,7 +27,7 @@ mutable struct ToroidalHybridPIC{T,C} <: AbstractIntegrator
     state::_TGState{T}
     _accepted::_TGState{T}
     opening::Union{Nothing,_TGState{T}}
-    _legacy_opening::Bool
+    _opening_schema::Int
     time::T
     step::Int
     last_dt::T
@@ -61,10 +62,17 @@ function _tg_flux(g, metrics, config, potential)
     return flux
 end
 
-function _tg_rhs(g::ToroidalGrid{T}, metrics, config, s, legacy = false) where {T}
+function _tg_rhs(
+    g::ToroidalGrid{T},
+    metrics,
+    config,
+    s,
+    legacy = false,
+    weights = _tg_weights(g),
+) where {T}
     _tg_validate_state(g, config, s)
-    shapes = [_tg_shape(g, x) for x in s.x]
-    density, ion_current = _tg_moments(g, metrics, config, shapes, s.v)
+    shapes = [_tg_shape(g, x, weights) for x in s.x]
+    density, ion_current = _tg_moments(g, metrics, config, shapes, s.v, weights)
     flux = _tg_flux(g, metrics, config, s.potential)
     magnetic = _tg_magnetic(g, metrics, flux)
     current = _tg_ampere(g, metrics, flux, config.permeability, legacy)
@@ -78,8 +86,8 @@ function _tg_rhs(g::ToroidalGrid{T}, metrics, config, s, legacy = false) where {
     end
     acceleration = similar(s.v)
     for p in eachindex(shapes)
-        e = _tg_gather(g, electric, shapes[p])
-        b = _tg_gather(g, magnetic, shapes[p])
+        e = _tg_gather(g, electric, shapes[p], weights)
+        b = _tg_gather(g, magnetic, shapes[p], weights)
         acceleration[p] = (config.q / config.m) .* (e .+ _tg_cross(s.v[p], b))
         all(isfinite, acceleration[p]) ||
             throw(ArgumentError("toroidal ion acceleration is outside its range"))
@@ -203,8 +211,8 @@ function _tg_budget(g::ToroidalGrid{T}, metrics, config, s, fields) where {T}
     return result
 end
 
-function _tg_endpoint(g, metrics, config, s, legacy = false)
-    fields = _tg_rhs(g, metrics, config, s, legacy)
+function _tg_endpoint(g, metrics, config, s, legacy = false, weights = _tg_weights(g))
+    fields = _tg_rhs(g, metrics, config, s, legacy, weights)
     return _tg_budget(g, metrics, config, s, fields)
 end
 
@@ -261,7 +269,7 @@ function ToroidalHybridPIC(
         state,
         deepcopy(state),
         nothing,
-        false,
+        _TG_SCHEMA,
         zero(T),
         0,
         zero(T),
@@ -328,8 +336,10 @@ function _tg_stage(s, h, rates...)
     return (; potential, x, v)
 end
 
-function _tg_rk4(g, metrics, config, old, h, legacy = false)
-    rhs(s) = _tg_rhs(g, metrics, config, s, legacy).rate
+function _tg_rk4(g, metrics, config, old, h, schema = _TG_SCHEMA)
+    legacy = schema == 1
+    weights = schema < 3 ? nothing : _tg_weights(g)
+    rhs(s) = _tg_rhs(g, metrics, config, s, legacy, weights).rate
     a = rhs(old)
     b = rhs(_tg_stage(old, h / 2, a))
     c = rhs(_tg_stage(old, h / 2, b))
@@ -341,14 +351,14 @@ function _tg_rk4(g, metrics, config, old, h, legacy = false)
             throw(ArgumentError("toroidal ion flight cannot exclude a wall contact"))
     end
     result = _tg_stage(old, h, a, b, c, d)
-    _tg_endpoint(g, metrics, config, result, legacy)
+    _tg_endpoint(g, metrics, config, result, legacy, weights)
     return result
 end
 
-function _tg_publish!(st, state, opening, opening_time, time, step, dt, legacy = false)
+function _tg_publish!(st, state, opening, opening_time, time, step, dt, schema = _TG_SCHEMA)
     accepted = deepcopy(state)
     st.state, st._accepted, st.opening = state, accepted, opening
-    st._legacy_opening = legacy
+    st._opening_schema = schema
     st.opening_time, st.time, st.step, st.last_dt = opening_time, time, step, dt
     st._accepted_clock = (time, step, dt, opening_time)
     return st

@@ -1,0 +1,40 @@
+Julia 1.13.6 CPU arrowlake-s threads 1
+quadrature peak density errors 0.08732495180192124 0.08732495179411814
+live electric field relative L2 difference between quadratures 1.9765887487927992e-8
+512 density relative RMS 0.19007795214020162 SE 0.00607929062274861
+512 electric relative RMS 0.08364146090440241 SE 0.001990089310605246
+2048 density relative RMS 0.10551059977603289 SE 0.004165506471903576
+2048 electric relative RMS 0.04442254813521112 SE 0.0009998496862907173
+8192 density relative RMS 0.057957040761534406 SE 0.0017714708300730576
+8192 electric relative RMS 0.022380399625292754 SE 0.0005866939601424891
+32768 density relative RMS 0.04094446829549896 SE 0.0008901625729572084
+32768 electric relative RMS 0.010376904190736589 SE 0.0003127597639648593
+density endpoint exponent 0.3691417899604674
+
+Sampling and tracer: Test Failed at <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:95
+  Expression: 0.4 < exponent < 0.6
+   Evaluated: 0.4 < 0.3691417899604674 < 0.6
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] sampling()
+     @ Main <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:95
+   [3] top-level scope
+     @ <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:147
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:147 [inlined]
+electric endpoint exponent 0.5018070268917662
+gyroangle reference (1.193398412412912, (3.1113522385869055, 0.0, 0.3115802371070754), (0.31193262618908174, 0.0, 0.4650785274755035))
+4 orbit (a = 0.0003645923211562924, b = 0.0008230124351634243, speed = 3.0435431952469116e-11, axial = 0.0006376170327072606)
+8 orbit (a = 8.729210270081805e-5, b = 0.00019583518357427657, speed = 6.99554858485385e-11, axial = 0.00015114022808632166)
+16 orbit (a = 2.4510858274953977e-5, b = 4.849200839402127e-5, speed = 7.47589767868817e-11, axial = 3.869714892651421e-5)
+position orders [2.0623611319070654, 1.8324301367647207]
+velocity orders [2.071274247430793, 2.0138210693309366]
+axial momentum orders [2.0768024635696762, 1.9655885225194207]
+Test Summary:       | Pass  Fail  Total   Time
+Sampling and tracer |    8     1      9  11.8s
+RNG of the outermost testset: Xoshiro(0x1261c709b6b0d2bc, 0xa323bb5c2ea29539, 0xf4da8e0288a8cafb, 0xea1051cb578444d0, 0x2a83fbba52826afe)
+ERROR: LoadError: Some tests did not pass: 8 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <root>\benchmark\measurements\toroidal_grid_weights_2026_12_29\science.jl:146

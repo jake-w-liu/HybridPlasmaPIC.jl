@@ -103,9 +103,10 @@ rotating to Cartesian components at the cell centre. The first ring uses
 only its outer radial face for Bᵣ.
 
 The [particle weights](../src/coupling/toroidal_grid_particles.jl) S_cp
-are trilinear between cell centres, constant in r in the outer half cell.
-Inside the first half cell the angular stencil is mixed with a uniform
-poloidal ring of weight 1 − 2r/Δr, so the limit at the axis is unique.
+are linear in φ and [corrected for physical volume](#particle-weights-and-physical-volume)
+in r and θ. The two radial centres share a particle between them. Beyond
+the last centre its radial index stays fixed. A particle exactly on the
+axis couples uniformly to the first poloidal ring.
 The same weights gather both Cartesian fields. The synchronous equations
 used at every RK4 stage are
 
@@ -124,6 +125,80 @@ cancels it because (J − Jᵢ) · E = 0 cell by cell. These are spatial
 identities in exact arithmetic. Time integration introduces energy error,
 and floating-point rounding affects both identities. The solver does not
 enforce a separate discrete charge-continuity equation or exact angular momentum.
+
+### Particle weights and physical volume
+
+A spatially uniform population should give every cell the same density.
+This requires the integral of S_cp against physical volume to equal V_c.
+Linear interpolation alone misses that condition. For example, in units
+of Δr, the radial integral of the first ring's original shape is
+
+```text
+∫₀^{1/2} x dx + ∫_{1/2}^{3/2} x (3/2 − x) dx = 13/24 .
+```
+
+The geometric integral is 1/2. The extra 1/12 of the physical charge
+persists at every resolution, even though global charge is correct.
+The following integrations give nonnegative weights whose sum is one,
+with the required cell integrals in exact arithmetic.
+
+**Poloidal angle.** At fixed r let t run from zero to one between two
+θ centres. Write δ = Δθ, h = δ/2, M for the angle at the intervening
+face and f(t) = R₀ + r cos(M + δ(t − 1/2)). Use a right weight
+t + 2 min(t,1 − t) D and give the remainder to the left centre. Choose
+
+```text
+D = ∫ (1_{t>1/2} − t) f(t) dt / ∫ 2 min(t,1 − t) f(t) dt
+  = −r sin M (1 − sinc h) / [h (R₀ + r cos M sinc²(h/2))] ,
+```
+
+with integrals over [0,1] and sinc y = sin(y)/y. The numerator integrand
+in absolute value is half the denominator integrand. Thus |D| ≤ 1/2.
+The integral assigned to each centre equals the mass on its side of the
+face. The net angular measure for centre j at x = r/Δr is therefore
+R₀ Δθ (1 + x ηⱼ), where ηⱼ = (Δr/R₀) sinc h cos θⱼ. Inside x < 1/2
+blend these weights with the ring fractions (1 + x ηⱼ)/m, giving the
+ring a share 1 − 2x. The integral stays the same and the axis value
+is independent of the direction of approach.
+
+**Radius.** Let u run from zero to one between the radial centres
+x = b − 1/2 and b + 1/2. The remaining measure is proportional to
+gⱼ(u) = x (1 + x ηⱼ). With d = b + 1/(20b) use the outer share
+
+```text
+v = u + Cⱼ u(1 − u)
+Cⱼ = ∫ (1_{u>1/2} − u) gⱼ du / ∫ u(1 − u) gⱼ du
+   = (1 + 2b ηⱼ) / [4b (1 + d ηⱼ)] .
+```
+
+This matches the radial half-cell integrals. There is one more adjustment.
+For a straight cylinder Cⱼ = 1/(4b), so the outward shift gives an O(Δr)
+error in the first Cartesian moment near the axis. Split a fraction
+Aⱼ u(1 − u) of the **original particle's angular share** evenly between
+the two outer-ring neighbours at offsets ±k, removing it from v at j.
+The offset and coefficient are
+
+```text
+k = ceil(m/(4b)),   γ = k Δθ,   η = (Δr/R₀) sinc h
+Aⱼ = (1 − d η) / [4b (1 + d ηⱼ) (b + 1/2) (1 − cos γ)] .
+```
+
+The integral ∫ u(1 − u) gⱼ du is b (1 + d ηⱼ)/6. Each angle therefore
+sends and receives the same integrated mass. In the cylindrical limit,
+the projection onto the original ray loses exactly the extra first
+moment because the two neighbours project with cos γ. For finite R₀
+the residual radial shift on a ray is O(Δr²/(R₀ − a)). The angle γ
+is at least π/(2b) and at most π, so 1 − cos γ ≥ 1/b². Hence
+0 < Aⱼ ≤ 1/4. Also |ηⱼ| < 1/(b+1) implies −1/4 < Cⱼ < 1/2.
+These bounds make both 1 − v and v − Aⱼ u(1 − u) nonnegative.
+The physical angular displacement is of order Δr + r Δθ. The
+additional neighbours stay local under joint mesh refinement.
+
+The [sampling and tracer study](../benchmark/measurements/toroidal_grid_weights_2026_12_29/README.md)
+separates the old first-ring bias from sampling fluctuations and checks
+the Cartesian correction against an independent gyroangle integral.
+The interpolation has slope changes at faces and centres. Smooth RK4
+time orders do not automatically extend across those changes.
 
 ### Tangential current at the conductor
 
@@ -215,7 +290,7 @@ overflows, the solver recomputes the affected cells from every contributing
 marker. It sums the represented products w S and w S v exactly, then applies
 q/V before rounding. Positive cell charge that would give zero stored
 density is rejected, even with background charge. The shape coefficients
-themselves use grid precision.
+use grid precision after evaluating the geometric factors in Float64.
 
 The volume integrals of mobile charge, power and magnetic energy have
 a corresponding recovery path for products and sums outside the safe
@@ -249,7 +324,7 @@ this model. The [annulus](TOROIDAL_ANNULUS_HYBRID.md) and
 [axisymmetric solid mesh](TOROIDAL_SOLID_POISSON.md) have separate laws.
 
 One operation at a time owns the solver. All candidate arrays and endpoint
-diagnostics are built before publication. [Schema 2](../src/io/toroidal_hybrid_checkpoint.jl)
+diagnostics are built before publication. [Schema 3](../src/io/toroidal_hybrid_checkpoint.jl)
 stores the mesh parameters, fixed ion inventory and physical parameters,
 the Cartesian and potential states at the opening and closing of the last
 step, and its clock. Operations compare the live time, step count, last
@@ -261,14 +336,15 @@ and a checksum. Use trusted files and the same floating-point environment.
 Saving verifies the opening by replay. A new step uses the accepted
 endpoint and replaces the previous opening after success.
 
-Schema 1 used the base radial transfer. Its reader validates the old
-step with that transfer and checks that the endpoint also admits the
-corrected fields. A save before another accepted step retains schema 1
-for that opening. New diagnostics and new steps use the corrected
-operator. Once the next step succeeds, both formats write schema 2.
-An unadvanced record has no step to replay and can be saved immediately
-as schema 2. The corrected trajectory can differ from continuation in
-the old executable.
+Schema 1 used the base field transfer, schema 2 the PEC correction.
+Both used the original linear particle weights. Each historical step
+replays with its own field and particle maps. Its endpoint must also
+admit the current diagnostics. Saving before another accepted step
+retains the old schema for that opening. Diagnostics and new steps
+use the PEC correction and physical-volume particle weights. Once
+the next step succeeds, both formats write schema 3. An unadvanced
+record has no step to replay and can be saved immediately as schema 3.
+The trajectory can differ from continuation in the old executable.
 
 ## Checks after the PEC correction
 

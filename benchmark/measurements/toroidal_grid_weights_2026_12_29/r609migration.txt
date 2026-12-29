@@ -1,0 +1,5 @@
+raw passed schema 2 replay, resave and migration to 3
+archive passed schema 2 replay, resave and migration to 3
+Test Summary:                                                             | Pass  Total  Time
+Previous writer, verify the old opening and continue with current weights |   24     24  5.4s
+exit = 0

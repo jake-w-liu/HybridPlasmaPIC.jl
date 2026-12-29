@@ -1,0 +1,5 @@
+Float32 21600 points, worst sum error 9.648965715314262e-8
+Float64 21600 points, worst sum error 6.894484982922222e-14
+Test Summary:                                                             | Pass  Total  Time
+All shape branches, first and last half cell, seams and thin central hole |  144    144  0.7s
+exit = 0

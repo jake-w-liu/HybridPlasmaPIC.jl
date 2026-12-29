@@ -2650,6 +2650,18 @@ modes. The same primitive passed with default compilation. MPI
 reader and duplicate-device refusal checks do not establish transport,
 failure recovery, restart or performance across physical devices.
 
+#### Physical-volume correction on ToroidalGrid
+
+[Volume and wave experiments](../benchmark/measurements/toroidal_grid_weights_2026_12_29/README.md) found a persistent 13/12 charge
+ratio on the first ring. Correcting radial mass alone reduced the bias
+but gave position order 0.77. A symmetric angular adjustment restored
+orders above 1.84 on both tracer trajectories. The final map uses the
+same weights in both directions. All 43,200 support samples passed.
+Both Julia patch releases passed 10,147 neighboring assertions each.
+Schema 2 used its original writer. Schema 1 used the historical replay
+operator in that writer. Both continued in schema 3 after an accepted
+step. Full M037 boundary and backend qualification remains separate.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

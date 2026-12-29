@@ -102,6 +102,79 @@ end
     @test_throws "unresolved" toroidal_metrics(g)
 end
 
+# Independent composite Gauss quadrature of r (R₀ + r cos θ) dr dθ dφ.
+# Split at the centres and faces. Three radial points integrate a quartic.
+# Eight angular points resolve the smooth trigonometric factor on each
+# half interval. One sample at each φ centre integrates the periodic hat.
+function uniform_population(g::ToroidalGrid{T}) where {T}
+    n, m, l = gridsize(g)
+    rrule = ((-sqrt(3 / 5), 5 / 9), (0.0, 8 / 9), (sqrt(3 / 5), 5 / 9))
+    trule = (
+        (0.1834346424956498, 0.3626837833783620),
+        (0.5255324099163290, 0.3137066458778873),
+        (0.7966664774136267, 0.2223810344533745),
+        (0.9602898564975363, 0.1012285362903763),
+    )
+    p = ParticleSet{3,T}(4n * m * l * 3 * 8)
+    dr, dt, dp = Float64(g.dr), 2π / m, 2π / l
+    index = 0
+    for k = 0:l-1, j = 0:2m-1, i = 0:2n-1
+        for (u, wr) in rrule, (v, wt) in trule, sign in (-1, 1)
+            index += 1
+            r, t = (2i + 1 + u) * dr / 4, (2j + 1 + sign * v) * dt / 4
+            R = g.R0 + r * cos(t)
+            p.x[1][index] = R * cos(k * dp)
+            p.x[2][index] = R * sin(k * dp)
+            p.x[3][index] = r * sin(t)
+            p.v[3][index] = 1
+            p.weight[index] = wr * wt * dr * dt * dp * r * R / 16
+        end
+    end
+    return p
+end
+
+@testset "A uniform physical population stays uniform up to the axis and wall" begin
+    for T in (Float32, Float64), (R0, m, l) in ((2.75, 5, 4), (1.01, 4, 3))
+        g = ToroidalGrid(R0, 1, 3, m, l; T)
+        p = uniform_population(g)
+        st = ToroidalHybridPIC(g, p)
+        s = snapshot(st)
+        # Each cell receives hundreds of rounded products in grid precision.
+        @test maximum(abs, s.density .- 1) < 512eps(T)
+        @test maximum(j -> abs(j[3] - 1), s.ion_current) < 512eps(T)
+        # Integrating an arbitrary gathered field against the population
+        # must reproduce its physical-volume integral, including the fan.
+        rng = Xoshiro(247)
+        field = [Tuple(randn(rng, T, 3)) for i = 1:3, j = 1:m, k = 1:l]
+        weights = H._tg_weights(g)
+        power = sum(eachindex(p.weight)) do i
+            shape = H._tg_shape(g, st.state.x[i], weights)
+            Float64(p.weight[i]) * H._tg_gather(g, field, shape, weights)[3]
+        end
+        volume = toroidal_metrics(g).volume
+        expected = sum(volume[I[1], I[2]] * field[I][3] for I in CartesianIndices(field))
+        @test abs(power - expected) <= 128eps(T) * sum(volume) * l
+    end
+end
+
+@testset "The first Cartesian moment has no leading radial shift" begin
+    # In the cylindrical limit the gathered transverse position on a ray
+    # is r, even on the innermost intervals. Curvature adds O(dr²/R₀).
+    for m in (7, 8)
+        g = ToroidalGrid(2^20, 1, 4, m, 3)
+        field = [(r * cos(t), r * sin(t), 1.0) for r in g.r, t in g.θ, _ in g.φ]
+        weights = H._tg_weights(g)
+        for b = 1:3
+            r = b * g.dr
+            shape = H._tg_shape(g, (g.R0 + r, 0.0, 0.0), weights)
+            x, z, unit = H._tg_gather(g, field, shape, weights)
+            @test abs(x - r) < g.dr^2 / g.R0
+            @test abs(z) <= 8eps()
+            @test abs(unit - 1) <= 8eps()
+        end
+    end
+end
+
 function fresh(; dt_scale = 1.0)
     g = ToroidalGrid(3.5, 1.25, 4, 7, 9)
     p = ParticleSet{3,Float64}(3; q = 1.7, m = 0.7)
@@ -348,7 +421,9 @@ end
         s -> step!(s, s.step == 0 ? 1 / 128 : 1 / 64);
         refused = [
             "replayed step" => change,
-            "schema" => s -> merge(s, (schema = 3,)),
+            "schema" => s -> merge(s, (schema = 4,)),
+            "schema" => s -> merge(s, (schema = 3.0,)),
+            "schema" => s -> merge(s, (schema = 2,)),
             "schema" => s -> merge(s, (schema = 1,)),
             "phase" => s -> merge(s, (phase = :cartesian_ions_edge_potential_rk4,)),
             "inventory" => s -> merge(s, (configuration = merge(s.configuration, (m = 1.0,)),)),
@@ -358,24 +433,26 @@ end
     )
 end
 
-@testset "A schema 1 opening survives until the first new step" begin
+@testset "A schema $schema opening survives until the first new step" for schema in (1, 2)
     in_directory() do dir
         raw, archive = joinpath(dir, "old"), joinpath(dir, "archive")
         st = step!(fresh(), 1 / 128)
         save_checkpoint(raw, st)
         current = deserialize(raw)
-        @test current.schema === 2
+        @test current.schema === 3
         legacy = H._tg_rk4(
             st.mesh,
             toroidal_metrics(st.mesh),
             st.configuration,
             st.opening,
             st.last_dt,
-            true,
+            schema,
         )
         @test !isequal(legacy, current.state)
-        old =
-            merge(current, (schema = 1, phase = :cartesian_ions_edge_potential_rk4, state = legacy))
+        phase =
+            schema == 1 ? :cartesian_ions_edge_potential_rk4 :
+            :cartesian_ions_edge_potential_pec_rk4
+        old = merge(current, (; schema, phase, state = legacy))
         serialize(raw, merge(old, (state = current.state,)))
         check_rejected(() -> load_checkpoint!(st, raw), "replayed step", st)
         serialize(raw, old)
@@ -393,7 +470,7 @@ end
             step!(model, 1 / 64)
             @test isequal(model.state, expected)
             save_checkpoint(raw, model)
-            @test deserialize(raw).schema === 2
+            @test deserialize(raw).schema === 3
         end
     end
 end

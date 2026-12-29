@@ -66,12 +66,54 @@ end
     return rest < 0 || rest^2 < 4d^2 * U
 end
 
-function _tg_shape(g::ToroidalGrid{T}, x) where {T}
+# The ordinary linear cloud gives a uniform physical population 13/12
+# of the true charge on the first ring. Match the mass on the two sides
+# of each face, first in θ at fixed r, then in r for each receiving θ
+# cell. See docs/TOROIDAL_GRID_HYBRID.md for the integral identities.
+function _tg_weights(g::ToroidalGrid{T}) where {T}
+    n, m, _ = gridsize(g)
+    radial = Matrix{NTuple{2,T}}(undef, n - 1, m)
+    offset = [cld(m, 4b) for b = 1:n-1]
+    fan = Vector{T}(undef, m)
+    polar = Vector{NTuple{2,Float64}}(undef, m)
+    # Evaluate the geometric coefficients in Float64 even for a Float32
+    # mesh. On a thin central hole the angular denominator can be small.
+    x = π / m
+    mean = sin(x) / x
+    alpha = (sin(x / 2) / (x / 2))^2
+    beta = x < 1e-3 ? x * (1 / 6 - x^2 / 120) : (1 - mean) / x
+    for j = 1:m
+        s, c = sincos((2j - 1) * x)
+        polar[j] = (-s * beta, c * alpha)
+        eta = Float64(g.dr) / g.R0 * mean * cos(2(j - 1) * x)
+        fan[j] = eta / 2
+        for b = 1:n-1
+            # The outward correction would shift a linear Cartesian
+            # field by O(dr) near the axis. Move a share of the outer
+            # weight symmetrically in angle to cancel this first moment.
+            center = b + 1 / (20b)
+            scale = 4b * (1 + center * eta)
+            gap = 2sinpi(offset[b] / m)^2
+            shift = (1 + 2b * eta) / scale
+            share = (1 - center * Float64(g.dr) / g.R0 * mean) / (scale * (b + 0.5) * gap)
+            radial[b, j] = (T(shift), T(share))
+        end
+    end
+    return (; radial, fan, polar, offset)
+end
+
+function _tg_shape(g::ToroidalGrid{T}, x, weights = _tg_weights(g)) where {T}
     n, m, l = gridsize(g)
     _tg_inside(g, x) || throw(ArgumentError("toroidal ion reaches or leaves its outer wall"))
     major = hypot(x[1], x[2]) - g.R0
     r = hypot(major, x[3])
     j, dt = iszero(r) ? (1, zero(T)) : _tg_angle(x[3], major, g.dθ, m)
+    if !isnothing(weights)
+        # Piecewise linear between 0, the weighted face value and 1.
+        a, b = weights.polar[j]
+        ratio = Float64(r) / g.R0
+        dt += 2min(dt, 1 - dt) * T(a * ratio / (1 + b * ratio))
+    end
     k, dp = _tg_angle(x[2], x[1], g.dφ, l)
     radial = r / g.dr
     u = clamp(radial - T(0.5), zero(T), T(n - 1))
@@ -81,21 +123,45 @@ end
 
 # The exact same weights enter deposition and interpolation. Reducing a
 # value instead of accumulating into a captured variable avoids boxed sums.
-@inline function _tg_reduce(f::F, result, g, s) where {F}
+@inline function _tg_reduce(f::F, result, g, s, weights) where {F}
     _, m, l = gridsize(g)
     i, j, k = s.radial, s.theta, s.phi
+    jp = _tg_next(j, m)
+    first = second = s.dr
+    left = right = zero(s.dr)
+    offset = 0
+    # Schemas 1 and 2 replay the original linear cloud.
+    if !isnothing(weights)
+        factor = s.dr * (1 - s.dr)
+        a, b = weights.radial[i, j]
+        c, d = weights.radial[i, jp]
+        first += factor * a
+        second += factor * c
+        left, right = factor * b, factor * d
+        offset = weights.offset[i]
+    end
     for (b, wb) in ((k, 1 - s.dp), (_tg_next(k, l), s.dp))
         iszero(wb) && continue
         if s.ring > 0
             w = wb * s.ring / m
             for a = 1:m
-                result = f(result, CartesianIndex(1, a, b), w)
+                # In the first half-cell the ring has the angular mass
+                # fractions at the ion radius, uniform at the axis.
+                share = isnothing(weights) ? w : w * (1 + (1 - s.ring) * weights.fan[a])
+                result = f(result, CartesianIndex(1, a, b), share)
             end
         end
-        for (a, wa) in ((j, 1 - s.dt), (_tg_next(j, m), s.dt))
+        for (a, wa, outer, share) in ((j, 1 - s.dt, first, left), (jp, s.dt, second, right))
             w = (1 - s.ring) * wb * wa
-            result = f(result, CartesianIndex(i, a, b), w * (1 - s.dr))
-            result = f(result, CartesianIndex(i + 1, a, b), w * s.dr)
+            result = f(result, CartesianIndex(i, a, b), w * (1 - outer))
+            result = f(result, CartesianIndex(i + 1, a, b), w * (outer - share))
+            if !iszero(share)
+                minus = a > offset ? a - offset : a - offset + m
+                plus = a + offset > m ? a + offset - m : a + offset
+                half = w * (share / 2)
+                result = f(result, CartesianIndex(i + 1, minus, b), half)
+                result = f(result, CartesianIndex(i + 1, plus, b), half)
+            end
         end
     end
     return result
@@ -113,13 +179,14 @@ end
     config,
     shapes,
     velocity,
+    weights,
 )
     T = eltype(density)
     cells = Dict{CartesianIndex{3},Tuple{_ExactProductSum,NTuple{3,_ExactTripleSum}}}()
     for p in eachindex(shapes)
         weight = config.weight[p]
         iszero(weight) && continue
-        _tg_reduce(nothing, g, shapes[p]) do _, cell, fraction
+        _tg_reduce(nothing, g, shapes[p], weights) do _, cell, fraction
             (iszero(fraction) || !recover[cell]) && return nothing
             amount, fluxes = get!(cells, cell) do
                 (_ExactProductSum(), ntuple(_ -> _ExactTripleSum(), 3))
@@ -140,36 +207,46 @@ end
     return nothing
 end
 
-function _tg_moments(g::ToroidalGrid{T}, metrics, config, shapes, velocity) where {T}
+# For positive dq, rounding is monotone in the magnitude of each finite
+# velocity component. One product with the smallest nonzero factor checks
+# the lower limit for dq and all nonzero components of dq*v at once.
+@inline function _tg_least_factor(v::NTuple{3,T}) where {T}
+    factor = one(T)
+    for x in v
+        factor = min(factor, ifelse(iszero(x), one(T), abs(x)))
+    end
+    return factor
+end
+
+function _tg_moments(g::ToroidalGrid{T}, metrics, config, shapes, velocity, weights) where {T}
     density = zeros(T, gridsize(g))
     current = fill(_tg_zero(T), gridsize(g))
     # Recover each affected cell from all its contributors. One subnormal
     # marker leaves the rest of the mesh on the ordinary path.
     recover = falses(gridsize(g))
     for p in eachindex(shapes)
-        charge = config.q * config.weight[p]
+        weight = config.weight[p]
+        iszero(weight) && continue
+        charge = config.q * weight
         v = velocity[p]
-        normal = _kinetic_normal_product(config.q, config.weight[p], charge)
-        _tg_reduce(nothing, g, shapes[p]) do _, cell, fraction
+        least = _tg_least_factor(v)
+        normal = _kinetic_normal_product(config.q, weight, charge)
+        _tg_reduce(nothing, g, shapes[p], weights) do _, cell, fraction
             iszero(fraction) && return nothing
             dq = charge * fraction
             dj = dq .* v
             density[cell] += dq
             current[cell] = current[cell] .+ dj
-            ok =
-                normal &
-                _kinetic_normal_product(charge, fraction, dq) &
-                _kinetic_normal_product(dq, v[1], dj[1]) &
-                _kinetic_normal_product(dq, v[2], dj[2]) &
-                _kinetic_normal_product(dq, v[3], dj[3]) &
-                isfinite(density[cell]) &
-                all(isfinite, current[cell])
-            ok || (recover[cell] = true)
+            normal & (dq * least >= 2floatmin(T)) || (recover[cell] = true)
             nothing
         end
     end
+    # A nonfinite partial sum stays nonfinite through all additions.
+    for cell in eachindex(density)
+        isfinite(density[cell]) & all(isfinite, current[cell]) || (recover[cell] = true)
+    end
     if any(recover)
-        _tg_exact_moments!(density, current, recover, g, metrics, config, shapes, velocity)
+        _tg_exact_moments!(density, current, recover, g, metrics, config, shapes, velocity, weights)
     end
     for cell in CartesianIndices(density)
         if !recover[cell]
@@ -188,8 +265,8 @@ function _tg_moments(g::ToroidalGrid{T}, metrics, config, shapes, velocity) wher
     return density, current
 end
 
-function _tg_gather(g::ToroidalGrid{T}, field, shape) where {T}
-    return _tg_reduce(_tg_zero(T), g, shape) do value, cell, fraction
+function _tg_gather(g::ToroidalGrid{T}, field, shape, weights = _tg_weights(g)) where {T}
+    return _tg_reduce(_tg_zero(T), g, shape, weights) do value, cell, fraction
         value .+ fraction .* field[cell]
     end
 end

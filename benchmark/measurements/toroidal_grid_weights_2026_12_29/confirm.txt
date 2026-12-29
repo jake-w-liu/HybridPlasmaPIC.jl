@@ -1,0 +1,22 @@
+Formatter 1.0.62
+checked src/coupling/toroidal_grid_particles.jl
+checked src/models/toroidal_hybrid_pic.jl
+checked src/io/toroidal_hybrid_checkpoint.jl
+checked test/models/toroidal_hybrid_pic.jl
+checked benchmark/measurements/toroidal_grid_weights_2026_12_29
+raw passed schema 1 replay, resave and migration to 3
+archive passed schema 1 replay, resave and migration to 3
+Test Summary:                                                             | Pass  Total  Time
+Previous writer, verify the old opening and continue with current weights |   24     24  4.3s
+raw passed schema 2 replay, resave and migration to 3
+archive passed schema 2 replay, resave and migration to 3
+Test Summary:                                                             | Pass  Total  Time
+Previous writer, verify the old opening and continue with current weights |   24     24  0.5s
+[testset] depth=1 seconds=2.0 compile=1.8 name=meshes/curvilinear_mesh.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=A uniform physical population stays uniform up to the axis and wall
+[testset] depth=2 seconds=2.1 compile=2.0 name=Wall exclusion, clock provenance and weighted range in Float32
+[testset] depth=2 seconds=1.7 compile=0.5 name=Rejection, recovery and latest-step replay
+[testset] depth=1 seconds=8.4 compile=6.3 name=models/toroidal_hybrid_pic.jl
+[testset] depth=0 seconds=10.7 compile=8.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1042   1042  10.7s

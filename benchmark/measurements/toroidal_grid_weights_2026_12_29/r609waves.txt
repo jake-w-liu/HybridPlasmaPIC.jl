@@ -1,0 +1,11 @@
+Julia 1.13.5 CPU arrowlake-s threads 1
+highest angular frequency 3.1544008358896574 final time 0.6340348307179947 reference norms [0.21837265597883151, 2.329444898634753, 1.5060116938377306]
+2 steps, relative flux, velocity and displacement errors [0.0015587770423359881, 5.1623195383421576e-5, 8.056090481630992e-5]
+4 steps, relative flux, velocity and displacement errors [9.745718886332881e-5, 4.14473071095738e-6, 4.62499503378767e-6]
+8 steps, relative flux, velocity and displacement errors [6.070564312510948e-6, 2.874510188165068e-7, 2.737539229015679e-7]
+orders [3.9995021697142383, 3.6386691685051518, 4.122556165392534]
+orders [4.00486606976818, 3.849890321582969, 4.07850027266143]
+max relative perturbation energy change over eight fastest periods 1.1146495171310278e-8
+Test Summary:                                         | Pass  Total  Time
+Interacting cold ions and magnetic waves in the torus |    6      6  7.3s
+exit = 0
