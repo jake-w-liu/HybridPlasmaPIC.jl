@@ -150,3 +150,36 @@ end
         end
     end
 end
+
+@testset "Lost electric sample $charge_sum" for charge_sum in (nothing, :signed_bins)
+    # The coincident pair cancels identically. A spike Q at node one
+    # gives E = (0,Q/π,0,-Q/π) after projecting DC and Nyquist. At x
+    # the CIC product x*E[2] vanishes, yet q/m = 1/Q gives a normal
+    # opening half kick of x/(2π). Check both halves of the interval.
+    Q = 0x1p-550
+    x = 0x1p-540
+    function build(late)
+        rows = [ParticleSet{1,Float64}(1; q, m = Q) for q in (1.0, -1.0)]
+        for p in rows
+            p.weight[1] = 0x1p-250
+            p.x[1][1], p.v[1][1] = late ? (0.0, x) : (x, 0.0)
+        end
+        source = ParticleSet{1,Float64}(1)
+        source.weight[1] = Q
+        push!(rows, source)
+        for (i, p) in enumerate(rows)
+            p.id[1] = i
+        end
+        init!(cuda_electrostatic_stepper((4,), (4.0,), map(resident, rows); dt = 1.0, charge_sum))
+    end
+    for late in (false, true)
+        st = build(late)
+        before = snapshot(st)
+        e = charge_sum === nothing ? before.fields.Ex : before.fields.E[1]
+        @test e[2] ≈ Q / π rtol = 4eps()
+        @test iszero(e[1]) && iszero(x * e[2])
+        @test isfinite(x / (2π)) && x / (2π) >= floatmin(Float64)
+        @test_throws ArgumentError step!(st)
+        @test isequal(snapshot(st), before)
+    end
+end

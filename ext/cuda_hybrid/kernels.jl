@@ -114,19 +114,19 @@ function _ch_gather!(status, out, field, x, L, dx, n, shape, count)
             _ch_flag!(status, 3, p, 0)
             return nothing
         end
-        value = _CH._gather_vector_stencil(
+        value, lost = _CH._gather_vector_stencil(
             st,
             (n,),
             CartesianIndices((length(st[1][2]),)),
             Float64,
             Val(:periodic),
-            Val(false),
+            Val(:loss_flags),
             _CUDARNOps(),
         ) do idx
             @inbounds (field[1][idx[1]], field[2][idx[1]], field[3][idx[1]])
         end
         @inbounds for c = 1:3
-            _ch_supported(value[c]) || _ch_flag!(status, 3, p, c)
+            !lost[c] && _ch_supported(value[c]) || _ch_flag!(status, 3, p, c)
             out[c][p] = value[c]
         end
     end

@@ -47,3 +47,59 @@ selection. Only these corrected runs count.
 ```sh
 julia --startup-file=no --threads=1,0 --compiled-modules=existing --project="$CUDA_ENV" -O1 --check-bounds=yes --heap-size-hint=1G test/runtests.jl coupling/deposit coupling/shapes device/cuda_coupling device/cuda_electrostatic_replay device/cuda_models device/cuda_primitives
 ```
+
+## Weighted samples and neutral markers
+
+A nonzero field at a positive CIC weight can round to zero before
+multiplication by q/m. With x = 2⁻⁵⁴⁰, E = 2⁻⁵⁵⁰/π, m = 2⁻⁵⁵⁰, q = 1
+and unit interval, xE disappears but the half kick x/(2π) is normal.
+Each component now records loss after the existing retry in the wider
+type. A zero field, a zero shape factor and cancellation among retained
+terms stay admissible. [range.jl](range.jl) exercises 54 cases across
+opening, closing and normal conditions with 450 assertions. It covers
+both precisions, D1 to D3, ordinary charge, signed charge and signed
+charge with proper velocity. The failure cases check an unchanged
+snapshot, zero-duration recovery, device context and stream.
+
+The charge-aware treatment is necessary. A neutral marker drifts
+without an electric kick or current work. A zero-weight **charged**
+marker still probes the field. In the implicit solver both alternating
+velocity buffers must receive the neutral velocity. Always copying the
+velocity changed the sign of some stored zeros and two historical
+reads failed in the first trial. The corrected predictor retains the
+old signed-zero arithmetic when an opening component is negative zero.
+
+Review 239 exercised the charged guard plus neutral corrections on the
+`c4ccdbaa` device sources. [6.4.1](a239final641.txt) passed 338 assertions
+and [6.6.0](a239final6.txt) passed 2,630 with a larger adjacent selection.
+Both loaded all four 6.4.1 historical checkpoints. The whole snapshot
+includes CUDA.jl and cuFFT.jl version strings, so the raw cross-version
+equality diagnostic in the second log was false. A successful load
+itself checks the previous interval against the receiving runtime.
+
+## Waves and cost of the guard
+
+[run.jl](run.jl) combines the charged cases with [paired.jl](paired.jl)
+and [physics.jl](physics.jl). On both [6.4.1](r555probe641.txt) and
+[6.6.0](r555probe6.txt), the initial guard on `c4ccdbaa` passed 474
+coupling and timing checks and 1,548 physics checks. The signed CGL
+waves had observed orders 1.988–2.002 for the magnetic field and
+2.013–2.054 for velocity. Mixed Nyquist diffusion gave 4.215–5.038.
+The smooth wave tests exercise restart in both formats.
+
+The initial guard increased median paired D3 PCS time by factors of
+1.279 and 1.327 in Float32, and 1.278 and 1.364 in Float64. Results
+were identical for the normal inputs. Each of the eight comparisons per
+release used 65,537 markers and 33 alternating pairs of 16 launches
+per kernel. There were zero reported device allocations for every timed
+batch. Host bytes refer to batches. Latencies on this shared system
+include synchronization. [verify.py](verify.py) reproduces the
+[ratios and convergence orders](summary.txt).
+
+Set HPIC_GATHER_BASE to a checkout of `a4704b93` for the comparison
+to the earlier kernel. The driver loads its gather functions into a
+private module alongside the updated kernel.
+
+```sh
+julia --startup-file=no --threads=1,0 --compiled-modules=existing --project="$CUDA_ENV" -O1 --check-bounds=yes --heap-size-hint=1G benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/run.jl
+```

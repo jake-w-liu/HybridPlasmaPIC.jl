@@ -39,7 +39,11 @@ s = cuda_implicit_em_host_snapshot(st)
 Supply a single resident particle set or a vector. All leaves must
 use CUDA device memory, the same context and the precision of the
 domain lengths. Use a Boolean sequence for `mobile`. A stationary
-population contributes charge only. Optional `E` and `B` seeds each
+population contributes charge only. Mobile neutral markers drift
+without a force or a contribution to either work sum at the markers.
+The predictor preserves the earlier arithmetic for negative zero
+velocities so their signs replay exactly. A charged tracer with zero
+weight still responds to the fields. Optional `E` and `B` seeds each
 contain three device arrays of the grid shape. Initialization projects
 the fields onto the charge and divergence constraints, preserving the
 mean modes. A nonzero mean charge beyond the absolute Gauss tolerance

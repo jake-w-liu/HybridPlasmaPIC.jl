@@ -776,7 +776,7 @@ function _cpem_enqueue_work!(s, first, midpoints, h, c2, active = s)
     digits = s.work_digits
     fill!(digits, 0)
     for (i, (ps, m, x)) in enumerate(zip(active.species, active.motion, midpoints))
-        s.configuration.mobile[i] || continue
+        s.configuration.mobile[i] && !iszero(ps.q) || continue
         _ch_enqueue!(
             s,
             "implicit EM particle work",

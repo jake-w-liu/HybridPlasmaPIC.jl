@@ -220,19 +220,19 @@ function _aoh_gather!(status, out, field, x, L, dx, n, count)
             _ch_flag!(status, 3, p, 0)
             return nothing
         end
-        value = _CH._gather_vector_stencil(
+        value, lost = _CH._gather_vector_stencil(
             (row,),
             (n,),
             CartesianIndices((2,)),
             Float64,
             Val(:fold_x),
-            Val(false),
+            Val(:loss_flags),
             _CUDARNOps(),
         ) do index
             @inbounds (field[1][index[1]], field[2][index[1]], field[3][index[1]])
         end
         for c = 1:3
-            _ch_supported(value[c]) || _ch_flag!(status, 3, p, c)
+            !lost[c] && _ch_supported(value[c]) || _ch_flag!(status, 3, p, c)
             @inbounds out[c][p] = value[c]
         end
     end

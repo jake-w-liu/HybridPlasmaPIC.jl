@@ -183,6 +183,21 @@ end
     sampled = only(Array(out[1]))
     @test sampled ≈ Float64(strength * tail) rtol = 8eps(Float64)
     @test weight * sampled ≈ grid * strength rtol = 8eps(Float64)
+    # A much weaker field can leave the same contribution outside
+    # Float64 range even after multiplying the field first.
+    field[1][3, 3, 3] = 0x1p-40
+    CUDA.@cuda fastmath = false threads = 256 K._cx_gather!(
+        status,
+        out,
+        map(dev, field),
+        x,
+        dx,
+        n,
+        PCS(),
+        1,
+    )
+    @test Array(status) == [3, 1, 1]
+    fill!(status, 0)
     # The same stencil with unit weight has an unrepresentable contribution.
     CUDA.@cuda fastmath = false threads = 256 K._cx_deposit!(
         status,
@@ -502,5 +517,55 @@ end
                                                           ((1, Float64), (3, Float32), (3, Float64))
     for count in (0, 1, 2, 255, 256, 257, 513)
         check_cuda_motion(T, count, D)
+    end
+end
+
+@testset "Resident Float64 gathers preserve the range of weighted fields" begin
+    x = dev([0x1p-540])
+    field = map(dev, (zeros(4), [0.0, 0x1p-550, 0.0, 0.0], zeros(4)))
+    out = ntuple(_ -> dev(zeros(1)), 3)
+    status = dev(zeros(Int64, 3))
+    CUDA.@cuda fastmath = false threads = 32 K._ch_gather!(
+        status,
+        out,
+        field,
+        x,
+        4.0,
+        1.0,
+        4,
+        CIC(),
+        1,
+    )
+    @test Array(status) == [3, 1, 2]
+    fill!(status, 0)
+    CUDA.@cuda fastmath = false threads = 32 K._aoh_gather!(status, out, field, x, 3.0, 1.0, 4, 1)
+    @test Array(status) == [3, 1, 2]
+    for d = 1:3
+        n = ntuple(j -> j == d ? 4 : 2, d)
+        dx = ntuple(_ -> 1.0, d)
+        data = ntuple(_ -> zeros(n), 3)
+        selectdim(data[d], d, 2) .= 0x1p-550
+        for pos in (0.0, 0x1p-540, 0x1p-472)
+            # The first and third samples are exactly zero and the
+            # smallest normal value, respectively. Only the middle fails.
+            coords = ntuple(j -> dev([j == d ? pos : 0.0]), d)
+            fill!(status, 0)
+            CUDA.@cuda fastmath = false threads = 32 K._cx_gather!(
+                status,
+                out,
+                map(dev, data),
+                coords,
+                dx,
+                n,
+                CIC(),
+                1,
+            )
+            if pos == 0x1p-540
+                @test Array(status) == [3, 1, d]
+            else
+                @test all(iszero, Array(status))
+                @test only(Array(out[d])) == pos * 0x1p-550
+            end
+        end
     end
 end

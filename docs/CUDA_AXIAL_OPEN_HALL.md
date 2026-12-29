@@ -58,7 +58,8 @@ Folded CIC places charge and charge-weighted velocity on the axial nodes
 and gathers fields with the same shape. A positive axial position whose
 ratio to the cell width vanishes lies outside the supported chart.
 Both device coupling and checkpoint moment replay check this condition.
-The second-order summation-by-parts
+A gather rejects a nonzero weighted field sample lost to zero before
+the kick. The second-order summation-by-parts
 (SBP) derivative uses one-sided rows at the two ends, spacing `dx` in the
 interior quadrature, and `dx/2` as each endpoint volume per unit transverse
 area. The moments are charge-equivalent density `n` and charge-weighted ion

@@ -224,6 +224,61 @@ function rollback(T, variable_dt)
     end
 end
 
+@testset "Neutral tracer on a small spline tail" for (T, n, shape, x) in (
+    (Float64, (5, 3), CIC(), 0x1p-600),
+    (Float32, (5, 3, 3), PCS(), 2.0f0^-120),
+)
+    # The small corner weight underflows in Float64. This tracer is
+    # stationary while a charged beam needs several nonlinear trials.
+    # The neutral row must give identical work, fields and velocities
+    # on both alternating trial buffers.
+    tail = shape isa CIC ? BigFloat(x)^2 : (BigFloat(x)^3 / 6)^3
+    @test tail > 0 && iszero(Float64(tail))
+    st = oscillator(n, T, shape, 2, true)
+    tracer = last(st.species)
+    for d in eachindex(n)
+        copyto!(tracer.x[d], T[x, 1/16])
+        copyto!(tracer.v[d], T[0, (-1)^d*512])
+    end
+    init!(st)
+    start = snapshot(st)
+    ref = init!(oscillator(n, T, shape, 2, true))
+    expected = snapshot(step!(ref))
+    saved = snapshot(step!(st))
+    @test saved.latest.iterations > 1
+    @test isequal(saved.latest, expected.latest)
+    @test isequal(saved.fields, expected.fields)
+    @test isequal(first(saved.species), first(expected.species))
+    @test isequal(last(saved.species).v, last(start.species).v)
+    @test all(axis -> first(axis) == x, last(saved.species).x)
+    mktempdir() do dir
+        path = joinpath(dir, "neutral")
+        save_checkpoint(path, st)
+        next = snapshot(step!(st; dt = T(1 / 16)))
+        load_checkpoint!(st, path)
+        @test isequal(snapshot(st), saved)
+        @test isequal(snapshot(step!(st; dt = T(1 / 16))), next)
+    end
+end
+
+@testset "Implicit neutral velocity signs on a second trial" for T in (Float32, Float64)
+    # The original axial predictor adds the signed zero impulse to
+    # the opening velocity. Old files replay that same operation.
+    for direction in (-1, 1)
+        st = oscillator((3,), T, CIC(), 1, false)
+        fill!(first(st.species).v[2], T(direction / 8))
+        tracer = last(st.species)
+        fill!(tracer.v[1], zero(T))
+        fill!(tracer.v[2], -zero(T))
+        init!(st)
+        s = snapshot(step!(st))
+        @test s.latest.iterations > 1
+        @test all(isequal(-zero(T)), last(s.opening.species).v[2])
+        expected = direction > 0 ? zero(T) : -zero(T)
+        @test all(isequal(expected), last(s.species).v[2])
+    end
+end
+
 @testset "Common implicit particle and Maxwell substeps" begin
     for T in (Float32, Float64), variable in (false, true)
         for (cycles, n, shape) in ((2, (5,), CIC()), (3, (5, 3), TSC()), (4, (5, 3, 3), PCS()))

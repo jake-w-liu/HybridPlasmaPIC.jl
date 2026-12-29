@@ -886,8 +886,12 @@ separately. A field of 2⁸⁹⁰ at that corner contributes
 factor into the field preserves the term. The CPU and CUDA tests use
 a marker of weight 2²⁰⁰ to check the adjoint work of 2427.259259259259.
 Device deposition tests the smallest nonzero per-axis weights in the
-same order as the scatter. An unrepresentable final contribution still
-raises an error. In a shared-host run, the median CPU Float64 3D PCS
+same order as the scatter. The Cartesian and specialized D1 hybrid
+gathers also reject a weighted field sample that vanishes despite a
+nonzero field and nonzero represented shape factors. They check the
+sample after retrying a tiny tensor weight with the field first. An
+exactly zero factor or cancellation between samples remains valid.
+In a shared-host run, the median CPU Float64 3D PCS
 vector gather for 2048 markers increased from about 514 to 546 μs.
 Normal-range results were bitwise unchanged with zero heap allocations.
 

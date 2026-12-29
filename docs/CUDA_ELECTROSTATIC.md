@@ -47,7 +47,13 @@ transport. The example supplies no general stability or accuracy bound.
 A nonzero [CIC displacement](../benchmark/measurements/cuda_explicit_cic_2026_12_29/README.md) that vanishes
 in the cell coordinate can still carry ordinary charge. The solver
 rejects that stencil before publication. Finite pair replay also
-checks the quotient when reconstructing charge.
+checks the quotient when reconstructing charge. Each charged half kick also rejects
+a nonzero weighted field sample lost to zero before the charge-to-mass
+factor can act. For example, with a CIC weight of 2⁻⁵⁴⁰, a field of
+2⁻⁵⁵⁰/π and q/m = 2⁵⁵⁰, the Float64 sample vanishes even though the
+acceleration is 2⁻⁵⁴⁰/π. A rejected kick leaves the accepted state intact.
+Neutral markers skip the electric gather in both half kicks. They
+still drift and participate in any configured endpoint sources.
 
 The particle, length and field types must agree. Use the vector of
 device populations or a single population. In D2 for example,

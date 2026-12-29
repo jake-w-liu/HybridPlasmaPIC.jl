@@ -108,27 +108,30 @@ function _cx_particles!(status, x, v, weight, L, offsets, primed, count)
     return nothing
 end
 
-@inline function _cx_force_at(status, field, x::NTuple{D}, dx, n, shape, p) where {D}
+@inline function _cx_force_at(status, field, x::NTuple{D}, dx, n, shape, p, active = true) where {D}
     # Use the same represented weights and wide products as scatter. A
     # tensor weight below Float32 range can still give a normal force.
     st = map(_cx_stencil(status, shape, x, p, dx, n)) do (base, weights)
         (base, map(Float64, weights))
     end
     stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
-    result = _CH._gather_vector_stencil(
+    result, lost = _CH._gather_vector_stencil(
         st,
         n,
         stamp,
         Float64,
         Val(:periodic),
-        Val(false),
+        Val(:loss_flags),
         _CUDARNOps(),
     ) do idx
         @inbounds map(Float64, (field[1][idx...], field[2][idx...], field[3][idx...]))
     end
     return ntuple(Val(3)) do c
         value = eltype(field[c])(result[c])
-        if !_ch_supported(value) || (!iszero(result[c]) && iszero(value))
+        # A neutral predictor only needs the signs to replay a stored
+        # negative zero. No finite impulse depends on this sample.
+        !active && return _ch_supported(value) ? value : zero(value)
+        if lost[c] || !_ch_supported(value) || (!iszero(result[c]) && iszero(value))
             _ch_flag!(status, 3, p, c)
         end
         value

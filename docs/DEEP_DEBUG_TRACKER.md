@@ -2498,6 +2498,10 @@ The [packet measurements](../benchmark/measurements/cuda_slab_routing_2026_12_27
 
 The [plateau permutation](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/README.md) revealed an earlier cold history capable of changing the next reaction and ID despite matching the extrema. A periodic variation bound prevented all 48 affected reader cases per Julia release. Nonuniform stock validation cost rose to 1.85–4.38 MB per 1,024 cells. Review 242 reproduced a different, variation-preserving edit, so G7 remains open. An independent charged wave run at `-O1` also missed two strict output hashes. The documented default command passed all seven.
 
+#### Reviews 233 and 239, charged and neutral field samples
+
+The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#weighted-samples-and-neutral-markers) show why a charged marker needs the lost-product check even when its own weight is zero. Neutral markers need the zero kick and no particle work. Two historical reads exposed a sign change in an early implicit candidate. Both builds loaded all four earlier files with the corrected predictor. The [first measurements](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#waves-and-cost-of-the-guard) also show the cost of checking each term.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

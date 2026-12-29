@@ -154,9 +154,19 @@ function _cpem_predict!(status, next, trial, v, x, E, B, kick, relaxation, dx, n
     p = _ch_index()
     if p <= count
         @inbounds begin
-            e = map(Float64, _cx_force_at(status, E, x, dx, n, shape, p))
-            b = map(Float64, _cx_force_at(status, B, x, dx, n, shape, p))
             u = ntuple(d -> Float64(v[d][p]), Val(3))
+            charged = !iszero(kick)
+            # The next trial alternates between two velocity buffers.
+            # A neutral marker keeps its opening velocity. Preserve the
+            # old zero-impulse arithmetic when it can change a zero sign.
+            if !charged && !any(a -> isequal(a, -0.0), u)
+                for d = 1:3
+                    next[d][p] = v[d][p]
+                end
+                return nothing
+            end
+            e = map(Float64, _cx_force_at(status, E, x, dx, n, shape, p, charged))
+            b = map(Float64, _cx_force_at(status, B, x, dx, n, shape, p, charged))
             t = ntuple(d -> Float64(trial[d][p]), Val(3))
             mid = map(_ciy_mean, u, t)
             # Scale B before either velocity product. An unscaled v × B

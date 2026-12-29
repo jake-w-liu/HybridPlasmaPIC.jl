@@ -358,3 +358,53 @@ include("support/cuda_electrostatic_proper.jl")
         @test isequal(snapshot(st), expected)
     end
 end
+
+@testset "Neutral Cartesian markers drift through an unresolved electric sample" for (
+    T,
+    D,
+    charge_sum,
+    relativistic_c,
+) in (
+    (Float64, 1, :signed_bins, nothing),
+    (Float32, 2, nothing, nothing),
+    (Float64, 3, :signed_bins, 2.0),
+)
+    # E along the four-node axis equals (0, Q/pi, 0, -Q/pi) on the
+    # source line. One tracer starts at x, another reaches x after
+    # drifting. Neither kick of a neutral marker needs the lost sample.
+    x, Q = T === Float32 ? (2.0f0^-70, 2.0f0^-90) : (0x1p-540, 0x1p-550)
+    n = ntuple(d -> d == D ? 4 : 2, D)
+    source = ParticleSet{D,T}(1)
+    source.weight[1], source.id[1] = Q, 3
+    tracer = ParticleSet{D,T}(2; q = 0, m = 1)
+    tracer.weight .= 1
+    tracer.id .= (1, 2)
+    tracer.x[D][1], tracer.v[D][2] = x, x
+    st = init!(
+        cuda_electrostatic_stepper(
+            n,
+            T.(n),
+            map(resident, [tracer, source]);
+            dt = one(T),
+            charge_sum,
+            relativistic_c,
+        ),
+    )
+    before = snapshot(st)
+    field = before.fields.E[D]
+    e = field[1+2^(D-1)]
+    @test e ≈ Q / π rtol = 8eps(T)
+    @test iszero(first(field)) && iszero(x * e)
+    after = snapshot(step!(st))
+    @test after.step == 1 && after.time == one(T)
+    @test after.fields == before.fields
+    @test first(after.species).x[D] == T[x, x]
+    @test isequal(first(after.species).v, first(before.species).v)
+    mktempdir() do dir
+        path = joinpath(dir, "neutral.raw")
+        save_checkpoint(path, st)
+        step!(st)
+        load_checkpoint!(st, path)
+        @test isequal(snapshot(st), after)
+    end
+end

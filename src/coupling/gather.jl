@@ -99,13 +99,22 @@ end
         az = _scalar_add(ops, az, z)
         # Every term of a uniform field can round to zero. A large
         # charge-to-mass ratio can still resolve the complete kick.
-        if complete isa Val{:implicit} &&
+        if complete isa Union{Val{:implicit},Val{:loss_flags}} &&
            (!iszero(w) || all(d -> !iszero(st[d][2][o[d]]), 1:length(n)))
-            rx |= !iszero(values[1]) & (abs(x) < floatmin(T))
-            ry |= !iszero(values[2]) & (abs(y) < floatmin(T))
-            rz |= !iszero(values[3]) & (abs(z) < floatmin(T))
+            if complete isa Val{:loss_flags}
+                # A zero tensor weight can still have nonzero factors.
+                # Check the product after the wide-field retry above.
+                rx |= !iszero(values[1]) & iszero(x)
+                ry |= !iszero(values[2]) & iszero(y)
+                rz |= !iszero(values[3]) & iszero(z)
+            else
+                rx |= !iszero(values[1]) & (abs(x) < floatmin(T))
+                ry |= !iszero(values[2]) & (abs(y) < floatmin(T))
+                rz |= !iszero(values[3]) & (abs(z) < floatmin(T))
+            end
         end
     end
+    complete isa Val{:loss_flags} && return (ax, ay, az), (rx, ry, rz)
     if complete isa Val{:implicit}
         # N individually rounded subnormal products can lose up to N
         # half quanta. Keep the native result once its spacing covers

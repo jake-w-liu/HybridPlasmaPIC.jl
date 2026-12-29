@@ -113,6 +113,15 @@ end
 function _cex_velocity!(status, out, v, x, E, dx, n, shape, kick, count)
     p = _ch_index()
     if p <= count
+        # A zero coefficient identifies a neutral species. Its drift
+        # requires the incoming velocity, even if the unused stencil
+        # would lose a coordinate or a weighted field sample.
+        if _ch_zero(kick)
+            @inbounds for d = 1:3
+                out[d][p] = v[d][p]
+            end
+            return nothing
+        end
         field = _cx_force_at(status, E, x, dx, n, shape, p)
         @inbounds for d = 1:3
             out[d][p] = _cex_impulse(status, v[d][p], kick, field[d], p, d)
