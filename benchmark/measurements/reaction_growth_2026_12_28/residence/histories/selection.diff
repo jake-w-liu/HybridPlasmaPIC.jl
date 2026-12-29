@@ -1,0 +1,30 @@
+--- a/src/io/ionizing_es_residence_budget.jl
++++ b/src/io/ionizing_es_residence_budget.jl
+@@ -267,24 +267,9 @@
+     # intervals can rule out an overlap even in a large population.
+     # If they do meet, check that step against all the other donors.
+     if length(groups) > 2
+-        pair = _IonizingESResidenceWindow[]
+-        narrower(a, b) = (a.hi - a.lo + 1) * b.q < (b.hi - b.lo + 1) * a.q
+-        for group in groups
+-            length(group) == 1 || continue
+-            w = only(group)
+-            ceiling - w.weight <= limit || continue
+-            if length(pair) < 2
+-                push!(pair, w)
+-            elseif narrower(w, pair[2])
+-                pair[2] = w
+-            else
+-                continue
+-            end
+-            if length(pair) == 2 && narrower(pair[2], pair[1])
+-                pair[1], pair[2] = pair[2], pair[1]
+-            end
+-        end
+-        if length(pair) == 2
++        required = [only(g) for g in groups if length(g) == 1 && ceiling - only(g).weight <= limit]
++        if length(required) >= 2
++            pair = partialsort!(required, 1:2; by = w -> (w.hi - w.lo + 1) // w.q)
+             hit = Ref(0)
+             overlap = _ionizing_es_residence_overlap(pair, n, work, hit)
+             overlap === false && return false

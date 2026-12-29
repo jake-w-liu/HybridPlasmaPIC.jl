@@ -2285,6 +2285,17 @@ Both Julia releases passed 18,223 checks and both checkpoint
 formats retained clean continuation. Cooled rational histories
 still grow with run length. P38 remains open.
 
+### December 29, 2026. Reaction history costs
+
+The [window selection comparison](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/README.md)
+checks eighteen complete source lifecycles. It retains the six
+individual time misses in four models. In 13 alternating pairs per
+model, both processes passed all 180 state, diagnostic and next-step
+comparisons. The largest ratio of median times was 1.311. Peak RSS
+rose 5.4%. The earlier tree already includes the exact residence
+reader. This comparison isolates the mandatory-window selection
+rewrite. It does not close G9.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
