@@ -2964,6 +2964,12 @@ six unreachable clocks. Schema 4 resolves small major offsets and
 retains older cloud replay. Two restore medians exceeded the time
 screen in seven samples. Both passed on 25-sample repeats.
 
+P38, A268. [Ion pressures and overlapping rows](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/inventory/shared/contrast/species/README.md)
+exposed six further false acceptances. One redistribution needed
+120.34% of the opening energy while the total stayed unchanged.
+The revision rejected all six and passed 4,695 registered, 324
+sparse, 62 schedule and 640 manufactured checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -903,8 +903,10 @@ the electron pressure and charge shared by launches with different
 quadratures. [Neighboring surface differences](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/inventory/shared/contrast/README.md)
 are checked in both directions. Each difference is bounded by the
 available charge or energy times the largest positive difference
-in the two quadrature weights per nodal volume. These bounds cannot
-reconstruct the earlier nodal fields.
+in the two quadrature weights per nodal volume. A [second check](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/inventory/shared/contrast/species/README.md)
+bounds the ratio of samples on overlapping rows. Opposing changes
+in individual ion pressures must draw on the same kinetic energy.
+These checks cannot reconstruct the earlier nodal fields.
 
 Splitting one species into two equal halves reproduced the single-species shares in the
 same run. The tests also trace deuterium with helium-4 and compare the electron

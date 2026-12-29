@@ -855,6 +855,61 @@ end
     end
 end
 
+@testset "Opposite ion pressure changes share one kinetic energy" begin
+    for (T, source, deposition) in ((Float32, joint, :resolved), (Float64, ions, :midpoint))
+        base = setup(HALVES...; T)
+        case = (; base..., launch = (; base.launch..., s = 0.62, sigma_span = 1e-5))
+        feedback = (;
+            SURFACE...,
+            flux_surfaces = (0.4, 0.401),
+            blend_span = (0.1, 0.5),
+            ion_populations = PAIRS,
+        )
+        heat = source(case; feedback, deposition)
+        pe = T(Q(case.base.T[1]) / heat.ray.temperature)
+        populations = [beams(case, 1, 1, 0.5, pe) for _ = 1:2]
+        run = plasma(case, populations, pe; ion_rf_heating = heat)
+        step!(run..., T(STEP))
+        # Both edits preserve every summed thermal pressure. Moving 1/40
+        # passes each species' separate bound but needs over 120% together.
+        function move(divisor)
+            return function (saved)
+                edited = deepcopy(saved)
+                m = edited.ion_rf_phase.moments
+                amount = m[3, 1] / divisor
+                m[3, 1] -= amount
+                m[5, 1] += amount
+                return edited
+            end
+        end
+        check_damage(
+            run,
+            "opening ion pressure contrast" => move(2),
+            "opening ion pressure contrast" => move(40),
+        )
+    end
+end
+
+@testset "Low opening pressures must respect overlapping surface weights" begin
+    case = (; PLAIN..., launch = (; PLAIN.launch..., s = 0.62, sigma_span = 1e-5))
+    feedback = (; SURFACE..., flux_surfaces = (0.4, 0.401), blend_span = (0.1, 0.5))
+    heat = electrons(case; feedback)
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    run = plasma(case, [beams(case, 1, 1, 1, pe)], pe; rf_heating = heat)
+    step!(run..., STEP)
+    # A uniform pressure scaled to p/128 and p/64 gives a jump of
+    # p/128, below 0.01604p. The largest ratio of row weights is 1.0924.
+    function change(saved)
+        edited = deepcopy(saved)
+        samples = edited.rf_feedback.samples
+        for (j, (n, t)) in enumerate(samples)
+            samples[j] = (n, j * t / 128)
+        end
+        return edited
+    end
+    check_damage(run, "opening pressure contrast" => change)
+end
+
 @testset "An edited opening sample cannot replace a readable checkpoint" begin
     pe = Float64(Q(HEAT[1]) / KELVIN)
     run = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; rf_heating = electrons(PLAIN))

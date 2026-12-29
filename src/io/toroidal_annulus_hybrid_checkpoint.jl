@@ -254,22 +254,33 @@ end
 # Rows follow CartesianIndices order and have no repeated nodes. For a
 # nonnegative field with integral S, its right minus left observation
 # lies between S times the extrema of (right-left) / ring volume.
+# Nonnegative fields also preserve any pointwise lower bound on
+# one row as a multiple of the other. A missing weight gives zero.
 function _tah_rf_difference_bounds(left, right, volumes, sectors)
     indices = LinearIndices(volumes)
     lo = hi = zero(_CompositeQ)
+    left_min = right_min = one(_CompositeQ)
     i = j = 1
     while i <= length(left) || j <= length(right)
         if j > length(right) ||
            (i <= length(left) && indices[left[i].first] < indices[right[j].first])
             node, weight = left[i]
             delta = -weight
+            right_min = zero(_CompositeQ)
             i += 1
         elseif i > length(left) || indices[right[j].first] < indices[left[i].first]
             node, delta = right[j]
+            left_min = zero(_CompositeQ)
             j += 1
         else
             node, weight = left[i]
-            delta = right[j].second - weight
+            other = right[j].second
+            delta = other - weight
+            if delta > 0 && left_min > 0
+                left_min = min(left_min, weight / other)
+            elseif delta < 0 && right_min > 0
+                right_min = min(right_min, other / weight)
+            end
             i += 1
             j += 1
         end
@@ -277,7 +288,11 @@ function _tah_rf_difference_bounds(left, right, volumes, sectors)
         lo = min(lo, value)
         hi = max(hi, value)
     end
-    return lo / sectors, hi / sectors
+    return lo / sectors, hi / sectors, left_min, right_min
+end
+
+function _tah_rf_proportions_fit(a, b, limits)
+    return a >= limits[3] * b && b >= limits[4] * a
 end
 
 function _tah_rf_neighbor_inventory(
@@ -298,10 +313,16 @@ function _tah_rf_neighbor_inventory(
     # Each receiver measures the same charge and electron pressure.
     # Retain both ends of the rounding intervals for signed differences.
     function check(a, b, limits)
-        lo, hi = limits
-        b[1] - a[2] <= hi * charge * cic && b[2] - a[1] >= lo * charge * cic ||
+        lo, hi, left_min, right_min = limits
+        b[1] - a[2] <= hi * charge * cic &&
+            b[2] - a[1] >= lo * charge * cic &&
+            a[2] >= left_min * b[1] &&
+            b[2] >= right_min * a[1] ||
             throw(ArgumentError("annular Raycon opening density contrast exceeds the total charge"))
-        b[3] - a[4] <= hi * pressure && b[4] - a[3] >= lo * pressure || throw(
+        b[3] - a[4] <= hi * pressure &&
+            b[4] - a[3] >= lo * pressure &&
+            a[4] >= left_min * b[3] &&
+            b[4] >= right_min * a[3] || throw(
             ArgumentError("annular Raycon opening pressure contrast exceeds the electron energy"),
         )
     end
@@ -354,17 +375,38 @@ function _tah_rf_neighbor_inventory(
             check(previous, current, bounds)
             lo, hi = bounds
             if moments isa Matrix
+                rise = fall = zero(_CompositeQ)
                 for (i, (_, population)) in enumerate(heat.ray.ion_populations)
                     delta = moments[2i, j] - moments[2i, j-1]
                     available = counts[population] * cic
-                    lo * available <= delta <= hi * available || throw(
+                    lo * available <= delta <= hi * available &&
+                        _tah_rf_proportions_fit(moments[2i, j-1], moments[2i, j], bounds) || throw(
+                        ArgumentError("annular Raycon opening density contrast is impossible"),
+                    )
+                    a, b = moments[2i+1, j-1], moments[2i+1, j]
+                    _tah_rf_proportions_fit(a, b, bounds) || throw(
+                        ArgumentError("annular Raycon opening ion pressure contrast is impossible"),
+                    )
+                    change = moments[2i+1, j] - moments[2i+1, j-1]
+                    if change > 0
+                        rise += change
+                    else
+                        fall += change
+                    end
+                end
+                # Each rising pressure needs at least change / hi of
+                # the thermal integral. Falling pressures use lo. These
+                # demands draw on one kinetic energy and cannot cancel.
+                if rise > 0 && fall < 0
+                    lo < 0 < hi && rise / hi + fall / lo <= thermal || throw(
                         ArgumentError(
-                            "annular Raycon opening density contrast exceeds its population",
+                            "annular Raycon opening ion pressure contrasts exceed kinetic energy",
                         ),
                     )
                 end
             end
-            lo * thermal <= ion - previous_thermal <= hi * thermal || throw(
+            lo * thermal <= ion - previous_thermal <= hi * thermal &&
+                _tah_rf_proportions_fit(previous_thermal, ion, bounds) || throw(
                 ArgumentError(
                     "annular Raycon opening ion pressure contrast exceeds kinetic energy",
                 ),

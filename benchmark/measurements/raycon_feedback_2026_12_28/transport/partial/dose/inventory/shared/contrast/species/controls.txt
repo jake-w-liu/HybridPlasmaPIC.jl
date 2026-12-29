@@ -1,0 +1,9 @@
+signed limits in units of the mean -0.030433658456431936 0.016039335877687293
+allowed right/left ratios 0.8649511782850277 1.0923008613054714
+ion p of each equal species 0.022727868492558177 0.022699538490401558 thermal jump cap 0.0007098747969792421
+uniform electron p 0.044258365956832794
+transfer 1/2 rise 0.011335604244122468 fall -0.011392264248435707 minimum fraction of available kinetic energy 24.42631608391049
+transfer 1/40 rise 0.0005398667101573349 fall -0.0005965267144705739 minimum fraction of available kinetic energy 1.2033839365773142
+electron p factors 0.0078125 0.015625 pass r692 signed and summed bounds, violate ratio
+electron p factors 0.015625 0.03125 pass r692 signed and summed bounds, violate ratio
+640 exact manufactured cases passed, including identical, sparse and reversed rows, both grid precisions, subnormals and independent SI rounding
