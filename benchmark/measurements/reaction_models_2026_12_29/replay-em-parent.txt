@@ -1,0 +1,14 @@
+12/29/2026 21:24:11 free_kib=17184084 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/parentdep -O1 --check-bounds=yes <audit>/check.jl benchmark/empic_restart.jl replay <audit>/ebefore pair_line pair_plane pair_box
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\parent"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive
+Sys.maxrss() = 0x00000000464f0000
+exit = 0

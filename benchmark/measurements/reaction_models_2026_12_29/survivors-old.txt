@@ -1,0 +1,35 @@
+12/29/2026 21:20:27 free_kib=26237000 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/olddep -O1 --check-bounds=yes <audit>/check.jl <audit>/src/benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/bench.jl measure <audit>/legacy-inputs equal_pairs unequal_pairs atoms mixed_atoms atoms_in_cells atoms_on_paths
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\legacy"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\legacy\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+equal_pairs             20.3 ms      3.04 MB      0 created    540 removed
+(name = :equal_pairs, setup = (ms = 10.779800000000002, bytes = 8749912), steps = [(ms = 20.3566, bytes = 3163637), (ms = 20.274, bytes = 3265445), (ms = 20.793599999999998, bytes = 3050142), (ms = 18.2149, bytes = 3037894), (ms = 17.7733, bytes = 3457813)], diagnostics = (ms = 5.1745, bytes = 72903))
+(name = :equal_pairs, save = (ms = 214.8168, bytes = 635572), load = (ms = 312.0388, bytes = 14761510), file_bytes = 6709113, peak_bytes = 0x000000004b6e8000)
+unequal_pairs           24.8 ms      5.23 MB      0 created    285 removed
+(name = :unequal_pairs, setup = (ms = 49.844699999999996, bytes = 12385910), steps = [(ms = 23.3037, bytes = 5507448), (ms = 23.0208, bytes = 5692496), (ms = 24.8318, bytes = 5284481), (ms = 27.6938, bytes = 6078048), (ms = 25.576700000000002, bytes = 5231873)], diagnostics = (ms = 5.3926, bytes = 55192))
+(name = :unequal_pairs, save = (ms = 50.6463, bytes = 22560641), load = (ms = 77.7148, bytes = 40387854), file_bytes = 9220983, peak_bytes = 0x000000004b6e8000)
+atoms                   29.4 ms      5.35 MB      0 created    285 removed
+(name = :atoms, setup = (ms = 15.9504, bytes = 12385766), steps = [(ms = 26.8867, bytes = 5719252), (ms = 27.2592, bytes = 6002300), (ms = 31.2589, bytes = 5402070), (ms = 34.9033, bytes = 6583628), (ms = 29.3722, bytes = 5349542)], diagnostics = (ms = 159.2221, bytes = 50480120))
+(name = :atoms, save = (ms = 135.86010000000002, bytes = 57897190), load = (ms = 151.2711, bytes = 88951095), file_bytes = 9538534, peak_bytes = 0x000000004c593000)
+mixed_atoms             55.1 ms     11.02 MB     17 created    548 removed
+(name = :mixed_atoms, setup = (ms = 12.4409, bytes = 11862456), steps = [(ms = 42.5294, bytes = 11019987), (ms = 49.120999999999995, bytes = 16385395), (ms = 55.0789, bytes = 21014497), (ms = 60.7914, bytes = 25886015), (ms = 180.4116, bytes = 31890359)], diagnostics = (ms = 88.38650000000001, bytes = 57028232))
+(name = :mixed_atoms, save = (ms = 148.1137, bytes = 74011525), load = (ms = 155.8949, bytes = 101268475), file_bytes = 9238726, peak_bytes = 0x000000004f35c000)
+atoms_in_cells          72.4 ms     14.30 MB     32 created    547 removed
+(name = :atoms_in_cells, setup = (ms = 69.5968, bytes = 11862312), steps = [(ms = 55.6025, bytes = 14302009), (ms = 62.0302, bytes = 22366899), (ms = 72.447, bytes = 29283200), (ms = 149.664, bytes = 36544951), (ms = 80.0634, bytes = 45089950)], diagnostics = (ms = 248.68970000000002, bytes = 56852376))
+(name = :atoms_in_cells, save = (ms = 161.49849999999998, bytes = 74783293), load = (ms = 173.7594, bytes = 101015598), file_bytes = 9242550, peak_bytes = 0x000000004f35c000)
+atoms_on_paths         111.2 ms     19.48 MB     18 created    541 removed
+(name = :atoms_on_paths, setup = (ms = 165.1166, bytes = 11862328), steps = [(ms = 57.063900000000004, bytes = 19479293), (ms = 76.3055, bytes = 33000301), (ms = 463.472, bytes = 46439850), (ms = 111.2436, bytes = 59057479), (ms = 148.8381, bytes = 74030335)], diagnostics = (ms = 103.1546, bytes = 56858304))
+(name = :atoms_on_paths, save = (ms = 696.4901, bytes = 268360952), load = (ms = 656.9467, bytes = 295569063), file_bytes = 9248439, peak_bytes = 0x0000000050f5c000)
+Sys.maxrss() = 0x0000000051af4000
+Sys.maxrss() = 0x0000000051af4000
+exit = 0

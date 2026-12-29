@@ -1,0 +1,34 @@
+12/29/2026 21:39:30 free_kib=16425672 <home>/.julia/juliaup/julia-1.13.6+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O1 --check-bounds=yes <audit>/check.jl <audit>/compat.jl <audit>
+VERSION = v"1.13.6"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+refused 1.13.5 RNG on 1.13.6 with state intact: none
+refused 1.13.5 RNG on 1.13.6 with state intact: gas
+refused 1.13.5 RNG on 1.13.6 with state intact: table
+refused 1.13.5 RNG on 1.13.6 with state intact: streams
+refused 1.13.5 RNG on 1.13.6 with state intact: finite_mass
+refused 1.13.5 RNG on 1.13.6 with state intact: warm_gas
+refused 1.13.5 RNG on 1.13.6 with state intact: cells
+refused 1.13.5 RNG on 1.13.6 with state intact: moving_cells
+refused 1.13.5 RNG on 1.13.6 with state intact: warm_cells
+refused 1.13.5 RNG on 1.13.6 with state intact: moving_warm_cells
+refused 1.13.5 RNG on 1.13.6 with state intact: elastic
+refused 1.13.5 RNG on 1.13.6 with state intact: elastic_gas
+refused 1.13.5 RNG on 1.13.6 with state intact: equal_pairs
+refused 1.13.5 RNG on 1.13.6 with state intact: unequal_pairs
+refused 1.13.5 RNG on 1.13.6 with state intact: atoms
+refused 1.13.5 RNG on 1.13.6 with state intact: mixed_atoms
+refused 1.13.5 RNG on 1.13.6 with state intact: atoms_in_cells
+refused 1.13.5 RNG on 1.13.6 with state intact: atoms_on_paths
+Test Summary:                                        | Pass  Total   Time
+Guard incompatible historical RNG before publication |   72     72  34.4s
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive
+Sys.maxrss() = 0x000000004a6f1000
+exit = 0

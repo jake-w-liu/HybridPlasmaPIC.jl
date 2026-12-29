@@ -1,0 +1,12 @@
+12/29/2026 22:17:45 python -X utf8 -B <audit>/src/benchmark/measurements/charged_ionization_2026_12_28/crosscheck.py <audit>/charged
+slope_time power = 1.0518877575847272 SE = 0.05835377804284086
+slope_mesh power = 1.958165094327059 SE = 0.0014969986272501676
+slope_noise_F power = 0.4282828247634546 SE = 0.04372892238260438
+slope_noise_b power = 0.4760230544534204 SE = 0.05216104430058597
+Taylor solution 1.0 {'F': 0.6249804401209085, 'Q': 0.10912868663264179, 'C': -0.1450029548039178, 'W': 0.39060055053372444, 'b': 0.5}
+Taylor solution 2.5 {'F': -0.27427561286162694, 'Q': -0.8149057958947344, 'C': -0.40441239311516247, 'W': 0.07522711181062106, 'b': 0.7142857142857143}
+Worst held-out mean error 0.005323091079486364
+Validated 320 nonlinear slot observations
+Validated 8192 first-passage samples, maximum endpoint error 2.498001805406602e-16
+All post-run checks passed
+exit = 0

@@ -1,0 +1,19 @@
+12/29/2026 21:47:43 python -X utf8 -B <audit>/threaded/check49.py
+Python 3.12.10 NumPy 2.5.2 SciPy 1.18.1
+Cascade 0.25 [0.1976083  0.3531454  0.28122797 0.12824599 0.03977235] 1.5405713101999665
+Cascade 0.5 [0.08154219 0.23786536 0.31111116 0.2352788  0.13420249] 0.8972659431448031
+Cascade 1.0 [0.03370041 0.14050541 0.26436125 0.29056606 0.27086686] 0.37560644166065815
+Warm 0.25 0.13768289183472981 -0.03501551511941232
+Warm 0.75 0.2668186274789861 -0.08751167643553018
+Warm 1.0 0.3587378966432778 -0.09364249689952317
+Warm 1.5 0.5275782624998913 -0.07051495642912275
+Warm 3.0 0.7793757513795899 -0.02678562502096943
+('absolute', 0.0) 10 largest (0.0, 'threshold_massive_1.0')
+('absolute', 0.01) 15 largest (0.003292282331196106, 'avalanche_0.25_level_1')
+('relative', 0.01) 10 largest (0.00368499755859375, 'recombination_1')
+('standard_errors', 4.5) 28 largest (2.0548730689572396, 'elastic_directions')
+('thermal_speed', 0.01) 1 largest (0.0008311883894545022, 'equilibrium_drift')
+Independent expected-value checks 64 worst absolute discrepancy 6.955547249276606e-14
+Independent Bernoulli deviations 16 worst absolute discrepancy 3.0875302314825603e-13
+All 3 measured avalanche level balances exact
+exit = 0

@@ -1,0 +1,105 @@
+12/29/2026 21:36:35 free_kib=11181880 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O1 --check-bounds=yes <audit>/check.jl <audit>/fresh.jl replay <audit>/after none gas table streams finite_mass warm_gas cells moving_cells warm_cells moving_warm_cells elastic elastic_gas equal_pairs unequal_pairs atoms mixed_atoms atoms_in_cells atoms_on_paths
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+none repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+table repeated the next step from the checkpoint and the archive
+streams repeated the next step from the checkpoint and the archive
+finite_mass repeated the next step from the checkpoint and the archive
+warm_gas repeated the next step from the checkpoint and the archive
+cells repeated the next step from the checkpoint and the archive
+moving_cells repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+elastic repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+equal_pairs repeated the next step from the checkpoint and the archive
+unequal_pairs repeated the next step from the checkpoint and the archive
+atoms repeated the next step from the checkpoint and the archive
+mixed_atoms repeated the next step from the checkpoint and the archive
+atoms_in_cells repeated the next step from the checkpoint and the archive
+atoms_on_paths repeated the next step from the checkpoint and the archive
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+time (rate = 2, sub = 1, dt = 0.125, field = 0.8475349677028134, exact = 0.8477768605985301, error = 0.0002418928957166333, J = 0.5257207294926047, expected_J = 0.5253270450741077)
+time (rate = 2, sub = 1, dt = 0.0625, field = 0.8477165036762607, exact = 0.8477768605985301, error = 6.035692226935563e-5, J = 0.5595846188072274, expected_J = 0.559481355583729)
+time (rate = 2, sub = 1, dt = 0.03125, field = 0.8477617786156489, exact = 0.8477768605985301, error = 1.5081982881137712e-5, J = 0.576331392819498, expected_J = 0.57630500018273)
+time (rate = 2, sub = 1, dt = 0.015625, field = 0.8477730905554605, exact = 0.8477768605985301, error = 3.770043069617479e-6, J = 0.5846578585380027, expected_J = 0.5846511900853963)
+time (rate = 2, sub = 1, dt = 0.0078125, field = 0.8477759181160482, exact = 0.8477768605985301, error = 9.424824818360378e-7, J = 0.5888092735890129, expected_J = 0.5888075978034722)
+orders (rate = 2, sub = 1, exponent = 2.000824009213559, last3 = 2.0001082520680966)
+time (rate = 2, sub = 2, dt = 0.125, field = 0.8477165036762607, exact = 0.8477768605985301, error = 6.035692226935563e-5, J = 0.5595846188072274, expected_J = 0.559481355583729)
+time (rate = 2, sub = 2, dt = 0.0625, field = 0.8477617786156489, exact = 0.8477768605985301, error = 1.5081982881137712e-5, J = 0.576331392819498, expected_J = 0.57630500018273)
+time (rate = 2, sub = 2, dt = 0.03125, field = 0.8477730905554605, exact = 0.8477768605985301, error = 3.770043069617479e-6, J = 0.5846578585380027, expected_J = 0.5846511900853963)
+time (rate = 2, sub = 2, dt = 0.015625, field = 0.8477759181160482, exact = 0.8477768605985301, error = 9.424824818360378e-7, J = 0.5888092735890129, expected_J = 0.5888075978034722)
+time (rate = 2, sub = 2, dt = 0.0078125, field = 0.8477766249796775, exact = 0.8477768605985301, error = 2.3561885253986503e-7, J = 0.5908820151587992, expected_J = 0.5908815951355455)
+orders (rate = 2, sub = 2, exponent = 2.0002057410949003, last3 = 2.0000270610588653)
+time (rate = 3, sub = 1, dt = 0.25, field = 0.8468017578125, exact = 0.7348465029276658, error = 0.11195525488483415, J = 0.45654296875, expected_J = 0.636448572459611)
+time (rate = 3, sub = 1, dt = 0.0625, field = 0.7655416869131858, exact = 0.7348465029276658, error = 0.030695183985519958, J = 0.6889845975522636, expected_J = 0.7291261760024732)
+time (rate = 3, sub = 1, dt = 0.015625, field = 0.7426890762284407, exact = 0.7348465029276658, error = 0.007842573300774869, J = 0.741394895261813, expected_J = 0.751082982723762)
+time (rate = 3, sub = 1, dt = 0.00390625, field = 0.736817695002942, exact = 0.7348465029276658, error = 0.0019711920752761847, J = 0.7540925764938737, expected_J = 0.7564921877452966)
+orders (rate = 3, sub = 1, exponent = 0.9725871764034787, last3 = 0.9902180127668202)
+time (rate = 3, sub = 2, dt = 0.25, field = 0.8475349677028134, exact = 0.7348465029276658, error = 0.1126884647751476, J = 0.5257207294926047, expected_J = 0.6990743428764905)
+time (rate = 3, sub = 2, dt = 0.0625, field = 0.7656103301353231, exact = 0.7348465029276658, error = 0.030763827207657246, J = 0.7041733381896381, expected_J = 0.7438206096644084)
+time (rate = 3, sub = 2, dt = 0.015625, field = 0.7426937619926326, exact = 0.7348465029276658, error = 0.00784725906496675, J = 0.7450368938476438, expected_J = 0.754692715192748)
+time (rate = 3, sub = 2, dt = 0.00390625, field = 0.7368179941953633, exact = 0.7348465029276658, error = 0.001971491267697467, J = 0.7549929988834391, expected_J = 0.7573905718442777)
+orders (rate = 3, sub = 2, exponent = 0.9740850199072146, last3 = 0.9909689422656626)
+falsifier (sign = -1, bias = 1, err = 0.3177247886870751)
+falsifier (sign = 0, bias = 1, err = 0.15466454565146992)
+falsifier (sign = 1, bias = 0, err = 0.002317192928793732)
+mesh (n = 8, err = 0.03926281931168384, interpolation = 2.220446049250313e-16)
+mesh (n = 16, err = 0.009683181566012946, interpolation = 2.220446049250313e-16)
+mesh (n = 32, err = 0.002415434214544169, interpolation = 2.220446049250313e-16)
+mesh (n = 64, err = 0.0006212838684225882, interpolation = 1.2212453270876722e-15)
+mesh order (exponent = 1.9948500681377128, se = 0.010192684736803338)
+noise (count = 16, σ = 0.19541323284056472, expected = 0.17677669529663687, bias = 0.03793818548539996, z = 1.7168862862489196)
+noise (count = 64, σ = 0.08794976082788444, expected = 0.08838834764831843, bias = -0.006297921341816425, z = -0.570022769686768)
+noise (count = 256, σ = 0.05126218438924479, expected = 0.044194173824159216, bias = 0.001536091553033372, z = 0.2780622729403578)
+noise order (exponent = 0.48264032614860564, se = 0.037657585844184036)
+Test Summary:                  | Pass  Total  Time
+paired EMPIC independent study | 3788   3788  6.1s
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+probability = 0.43291097602033146
+d.last_ionization.events = 28405
+score = (birth = 0.266048591156864, energy = 0.21014564754564832, px = 0.16820687421995226, py = 0.2101298388833634, pz = 1.5599647083480568)
+map(test_birth, controls) = (omit = 102.92603764721113, force = 59.90055855911204, skip = 63.17729666844545, speed = 6.152596538824508)
+maximum(abs, st.inner.E[1]) = 8.427125f-5
+Sys.maxrss() = 0x0000000055805000
+  4.310599 seconds (13.35 M allocations: 510.577 MiB, 7.44% gc time, 87.14% compilation time)
+T = Float64
+probability = 0.43291099360599844
+d.last_ionization.events = 28405
+score = (birth = 0.26603950385411734, energy = 0.2101337650004811, px = 0.16821394526643482, py = 0.210133765000341, pz = 1.5599854464282348)
+map(test_birth, controls) = (omit = 102.92603231501496, force = 59.90055333781829, skip = 63.177291406401764, speed = 6.1525976139489895)
+maximum(abs, st.inner.E[1]) = 0.00012366290042754678
+Sys.maxrss() = 0x0000000055805000
+  1.096587 seconds (9.11 M allocations: 305.915 MiB, 21.21% gc time, 31.69% compilation time)
+Test Summary:                    | Pass  Total  Time
+Charged mixed threshold controls |   18     18  5.4s
+T = Float32
+namespace = :shared
+st.born = 12
+Sys.maxrss() = 0x0000000055805000
+  8.618813 seconds (21.48 M allocations: 1.106 GiB, 7.14% gc time, 99.08% compilation time)
+T = Float64
+namespace = :per_species
+st.born = 12
+Sys.maxrss() = 0x0000000055805000
+  5.988652 seconds (15.27 M allocations: 819.229 MiB, 3.99% gc time, 98.81% compilation time)
+Test Summary:                                       | Pass  Total   Time
+Paired nonzero supply at exact current cancellation |  170    170  14.6s
+Sys.maxrss() = 0x0000000055805000
+exit = 0

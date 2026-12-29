@@ -1,0 +1,9 @@
+12/29/2026 21:41:15 python -X utf8 -B <audit>/src/benchmark/measurements/charged_ionization_2026_12_28/passage_reference.py <audit>/charged/passage
+Maximum absolute probability discrepancy 2.7755575615628914e-17
+First step 2 probability 0.18703688929438952
+First step 3 probability 0.18120001815914968
+First step 4 probability 0.11293259001816706
+First step 7 probability 0.10090326729475635
+First step 8 probability 0.09278230484030786
+First step 0 probability 0.32514493039322956
+exit = 0

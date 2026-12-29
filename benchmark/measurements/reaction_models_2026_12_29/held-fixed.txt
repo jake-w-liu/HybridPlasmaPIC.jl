@@ -1,0 +1,27 @@
+12/29/2026 22:02:24 free_kib=12065296 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O1 --check-bounds=yes <audit>/check.jl <audit>/held.jl <audit>
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+(label = "borrowed_after_stepping", diff = [:inner])
+(label = "borrowed_after_stepping_inner", diff = [:species, :E, :ne])
+(label = "held_before", diff = Symbol[])
+(label = "held_after", diff = Symbol[])
+(source = :held, initial = true, final = true)
+(label = "frozen_before", diff = Symbol[])
+(label = "frozen_after", diff = Symbol[])
+(source = :frozen, initial = true, final = true)
+(label = "raw_before", diff = Symbol[])
+(label = "raw_after", diff = Symbol[])
+(source = :raw, initial = true, final = true)
+(label = "arc_before", diff = Symbol[])
+(label = "arc_after", diff = Symbol[])
+(source = :arc, initial = true, final = true)
+Test Summary:                                 | Pass  Total   Time
+Model-scale step 40 and independent snapshots |   10     10  18.5s
+Sys.maxrss() = 0x000000003bbb9000
+exit = 0

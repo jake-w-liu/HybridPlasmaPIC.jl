@@ -1,0 +1,25 @@
+12/29/2026 21:55:09 free_kib=24331776 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O1 --check-bounds=yes <audit>/check.jl <audit>/format.jl <audit>/quiet.jl <audit>/case.jl <audit>/fresh.jl <audit>/compat.jl <audit>/saves.jl <audit>/writers.jl <audit>/charged.jl <audit>/check.jl <audit>/focused.jl <audit>/drift.jl <audit>/paired_cost.jl <audit>/profile.jl
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+format src/integrators/ionizing_es_cell_reservoir.jl initial true
+format test/integrators/ionizing_es_cell_stock.jl initial true
+format <audit>/quiet.jl initial false
+format <audit>/case.jl initial false
+format <audit>/fresh.jl initial false
+format <audit>/compat.jl initial false
+format <audit>/saves.jl initial false
+format <audit>/writers.jl initial false
+format <audit>/charged.jl initial false
+format <audit>/check.jl initial false
+format <audit>/focused.jl initial false
+format <audit>/drift.jl initial false
+format <audit>/paired_cost.jl initial true
+format <audit>/profile.jl initial true
+Sys.maxrss() = 0x000000001b4e2000
+exit = 0

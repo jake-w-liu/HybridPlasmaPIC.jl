@@ -1,0 +1,82 @@
+35 recorded trials, including 2 discarded observer trials
+matching serialized artifacts 84 of which matched to 281dabe9 18
+Case 49, threads 1 64 exact rows, normalized CSV SHA-256 86e1aa85ae0b84130216be798e44627dc57a57089e199f0a1fcefaef8ca097d0
+Case 49, threads 4 64 exact rows, normalized CSV SHA-256 86e1aa85ae0b84130216be798e44627dc57a57089e199f0a1fcefaef8ca097d0
+writers writer checks 96 inference and validation checks 48
+writers36 writer checks 96 inference and validation checks 48
+Charged study repeated 7 exact digests
+exact leaf comparisons, earlier and fresh ES 18 18
+replay-em-parent 3
+compatibility 3
+paired EMPIC independent study 3788
+Charged mixed threshold controls 18
+Paired nonzero supply at exact current cancellation 170
+births, removals, raw bytes, peak 14939 2746 147575232 1388670976
+births, removals, raw bytes, peak 14939 2746 147575232 1466597376
+OBSERVATION gas setup 2.8551 1.0
+OBSERVATION moving_warm_cells setup 8.7741 1.0
+OBSERVATION mixed_atoms setup 2.3967 1.0
+setup ratio of times across models, min/median/max 0.6286848667804175 1.0302278266792935 8.77408747122657 max allocation ratio 1.0000271251654245
+step ratio of times across models, min/median/max 0.7291207262710083 0.9677384826198805 1.150971944697906 max allocation ratio 1.000031601005702
+OBSERVATION warm_cells diagnostics 5.8445 1.0
+OBSERVATION atoms_on_paths diagnostics 2.6247 1.0
+diagnostics ratio of times across models, min/median/max 0.3363838676850122 0.8791124088710065 5.84450244320734 max allocation ratio 1.0000167819111974
+save ratio of times across models, min/median/max 0.4248437527156998 0.9904200596729994 1.252503617715192 max allocation ratio 1.0208369691828776
+OBSERVATION elastic load 2.5488 1.0004
+load ratio of times across models, min/median/max 0.35882390984855067 0.929706836866657 2.5488416320885205 max allocation ratio 1.0142959310299673
+stock advance ratios 0.9645 1.0 above 1.5 0 0 of 47
+stock diagnostics ratios 0.9706 1.0 above 1.5 0 0 of 5
+stock save ratios 1.0443 0.9497 above 1.5 0 0 of 5
+stock raw_load ratios 1.095 0.9821 above 1.5 0 0 of 5
+stock archive ratios 0.9494 0.973 above 1.5 0 0 of 5
+stock archive_load ratios 0.9405 0.986 above 1.5 0 0 of 5
+stock 3 raw bytes, archive bytes, state bytes, live heap, peak (6962763, 6963212, 7080648, 155994923, 1011679232) (6962763, 6963212, 7080648, 188649949, 1019752448)
+stock 6 raw bytes, archive bytes, state bytes, live heap, peak (6966493, 6966942, 7080648, 187928698, 1033953280) (6966493, 6966942, 7080648, 185548452, 1121427456)
+stock 12 raw bytes, archive bytes, state bytes, live heap, peak (6971372, 6971821, 7080648, 189622698, 1036050432) (6971372, 6971821, 7080648, 196271572, 1121427456)
+stock 24 raw bytes, archive bytes, state bytes, live heap, peak (6958629, 6959078, 7113416, 196170386, 1039265792) (6958629, 6959078, 7113416, 197814388, 1121427456)
+stock 48 raw bytes, archive bytes, state bytes, live heap, peak (6960293, 6960742, 7143984, 213956834, 1053896704) (6960293, 6960742, 7143984, 201445308, 1121427456)
+cold_bath advance ratios 0.9067 1.0 above 1.5 1 0 of 47
+cold_bath diagnostics ratios 0.9054 1.0 above 1.5 0 0 of 5
+cold_bath save ratios 0.7684 0.9932 above 1.5 2 0 of 5
+cold_bath raw_load ratios 0.7495 0.9875 above 1.5 0 0 of 5
+cold_bath archive ratios 0.9298 0.9946 above 1.5 0 0 of 5
+cold_bath archive_load ratios 0.7669 1.0047 above 1.5 0 0 of 5
+cold_bath 3 raw bytes, archive bytes, state bytes, live heap, peak (7142498, 7142947, 7661992, 182676942, 1110638592) (7142498, 7142947, 7661992, 231061843, 1149112320)
+cold_bath 6 raw bytes, archive bytes, state bytes, live heap, peak (7153599, 7154048, 7661992, 214325845, 1140416512) (7153599, 7154048, 7661992, 239379114, 1247133696)
+cold_bath 12 raw bytes, archive bytes, state bytes, live heap, peak (7157067, 7157516, 7661992, 189080365, 1203802112) (7157067, 7157516, 7661992, 247671946, 1310191616)
+cold_bath 24 raw bytes, archive bytes, state bytes, live heap, peak (7120397, 7120846, 7760296, 219844805, 1232977920) (7120397, 7120846, 7760296, 242924530, 1352351744)
+cold_bath 48 raw bytes, archive bytes, state bytes, live heap, peak (7122055, 7122504, 7809448, 193921549, 1264234496) (7122055, 7122504, 7809448, 255755490, 1479245824)
+seven warm samples each, reverse revision order
+OBSERVATION atoms setup 4.9804 1.0
+OBSERVATION atoms_on_paths setup 15.077 1.0
+setup ratios of time, min/median/max 0.7649894181374057 1.0179094316440231 15.077000830656218 max allocation ratio 1.0000229591530576
+OBSERVATION atoms_on_paths diagnostics 3.0347 1.0
+diagnostics ratios of time, min/median/max 0.6891500560147118 0.9943189799973686 3.0346564769400404 max allocation ratio 1.0002572388623612
+save ratios of time, min/median/max 0.6940455255534663 0.9295871275243661 1.2150788681607991 max allocation ratio 1.0115333881250366
+OBSERVATION moving_cells load 1.6507 1.0
+load ratios of time, min/median/max 0.5048064047656892 0.9223709463209065 1.6506987794152346 max allocation ratio 1.0000999904193384
+OBSERVATION moving_cells step_after_load 2.0625 1.0
+OBSERVATION warm_cells step_after_load 1.6668 1.0
+step_after_load ratios of time, min/median/max 0.49245084022616176 1.0262413642509403 2.062478471420177 max allocation ratio 1.0000099008659298
+13 trials per model, collection time included
+target gas setup 1.1299 0.999983 MS 8.014999999999999 9.0564 GC 0.0 0.0 paid 1 2
+target moving_cells load 1.1194 1.0 MS 113.01780000000001 126.5136 GC 27.4546 36.665000000000006 paid 8 9
+target moving_cells step_after_load 0.6193 1.0 MS 89.9081 55.6761 GC 34.1681 0.0 paid 7 6
+target warm_cells diagnostics 1.0367 1.000002 MS 25.6974 26.6407 GC 0.0 0.0 paid 2 0
+target warm_cells step_after_load 1.3129 1.000003 MS 68.3281 89.7078 GC 0.0 29.971999999999998 paid 6 7
+target moving_warm_cells setup 0.8075 1.000001 MS 24.9378 20.1364 GC 0.0 0.0 paid 6 6
+Moving warm cell diagnostics less per-trial GC for context only 91.3468 87.8173
+other moving_warm_cells diagnostics 1.6634 1.0 MS 91.7201 152.5702 GC 0.0 57.5101 paid 5 7
+target elastic load 1.1605 0.999993 MS 14.2569 16.5456 GC 0.0 0.0 paid 4 3
+target atoms setup 0.9888 1.000006 MS 10.8865 10.7651 GC 0.0 0.0 paid 2 2
+target mixed_atoms setup 0.8159 1.000007 MS 11.4027 9.303600000000001 GC 0.0 0.0 paid 4 2
+target atoms_on_paths setup 0.8964 0.999992 MS 10.726799999999999 9.6151 GC 0.0 0.0 paid 3 1
+target atoms_on_paths diagnostics 1.0039 0.999999 MS 65.7988 66.0576 GC 0.0 0.0 paid 0 2
+follow-up above 1.5 0 of 11 targets and 1 other observations
+survivor1 passed 18 of 18
+max changed rm, mp and bytes 1.036387140442596 1.0812705981347732 1.0111564102432617
+survivor4 passed 18 of 18
+max changed rm, mp and bytes 1.1024953091091592 1.2244403411725464 1.0111558938350005
+Original observation failures retained, 4 paired, 1 isolated
+saves-fixed passed 14 of 14
+max changed rm, mp and bytes 1.1002244056830206 0.9982055681019584 0.9964101229193276

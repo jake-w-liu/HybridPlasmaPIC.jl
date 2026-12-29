@@ -1,0 +1,21 @@
+12/29/2026 21:43:19 free_kib=27871888 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O2 <audit>/check.jl <audit>/case.jl <audit>/single/case49
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+part 1 took 10.8 s
+part 2 took 45.4 s
+part 3 took 3.6 s
+part 4 took 6.0 s
+part 5 took 1.8 s
+part 6 took 23.7 s
+part 7 took 1.3 s
+part 8 took 10.4 s
+part 9 took 0.0 s
+(rows = 64, successes = 64, seconds = 121.5767509, gc = 13.5102967, bytes = 21078384435, peak = 0x00000000565a1000)
+Sys.maxrss() = 0x00000000565a1000
+exit = 0

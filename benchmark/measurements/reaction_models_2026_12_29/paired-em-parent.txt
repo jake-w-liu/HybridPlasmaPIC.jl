@@ -1,0 +1,17 @@
+12/29/2026 21:23:02 free_kib=21359648 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/parentdep -O1 --check-bounds=yes <audit>/check.jl benchmark/empic_restart.jl measure <audit>/ebefore pair_line pair_plane pair_box
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\parent"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+(name = :pair_line, setup = (ms = 2.7590000000000003, bytes = 2361220), steps = [(ms = 29.7018, bytes = 4163064), (ms = 8.4034, bytes = 2703720), (ms = 9.3421, bytes = 2825424), (ms = 8.9132, bytes = 2949472), (ms = 11.3725, bytes = 3071008)], diagnostics = (ms = 1.4607999999999999, bytes = 237692))
+(name = :pair_line, save = (ms = 21.0771, bytes = 1787838), load = (ms = 5.1866, bytes = 4682074), file_bytes = 758795, peak_bytes = 0x0000000045a80000)
+(name = :pair_plane, setup = (ms = 6.4958, bytes = 2826861), steps = [(ms = 24.9176, bytes = 4690634), (ms = 20.022100000000002, bytes = 4254717), (ms = 140.2028, bytes = 4384268), (ms = 24.2617, bytes = 4496086), (ms = 25.2476, bytes = 4617469)], diagnostics = (ms = 1.1482, bytes = 427396))
+(name = :pair_plane, save = (ms = 28.5242, bytes = 2547547), load = (ms = 9.7047, bytes = 4748015), file_bytes = 529329, peak_bytes = 0x0000000049520000)
+(name = :pair_box, setup = (ms = 29.3593, bytes = 5103303), steps = [(ms = 263.1684, bytes = 9556848), (ms = 159.6155, bytes = 7648738), (ms = 163.359, bytes = 7783954), (ms = 173.8314, bytes = 7898570), (ms = 187.3247, bytes = 8025578)], diagnostics = (ms = 2.6917, bytes = 556012))
+(name = :pair_box, save = (ms = 68.1799, bytes = 3919800), load = (ms = 55.742, bytes = 7984284), file_bytes = 1022026, peak_bytes = 0x000000004bae7000)
+Sys.maxrss() = 0x000000004bae7000
+exit = 0

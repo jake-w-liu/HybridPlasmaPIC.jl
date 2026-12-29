@@ -1,0 +1,24 @@
+12/29/2026 21:55:31 free_kib=23159860 <home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe --startup-file=no --compiled-modules=existing --threads=1,0 --heap-size-hint=1500M --project=<audit>/dep -O1 --check-bounds=yes <audit>/check.jl <audit>/writers.jl <audit>/reaction_drift_2026_12_29/drift.jl
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pkgversion(FFTW) = v"1.10.0"
+pkgversion(HybridPlasmaPIC.SpectralOperators) = v"0.1.10"
+version=1.13.5 threads=1 BLAS=1 pkg=<audit>\src\src\HybridPlasmaPIC.jl
+(T = Float32, mode = :cells, dir = -1, preserved = 2, events = 0, nextid = 0x0000000000000003)
+(T = Float32, mode = :cells, dir = 1, preserved = 2, events = 1, nextid = 0x0000000000000005)
+(T = Float32, mode = :moments, dir = -1, preserved = 2, events = 0, nextid = 0x0000000000000003)
+(T = Float32, mode = :moments, dir = 1, preserved = 2, events = 1, nextid = 0x0000000000000005)
+(T = Float64, mode = :cells, dir = -1, preserved = 2, events = 0, nextid = 0x0000000000000003)
+(T = Float64, mode = :cells, dir = 1, preserved = 2, events = 1, nextid = 0x0000000000000005)
+(T = Float64, mode = :moments, dir = -1, preserved = 2, events = 0, nextid = 0x0000000000000003)
+(T = Float64, mode = :moments, dir = 1, preserved = 2, events = 1, nextid = 0x0000000000000005)
+Test Summary:                                      | Pass  Total   Time
+Refuse reversed drift before replacing valid files |   96     96  29.2s
+Test Summary:                           | Pass  Total  Time
+Concrete cell statistics and validation |   48     48  2.4s
+Sys.maxrss() = 0x00000000389b4000
+exit = 0

@@ -2739,6 +2739,16 @@ recovery passed 60 checks. The two registered restart groups passed
 environment. Shear, threaded continuation and whole-operation costs
 still need qualification.
 
+A248, P36. The [model study](../benchmark/measurements/reaction_models_2026_12_29/README.md) used
+the cold transport change integrated at `930d6356`. The two source
+manifests matched all 27 entries. The independent reduction reproduced
+the full summary including 84 exact comparisons, 64 Case 49 checks per
+thread count, 18 continuation pairs and seven charged-study digests.
+Two invalid observer trials remain alongside corrected comparisons.
+Moving warm cell diagnostics took 152.57 ms against 91.72 ms in the
+last follow-up. The memory allocation ratio was 1.0. G9, other possible
+cold histories and the shared M061 and M062 gates remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
