@@ -1,0 +1,29 @@
+pathof(HybridPlasmaPIC) = "C:\\Users\\User\\AppData\\Local\\Temp\\hpic-6b75cade-1226\\r492-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.pkgversion(JET) = v"0.13.7"
+conversion 0
+No errors detected
+87 reports in Base and other packages
+═════ 87 possible errors found ═════
+[...]
+││││┌ _ionizing_es_replay_products(st::IonizingElectrostaticPIC, phase::Any, record::NamedTuple) @ HybridPlasmaPIC <checkout>\src\io\ionizing_es_product_reuse_checkpoint.jl:577
+│││││┌ _ionizing_es_residence_budget(st::IonizingElectrostaticPIC, phase::Any, record::NamedTuple, frames::Any, geometry::NamedTuple{…}, residence::NamedTuple{…}) @ HybridPlasmaPIC <checkout>\src\io\ionizing_es_product_reuse_checkpoint.jl:360
+││││││┌ _ionizing_es_residence_excess(windows::Vector{@NamedTuple{…}}, count::Any, limit::Any) @ HybridPlasmaPIC <checkout>\src\io\ionizing_es_residence_budget.jl:272
+│││││││┌ kwcall(::@NamedTuple{…}, ::typeof(partialsort!), v::Vector, k::UnitRange{…}) @ Base.Sort ./sort.jl:169
+││││││││┌ partialsort!(v::Vector, k::UnitRange{…}; lt::typeof(isless), by::HybridPlasmaPIC.var"#_ionizing_es_residence_excess##6#_ionizing_es_residence_excess##7", rev::Nothing, order::Base.Order.ForwardOrdering, kws::@Kwargs{}) @ Base.Sort ./sort.jl:169
+│││││││││┌ partialsort!(v::Vector, k::UnitRange{…}, o::Base.Order.By{…}) @ Base.Sort ./sort.jl:99
+││││││││││┌ partialsort!(v::Vector, k::UnitRange{…}, o::Base.Order.By{…}; scratch::Nothing) @ Base.Sort ./sort.jl:105
+│││││││││││┌ _sort!(v::Vector{…}, ::Base.Sort.BoolOptimization{…}, o::Base.Order.By{…}, kw::@NamedTuple{…}) @ Base.Sort ./sort.jl:751
+││││││││││││┌ lt(o::Base.Order.By{…}, a::Bool, b::Bool) @ Base.Order ./ordering.jl:120
+│││││││││││││┌ (::HybridPlasmaPIC.var"#_ionizing_es_residence_excess##6#_ionizing_es_residence_excess##7")(w::Bool) @ HybridPlasmaPIC <checkout>\src\io\ionizing_es_residence_budget.jl:272
+││││││││││││││┌ getproperty(x::Bool, f::Symbol) @ Base ./Base_compiler.jl:57
+│││││││││││││││ invalid builtin function call: getfield(x::Bool, f::Symbol)
+└┴┴┴┴┴┴┴┴┴┴┴┴┴┴────────────────────────────────────────────────────────────
+[...]
+Test Summary:                         | Pass  Fail  Total     Time
+The package has no reports of its own |    1     1      2  6m58.1s
+RNG of the outermost testset: Random.Xoshiro(0x18f8840473adfb1b, 0x9ab9b092bc5bf45c, 0xe8bcc6ea7c14fc11, 0x00ee4cafe6f4e19e, 0x7b59912065dcefd6)
+ERROR: LoadError: Some tests did not pass: 1 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\quality\jet.jl:12
+in expression starting at <scratch>\jet351.jl:10
+exit = 1

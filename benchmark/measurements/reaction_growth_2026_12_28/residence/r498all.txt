@@ -1,0 +1,306 @@
+Running axis
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r498-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                     | Pass  Total  Time
+40,000 independent counts plus extreme repetition |    6      6  0.6s
+Passed axis peak=542339072
+Running residence
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r498-src\\src\\HybridPlasmaPIC.jl"
+ArgumentError: ballistic residence segment budget exhausted
+(T = Float32, h = 0.5, extra = false, section = 0.0009765625, cell = 4, births = 0, permitted = false, accepted = false)
+ArgumentError: ballistic residence segment budget exhausted
+(T = Float32, h = 0.5, extra = true, section = 0.0009765625, cell = 4, births = 0, permitted = false, accepted = false)
+(T = Float32, h = 0.5, extra = false, section = 0, cell = 4, births = 0, permitted = true, accepted = true)
+(T = Float32, h = 0.25, extra = false, section = 0.0009765625, cell = 4, births = 0, permitted = true, accepted = true)
+ArgumentError: ballistic residence segment budget exhausted
+(T = Float32, h = 0.5, extra = false, section = 1048576, cell = 3, births = 1, permitted = false, accepted = false)
+ArgumentError: ballistic residence segment budget exhausted
+(T = Float64, h = 0.5, extra = false, section = 0.0009765625, cell = 4, births = 0, permitted = false, accepted = false)
+ArgumentError: ballistic residence segment budget exhausted
+(T = Float64, h = 0.5, extra = true, section = 0.0009765625, cell = 4, births = 0, permitted = false, accepted = false)
+(T = Float64, h = 0.5, extra = false, section = 0, cell = 4, births = 0, permitted = true, accepted = true)
+(T = Float64, h = 0.25, extra = false, section = 0.0009765625, cell = 4, births = 0, permitted = true, accepted = true)
+ArgumentError: ballistic residence segment budget exhausted
+(T = Float64, h = 0.5, extra = false, section = 1048576, cell = 3, births = 1, permitted = false, accepted = false)
+bad = 0
+Sys.maxrss() = 0x000000003e8b8000
+Passed residence peak=1049329664
+Running residence_files
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r498-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, durations = (0.5,), section = 0.0009765625, cell = 4, valid = false, bad = 0)
+(T = Float32, durations = (0.5, 0.0625), section = 0.0009765625, cell = 4, valid = false, bad = 0)
+(T = Float32, durations = (0.5,), section = 1048576, cell = 3, valid = false, bad = 0)
+(T = Float32, durations = (0.5,), section = 0, cell = 4, valid = true, bad = 0)
+(T = Float32, durations = (0.25,), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float32, durations = (0.125, 0.5), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float32, durations = (0.34375, 0.34375, 0.34375), section = 0.0009765625, cell = 4, valid = false, bad = 0)
+(T = Float32, durations = (0.3125, 0.3125, 0.3125, 0.3125, 0.3125, 0.3125), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.5,), section = 0.0009765625, cell = 4, valid = false, bad = 0)
+(T = Float64, durations = (0.5, 0.0625), section = 0.0009765625, cell = 4, valid = false, bad = 0)
+(T = Float64, durations = (0.5,), section = 1048576, cell = 3, valid = false, bad = 0)
+(T = Float64, durations = (0.5,), section = 0, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.25,), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.125, 0.5), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.34375, 0.34375, 0.34375), section = 0.0009765625, cell = 4, valid = false, bad = 0)
+(T = Float64, durations = (0.3125, 0.3125, 0.3125, 0.3125, 0.3125, 0.3125), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+problems = 0
+Sys.maxrss() = 0x000000003e8b8000
+Test Summary:                                                     | Pass  Total  Time
+Public readers must apply the same residence budget as the solver |  193    193  7.9s
+Passed residence_files peak=1049329664
+Running overlap
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r498-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, cas = :pair, steps = (0.5,), limit = 5, valid = false, accepted = false)
+(T = Float32, cas = :pair, steps = (0.34375, 0.34375, 0.34375), limit = 5, valid = false, accepted = false)
+(T = Float32, cas = :pair, steps = (0.3125, 0.3125, 0.3125), limit = 4, valid = true, accepted = true)
+(T = Float32, cas = :corner, steps = (0.5,), limit = 3, valid = true, accepted = true)
+(T = Float32, cas = :corner, steps = (0.5,), limit = 2, valid = false, accepted = false)
+(T = Float32, cas = :stagger, steps = (0.5,), limit = 4, valid = false, accepted = false)
+(T = Float32, cas = :stagger, steps = (0.5,), limit = 5, valid = true, accepted = true)
+(T = Float64, cas = :pair, steps = (0.5,), limit = 5, valid = false, accepted = false)
+(T = Float64, cas = :pair, steps = (0.34375, 0.34375, 0.34375), limit = 5, valid = false, accepted = false)
+(T = Float64, cas = :pair, steps = (0.3125, 0.3125, 0.3125), limit = 4, valid = true, accepted = true)
+(T = Float64, cas = :corner, steps = (0.5,), limit = 3, valid = true, accepted = true)
+(T = Float64, cas = :corner, steps = (0.5,), limit = 2, valid = false, accepted = false)
+(T = Float64, cas = :stagger, steps = (0.5,), limit = 4, valid = false, accepted = false)
+(T = Float64, cas = :stagger, steps = (0.5,), limit = 5, valid = true, accepted = true)
+bad = 0
+Sys.maxrss() = 0x000000003e8b8000
+Test Summary:                                         | Pass  Total   Time
+Multiple donors, simultaneous and staggered crossings |  119    119  17.3s
+Passed overlap peak=1049329664
+Running late
+T = Float32
+n = 5
+B = 3
+visits = [3, 3, 3, 4, 2]
+failed = 4
+bad = 0
+T = Float32
+n = 3
+B = 3
+visits = [3, 3, 3]
+failed = 0
+bad = 0
+T = Float32
+n = 5
+B = 4
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+T = Float32
+n = 5
+B = 2
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+T = Float64
+n = 5
+B = 3
+visits = [3, 3, 3, 4, 2]
+failed = 4
+bad = 0
+T = Float64
+n = 3
+B = 3
+visits = [3, 3, 3]
+failed = 0
+bad = 0
+T = Float64
+n = 5
+B = 4
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+T = Float64
+n = 5
+B = 2
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+Test Summary:               | Pass  Total  Time
+Late simultaneous crossings |  141    141  2.9s
+Passed late peak=1049329664
+Running compressed
+(T = Float32, exponent = 18, n = 131071, limit = 3, expected = true, us = 480.0, bytes = 272886)
+(T = Float32, exponent = 18, n = 131072, limit = 3, expected = false, us = 665.6999999999999, bytes = 257622)
+(T = Float32, exponent = 18, n = 131073, limit = 3, expected = false, us = 635.5, bytes = 259782)
+(T = Float32, exponent = 18, n = 262145, limit = 4, expected = true, us = 436.5, bytes = 250108)
+(T = Float64, exponent = 40, n = 549755813887, limit = 3, expected = true, us = 759.3, bytes = 278350)
+(T = Float64, exponent = 40, n = 549755813888, limit = 3, expected = false, us = 481.4, bytes = 265198)
+(T = Float64, exponent = 40, n = 549755813889, limit = 3, expected = false, us = 613.3, bytes = 265198)
+(T = Float64, exponent = 40, n = 1099511627777, limit = 4, expected = true, us = 635.5, bytes = 239982)
+Test Summary:                                                   | Pass  Total  Time
+Compressed source clock reaches its first simultaneous crossing |   50     50  2.0s
+Passed compressed peak=1049329664
+Running activity
+(T = Float32, kind = :exhausted, cap = 1, steps = (0.5, 0.5, 1), valid = true, failed = false)
+(T = Float32, kind = :partial, cap = 1, steps = (0.5, 0.5), valid = false, failed = true)
+(T = Float32, kind = :partial, cap = 3, steps = (0.5, 0.5), valid = true, failed = false)
+(T = Float32, kind = :spent, cap = 2, steps = (0.5, 0.25, 0.5), valid = true, failed = false)
+(T = Float32, kind = :spent, cap = 1, steps = (0.5, 0.25, 0.5), valid = false, failed = true)
+(T = Float32, kind = :zeros, cap = 1, steps = (0.5, 0.5, 1), valid = true, failed = false)
+(T = Float32, kind = :table, cap = 1, steps = (0.5, 0.5), valid = false, failed = true)
+(T = Float64, kind = :exhausted, cap = 1, steps = (0.5, 0.5, 1), valid = true, failed = false)
+(T = Float64, kind = :partial, cap = 1, steps = (0.5, 0.5), valid = false, failed = true)
+(T = Float64, kind = :partial, cap = 3, steps = (0.5, 0.5), valid = true, failed = false)
+(T = Float64, kind = :spent, cap = 2, steps = (0.5, 0.25, 0.5), valid = true, failed = false)
+(T = Float64, kind = :spent, cap = 1, steps = (0.5, 0.25, 0.5), valid = false, failed = true)
+(T = Float64, kind = :zeros, cap = 1, steps = (0.5, 0.5, 1), valid = true, failed = false)
+(T = Float64, kind = :table, cap = 1, steps = (0.5, 0.5), valid = false, failed = true)
+Test Summary:                                        | Pass  Total  Time
+Budget activation, depletion and final recombination |   56     56  8.2s
+Passed activity peak=1051521024
+Running stress
+(label = :equal, donors = 2, n = 1000000, peak = 1, us = 12.799999999999999, bytes = 10216)
+(label = :opposite, donors = 2, n = 1000000, peak = 2, us = 9.1, bytes = 7904)
+(label = :complementary, donors = 2, n = 1000000, peak = 1, us = 9.3, bytes = 10288)
+(label = :endpoint, donors = 2, n = 1000000, peak = 1, us = 10.6, bytes = 8296)
+(label = :corner, donors = 1, n = 1000000, peak = 1, us = 44.1, bytes = 27192)
+(label = :stagger, donors = 1, n = 1000000, peak = 1, us = 22.5, bytes = 19992)
+(label = :stationary, donors = 3, n = 1000000, peak = 0, us = 6.1, bytes = 6760)
+(label = :dense, donors = 64, n = 1000000, peak = 16, us = 1014.2, bytes = 702025)
+(label = :equal, donors = 2, n = 1000000000000, peak = 1, us = 16.6, bytes = 10216)
+(label = :opposite, donors = 2, n = 1000000000000, peak = 2, us = 8.600000000000001, bytes = 7904)
+(label = :complementary, donors = 2, n = 1000000000000, peak = 1, us = 15.6, bytes = 10288)
+(label = :endpoint, donors = 2, n = 1000000000000, peak = 1, us = 5.5, bytes = 8296)
+(label = :corner, donors = 1, n = 1000000000000, peak = 1, us = 23.4, bytes = 27192)
+(label = :stagger, donors = 1, n = 1000000000000, peak = 1, us = 19.5, bytes = 19992)
+(label = :stationary, donors = 3, n = 1000000000000, peak = 0, us = 4.0, bytes = 6760)
+(label = :dense, donors = 64, n = 1000000000000, peak = 16, us = 700.4, bytes = 705081)
+(label = :equal, donors = 2, n = 9223372036854775807, peak = 1, us = 16.7, bytes = 10568)
+(label = :opposite, donors = 2, n = 9223372036854775807, peak = 2, us = 6.3, bytes = 8080)
+(label = :complementary, donors = 2, n = 9223372036854775807, peak = 1, us = 8.600000000000001, bytes = 10640)
+(label = :endpoint, donors = 2, n = 9223372036854775807, peak = 1, us = 5.4, bytes = 8296)
+(label = :corner, donors = 1, n = 9223372036854775807, peak = 1, us = 33.699999999999996, bytes = 29304)
+(label = :stagger, donors = 1, n = 9223372036854775807, peak = 1, us = 29.4, bytes = 21048)
+(label = :stationary, donors = 3, n = 9223372036854775807, peak = 0, us = 4.199999999999999, bytes = 6760)
+(label = :dense, donors = 64, n = 9223372036854775807, peak = 17, us = 518.6, bytes = 351429)
+(label = :dense_transition, donors = 64, n = 70368744177663, peak = 16, us = 1036.8, bytes = 708153)
+(label = :dense_transition, donors = 64, n = 70368744177664, peak = 17, us = 663.1, bytes = 651973)
+(label = :rare_before, donors = 2, n = 1125899906842623, peak = 1, us = 17.6, bytes = 19696)
+(label = :rare_at, donors = 2, n = 1125899906842624, peak = 2, us = 17.8, bytes = 21992)
+(label = :rare_later, donors = 2, n = 1125899906842625, peak = 2, us = 18.6, bytes = 21992)
+(label = :slow_before, donors = 2, n = 2251799813685248, peak = 1, us = 76.9, bytes = 64152)
+(label = :slow_after, donors = 2, n = 2251799813685250, peak = 2, us = 103.2, bytes = 72688)
+(label = :coprime_before, donors = 2, n = 281474959933439, peak = 1, us = 42.1, bytes = 36848)
+(label = :coprime_after, donors = 2, n = 281474959933441, peak = 2, us = 38.4, bytes = 30064)
+(label = :triple_before, donors = 3, n = 2251799813554175, peak = 2, us = 128.1, bytes = 107392)
+(label = :triple_after, donors = 3, n = 2251799813554177, peak = 3, us = 74.5, bytes = 86424)
+(label = :huge_exact_rates, donors = 2, n = 9223372036854775807, peak = 91343852333181452670139905696438112675747069953, us = 13.200000000000001, bytes = 10984)
+Test Summary:                                    | Pass  Total  Time
+Long exact windows and signed face intersections |  108    108  1.6s
+group case 500
+group case 1000
+group case 1500
+group case 2000
+tries = 2000
+misses = 706
+  1.138242 seconds (19.06 M allocations: 397.447 MiB, 27.12% gc time)
+Passed stress peak=1165664256
+Running oracle
+tries = 12000
+  3.204576 seconds (53.03 M allocations: 1.005 GiB, 31.47% gc time)
+donor trial 1000
+donor trial 2000
+donor trial 3000
+donor trial 4000
+donor trial 5000
+donor trial 6000
+donor trial 7000
+donor trial 8000
+donor trial 9000
+donor trial 10000
+tries = 10000
+total = 531302
+rare = 633
+rich = 3670
+zero = 1234
+  3.278069 seconds (35.38 M allocations: 1.162 GiB, 24.06% gc time, 11.44% compilation time)
+Passed oracle peak=1198899200
+Running population
+(q = 1021, n = 1020, groups = 65, valid = true, cost = (us = 161.9, bytes = 132093), direct = (us = 1248.1000000000001, bytes = 6887))
+(q = 1021, n = 1020, groups = 28, valid = true, cost = (us = 71.1, bytes = 67056), direct = (us = 434.4, bytes = 3224))
+(q = 1021, n = 1021, groups = 65, valid = false, cost = (us = 157.1, bytes = 150429), direct = (us = 1243.3999999999999, bytes = 6887))
+(q = 1021, n = 1021, groups = 28, valid = false, cost = (us = 87.39999999999999, bytes = 77104), direct = (us = 438.0, bytes = 3224))
+(q = 2053, n = 2052, groups = 65, valid = true, cost = (us = 111.7, bytes = 130269), direct = (us = 2402.8, bytes = 6887))
+(q = 2053, n = 2052, groups = 28, valid = true, cost = (us = 77.0, bytes = 64112), direct = (us = 954.6999999999999, bytes = 3224))
+(q = 2053, n = 2053, groups = 65, valid = false, cost = (us = 129.3, bytes = 148589), direct = (us = 2380.1, bytes = 6903))
+(q = 2053, n = 2053, groups = 28, valid = false, cost = (us = 80.1, bytes = 74160), direct = (us = 899.1, bytes = 3224))
+(q = 4099, n = 4098, groups = 65, valid = true, cost = (us = 136.7, bytes = 130541), direct = (us = 3820.5, bytes = 6887))
+(q = 4099, n = 4098, groups = 28, valid = true, cost = (us = 59.9, bytes = 64016), direct = (us = 1839.3999999999999, bytes = 3224))
+(q = 4099, n = 4099, groups = 65, valid = false, cost = (us = 101.60000000000001, bytes = 148877), direct = (us = 3770.6, bytes = 6903))
+(q = 4099, n = 4099, groups = 28, valid = false, cost = (us = 98.0, bytes = 74064), direct = (us = 1850.1, bytes = 3224))
+(q = 281474976710657, n = 281474976710656, groups = 65, valid = true, cost = (us = 82.89999999999999, bytes = 132357), direct = nothing)
+(q = 281474976710657, n = 281474976710656, groups = 28, valid = true, cost = (us = 78.39999999999999, bytes = 68792), direct = nothing)
+(q = 281474976710657, n = 281474976710657, groups = 65, valid = false, cost = (us = 253.00000000000003, bytes = 150709), direct = nothing)
+(q = 281474976710657, n = 281474976710657, groups = 28, valid = false, cost = (us = 71.69999999999999, bytes = 79048), direct = nothing)
+Test Summary:                   | Pass  Total  Time
+Exact search of distinct speeds |   88     88  0.5s
+Passed population peak=1198899200
+Running compressed_files
+(T = Float32, exponent = 18, n = 131071, limit = 3, expected = true, us = 1007.0000000000001, bytes = 273990)
+(T = Float32, exponent = 18, n = 131072, limit = 3, expected = false, us = 722.1, bytes = 258710)
+(T = Float32, exponent = 18, n = 131073, limit = 3, expected = false, us = 583.8, bytes = 258710)
+(T = Float32, exponent = 18, n = 262145, limit = 4, expected = true, us = 856.1, bytes = 240686)
+(T = Float64, exponent = 40, n = 549755813887, limit = 3, expected = true, us = 1008.9000000000001, bytes = 276142)
+(T = Float64, exponent = 40, n = 549755813888, limit = 3, expected = false, us = 708.8, bytes = 263022)
+(T = Float64, exponent = 40, n = 549755813889, limit = 3, expected = false, us = 737.1, bytes = 263006)
+(T = Float64, exponent = 40, n = 1099511627777, limit = 4, expected = true, us = 623.9000000000001, bytes = 246325)
+Test Summary:                                                   | Pass  Total  Time
+Compressed source clock reaches its first simultaneous crossing |  106    106  3.6s
+Passed compressed_files peak=1198899200
+Running budget-cost
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r498-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, cas = :pair, budget = 64, μs = (875.8000000000001, 963.9), allocations = (271947, 273539), ratio = 1.1005937428636674, bytesratio = 1.0058540818615391, peak = 1198899200)
+(times = [1735.3 1060.9 1085.1999999999998 1121.1000000000001 896.6999999999999 823.0 933.2 831.2 789.2 875.8000000000001 562.8000000000001 566.6999999999999 557.9; 1565.5 1234.8000000000002 1681.2 1055.5 1318.6999999999998 963.9 1207.6000000000001 890.1999999999999 816.9 765.1999999999999 564.3 553.5 504.0], bytes = [271931 271963 271915 271947 271931 271947 271963 271867 271979 271867 271979 271899 272027; 273523 273571 273507 273539 273523 273539 273571 273587 273539 273507 273571 273507 273475])
+(T = Float32, cas = :pair, budget = 6, μs = (994.7, 972.1), allocations = (280336, 281928), ratio = 0.9772795817834523, bytesratio = 1.005678899606187, peak = 1198899200)
+(times = [994.7 937.5 929.3 1026.6 912.5 1732.1000000000001 1122.3999999999999 902.6 860.1 1381.6 1007.7 993.0 1131.8000000000002; 956.5 970.9 929.6 1209.1000000000001 861.8000000000001 1260.8999999999999 972.1 900.4 1070.6 1001.6999999999999 1282.2 1321.5 906.9], bytes = [280336 280384 280336 280352 280320 280368 280400 280400 280288 280320 280336 280304 280336; 281960 281864 281848 281928 281928 281880 281944 281864 281896 281960 281944 281880 281944])
+(T = Float32, cas = :corner, budget = 64, μs = (898.2, 887.3000000000001), allocations = (264660, 266236), ratio = 0.9878646181251391, bytesratio = 1.005954809944835, peak = 1198899200)
+(times = [1105.8999999999999 975.1 990.9000000000001 727.3 739.3000000000001 888.2 914.6999999999999 1094.7 921.1 793.3000000000001 854.9 898.2 752.7; 866.9 978.4 794.8000000000001 765.3 1008.3 806.5 1122.2 1317.6 979.3 1040.2 872.7 861.0999999999999 887.3000000000001], bytes = [264660 264628 264692 264628 264692 264660 264612 264676 264676 264644 264692 264692 264628; 266236 266268 266220 266188 266268 266268 266188 266236 266252 266220 266204 266220 266252])
+(T = Float32, cas = :corner, budget = 3, μs = (604.7, 603.0), allocations = (271001, 287409), ratio = 0.9971886886059202, bytesratio = 1.060545902044642, peak = 1198899200)
+(times = [684.7 514.9 491.40000000000003 515.0 479.7 1013.4 929.2 890.5 1076.2 667.3 604.7 473.6 475.40000000000003; 584.1 530.9 494.2 494.4 603.0 1035.8 1105.4 868.4 692.8000000000001 669.3 609.1999999999999 508.9 534.8], bytes = [270969 271001 270985 271049 271049 271017 271001 270985 271065 271097 270953 271001 270905; 287377 287473 287409 287297 287409 287329 287409 287425 287393 287377 287393 287441 287409])
+(T = Float32, cas = :stagger, budget = 64, μs = (988.0, 913.4), allocations = (264660, 266236), ratio = 0.924493927125506, bytesratio = 1.005954809944835, peak = 1198899200)
+(times = [798.8 831.8000000000001 754.5 847.6 718.2 1138.6000000000001 1070.3 1172.3 1044.7 1035.1 1002.8000000000001 988.0 917.0; 771.3000000000001 1026.8 692.5 795.4000000000001 709.6 890.9 1358.7 1437.1 1227.8 957.9 1038.1 913.4 911.5], bytes = [264676 264692 264628 264660 264660 264708 264660 264676 264660 264628 264628 264676 264676; 266172 266252 266268 266188 266204 266252 266252 266204 266204 266284 266220 266236 266252])
+(T = Float32, cas = :stagger, budget = 5, μs = (629.9, 565.6), allocations = (268914, 270442), ratio = 0.8979203048102874, bytesratio = 1.0056821139843966, peak = 1198899200)
+(times = [862.7 616.3 629.9 521.6 734.9 695.8 1240.8 621.1 663.7 602.3 634.2 508.8 481.09999999999997; 1041.8 818.9 566.0 542.3 477.2 471.79999999999995 964.8000000000001 544.8000000000001 565.6 573.8 642.1 556.1999999999999 484.5], bytes = [268930 268914 268914 268882 268866 268898 268914 268914 268930 268834 268898 268882 268930; 270442 270442 270426 270394 270474 270442 270442 270426 270330 270474 270474 270442 270426])
+(T = Float64, cas = :pair, budget = 64, μs = (915.3, 925.5999999999999), allocations = (278818, 280394), ratio = 1.0112531410466514, bytesratio = 1.0056524327697638, peak = 1198899200)
+(times = [1237.5 899.4 833.6 737.5 750.9 815.3000000000001 1280.6 1221.1 1775.3999999999999 1231.3 1061.6 915.3 910.6999999999999; 1029.9 925.5999999999999 796.1999999999999 730.5 746.5 793.5 1388.3999999999999 1022.5 1497.5 2319.9 990.1 882.8 854.9], bytes = [278866 278818 278802 278786 278850 278882 278770 278802 278850 278850 278802 278834 278786; 280426 280330 280394 280458 280426 280362 280410 280458 280378 280362 280330 280442 280394])
+(T = Float64, cas = :pair, budget = 6, μs = (1003.4, 931.5), allocations = (277915, 279507), ratio = 0.9283436316523819, bytesratio = 1.0057283701851285, peak = 1198899200)
+(times = [1136.1 1003.4 976.4 888.5 860.9 1529.3 1261.6000000000001 1020.0999999999999 605.8 806.9000000000001 1072.5 1078.2 923.9; 1086.1 1035.8999999999999 931.5 936.4 878.1999999999999 1205.3999999999999 695.4 620.9 828.3000000000001 743.8 1151.3 1103.0 736.0999999999999], bytes = [277979 277931 277963 277915 277947 277915 277899 277867 277899 278027 277899 277915 277931; 279507 279443 279427 279555 279443 279491 279555 279507 279523 279491 279523 279395 279523])
+(T = Float64, cas = :corner, budget = 64, μs = (2003.8, 1613.1), allocations = (274025, 275569), ratio = 0.8050204611238646, bytesratio = 1.0056345223975915, peak = 1198899200)
+(times = [2124.6 2619.2 1672.0 1386.7 2003.8 2225.4 2003.3999999999999 1246.8 2202.7000000000003 2389.3999999999996 2013.1 862.6 685.4; 1881.2 1439.6000000000001 1876.7 1991.5000000000002 1497.8000000000002 1325.0 1422.8999999999999 1748.5 1740.4 1365.3 2511.1 1613.1 1255.1000000000001], bytes = [274025 274009 273993 274025 273993 274057 274041 274057 273993 274025 274057 273977 274009; 275633 275633 275681 275569 275553 275569 275617 275569 275649 275569 275665 275569 275553])
+(T = Float64, cas = :corner, budget = 3, μs = (1268.0, 1222.5), allocations = (278160, 294584), ratio = 0.9641167192429022, bytesratio = 1.0590451538682772, peak = 1198899200)
+(times = [1964.7000000000003 1346.0 1678.7 1402.5 1268.0 1006.0 818.4000000000001 537.8 522.5 498.79999999999995 685.8 1297.2 1443.3; 1939.6999999999998 1552.1000000000001 1606.0 1644.2 1686.4 1237.6 726.7 618.7 595.4000000000001 520.3000000000001 1222.5 1071.9 820.9], bytes = [278240 278192 278208 278128 278128 278144 278144 278176 278160 278128 278192 278144 278208; 294600 294568 294520 294584 294584 294664 294632 294632 294552 294584 294616 294616 294552])
+(T = Float64, cas = :stagger, budget = 64, μs = (1063.8, 1218.5), allocations = (275058, 276634), ratio = 1.145422071818011, bytesratio = 1.0057297006449548, peak = 1198899200)
+(times = [856.5 782.0 661.6999999999999 1350.7 1111.8 1821.3000000000002 2639.7 1753.5 2418.9 1063.8 969.4000000000001 625.3 709.0; 1511.5 1218.5 666.3 1203.2 744.6 1522.1 1679.6999999999998 3211.7000000000003 1319.1 860.3000000000001 740.9 703.7 1451.4], bytes = [275058 275074 275058 275074 274978 274994 275042 275090 275010 275010 275090 275106 274994; 276634 276602 276554 276650 276650 276650 276554 276602 276634 276650 276570 276618 276634])
+(T = Float64, cas = :stagger, budget = 5, μs = (1171.6999999999998, 1183.5), allocations = (270891, 272467), ratio = 1.0100708372450287, bytesratio = 1.0058178381710725, peak = 1198899200)
+(times = [2062.1 1495.0 1401.6000000000001 1794.9 999.6 536.2 495.8 474.2 473.3 1171.6999999999998 1135.6000000000001 1476.0 1349.0; 2677.6 1183.5 1231.0 1935.3 652.0 615.2 500.8 481.5 486.6 807.9 2239.2 1454.3 2542.8999999999996], bytes = [270891 270875 270891 270923 270843 270875 270923 270843 270875 270891 270923 270939 270843; 272483 272467 272467 272435 272419 272467 272499 272483 272483 272419 272435 272419 272467])
+Test Summary:                                     | Pass  Total  Time
+Validation costs over original and revised reader |   36     36  3.5s
+Passed budget-cost peak=1198899200
+exit = 0

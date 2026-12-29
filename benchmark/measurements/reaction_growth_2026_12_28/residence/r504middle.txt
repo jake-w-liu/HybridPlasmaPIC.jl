@@ -1,0 +1,67 @@
+T = Float32
+n = 5
+B = 3
+visits = [3, 3, 3, 4, 2]
+failed = 4
+bad = 2
+T = Float32
+n = 3
+B = 3
+visits = [3, 3, 3]
+failed = 0
+bad = 0
+T = Float32
+n = 5
+B = 4
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+T = Float32
+n = 5
+B = 2
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+T = Float64
+n = 5
+B = 3
+visits = [3, 3, 3, 4, 2]
+failed = 4
+bad = 2
+T = Float64
+n = 3
+B = 3
+visits = [3, 3, 3]
+failed = 0
+bad = 0
+T = Float64
+n = 5
+B = 4
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+T = Float64
+n = 5
+B = 2
+visits = [3, 3, 3, 4, 2]
+failed = 0
+bad = 0
+
+Late simultaneous crossings: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\late.jl:102
+  Expression: iszero(bad)
+   Evaluated: iszero(4)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\late.jl:102 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\late.jl:95
+Test Summary:               | Pass  Fail  Total   Time
+Late simultaneous crossings |  124     1    125  42.8s
+RNG of the outermost testset: Xoshiro(0xd2e3830eb06fba2a, 0xf5f517c7ab430c1b, 0x7741e9c67be1a777, 0x98ff1b34a566a10b, 0x380619b6a36f8b1b)
+ERROR: LoadError: Some tests did not pass: 124 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\late.jl:94
+exit = 1

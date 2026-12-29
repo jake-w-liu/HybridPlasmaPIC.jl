@@ -1,0 +1,15 @@
+(q = 1021, n = 1020, groups = 65, valid = true, us = 45895.6, bytes = 28554317)
+(q = 1021, n = 1020, groups = 28, valid = true, us = 14143.1, bytes = 11266454)
+(q = 1021, n = 1021, groups = 65, valid = false, us = 44933.4, bytes = 28577197)
+(q = 1021, n = 1021, groups = 28, valid = false, us = 14256.5, bytes = 11276558)
+(q = 2053, n = 2052, groups = 65, valid = true, us = 174612.4, bytes = 54037125)
+(q = 2053, n = 2052, groups = 28, valid = true, us = 28018.0, bytes = 22200630)
+(q = 2053, n = 2053, groups = 65, valid = false, us = 230696.80000000002, bytes = 54060037)
+(q = 2053, n = 2053, groups = 28, valid = false, us = 29462.6, bytes = 22210702)
+(q = 4099, n = 4098, groups = 65, valid = true, us = 311724.2, bytes = 82952557)
+(q = 4099, n = 4098, groups = 28, valid = true, us = 66702.2, bytes = 43876870)
+(q = 4099, n = 4099, groups = 65, valid = false, us = 304282.60000000003, bytes = 82975453)
+(q = 4099, n = 4099, groups = 28, valid = false, us = 63578.49999999999, bytes = 43886942)
+Test Summary:                         | Pass  Total   Time
+Both work limits trigger exact sweeps |   60     60  12.0s
+exit = 0

@@ -1,0 +1,20 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\r498-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+part 1 took 11.6 s
+part 2 took 55.3 s
+part 3 took 4.8 s
+part 4 took 8.8 s
+part 5 took 1.7 s
+part 6 took 20.3 s
+part 7 took 1.0 s
+part 8 took 9.2 s
+part 9 took 0.0 s
+length(results) = 64
+count((x->begin
+            #= <scratch>\r498full.jl:8 =#
+            x.status == "pass"
+        end), results) = 64
+Sys.maxrss() = 0x0000000055eaf000
+exit = 0

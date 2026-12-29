@@ -1012,6 +1012,22 @@ weights can admit several assignments, so the reader keeps every reachable
 birth count when the earliest assignment fails. Products formed during
 the step become available on the following step.
 
+For [ballistic residence](../benchmark/measurements/reaction_growth_2026_12_28/residence/README.md)
+the interval budget applies whenever older
+stock, a surviving primary and an active cross section are present.
+This includes steps with no births. For a run of equal steps with
+unchanged donors, the reader counts exact face crossings strictly
+inside each step. A corner or edge hit counts once per donor.
+Separate donors contribute separately even when they cross together.
+
+The reader groups repeated crossings by their fractional displacement
+per step. It checks whether enough of them can fall in the same step
+to exceed the budget, including late in a compressed run. It bounds
+the possible step numbers and face counts with integer arithmetic.
+For short runs or many unrelated crossing patterns it can instead
+advance to each possible change of count. This can take time linear
+in the run length, without storing a row per step.
+
 For elastic scattering, the reader adds removed electron moments,
 cooling loss, recoil and target work back to the surviving primaries.
 The resulting electron momentum and energy must obey `|P|² ≤ 2 M K`

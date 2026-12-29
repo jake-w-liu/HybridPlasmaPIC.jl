@@ -1,0 +1,43 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r475-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, durations = (0.5,), section = 0.0009765625, cell = 4, valid = false, bad = 2)
+(T = Float32, durations = (0.5, 0.0625), section = 0.0009765625, cell = 4, valid = false, bad = 2)
+(T = Float32, durations = (0.5,), section = 1048576, cell = 3, valid = false, bad = 0)
+(T = Float32, durations = (0.5,), section = 0, cell = 4, valid = true, bad = 0)
+(T = Float32, durations = (0.25,), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float32, durations = (0.125, 0.5), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float32, durations = (0.34375, 0.34375, 0.34375), section = 0.0009765625, cell = 4, valid = false, bad = 2)
+(T = Float32, durations = (0.3125, 0.3125, 0.3125, 0.3125, 0.3125, 0.3125), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.5,), section = 0.0009765625, cell = 4, valid = false, bad = 2)
+(T = Float64, durations = (0.5, 0.0625), section = 0.0009765625, cell = 4, valid = false, bad = 2)
+(T = Float64, durations = (0.5,), section = 1048576, cell = 3, valid = false, bad = 0)
+(T = Float64, durations = (0.5,), section = 0, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.25,), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.125, 0.5), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+(T = Float64, durations = (0.34375, 0.34375, 0.34375), section = 0.0009765625, cell = 4, valid = false, bad = 2)
+(T = Float64, durations = (0.3125, 0.3125, 0.3125, 0.3125, 0.3125, 0.3125), section = 0.0009765625, cell = 4, valid = true, bad = 0)
+problems = 12
+Sys.maxrss() = 0x0000000037efb000
+
+Public readers must apply the same residence budget as the solver: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\residence_files.jl:84
+  Expression: iszero(problems)
+   Evaluated: iszero(12)
+  Stacktrace:
+   [1] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\residence_files.jl:68
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\residence_files.jl:84 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                                     | Pass  Fail  Total   Time
+Public readers must apply the same residence budget as the solver |  144     1    145  43.5s
+RNG of the outermost testset: Xoshiro(0x8171526c10a532f7, 0xc6f239abcf615539, 0x53dc46631e34dda3, 0xe7a9baa4cf9b1aeb, 0xcf3979e0c30f433e)
+ERROR: LoadError: Some tests did not pass: 144 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\residence\residence_files.jl:67
+exit = 1

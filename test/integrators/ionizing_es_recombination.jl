@@ -526,6 +526,157 @@ function reusing(policy, cell; donor = 2.0, waiting = 1, budget = 16, cross_sect
     )
 end
 
+@testset "A quiet residence batch still visits each donor interval" begin
+    # The atom starts at 1/8 and moves at unit speed. An electron in
+    # cell four cannot see its first three cell visits over a half step.
+    for (steps, section, allowed) in (
+        ((1 / 2,), 1 / 1024, false),
+        ((1 / 2, 1 / 16), 1 / 1024, false),
+        # Within one duration run the visits number 2, 3 and 2.
+        ((11 / 32, 11 / 32, 11 / 32), 1 / 1024, false),
+        ((1 / 4,), 1 / 1024, true),
+        ((1 / 8, 1 / 2), 1 / 1024, true),
+        ((1 / 2,), 0, true),
+    )
+        source, target = map((3, 2)) do budget
+            reusing(:ballistic_residence, 4; budget, cross_section = section)
+        end
+        step!(source..., 1 / 2)
+        foreach(h -> step!(source..., h), steps)
+        @test first(source).total.events == 0
+        data = (; H._checkpoint_state(source...)..., residence_budget = 2)
+        restore() = H._restore_checkpoint_state!(target..., data)
+        if allowed
+            restore()
+            @test first(source).step == first(target).step
+        else
+            check_rejected(restore, "segment budget exhausted", target...)
+        end
+    end
+
+    # Two atoms move in parallel. Each visits 2, 3, then 2 cells in
+    # the quiet interval. A budget of five fails only in the middle.
+    function parallel_atoms(budget)
+        moving = (1.0, 0.0, 0.0)
+        still = (0.0, 0.0, 0.0)
+        atoms = [(5 / 8, moving, 2.0), (7 / 8, moving, 2.0)]
+        return started(
+            UNIT,
+            rows([atoms; (7 / 8, still, 1.0)], [atoms; (5 / 8, still, 1.0)]);
+            neutral_inventory = 0,
+            E_iz = 1 / 8,
+            cross_section = 1 / 1024,
+            recombination = deepcopy(ALWAYS),
+            reuse_products = :ballistic_residence,
+            residence_budget = budget,
+        )
+    end
+    source, target = parallel_atoms(6), parallel_atoms(5)
+    for run in (source, target)
+        step!(run..., 1 / 2)
+        @test first(run).recombination.last.events == 2
+        step!(run..., 11 / 32)
+    end
+    check_rejected(() -> step!(target..., 11 / 32), "segment budget exhausted", target...)
+    foreach(_ -> step!(source..., 11 / 32), 1:2)
+    stale = (; H._checkpoint_state(source...)..., residence_budget = 5)
+    check_rejected(
+        () -> H._restore_checkpoint_state!(target..., stale),
+        "segment budget exhausted",
+        target...,
+    )
+end
+
+@testset "Residence peaks after each donor has crossed separately" begin
+    function staggered(budget, period)
+        # At birth both atoms are half a cell plus 1/(2*period)
+        # inside their respective cells. They cross 3 and 5 faces per
+        # period, just before the midpoint for the first joint crossing.
+        atoms = map([3, 5], [0, 1]) do p, cell
+            x = (cell + 1 / 2 + (1 / 2 - p) / period) / 4
+            (x, (p / period, 0.0, 0.0), 2.0)
+        end
+        still = (0.0, 0.0, 0.0)
+        return started(
+            UNIT,
+            rows([atoms; (7 / 8, still, 1.0)], [atoms; (5 / 8, still, 1.0)]);
+            neutral_inventory = 0,
+            E_iz = 1,
+            cross_section = 1 / 1024,
+            recombination = deepcopy(ALWAYS),
+            reuse_products = :ballistic_residence,
+            residence_budget = budget,
+        )
+    end
+
+    # The five quiet steps cost 3, 3, 3, 4, 2 intervals.
+    message = "segment budget exhausted"
+    run, limited = staggered(4, 8), staggered(3, 8)
+    for sim in (run, limited)
+        foreach(_ -> step!(sim..., 1 / 4), 1:4)
+        @test first(sim).recombination.total.events == 2
+    end
+    check_rejected(() -> step!(limited..., 1 / 4), message, limited...)
+    foreach(_ -> step!(run..., 1 / 4), 1:2)
+    data = (; H._checkpoint_state(run...)..., residence_budget = 3)
+    check_rejected(() -> H._restore_checkpoint_state!(limited..., data), message, limited...)
+
+    # Extend the quiet clock up to the step before the first joint
+    # crossing. Restore and try that step with the live solver too.
+    period = 1 << 40
+    long = staggered(3, period)
+    foreach(_ -> step!(long..., 1 / 4), 1:2)
+    state = H._checkpoint_state(long...)
+    function at(count)
+        source = (; state.source..., time = count / 4, step = count)
+        intervals = [(dt = 1 / 4, count = count)]
+        transport = (; state.transport..., elapsed = Q(count) / 4, intervals)
+        return (; state..., source, transport)
+    end
+    H._restore_checkpoint_state!(long..., at(period ÷ 2))
+    check_rejected(() -> step!(long..., 1 / 4), message, long...)
+    late = at(period ÷ 2 + 2)
+    check_rejected(() -> H._restore_checkpoint_state!(long..., late), message, long...)
+end
+
+@testset "Face coincidences within and between donors" begin
+    n = 1 << 40
+    function crosses(atoms, limit, steps = n)
+        windows = H._IonizingESResidenceWindow[]
+        base = big(0)
+        for (x, v) in atoms
+            cells = map(_ -> 4, x)
+            widths = map(_ -> Q(1), x)
+            base += H._ionizing_es_residence_crossings!(
+                windows,
+                cells,
+                Q.(x),
+                Q.(v),
+                widths,
+                Q(1),
+                steps,
+            )
+        end
+        return H._ionizing_es_residence_excess(windows, steps, limit - base)
+    end
+    p = (n ÷ 4 + 1) // n
+    x = 1 // (2n)
+    # Three simultaneous face hits on one trajectory change cell once.
+    diagonal = ((x, x, 1 - x), (p, p, -p))
+    @test !crosses([diagonal], 1)
+    @test crosses([diagonal, diagonal], 1)
+    # Complementary displacements and phases share no interior wrap.
+    @test !crosses([((x,), (p,)), ((1 - x,), (1 - p,))], 1)
+    @test crosses([((x,), (p,)), ((1 - x - 1 // n,), (1 - p,))], 1)
+    # The two slowest atoms require the last step for a common hit.
+    # At that step every faster donor crosses too.
+    for (period, last) in ((512, 3), (n + 1, 66))
+        donors = [((1 // (2period),), (a // period,)) for a = 2:last]
+        @test !crosses(donors, last - 2, period - 1)
+        @test crosses(donors, last - 2, period)
+    end
+end
+
 @testset "A co-moving atom needs neither a clock draw nor an exact event search" begin
     st, particles = reusing(:ballistic_residence, 2)
     step!(st, particles, 1 / 2)

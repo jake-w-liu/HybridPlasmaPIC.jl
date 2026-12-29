@@ -2236,6 +2236,16 @@ passed 3,024 decisions and twelve initializations. Repartition and
 damaged-file rollback passed on both layouts. The trial projection
 on tiny positive intervals remains under examination.
 
+#### P36 compressed product residence and source activation
+
+[Ballistic residence](../benchmark/measurements/reaction_growth_2026_12_28/residence/README.md) exposed twelve incorrect restores. The first repair still
+admitted four histories where simultaneous crossings exhausted a
+later step. The final reader counts every active donor and treats
+an edge or corner on one path as one crossing. It agreed with
+531,302 independently computed totals. The generic partial sort
+produced 87 external JET reports. A direct two-interval scan restored
+the existing limit of 86. Both Julia releases passed 7,210 tests.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

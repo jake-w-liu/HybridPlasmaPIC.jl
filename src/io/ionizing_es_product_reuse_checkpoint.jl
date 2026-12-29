@@ -250,6 +250,119 @@ function _ionizing_es_product_survivors(
     return forced
 end
 
+# Maximum number of interior face crossings along one axis and the
+# first step offset that attains it among n equal steps. Count a face
+# at the exact end of a step in neither interval. A fractional
+# displacement adds a crossing only when the fractional position
+# wraps strictly past one. After a wrap to exactly zero, every
+# further wrap is exact if the fraction divides one.
+function _ionizing_es_axis_crossings(x, v, width, duration, n)
+    iszero(v) && return (big(0), 0)
+    shift = abs(v) * duration / width
+    offset = mod(sign(v) * x / width, 1)
+    base = floor(BigInt, shift)
+    part = shift - base
+    iszero(part) && return (base - iszero(offset), 0)
+    first = ceil(BigInt, (1 - offset) / part)
+    first > n && return (base, 0)
+    offset + first * part > 1 && return (base + 1, Int(first) - 1)
+    if (n - first) * part > 1 && !isinteger(inv(part))
+        return (base + 1, Int(first + ceil(BigInt, inv(part))) - 1)
+    end
+    return (base, 0)
+end
+
+include("ionizing_es_residence_budget.jl")
+
+# An active source visits every available donor even if no primary
+# ionizes. The hazard shortcut in the survivor check cannot prove that
+# a batch respected its budget. Split on donor, withdrawal and duration
+# changes so each check sees a fixed set of available donors.
+function _ionizing_es_residence_budget(st, phase, record, frames, geometry, residence)
+    events, births, transport = record.events, record.births, record.transport
+    isempty(events) && return nothing
+    _ionizing_es_has_cross_section(st.cross_section) || return nothing
+    # Once all electrons recombine there can be no further primary.
+    until = isempty(phase.inner.species[1].id) ? last(events).step - 1 : phase.step
+    done = first(events).step
+    done >= until && return nothing
+    g = st.inner.g
+    budget = st.product_stock.residence_budget
+    Q = _exact_rational
+    longest = Q(maximum(run -> run.dt, transport.intervals))
+    upper = BigInt(length(events))
+    for frame in frames, d in eachindex(g.n)
+        g.n[d] == 1 && continue
+        upper += ceil(BigInt, abs(frame[d]) * longest / residence.widths[d])
+        upper > budget && break
+    end
+    upper <= budget && return nothing
+
+    available = map(event -> Q(event.debit), events)
+    older, k = 0, 1
+    cursor = _ionizing_es_product_time_cursor()
+    while done < until
+        while older < length(events) && events[older+1].step <= done
+            older += 1
+        end
+        while k <= length(births) && births[k].step <= done
+            available[record.product_uses[k].product] -= Q(births[k].weight)
+            k += 1
+        end
+        cursor, elapsed = _ionizing_es_replay_product_time(transport.intervals, cursor, done + 1)
+        stop = min(cursor.stop, until)
+        older < length(events) && (stop = min(stop, events[older+1].step))
+        k <= length(births) && (stop = min(stop, births[k].step))
+        # Every step with a withdrawal has already replayed its full batch.
+        count = stop - done - (k <= length(births) && births[k].step == stop)
+        done = stop
+        iszero(count) && continue
+        h = transport.intervals[cursor.index].dt
+        duration = Q(h)
+        opening = elapsed - duration
+        base = big(0)
+        windows = _IonizingESResidenceWindow[]
+        for j = 1:older
+            iszero(available[j]) && continue
+            position = _ionizing_es_product_position(
+                g,
+                transport.origins[j],
+                opening,
+                frames[j],
+                geometry.masses,
+                geometry.periods,
+                geometry.strides,
+            )
+            base += 1
+            if older == 1 && length(g.n) == 1
+                # A single line needs only the peak of its own axis.
+                g.n[1] == 1 && continue
+                peak, _ = _ionizing_es_axis_crossings(
+                    position[1],
+                    frames[j][1],
+                    residence.widths[1],
+                    duration,
+                    count,
+                )
+                base += peak
+            else
+                base += _ionizing_es_residence_crossings!(
+                    windows,
+                    g.n,
+                    position,
+                    frames[j],
+                    residence.widths,
+                    duration,
+                    count,
+                )
+            end
+        end
+        _ionizing_es_residence_excess(windows, count, budget - base) &&
+            throw(ArgumentError("ballistic residence segment budget exhausted"))
+    end
+    return nothing
+end
+
 function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, record) where {D,T}
     stock = st.product_stock
     uses, events, births = record.product_uses, record.events, record.births
@@ -460,6 +573,9 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         last_work.recoil == phase.last.recoil &&
         sum(available; init = z) + phase.total.neutral == record.total.neutral ||
         throw(ArgumentError("neutral product checkpoint work or remaining stock differs"))
+    if residence_geometry !== nothing
+        _ionizing_es_residence_budget(st, phase, record, frames, geometry, residence_geometry)
+    end
     required = _ionizing_es_product_survivors(
         st,
         phase,
