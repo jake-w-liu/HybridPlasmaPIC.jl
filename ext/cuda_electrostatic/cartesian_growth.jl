@@ -135,10 +135,12 @@ end
         if bath !== nothing
             # Validate the endpoint before a subsequent drift can retire
             # this birth. Reuse the signed, rounded source velocity above.
-            old = ntuple(d -> vel[d][i], 3)
-            values, failed =
-                _cex_bath_values(old, bath.coefficient, bath.key, bath.channel, i, bath.step)
-            iszero(failed) || return false
+            values = ntuple(d -> vel[d][i], 3)
+            if bath.coefficient !== nothing
+                values, failed =
+                    _cex_bath_values(values, bath.coefficient, bath.key, bath.channel, i, bath.step)
+                iszero(failed) || return false
+            end
             for d = 1:3
                 isequal(values[d], bath.closing[d][i]) || return false
             end
@@ -201,12 +203,14 @@ function _cex_births(st, rows, motion, phase, stock, mode::Val{write}, step) whe
         ps, w = rows[s], motion[s]
         offsets = w.offsets === nothing ? nothing : w.offsets.accepted
         settings = _ces_bath(st.configuration)
-        check = if !write && _cex_birth_first(st.configuration) && _cex_bath_active(settings, s)
+        check = if !write && _cex_bath_active(settings, s)
+            immediate = _cex_birth_first(st.configuration)
             # Growth fixes epoch zero. On restore the destination clock
             # may be unrelated to the incoming time and particle counts.
             (;
                 closing = ps.v,
-                coefficient = settings.coefficients[s],
+                # A delayed first bath leaves both copies at the issued velocity.
+                coefficient = immediate ? settings.coefficients[s] : nothing,
                 key = _CH._counter_cell_key(settings.seed, _CES_BATH_FAMILY, zero(UInt64)),
                 channel = (UInt32(s) << 16) | UInt32(s),
                 step = _CH._counter_cell_word("CUDA electrostatic bath step", step, 1),

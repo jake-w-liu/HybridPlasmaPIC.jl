@@ -1864,6 +1864,15 @@ zero device allocation. The largest delayed Float32 cold control
 missed both time screens on 6.6.0. A fresh review found that the
 delayed order could retire a changed birth witness on a live step.
 
+**A192 · P14, latest delayed pair velocities.** On both physical
+releases a changed pre-bath value survived diagnostics and a zero
+step, then disappeared on the next drift. Saving refused it. The
+existing birth kernel now verifies both copies for active species.
+[Independent three-node field, restart and transfer checks](../benchmark/measurements/cuda_birth_bath_2026_12_29/prefix/README.md)
+passed 6,176 + 2,356 + 272 assertions on each release outside MPI.
+Two of 32 timing comparisons exceeded 1.5. Older jointly edited
+work totals remain outside the last-step replay.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

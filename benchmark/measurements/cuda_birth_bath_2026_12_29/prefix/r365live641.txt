@@ -1,0 +1,113 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\r365-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+(T = Float32, kind = :pair_supply, order = :bath_then_birth, temp = 0.0, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.862645149230957e-8, berr = 1.3877787807814457e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :pair_supply, order = :bath_then_birth, temp = 0.25, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.1175870895385742e-8, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+T = Float32
+order = :bath_then_birth
+first(keys(law)) = :pair_supply
+no_step = false
+diagnostic = false
+after = false
+(T = Float32, kind = :pair_supply, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float32, kind = :pair_supply, order = :birth_then_bath, temp = 0.0, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.30385160446167e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :pair_supply, order = :birth_then_bath, temp = 0.25, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.5832483768463135e-8, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+T = Float32
+order = :birth_then_bath
+first(keys(law)) = :pair_supply
+no_step = false
+diagnostic = false
+after = false
+(T = Float32, kind = :pair_supply, order = :birth_then_bath, accepted_older_transfer = true)
+(T = Float32, kind = :photoionization, order = :bath_then_birth, temp = 0.0, issued = 11, xerr = 0.0, verr = 1.4901161193847656e-8, ferr = 1.257285475730896e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :photoionization, order = :bath_then_birth, temp = 0.25, issued = 11, xerr = 0.0, verr = 9.313225746154785e-10, ferr = 1.5832483768463135e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+T = Float32
+order = :bath_then_birth
+first(keys(law)) = :photoionization
+no_step = false
+diagnostic = false
+after = false
+(T = Float32, kind = :photoionization, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float32, kind = :photoionization, order = :birth_then_bath, temp = 0.0, issued = 11, xerr = 0.0, verr = 1.862645149230957e-9, ferr = 1.5366822481155396e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :photoionization, order = :birth_then_bath, temp = 0.25, issued = 11, xerr = 0.0, verr = 0.0, ferr = 1.0244548320770264e-8, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+T = Float32
+order = :birth_then_bath
+first(keys(law)) = :photoionization
+no_step = false
+diagnostic = false
+after = false
+(T = Float32, kind = :photoionization, order = :birth_then_bath, accepted_older_transfer = true)
+(T = Float64, kind = :pair_supply, order = :bath_then_birth, temp = 0.0, issued = 5, xerr = 0.0, verr = 3.469446951953614e-18, ferr = 2.7755575615628914e-17, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+(T = Float64, kind = :pair_supply, order = :bath_then_birth, temp = 0.25, issued = 5, xerr = 4.440892098500626e-16, verr = 2.220446049250313e-16, ferr = 5.551115123125783e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+T = Float64
+order = :bath_then_birth
+first(keys(law)) = :pair_supply
+no_step = false
+diagnostic = false
+after = false
+(T = Float64, kind = :pair_supply, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float64, kind = :pair_supply, order = :birth_then_bath, temp = 0.0, issued = 5, xerr = 0.0, verr = 2.7755575615628914e-17, ferr = 2.7755575615628914e-17, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float64, kind = :pair_supply, order = :birth_then_bath, temp = 0.25, issued = 5, xerr = 1.6653345369377348e-16, verr = 2.220446049250313e-16, ferr = 5.551115123125783e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+T = Float64
+order = :birth_then_bath
+first(keys(law)) = :pair_supply
+no_step = false
+diagnostic = false
+after = false
+(T = Float64, kind = :pair_supply, order = :birth_then_bath, accepted_older_transfer = true)
+(T = Float64, kind = :photoionization, order = :bath_then_birth, temp = 0.0, issued = 11, xerr = 0.0, verr = 4.336808689942018e-18, ferr = 5.551115123125783e-17, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float64, kind = :photoionization, order = :bath_then_birth, temp = 0.25, issued = 11, xerr = 4.440892098500626e-16, verr = 2.220446049250313e-16, ferr = 8.326672684688674e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+T = Float64
+order = :bath_then_birth
+first(keys(law)) = :photoionization
+no_step = false
+diagnostic = false
+after = false
+(T = Float64, kind = :photoionization, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float64, kind = :photoionization, order = :birth_then_bath, temp = 0.0, issued = 11, xerr = 0.0, verr = 6.938893903907228e-18, ferr = 8.326672684688674e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+(T = Float64, kind = :photoionization, order = :birth_then_bath, temp = 0.25, issued = 11, xerr = 4.440892098500626e-16, verr = 3.3306690738754696e-16, ferr = 8.326672684688674e-17, berr = 2.220446049250313e-16, gcost = (0, 0, 0))
+T = Float64
+order = :birth_then_bath
+first(keys(law)) = :photoionization
+no_step = false
+diagnostic = false
+after = false
+(T = Float64, kind = :photoionization, order = :birth_then_bath, accepted_older_transfer = true)
+Test Summary:                                        | Pass  Total   Time
+Direct periodic field and independent phase controls | 6176   6176  48.1s
+Sys.maxrss() = 0x000000006f41f000
+Test Summary:                                | Pass  Total     Time
+Cartesian bath precedes finite pair creation | 1462   1462  1m40.7s
+Test Summary:                                               | Pass  Total  Time
+A changed latest bath receipt cannot become earlier history |   80     80  1.5s
+Test Summary:                                        | Pass  Total   Time
+Finite injection precedes the endpoint velocity bath |  814    814  28.4s
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\r365-src\\src\\HybridPlasmaPIC.jl"
+(n = (9, 7, 5), T = Float32, batch = 64, cold = false, order = :bath_then_birth, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0012658, 67632.0, 0.0), samples = [(0.0018079, 67648, 0), (0.0012658, 67632, 0), (0.0012706, 67632, 0), (0.001283, 67632, 0), (0.0012142, 67632, 0), (0.0011369, 67632, 0), (0.001181, 67632, 0), (0.0011726, 67632, 0), (0.0012393, 67632, 0), (0.0012281, 67632, 0), (0.0013355, 67632, 0), (0.0012891, 67616, 0), (0.0013293, 67632, 0), (0.0011824, 67616, 0), (0.00135, 67632, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = false, order = :bath_then_birth, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.001362, 68624.0, 0.0), samples = [(0.0020247, 68640, 0), (0.0013654, 68624, 0), (0.0018574, 68624, 0), (0.0023402, 68608, 0), (0.001833, 68608, 0), (0.0013389, 68624, 0), (0.0012631, 68624, 0), (0.001246, 68624, 0), (0.0013419, 68624, 0), (0.0012743, 68624, 0), (0.001362, 68624, 0), (0.0012963, 68624, 0), (0.001358, 68624, 0), (0.0014339, 68624, 0), (0.0013981, 68624, 0)])
+(n = (9, 7, 5), T = Float32, batch = 64, cold = true, order = :bath_then_birth, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0011651, 67632.0, 0.0), samples = [(0.0016637, 67632, 0), (0.0011303, 67632, 0), (0.0011481, 67632, 0), (0.0011651, 67616, 0), (0.001117, 67632, 0), (0.0010445, 67632, 0), (0.0011323, 67632, 0), (0.001151, 67632, 0), (0.0011412, 67616, 0), (0.0015506, 67632, 0), (0.0022871, 67616, 0), (0.0019715, 67616, 0), (0.0017714, 67616, 0), (0.0017617, 67616, 0), (0.001722, 67616, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = true, order = :bath_then_birth, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0012158, 68624.0, 0.0), samples = [(0.0016149, 68640, 0), (0.0011275, 68624, 0), (0.0011048, 68624, 0), (0.0010326, 68624, 0), (0.0011081, 68624, 0), (0.0010584, 68608, 0), (0.0010691, 68624, 0), (0.0013276, 68624, 0), (0.0012669, 68608, 0), (0.0012448, 68624, 0), (0.0011179, 68608, 0), (0.0014129, 68624, 0), (0.001322, 68608, 0), (0.0012158, 68608, 0), (0.0012446, 68608, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = false, order = :bath_then_birth, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0013356, 60784.0, 0.0), samples = [(0.0018057, 60784, 0), (0.0013111, 60784, 0), (0.0012198, 60784, 0), (0.0013982, 60784, 0), (0.0013356, 60784, 0), (0.0011532, 60768, 0), (0.0013252, 60784, 0), (0.0013662, 60784, 0), (0.0013706, 60784, 0), (0.0014153, 60784, 0), (0.0014875, 60768, 0), (0.0012891, 60784, 0), (0.0011433, 60784, 0), (0.0011486, 60784, 0), (0.0013943, 60784, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = false, order = :bath_then_birth, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0014176, 61776.0, 0.0), samples = [(0.0030399, 61776, 0), (0.002175, 61760, 0), (0.0020873, 61760, 0), (0.0018813, 61760, 0), (0.0013375, 61776, 0), (0.0013855, 61776, 0), (0.0013781, 61776, 0), (0.0014209, 61776, 0), (0.001469, 61776, 0), (0.0013144, 61776, 0), (0.0013443, 61776, 0), (0.0013217, 61776, 0), (0.0015, 61776, 0), (0.0014176, 61760, 0), (0.001354, 61760, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = true, order = :bath_then_birth, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0011268, 60784.0, 0.0), samples = [(0.0016399, 60784, 0), (0.0011896, 60784, 0), (0.0011011, 60784, 0), (0.0011152, 60768, 0), (0.0010777, 60784, 0), (0.0011268, 60784, 0), (0.0011179, 60784, 0), (0.0010467, 60784, 0), (0.0012726, 60784, 0), (0.0010136, 60768, 0), (0.0011609, 60784, 0), (0.0011529, 60784, 0), (0.0011934, 60784, 0), (0.0010838, 60784, 0), (0.0012991, 60784, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = true, order = :bath_then_birth, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.001315, 61776.0, 0.0), samples = [(0.0019699, 61792, 0), (0.001315, 61776, 0), (0.0011814, 61776, 0), (0.0012587, 61760, 0), (0.0013702, 61776, 0), (0.001438, 61760, 0), (0.0013363, 61776, 0), (0.0014099, 61760, 0), (0.0013992, 61776, 0), (0.0012677, 61760, 0), (0.0013075, 61776, 0), (0.0012329, 61760, 0), (0.0013637, 61776, 0), (0.0010977, 61760, 0), (0.0011592, 61760, 0)])
+Test Summary:                     | Pass  Total   Time
+Transfers during and after growth |  136    136  17.2s
+(n = (9, 7, 5), T = Float32, batch = 64, cold = false, order = :birth_then_bath, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0012971, 67632.0, 0.0), samples = [(0.0015856, 67648, 0), (0.0012971, 67632, 0), (0.0012209, 67616, 0), (0.0012967, 67632, 0), (0.001318, 67616, 0), (0.0012704, 67632, 0), (0.0011754, 67632, 0), (0.0014801, 67632, 0), (0.0021947, 67616, 0), (0.0013547, 67616, 0), (0.0013018, 67632, 0), (0.0012811, 67632, 0), (0.001321, 67632, 0), (0.0012754, 67616, 0), (0.0012576, 67632, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = false, order = :birth_then_bath, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0019094, 68608.0, 0.0), samples = [(0.001718, 68640, 0), (0.0013526, 68624, 0), (0.0026602, 68624, 0), (0.0022383, 68608, 0), (0.0020231, 68608, 0), (0.0016848, 68624, 0), (0.0014226, 68624, 0), (0.0012608, 68624, 0), (0.0016627, 68624, 0), (0.0023836, 68608, 0), (0.002146, 68608, 0), (0.0019094, 68608, 0), (0.0019573, 68608, 0), (0.0019739, 68608, 0), (0.001867, 68608, 0)])
+(n = (9, 7, 5), T = Float32, batch = 64, cold = true, order = :birth_then_bath, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 4096), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0017387, 67616.0, 0.0), samples = [(0.002218, 67648, 0), (0.0023325, 67616, 0), (0.0021705, 67616, 0), (0.0018654, 67616, 0), (0.0017855, 67616, 0), (0.0017616, 67616, 0), (0.0017143, 67616, 0), (0.0016903, 67616, 0), (0.0016761, 67616, 0), (0.0017301, 67616, 0), (0.001681, 67616, 0), (0.0016893, 67616, 0), (0.0018373, 67616, 0), (0.0017387, 67616, 0), (0.0017163, 67616, 0)])
+(n = (9, 7, 5), T = Float32, batch = 4096, cold = true, order = :birth_then_bath, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 262144), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0013338, 68912.0, 0.0), samples = [(0.0019216, 68928, 0), (0.0013419, 68912, 0), (0.0013355, 68896, 0), (0.0012526, 68912, 0), (0.0013338, 68896, 0), (0.0019329, 68896, 0), (0.0019845, 68896, 0), (0.002584, 68896, 0), (0.0016678, 68912, 0), (0.001223, 68912, 0), (0.0011953, 68896, 0), (0.0011466, 68912, 0), (0.0012163, 68912, 0), (0.0012489, 68912, 0), (0.0013287, 68896, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = false, order = :birth_then_bath, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0013134, 60784.0, 0.0), samples = [(0.0036296, 60800, 0), (0.0012442, 60768, 0), (0.0013804, 60784, 0), (0.0013897, 60768, 0), (0.0013187, 60768, 0), (0.0013233, 60784, 0), (0.0012825, 60784, 0), (0.0012284, 60784, 0), (0.0012386, 60784, 0), (0.0012538, 60784, 0), (0.0013195, 60784, 0), (0.0013134, 60784, 0), (0.0013565, 60784, 0), (0.001174, 60784, 0), (0.0012672, 60784, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = false, order = :birth_then_bath, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0014317, 61776.0, 0.0), samples = [(0.0019802, 61792, 0), (0.0015932, 61760, 0), (0.0014317, 61776, 0), (0.0015024, 61776, 0), (0.0013761, 61776, 0), (0.0014875, 61776, 0), (0.0014268, 61760, 0), (0.0013757, 61776, 0), (0.0013415, 61776, 0), (0.001398, 61776, 0), (0.0013686, 61776, 0), (0.001445, 61776, 0), (0.0014707, 61776, 0), (0.0013864, 61760, 0), (0.0014363, 61776, 0)])
+(n = (9, 7, 5), T = Float64, batch = 64, cold = true, order = :birth_then_bath, markers = 384, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 5120), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0012234, 60784.0, 0.0), samples = [(0.0020062, 60784, 0), (0.0012002, 60784, 0), (0.0011917, 60784, 0), (0.0011633, 60784, 0), (0.0011609, 60784, 0), (0.0012919, 60800, 0), (0.0013339, 60768, 0), (0.0015295, 60784, 0), (0.0015234, 60784, 0), (0.0012817, 60784, 0), (0.0011459, 60784, 0), (0.0012174, 60784, 0), (0.001182, 60784, 0), (0.0012234, 60784, 0), (0.0013741, 60768, 0)])
+(n = (9, 7, 5), T = Float64, batch = 4096, cold = true, order = :birth_then_bath, markers = 24576, growth = (downloaded = 304, calls = 12, uploaded = 0, internal = 327680), fixed = (downloaded = 256, calls = 10, uploaded = 0, internal = 0), med = (0.0012993, 61776.0, 0.0), samples = [(0.0018605, 61776, 0), (0.0012691, 61760, 0), (0.0012483, 61760, 0), (0.0013154, 61776, 0), (0.0012183, 61760, 0), (0.0012993, 61776, 0), (0.0011646, 61776, 0), (0.0012529, 61776, 0), (0.001482, 61776, 0), (0.0013358, 61776, 0), (0.0013087, 61760, 0), (0.0012379, 61776, 0), (0.0012777, 61776, 0), (0.0013747, 61760, 0), (0.0016977, 61760, 0)])
+Test Summary:                          | Pass  Total   Time
+Transfers with immediate bath exposure |  136    136  10.1s
+Sys.maxrss() = 0x0000000098b9b000
+Sys.maxrss() = 0x0000000098b9b000
+exit = 0

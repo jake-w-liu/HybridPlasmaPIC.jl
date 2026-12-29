@@ -270,7 +270,12 @@ update publishes neither the velocities nor the new pairs.
 For active species, `bath_opening` saves the existing post-kick
 velocities followed by the unmodified birth velocities. Both file
 formats verify the tail against its source and replay the bath on
-the prefix. The reservoir fixes the bath epoch at zero. A first
+the prefix. Before a diagnostic, checkpoint or step, the device
+also compares both the stored opening and the closing velocity
+of each latest birth with the issued velocity. A damaged opening
+would otherwise be lost at the next drift. See the
+[physical CUDA controls](../benchmark/measurements/cuda_birth_bath_2026_12_29/prefix/README.md).
+The reservoir fixes the bath epoch at zero. A first
 eligible interval requires zero previous work and momentum. Both
 zero and positive steps check the live history. The stepper tracks
 prior eligibility from the original weights and accepted births,
@@ -694,7 +699,8 @@ jump. The phase history advances only after both replacement populations
 and device work are ready. Each birth batch can replace all particle leaves
 and length-dependent scratch. Refetch live leaves after a step. Batches
 use device-to-device copies for old rows and generate new rows on-device.
-Pair supply excludes the OU bath and Coulomb scattering.
+Pair supply can include the OU bath in either explicit source order.
+It excludes Coulomb scattering.
 
 ## Finite neutral photoionization
 

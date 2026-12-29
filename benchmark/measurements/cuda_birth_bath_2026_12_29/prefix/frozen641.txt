@@ -1,0 +1,80 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<audit>\\r358-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+(T = Float32, kind = :pair_supply, order = :bath_then_birth, temp = 0.0, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.862645149230957e-8, berr = 1.3877787807814457e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :pair_supply, order = :bath_then_birth, temp = 0.25, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.1175870895385742e-8, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+T = Float32
+order = :bath_then_birth
+first(keys(law)) = :pair_supply
+no_step = true
+diagnostic = true
+after = true
+(T = Float32, kind = :pair_supply, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float32, kind = :pair_supply, order = :birth_then_bath, temp = 0.0, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.30385160446167e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :pair_supply, order = :birth_then_bath, temp = 0.25, issued = 5, xerr = 0.0, verr = 0.0, ferr = 1.5832483768463135e-8, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+T = Float32
+order = :birth_then_bath
+first(keys(law)) = :pair_supply
+no_step = false
+diagnostic = false
+after = false
+(T = Float32, kind = :pair_supply, order = :birth_then_bath, accepted_older_transfer = true)
+(T = Float32, kind = :photoionization, order = :bath_then_birth, temp = 0.0, issued = 11, xerr = 0.0, verr = 1.4901161193847656e-8, ferr = 1.257285475730896e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :photoionization, order = :bath_then_birth, temp = 0.25, issued = 11, xerr = 0.0, verr = 9.313225746154785e-10, ferr = 1.5832483768463135e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+T = Float32
+order = :bath_then_birth
+first(keys(law)) = :photoionization
+no_step = true
+diagnostic = true
+after = true
+(T = Float32, kind = :photoionization, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float32, kind = :photoionization, order = :birth_then_bath, temp = 0.0, issued = 11, xerr = 0.0, verr = 1.862645149230957e-9, ferr = 1.5366822481155396e-8, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float32, kind = :photoionization, order = :birth_then_bath, temp = 0.25, issued = 11, xerr = 0.0, verr = 0.0, ferr = 1.0244548320770264e-8, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+T = Float32
+order = :birth_then_bath
+first(keys(law)) = :photoionization
+no_step = false
+diagnostic = false
+after = false
+(T = Float32, kind = :photoionization, order = :birth_then_bath, accepted_older_transfer = true)
+(T = Float64, kind = :pair_supply, order = :bath_then_birth, temp = 0.0, issued = 5, xerr = 0.0, verr = 3.469446951953614e-18, ferr = 2.7755575615628914e-17, berr = 2.7755575615628914e-17, gcost = (0, 0, 0))
+(T = Float64, kind = :pair_supply, order = :bath_then_birth, temp = 0.25, issued = 5, xerr = 4.440892098500626e-16, verr = 2.220446049250313e-16, ferr = 5.551115123125783e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+T = Float64
+order = :bath_then_birth
+first(keys(law)) = :pair_supply
+no_step = true
+diagnostic = true
+after = true
+(T = Float64, kind = :pair_supply, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float64, kind = :pair_supply, order = :birth_then_bath, temp = 0.0, issued = 5, xerr = 0.0, verr = 2.7755575615628914e-17, ferr = 2.7755575615628914e-17, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float64, kind = :pair_supply, order = :birth_then_bath, temp = 0.25, issued = 5, xerr = 1.6653345369377348e-16, verr = 2.220446049250313e-16, ferr = 5.551115123125783e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+T = Float64
+order = :birth_then_bath
+first(keys(law)) = :pair_supply
+no_step = false
+diagnostic = false
+after = false
+(T = Float64, kind = :pair_supply, order = :birth_then_bath, accepted_older_transfer = true)
+(T = Float64, kind = :photoionization, order = :bath_then_birth, temp = 0.0, issued = 11, xerr = 0.0, verr = 4.336808689942018e-18, ferr = 5.551115123125783e-17, berr = 5.551115123125783e-17, gcost = (0, 0, 0))
+(T = Float64, kind = :photoionization, order = :bath_then_birth, temp = 0.25, issued = 11, xerr = 4.440892098500626e-16, verr = 2.220446049250313e-16, ferr = 8.326672684688674e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+T = Float64
+order = :bath_then_birth
+first(keys(law)) = :photoionization
+no_step = true
+diagnostic = true
+after = true
+(T = Float64, kind = :photoionization, order = :bath_then_birth, accepted_older_transfer = true)
+(T = Float64, kind = :photoionization, order = :birth_then_bath, temp = 0.0, issued = 11, xerr = 0.0, verr = 6.938893903907228e-18, ferr = 8.326672684688674e-17, berr = 1.1102230246251565e-16, gcost = (0, 0, 0))
+(T = Float64, kind = :photoionization, order = :birth_then_bath, temp = 0.25, issued = 11, xerr = 4.440892098500626e-16, verr = 3.3306690738754696e-16, ferr = 8.326672684688674e-17, berr = 2.220446049250313e-16, gcost = (0, 0, 0))
+T = Float64
+order = :birth_then_bath
+first(keys(law)) = :photoionization
+no_step = false
+diagnostic = false
+after = false
+(T = Float64, kind = :photoionization, order = :birth_then_bath, accepted_older_transfer = true)
+Test Summary:                                        | Pass  Total   Time
+Direct periodic field and independent phase controls | 6168   6168  47.2s
+Sys.maxrss() = 0x000000006e3aa000

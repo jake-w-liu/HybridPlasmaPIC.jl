@@ -194,6 +194,9 @@ function tamper(T, law, order = ORDER)
             try
                 copyto!(witness, length(witness), T[original[end]+1], 1, 1)
                 @test_throws ArgumentError save(path, st)
+                @test_throws ArgumentError step!(st; dt = 0)
+                @test_throws ArgumentError snap(st)
+                @test_throws ArgumentError step!(st)
                 @test read(path) == data
             finally
                 copyto!(witness, original)

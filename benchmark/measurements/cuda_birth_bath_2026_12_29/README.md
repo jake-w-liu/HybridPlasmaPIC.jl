@@ -62,3 +62,5 @@ An independent audit later found that a damaged pre-bath velocity
 in the latest delayed birth could be discarded by a positive step
 even though saving rejected it. This revision's tests did not
 cover that live transition.
+The [follow-up](prefix/README.md) adds a device check for both
+velocity copies and reports the new timing flags.
