@@ -830,8 +830,11 @@ record the remaining ledger balance. For this mode the legacy
 Raw and archive restore validate the species bijection, replay the latest
 full trace from the exact opening surface moments, verify the calibrated
 partition and replay the selected receiver's endpoint kick before publishing.
-When a separate electron launch samples the same opening, both receivers
-must also agree on the pressure and density at each common quadrature row. Restore
+When a separate live electron launch samples the same plasma, both
+launches must use the same `PlasmaUnits`. Doubling the reference magnetic
+field leaves the inertial length unchanged but multiplies the inferred
+temperature by four. Both receivers must also agree on the pressure and
+density at each common quadrature row. Restore
 compares the ion phase's exact pressure with the interval allowed by
 the rounded electron density and temperature. It compares the sum of
 charge-weighted ion densities with the electron density, allowing for

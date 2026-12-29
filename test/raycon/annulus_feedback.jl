@@ -593,6 +593,27 @@ end
     end
 end
 
+@testset "Live receivers share the plasma reference units" begin
+    # Doubling B0 leaves the inertial length and sampling points
+    # unchanged but multiplies the inferred temperature by four.
+    u = PLAIN.units
+    wrong = PlasmaUnits(u.n0, 2u.B0, u.mi, u.e, u.mu0, u.c)
+    electron = electrons((; PLAIN..., units = wrong))
+    ion = ions(PLAIN)
+    @test electron.projection == ion.projection
+    @test electron.ray.temperature == 4electrons(PLAIN).ray.temperature
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    pop = [beams(PLAIN, 1, 1, 1, pe)]
+    @test_throws "require common reference units" plasma(
+        PLAIN,
+        pop,
+        pe;
+        rf_heating = electron,
+        ion_rf_heating = ion,
+        WALLS...,
+    )
+end
+
 @testset "Two receivers see one opening pressure and density" begin
     # Both positive samples are rounded independently. A power of two
     # has an asymmetric cell and the two halfway ties belong to it.

@@ -1,0 +1,9 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r515-src\\src\\HybridPlasmaPIC.jl"
+shared opening B ratio=1.0 electron launch inferred 2.5003550996075035 keV ion launch inferred 2.5003550996075035 keV ratio=1.0
+normalized control charge: 1.0270541173944112 electron normalized 1.0270541173944114
+shared opening B ratio=2.0 electron launch inferred 10.001420398430014 keV ion launch inferred 2.5003550996075035 keV ratio=4.0
+normalized control charge: 1.0270541173944112 electron normalized 1.0270541173944114
+Test Summary:                   | Pass  Total   Time
+Temperature of the same opening |    4      4  58.7s
+exit = 0

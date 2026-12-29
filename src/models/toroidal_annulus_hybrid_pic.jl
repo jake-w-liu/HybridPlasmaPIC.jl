@@ -648,6 +648,12 @@ function ToroidalAnnulusHybridPIC(
         _tah_particle_values(p, mesh)
     end
     ion_heat = _tah_ion_rf_bind(mesh, ion_rf_heating, species)
+    if heat isa _AnnulusRFFeedback && ion_heat isa _TAHIonRFTraceSource
+        # Both launches convert the same normalized plasma to SI profiles.
+        # Equal inertial lengths alone do not fix the temperature scale.
+        isequal(heat.ray.units, ion_heat.ray.units) ||
+            throw(ArgumentError("live annular electron and ion RF require common reference units"))
+    end
     equilibrium_seed = if axisymmetric_equilibrium === nothing
         nothing
     else

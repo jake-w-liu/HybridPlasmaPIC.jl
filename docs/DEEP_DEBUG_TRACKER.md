@@ -2330,6 +2330,14 @@ drift energy before bounding heat and exposure. The same checks
 protect both writers. All 4,482 independent checks and 7,286
 registered checks passed.
 
+### A226 continued, December 29, 2026. Live RF normalization
+
+[The shared opening](../benchmark/measurements/raycon_feedback_2026_12_28/receivers/units/README.md) previously yielded
+10.00142 and 2.50036 keV with the same geometry. The constructor
+now checks common units when both traces are live. Both launches
+agree with matching units and the state loads successfully. The Julia 1.13.6 annular
+selection passed all 2,891 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
