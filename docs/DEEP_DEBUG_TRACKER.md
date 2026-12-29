@@ -1948,6 +1948,14 @@ All 16 Float64 histories completed on Windows and 54 Float32
 histories still refused an update. The independent linear bound
 and endpoint checks remain in force.
 
+**Physical CUDA regression at `1b69fcf3`.** Both Julia 1.13.5
+drivers ran outside MPI on the same RTX PRO 4000 Blackwell under Windows
+with driver 596.36. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/1b69fcf3-6.4.1.txt)
+passed 95,501 assertions in 51m25.1s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/1b69fcf3-6.txt) passed 95,501
+in 49m41.8s. The two processes overlapped and the totals include
+compilation. Multi-GPU and multi-node runs remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

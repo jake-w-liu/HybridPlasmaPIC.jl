@@ -36,9 +36,9 @@ least one applicable G1–G10 gate from the handoff is missing.
 | Further implementation needed | 1 | 2.3% | P14 |
 | Final audit and release | 2 | 4.5% | P42, P43 |
 
-The full NVIDIA suites at `2858d3e9` passed 94,647 assertions each
-on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/2858d3e9-6.4.1.txt)
-and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/2858d3e9-6.txt) on one physical GPU.
+The full NVIDIA suites at `1b69fcf3` passed 95,501 assertions each
+on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/1b69fcf3-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/1b69fcf3-6.txt) on one physical GPU.
 The counts describe that revision. The rows classify the next work needed. The [one-solver M028 milestone](CUDA_HYBRID.md#m028-acceptance-on-one-nvidia-device)
 passed for D1 isothermal CIC. P13 has physical trajectory,
 gyro phase, transfer and restart evidence. P14 now covers [scaled polytropic pressure](CUDA_CARTESIAN_HYBRID.md#scaled-polytropic-pressure)
