@@ -167,7 +167,9 @@ The nonlinearity, constraints and budget keywords have the
 the periodic box. Initialization moves particles to the pencils owning
 their lower cell nodes and projects E onto Gauss's law. The seed B must
 already have negligible divergence. The stepper binds population order,
-identity, charge, mass, weights, IDs, tags and fixed positions. Calls require
+identity, charge, mass, weights, IDs, tags and fixed positions. A
+[substitution on one rank](../benchmark/measurements/implicit_clouds_2026_12_29/owners/README.md) fails collectively
+even if the replacement shares every particle array. Calls require
 exclusive use of the grid, stepper and populations. Use the wrapped grid's
 normal lifetime rules for FFT plans and communicators.
 

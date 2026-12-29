@@ -74,7 +74,9 @@ ordinary grid-precision array with one density per nodal dual cell. With
 exact sum of mobile `q*w`. Gauss uses the full source; continuity cancels the
 fixed term exactly; only mobile markers carry current and electric work.
 
-Population identity, order and `q/m` bind at construction; `init!` and
+Population identity, order and `q/m` bind at construction. Replacing
+a population with [another object sharing its arrays](../benchmark/measurements/implicit_clouds_2026_12_29/owners/README.md)
+invalidates that binding. `init!` and
 restore bind counts, weights and provenance. One caller at a time per
 instance; reentry is rejected.
 

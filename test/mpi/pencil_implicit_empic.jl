@@ -524,6 +524,24 @@ end
         RANK == 1 ? h : h / 2,
     )
     @test_throws message(1, "population Vector") step!(model, RANK == 1 ? () : model.owners, h)
+    # A replacement on one pencil can share all particle arrays. Reject
+    # before publication would leave the original object with stale data.
+    owner = first(model.owners)
+    if RANK == 1
+        model.owners[1] = ParticleSet{3,Float64}(
+            owner.x,
+            owner.v,
+            owner.weight,
+            owner.id,
+            owner.tag,
+            owner.q,
+            owner.m,
+        )
+    end
+    @test_throws message(1, "population identity") implicit_em_diagnostics(model)
+    @test_throws message(1, "population identity") step!(model, model.owners, h)
+    model.owners[1] = owner
+    @test state(model) == before && !model.busy
     # The report was generated for the actual grid and cannot be reused
     # after a local edit to the last current or the charge endpoints.
     rho = parent(model.fields.rho_np1)
@@ -542,6 +560,12 @@ end
     @test state(model) == before
     shared_directory() do dir
         path = save_mpi_checkpoint(dir, model)
+        previous = read(path)
+        RANK == 1 && (model.owners[1] = deepcopy(owner))
+        @test_throws message(1, "population identity") save_mpi_checkpoint(dir, model)
+        @test_throws message(1, "population identity") load_mpi_checkpoint!(model, dir)
+        model.owners[1] = owner
+        @test read(path) == previous && state(model) == before && !model.busy
         same, changed = charged(grid; empty = true), charged(alternate; empty = true)
         @test load_mpi_checkpoint!(same, dir) === same
         @test state(same) == before

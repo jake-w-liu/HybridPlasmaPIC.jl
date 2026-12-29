@@ -2942,6 +2942,13 @@ and schedule checks passed 4,687, 324 and 62 assertions respectively.
 A268 found additional cases involving individual ion pressures
 and the ratio of two small surface values.
 
+P18, A265. [Population identity](../benchmark/measurements/implicit_clouds_2026_12_29/owners/README.md)
+was compared with the same mutable vector at both ends. The original
+object stayed at zero when a substitute received the new position.
+The independent tuple rejected eight substitutions while preserving
+all eight controls. The 2, 4 and 8 rank CPU suites passed 4,980,
+8,842 and 16,566 checks across their respective ranks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

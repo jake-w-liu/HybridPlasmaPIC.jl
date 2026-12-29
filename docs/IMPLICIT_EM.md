@@ -53,7 +53,8 @@ Scope:
 
 The stepper binds population identity, order and `q/m` at construction, and
 counts, weights, IDs and tags at `init!` or restore. Replacing or reordering
-populations needs a new stepper. Any external edit must leave a consistent
+populations needs a new stepper. A [different population object](../benchmark/measurements/implicit_clouds_2026_12_29/owners/README.md)
+sharing the same arrays is also refused. Any external edit must leave a consistent
 synchronous state. Diagnostics, restart and steps check the source bindings,
 the last interval's continuity and the field constraints. Without a mobile
 marker carrying both nonzero weight and nonzero charge, the two densities

@@ -145,6 +145,7 @@ mutable struct ImplicitEMPICStepper{D,T,G,K,S<:Union{CIC,TSC,PCS}} <: _AbstractI
     const c::T
     const fields::_ImplicitEMFields{D,T}
     const owners::Vector{_ElectrostaticHostParticle{D,T}}
+    const _bound_owners::Tuple{Vararg{_ElectrostaticHostParticle{D,T}}}
     const _species_scalars::Vector{Tuple{T,T}}
     const _population_counts::Vector{Int}
     const source_bindings::Vector{_ImplicitEMBinding{T}}
@@ -496,10 +497,13 @@ function _implicit_em_binding(
     isequal(_implicit_em_configuration(st), st._configuration) ||
         throw(ArgumentError("implicit EM fixed configuration binding changed"))
     _implicit_em_storage(st)
-    species isa Vector{<:ParticleSet{D,T}} && length(species) == length(st.owners) ||
+    species isa Vector{<:ParticleSet{D,T}} &&
+        length(species) == length(st.owners) == length(st._bound_owners) ||
         throw(ArgumentError("implicit EM requires its bound ordered ordinary population Vector"))
     for (s, ps) in enumerate(species)
-        ps === st.owners[s] && ps isa _ElectrostaticHostParticle{D,T} ||
+        # The caller can pass st.owners itself. An object sharing the
+        # original arrays would receive the next replacement in its place.
+        ps === st.owners[s] === st._bound_owners[s] && ps isa _ElectrostaticHostParticle{D,T} ||
             throw(ArgumentError("implicit EM population identity/order/storage changed"))
         _require_particle_ordinary_stores(ps, "implicit EM")
         _check_particle_storage_axes(ps)
@@ -1791,6 +1795,7 @@ function ImplicitEMPICStepper(
         speed,
         _ImplicitEMFields(g),
         owners,
+        Tuple(owners),
         scalars,
         Int[nparticles(ps) for ps in owners],
         bindings,

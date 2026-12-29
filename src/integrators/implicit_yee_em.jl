@@ -506,6 +506,7 @@ mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B,G}
     const charge_n::Array{Rational{BigInt},D}
     const charge_np1::Array{Rational{BigInt},D}
     const owners::Vector{_ElectrostaticHostParticle{D,T}}
+    const _bound_owners::Tuple{Vararg{_ElectrostaticHostParticle{D,T}}}
     const _species_scalars::Vector{Tuple{T,T}}
     const _population_counts::Vector{Int}
     const source_bindings::Vector{_ImplicitEMBinding{T}}
@@ -974,12 +975,13 @@ function _pyee_binding(
     _implicit_em_mode(T)
     isequal(st._configuration, _pyee_configuration(st)) ||
         throw(ArgumentError("compatible Yee fixed configuration changed"))
-    species isa AbstractVector && length(species) == length(st.owners) ||
+    species isa AbstractVector &&
+        length(species) == length(st.owners) == length(st._bound_owners) ||
         throw(ArgumentError("compatible Yee requires its ordered species"))
     _pyee_storage(st)
     for s in eachindex(st.owners)
         ps = species[s]
-        ps === st.owners[s] ||
+        ps === st.owners[s] === st._bound_owners[s] ||
             throw(ArgumentError("compatible Yee population identity/order changed"))
         ps isa _ElectrostaticHostParticle{D,T} ||
             throw(ArgumentError("compatible Yee requires ordinary Vector populations"))
@@ -1882,6 +1884,7 @@ function _pyee_construct(
         zeros(Rational{BigInt}, _pyee_charge_shape(g)),
         zeros(Rational{BigInt}, _pyee_charge_shape(g)),
         owners,
+        Tuple(owners),
         scalars,
         Int[nparticles(ps) for ps in owners],
         bindings,

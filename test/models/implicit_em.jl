@@ -5,6 +5,46 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/implicit_em.jl")
 
+@testset "Particle publication keeps the original population object" begin
+    for yee in (false, true)
+        p = ParticleSet{1,Float64}(1; q = 0, m = 1)
+        p.v[1][1], p.weight[1] = 0.5, 1
+        st = if yee
+            g = YeeGrid((5,), (5.0,); boundaries = (:periodic,))
+            ImplicitYeeEMPICStepper(g, [p]; shape = YeeTriangularCloud(0.5))
+        else
+            ImplicitEMPICStepper(FourierGrid((5,), (5.0,)), CIC(), [p])
+        end
+        diagnostics = yee ? implicit_yee_em_diagnostics : implicit_em_diagnostics
+        init!(st, st.owners)
+        mktempdir() do dir
+            file, archive = joinpath(dir, "state"), joinpath(dir, "archive")
+            save_checkpoint(file, st, st.owners)
+            archive_run(archive, st, st.owners; rng_seed = 17)
+            saved = read(file), read(archive)
+            clone = ParticleSet{1,Float64}(p.x, p.v, p.weight, p.id, p.tag, p.q, p.m)
+            @test clone !== p && only(clone.x) === only(p.x)
+            st.owners[1] = clone
+            @test_throws "population identity" diagnostics(st)
+            @test_throws "population identity" step!(st, st.owners, 0)
+            @test_throws "population identity" step!(st, st.owners, 1 / 4)
+            @test_throws "population identity" init!(st, st.owners)
+            @test_throws "population identity" save_checkpoint(file, st, st.owners)
+            @test_throws "population identity" load_checkpoint!(st, st.owners, file)
+            @test_throws "population identity" archive_run(archive, st, st.owners; rng_seed = 17)
+            @test_throws "population identity" load_archive!(st, st.owners, archive)
+            @test (read(file), read(archive)) == saved && st.step[] == 0
+            @test only(clone.x) === only(p.x) && iszero(only(only(p.x)))
+            st.owners[1] = p
+            for (restore!, path) in ((load_checkpoint!, file), (load_archive!, archive))
+                @test restore!(st, st.owners, path) === st
+                @test step!(st, st.owners, 1 / 4) === st
+                @test only(only(p.x)) == 1 / 8
+            end
+        end
+    end
+end
+
 @testset "A transverse offset cannot hide a Maxwell pulse in $T" for T in (Float32, Float64)
     build(n, L, ps; options...) = ImplicitEMPICStepper(FourierGrid(n, L), CIC(), ps; options...)
     for n in ((3,), (3, 3), (3, 3, 5))

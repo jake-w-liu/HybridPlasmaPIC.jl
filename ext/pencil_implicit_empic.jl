@@ -10,6 +10,7 @@ mutable struct DistributedImplicitEMPIC{T,G,F,S,K} <: HPIC._AbstractImplicitEM{3
     const n_sub::Int
     const fields::F
     const owners::Vector{_PencilParticle{T}}
+    const _bound_owners::Tuple{Vararg{_PencilParticle{T}}}
     const _species_scalars::Vector{Tuple{T,T}}
     const _population_counts::Vector{Int}
     const source_bindings::Vector{HPIC._ImplicitEMBinding{T}}
@@ -190,6 +191,7 @@ function HPIC.distributed_implicit_empic(
             cycles,
             _implicit_pencils(g, HPIC._ImplicitEMFields(cells, T)),
             owners,
+            Tuple(owners),
             factors,
             Int[length(ps.weight) for ps in owners],
             HPIC._implicit_em_bindings(owners, mobility),

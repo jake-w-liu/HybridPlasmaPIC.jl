@@ -1,0 +1,24 @@
+VERSION = v"1.13.6"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r689-src\\src\\HybridPlasmaPIC.jl"
+patched = true
+(yee = false, operation = :step, swap = false, outcome = :accepted, xp = 0.125, xc = 0.0)
+(yee = false, operation = :step, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+(yee = false, operation = :diagnostics, swap = false, outcome = :accepted, xp = 0.0, xc = 0.0)
+(yee = false, operation = :diagnostics, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+(yee = false, operation = :checkpoint, swap = false, outcome = :accepted, xp = 0.0, xc = 0.0)
+(yee = false, operation = :checkpoint, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+(yee = false, operation = :archive, swap = false, outcome = :accepted, xp = 0.0, xc = 0.0)
+(yee = false, operation = :archive, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+(yee = true, operation = :step, swap = false, outcome = :accepted, xp = 0.125, xc = 0.0)
+(yee = true, operation = :step, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+(yee = true, operation = :diagnostics, swap = false, outcome = :accepted, xp = 0.0, xc = 0.0)
+(yee = true, operation = :diagnostics, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+(yee = true, operation = :checkpoint, swap = false, outcome = :accepted, xp = 0.0, xc = 0.0)
+(yee = true, operation = :checkpoint, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+(yee = true, operation = :archive, swap = false, outcome = :accepted, xp = 0.0, xc = 0.0)
+(yee = true, operation = :archive, swap = true, outcome = :rejected, xp = 0.0, xc = 0.0)
+Test Summary:                                  | Pass  Total   Time
+Matched legitimate and substituted populations |   80     80  17.1s
+exit = 0
