@@ -137,23 +137,26 @@ strong uniform field without changing its derivative.
 
 A nearly uniform endpoint can hide a longitudinal perturbation in the
 transform. [Direct divergence checks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/README.md)
-cover this case. At zero duration the solver reuses the six curl
-inputs to subtract the first value of each E and B component. It uses
-the result only when the largest absolute difference is at most
-√ε times the magnitude of the first value. The subtraction is exact.
+cover this case. Each component contributes to the divergence only
+through its own axis. A [different offset on each parallel line](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/README.md)
+therefore has zero derivative. At zero duration the solver reuses
+the six curl inputs to subtract the first sample of each such line.
+For every sample in a component, the sample must be within √ε
+in relative terms of its line's first value, or both values must be
+that close to the global first value. This ensures exact subtraction.
 
-At positive duration, a nearly uniform E, B or J component that
-varies along its own axis triggers a second divergence check.
+At positive duration, a component of E, B or J meeting the same
+test and varying along its own axis triggers a second divergence check.
 [Strong uniform currents](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/README.md)
 can mask local charge errors in the transform. The second check
-subtracts each eligible constant before transforming the samples.
+subtracts each eligible line offset before transforming the samples.
 It retains the original opening charge, closing charge and duration
 in the continuity equation. The device copies the eight-byte variation
 mask into the unused mean buffer. The extra transform pair and
 72-byte status read cover all three divergences together.
 
 The centered Gauss, magnetic divergence and continuity results
-must pass the same absolute threshold. Removing a uniform offset
+must pass the same absolute threshold. Removing the offsets
 can recover a valid endpoint whose uncentered transform exceeded
 that threshold. [Independent differentiation](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md)
 recovered 446 valid steps out of 2,880 trials on each CUDA version.

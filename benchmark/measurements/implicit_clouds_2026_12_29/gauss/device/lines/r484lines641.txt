@@ -1,0 +1,6 @@
+[testset] depth=2 seconds=58.1 compile=42.7 name=Longitudinal derivatives on different transverse levels
+[testset] depth=1 seconds=68.8 compile=43.3 name=device/cuda_implicit_em_lines.jl
+[testset] depth=0 seconds=69.3 compile=43.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  560    560  1m09.3s
+exit = 0

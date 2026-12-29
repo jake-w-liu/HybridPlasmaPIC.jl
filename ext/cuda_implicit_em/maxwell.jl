@@ -57,6 +57,14 @@ end
     return last(_cx_two_sum(b, -a))
 end
 
+# The divergence differentiates component d only along its own axis.
+# A different offset on each parallel grid line has zero derivative,
+# even if it varies strongly in the transverse directions.
+@inline function _cpem_line_level(fields, d, origin::NTuple{D}) where {D}
+    axis = (d - 1) % 3 + 1
+    @inbounds return Float64(fields[d][axis <= D ? origin[axis] : 1])
+end
+
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
@@ -121,19 +129,25 @@ function _cpem_pack!(
                 end
             end
             if N == 15 && previous !== nothing && d >= 13
-                # The first transform established whether the entire
-                # current component is close to its first sample. Only
-                # subtract a constant if every difference is exact.
+                # The first transform verified the same per-line shift
+                # for all current samples. The integrated residual still
+                # uses the original duration and both endpoint densities.
                 if iszero(previous[1] & (Int64(1) << (44 + d - 6)))
-                    x = CUDA.sub_rn(x, Float64(fields[d][1]))
+                    x = CUDA.sub_rn(x, _cpem_line_level(fields, d, origin))
                 end
             elseif N == 15 && (initial ? d <= 6 : d >= 7)
                 # At zero duration the six curl lanes duplicate the
                 # endpoint. Use them for a second derivative input. A
-                # large uniform offset can bury a resolved Gauss defect.
-                level = Float64(fields[d][1])
+                # large transverse offset can bury a resolved Gauss defect.
+                level = _cpem_line_level(fields, d, origin)
                 delta = CUDA.sub_rn(x, level)
-                if abs(delta) <= sqrt(eps(Float64)) * abs(level)
+                # Keep the old close-to-origin cases too. If both samples
+                # are within sqrt(eps) of a common nonzero level, their ratio
+                # is in [1/2,2] and their difference is exact.
+                anchor = Float64(fields[d][1])
+                near = sqrt(eps(Float64))
+                if abs(delta) <= near * abs(level) ||
+                   max(abs(x - anchor), abs(level - anchor)) <= near * abs(anchor)
                     initial && (x = delta)
                 else
                     # Bits 0:44 already hold the axis variation masks.
@@ -268,7 +282,7 @@ function _cpem_constants!(
                 input[i+(d+5)*count] = input[i+(d-1)*count]
             end
         elseif N == 15 && i == 1
-            # Recheck only a nearly flat component that varies on its
+            # Recheck only a component with nearly flat lines varying on its
             # divergence axis. The velocity maximum is complete on this
             # stream. Its unused sign bit shares the existing status read.
             @inbounds for d = 1:9

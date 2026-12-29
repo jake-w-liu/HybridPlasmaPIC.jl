@@ -2198,6 +2198,17 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 periodic Yee, audit 223.** [Static charge and geometry](../benchmark/measurements/cuda_yee_float32_2026_12_29/geometry/README.md) cover a constant background on odd meshes, an unresolved side of a CIC face and neutral PCS replay at each internal opening. All 5,262 assertions passed per physical runtime. Earlier affected files can require recomputation. The 144 cross-version cases in each direction replayed exactly.
 
+#### P18 CUDA divergence on parallel lines
+
+[Transverse offsets](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/README.md) with a four-spacing perturbation at level 91 hid a
+seven-point Gauss violation. Independent odd-grid differentiation
+found 286 discrepancies in the original CUDA path. The packer now
+subtracts each line's own level when every difference in a component
+is exact under the proximity tests. Both CUDA versions agreed on
+9,984 decisions and passed 560 checks including positive steps,
+rejected writes and state reuse. The curl calculation keeps its
+original inputs. The transfer budget is checked separately.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
