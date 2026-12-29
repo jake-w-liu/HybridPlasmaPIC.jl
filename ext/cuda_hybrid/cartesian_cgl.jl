@@ -366,8 +366,7 @@ _cx_recycle_offsets(r) =
 
 @inline function _cx_offset_valid(x, tail, L, primed)
     _ch_supported(tail) && (primed || iszero(tail)) || return false
-    origin = iszero(x) && tail < 0 ? L : x
-    return Float32(Float64(origin) + tail) == origin
+    return _CH._espic_drift_inside(x, tail, L)
 end
 
 @inline function _cx_compensated_drift(x, tail, v, h, L)
@@ -381,12 +380,22 @@ end
     if abs(increment) >= width || abs(position) == width || (iszero(position) && !iszero(tail))
         position = _ch_long_drift(Float64(x), increment, tail, width)
     end
-    if position < 0 && Float32(CUDA.add_rn(width, position)) == L
-        return 0.0f0, position
+    z, δ = if position < 0 && Float32(CUDA.add_rn(width, position)) == L
+        0.0f0, position
+    else
+        precise = mod(position, width)
+        rounded = Float32(precise)
+        ifelse(rounded == L, 0.0f0, rounded), CUDA.sub_rn(precise, Float64(rounded))
     end
-    precise = mod(position, width)
-    rounded = Float32(precise)
-    return ifelse(rounded == L, 0.0f0, rounded), CUDA.sub_rn(precise, Float64(rounded))
+    # A lost low word can decide a Float32 tie or erase the entire
+    # remainder. Replay those cases with the two addition errors.
+    # Retain ordinary offsets for bitwise trajectory restart.
+    gap, _ = _CH._espic_drift_cell(z, δ, L)
+    stalled = z == x && δ == tail && !iszero(increment)
+    if stalled || 2abs(δ) >= gap || (iszero(δ) && (!iszero(tail) || !iszero(increment)))
+        return _CH._espic_compensated_drift(x, tail, v, h, L)
+    end
+    return z, δ
 end
 
 function _cx_cgl_host_offsets!(arrays, s, ::Val{D}) where {D}

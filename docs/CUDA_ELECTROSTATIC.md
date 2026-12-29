@@ -79,6 +79,11 @@ Only the next drift adds it back. Checkpoints carry this displacement
 and check its rounding interval, including the periodic seam. The
 [short-flight tests](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/README.md#a-short-flight-through-the-seam)
 include a signed gap of 2⁻⁷⁰ lost by direct addition in Float64.
+A [Float32 midpoint](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/midpoints/README.md) can
+likewise depend on a term smaller than a Float64 spacing. The device
+recovers addition errors at a tie, a stalled displacement or a lost
+low word. Restore compares the remainder directly to half the spacing
+on its side, with ties going to the even coordinate.
 
 For displacements at least one period in magnitude, reduce the rounded
 product and its fused residual before adding the position. This keeps

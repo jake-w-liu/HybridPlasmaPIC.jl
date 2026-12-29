@@ -1,0 +1,12 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r394-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+n = 100000
+long = 199170
+seam = 18858
+invalid = 0
+errors = 0
+Test Summary:                                           | Pass  Total  Time
+GPU periodic drift from the accepted high and low words |    4      4  6.1s
+exit = 0

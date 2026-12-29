@@ -12,7 +12,8 @@ retained the original positions in all these cases.
 In each periodic CUDA electrostatic or hybrid drift the device compares the
 magnitude of the rounded displacement with the period of that axis.
 Shorter moves retain the original operations except at a rounded seam
-in the compensated Float32 path. At and above one
+in the compensated Float32 path. A [later correction](midpoints/README.md)
+also recovers stalled increments, lost remainders and ties. At and above one
 period, the device reduces the displacement before adding the opening
 coordinate. A fused multiply-add recovers the residual of the rounded
 product where that residual is representable. The two parts are reduced

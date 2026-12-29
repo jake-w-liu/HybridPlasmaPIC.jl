@@ -2024,11 +2024,7 @@ function _validate_espic_offsets(s, L::NTuple{D}) where {D}
             δ = offsets[i][p][d]
             iszero(δ) && continue
             x = ps.x[d][p]
-            origin = iszero(x) && δ < 0 ? L[d] : x
-            neighbor = δ < 0 ? prevfloat(origin) : nextfloat(origin)
-            gap = abs(Float64(neighbor) - Float64(origin))
-            inside = 2abs(δ) < gap || (2abs(δ) == gap && iseven(reinterpret(UInt32, origin)))
-            s.primed && isfinite(δ) && 0 <= x < L[d] && inside ||
+            s.primed && isfinite(δ) && 0 <= x < L[d] && _espic_drift_inside(x, δ, L[d]) ||
                 throw(ArgumentError("invalid electrostatic checkpoint rounding remainder"))
         end
     end

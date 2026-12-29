@@ -2031,6 +2031,17 @@ package assertions. A further test at repeated sites exposed a
 remaining ambiguity when the full and forced sequences use different
 primary assignments.
 
+**P14 · Float32 drift and checkpoint rounding.** The
+[device reproducer](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/midpoints/README.md)
+failed 24 of 66 checks on each CUDA.jl version. The drift lost
+the perturbation deciding a tie or the whole displacement, and
+restore rounded a corrupt low word back to the tie. Selective
+recomputation and an exact directional spacing test passed all 66,
+400,000 device translations and 10,741 focused checks on each
+version. Both recovered and continued all 48 historical files.
+The CPU tests passed 63 checks. The combined candidate passed
+26 JET checks with no package reports.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -59,7 +59,9 @@ original closure policy, including the drift correction for Float32 CGL.
 The option adds 19 to the Cartesian closure schema, giving 20–38.
 Raw and archived snapshots store the accepted remainder arrays in
 `offsets`, or in `gyrotropic.offsets` for CGL. Each remainder must
-round back to the public coordinate on its periodic branch. All
+round back to the public coordinate on its periodic branch. The
+[directional spacing test](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/midpoints/README.md)
+includes the even-significand rule at an exact tie. All
 remainders must be zero before the first step. The reader checks the
 density from the same coordinates even when changing the particle count.
 The destination must request the same coordinate policy.

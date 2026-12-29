@@ -65,6 +65,20 @@ function _espic_refresh_coordinates!(history, species)
     return nothing
 end
 
+# Compare the stored remainder to the spacing on its own side. Adding
+# the two words in Float64 can round a damaged offset back onto a tie.
+@inline function _espic_drift_cell(x::Float32, δ, L::Float32)
+    origin = iszero(x) && δ < 0 ? L : x
+    neighbor = δ < 0 ? prevfloat(origin) : nextfloat(origin)
+    gap = abs(Float64(neighbor) - Float64(origin))
+    return gap, iseven(reinterpret(UInt32, origin))
+end
+
+@inline function _espic_drift_inside(x, δ, L)
+    gap, even = _espic_drift_cell(x, δ, L)
+    return 2abs(δ) < gap || (2abs(δ) == gap && even)
+end
+
 # A Float32 product fits exactly in Float64. Reduce long flights *before*
 # adding the starting position, and center each term by exact subtraction.
 # The two sums retain motion smaller than one Float64 ulp of the position.

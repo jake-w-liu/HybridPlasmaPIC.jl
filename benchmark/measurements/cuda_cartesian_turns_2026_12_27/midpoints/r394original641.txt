@@ -1,0 +1,427 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\r386-src\\src\\HybridPlasmaPIC.jl"
+(D = 1, d = 1, x = Float32[4.0, 4.0, 4.0, 4.0, 3.9999998], δ = [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+  Expression: x[p] == rounded
+   Evaluated: 4.0f0 == 4.0000005f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 2.384185791015625e-7 == -2.3841857910156165e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 0.0 == 8.437371495011594e-22
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:47
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{1, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 1, 1, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 1, 1, Nothing}}, Nothing, Nothing}})(dir::String)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:47
+   [3] mktempdir(fn::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{1, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 1, 1, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 1, 1, Nothing}}, Nothing, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] check(dims::Tuple{Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:44
+   [7] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:48
+  Expression: isequal(cuda_electrostatic_host_snapshot(st), saved)
+   Evaluated: isequal((integrator = :cuda_electrostatic_cartesian, schema = 1, configuration = (n = (5,), L = (8.0f0,), dx = (1.6f0,), dt = 0.015564203f0, background_charge = 0.0f0, shape = :CIC, scalars = ((0.0f0, 1.0f0),), half_kick = (0.0f0,)), phase = :synchronized_integer, initialized = true, time = 0.015564203f0, step = 1, species = @NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([4.0, 4.0, 4.0, 4.0, 3.9999998],), v = ([257.0, 0.0, 5.421011f-20, 257.0, -257.0], [0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0]), weight = [1.0, 1.0, 1.0, 1.0, 1.0], id = [0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004, 0x0000000000000005], tag = [0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000], q = 0.0, m = 1.0)], fields = (rho = Float32[0.0, 0.0, 0.0, 0.0, 0.0], E = (Float32[0.0, 0.0, 0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0, 0.0, 0.0])), offsets = [([2.384185791015625e-7, 2.3841857910156255e-7, 0.0, 2.384185791015625e-7, 0.0],)], runtime = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0")), (integrator = :cuda_electrostatic_cartesian, schema = 1, configuration = (n = (5,), L = (8.0f0,), dx = (1.6f0,), dt = 0.015564203f0, background_charge = 0.0f0, shape = :CIC, scalars = ((0.0f0, 1.0f0),), half_kick = (0.0f0,)), phase = :synchronized_integer, initialized = true, time = 0.015564203f0, step = 1, species = @NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([4.0, 4.0, 4.0, 4.0, 3.9999998],), v = ([257.0, 0.0, 5.421011f-20, 257.0, -257.0], [0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0]), weight = [1.0, 1.0, 1.0, 1.0, 1.0], id = [0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004, 0x0000000000000005], tag = [0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000], q = 0.0, m = 1.0)], fields = (rho = Float32[0.0, 0.0, 0.0, 0.0, 0.0], E = (Float32[0.0, 0.0, 0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0, 0.0, 0.0])), offsets = [([2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0],)], runtime = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0")))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{1, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 1, 1, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 1, 1, Nothing}}, Nothing, Nothing}})(dir::String)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:48
+   [3] mktempdir(fn::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Vector{Float32}, E::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}}, offsets::Vector{Tuple{Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{1, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 1, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 1, 1, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 1, 1, Nothing}}, Nothing, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] check(dims::Tuple{Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:44
+   [7] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+(D = 2, d = 1, x = Float32[4.0, 4.0, 4.0, 4.0, 3.9999998], δ = [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+  Expression: x[p] == rounded
+   Evaluated: 4.0f0 == 4.0000005f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 2.384185791015625e-7 == -2.3841857910156165e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 0.0 == 8.437371495011594e-22
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+(D = 2, d = 2, x = Float32[4.0, 4.0, 4.0, 4.0, 3.9999998], δ = [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+  Expression: x[p] == rounded
+   Evaluated: 4.0f0 == 4.0000005f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 2.384185791015625e-7 == -2.3841857910156165e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 0.0 == 8.437371495011594e-22
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:47
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{2, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 2, 2, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 2, 2, Nothing}}, Nothing, Nothing}})(dir::String)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:47
+   [3] mktempdir(fn::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{2, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 2, 2, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 2, 2, Nothing}}, Nothing, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:44
+   [7] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:48
+  Expression: isequal(cuda_electrostatic_host_snapshot(st), saved)
+   Evaluated: isequal((integrator = :cuda_electrostatic_cartesian, schema = 1, configuration = (n = (5, 3), L = (8.0f0, 8.0f0), dx = (1.6f0, 2.6666667f0), dt = 0.015564203f0, background_charge = 0.0f0, shape = :CIC, scalars = ((0.0f0, 1.0f0),), half_kick = (0.0f0,)), phase = :synchronized_integer, initialized = true, time = 0.015564203f0, step = 1, species = @NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([4.0, 4.0, 4.0, 4.0, 3.9999998], [4.0, 4.0, 4.0, 4.0, 3.9999998]), v = ([257.0, 0.0, 5.421011f-20, 257.0, -257.0], [257.0, 0.0, 5.421011f-20, 257.0, -257.0], [0.0, 0.0, 0.0, 0.0, 0.0]), weight = [1.0, 1.0, 1.0, 1.0, 1.0], id = [0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004, 0x0000000000000005], tag = [0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000], q = 0.0, m = 1.0)], fields = (rho = Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], E = (Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0])), offsets = [([2.384185791015625e-7, 2.3841857910156255e-7, 0.0, 2.384185791015625e-7, 0.0], [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])], runtime = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0")), (integrator = :cuda_electrostatic_cartesian, schema = 1, configuration = (n = (5, 3), L = (8.0f0, 8.0f0), dx = (1.6f0, 2.6666667f0), dt = 0.015564203f0, background_charge = 0.0f0, shape = :CIC, scalars = ((0.0f0, 1.0f0),), half_kick = (0.0f0,)), phase = :synchronized_integer, initialized = true, time = 0.015564203f0, step = 1, species = @NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([4.0, 4.0, 4.0, 4.0, 3.9999998], [4.0, 4.0, 4.0, 4.0, 3.9999998]), v = ([257.0, 0.0, 5.421011f-20, 257.0, -257.0], [257.0, 0.0, 5.421011f-20, 257.0, -257.0], [0.0, 0.0, 0.0, 0.0, 0.0]), weight = [1.0, 1.0, 1.0, 1.0, 1.0], id = [0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004, 0x0000000000000005], tag = [0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000], q = 0.0, m = 1.0)], fields = (rho = Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], E = (Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0])), offsets = [([2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0], [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])], runtime = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0")))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{2, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 2, 2, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 2, 2, Nothing}}, Nothing, Nothing}})(dir::String)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:48
+   [3] mktempdir(fn::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Matrix{Float32}, E::Tuple{Matrix{Float32}, Matrix{Float32}, Matrix{Float32}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{2, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64}, L::Tuple{Float32, Float32}, dx::Tuple{Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 2, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 2, 2, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 2, 2, Nothing}}, Nothing, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] check(dims::Tuple{Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:44
+   [7] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+(D = 3, d = 1, x = Float32[4.0, 4.0, 4.0, 4.0, 3.9999998], δ = [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+  Expression: x[p] == rounded
+   Evaluated: 4.0f0 == 4.0000005f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 2.384185791015625e-7 == -2.3841857910156165e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 0.0 == 8.437371495011594e-22
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+(D = 3, d = 2, x = Float32[4.0, 4.0, 4.0, 4.0, 3.9999998], δ = [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+  Expression: x[p] == rounded
+   Evaluated: 4.0f0 == 4.0000005f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 2.384185791015625e-7 == -2.3841857910156165e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 0.0 == 8.437371495011594e-22
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+(D = 3, d = 3, x = Float32[4.0, 4.0, 4.0, 4.0, 3.9999998], δ = [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+  Expression: x[p] == rounded
+   Evaluated: 4.0f0 == 4.0000005f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:36
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 2.384185791015625e-7 == -2.3841857910156165e-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+  Expression: δ[p] == Float64(target - Q(rounded))
+   Evaluated: 0.0 == 8.437371495011594e-22
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:37
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:47
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] (::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 3, 3, Nothing}}, Nothing, Nothing}})(dir::String)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:47
+   [3] mktempdir(fn::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 3, 3, Nothing}}, Nothing, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:44
+   [7] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+
+Float32 drifts at a rounding boundary: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:48
+  Expression: isequal(cuda_electrostatic_host_snapshot(st), saved)
+   Evaluated: isequal((integrator = :cuda_electrostatic_cartesian, schema = 1, configuration = (n = (5, 3, 3), L = (8.0f0, 8.0f0, 8.0f0), dx = (1.6f0, 2.6666667f0, 2.6666667f0), dt = 0.015564203f0, background_charge = 0.0f0, shape = :CIC, scalars = ((0.0f0, 1.0f0),), half_kick = (0.0f0,)), phase = :synchronized_integer, initialized = true, time = 0.015564203f0, step = 1, species = @NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([4.0, 4.0, 4.0, 4.0, 3.9999998], [4.0, 4.0, 4.0, 4.0, 3.9999998], [4.0, 4.0, 4.0, 4.0, 3.9999998]), v = ([257.0, 0.0, 5.421011f-20, 257.0, -257.0], [257.0, 0.0, 5.421011f-20, 257.0, -257.0], [257.0, 0.0, 5.421011f-20, 257.0, -257.0]), weight = [1.0, 1.0, 1.0, 1.0, 1.0], id = [0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004, 0x0000000000000005], tag = [0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000], q = 0.0, m = 1.0)], fields = (rho = Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], E = (Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0])), offsets = [([2.384185791015625e-7, 2.3841857910156255e-7, 0.0, 2.384185791015625e-7, 0.0], [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0], [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])], runtime = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0")), (integrator = :cuda_electrostatic_cartesian, schema = 1, configuration = (n = (5, 3, 3), L = (8.0f0, 8.0f0, 8.0f0), dx = (1.6f0, 2.6666667f0, 2.6666667f0), dt = 0.015564203f0, background_charge = 0.0f0, shape = :CIC, scalars = ((0.0f0, 1.0f0),), half_kick = (0.0f0,)), phase = :synchronized_integer, initialized = true, time = 0.015564203f0, step = 1, species = @NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}[(x = ([4.0, 4.0, 4.0, 4.0, 3.9999998], [4.0, 4.0, 4.0, 4.0, 3.9999998], [4.0, 4.0, 4.0, 4.0, 3.9999998]), v = ([257.0, 0.0, 5.421011f-20, 257.0, -257.0], [257.0, 0.0, 5.421011f-20, 257.0, -257.0], [257.0, 0.0, 5.421011f-20, 257.0, -257.0]), weight = [1.0, 1.0, 1.0, 1.0, 1.0], id = [0x0000000000000001, 0x0000000000000002, 0x0000000000000003, 0x0000000000000004, 0x0000000000000005], tag = [0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000], q = 0.0, m = 1.0)], fields = (rho = Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], E = (Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; … ; 0.0 0.0 0.0; 0.0 0.0 0.0])), offsets = [([2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0], [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0], [2.384185791015625e-7, 0.0, 0.0, 2.384185791015625e-7, 0.0])], runtime = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0")))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] (::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 3, 3, Nothing}}, Nothing, Nothing}})(dir::String)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:48
+   [3] mktempdir(fn::var"#check##2#check##3"{@NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, @NamedTuple{integrator::Symbol, schema::Int64, configuration::@NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, phase::Symbol, initialized::Bool, time::Float32, step::Int64, species::Vector{@NamedTuple{x::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, v::Tuple{Vector{Float32}, Vector{Float32}, Vector{Float32}}, weight::Vector{Float32}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float32, m::Float32}}, fields::@NamedTuple{rho::Array{Float32, 3}, E::Tuple{Array{Float32, 3}, Array{Float32, 3}, Array{Float32, 3}}}, offsets::Vector{Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}}, runtime::@NamedTuple{julia::String, cuda::String, cufft::String, spectraloperators::String, device_name::String, device_capability::String}}, HybridPlasmaPICCUDAExt._CartesianES{Float32, ParticleSet{3, Float32, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{UInt32, 1, CUDACore.DeviceMemory}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, volume::Float32, gain::Float32, k::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}, @NamedTuple{n::Tuple{Int64, Int64, Int64}, L::Tuple{Float32, Float32, Float32}, dx::Tuple{Float32, Float32, Float32}, dt::Float32, background_charge::Float32, shape::Symbol, scalars::Tuple{Tuple{Float32, Float32}}, half_kick::Tuple{Float32}}, CIC, @NamedTuple{rho::CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, E::Tuple{CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 3, CUDACore.DeviceMemory}}}, @NamedTuple{x::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, v::Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}, offsets::@NamedTuple{accepted::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}, proposed::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}, bath::Nothing, coulomb::Nothing}, CUDACore.CuArray{Float64, 3, CUDACore.DeviceMemory}, @NamedTuple{input::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, accumulator::CUDACore.CuArray{ComplexF32, 3, CUDACore.DeviceMemory}, decision::CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, forward::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, -1, true, 3, 3, Nothing}, inverse::cuFFT.CuFFTPlan{ComplexF32, ComplexF32, 1, true, 3, 3, Nothing}}, Nothing, Nothing}}, parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] mktempdir
+     @ .\file.jl:983 [inlined]
+   [6] check(dims::Tuple{Int64, Int64, Int64})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:44
+   [7] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:54 [inlined]
+   [8] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [9] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:53
+Test Summary:                         | Pass  Fail  Total   Time
+Float32 drifts at a rounding boundary |   42    24     66  25.7s
+RNG of the outermost testset: Random.Xoshiro(0xc3ed79fa001b7e29, 0xc64f97089b4dacb4, 0x0678d982c86acbea, 0x2e74263e478e5fbb, 0x7c658a55b0ff1df4)
+ERROR: LoadError: Some tests did not pass: 42 passed, 24 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_cartesian_turns_2026_12_27\midpoints\flight.jl:52
+exit = 1

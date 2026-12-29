@@ -1,0 +1,123 @@
+[testset] depth=2 seconds=34.2 compile=26.9 name=A compensated coordinate decides a nearest-node tie
+[testset] depth=2 seconds=13.4 compile=8.8 name=A negative displacement approaches the seam from below
+[testset] depth=2 seconds=1.8 compile=1.4 name=A seam tail below the spacing of the Float64 width CIC()
+[testset] depth=2 seconds=3.3 compile=2.7 name=A seam tail below the spacing of the Float64 width PCS()
+[testset] depth=2 seconds=17.9 compile=12.2 name=Compensated tensor shapes and closure restart scaled
+[testset] depth=2 seconds=10.1 compile=6.6 name=Compensated tensor shapes and closure restart conducting
+[testset] depth=2 seconds=9.1 compile=7.0 name=Compensated tensor shapes and closure restart cgl
+[testset] depth=2 seconds=9.3 compile=5.6 name=Compensated tensor shapes and closure restart mixture
+[testset] depth=1 seconds=112.5 compile=71.6 name=device/cuda_cartesian_coordinates.jl
+[testset] depth=2 seconds=7.1 compile=5.4 name=Cartesian CUDA electrostatic (7,) Float32 NGP()
+[testset] depth=2 seconds=3.5 compile=2.9 name=Cartesian CUDA electrostatic (7,) Float32 CIC()
+[testset] depth=2 seconds=2.8 compile=2.3 name=Cartesian CUDA electrostatic (7,) Float32 TSC()
+[testset] depth=2 seconds=2.3 compile=1.9 name=Cartesian CUDA electrostatic (7,) Float32 PCS()
+[testset] depth=2 seconds=7.3 compile=5.5 name=Cartesian CUDA electrostatic (7,) Float64 NGP()
+[testset] depth=2 seconds=2.2 compile=1.7 name=Cartesian CUDA electrostatic (7,) Float64 PCS()
+[testset] depth=2 seconds=6.8 compile=5.0 name=Cartesian CUDA electrostatic (6, 5) Float32 NGP()
+[testset] depth=2 seconds=2.5 compile=2.0 name=Cartesian CUDA electrostatic (6, 5) Float32 CIC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cartesian CUDA electrostatic (6, 5) Float32 TSC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cartesian CUDA electrostatic (6, 5) Float32 PCS()
+[testset] depth=2 seconds=8.2 compile=6.3 name=Cartesian CUDA electrostatic (6, 5) Float64 NGP()
+[testset] depth=2 seconds=2.6 compile=2.0 name=Cartesian CUDA electrostatic (6, 5) Float64 CIC()
+[testset] depth=2 seconds=2.9 compile=2.4 name=Cartesian CUDA electrostatic (6, 5) Float64 TSC()
+[testset] depth=2 seconds=2.5 compile=2.0 name=Cartesian CUDA electrostatic (6, 5) Float64 PCS()
+[testset] depth=2 seconds=7.0 compile=5.1 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 NGP()
+[testset] depth=2 seconds=2.5 compile=1.9 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=2.6 compile=2.0 name=Cartesian CUDA electrostatic (4, 3, 2) Float32 PCS()
+[testset] depth=2 seconds=8.3 compile=6.2 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 NGP()
+[testset] depth=2 seconds=2.7 compile=2.1 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 CIC()
+[testset] depth=2 seconds=2.9 compile=2.3 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 TSC()
+[testset] depth=2 seconds=2.8 compile=2.3 name=Cartesian CUDA electrostatic (4, 3, 2) Float64 PCS()
+[testset] depth=2 seconds=7.4 compile=6.3 name=Cartesian electrostatic restart and rollback
+[testset] depth=2 seconds=3.3 compile=3.2 name=Cartesian electrostatic admission and projected modes
+[testset] depth=2 seconds=4.2 compile=3.8 name=Large null modes and a unit charged sheet Float32 (7,)
+[testset] depth=2 seconds=2.4 compile=1.8 name=Large null modes and a unit charged sheet Float32 (7, 4)
+[testset] depth=2 seconds=3.6 compile=3.0 name=Large null modes and a unit charged sheet Float32 (7, 4, 2)
+[testset] depth=2 seconds=3.3 compile=2.8 name=Large null modes and a unit charged sheet Float64 (7,)
+[testset] depth=2 seconds=2.2 compile=1.7 name=Large null modes and a unit charged sheet Float64 (7, 4)
+[testset] depth=2 seconds=3.2 compile=2.6 name=Large null modes and a unit charged sheet Float64 (7, 4, 2)
+[testset] depth=2 seconds=2.2 compile=1.8 name=Signed device charge, (7,) Float32 TSC()
+[testset] depth=2 seconds=2.9 compile=2.3 name=Signed device charge, (6,) Float64 CIC()
+[testset] depth=2 seconds=1.6 compile=1.6 name=Signed device charge, (6, 5) Float32 NGP()
+[testset] depth=2 seconds=1.9 compile=1.6 name=Signed device charge, (6, 5) Float64 TSC()
+[testset] depth=2 seconds=2.0 compile=1.7 name=Signed device charge, (4, 3, 2) Float32 PCS()
+[testset] depth=2 seconds=2.0 compile=1.6 name=Signed device charge, (4, 3, 2) Float64 CIC()
+[testset] depth=2 seconds=8.2 compile=6.8 name=A neutral cell stays neutral through both kicks, Float32
+[testset] depth=2 seconds=7.1 compile=5.4 name=A neutral cell stays neutral through both kicks, Float64
+[testset] depth=2 seconds=5.3 compile=3.5 name=Proper velocity with signed charge (5,) NGP() Float32
+[testset] depth=2 seconds=1.9 compile=1.6 name=Proper velocity with signed charge (5,) CIC() Float32
+[testset] depth=2 seconds=1.5 compile=1.5 name=Proper velocity with signed charge (5,) TSC() Float32
+[testset] depth=2 seconds=1.9 compile=1.6 name=Proper velocity with signed charge (5,) PCS() Float32
+[testset] depth=2 seconds=3.3 compile=2.7 name=Proper velocity with signed charge (5, 4) NGP() Float32
+[testset] depth=2 seconds=1.9 compile=1.7 name=Proper velocity with signed charge (5, 4) CIC() Float32
+[testset] depth=2 seconds=1.9 compile=1.6 name=Proper velocity with signed charge (5, 4) TSC() Float32
+[testset] depth=2 seconds=2.0 compile=1.7 name=Proper velocity with signed charge (5, 4) PCS() Float32
+[testset] depth=2 seconds=3.5 compile=2.9 name=Proper velocity with signed charge (5, 3, 2) NGP() Float32
+[testset] depth=2 seconds=2.0 compile=1.6 name=Proper velocity with signed charge (5, 3, 2) CIC() Float32
+[testset] depth=2 seconds=2.3 compile=1.9 name=Proper velocity with signed charge (5, 3, 2) TSC() Float32
+[testset] depth=2 seconds=1.7 compile=1.6 name=Proper velocity with signed charge (5, 3, 2) PCS() Float32
+[testset] depth=2 seconds=4.3 compile=2.6 name=Proper velocity with signed charge (5,) NGP() Float64
+[testset] depth=2 seconds=1.5 compile=1.5 name=Proper velocity with signed charge (5,) CIC() Float64
+[testset] depth=2 seconds=2.4 compile=1.9 name=Proper velocity with signed charge (5,) TSC() Float64
+[testset] depth=2 seconds=1.8 compile=1.4 name=Proper velocity with signed charge (5,) PCS() Float64
+[testset] depth=2 seconds=3.0 compile=2.4 name=Proper velocity with signed charge (5, 4) NGP() Float64
+[testset] depth=2 seconds=1.9 compile=1.5 name=Proper velocity with signed charge (5, 4) CIC() Float64
+[testset] depth=2 seconds=1.4 compile=1.4 name=Proper velocity with signed charge (5, 4) TSC() Float64
+[testset] depth=2 seconds=1.7 compile=1.5 name=Proper velocity with signed charge (5, 4) PCS() Float64
+[testset] depth=2 seconds=2.8 compile=2.2 name=Proper velocity with signed charge (5, 3, 2) NGP() Float64
+[testset] depth=2 seconds=1.6 compile=1.4 name=Proper velocity with signed charge (5, 3, 2) CIC() Float64
+[testset] depth=2 seconds=2.7 compile=1.5 name=Proper velocity with signed charge (5, 3, 2) TSC() Float64
+[testset] depth=2 seconds=1.9 compile=1.6 name=Proper velocity with signed charge (5, 3, 2) PCS() Float64
+[testset] depth=2 seconds=3.2 compile=1.8 name=Proper velocity replay, restart and rollback (7,) Float32
+[testset] depth=2 seconds=3.0 compile=1.9 name=Proper velocity replay, restart and rollback (5, 4) Float32
+[testset] depth=2 seconds=2.8 compile=1.9 name=Proper velocity replay, restart and rollback (5, 3, 2) Float32
+[testset] depth=2 seconds=2.9 compile=1.8 name=Proper velocity replay, restart and rollback (7,) Float64
+[testset] depth=2 seconds=2.5 compile=1.8 name=Proper velocity replay, restart and rollback (5, 4) Float64
+[testset] depth=2 seconds=2.6 compile=1.8 name=Proper velocity replay, restart and rollback (5, 3, 2) Float64
+[testset] depth=2 seconds=2.2 compile=2.1 name=Cartesian relativistic admission Float32
+[testset] depth=2 seconds=2.0 compile=1.9 name=Cartesian relativistic admission Float64
+[testset] depth=2 seconds=1.9 compile=1.7 name=A small flight and a Float32 midpoint keep their low words
+[testset] depth=1 seconds=230.3 compile=182.5 name=device/cuda_electrostatic_cartesian.jl
+[testset] depth=3 seconds=11.2 compile=8.4 name=Float32 (5,) CIC()
+[testset] depth=3 seconds=16.4 compile=10.8 name=Float32 (5, 3) TSC()
+[testset] depth=3 seconds=17.7 compile=11.7 name=Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=10.6 compile=7.5 name=Float64 (5,) CIC()
+[testset] depth=3 seconds=15.0 compile=9.6 name=Float64 (5, 3) TSC()
+[testset] depth=3 seconds=16.5 compile=10.9 name=Float64 (5, 3, 3) PCS()
+[testset] depth=2 seconds=106.6 compile=72.8 name=Prescribed spectral intervals
+[testset] depth=3 seconds=1.1 compile=1.0 name=Oscillator Float32 (5,) CIC()
+[testset] depth=3 seconds=4.5 compile=2.6 name=Oscillator Float32 (5,) TSC()
+[testset] depth=3 seconds=5.8 compile=2.7 name=Oscillator Float32 (5,) PCS()
+[testset] depth=3 seconds=7.1 compile=4.1 name=Oscillator Float32 (5, 3) CIC()
+[testset] depth=3 seconds=3.0 compile=3.0 name=Oscillator Float32 (5, 3) TSC()
+[testset] depth=3 seconds=5.8 compile=2.8 name=Oscillator Float32 (5, 3) PCS()
+[testset] depth=3 seconds=1.9 compile=1.9 name=Oscillator Float32 (5, 3, 3) CIC()
+[testset] depth=3 seconds=7.0 compile=3.9 name=Oscillator Float32 (5, 3, 3) TSC()
+[testset] depth=3 seconds=1.9 compile=1.8 name=Oscillator Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=5.8 compile=2.8 name=Replay Float32 (5,)
+[testset] depth=3 seconds=7.8 compile=4.7 name=Replay Float32 (5, 3)
+[testset] depth=3 seconds=7.8 compile=4.6 name=Replay Float32 (5, 3, 3)
+[testset] depth=3 seconds=3.1 compile=3.0 name=Represented endpoint defects Float32
+[testset] depth=3 seconds=15.5 compile=14.4 name=Signed constant mode Float32
+[testset] depth=3 seconds=4.7 compile=3.1 name=Atomic rejection Float32
+[testset] depth=3 seconds=5.1 compile=3.6 name=Oscillator Float64 (5,) TSC()
+[testset] depth=3 seconds=6.9 compile=3.8 name=Oscillator Float64 (5,) PCS()
+[testset] depth=3 seconds=2.0 compile=2.0 name=Oscillator Float64 (5, 3) CIC()
+[testset] depth=3 seconds=2.8 compile=2.8 name=Oscillator Float64 (5, 3) TSC()
+[testset] depth=3 seconds=6.8 compile=4.8 name=Oscillator Float64 (5, 3) PCS()
+[testset] depth=3 seconds=7.0 compile=3.8 name=Oscillator Float64 (5, 3, 3) CIC()
+[testset] depth=3 seconds=5.9 compile=3.8 name=Oscillator Float64 (5, 3, 3) TSC()
+[testset] depth=3 seconds=3.1 compile=3.0 name=Oscillator Float64 (5, 3, 3) PCS()
+[testset] depth=3 seconds=5.8 compile=2.8 name=Replay Float64 (5,)
+[testset] depth=3 seconds=8.3 compile=4.9 name=Replay Float64 (5, 3)
+[testset] depth=3 seconds=8.1 compile=5.0 name=Replay Float64 (5, 3, 3)
+[testset] depth=3 seconds=2.9 compile=1.6 name=Represented endpoint defects Float64
+[testset] depth=3 seconds=12.3 compile=12.1 name=Signed constant mode Float64
+[testset] depth=3 seconds=4.1 compile=2.6 name=Atomic rejection Float64
+[testset] depth=2 seconds=181.0 compile=123.9 name=Coupled CUDA spectral midpoint PIC
+[testset] depth=1 seconds=290.8 compile=199.5 name=device/cuda_implicit_em.jl
+[testset] depth=0 seconds=634.1 compile=454.2 name=HybridPlasmaPIC
+Test Summary:   |  Pass  Total      Time
+HybridPlasmaPIC | 10741  10741  10m34.1s
+exit = 0

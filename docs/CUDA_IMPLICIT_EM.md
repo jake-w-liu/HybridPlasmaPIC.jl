@@ -77,7 +77,9 @@ The accepted state holds synchronized positions, velocities and
 fields. For each positive interval h the velocity trial gives a mean
 velocity and thus both the midpoint and the final positions. Each
 position starts from the opening coordinate. Both precisions carry
-a Float64 remainder through the periodic seam. In Float64 the
+a Float64 remainder through the periodic seam. The Float32 path
+uses the [same drift and validation](../benchmark/measurements/cuda_cartesian_turns_2026_12_27/midpoints/README.md)
+as Cartesian electrostatic PIC at both drift points. In Float64 the
 drift includes the rounding error of the velocity product. The current uses the
 midpoint cloud and velocity. The new charge uses the endpoint cloud.
 Signed integer bins sum the represented contributions before rounding

@@ -333,3 +333,28 @@ end
 
 include("support/cuda_electrostatic_signed.jl")
 include("support/cuda_electrostatic_proper.jl")
+
+@testset "A small flight and a Float32 midpoint keep their low words" begin
+    h = Float32(65281 * 2.0^-22)
+    p = ParticleSet{1,Float32}(4; q = 0, m = 1)
+    p.x[1] .= (2.0f0^-70, 0, 4, 4)
+    p.v[1] .= (257, 257, 2.0f0^-64, 0)
+    st = init!(cuda_electrostatic_stepper((5,), (8.0f0,), resident(p); dt = h))
+    saved = snapshot(step!(st))
+    # The exact Float32 product 257h equals 4 + 2^-22. The first
+    # opening position tips the tie by less than a Float64 spacing.
+    @test only(saved.species).x[1] == Float32[nextfloat(4.0f0), 4, 4, 4]
+    @test only(saved.offsets)[1] == [-2.0^-22 + 2.0^-70, 2.0^-22, Float64(h) * 2.0^-64, 0]
+    mktempdir() do dir
+        path = joinpath(dir, "flight.raw")
+        save_checkpoint(path, st)
+        expected = snapshot(step!(st))
+        load_checkpoint!(st, path)
+        @test isequal(snapshot(step!(st)), expected)
+        bad = deepcopy(saved)
+        only(bad.offsets)[1][4] = nextfloat(2.0^-22)
+        serialize(path, bad)
+        @test_throws "outside its rounding interval" load_checkpoint!(st, path)
+        @test isequal(snapshot(st), expected)
+    end
+end
