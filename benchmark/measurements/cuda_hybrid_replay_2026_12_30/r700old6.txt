@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", source = "<scratch>\\r693-src\\src\\HybridPlasmaPIC.jl", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", fixed = false, mpi = false)
+(n = (4,), T = Float64, density = 2.872848349932294e-188, part = 3.8725919148493183e-121, ratio = 3.8725919148493183e-121, rejected = false)
+(n = (4,), T = Float64, density = 1.913701430610733e-203, part = 5.163455886465757e-121, ratio = 3.8725919148493183e-121, rejected = false)
+(n = (4, 2), T = Float32, density = 6.4623485f-27, part = 9.094947f-13, ratio = 9.094947f-13, rejected = false)
+(n = (4, 2), T = Float32, density = 2.311116f-33, part = 1.2126596f-12, ratio = 9.094947f-13, rejected = false)
+(n = (4, 2, 2), T = Float64, density = 2.872848349932294e-188, part = 3.8725919148493183e-121, ratio = 3.8725919148493183e-121, rejected = false)
+(n = (4, 2, 2), T = Float64, density = 1.913701430610733e-203, part = 5.163455886465757e-121, ratio = 3.8725919148493183e-121, rejected = false)
+Test Summary:                          | Pass  Total     Time
+Friction shares in an empty population |   48     48  1m30.7s
+exit = 0

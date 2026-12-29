@@ -389,6 +389,9 @@ function _ch_check_friction!(status, bounds, n, field, part, ratio, count)
         @inbounds begin
             bounds.n[1][i] <= n[i] <= bounds.n[2][i] || _ch_flag!(status, 5, i, 1)
             numerator = CUDA.mul_rn(ratio, n[i])
+            # The forward share requires this product even for an empty
+            # species. Division by a small total can mask a subnormal.
+            _ch_supported(numerator) && numerator > 0 || _ch_flag!(status, 5, i, 2)
             lo = CUDA.div_rn(numerator, bounds.total[2][i])
             hi = CUDA.div_rn(numerator, bounds.total[1][i])
             lo <= part[i] <= hi || _ch_flag!(status, 5, i, 2)
@@ -867,8 +870,9 @@ function _ch_check_velocity!(status, lower, upper, n, ui, policy, count)
         @inbounds begin
             inverse = CUDA.div_rn(one(eltype(n)), n[i])
             for c = 1:3
-                lo = CUDA.mul_rn(lower[c][i], inverse)
-                hi = CUDA.mul_rn(upper[c][i], inverse)
+                # Match _ch_normalize! even when a nonzero signed flux
+                # underflows only on multiplication by the reciprocal.
+                lo, hi = _ch_replay_product(status, i, c + 1, lower[c][i], upper[c][i], inverse)
                 lo <= ui[c][i] <= hi || _ch_flag!(status, 5, i, c + 1)
             end
         end

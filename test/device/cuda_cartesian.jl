@@ -909,6 +909,71 @@ end
     end
 end
 
+@testset "Replay checks the final flux normalization $n $T" for (n, T) in (
+        ((4,), Float64),
+        ((4, 2), Float32),
+        ((4, 2, 2), Float64),
+    ),
+    cyclic in (false, true)
+
+    # A stationary ion at each node supplies the entire rounded density.
+    # Unit-weight tracers at the origin carry a normal signed flux. Only
+    # the final multiplication by the inverse density can lose that flux.
+    e = T === Float32 ? 100 : 600
+    density = ldexp(one(T), e)
+    lost = inv(density)
+    edge = ldexp(floatmin(T), e)
+    constructor = cyclic ? cuda_camcl_stepper : cuda_hybrid_stepper
+    snapshot = cyclic ? cuda_camcl_host_snapshot : cuda_hybrid_host_snapshot
+    core(s) = cyclic ? s.core : s
+    function prepare(left, right)
+        ps = ParticleSet{length(n),T}(prod(n) + 2; q = one(T), m = one(T))
+        for (j, I) in enumerate(CartesianIndices(n)), d in eachindex(n)
+            ps.x[d][j] = I[d] - 1
+        end
+        fill!(ps.weight, density)
+        ps.weight[end-1:end] .= one(T)
+        ps.v[3][end-1:end] .= (left, right)
+        model = HybridModel(IsothermalElectrons(zero(T)))
+        return constructor(n, T.(n), model, resident(ps); dt = T(1 / 32), NB = 2)
+    end
+    @test iszero(lost / density)
+    s = init!(prepare(lost, -lost))
+    saved = snapshot(s)
+    @test all(==(density), core(saved).fields.n)
+    @test all(iszero, core(saved).fields.ui[3])
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+        save_checkpoint(raw, s)
+        archive_run(arc, s; rng_seed = 0)
+        previous = read(arc)
+        reader = load_checkpoint!(prepare(zero(T), zero(T)), raw)
+        @test isequal(snapshot(reader), saved)
+        for sign in (-one(T), one(T))
+            @test_throws "category 5" init!(prepare(sign * lost, zero(T)))
+            bad = deepcopy(saved)
+            v = only(core(bad).species).v[3]
+            v[end-1:end] .= (sign * lost, zero(T))
+            serialize(raw, bad)
+            @test_throws "initial velocity replay" load_checkpoint!(reader, raw)
+            @test isequal(snapshot(reader), saved)
+            copyto!(only(s.species).v[3], v)
+            CUDA.synchronize()
+            @test_throws "initial velocity replay" archive_run(arc, s; rng_seed = 0)
+            @test read(arc) == previous
+            load_archive!(s, arc)
+            @test isequal(snapshot(s), saved)
+            valid = init!(prepare(sign * edge, zero(T)))
+            original = snapshot(valid)
+            @test core(original).fields.ui[3][1] == sign * floatmin(T)
+            save_checkpoint(raw, valid)
+            load_checkpoint!(reader, raw)
+            @test isequal(snapshot(reader), original)
+            load_archive!(reader, arc)
+        end
+    end
+end
+
 @testset "Unprimed cancelling flux can exceed the unsigned Float64 range" begin
     q = floatmin(Float64)
     ion = ParticleSet{1,Float64}(8; q, m = q)
@@ -1483,6 +1548,71 @@ end
                 @test isequal(cuda_hybrid_host_snapshot(reader), legacy)
                 reject_zero(legacy, legacy)
             end
+        end
+    end
+end
+
+@testset "Empty species still needs a normal share numerator $n $T" for (n, T) in (
+    ((4,), Float64),
+    ((4, 2), Float32),
+    ((4, 2, 2), Float64),
+)
+    e = T === Float32 ? 40 : 400
+    ratio = ldexp(one(T), -e)
+    edge = ldexp(floatmin(T), e)
+    # The exact numerator is 1.5 units of the subnormal spacing. Rounding
+    # it to two units, then dividing, overstates the normal share by 1/3.
+    tie = T(1.5) * ldexp(nextfloat(zero(T)), e)
+    function build(density)
+        main = ParticleSet{length(n),T}(prod(n))
+        for (i, I) in enumerate(CartesianIndices(n)), d in eachindex(n)
+            main.x[d][i] = I[d] - 1
+        end
+        fill!(main.weight, density)
+        empty = ParticleSet{length(n),T}(0; q = ratio, m = ratio)
+        law = HybridModel(IsothermalElectrons(zero(T)); η = 1 / 16, nfloor = tie / 8)
+        return cuda_hybrid_stepper(
+            n,
+            T.(n),
+            law,
+            [resident(main), resident(empty)];
+            dt = T(1 / 32),
+            species_drag = :charge_weighted,
+        )
+    end
+    st = init!(build(edge))
+    snap = cuda_hybrid_host_snapshot
+    saved = snap(st)
+    @test all(==(ratio), saved.friction.parts[2])
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "arc")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 0)
+        previous = read(arc)
+        reader = load_checkpoint!(build(edge), raw)
+        @test isequal(snap(reader), saved)
+        for density in (edge / 2, tie)
+            numerator = ratio * density
+            @test issubnormal(numerator)
+            @test_throws "friction rejected category 5" init!(build(density))
+            part = numerator / density
+            @test density == tie ? part > T(1.3) * ratio : part == ratio
+            bad = deepcopy(saved)
+            for s in (st, bad)
+                fill!(s.species[1].weight, density)
+                fill!(s.fields.n, density)
+                fill!(s.fields.ninv, inv(density))
+                f = s === st ? st.fields.friction : bad.friction
+                fill!(f.parts[2], part)
+            end
+            CUDA.synchronize()
+            serialize(raw, bad)
+            @test_throws "friction replay" load_checkpoint!(reader, raw)
+            @test isequal(snap(reader), saved)
+            @test_throws "friction replay" archive_run(arc, st; rng_seed = 0)
+            @test read(arc) == previous
+            load_archive!(st, arc)
+            @test isequal(snap(st), saved)
         end
     end
 end

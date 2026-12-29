@@ -2949,6 +2949,13 @@ The independent tuple rejected eight substitutions while preserving
 all eight controls. The 2, 4 and 8 rank CPU suites passed 4,980,
 8,842 and 16,566 checks across their respective ranks.
 
+P14, A267. [Physical replay controls](../benchmark/measurements/cuda_hybrid_replay_2026_12_30/README.md)
+found 12 lost signed fluxes and six subnormal drag numerators
+per release that initialization refused but restore accepted.
+Replaying the product range and checking the drag numerator
+preserved the smallest normal and exact cancellation controls.
+The two drivers passed 174 assertions per release.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

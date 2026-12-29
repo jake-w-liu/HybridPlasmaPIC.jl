@@ -1,0 +1,16 @@
+(VERSION = v"1.13.5", source = "<scratch>\\r693-src\\src\\HybridPlasmaPIC.jl", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", fixed = false, mpi = false)
+(n = (4,), T = Float64, cyclic = false, sign = -1.0, rejected = false)
+(n = (4,), T = Float64, cyclic = false, sign = 1.0, rejected = false)
+(n = (4,), T = Float64, cyclic = true, sign = -1.0, rejected = false)
+(n = (4,), T = Float64, cyclic = true, sign = 1.0, rejected = false)
+(n = (4, 2), T = Float32, cyclic = false, sign = -1.0f0, rejected = false)
+(n = (4, 2), T = Float32, cyclic = false, sign = 1.0f0, rejected = false)
+(n = (4, 2), T = Float32, cyclic = true, sign = -1.0f0, rejected = false)
+(n = (4, 2), T = Float32, cyclic = true, sign = 1.0f0, rejected = false)
+(n = (4, 2, 2), T = Float64, cyclic = false, sign = -1.0, rejected = false)
+(n = (4, 2, 2), T = Float64, cyclic = false, sign = 1.0, rejected = false)
+(n = (4, 2, 2), T = Float64, cyclic = true, sign = -1.0, rejected = false)
+(n = (4, 2, 2), T = Float64, cyclic = true, sign = 1.0, rejected = false)
+Test Summary:               | Pass  Total     Time
+Loss of normalized ion flux |  108    108  1m43.0s
+exit = 0

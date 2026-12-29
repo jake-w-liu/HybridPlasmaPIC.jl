@@ -724,6 +724,12 @@ candidate. There is no CPU particle or field solve during a step.
 
 ## Restart and numerical checks
 
+The [range checks during replay](../benchmark/measurements/cuda_hybrid_replay_2026_12_30/README.md)
+require a nonzero signed flux to produce a normal velocity unless
+the scatter interval permits exact cancellation. A friction share
+requires a positive normal numerator even for an empty species.
+These checks also run before archive publication.
+
 Raw and run-archive snapshots use `:cuda_hybrid_cartesian` schema 1 for
 isothermal electrons and 2 for quadratic electrons. With dissipation,
 schemas 3 and 4 also bind the transport coefficients and store the
