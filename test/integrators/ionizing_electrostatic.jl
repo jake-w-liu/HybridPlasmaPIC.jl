@@ -942,6 +942,22 @@ end
         check_damage(run, refusal => put(2.0, :inner, :species, 1, :v, 2, 1))
     end
 
+    # A certain hit at the final A cannot be the A in births A,B.
+    # Matching the births and the forced hits independently accepts it.
+    a, b = (1 / 8,), (3 / 8,)
+    run = batch((5 / 8, 5 / 8, 0); positions = (a, b, a))
+    @test run[1].last.events == 2
+    check_damage(run, refusal => put(1.0, :inner, :species, 1, :v, 2, 3))
+
+    # The optional first A must be skipped to fit the later required A.
+    run = batch((0, 0, 2, 5 / 8, 5 / 8); positions = (a, b, a, b, b))
+    @test run[1].last.events == 3
+    mktempdir() do d
+        file = joinpath(d, "repeated")
+        save_checkpoint(file, run...)
+        @test load_checkpoint!(run..., file) === run[1]
+    end
+
     # The largest draw can still miss at optical depth 37.
     rng = Xoshiro(0, 1, 0, typemax(UInt64))
     @test rand(copy(rng)) == prevfloat(1.0) == -expm1(-37.0)

@@ -858,17 +858,64 @@ function _ionizing_es_partial_survivors(st, phase, saved, e, i, last_e, history,
     return (; records, events = saved.events)
 end
 
-# A primary that could not have escaped must have cooled at a recorded
-# birth. The positions and weights of these primaries form a subsequence
-# of the appended pairs, even if several primaries occupy the same point.
-function _ionizing_es_forced_birth(compatible, e, p, previous, source)
-    for k = (previous+1):length(e.weight)
-        e.weight[k] == e.weight[p] &&
-            all(x -> isequal(x[k], x[p]), e.x) &&
-            compatible(k) &&
-            return k
+# A survivor with a certain hit and a partially removed electron
+# whose velocity changed must each occupy a row of the *same*
+# ordered matching. Try the earliest match, reserving a birth for
+# every remaining mandatory primary. Ambiguous repeated sites can
+# require skipping an earlier optional match.
+function _ionizing_es_ordered_births(matches, required, births)
+    budget = births - count(required)
+    budget < 0 && return false
+    k = 0
+    for p in eachindex(required)
+        if (required[p] || budget > 0) && matches(p, k + 1)
+            k += 1
+            required[p] || (budget -= 1)
+        elseif required[p]
+            return _ionizing_es_birth_prefixes(matches, required, births)
+        end
     end
-    throw(ArgumentError("$source survivors require a chance to escape ionization"))
+    return k == births
+end
+
+# Keep disjoint intervals of reachable birth counts. An optional row
+# can extend an interval by just one. A mandatory row advances every
+# matching prefix by one and discards all others, possibly splitting
+# the interval. Only two frontiers are needed.
+function _ionizing_es_birth_prefixes(matches, required, births)
+    ranges = [0:0]
+    next = UnitRange{Int}[]
+    limit = births - count(required)
+    for p in eachindex(required)
+        empty!(next)
+        minimum = births - (length(required) - p)
+        must = required[p]
+        limit += must
+        for interval in ranges
+            a, b = first(interval), last(interval)
+            if !must
+                b < limit && matches(p, b + 1) && (b += 1)
+                a = max(a, minimum)
+                a <= b && _ionizing_es_extend_prefix!(next, a, b)
+            else
+                for k = max(a + 1, minimum):(b+1)
+                    matches(p, k) && _ionizing_es_extend_prefix!(next, k, k)
+                end
+            end
+        end
+        isempty(next) && return false
+        ranges, next = next, ranges
+    end
+    return last(last(ranges)) == births
+end
+
+function _ionizing_es_extend_prefix!(ranges, a, b)
+    if !isempty(ranges) && last(last(ranges)) + 1 >= a
+        ranges[end] = first(last(ranges)):b
+    else
+        push!(ranges, a:b)
+    end
+    return nothing
 end
 
 # Unreacted primaries still have their incident velocities. A closing
@@ -906,7 +953,7 @@ function _ionizing_es_cold_survivors(st, phase, e, history)
         zero(T), _ionizing_es_target_batch(st, scale, law, remaining, used)
     end
     frame = _ionizing_es_moving(st) ? map(Q, st.neutral_velocity) : nothing
-    previous = n
+    required = falses(n)
     for p = 1:n
         v = map(a -> a[p], e.v)
         if batch === nothing
@@ -925,11 +972,9 @@ function _ionizing_es_cold_survivors(st, phase, e, history)
                 sum(j -> _ionization_velocity_hazard(batch, incoming, j), eachindex(batch.rates))
             _ionization_hazard_probability(T, h, hazard) == 1 || continue
         end
-        previous = _ionizing_es_forced_birth(e, p, previous, "cold target") do _
-            births != 1 || _ionizing_es_single_primary(st, e, p, history, phase, nothing)
-        end
+        required[p] = true
     end
-    return nothing
+    return required
 end
 
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
@@ -938,11 +983,10 @@ end
 # positions. Product reuse also records each cooled primary velocity.
 function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, phase, residuals)
     earlier = uses === nothing ? 0 : length(uses) - length(last_e)
-    k = 1
-    for primary = 1:(first(last_e)-1)
+    function matches(primary, k)
         birth = last_e[k]
-        isequal(e.weight[primary], e.weight[birth]) || continue
-        all(x -> isequal(x[primary], x[birth]), e.x) || continue
+        isequal(e.weight[primary], e.weight[birth]) || return false
+        all(x -> isequal(x[primary], x[birth]), e.x) || return false
         # A partial removal fixes the incoming velocity even when the
         # saved row appears unchanged after ionization.
         before = nothing
@@ -951,19 +995,46 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
             iszero(j) || (before = residuals.events[j].electron_velocity)
         end
         if uses !== nothing
-            before === nothing || isequal(before, uses[earlier+k].before) || continue
-            isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || continue
+            before === nothing || isequal(before, uses[earlier+k].before) || return false
+            isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || return false
         elseif length(last_e) == 1
-            _ionizing_es_single_primary(st, e, primary, history, phase, before) || continue
+            _ionizing_es_single_primary(st, e, primary, history, phase, before) || return false
         elseif before !== nothing
             after = map(v -> v[primary], e.v)
-            n = phase.total.events - length(last_e) + k
-            _ionizing_es_primary_transition(st, e.m, before, after, history, n, nothing) || continue
+            event = phase.total.events - length(last_e) + k
+            _ionizing_es_primary_transition(st, e.m, before, after, history, event, nothing) ||
+                return false
         end
-        k == length(last_e) && return nothing
-        k += 1
+        return true
     end
-    throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+    births = length(last_e)
+    n = first(last_e) - 1
+    k = 0
+    for primary = 1:n
+        k == births && break
+        matches(primary, k + 1) && (k += 1)
+    end
+    k == births || throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+    return matches
+end
+
+function _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source)
+    if residuals !== nothing
+        n = first(last_e) - 1
+        required === nothing && (required = falses(n))
+        for p = 1:n
+            j = get(residuals.records, e.id[p], 0)
+            iszero(j) && continue
+            before = residuals.events[j].electron_velocity
+            isequal(before, map(v -> v[p], e.v)) || (required[p] = true)
+        end
+    end
+    required === nothing && return nothing
+    any(required) || return nothing
+    matches !== nothing && _ionizing_es_ordered_births(matches, required, length(last_e)) || throw(
+        ArgumentError("$source survivors require a chance to escape ionization in birth order"),
+    )
+    return nothing
 end
 
 # FFTW plans are not part of the saved configuration. Their roundoff can
@@ -1305,8 +1376,9 @@ function _validate_ionizing_es_checkpoint(
     end
     _ionizing_es_validate_batch(st, s.step, s.initial_counts, s.last, s.total, length(e.weight))
     history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e, recombination) : nothing
-    feedback =
-        product_stock === nothing ? nothing : _ionizing_es_replay_products(st, s, recombination)
+    feedback, forced_products =
+        product_stock === nothing ? (nothing, nothing) :
+        _ionizing_es_replay_products(st, s, recombination)
     last_e = length(e.weight)-s.last.events+1:length(e.weight)
     last_i = length(i.weight)-s.last.events+1:length(i.weight)
     residuals = if st.recombination isa _IonizingESPartialRecombination
@@ -1362,6 +1434,7 @@ function _validate_ionizing_es_checkpoint(
     replay =
         impact === nothing ? nothing :
         _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i, history)
+    matches = nothing
     if s.last.events > 0
         # The energy before redepositing the newborns cannot be negative.
         s.last.field_rounding <= 0 ||
@@ -1369,7 +1442,8 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionization field work exceeds the closing field energy"))
         if replay === nothing && maxwell === nothing && !(cell_stock isa _IonizingESCellStock)
             uses = feedback === nothing ? nothing : recombination.product_uses
-            _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, s, residuals)
+            matches =
+                _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, s, residuals)
         end
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
@@ -1402,11 +1476,11 @@ function _validate_ionizing_es_checkpoint(
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
-    if impact === nothing &&
-       thermal_bath === nothing &&
-       product_stock === nothing &&
-       !(cell_stock isa _IonizingESCellStock)
-        _ionizing_es_cold_survivors(st, s, e, history)
+    if impact === nothing && thermal_bath === nothing && !(cell_stock isa _IonizingESCellStock)
+        required =
+            feedback === nothing ? _ionizing_es_cold_survivors(st, s, e, history) : forced_products
+        source = feedback === nothing ? "cold target" : "neutral product"
+        _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source)
     end
     _ionizing_es_check_earlier_births(
         s,

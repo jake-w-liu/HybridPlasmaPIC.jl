@@ -1,0 +1,20 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r398-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, loader = HybridPlasmaPIC.load_checkpoint!, sites = (0.125, 0.375, 0.125), stale = 3, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, loader = HybridPlasmaPIC.load_checkpoint!, sites = (0.125, 0.375, 0.125), stale = 1, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, loader = HybridPlasmaPIC.load_checkpoint!, sites = (0.125, 0.375, 0.375, 0.125), stale = 4, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, loader = HybridPlasmaPIC.load_archive!, sites = (0.125, 0.375, 0.125), stale = 3, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, loader = HybridPlasmaPIC.load_archive!, sites = (0.125, 0.375, 0.125), stale = 1, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, loader = HybridPlasmaPIC.load_archive!, sites = (0.125, 0.375, 0.375, 0.125), stale = 4, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, loader = HybridPlasmaPIC.load_checkpoint!, sites = (0.125, 0.375, 0.125), stale = 3, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, loader = HybridPlasmaPIC.load_checkpoint!, sites = (0.125, 0.375, 0.125), stale = 1, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, loader = HybridPlasmaPIC.load_checkpoint!, sites = (0.125, 0.375, 0.375, 0.125), stale = 4, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, loader = HybridPlasmaPIC.load_archive!, sites = (0.125, 0.375, 0.125), stale = 3, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, loader = HybridPlasmaPIC.load_archive!, sites = (0.125, 0.375, 0.125), stale = 1, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, loader = HybridPlasmaPIC.load_archive!, sites = (0.125, 0.375, 0.375, 0.125), stale = 4, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+Test Summary:                                  | Pass  Total   Time
+Ordered primary assignment with repeated sites |   60     60  25.8s
+exit = 0

@@ -163,7 +163,7 @@ function _ionizing_es_product_survivors(
             st.product_stock.residence_budget,
         )
     end
-    previous = n
+    required = falses(n)
     for p = 1:n
         position = map(x -> x[p], e.x)
         before = map(v -> v[p], e.v)
@@ -187,12 +187,9 @@ function _ionizing_es_product_survivors(
             cell = _ionizing_es_residence_cell(g, residence_geometry, position)
             _ionizing_es_residence_event(batch, before, cell, () -> latest) === nothing && continue
         end
-        previous = _ionizing_es_forced_birth(e, p, previous, "neutral product") do k
-            use = record.product_uses[length(record.product_uses)-births+k-n]
-            isequal(before, use.after)
-        end
+        required[p] = true
     end
-    return nothing
+    return required
 end
 
 function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, record) where {D,T}
@@ -369,7 +366,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         last_work.recoil == phase.last.recoil &&
         sum(available; init = z) + phase.total.neutral == record.total.neutral ||
         throw(ArgumentError("neutral product checkpoint work or remaining stock differs"))
-    _ionizing_es_product_survivors(
+    required = _ionizing_es_product_survivors(
         st,
         phase,
         record,
@@ -389,7 +386,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         energy = unit_mass * Q(earlier_square) / 2,
         momentum = map(a -> unit_mass * Q(a), earlier_linear),
     )
-    return (;
+    feedback = (;
         available,
         velocities,
         last_stock,
@@ -398,4 +395,5 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         last_bath_work = something(last_work.bath_work),
         bath_work = something(work.bath_work),
     )
+    return feedback, required
 end

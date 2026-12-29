@@ -2051,6 +2051,15 @@ neighboring assertions. All 552 checks of new and earlier reader
 histories passed. Three timing pairs met the existing 1.5 limit.
 The depletion and material-wall policies remain unchanged.
 
+**P36 · Joint assignment for coincident sites.** A forced primary
+could use a birth already needed by an earlier primary in every
+ordered explanation of the full batch. The [joint check](../benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/forced/ordered/README.md)
+rejected 12 such histories and passed 159,631 comparisons with
+enumeration. A private integration initially changed the product
+replay type. Separating the mask restored all three positive cases.
+The final run passed 7,086 package and 188 adjacent assertions.
+The ambiguous path can take quadratic time.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

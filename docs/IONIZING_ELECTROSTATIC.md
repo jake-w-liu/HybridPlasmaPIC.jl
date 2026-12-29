@@ -934,6 +934,13 @@ this check gives a lower bound on the required births. When a file
 admits both a rounded and an exact subnormal rate, the reader requires
 a birth only if both rates force it.
 
+The [ordered assignment](../benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/forced/ordered/README.md)
+must account for every birth, every certain hit and every known
+velocity change after partial recombination at once. If coincident
+primaries leave the assignment ambiguous, the reader keeps the
+possible lengths of the matched birth sequence. It still cannot
+reconstruct unrecorded incident velocities or draws.
+
 For each homogeneous or cell-local product birth the reader checks
 the combined probability at the recorded step duration. If the chosen
 donor alone does not establish a positive probability, the reader sums

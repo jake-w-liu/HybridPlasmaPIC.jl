@@ -31,7 +31,8 @@ the largest possible Float64 draw.
 
 This check is necessary. Testing the forced rows separately from the
 complete sequence cannot establish a common assignment at repeated
-sites. Untagged subnormal rates require certainty under both
+sites. A [subsequent change](ordered/README.md) requires a single
+assignment for all these constraints. Untagged subnormal rates require certainty under both
 interpretations. Legacy records omit some incident velocities and
 primary IDs.
 
