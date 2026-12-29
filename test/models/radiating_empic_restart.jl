@@ -345,6 +345,122 @@ end
     )
 end
 
+@testset "Cooling and collection respect the earlier kick calendar" begin
+    capacity = Q(2)^-20
+    receiver = (; capacity, cooling_power = capacity)
+    calendar = (; species_dt = [1.0, 0], event_budget = 16)
+    # The kick at zero fills the receiver. No other kick occurs before
+    # t = 1. Shift both totals together so the latest transfer still agrees.
+    function both(change, path...)
+        return put(change, :receiver_history, :after, path...) ∘
+               put(change, :receiver_history, :before, path...)
+    end
+    extra = both(x -> x + capacity / 16, :absorbed, :energy)
+    impulse = both(p -> (p[1] + 1, p[2], p[3]), :absorbed, :momentum)
+    cooling = both(x -> x + capacity / 24, :released)
+    momentum_error = "momentum differs from the incident share"
+    calendar_error = "cooling differs from its kick calendar"
+    duration_error = "cooling differs from its durations"
+    check_restart(
+        () -> beam(calendar; variable_dt = false, receiver),
+        (run...) -> advance(run, 1 / 4, 1 / 4, 1 / 4);
+        refused = [momentum_error => impulse, calendar_error => extra],
+    )
+    # At step three the extra cooling would require 1/8 + 1/24 = 1/6
+    # for the second duration. At step four it changes the first one.
+    fresh() = beam(calendar; receiver)
+    check_restart(
+        fresh,
+        (run...) -> advance(run, 1 / 4, 1 / 8, 1 / 16);
+        refused = [momentum_error => impulse, duration_error => cooling],
+    )
+    check_restart(
+        fresh,
+        (run...) -> advance(run, 1 / 4, 1 / 8, 1 / 16, 1 / 16);
+        refused = [calendar_error => cooling],
+    )
+    # Two kicks, at 0 and 3/16, both occurred in the first interval.
+    # Saturation used the entire cumulative collection.
+    early = (; species_dt = [3 / 16, 0], event_budget = 16)
+    excess = both(x -> x + capacity / 32, :absorbed, :energy)
+    check_restart(
+        () -> beam(early; receiver),
+        (run...) -> advance(run, 1 / 4, 1 / 16, 1 / 32);
+        refused = [
+            momentum_error => impulse,
+            "collection differs from its kick calendar" => excess,
+        ],
+    )
+    # A second kick at exactly 1/4 can refill the entire cooled amount.
+    boundary = (; species_dt = [1 / 4, 0], event_budget = 16)
+    refilled = advance(beam(boundary; receiver), 1 / 4, 1 / 16, 1 / 32)
+    @test H._checkpoint_state(refilled...).receiver_history.before.absorbed.energy ==
+          17capacity / 16
+    st, sets = advance(fresh(), 1 / 4, 1 / 8, 1 / 16)
+    @test radiation_ledger(st).receiver.stored_energy == 13capacity / 16
+    saved = H._checkpoint_state(st, sets)
+    st.receiver_history = cooling(saved).receiver_history
+    for call in (ledger, observed, electromagnetic_diagnostics, H._checkpoint_state, step!)
+        @test_throws duration_error call(st, sets)
+        @test !st.busy[] && st.source_clock == saved.source_clock
+    end
+    st.receiver_history = saved.receiver_history
+    step!(st, sets, 1 / 2)
+    @test radiation_ledger(st).receiver.stored_energy == 5capacity / 16
+
+    # A kick at 3/8 can fill the second interval but the third must cool
+    # by at least a quarter tank if the opening of the fourth is that full.
+    # Rebuild the latest transfer so its replay cannot reveal the edit.
+    function replay(state, before)
+        after = H._empic_receiver_advance(
+            state.receiver,
+            before,
+            state.ledger.last,
+            Q(state.inner.last_dt),
+        )
+        return merge(state, (; receiver_history = (; before, after)))
+    end
+    function shortfall(state)
+        before = state.receiver_history.before
+        return replay(state, merge(before, (; released = before.released - capacity / 16)))
+    end
+    fast = (; species_dt = [3 / 8, 0], event_budget = 16)
+    check_restart(
+        () -> beam(fast; variable_dt = false, receiver),
+        (run...) -> advance(run, 1 / 4, 1 / 4, 1 / 4, 1 / 4);
+        refused = [calendar_error => shortfall],
+    )
+
+    # Even without a kick calendar, loss to saturation followed by
+    # partial depletion after exactly two steps identifies the durations.
+    for options in ((; n_sub = 2), FULL_TIME)
+        model() = beam(options; receiver)
+        run = advance(model(), 1 / 4, 1 / 8, 1 / 16)
+        state = H._checkpoint_state(run...)
+        old = state.receiver_history.before
+        before = (absorbed = merge(old.absorbed, (; energy = capacity)), released = capacity / 6)
+        damaged = replay(state, before)
+        destination = model()
+        check_rejected(
+            () -> H._restore_checkpoint_state!(destination..., damaged),
+            duration_error,
+            destination...,
+        )
+    end
+    # A single deposit followed by dry intervals requires cooling for
+    # a whole number of fixed steps or an admissible variable duration.
+    for variable_dt in (false, true)
+        run = advance(beam((;); variable_dt, receiver), 1 / 4, 1 / 4, 1 / 4, 1 / 4)
+        state = H._checkpoint_state(run...)
+        incident = H._empic_radiation_difference(state.ledger.total, state.ledger.last)
+        momentum = map(p -> p * capacity / incident.energy, incident.momentum)
+        absorbed = (; energy = capacity, momentum)
+        released = capacity * (variable_dt ? 1 // 3 : 3 // 8)
+        damaged = replay(state, (; absorbed, released))
+        check_rejected(() -> H._restore_checkpoint_state!(run..., damaged), duration_error, run...)
+    end
+end
+
 @testset "Invalid input and altered models are rejected" begin
     electrons, ions = species = last(beam())
     neutral = particles((0, 0, 0); q = 0)

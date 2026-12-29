@@ -50,9 +50,13 @@ function _empic_receiver_advance(config, before, incident, elapsed)
     )
 end
 
-function _empic_receiver_elapsed(st, full, fast)
+function _empic_receiver_macro_clock(st)
     schedule = _empic_collection(st.inner).schedule
-    schedule isa Union{_EMPICEventSchedule,_EMPICCoupledSchedule} && return _exact_rational(full)
+    return schedule isa Union{_EMPICEventSchedule,_EMPICCoupledSchedule}
+end
+
+function _empic_receiver_elapsed(st, full, fast)
+    _empic_receiver_macro_clock(st) && return _exact_rational(full)
     return st.n_sub * _exact_rational(fast)
 end
 
@@ -67,7 +71,71 @@ function _empic_receiver_trial(st, ledger, full, fast)
     return (; before, after)
 end
 
-function _validate_empic_receiver(st, history, ledger, step, full, fast, phase)
+# After two intervals, lost collection and a partially empty receiver
+# require the first interval to have saturated. If the second did not
+# drain it, the cooling gives the second duration exactly.
+function _empic_receiver_two_durations(st, phase, second)
+    T = typeof(st.dt)
+    first = phase.exact_before - second
+    if _empic_receiver_macro_clock(st)
+        return _empic_valid_macro_sum(first, 1, T) && _empic_valid_macro_sum(second, 1, T)
+    end
+    n = st.n_sub
+    a = _radiating_prior_fast(first / n, T, n)
+    b = _radiating_prior_fast(second / n, T, n)
+    (a === nothing || b === nothing) && return false
+    opening = _fixed_step_replayed_time(a, n)
+    return _fixed_step_replayed_time(b, n, opening) == phase.public_before
+end
+
+function _empic_receiver_dry_time(st, phase, dry, elapsed)
+    st.variable_dt || return isinteger(dry / elapsed)
+    n = _empic_receiver_macro_clock(st) ? 1 : st.n_sub
+    T = typeof(st.dt)
+    return _empic_valid_interval_sum(dry / n, T) &&
+           _empic_valid_interval_sum((phase.exact_before - dry) / n, T)
+end
+
+# The opening calendar records the last kick of every active row. No
+# radiation can arrive in a later completed interval. Return true when
+# the whole prior collection came from the first macro interval.
+function _empic_receiver_calendar(st, config, event, before, step, demand, elapsed, first_duration)
+    (step <= 2 || event === nothing || iszero(demand)) && return false
+    last = zero(_EMPICRadiationQ)
+    for i in eachindex(st.coefficients)
+        iszero(st.coefficients[i]) || (last = max(last, event.report.initial.last[i]))
+    end
+    power = config.cooling_power
+    stored = _empic_receiver_energy(before)
+    available = min(config.capacity, demand)
+    if st.variable_dt
+        if !iszero(last)
+            # Two earlier intervals can reveal the first boundary even
+            # on a variable clock. A kick at the boundary belongs to step two.
+            first_duration !== nothing && last < first_duration || return false
+        elseif power > 0 && stored > 0
+            # With no later deposit the inventory survived every cooling.
+            # All but the first duration are therefore fixed in aggregate.
+            dry = before.released / power
+            T = typeof(st.dt)
+            _empic_valid_macro_sum(event.report.start - dry, 1, T) &&
+                _empic_valid_macro_sum(dry, step - 2, T) ||
+                throw(ArgumentError("radiation receiver cooling differs from its kick calendar"))
+        end
+    else
+        # A kick exactly at a macro boundary belongs to the next interval.
+        dry_steps = step - 2 - fld(last, elapsed)
+        remaining = max(0, available - dry_steps * power * elapsed)
+        stored <= remaining && (last >= elapsed || stored == remaining) ||
+            throw(ArgumentError("radiation receiver cooling differs from its kick calendar"))
+        last < elapsed || return false
+    end
+    before.absorbed.energy == available ||
+        throw(ArgumentError("radiation receiver collection differs from its kick calendar"))
+    return true
+end
+
+function _validate_empic_receiver(st, history, ledger, step, full, fast, phase, event)
     config = st.receiver
     if config === nothing
         history === nothing || throw(ArgumentError("unexpected radiation receiver history"))
@@ -93,6 +161,7 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast, phase)
         (step > 1 || before == _empty_empic_receiver(config).before) ||
         throw(ArgumentError("radiation receiver opening inventory is inconsistent"))
     elapsed = _empic_receiver_elapsed(st, full, fast)
+    first_duration = nothing
     if step <= 2 || iszero(config.cooling_power)
         iszero(before.released) && collected.energy == min(config.capacity, demand) || throw(
             ArgumentError("uncooled radiation receiver energy differs from the integrated loss"),
@@ -111,18 +180,36 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast, phase)
         possible || throw(ArgumentError("radiation receiver exceeds prior cooling budget"))
         # Lost collection implies a previous interval ended at capacity.
         # To be below capacity now, at least one later interval had to
-        # cool a full receiver. Only a fixed clock gives its exact duration.
-        if !st.variable_dt &&
-           collected.energy < demand &&
-           _empic_receiver_energy(before) < config.capacity
-            before.released >= min(config.capacity, config.cooling_power * elapsed) ||
-                throw(ArgumentError("radiation receiver cooled too little after saturation"))
+        # cool a full receiver.
+        if collected.energy < demand && _empic_receiver_energy(before) < config.capacity
+            if !st.variable_dt
+                before.released >= min(config.capacity, config.cooling_power * elapsed) ||
+                    throw(ArgumentError("radiation receiver cooled too little after saturation"))
+            elseif step == 3 && before.released < config.capacity
+                second = before.released / config.cooling_power
+                _empic_receiver_two_durations(st, phase, second) ||
+                    throw(ArgumentError("radiation receiver cooling differs from its durations"))
+                first_duration = phase.exact_before - second
+            end
         end
     end
     # With positive cooling, a deposit before the last opening interval
     # would have caused a positive release. With none released the entire
     # collection must come from a single interval, just as at step two.
-    single = step == 2 || (config.cooling_power > 0 && iszero(before.released))
+    initial =
+        _empic_receiver_calendar(st, config, event, before, step, demand, elapsed, first_duration)
+    single = initial || step == 2 || (config.cooling_power > 0 && iszero(before.released))
+    if !single && config.cooling_power > 0 && collected.energy == config.capacity < demand
+        # Saturation used the entire cumulative collection. Any earlier
+        # deposit would already have cooled, and later cooling would have
+        # made room for any further positive incident energy.
+        single = true
+        if step > 3 && before.released < config.capacity
+            dry = before.released / config.cooling_power
+            _empic_receiver_dry_time(st, phase, dry, elapsed) ||
+                throw(ArgumentError("radiation receiver cooling differs from its durations"))
+        end
+    end
     if collected.energy == demand || single
         share = collected.energy == demand ? config.fraction : collected.energy / incident.energy
         collected.momentum == map(p -> share * p, incident.momentum) ||

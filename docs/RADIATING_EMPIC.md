@@ -235,13 +235,34 @@ totals describe a single transfer. Its absorbed energy fixes the share
 of momentum even when the receiver filled. The same check applies later
 if cooling power is positive and nothing has been released. Any deposit
 before the most recent interval would already have cooled.
+With positive cooling, if the earlier demand exceeded capacity and
+the cumulative collection equals exactly one full receiver, only
+one interval could have collected energy. A previous deposit would
+have cooled before saturation and a later deposit would have found
+space. Any partial release then measures a whole number of fixed
+steps or a sum of admissible variable durations.
 
 Each earlier release is bounded by one full receiver and the integrated
 cooling power. The first interval begins empty, so it contributes no
 release. If collection was limited by capacity and the receiver is now
 below capacity, at least one interval began with a full receiver. At a
 fixed step this requires cumulative release of at least `min(Umax, P Δt)`.
-These bounds cannot reconstruct the individual earlier transfers.
+After exactly two earlier intervals, a loss to capacity followed by
+partial depletion means the first interval filled the receiver. If the
+release R was smaller than capacity, the second duration was R/P. Both
+durations must fit the saved timing policy, including fast substeps
+and their rounded clock in the dividing and synchronous schemes.
+
+The persistent schedule also records the last kick time of each species
+at the opening of the latest step. For a fixed macro duration, every
+whole interval after the last kick with a positive drag coefficient
+could only cool the receiver. When all earlier kicks with positive drag
+coefficients fell in the first macro interval, the opening absorption
+and momentum must match one deposit. This also holds for variable
+intervals if all those kicks occurred at time zero or the two earlier
+durations identify a first boundary after the last kick. If the inventory
+survived and P is positive, R/P then gives the total duration after
+that first interval. These checks cannot reconstruct every transfer.
 
 Restore checks the following conditions.
 

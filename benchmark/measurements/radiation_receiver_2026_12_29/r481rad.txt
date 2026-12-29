@@ -1,0 +1,26 @@
+[testset] depth=2 seconds=1.6 compile=1.5 name=The momentum decays exponentially at a frozen rate
+[testset] depth=2 seconds=1.2 compile=1.1 name=Every tier gives the exact factor for a Float16 particle at any optical depth
+[testset] depth=1 seconds=5.2 compile=4.9 name=particles/radiation_reaction.jl
+[testset] depth=1 seconds=2.4 compile=2.3 name=fields/antenna.jl
+[testset] depth=2 seconds=7.4 compile=7.4 name=The antenna changes the field and its energy by its time integral
+[testset] depth=2 seconds=6.8 compile=6.6 name=An antenna and its power supply keep independent schedules
+[testset] depth=2 seconds=2.4 compile=2.3 name=The antenna must not remove the direction of field-aligned conduction
+[testset] depth=2 seconds=8.2 compile=4.4 name=A restart repeats the next step bit for bit
+[testset] depth=2 seconds=3.5 compile=0.8 name=Prescribed work replays the magnetic update before publication
+[testset] depth=1 seconds=33.0 compile=24.7 name=models/antenna_hybrid.jl
+[testset] depth=2 seconds=29.0 compile=28.7 name=Only accepted intervals can charge or cool a receiver
+[testset] depth=3 seconds=1.6 compile=1.6 name=common, K = 0, true
+[testset] depth=3 seconds=1.2 compile=1.2 name=strides, K = 0.125, true
+[testset] depth=2 seconds=3.3 compile=3.3 name=The kicked and cooled electrons drive the field
+[testset] depth=1 seconds=33.1 compile=32.6 name=models/radiating_empic.jl
+[testset] depth=2 seconds=4.3 compile=3.8 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=6.7 compile=3.7 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=1.1 compile=0.2 name=The exact radiation clock agrees with earlier rounded field steps
+[testset] depth=2 seconds=1.4 compile=0.2 name=Changing both receiver totals cannot hide impossible transfers
+[testset] depth=2 seconds=2.8 compile=0.6 name=Cooling and collection respect the earlier kick calendar
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid input and altered models are rejected
+[testset] depth=1 seconds=19.2 compile=10.6 name=models/radiating_empic_restart.jl
+[testset] depth=0 seconds=93.4 compile=75.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4731   4731  1m33.4s
+exit = 0

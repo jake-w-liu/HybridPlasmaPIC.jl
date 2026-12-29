@@ -314,6 +314,7 @@ function _validate_radiating_empic_boundary(st; advancing = false)
         inner.last_dt[],
         inner.last_sub_dt[],
         st.source_phase,
+        work.schedule isa _EMPICEventSchedule ? work.schedule.phase : nothing,
     )
 end
 
@@ -351,6 +352,17 @@ function _validate_radiating_coupled_source(st, coupled, phase, ledger, count, f
     return nothing
 end
 
+# A represented fast interval can fall between two possible results of
+# full / n_sub. Check the nearest full interval. At a power of two the
+# product is exact unless it overflows, otherwise the rounding interval
+# around fast is symmetric.
+function _radiating_prior_fast(sum_fast, ::Type{T}, n_sub) where {T}
+    fast = _from_exact(T, sum_fast)
+    isfinite(fast) && fast >= 2floatmin(T) && _exact_rational(fast) == sum_fast || return nothing
+    full = min(fast * n_sub, floatmax(T))
+    return full / n_sub == fast ? fast : nothing
+end
+
 # The latest interval binds the *difference* of the two exact endpoints.
 # Bind their origin as well. After one macro interval the saved duration
 # determines every fast step, including the rounded public clock. For older
@@ -364,16 +376,8 @@ function _radiating_prior_clock(start, before::T, count, n_sub) where {T}
     # Without subcycling the first two intervals have just one rounding.
     n_sub == 1 && return _source_elapsed_matches(start, before, count - 1, minimum_fast)
     if count == 2
-        first_fast = _from_exact(T, sum_fast)
-        # A represented fast interval can fall between two possible results
-        # of full / n_sub. Check the nearest full interval. At a power of two
-        # the product is exact unless it overflows, otherwise the rounding
-        # interval around first_fast is symmetric.
-        full = min(first_fast * n_sub, floatmax(T))
-        return isfinite(first_fast) &&
-               first_fast >= minimum_fast &&
-               _exact_rational(first_fast) == sum_fast &&
-               full / n_sub == first_fast &&
+        first_fast = _radiating_prior_fast(sum_fast, T, n_sub)
+        return first_fast !== nothing &&
                isequal(before, _fixed_step_replayed_time(first_fast, n_sub))
     end
     additions = Base.checked_mul(count - 1, n_sub)

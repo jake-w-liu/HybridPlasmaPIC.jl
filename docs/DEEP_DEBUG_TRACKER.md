@@ -2192,6 +2192,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 conductive layer reduction.** The [paired comparison](../benchmark/measurements/cuda_yee_float32_2026_12_29/ownership/bins/README.md) measured 99.2% lower allocation for ten exact sums and lower median step time at both sizes on each CUDA version. Per version, 1,393 field and receipt assertions, 58 paired checks and 288 lifecycle checks passed. Separate file tests still include a 1.573 archive-save ratio on 64 cells.
 
+**P38 radiation, audit 220.** Paired release edits changed stored energy from 13/16 to 37/48 of capacity and survived the last transfer. The [revised reader](../benchmark/measurements/radiation_receiver_2026_12_29/README.md) uses earlier durations, forced single deposits and kick calendars. All 4,731 related checks passed. Cooled history still grew from 4,616 to 127,632 bytes in the 16 to 512 step study.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
