@@ -371,9 +371,10 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     for (i, wave) in enumerate(amplitude)
         wave.status === :parent_absorbed && continue
         segment = segments[i]
-        _tah_ray_segment_power(wave, segment.start, length(wave.sigma), segment.limit)
-        for k = 2:length(wave.sigma)
-            restarts -= wave.sigma[k-1] == wave.sigma[k]
+        times = wave.sigma::Vector{Float64}
+        _tah_ray_segment_power(wave, segment.start, length(times), segment.limit)
+        for k = 2:length(times)
+            restarts -= times[k-1] == times[k]
         end
     end
     iszero(restarts) || throw(ArgumentError("unmatched amplitude restart in Raycon trace"))
