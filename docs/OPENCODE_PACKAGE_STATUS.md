@@ -26,6 +26,7 @@ passed all 11 as well.
 [All 11 jobs at `3ddb71b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52530381954) passed with the compressible sheet study.
 [All 11 jobs at `91abc9bb`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52532317808) passed with Float32 MPI/CUDA slabs.
 [All 11 jobs at `930d6356`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52533128601) passed with the ToroidalGrid and directed transport changes.
+[All 11 jobs at `9639a970`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52536594136) passed with the D1 sampling study.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.
@@ -44,9 +45,9 @@ least one applicable G1–G10 gate from the handoff is missing.
 | Further implementation needed | 1 | 2.3% | P14 |
 | Final audit and release | 2 | 4.5% | P42, P43 |
 
-The full NVIDIA suites at `2c799854` passed 102,575 assertions each
-on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/2c799854-6.4.1.txt)
-and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/2c799854-6.txt) on one physical GPU.
+The full NVIDIA suites at `023ce48c` passed 102,690 assertions each
+on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/023ce48c-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/023ce48c-6.txt) on one physical GPU.
 The counts describe that revision. The rows classify the next work needed. The [one-solver M028 milestone](CUDA_HYBRID.md#m028-acceptance-on-one-nvidia-device)
 passed for D1 isothermal CIC. P13 has physical trajectory,
 gyro phase, transfer and restart evidence. P14 now covers [scaled polytropic pressure](CUDA_CARTESIAN_HYBRID.md#scaled-polytropic-pressure)

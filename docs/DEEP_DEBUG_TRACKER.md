@@ -2722,6 +2722,15 @@ with material errors in weak energy changes. Of the remaining
 52 refusals, 24 have a field accuracy floor and the other 28 exclusions
 depend on the tested velocity interval and projection.
 
+#### Standalone CUDA selections at 023ce48c
+
+Both full runs passed 102,690 assertions across 58 distinct device
+files on Julia 1.13.5 with a single RTX PRO 4000 Blackwell outside MPI.
+The [CUDA.jl 6.4.1 suite](../benchmark/measurements/cuda_workstation_2026_12_27/023ce48c-6.4.1.txt)
+took 58m10.3s and the [6.6.0 suite](../benchmark/measurements/cuda_workstation_2026_12_27/023ce48c-6.txt)
+took 55m47.8s. This revision includes the cubic-tail correction.
+It predates Float32 MPI/CUDA slabs and the later Maxwell changes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
