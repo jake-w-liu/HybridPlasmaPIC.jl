@@ -1468,3 +1468,60 @@ end
     @test_throws "clock cannot reach" step!(large, ps, one(T))
     @test iszero(large.step[]) && !large.busy
 end
+
+@testset "Axial vacuum rows and a transverse pencil jump in $T" for T in (Float32, Float64)
+    n = (5, 9, 5)
+    layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)
+    g = distributed_fourier_grid(n, T.(n); process_grid = layout)
+    st = distributed_implicit_empic(g, ParticleSet{3,T}[]; c = 2)
+    st.work.h = T(1 / 4)
+    inverse = HybridPlasmaPIC._implicit_pic_right_preconditioner(st)
+    cells = CartesianIndices(st._layout.by_rank[st._layout.rank])
+    m = length(cells)
+    weak = T(2)^-(T === Float32 ? 50 : 100)
+    for offset in (0, 3m)
+        prefix = 2 + RANK
+        src = fill(zero(T), prefix + 6m)
+        src[1:prefix] .= RANK + 1
+        for (i, I) in enumerate(cells)
+            src[prefix+offset+m+i] = T(sinpi(2I[2] / n[2]) + 0.5) / 2
+            src[prefix+4m-offset+i] = weak
+        end
+        @test HybridPlasmaPIC.mul!(similar(src), inverse, src) == src
+        # The transverse input shares the y dependence of the two
+        # preceding rows. Its curl drives B_x while the y rows stay fixed.
+        for (i, I) in enumerate(cells)
+            src[prefix+2m+i] = T(cospi(2I[2] / n[2])) / 8
+        end
+        out = HybridPlasmaPIC.mul!(similar(src), inverse, src)
+        @test out[1:prefix] == src[1:prefix]
+        for d in (1, 4)
+            indices = (prefix+d*m+1):(prefix+(d+1)*m)
+            @test out[indices] == src[indices]
+        end
+        @test MPI.Allreduce(maximum(abs, out[prefix+3m+1:prefix+4m]), max, COMM) > 1e-3
+        # A strong repeated line must not overshadow a weak transverse
+        # field through roundoff in local or distributed transforms.
+        bare = zeros(T, length(src))
+        band = (prefix+2m+1):(prefix+3m)
+        bare[band] .= weak .* src[band]
+        src[band] .= bare[band]
+        reference = HybridPlasmaPIC.mul!(similar(bare), inverse, bare)
+        response = HybridPlasmaPIC.mul!(similar(src), inverse, src)
+        for d in (0, 2, 3, 5)
+            indices = (prefix+d*m+1):(prefix+(d+1)*m)
+            @test response[indices] == reference[indices]
+        end
+    end
+
+    # E_x is constant on each rank but jumps across a y ownership seam.
+    RANKS == 1 && continue
+    stop = minimum(owned -> last(owned[2]), st._layout.by_rank)
+    @test 0 < stop < n[2]
+    src = zeros(T, 6m)
+    for (i, I) in enumerate(cells)
+        src[i] = I[2] <= stop
+    end
+    out = HybridPlasmaPIC.mul!(similar(src), inverse, src)
+    @test MPI.Allreduce(maximum(abs, out[5m+1:6m]), max, COMM) > 1e-3
+end

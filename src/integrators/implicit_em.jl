@@ -689,24 +689,38 @@ function _implicit_pic_right_preconditioner(st::_AbstractImplicitEM{D,T}, previo
     return _ImplicitEMVacuumInverse(st, t, ratio, magnetic)
 end
 
-# E_d(x_d) and B_d(x_d) contribute no curls. If every input has this
-# form, the entire inverse is the identity. A component without a grid
-# direction must be constant. Inspect only the field suffix of the vector.
-function _implicit_em_axial_rows(src, n::NTuple{D,Int}) where {D}
+# A component pair that depends on a single coordinate has a first
+# nonconstant sample on that axis, along a line through the origin.
+# Verify every sample against the line. Return whether all rows are
+# gradients or constants, and whether the entire input uses one axis.
+# Zero means constant, and -1 means more than one axis is in use.
+function _implicit_em_vacuum_axes(src, n::NTuple{D,Int}) where {D}
     cells = prod(n)
     base = length(src) - 6cells
-    stride = 1
+    gradient, common = true, 0
     for d = 1:3
         e = base + (d - 1) * cells
         b = e + 3cells
+        axis, stride = 0, 1
         for (i, I) in enumerate(CartesianIndices(n))
-            j = d <= D ? 1 + (I[d] - 1) * stride : 1
-            src[e+i] == src[e+j] && src[b+i] == src[b+j] || return false
+            if iszero(axis)
+                src[e+i] == src[e+1] && src[b+i] == src[b+1] && continue
+                axis = 1
+                while axis < D && I[axis] == 1
+                    stride *= n[axis]
+                    axis += 1
+                end
+                gradient &= axis == d
+                common = iszero(common) ? axis : common == axis ? common : -1
+                !gradient && common < 0 && return (false, -1)
+            end
+            j = 1 + (I[axis] - 1) * stride
+            src[e+i] == src[e+j] && src[b+i] == src[b+j] || return (false, -1)
         end
-        d <= D && (stride *= n[d])
     end
-    return true
+    return gradient, common
 end
+_implicit_em_axial_rows(src, n) = first(_implicit_em_vacuum_axes(src, n))
 
 function LinearAlgebra.mul!(
     out::Vector{T},
@@ -719,12 +733,15 @@ function LinearAlgebra.mul!(
     waves = packed ? electric_waves : (electric_waves..., N.magnetic...)
     electric(c) = length(src) - (7 - c) * cells
     copyto!(out, src)
-    D > 1 && _implicit_em_axial_rows(src, g.n) && return out
-    # On a line the axial components have identically zero curl. Their
+    gradient, axis = D == 1 ? (false, 1) : _implicit_em_vacuum_axes(src, g.n)
+    gradient && return out
+    # For variation on just one axis, the axial rows have zero curl. Their
     # inverse is the identity. Packing them into one complex transform
     # can replace a weak guide field with roundoff from the electric row.
-    axial(c) = D == 1 && (c == 1 || c == 4)
+    axial(c) = axis > 0 && (c == axis || c == axis + 3)
     for (c, wave) in enumerate(waves)
+        # Omit the forward transform too. Even separate FFTs can put
+        # a repeated line into off-axis modes, swamping a weak pulse.
         if axial(c)
             fill!(wave, zero(Complex{T}))
             continue

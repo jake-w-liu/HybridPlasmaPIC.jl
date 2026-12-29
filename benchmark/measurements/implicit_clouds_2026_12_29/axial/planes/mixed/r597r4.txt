@@ -1,0 +1,35 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing ../benchmark/pencil_axis
+(T = Float32, layout = (2, 2), axis = 1, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 1, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 2, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 2, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 3, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 3, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), stop = 4, peak = 0.10031151f0)
+(T = Float64, layout = (2, 2), axis = 1, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 1, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 2, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 2, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 3, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 3, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), stop = 4, peak = 0.10031150982336615)
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  10.1s
+peak=886992896
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  10.1s
+peak=878133248
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  10.1s
+peak=889921536
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  10.1s
+peak=883916800
+exit = 0

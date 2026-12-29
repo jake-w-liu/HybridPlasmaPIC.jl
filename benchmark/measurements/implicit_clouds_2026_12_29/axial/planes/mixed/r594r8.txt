@@ -1,0 +1,69 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 8
+Testing ../benchmark/pencil_axis
+(T = Float32, layout = (2, 4), axis = 1, strong = :E, relative = 1.2206287f7, changed = 1134)
+(T = Float32, layout = (2, 4), axis = 1, strong = :B, relative = 4.882515f7, changed = 1134)
+(T = Float32, layout = (2, 4), axis = 2, strong = :E, relative = 1.7674764f7, changed = 1377)
+(T = Float32, layout = (2, 4), axis = 2, strong = :B, relative = 7.069905f7, changed = 1377)
+(T = Float32, layout = (2, 4), axis = 3, strong = :E, relative = 1.3150322f7, changed = 1134)
+(T = Float32, layout = (2, 4), axis = 3, strong = :B, relative = 5.2601292f7, changed = 1134)
+(T = Float32, layout = (2, 4), stop = 4, peak = 0.10031151f0)
+(T = Float32, layout = (4, 2), axis = 1, strong = :E, relative = 1.2206287f7, changed = 1134)
+(T = Float32, layout = (4, 2), axis = 1, strong = :B, relative = 4.882515f7, changed = 1134)
+(T = Float32, layout = (4, 2), axis = 2, strong = :E, relative = 1.7674764f7, changed = 1377)
+(T = Float32, layout = (4, 2), axis = 2, strong = :B, relative = 7.069905f7, changed = 1377)
+(T = Float32, layout = (4, 2), axis = 3, strong = :E, relative = 1.3150322f7, changed = 1134)
+(T = Float32, layout = (4, 2), axis = 3, strong = :B, relative = 5.2601292f7, changed = 1134)
+(T = Float32, layout = (4, 2), stop = 2, peak = 0.111272186f0)
+(T = Float64, layout = (2, 4), axis = 1, strong = :E, relative = 1.5222670940654906e13, changed = 1134)
+(T = Float64, layout = (2, 4), axis = 1, strong = :B, relative = 6.089068376261963e13, changed = 1134)
+(T = Float64, layout = (2, 4), axis = 2, strong = :E, relative = 2.4711109066504777e13, changed = 1377)
+(T = Float64, layout = (2, 4), axis = 2, strong = :B, relative = 9.884443626601912e13, changed = 1377)
+(T = Float64, layout = (2, 4), axis = 3, strong = :E, relative = 1.6878001370266744e13, changed = 1296)
+(T = Float64, layout = (2, 4), axis = 3, strong = :B, relative = 6.751200548106698e13, changed = 1296)
+(T = Float64, layout = (2, 4), stop = 4, peak = 0.10031150982336615)
+(T = Float64, layout = (4, 2), axis = 1, strong = :E, relative = 1.5222670940654906e13, changed = 1134)
+(T = Float64, layout = (4, 2), axis = 1, strong = :B, relative = 6.089068376261963e13, changed = 1134)
+(T = Float64, layout = (4, 2), axis = 2, strong = :E, relative = 2.4711109066504777e13, changed = 1377)
+(T = Float64, layout = (4, 2), axis = 2, strong = :B, relative = 9.884443626601912e13, changed = 1377)
+(T = Float64, layout = (4, 2), axis = 3, strong = :E, relative = 1.6878001370266744e13, changed = 1296)
+(T = Float64, layout = (4, 2), axis = 3, strong = :B, relative = 6.751200548106698e13, changed = 1296)
+(T = Float64, layout = (4, 2), stop = 2, peak = 0.11127219606352443)
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.2s
+peak=911421440
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 8
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.1s
+peak=891445248
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 8
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.1s
+peak=919588864
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 8
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.0s
+peak=892063744
+Source <checkout>\src\HybridPlasmaPIC.jl rank 4 / 8
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.0s
+peak=913977344
+Source <checkout>\src\HybridPlasmaPIC.jl rank 5 / 8
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.1s
+peak=916004864
+Source <checkout>\src\HybridPlasmaPIC.jl rank 6 / 8
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.2s
+peak=882429952
+Source <checkout>\src\HybridPlasmaPIC.jl rank 7 / 8
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |    4      4  11.0s
+peak=886849536
+exit = 0

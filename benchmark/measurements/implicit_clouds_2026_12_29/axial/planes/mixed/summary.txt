@@ -1,0 +1,29 @@
+r600original maximum relative axial error 115570081830528.2
+r600prer2 maximum relative axial error 98844436266019.12
+2 ranks, maximum axial error 98844436266019.12 to 0.0
+../benchmark/pencil_axis 52 rank-local checks
+../benchmark/pencil_mixed 96 rank-local checks
+../benchmark/pencil_implicit_sheet 2238 rank-local checks
+mpi/pencil_implicit_empic 4896 rank-local checks
+4 ranks, maximum axial error 98844436266019.12 to 0.0
+../benchmark/pencil_axis 56 rank-local checks
+../benchmark/pencil_mixed 96 rank-local checks
+../benchmark/pencil_implicit_sheet 4476 rank-local checks
+mpi/pencil_implicit_empic 8674 rank-local checks
+8 ranks, maximum axial error 98844436266019.12 to 0.0
+../benchmark/pencil_axis 224 rank-local checks
+../benchmark/pencil_mixed 384 rank-local checks
+../benchmark/pencil_implicit_sheet 8952 rank-local checks
+mpi/pencil_implicit_empic 16230 rank-local checks
+Packed weak Float32 1 1.9924184988627747
+Packed weak Float32 16 1.8632546228298117
+Transverse rows affected by axial inputs before correction 160
+Float32 maximum scaled error 111546260.0 to 3.5762787e-07
+Float64 maximum scaled error 253263234719078.94 to 7.771561172376096e-16
+line mixed 12 timing ratios, median 0.7798
+line longitudinal 12 timing ratios, median 0.6556
+line weak 12 timing ratios, median 0.8062
+plane mixed 12 timing ratios, median 1.0201
+plane longitudinal 12 timing ratios, median 0.2157
+plane weak 12 timing ratios, median 1.0627
+plane oblique 12 timing ratios, median 1.0775

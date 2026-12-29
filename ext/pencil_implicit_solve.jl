@@ -123,6 +123,62 @@ function HPIC._implicit_em_magnetic_buffers(st::DistributedImplicitEMPIC)
     end
 end
 
+# Local constancy need not extend across a pencil seam. For a candidate
+# gradient (axis zero) compare the transverse planes of each component.
+# For a wave along a single axis, compare all six fields on those planes.
+# Each rank contributes one sample per local plane and component.
+function _implicit_plane_agreement(st, src::Vector{T}, axis) where {T}
+    g = st.g
+    n = size(parent(g.physical))
+    bounds = HPIC._mpi_collective_stage(g.fft.comm, _PENCIL_IMPLICIT_CONTEXT, "axial planes") do
+        owned = st._layout.by_rank[st._layout.rank]
+        cells = prod(n)
+        result = fill(T(-Inf), iszero(axis) ? 4 * sum(g.n) : 12 * g.n[axis])
+        offset = 0
+        for c = 1:6
+            d = iszero(axis) ? mod1(c, 3) : axis
+            stride = d == 1 ? 1 : d == 2 ? n[1] : n[1] * n[2]
+            base = length(src) - (7 - c) * cells
+            for (i, j) in enumerate(owned[d])
+                x = src[base+1+(i-1)*stride]
+                result[offset+j] = x
+                result[offset+g.n[d]+j] = -x
+            end
+            offset += 2 * g.n[d]
+        end
+        result
+    end
+    MPI.Allreduce!(bounds, MPI.MAX, g.fft.comm)
+    offset = 0
+    for c = 1:6
+        width = g.n[iszero(axis) ? mod1(c, 3) : axis]
+        for i = 1:width
+            bounds[offset+i] == -bounds[offset+width+i] || return false
+        end
+        offset += 2width
+    end
+    return true
+end
+
+function _implicit_pencil_vacuum_axes(st, src)
+    gradient, axis = HPIC._implicit_em_vacuum_axes(src, size(parent(st.g.physical)))
+    # A locally constant input permits all three axes. Intersect the
+    # candidates before deciding which transforms the ranks can skip.
+    mask = axis < 0 ? 0 : iszero(axis) ? 7 : 1 << (axis - 1)
+    gradient && (mask |= 8)
+    candidates = MPI.Allreduce(st._legacy_projection ? 0 : mask, MPI.BAND, st.g.fft.comm)
+    iszero(candidates) && return (false, -1)
+    if !iszero(candidates & 8) && _implicit_plane_agreement(st, src, 0)
+        return (true, 0)
+    end
+    for d = 1:3
+        if !iszero(candidates & (1 << (d - 1))) && _implicit_plane_agreement(st, src, d)
+            return (false, d)
+        end
+    end
+    return (false, -1)
+end
+
 # The same vacuum Maxwell inverse as the serial solver. Each rank owns a
 # different set of spectral modes, with the output pencil's permutation.
 function mul!(
@@ -139,7 +195,14 @@ function mul!(
     cells = length(input)
     electric(c) = length(src) - (7 - c) * cells
     copyto!(out, src)
+    gradient, axis = _implicit_pencil_vacuum_axes(N.state, src)
+    gradient && return out
+    axial(c) = axis > 0 && (c == axis || c == axis + 3)
     for (c, wave) in enumerate(spectra)
+        if axial(c)
+            fill!(parent(wave), zero(Complex{T}))
+            continue
+        end
         e = electric(c)
         for i in eachindex(input)
             input[i] = packed ? complex(src[e+i], ratio * src[e+3cells+i]) : complex(src[e+i])
@@ -158,6 +221,7 @@ function mul!(
         end
     end
     for (c, wave) in enumerate(spectra)
+        axial(c) && continue
         e = electric(c)
         HPIC.distributed_fft_inverse!(g.physical, g.fft, wave)
         for i in eachindex(input)

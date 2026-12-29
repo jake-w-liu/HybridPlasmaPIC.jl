@@ -1,0 +1,25 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r597-src\\src\\HybridPlasmaPIC.jl"
+(T = Float64, n = (9, 3), d = 1, strong = :E, rel = 2.88925204576333e13, err = 1.1102230246251565e-16, field = 4.85722573273506e-17)
+(T = Float64, n = (9, 3), d = 1, strong = :B, rel = 1.155700818305282e14, err = 1.1102230246251565e-16, field = 4.85722573273506e-17)
+(T = Float32, n = (9, 3), d = 1, strong = :E, rel = 1.3581098f7, err = 1.1920929f-7, field = 1.4901161f-8)
+(T = Float32, n = (9, 3), d = 1, strong = :B, rel = 5.432439f7, err = 1.1920929f-7, field = 1.4901161f-8)
+(T = Float64, n = (3, 9), d = 2, strong = :E, rel = 1.4240813656162566e13, err = 1.1102230246251565e-16, field = 4.163336342344337e-17)
+(T = Float64, n = (3, 9), d = 2, strong = :B, rel = 5.6963254624650266e13, err = 1.1102230246251565e-16, field = 4.163336342344337e-17)
+(T = Float32, n = (3, 9), d = 2, strong = :E, rel = 1.540062f7, err = 8.940697f-8, field = 1.4901161f-8)
+(T = Float32, n = (3, 9), d = 2, strong = :B, rel = 6.1602484f7, err = 8.940697f-8, field = 1.4901161f-8)
+(T = Float64, n = (9, 3, 5), d = 1, strong = :E, rel = 2.278530184986011e13, err = 1.1102230246251565e-16, field = 2.7755575615628914e-17)
+(T = Float64, n = (9, 3, 5), d = 1, strong = :B, rel = 9.114120739944044e13, err = 1.1102230246251565e-16, field = 2.7755575615628914e-17)
+(T = Float32, n = (9, 3, 5), d = 1, strong = :E, rel = 7.953643f6, err = 7.4505806f-8, field = 1.4901161f-8)
+(T = Float32, n = (9, 3, 5), d = 1, strong = :B, rel = 3.1814572f7, err = 7.4505806f-8, field = 1.4901161f-8)
+(T = Float64, n = (3, 9, 5), d = 2, strong = :E, rel = 2.0550605769884125e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (3, 9, 5), d = 2, strong = :B, rel = 8.22024230795365e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float32, n = (3, 9, 5), d = 2, strong = :E, rel = 1.1930465f7, err = 5.9604645f-8, field = 1.4901161f-8)
+(T = Float32, n = (3, 9, 5), d = 2, strong = :B, rel = 4.7721856f7, err = 5.9604645f-8, field = 1.4901161f-8)
+(T = Float64, n = (3, 5, 9), d = 3, strong = :E, rel = 1.8615302194887426e13, err = 1.6653345369377348e-16, field = 2.7755575615628914e-17)
+(T = Float64, n = (3, 5, 9), d = 3, strong = :B, rel = 7.446120877954972e13, err = 1.6653345369377348e-16, field = 2.7755575615628914e-17)
+(T = Float32, n = (3, 5, 9), d = 3, strong = :E, rel = 1.5907286f7, err = 5.9604645f-8, field = 1.4901161f-8)
+(T = Float32, n = (3, 5, 9), d = 3, strong = :B, rel = 6.3629144f7, err = 5.9604645f-8, field = 1.4901161f-8)
+Test Summary:                           | Pass  Total  Time
+Mixed longitudinal and transverse waves |   20     20  6.2s
+exit = 0

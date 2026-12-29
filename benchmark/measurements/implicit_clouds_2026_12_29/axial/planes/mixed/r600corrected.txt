@@ -1,0 +1,25 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r600-src\\src\\HybridPlasmaPIC.jl"
+(T = Float64, n = (9, 3), d = 1, strong = :E, rel = 0.0, err = 0.0, field = 4.85722573273506e-17)
+(T = Float64, n = (9, 3), d = 1, strong = :B, rel = 0.0, err = 0.0, field = 4.85722573273506e-17)
+(T = Float32, n = (9, 3), d = 1, strong = :E, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float32, n = (9, 3), d = 1, strong = :B, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float64, n = (3, 9), d = 2, strong = :E, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float64, n = (3, 9), d = 2, strong = :B, rel = 0.0, err = 0.0, field = 4.163336342344337e-17)
+(T = Float32, n = (3, 9), d = 2, strong = :E, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float32, n = (3, 9), d = 2, strong = :B, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float64, n = (9, 3, 5), d = 1, strong = :E, rel = 0.0, err = 0.0, field = 2.7755575615628914e-17)
+(T = Float64, n = (9, 3, 5), d = 1, strong = :B, rel = 0.0, err = 0.0, field = 2.7755575615628914e-17)
+(T = Float32, n = (9, 3, 5), d = 1, strong = :E, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float32, n = (9, 3, 5), d = 1, strong = :B, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float64, n = (3, 9, 5), d = 2, strong = :E, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+(T = Float64, n = (3, 9, 5), d = 2, strong = :B, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+(T = Float32, n = (3, 9, 5), d = 2, strong = :E, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float32, n = (3, 9, 5), d = 2, strong = :B, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float64, n = (3, 5, 9), d = 3, strong = :E, rel = 0.0, err = 0.0, field = 2.7755575615628914e-17)
+(T = Float64, n = (3, 5, 9), d = 3, strong = :B, rel = 0.0, err = 0.0, field = 2.7755575615628914e-17)
+(T = Float32, n = (3, 5, 9), d = 3, strong = :E, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+(T = Float32, n = (3, 5, 9), d = 3, strong = :B, rel = 0.0f0, err = 0.0f0, field = 1.4901161f-8)
+Test Summary:                           | Pass  Total  Time
+Mixed longitudinal and transverse waves |   40     40  6.6s
+exit = 0

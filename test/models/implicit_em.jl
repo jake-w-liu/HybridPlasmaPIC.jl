@@ -1065,6 +1065,38 @@ end
     @test all(==(seed), st.fields.B[1])
 end
 
+@testset "A weak transverse response is independent of the axial input in $T" for T in
+                                                                                  (Float32, Float64)
+    # On this grid a finite FFT of a repeated line can have nonzero
+    # off-axis modes. Even separate transforms can mix the components.
+    n = (9, 11, 13)
+    m = prod(n)
+    weak = T(2)^-(T === Float32 ? 50 : 100)
+    for c in (T(2), T(2)^(T === Float32 ? 28 : 57))
+        st = ImplicitEMPICStepper(FourierGrid(n, T.(n)), CIC(), ParticleSet{3,T}[]; c)
+        st.work.h = T(1 / 4)
+        inverse = H._implicit_pic_right_preconditioner(st)
+        src = zeros(T, 6m)
+        want = zeros(T, 6m)
+        a = π * c / (4n[1])
+        for (i, I) in enumerate(CartesianIndices(n))
+            phase = 2I[1] / n[1]
+            src[m+i] = weak * T(sinpi(phase))
+            want[m+i] = weak * sinpi(phase) / (1 + a^2)
+            want[5m+i] = -weak * (a / c) * cospi(phase) / (1 + a^2)
+        end
+        base = mul!(similar(src), inverse, src)
+        @test maximum(abs, base - want) <= 64eps(T) * weak
+        for (i, I) in enumerate(CartesianIndices(n))
+            src[i] = T(sinpi(2I[1] / n[1]) + 0.5) / 2
+            src[3m+i] = weak
+        end
+        base[1:m] .= src[1:m]
+        base[3m+1:4m] .= weak
+        @test mul!(similar(src), inverse, src) == base
+    end
+end
+
 @testset "Axial inputs avoid mixing the fields in $T" for T in (Float32, Float64)
     for n in ((9, 3), (3, 9, 5))
         D, m = length(n), prod(n)
@@ -1081,6 +1113,28 @@ end
                 src[3m-offset+base] = weak
             end
             @test mul!(similar(src), inverse, src) == src
+        end
+        # Add a transverse wave on the same axis. Its curl couples the
+        # other two components without changing the axial input pair.
+        for d = 1:D
+            t, r = mod1(d + 1, 3), mod1(d + 2, 3)
+            a = π / (2n[d])
+            src = zeros(T, 6m)
+            want = similar(src)
+            fill!(want, 0)
+            for i = 1:m
+                phase = 2cells[i][d] / n[d]
+                src[(d-1)*m+i] = T(sinpi(phase) + 0.5) / 2
+                src[(d+2)*m+i] = weak
+                src[(t-1)*m+i] = T(cospi(phase)) / 8
+                want[(t-1)*m+i] = cospi(phase) / (8 * (1 + a^2))
+                want[(r+2)*m+i] = a * sinpi(phase) / (16 * (1 + a^2))
+            end
+            out = mul!(similar(src), inverse, src)
+            @test out[(d-1)*m+1:d*m] == src[(d-1)*m+1:d*m]
+            @test all(==(weak), out[(d+2)*m+1:(d+3)*m])
+            @test maximum(abs, out[(t-1)*m+1:t*m] - want[(t-1)*m+1:t*m]) <= 64eps(T)
+            @test maximum(abs, out[(r+2)*m+1:(r+3)*m] - want[(r+2)*m+1:(r+3)*m]) <= 64eps(T)
         end
         # E_z that varies in x has a curl even on a two-dimensional grid.
         src = zeros(T, 6m)

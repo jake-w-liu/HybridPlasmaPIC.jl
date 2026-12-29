@@ -1,0 +1,39 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 2
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r597-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, n = (9, 9, 9), d = 1, layout = (2, 1), strong = :E, rel = 1.2206287f7, err = 1.1920929f-7, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 1, layout = (2, 1), strong = :B, rel = 4.882515f7, err = 1.1920929f-7, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 1, layout = (1, 2), strong = :E, rel = 1.2206287f7, err = 1.1920929f-7, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 1, layout = (1, 2), strong = :B, rel = 4.882515f7, err = 1.1920929f-7, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (2, 1), strong = :E, rel = 1.7674764f7, err = 8.195639f-8, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (2, 1), strong = :B, rel = 7.069905f7, err = 8.195639f-8, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (1, 2), strong = :E, rel = 1.7674764f7, err = 8.195639f-8, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (1, 2), strong = :B, rel = 7.069905f7, err = 8.195639f-8, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (2, 1), strong = :E, rel = 1.3150322f7, err = 1.1920929f-7, field = 1.1175871f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (2, 1), strong = :B, rel = 5.2601292f7, err = 1.1920929f-7, field = 1.1175871f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (1, 2), strong = :E, rel = 1.3150322f7, err = 1.1920929f-7, field = 1.1175871f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (1, 2), strong = :B, rel = 5.2601292f7, err = 1.1920929f-7, field = 1.1175871f-8)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (2, 1), strong = :E, rel = 1.5222670940654906e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (2, 1), strong = :B, rel = 6.089068376261963e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (1, 2), strong = :E, rel = 1.5222670940654906e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (1, 2), strong = :B, rel = 6.089068376261963e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (2, 1), strong = :E, rel = 2.4711109066504777e13, err = 1.249000902703301e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (2, 1), strong = :B, rel = 9.884443626601912e13, err = 1.249000902703301e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (1, 2), strong = :E, rel = 2.4711109066504777e13, err = 1.249000902703301e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (1, 2), strong = :B, rel = 9.884443626601912e13, err = 1.249000902703301e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (2, 1), strong = :E, rel = 1.6878001370266744e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (2, 1), strong = :B, rel = 6.751200548106698e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (1, 2), strong = :E, rel = 1.6878001370266744e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (1, 2), strong = :B, rel = 6.751200548106698e13, err = 1.1102230246251565e-16, field = 5.551115123125783e-17)
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   24     24  9.7s
+peak=884965376
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 2
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r597-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   24     24  9.7s
+peak=875892736
+exit = 0

@@ -1,0 +1,37 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 2
+Testing ../benchmark/pencil_axis
+(T = Float32, layout = (2, 1), axis = 1, strong = :E, relative = 1.2206287f7, changed = 1134)
+(T = Float32, layout = (2, 1), axis = 1, strong = :B, relative = 4.882515f7, changed = 1134)
+(T = Float32, layout = (2, 1), axis = 2, strong = :E, relative = 1.7674764f7, changed = 1377)
+(T = Float32, layout = (2, 1), axis = 2, strong = :B, relative = 7.069905f7, changed = 1377)
+(T = Float32, layout = (2, 1), axis = 3, strong = :E, relative = 1.3150322f7, changed = 1134)
+(T = Float32, layout = (2, 1), axis = 3, strong = :B, relative = 5.2601292f7, changed = 1134)
+(T = Float32, layout = (2, 1), stop = 4, peak = 0.10031151f0)
+(T = Float32, layout = (1, 2), axis = 1, strong = :E, relative = 1.2206287f7, changed = 1134)
+(T = Float32, layout = (1, 2), axis = 1, strong = :B, relative = 4.882515f7, changed = 1134)
+(T = Float32, layout = (1, 2), axis = 2, strong = :E, relative = 1.7674764f7, changed = 1377)
+(T = Float32, layout = (1, 2), axis = 2, strong = :B, relative = 7.069905f7, changed = 1377)
+(T = Float32, layout = (1, 2), axis = 3, strong = :E, relative = 1.3150322f7, changed = 1134)
+(T = Float32, layout = (1, 2), axis = 3, strong = :B, relative = 5.2601292f7, changed = 1134)
+(T = Float64, layout = (2, 1), axis = 1, strong = :E, relative = 1.5222670940654906e13, changed = 1134)
+(T = Float64, layout = (2, 1), axis = 1, strong = :B, relative = 6.089068376261963e13, changed = 1134)
+(T = Float64, layout = (2, 1), axis = 2, strong = :E, relative = 2.4711109066504777e13, changed = 1377)
+(T = Float64, layout = (2, 1), axis = 2, strong = :B, relative = 9.884443626601912e13, changed = 1377)
+(T = Float64, layout = (2, 1), axis = 3, strong = :E, relative = 1.6878001370266744e13, changed = 1296)
+(T = Float64, layout = (2, 1), axis = 3, strong = :B, relative = 6.751200548106698e13, changed = 1296)
+(T = Float64, layout = (2, 1), stop = 4, peak = 0.10031150982336615)
+(T = Float64, layout = (1, 2), axis = 1, strong = :E, relative = 1.5222670940654906e13, changed = 1134)
+(T = Float64, layout = (1, 2), axis = 1, strong = :B, relative = 6.089068376261963e13, changed = 1134)
+(T = Float64, layout = (1, 2), axis = 2, strong = :E, relative = 2.4711109066504777e13, changed = 1377)
+(T = Float64, layout = (1, 2), axis = 2, strong = :B, relative = 9.884443626601912e13, changed = 1377)
+(T = Float64, layout = (1, 2), axis = 3, strong = :E, relative = 1.6878001370266744e13, changed = 1296)
+(T = Float64, layout = (1, 2), axis = 3, strong = :B, relative = 6.751200548106698e13, changed = 1296)
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |    2      2  8.8s
+peak=868925440
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 2
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total  Time
+../benchmark/pencil_axis |    2      2  9.0s
+peak=853569536
+exit = 0

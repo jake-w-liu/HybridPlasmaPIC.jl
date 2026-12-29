@@ -1,0 +1,122 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing ../benchmark/pencil_axis
+(T = Float32, layout = (2, 2), axis = 1, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 1, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 2, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 2, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 3, strong = :E, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), axis = 3, strong = :B, relative = 0.0f0, changed = 0)
+(T = Float32, layout = (2, 2), stop = 4, peak = 0.10031151f0)
+(T = Float64, layout = (2, 2), axis = 1, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 1, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 2, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 2, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 3, strong = :E, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), axis = 3, strong = :B, relative = 0.0, changed = 0)
+(T = Float64, layout = (2, 2), stop = 4, peak = 0.10031150982336615)
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  12.2s
+peak=941957120
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r600-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, n = (9, 9, 9), d = 1, layout = (2, 2), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 1, layout = (2, 2), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (2, 2), strong = :E, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 2, layout = (2, 2), strong = :B, rel = 0.0f0, err = 0.0f0, field = 2.2351742f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (2, 2), strong = :E, rel = 0.0f0, err = 0.0f0, field = 1.1175871f-8)
+(T = Float32, n = (9, 9, 9), d = 3, layout = (2, 2), strong = :B, rel = 0.0f0, err = 0.0f0, field = 1.1175871f-8)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (2, 2), strong = :E, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 1, layout = (2, 2), strong = :B, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (2, 2), strong = :E, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 2, layout = (2, 2), strong = :B, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (2, 2), strong = :E, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+(T = Float64, n = (9, 9, 9), d = 3, layout = (2, 2), strong = :B, rel = 0.0, err = 0.0, field = 5.551115123125783e-17)
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   24     24  0.7s
+peak=941957120
+Testing ../benchmark/pencil_implicit_sheet
+(VERSION = v"1.13.5", RANKS = 4, path = "<scratch>\\r600-src\\src\\HybridPlasmaPIC.jl")
+(order = 1, steps = 4, tol = 1.0e-12, raw_error = 0.02054712491170943, gauss = 1.8041124150158794e-16, transverse = 0.0, defect = -0.0006689480961424854, error = 5.582964646144717e-13, seconds = 7.0857938, bytes = 799152193, peak = 1118384128)
+(order = 1, steps = 4, tol = 1.0e-9, raw_error = 0.020547124911349135, gauss = 1.1102230246251565e-16, transverse = 0.0, defect = -0.0006689480961559469, error = 2.2211940620131543e-11, seconds = 0.4150033, bytes = 59480341, peak = 1118384128)
+(order = 1, steps = 8, tol = 1.0e-12, raw_error = 0.012490990394402463, gauss = 1.942890293094024e-16, transverse = 0.0, defect = -0.000535717101168981, error = 4.741207426661731e-13, seconds = 0.5986196999999999, bytes = 112600984, peak = 1118384128)
+(order = 1, steps = 16, tol = 1.0e-12, raw_error = 0.00869948204334104, gauss = 2.7755575615628914e-16, transverse = 0.0, defect = -4.468446738830137e-5, error = 3.0363420111534367e-12, seconds = 1.1522455, bytes = 207620764, peak = 1118384128)
+(axis = :time, order = 1, level = 8, error = (0.00027973561731137826, 0.0004080788823389026, 0.00027864799422945335), power = (1.964278086688232, 1.9501775297208435, 1.9598680955921064))
+(axis = :time, order = 1, level = 16, error = (6.572034212367528e-5, 9.619173623365581e-5, 6.546221923066054e-5), power = (2.089652060790837, 2.0848631910617788, 2.0897093515719702))
+(order = 2, steps = 4, tol = 1.0e-12, raw_error = 0.001502443739849313, gauss = 2.7755575615628914e-16, transverse = 0.0, defect = -4.7563030880493073e-5, error = 1.2059797604990763e-14, seconds = 1.1259458, bytes = 134551829, peak = 1118384128)
+(order = 2, steps = 4, tol = 1.0e-9, raw_error = 0.001502443739843387, gauss = 2.498001805406602e-16, transverse = 0.0, defect = -4.756303088276903e-5, error = 4.2949643841438956e-11, seconds = 0.360518, bytes = 62023795, peak = 1118384128)
+(order = 2, steps = 8, tol = 1.0e-12, raw_error = 0.0009987218771786571, gauss = 1.6653345369377348e-16, transverse = 0.0, defect = -1.4408566382628774e-5, error = 1.3332668302723505e-12, seconds = 0.7052572, bytes = 129081182, peak = 1118384128)
+(order = 2, steps = 16, tol = 1.0e-12, raw_error = 0.0005903426506905923, gauss = 1.6653345369377348e-16, transverse = 0.0, defect = -2.9700780228431034e-6, error = 1.1269873922969964e-12, seconds = 1.0528981000000002, bytes = 230216705, peak = 1118384128)
+(axis = :time, order = 2, level = 8, error = (0.00026576596149778374, 0.0003765199068073856, 0.00026732698287809084), power = (1.993793329305634, 1.9880623927639476, 1.9931808661950674))
+(axis = :time, order = 2, level = 16, error = (6.65309283859505e-5, 9.433010107086885e-5, 6.692917627822904e-5), power = (1.9980592697895485, 1.9969360243645962, 1.9978983008394955))
+(order = 3, steps = 4, tol = 1.0e-12, raw_error = 0.00035055093973765383, gauss = 1.942890293094024e-16, transverse = 0.0, defect = -1.413074510324408e-5, error = 8.881784197001252e-15, seconds = 1.0977234, bytes = 135825398, peak = 1118384128)
+(order = 3, steps = 4, tol = 1.0e-9, raw_error = 0.0003505509397341358, gauss = 1.6653345369377348e-16, transverse = 0.0, defect = -1.4130745102980402e-5, error = 1.8705120785611484e-11, seconds = 0.44429810000000003, bytes = 63553594, peak = 1118384128)
+(order = 3, steps = 8, tol = 1.0e-12, raw_error = 0.00018829685072481103, gauss = 1.942890293094024e-16, transverse = 0.0, defect = -1.966650654772195e-6, error = 2.873951077120296e-13, seconds = 0.7359199, bytes = 138689528, peak = 1118384128)
+(order = 3, steps = 16, tol = 1.0e-12, raw_error = 9.549776960357526e-5, gauss = 2.220446049250313e-16, transverse = 0.0, defect = -4.002336127136019e-7, error = 1.2121692538613615e-12, seconds = 1.1949157, bytes = 234548631, peak = 1118384128)
+(axis = :time, order = 3, level = 8, error = (0.00026189130449047357, 0.00036466283947788475, 0.0002599791043599359), power = (1.992812356257498, 1.9887229348057334, 1.9924119977993653))
+(axis = :time, order = 3, level = 16, error = (6.555447670852899e-5, 9.134439886115439e-5, 6.50804249803887e-5), power = (1.998201948630836, 1.997175018892635, 1.9981000952328256))
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  30.2s
+peak=1111474176
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2482   2482  2m20.8s
+peak=1351888896
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  12.1s
+peak=953393152
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r600-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   24     24  0.7s
+peak=953393152
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  30.2s
+peak=1107881984
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2132   2132  2m20.8s
+peak=1334243328
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  12.2s
+peak=970240000
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r600-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   24     24  0.7s
+peak=970240000
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  30.2s
+peak=1118384128
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2004   2004  2m20.8s
+peak=1345413120
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing ../benchmark/pencil_axis
+Test Summary:            | Pass  Total   Time
+../benchmark/pencil_axis |   14     14  12.1s
+peak=938274816
+Testing ../benchmark/pencil_mixed
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r600-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:             | Pass  Total  Time
+../benchmark/pencil_mixed |   24     24  0.7s
+peak=938274816
+Testing ../benchmark/pencil_implicit_sheet
+Test Summary:                      | Pass  Total   Time
+../benchmark/pencil_implicit_sheet | 1119   1119  30.2s
+peak=1113059328
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2056   2056  2m20.8s
+peak=1386237952
+exit = 0

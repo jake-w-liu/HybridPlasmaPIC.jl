@@ -2591,6 +2591,18 @@ The two versions passed 6,373 checks each on one physical GPU. A separate
 failure in the initial Landau study remains recorded. These tests do
 not establish kinetic convergence or multiple-device behavior.
 
+#### Mixed longitudinal and transverse fields on serial and MPI grids
+
+[The mixed-wave study](../benchmark/measurements/implicit_clouds_2026_12_29/axial/planes/mixed/README.md) found relative axial errors above 10¹⁴
+in serial and 9.88 × 10¹³ on two ranks. Omitting only the inverse
+transform reproduced eight prior results that differed from the
+two-transform bypass. The 192-bit reference showed that forward-transform
+noise contaminated 160 of 256 responses. Bypassing both transforms
+eliminated that dependence. Serial model tests passed 2,789 checks.
+The registered MPI file passed 29,800 rank-local assertions across
+three rank counts. A weak Float32 timing outlier and coupling between
+the two transverse polarizations remained under investigation.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
