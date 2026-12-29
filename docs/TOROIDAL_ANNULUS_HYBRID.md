@@ -862,7 +862,13 @@ scaling over the full rotating gas run.
 
 ## Package gates
 
-Record of P19 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+The following table records the earlier CPU qualification. P19 reopened
+after [independent checks](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/README.md)
+of sheared equilibria, storage and annular replay. The passes below
+refer to the cited revisions. The integrated changes require renewed
+threaded continuation, cost review and CI.
+
+Earlier record of P19 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
 It covers this model and the [sheared periodic hybrid](SHEARED_PERIODIC_HYBRID.md) on one CPU
 process. Imported equilibria and further geometry belong to P20.
 

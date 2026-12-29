@@ -64,6 +64,26 @@ end
 
 gridsize(mesh::PeriodicShearGrid) = mesh.logical.n
 
+# The arrays retained by a fixed map remain mutable. Check them before
+# loading or operating on a bound plasma, outside the particle loops.
+function _shear_geometry(mesh::PeriodicShearGrid{T}) where {T}
+    g = mesh.logical
+    all(n -> n >= 3 && isodd(n), g.n) &&
+        isfinite(mesh.amplitude) &&
+        isequal(mesh.tau, T(2pi)) &&
+        length(mesh._s) == g.n[2] || throw(ArgumentError("fixed shear geometry changed"))
+    for j in eachindex(mesh._s)
+        isequal(mesh._s[j], _shear_slope(mesh, T(j - 1) * g.dx[2])) ||
+            throw(ArgumentError("fixed shear metric cache changed"))
+    end
+    expected = SpectralOperators._fourier_metadata(g.n, g.L)
+    all(
+        name -> isequal(getproperty(g, name), getproperty(expected, name)),
+        (:dx, :midx, :kfull, :kvec, :ik),
+    ) || throw(ArgumentError("periodic shear Fourier metadata changed"))
+    return nothing
+end
+
 function _shear_map(mesh::PeriodicShearGrid{T}, coordinates, inverse::Bool) where {T}
     _boris_accuracy_mode() ||
         throw(ArgumentError("periodic shear requires nearest rounding and gradual underflow"))

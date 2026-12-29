@@ -110,3 +110,51 @@ julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --proj
 julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --project="$NEW" -O1 --check-bounds=yes --heap-size-hint=1500M "$DRIVER" center "$FILES"
 julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --project="$NEW" -O1 --check-bounds=yes --heap-size-hint=1500M test/runtests.jl models/sheared_hybrid
 ```
+
+## Shear grid ownership and combined tests
+
+The uniform loader and model constructor now check particle storage
+against the metric, Fourier metadata and work arrays. Repeated calls
+check the metric and Fourier coefficients against the original mapping.
+A zero-weight tracer still moves and wraps, so its coordinates need
+independent storage. Existing bound components retain their identity
+checks.
+
+The combined sources were `a7732c4a` with the annular, derivative and
+grid storage changes. On Julia 1.13.5 the [original probe](r626probe.txt)
+saw six refusals with the shared arrays unchanged. After a refused
+annular restore the probe archives the unchanged valid state. The
+separate [annular check](annulus.jl) also tests an altered archive.
+The [five model files](r626models.txt) passed 2,993 assertions.
+
+On Julia 1.13.6 the [combined check](r629all.txt) passed 340 assertions
+including attempts to use the changed map for diagnostics, step, save,
+archive and restore. The [20 neighboring files](r629group.txt) passed
+10,199 assertions. Use the same two-project procedure as above with
+`all` in place of `center` for the second command. The registered test
+selection was as follows.
+
+```sh
+julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --project="$NEW" -O1 --check-bounds=yes --heap-size-hint=1500M test/runtests.jl meshes/curvilinear meshes/toroidal fields/toroidal models/toroidal models/sheared initial_conditions/toroidal io/toroidal
+```
+
+## Operation costs
+
+The independent comparison used Julia 1.13.5, one thread, one BLAS
+thread and optimization level 2. It compared the mapped model sources
+at `930d6356` with the three changes. The shear and annular cases have
+27,000 and 7,488 markers respectively. Ratios divide the revised median
+by the original. Each operation had five samples in each revision.
+The two timing misses remain in the tables.
+
+* Circular raw restore took 131.06 ms against 28.46 ms in the
+  [first run](a251-paired.tsv). In the [reverse order](a251-paired-repeat.tsv)
+  it took 28.49 ms against 142.80 ms. Its 25 additional observations
+  gave a ratio of 0.911.
+* Shear raw save gave a ratio of 1.628 in the reverse order. A further
+  [25 observations](a251-saves.tsv) gave 0.827.
+
+All three tables include allocations and process memory. The extra
+observations fall within the 1.5 timing screen. They do not identify
+a unique cause for the earlier misses. This comparison excludes the
+rotating gas workload.

@@ -1,0 +1,3 @@
+model	operation	n	old_ms	new_ms	ratio	old_gc_ms	new_gc_ms	old_net_ms	new_net_ms	old_B	new_B	B_ratio	old_max_RSS	new_max_RSS	old_gc_over25ms	new_gc_over25ms	within_screens
+holdout_shear	raw_save	25	71.930400	59.454700	0.826559	0.000000	0.000000	63.948500	59.454700	19185548	19197091	1.000602	763256832	720429056	4	2	True
+holdout_shear	archive_save	25	70.015000	81.755700	1.167688	0.000000	0.000000	69.261200	72.486400	24112675	24123027	1.000429	763256832	720429056	1	3	True

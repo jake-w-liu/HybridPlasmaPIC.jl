@@ -2766,6 +2766,15 @@ were 51 passing checks and eight raw and archive continuations on
 Julia 1.13.6. The benchmark change leaves the model unchanged.
 The broader review was interrupted and does not count as a clean pass.
 
+A251, P19. The [ownership checks](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/README.md#shear-grid-ownership-and-combined-tests)
+refuse all six reproduced metric and wave-vector overlaps. The combined
+sources passed 2,993 registered checks on Julia 1.13.5, then 340 focused
+and 10,199 neighboring checks on 1.13.6. Circular restore and shear save
+each exceeded the 1.5 timing screen in one five-sample run. Each stayed
+within it in a separate 25-sample run. Neither observation supersedes
+the other. The original crosswalk assigns M035 and M036 to P19 alone.
+The deployment and equilibrium work in M037 remains with P20.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,25 @@
+shear storage alias Float32 metric REJECT ArgumentError: sheared particles and grid must have independent storage before=Float32[0.5235988, -0.26179942, -0.26179934] after=Float32[0.5235988, -0.26179942, -0.26179934] damaged=false
+shear storage alias Float32 kvec REJECT ArgumentError: sheared particles and grid must have independent storage before=Float32[0.0, 2.0943952, -2.0943952] after=Float32[0.0, 2.0943952, -2.0943952] damaged=false
+shear storage alias Float32 kfull REJECT ArgumentError: sheared particles and grid must have independent storage before=Float32[0.0, 2.0943952, -2.0943952] after=Float32[0.0, 2.0943952, -2.0943952] damaged=false
+shear metric tamper Float32 REJECT ArgumentError: fixed shear metric cache changed before=(1.0f0, 1.0f0) after=(1.0f0, 1.0f0)
+grid quiet Float32 aspect=3.5 density max deviation=2.7060509e-5 unit-scaled current=1.2395478e-6 unit-scaled E=1.106124e-6
+grid quiet Float32 aspect=10 density max deviation=0.00014543533 unit-scaled current=4.90442e-6 unit-scaled E=4.1592657e-6
+grid quiet Float32 aspect=100 density max deviation=0.00086307526 unit-scaled current=1.3192252e-6 unit-scaled E=1.1218353e-6
+grid quiet Float32 aspect=1000 density max deviation=0.0059699416 unit-scaled current=1.0553803e-6 unit-scaled E=8.9762233e-7
+grid quiet Float32 aspect=1.0e6 REJECT ArgumentError: toroidal ion reaches or leaves its outer wall
+grid quiet Float32 aspect=1.0e8 REJECT ArgumentError: toroidal ion reaches or leaves its outer wall
+shear storage alias Float64 metric REJECT ArgumentError: sheared particles and grid must have independent storage before=[0.5235987755982988, -0.26179938779914935, -0.2617993877991495] after=[0.5235987755982988, -0.26179938779914935, -0.2617993877991495] damaged=false
+shear storage alias Float64 kvec REJECT ArgumentError: sheared particles and grid must have independent storage before=[0.0, 2.0943951023931953, -2.0943951023931953] after=[0.0, 2.0943951023931953, -2.0943951023931953] damaged=false
+shear storage alias Float64 kfull REJECT ArgumentError: sheared particles and grid must have independent storage before=[0.0, 2.0943951023931953, -2.0943951023931953] after=[0.0, 2.0943951023931953, -2.0943951023931953] damaged=false
+shear metric tamper Float64 REJECT ArgumentError: fixed shear metric cache changed before=(1.0, 1.0) after=(1.0, 1.0)
+grid quiet Float64 aspect=3.5 density max deviation=4.674038933671909e-14 unit-scaled current=1.6969696020412856e-15 unit-scaled E=1.2127289333780983e-15
+grid quiet Float64 aspect=10 density max deviation=1.580957587066223e-13 unit-scaled current=4.6263132091473055e-15 unit-scaled E=3.9529082470735336e-15
+grid quiet Float64 aspect=100 density max deviation=1.871391930308164e-12 unit-scaled current=2.4521217311746677e-15 unit-scaled E=2.0875579859291724e-15
+grid quiet Float64 aspect=1000 density max deviation=1.226441170842918e-11 unit-scaled current=2.310781864530399e-15 unit-scaled E=1.9626347056795126e-15
+grid quiet Float64 aspect=1.0e6 density max deviation=1.2390619086311006e-8 unit-scaled current=3.993817208711074e-15 unit-scaled E=3.3947441068381556e-15
+grid quiet Float64 aspect=1.0e8 density max deviation=1.5676896708560761e-6 unit-scaled current=7.694791538179914e-15 unit-scaled E=6.5405779708645946e-15
+annulus forged divergence Float32 step=0 original=0.0 forged=0.00024286023002429146 restored=0.0 raw=REJECT ArgumentError: annular endpoint divergence differs from the saved magnetic flux archive=ACCEPT
+annulus forged divergence Float32 step=1 original=4.907313474424109e-19 forged=0.00024286023002429146 restored=4.907313474424109e-19 raw=REJECT ArgumentError: annular endpoint divergence differs from the saved magnetic flux archive=ACCEPT
+annulus forged divergence Float64 step=0 original=0.0 forged=1.0481452817476083e-8 restored=0.0 raw=REJECT ArgumentError: annular endpoint divergence differs from the saved magnetic flux archive=ACCEPT
+annulus forged divergence Float64 step=1 original=0.0 forged=1.0481452817476083e-8 restored=0.0 raw=REJECT ArgumentError: annular endpoint divergence differs from the saved magnetic flux archive=ACCEPT
+exit = 0

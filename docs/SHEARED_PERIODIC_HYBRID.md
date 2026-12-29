@@ -48,6 +48,9 @@ periods. The map is fixed and does not accept a mapping callback.
 
 - `ParticleSet.x` holds **logical** positions; `v` holds **physical Cartesian**
   velocities.
+- Particle arrays must have independent storage, including from the metric
+  cache and Fourier grid. Operations check the fixed metric and Fourier
+  coefficients before touching the plasma.
 - Ions need finite positive q and m and finite nonnegative number weights.
   Empty populations and zero-weight tracers are allowed, but the collection
   must deposit positive density at every grid point (no density floor).

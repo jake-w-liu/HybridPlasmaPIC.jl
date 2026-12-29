@@ -87,6 +87,30 @@ end
     end
 end
 
+@testset "Sheared ions cannot overwrite the grid in $T" for T in (Float32, Float64)
+    mesh = PeriodicShearGrid(FourierGrid((3, 3, 3), T.((3, 3, 3))); amplitude = 1 / 4)
+    ions = ParticleSet{3,T}(27)
+    load_sheared_uniform!(ions, mesh; number_density = 1)
+    for grid in (mesh._s, mesh.logical.kvec[1], mesh.logical.kfull[1])
+        tracer = ParticleSet{3,T}(3)
+        fill!(tracer.weight, 0)
+        tracer.x = (grid, tracer.x[2], tracer.x[3])
+        before = copy(grid)
+        @test_throws "independent storage" ShearedPeriodicHybridPIC(mesh, [ions, tracer]; Te = 0)
+        @test isequal(grid, before)
+    end
+    st = init!(ShearedPeriodicHybridPIC(mesh, [ions]; Te = 0, B0 = (1, 1, 1)))
+    before = deepcopy((st.beta, st.fields, ions.x, ions.v))
+    for grid in (mesh._s, mesh.logical.kvec[1])
+        saved = copy(grid)
+        fill!(grid, 0)
+        @test_throws "changed" step!(st, [ions], T(1 / 1024))
+        @test st.step == 0 && isequal(before, (st.beta, st.fields, ions.x, ions.v))
+        copyto!(grid, saved)
+        @test step!(st, [ions], 0) === st
+    end
+end
+
 # A circularly polarized wave exp(i*(k*z + w*t)) along a unit guide field, with magnetic
 # amplitude b and ion velocity u. Each plane of constant z moves as a whole, so the
 # transverse sums of the particle shape stay one. Along z, a deposition or a gather

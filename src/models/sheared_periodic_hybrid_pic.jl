@@ -151,10 +151,17 @@ function _sh_particle(p::ParticleSet{3,T}; values = true) where {T}
     return nothing
 end
 
-function _sh_independent(species)
-    arrays = [a for p in species for a in _sh_particle_arrays(p)]
+function _sh_independent(species, mesh)
+    _shear_geometry(mesh)
+    # A tracer may have exactly as many entries as a coordinate axis. Wrapping
+    # its positions must never change a metric or a Fourier coefficient.
+    g = mesh.logical
+    arrays = Any[mesh._s, g.midx..., g.kfull..., g.kvec..., g.ik..., g.cbuf, g.tbuf, g.abuf, g.sbuf]
+    for p in species
+        append!(arrays, _sh_particle_arrays(p))
+    end
     _particle_arrays_overlap(arrays) &&
-        throw(ArgumentError("sheared particle components must have independent storage"))
+        throw(ArgumentError("sheared particles and grid must have independent storage"))
     return nothing
 end
 
@@ -163,7 +170,8 @@ end
 function _sh_bind(st::ShearedPeriodicHybridPIC, species::AbstractVector; values = true)
     _boris_accuracy_mode() ||
         throw(ArgumentError("sheared hybrid requires nearest rounding and gradual underflow"))
-    length(species) == length(st.owners) ||
+    _shear_geometry(st.mesh)
+    length(species) == length(st.owners) == length(st._counts) ||
         throw(DimensionMismatch("sheared population count changed"))
     for (k, p) in enumerate(species)
         p === st.owners[k] || throw(ArgumentError("sheared population identity/order changed"))
@@ -237,7 +245,7 @@ function ShearedPeriodicHybridPIC(
         throw(ArgumentError("sheared ions must be ordinary host populations at grid precision"))
     owners = _ElectrostaticHostParticle{3,T}[p for p in species]
     foreach(_sh_particle, owners)
-    _sh_independent(owners)
+    _sh_independent(owners, mesh)
     any(p -> any(>(0), p.weight), owners) ||
         throw(ArgumentError("sheared collection must carry positive full-f charge"))
     temp = _require_finite_nonnegative_real("sheared Te", Te, T)

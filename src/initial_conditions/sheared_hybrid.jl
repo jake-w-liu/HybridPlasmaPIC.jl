@@ -24,7 +24,7 @@ function load_sheared_uniform!(
     length(velocity) == 3 ||
         throw(DimensionMismatch("physical loading velocity requires three components"))
     drift = ntuple(c -> _require_finite_real("loading velocity", velocity[c], T), 3)
-    _sh_independent((p,))
+    _sh_independent((p,), mesh)
     Q = _exact_rational
     weight = _shear_round(
         T,
