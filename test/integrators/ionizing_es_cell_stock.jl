@@ -536,3 +536,56 @@ end
         end
     end
 end
+
+@testset "A fraction of a cell mixes some but not all of a cold plateau" begin
+    wind = (1, 0, 0)
+    weights = [1, 1, 2, 2]
+    for moments in (false, true), flat in (false, true)
+        gas = if moments
+            (
+                neutral_cell_baths = [
+                    (inventory = w, velocity = wind, thermal_energy = 0) for w in weights
+                ],
+                neutral_cell_bath_transport = :ballistic_moments,
+            )
+        else
+            (
+                neutral_cells = stock(weights, fill(wind, 4)),
+                neutral_cell_transport = :ballistic_periodic,
+            )
+        end
+        run = started(
+            UNIT,
+            together(UNIT, [(5 / 8,)]; speed = 0);
+            gas...,
+            rng = Xoshiro(flat ? 51 : 430),
+            cross_section = 0.3,
+            E_iz = 1 / 8,
+        )
+        for dt in (1 / 32, 1 / 32, 1 / 4)
+            step!(run..., dt)
+        end
+        @test iszero(first(run).total.events)
+        # Two eighth-cell shifts have reduced the contrast. Both edits
+        # preserve the total, bounds, final shift and last random choice.
+        function replace_plateau(s)
+            bad = deepcopy(s)
+            data = flat ? fill(Q(3, 2), 4) : Q.(weights)
+            if moments
+                before, after = bad.cell_bath_transport_opening, bad.cell_bath_remaining
+                parcel(w) = (mass = 5w, energy = 5w / 2, momentum = (5w, Q(0), Q(0)))
+                @test before[1] == parcel(Q(79, 64))
+                before .= parcel.(data)
+            else
+                before, after = bad.cell_transport_opening, bad.cell_reservoir_phase.opening
+                @test before[1] == Q(79, 64)
+                before .= data
+            end
+            after .= deepcopy(circshift(before, 1))
+            return bad
+        end
+        check_damage(run, "cold cell contrast" => replace_plateau)
+        step!(run..., 1 / 4)
+        @test (first(run).last.events, first(run).nextid) == (flat ? (0, 3) : (1, 5))
+    end
+end

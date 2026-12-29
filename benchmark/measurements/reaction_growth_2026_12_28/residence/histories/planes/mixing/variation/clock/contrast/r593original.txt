@@ -1,0 +1,34 @@
+version=1.13.5 threads=1 BLAS=1 pkg=<checkout>\src\HybridPlasmaPIC.jl
+CHECK (T = Float32, mode = :cells, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0)
+CHECK (T = Float32, mode = :cells, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0)
+Test Summary:      | Pass  Total   Time
+Cold cell contrast |    8      8  12.5s
+CHECK (T = Float32, mode = :cells, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1)
+CHECK (T = Float32, mode = :cells, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1)
+Test Summary:      | Pass  Total  Time
+Cold cell contrast |    8      8  0.1s
+CHECK (T = Float32, mode = :moments, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0)
+CHECK (T = Float32, mode = :moments, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0)
+Test Summary:      | Pass  Total  Time
+Cold cell contrast |    8      8  2.6s
+CHECK (T = Float32, mode = :moments, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1)
+CHECK (T = Float32, mode = :moments, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1)
+Test Summary:      | Pass  Total  Time
+Cold cell contrast |    8      8  0.1s
+CHECK (T = Float64, mode = :cells, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0)
+CHECK (T = Float64, mode = :cells, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0)
+Test Summary:      | Pass  Total  Time
+Cold cell contrast |    8      8  8.9s
+CHECK (T = Float64, mode = :cells, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1)
+CHECK (T = Float64, mode = :cells, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1)
+Test Summary:      | Pass  Total  Time
+Cold cell contrast |    8      8  0.1s
+CHECK (T = Float64, mode = :moments, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 0)
+CHECK (T = Float64, mode = :moments, flat = true, seed = 51, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 0)
+Test Summary:      | Pass  Total  Time
+Cold cell contrast |    8      8  2.1s
+CHECK (T = Float64, mode = :moments, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_checkpoint!, valid = 1)
+CHECK (T = Float64, mode = :moments, flat = false, seed = 430, action = "original", load = HybridPlasmaPIC.load_archive!, valid = 1)
+Test Summary:      | Pass  Total  Time
+Cold cell contrast |    8      8  0.1s
+exit = 0

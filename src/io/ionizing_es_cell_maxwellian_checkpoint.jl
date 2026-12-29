@@ -133,7 +133,8 @@ function _ionizing_es_replay_cell_maxwell_transport(
                 time = _exact_rational(s.time)
                 elapsed = time - _exact_rational(s.inner.last_dt)
                 uncertainty = (s.step - 1) * (time - _exact_rational(prevfloat(s.time)))
-                shift = _ionizing_es_cold_shift(st.inner.g, velocity, elapsed, uncertainty)
+                motion =
+                    _ionizing_es_cold_motion(st.inner.g, velocity, elapsed, uncertainty, s.step - 1)
                 _ionizing_es_check_cold_mixing(
                     st.inner.g.n,
                     velocity,
@@ -141,7 +142,7 @@ function _ionizing_es_replay_cell_maxwell_transport(
                     map(row -> row.mass, bath.initial),
                     map(row -> row.mass, before);
                     moments = true,
-                    shift,
+                    motion...,
                 )
             end
         end

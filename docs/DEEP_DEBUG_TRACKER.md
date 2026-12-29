@@ -2538,6 +2538,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [Enumerating the demand pairs](../benchmark/measurements/radiation_receiver_2026_12_29/refills/dry/README.md) exposed three impossible tank readings after a dry interval. Both readers now reject all three and leave the receiver and clock unchanged.
 
+#### Review 242 follow-up, fractional transport
+
+[Both limits on mixing](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/contrast/README.md) were needed to protect the next birth. The first and second moments of the random shift restrict the lost contrast even when all extrema, budgets, variation and the last remap agree.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
