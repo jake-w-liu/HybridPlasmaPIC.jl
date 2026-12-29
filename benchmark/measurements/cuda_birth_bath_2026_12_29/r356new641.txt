@@ -1,0 +1,7 @@
+Test Summary:                                | Pass  Total     Time
+Cartesian bath precedes finite pair creation | 1438   1438  2m08.7s
+Test Summary:                                               | Pass  Total  Time
+A changed latest bath receipt cannot become earlier history |   80     80  1.6s
+Test Summary:                                        | Pass  Total   Time
+Finite injection precedes the endpoint velocity bath |  790    790  33.5s
+exit = 0

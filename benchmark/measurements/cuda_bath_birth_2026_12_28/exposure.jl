@@ -53,8 +53,9 @@ function exact_delta(pops, v, w)
     return Tuple(r)
 end
 
-function exposed(n, T, kind)
-    st = make(n, T, kind; rate = 56, cap = 41)
+function exposed(n, T, kind; order = :bath_then_birth)
+    st = make(n, T, kind; rate = 56, cap = 41, order)
+    first_draw = missed = false
     s = snapshot(st)
     noise = key(WARM.seed, 0x4355444145534f55, 0)
     peak = ledger = 0.0
@@ -74,8 +75,13 @@ function exposed(n, T, kind)
             for d = 1:3
                 old = s.bath_opening[i][d]
                 v = ps.v[d]
-                @test isequal(v[pop+1:end], old[pop+1:end])
-                for p = 1:pop
+                if order === :bath_then_birth
+                    @test isequal(v[pop+1:end], old[pop+1:end])
+                elseif born > pop
+                    @test v[pop+1:end] != old[pop+1:end]
+                end
+                eligible = order === :birth_then_bath ? born : pop
+                for p = 1:eligible
                     z = normal(noise, i, p, j, d)
                     expected = T(
                         pu_oracle(
@@ -89,6 +95,21 @@ function exposed(n, T, kind)
                     )
                     peak = max(peak, abs(Float64(v[p]) - Float64(expected)))
                     @test isapprox(v[p], expected; atol = 32eps(T), rtol = 32eps(T))
+                    if p > pop
+                        first_draw |= abs(v[p] - old[p]) > 1e-3
+                        wrong = normal(noise, i, p, j + 1, d)
+                        missed |=
+                            abs(
+                                expected - pu_oracle(
+                                    old[p],
+                                    WARM.frequency[i],
+                                    DT,
+                                    WARM.temperature,
+                                    Float64(ps.m),
+                                    wrong,
+                                ),
+                            ) > 1e-3
+                    end
                     visits += 1
                 end
             end
@@ -100,14 +121,17 @@ function exposed(n, T, kind)
         @test total == born
     end
     @test visits > 0 && born >= 32
+    if order === :birth_then_bath
+        @test first_draw && missed
+    end
     println((; n, T, kind, visits, born, peak, ledger))
     flush(stdout)
 end
 
 # With identical birth and damping velocities the signed source stays
 # pointwise neutral. Each cohort has its own elapsed exposure.
-function cooling(n, T)
-    st = make(n, T, :pairs; bath = COLD, rate = 40, cap = 37)
+function cooling(n, T; order = :bath_then_birth)
+    st = make(n, T, :pairs; bath = COLD, rate = 40, cap = 37, order)
     v0 = BigFloat.(DRIFT)
     peak = kinetic = work = 0.0
     for j = 1:16
@@ -120,7 +144,7 @@ function cooling(n, T)
         @test isequal(s.species[1].x, s.species[2].x)
         @test isequal(s.species[1].v, s.species[2].v)
         for p = 1:s.pair_source.born
-            age = (j - cld(p, 5)) * BigFloat(DT)
+            age = (j - cld(p, 5) + Int(order === :birth_then_bath)) * BigFloat(DT)
             v = v0 .* exp(-2age)
             expected += 3sum(abs2, v) / 512
             for d = 1:3
@@ -138,6 +162,11 @@ function cooling(n, T)
         @test peak <= 8eps(T)
         @test kinetic <= 8eps(T)
         @test work <= 32eps(Float64)
+        if j == 1 && order === :birth_then_bath
+            @test r.bath_source.last_work < -1e-4
+            @test abs(Float64(r.kinetic_energy - r.pair_source.total_transfer.kinetic_energy)) >
+                  1e-4
+        end
     end
     println((; n, T, peak, kinetic, work))
     flush(stdout)

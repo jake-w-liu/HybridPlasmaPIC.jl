@@ -1,12 +1,13 @@
 include("source.jl")
 using Statistics
 
-function profile(n, T, batch; cold = false)
+function profile(n, T, batch; cold = false, order = :bath_then_birth)
     st = make(
         n,
         T,
         :pairs;
         bath = cold ? COLD : WARM,
+        order,
         rate = 8batch,
         cap = 3batch,
         weight = 1 / batch,
@@ -42,7 +43,7 @@ function profile(n, T, batch; cold = false)
     @test r.pair_source.remaining == 0
     @test isfinite(r.total_energy) && isfinite(r.bath_source.total_work)
     cold && @test all(iszero, snapshot(st).fields.rho)
-    println((; n, T, batch, cold, markers = 6batch, growth, fixed, med, samples = a))
+    println((; n, T, batch, cold, order, markers = 6batch, growth, fixed, med, samples = a))
     flush(stdout)
     return growth, fixed
 end

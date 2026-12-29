@@ -22,6 +22,32 @@ function _cex_bath_motion(T, count, settings, s)
     )
 end
 
+# The live kick and the birth check must agree on the row counter,
+# draw sequence and final rounding to particle precision.
+@inline function _cex_bath_values(old::NTuple{3,T}, coefficient, key, channel, p, step) where {T}
+    values = old
+    stream = _CH._CounterCellStream(key, channel, p % UInt32, step)
+    cursor = _CH._counter_cursor()
+    for d = 1:3
+        sample, valid, cursor = _ces_bath_axis(
+            Float64(old[d]),
+            stream,
+            cursor,
+            coefficient.attenuation,
+            coefficient.noise,
+        )
+        rounded = T(sample)
+        if !valid ||
+           cursor.exhausted ||
+           !_ch_supported(rounded) ||
+           (_ch_zero(rounded) && !_ch_zero(sample))
+            return values, d
+        end
+        values = Base.setindex(values, rounded, d)
+    end
+    return values, 0
+end
+
 function _cex_bath_kick!(
     status,
     out,
@@ -34,38 +60,21 @@ function _cex_bath_kick!(
     key,
     channel,
     step,
-    existing,
+    eligible,
     count,
 )
     p = _ch_index()
     if p <= count
         @inbounds begin
-            T = eltype(weight)
             old = ntuple(d -> before[d][p], 3)
             values = old
             delta = (0.0, 0.0, 0.0, 0.0)
-            # Only opening rows have spent an interval in the bath. The
-            # tail carries the untouched birth velocity on write and replay.
-            if p <= existing && !_ch_zero(weight[p])
-                stream = _CH._CounterCellStream(key, channel, p % UInt32, step)
-                cursor = _CH._counter_cursor()
-                for d = 1:3
-                    sample, valid, cursor = _ces_bath_axis(
-                        Float64(old[d]),
-                        stream,
-                        cursor,
-                        coefficient.attenuation,
-                        coefficient.noise,
-                    )
-                    rounded = T(sample)
-                    if !valid ||
-                       cursor.exhausted ||
-                       !_ch_supported(rounded) ||
-                       (_ch_zero(rounded) && !_ch_zero(sample))
-                        _ch_flag!(status, 4, p, d)
-                        return nothing
-                    end
-                    values = Base.setindex(values, rounded, d)
+            # A source applied after the bath keeps its original tail.
+            if p <= eligible && !_ch_zero(weight[p])
+                values, failed = _cex_bath_values(old, coefficient, key, channel, p, step)
+                if failed != 0
+                    _ch_flag!(status, 4, p, failed)
+                    return nothing
                 end
                 # Charge the ledger for the endpoint the particle actually
                 # carries, including the final rounding to Float32.
@@ -122,7 +131,7 @@ function _cex_bath_transfer!(st, rows, motion, epoch, step; replay = false, newb
             key,
             channel,
             step,
-            k - newborn,
+            _cex_birth_first(st.configuration) ? k : k - newborn,
         )
         total = map(+, total, _ces_bath_sum!(st, w.bath.transfer, receipt))
     end
@@ -144,12 +153,16 @@ function _cex_bath_phase(st, phase, step)
     return nothing
 end
 
-# A pair born at the previous closing can enter the bath for the first
-# time now. A previous transfer requires a pair already present one
-# boundary earlier, or positive active weight in the original prefix.
+# Determine if a prior transfer was possible. With birth first, the
+# latest opening already counts all previously exposed pairs. Otherwise
+# only a birth at least two closings ago can have participated earlier.
 function _cex_earlier_birth(s)
     s.step > 1 || return false
     c = s.configuration
+    if _cex_birth_first(c)
+        growth = _cex_saved_growth(s)
+        return growth.born > growth.last_born
+    end
     t = _CH._fixed_step_replayed_time(c.dt, s.step - 2)
     haskey(s, :pair_source) && return _ces_pair_due(c.pair_supply, t) > 0
     records = s.photo_source.lifetimes
@@ -170,14 +183,17 @@ end
 # A finite source keeps its initial weights and only appends positive ones.
 # Once a transfer is possible it remains possible. Advance this flag with
 # the accepted phase so validating a live step needs no device readback.
+_cex_exposed_pairs(c, g) = _cex_birth_first(c) ? g.born : g.born - g.last_born
+
 function _cex_bath_next_prior(st)
     g = st.pair_supply
-    return st.bath_prior_weight || (st.bath !== nothing && g !== nothing && g.born > g.last_born)
+    return st.bath_prior_weight ||
+           (st.bath !== nothing && g !== nothing && _cex_exposed_pairs(st.configuration, g) > 0)
 end
 
-function _cex_bath_history(b, growth, prior_weight)
+function _cex_bath_history(c, b, growth, prior_weight)
     prior_weight && return nothing
-    if growth === nothing || growth.born == growth.last_born
+    if growth === nothing || iszero(_cex_exposed_pairs(c, growth))
         isequal(b, _ces_zero_bath(b.epoch)) || throw(
             ArgumentError("Cartesian electrostatic bath without active weight has a transfer"),
         )
@@ -211,6 +227,6 @@ function _cex_bath_host!(arrays, st, s, settings, ::Type{T}) where {T}
     prior_weight =
         _cex_bath_initial_weight(settings, s.species, growth) ||
         (growth !== nothing && _cex_earlier_birth(s))
-    _cex_bath_history(s.bath_source, growth, prior_weight)
+    _cex_bath_history(s.configuration, s.bath_source, growth, prior_weight)
     return growth !== nothing && prior_weight
 end

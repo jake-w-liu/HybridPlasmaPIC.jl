@@ -166,7 +166,8 @@ a source, 4 with a bath, 7 with Coulomb scattering, 8 with finite
 pair supply, 9 with photoionization, 11 with a bath followed by scattering
 and 13 with scattering followed by a bath. A bath preceding pair
 supply uses 14, or 15 for a bath preceding photoionization.
-Schemas 8, 9, 14 and 15 always use signed bins, including when the
+Pair supply followed by a bath uses 16 and photoionization followed
+by a bath uses 17. Schemas 8, 9 and 14–17 always use signed bins, including when the
 keyword is omitted.
 Restore requires the same policy. Charge and electric fields replay
 bit for bit. [Tests and cost](../benchmark/measurements/cuda_signed_charge_2026_12_27/README.md)
@@ -279,6 +280,35 @@ each cohort, independent random draws, work, momentum, restart and
 device transfers. Both source kinds work in one through three
 dimensions with Float32 or Float64. Combining a finite source with
 Coulomb scattering remains outside this order.
+
+## Bath after pair creation
+
+Set `source_order=:birth_then_bath` in the preceding example to apply
+one complete bath update to a pair on its birth step. Both field
+kicks and the drift still act only on the opening population. Insert
+the neutral pairs at the closing positions. The bath then acts on
+all positive-weight rows of active species. Its draw uses the
+appended row and the current step counter. This order gives a
+discrete endpoint impulse. A new pair travels no distance during
+that interval.
+
+The finite source records the issued velocity. The bath records
+the additional work and momentum from that velocity to the value
+stored in particle precision. For each active species,
+`bath_opening` stores all velocities before relaxation, including
+the issued tail. Before the next drift, the GPU reconstructs both
+the issued velocities and the new rows' relaxed endpoints. On
+restore it replays the full last bath. A change to the source
+order requires a different schema.
+
+In the [constant injection study](../benchmark/measurements/cuda_birth_bath_2026_12_29/README.md)
+the two orders bracketed the continuum mean velocity under cold
+drag. Over 8 to 64 steps the successive orders were 0.969–0.993
+for immediate relaxation and 1.007–1.030 for delayed relaxation.
+This test used exactly neutral pairs and zero field. Checks with
+a nonuniform field compare the stages of the split separately.
+Both compositions require classical velocities and exclude
+Coulomb collisions.
 
 ## Cartesian proper velocity
 

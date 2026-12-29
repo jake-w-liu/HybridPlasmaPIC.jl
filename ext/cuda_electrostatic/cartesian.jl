@@ -343,7 +343,7 @@ function _cex_boundary(st, species)
     _cex_storage(st, species)
     if st.bath !== nothing
         st.pair_supply === nothing ||
-            _cex_bath_history(st.bath, st.pair_supply, st.bath_prior_weight)
+            _cex_bath_history(st.configuration, st.bath, st.pair_supply, st.bath_prior_weight)
         # The next step retires the only device replay witness. Check the
         # published receipt before its total can enter the older history.
         _ces_bound_bath(st)

@@ -113,7 +113,7 @@ end
 end
 
 @inline function _cex_birth_row!(row, i, x, v, w, id, tag, ::Val{write}) where {write}
-    pos, vel, weights, ids, tags, offsets = row
+    pos, vel, weights, ids, tags, offsets, bath = row
     T = eltype(weights)
     @inbounds begin
         for d in eachindex(x)
@@ -130,6 +130,17 @@ end
                 vel[d][i] = T(v[d])
             else
                 isequal(vel[d][i], T(v[d])) || return false
+            end
+        end
+        if bath !== nothing
+            # Validate the endpoint before a subsequent drift can retire
+            # this birth. Reuse the signed, rounded source velocity above.
+            old = ntuple(d -> vel[d][i], 3)
+            values, failed =
+                _cex_bath_values(old, bath.coefficient, bath.key, bath.channel, i, bath.step)
+            iszero(failed) || return false
+            for d = 1:3
+                isequal(values[d], bath.closing[d][i]) || return false
             end
         end
         if write
@@ -181,7 +192,7 @@ function _cex_births!(
     return nothing
 end
 
-function _cex_births(st, rows, motion, phase, stock, mode)
+function _cex_births(st, rows, motion, phase, stock, mode::Val{write}, step) where {write}
     iszero(phase.last_born) && return nothing
     cfg = _ces_growth_config(st.configuration)
     prior = phase.born - phase.last_born
@@ -189,7 +200,20 @@ function _cex_births(st, rows, motion, phase, stock, mode)
     leaves = ntuple(2) do s
         ps, w = rows[s], motion[s]
         offsets = w.offsets === nothing ? nothing : w.offsets.accepted
-        (ps.x, ps.v, ps.weight, ps.id, ps.tag, offsets)
+        settings = _ces_bath(st.configuration)
+        check = if !write && _cex_birth_first(st.configuration) && _cex_bath_active(settings, s)
+            # Growth fixes epoch zero. On restore the destination clock
+            # may be unrelated to the incoming time and particle counts.
+            (;
+                closing = ps.v,
+                coefficient = settings.coefficients[s],
+                key = _CH._counter_cell_key(settings.seed, _CES_BATH_FAMILY, zero(UInt64)),
+                channel = (UInt32(s) << 16) | UInt32(s),
+                step = _CH._counter_cell_word("CUDA electrostatic bath step", step, 1),
+            )
+        end
+        velocity = check === nothing ? ps.v : w.bath.before
+        (ps.x, velocity, ps.weight, ps.id, ps.tag, offsets, check)
     end
     _ch_launch!(
         st,
@@ -261,7 +285,7 @@ function _cex_check_growth(st, rows, motion, phase, prefix, stock, time, step)
         previous == phase.born - phase.last_born && current == phase.born ||
             throw(ArgumentError("Cartesian photoionization phase disagrees with optical clock"))
     end
-    _cex_births(st, rows, motion, phase, stock, Val(false))
+    _cex_births(st, rows, motion, phase, stock, Val(false), step)
     return nothing
 end
 
@@ -302,7 +326,7 @@ function _cex_growing_step!(st::_CartesianES{T,P}, phase, time, step) where {T,P
         (; x, v, offsets)
     end
     _cex_field_step!(st, work)
-    _cex_births(st, rows, motion, phase, st.photo_stock, Val(true))
+    _cex_births(st, rows, motion, phase, st.photo_stock, Val(true), step)
     bath = if st.bath !== nothing
         counter = _CH._counter_cell_word("CUDA electrostatic bath step", step, 1)
         total = _cex_bath_transfer!(st, rows, motion, st.bath.epoch, counter; newborn = added)
@@ -310,8 +334,8 @@ function _cex_growing_step!(st::_CartesianES{T,P}, phase, time, step) where {T,P
         for (s, ps) in enumerate(rows)
             _cex_bath_active(_ces_bath(cfg), s) || continue
             w = motion[s]
-            # Retain the pre-bath prefix and the unmodified birth tail
-            # as the next replay witness. All buffers here are private.
+            # Keep the unmodified birth velocities as a source witness
+            # in both orders. The closing tail depends on the order.
             velocities = ps.v
             ps.v = w.bath.spare
             buffers = merge(w.bath, (; before = velocities, spare = w.bath.before))

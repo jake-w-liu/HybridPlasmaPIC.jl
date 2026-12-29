@@ -194,7 +194,11 @@ stage acts on the rounded output of the first. Both orders select the
 Cartesian solver even for D1 Float64 CIC and TSC. Set
 `source_order=:bath_then_birth` to relax existing markers before adding
 pairs from either pair supply or photoionization. Each new pair first
-participates in the bath on the following step. Collisionless proper
+participates in the bath on the following step. With
+`source_order=:birth_then_bath`, insert each new pair after the two
+field kicks and then apply the full bath update to all active rows.
+The latter is a split endpoint impulse, including on the birth step.
+Collisionless proper
 velocity requires signed bins outside the specialized D1 Float64 CIC
 or TSC solver.
 Every positive step advances synchronized positions, velocities and fields
@@ -256,12 +260,12 @@ function _CH.cuda_electrostatic_stepper(
             pair_supply === nothing &&
             photoionization === nothing
         birth =
-            source_order === :bath_then_birth &&
+            (source_order === :bath_then_birth || source_order === :birth_then_bath) &&
             coulomb === nothing &&
             xor(pair_supply !== nothing, photoionization !== nothing)
         velocity_bath !== nothing && relativistic_c === nothing && (scattering || birth) || throw(
             ArgumentError(
-                "source_order requires a classical bath with Coulomb scattering (:bath_then_coulomb or :coulomb_then_bath) or one finite pair source (:bath_then_birth)",
+                "source_order requires a classical bath with Coulomb scattering (:bath_then_coulomb or :coulomb_then_bath) or one finite pair source (:bath_then_birth or :birth_then_bath)",
             ),
         )
     end

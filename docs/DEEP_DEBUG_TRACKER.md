@@ -1855,6 +1855,15 @@ the four multidimensional profiles in the first study. Line costs
 were mixed. All 113 bounds-checked tests passed. The four original
 order misses remain after reprocessing the production snapshots.
 
+**P14 finite sources followed by an immediate bath.** The new
+[Cartesian composition](../benchmark/measurements/cuda_birth_bath_2026_12_29/README.md)
+passed 2,308 package and 42,576 exposure checks per physical CUDA
+release. All 384 cross-version restores matched across the two orders.
+Growth downloaded 304 bytes. Fixed counts downloaded 256 bytes with
+zero device allocation. The largest delayed Float32 cold control
+missed both time screens on 6.6.0. A fresh review found that the
+delayed order could retire a changed birth witness on a live step.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

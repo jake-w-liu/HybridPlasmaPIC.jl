@@ -19,6 +19,8 @@ function make(
     rate = 40,
     cap = 12,
     weight = 1 / 256,
+    dt = DT,
+    order = :bath_then_birth,
 ) where {D}
     data = map(1:2) do i
         p = ParticleSet{D,T}(counts[i]; q = (2i - 3) / 8, m = i)
@@ -53,10 +55,10 @@ function make(
             n,
             T.(n),
             data;
-            dt = DT,
+            dt,
             shape = CIC(),
             velocity_bath = bath,
-            source_order = :bath_then_birth,
+            source_order = order,
             law...,
         ),
     )

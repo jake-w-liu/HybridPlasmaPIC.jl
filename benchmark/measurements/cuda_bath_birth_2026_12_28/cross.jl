@@ -14,15 +14,17 @@ function expected(s, versions)
     )
     return (; s..., runtime)
 end
-function compare(n, T, kind)
-    prefix = joinpath(directory, string(T, "-", length(n), "-", kind, "-"))
+function compare(n, T, kind; order = :bath_then_birth)
+    label = order === :birth_then_bath ? "immediate-" : ""
+    prefix = joinpath(directory, string(label, T, "-", length(n), "-", kind, "-"))
     versions = map(Base.pkgversion, (CUDA, CUDA.cuFFT))
-    action == "write" && (st = make(n, T, kind))
+    action == "write" && (st = make(n, T, kind; order))
     for k = 0:3
         path = prefix * string(k)
         if action == "write"
             a = snapshot(st)
-            @test a.step == k && a.schema == (kind === :pairs ? 14 : 15)
+            expected_schema = (kind === :pairs ? 14 : 15) + (order === :birth_then_bath ? 2 : 0)
+            @test a.step == k && a.schema == expected_schema
             save_checkpoint(path * ".raw", st)
             archive_run(path * ".archive", st; rng_seed = 94)
             b = snapshot(step!(st))
@@ -35,7 +37,7 @@ function compare(n, T, kind)
             @test writer[1] != versions[1]
             old, new = expected(a, writer), expected(b, writer)
             for (ext, restore!) in ((".raw", load_checkpoint!), (".archive", load_archive!))
-                st = make(n, T, kind; counts = (2, 3))
+                st = make(n, T, kind; counts = (2, 3), order)
                 @test restore!(st, path * ext) === st
                 @test isequal(snapshot(st), old)
                 @test isequal(snapshot(step!(st; dt = 0)), old)
