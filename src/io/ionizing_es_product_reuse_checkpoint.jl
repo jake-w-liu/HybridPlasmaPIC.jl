@@ -40,6 +40,10 @@ function _ionizing_es_replay_residence_sample(
     sample = row.sample
     denominator(sample.time) > 0 && sample.time >= 0 ||
         throw(ArgumentError("ballistic residence checkpoint event time is invalid"))
+    # A scalar Xoshiro draw is an unsigned integer times 2^-precision(T).
+    possible(x) = !signbit(x) && x < 1 && isinteger(ldexp(x, precision(T)))
+    possible(sample.clock_draw) && (sample.donor_draw === nothing || possible(sample.donor_draw)) ||
+        throw(ArgumentError("ballistic residence checkpoint contains an impossible Xoshiro draw"))
     first_draw = true
     function draw()
         if first_draw
@@ -59,48 +63,67 @@ function _ionizing_es_replay_residence_sample(
     return nothing
 end
 
+# Within one birth step older donors stay in their endpoint cell. Debits
+# can empty indexed rows but cannot make a new donor available.
+function _ionizing_es_replay_product_cells(g, record, available, frames, geometry, elapsed, step)
+    cells = Dict{Int,Vector{Int}}()
+    for j in eachindex(available)
+        record.events[j].step < step || break
+        iszero(available[j]) && continue
+        cell = _ionizing_es_product_source_cell(
+            g,
+            record.transport.origins[j],
+            elapsed,
+            frames[j],
+            geometry.masses,
+            geometry.periods,
+            geometry.strides,
+        )
+        push!(get!(Vector{Int}, cells, cell), j)
+    end
+    return cells
+end
+
 # The donor alone usually proves that the Bernoulli probability was
 # positive. Near underflow, sum the available hazards before rounding.
 # More than one donor can contribute even when each depth rounds to zero.
 function _ionizing_es_product_probability(
     g::FourierGrid{D,T},
-    geometry,
     record,
     available,
     frames,
     row,
     step,
-    elapsed,
     h,
     scale,
     law,
     threshold,
-    targets = nothing,
+    targets = nothing;
+    chosen = 0,
 ) where {D,T}
     v = map(_exact_rational, row.before)
     total = zero(_IonizingESQ)
+    lower = upper = total
     rows = targets === nothing ? eachindex(available) : targets
     for j in rows
         record.events[j].step < step || break
         iszero(available[j]) && continue
-        if geometry !== nothing && targets === nothing
-            cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
-            donor = _ionizing_es_product_source_cell(
-                g,
-                record.transport.origins[j],
-                elapsed,
-                frames[j],
-                geometry.masses,
-                geometry.periods,
-                geometry.strides,
-            )
-            donor == cell || continue
-        end
         squared = sum(abs2, map(-, v, frames[j]))
         squared > threshold || continue
         coefficient = _ionization_target_coefficient(law, scale * available[j], squared)
         coefficient === nothing && continue
+        j == chosen && (lower = total)
         total += coefficient * _scaled_positive_rational_root(T, squared, RoundNearest)
+        j == chosen && (upper = total)
+    end
+    if chosen > 0 && !iszero(total)
+        # A scalar Xoshiro variate is k / 2^precision(T). The partition
+        # includes its lower edge and excludes the upper edge. Test the
+        # first possible draw at or above the lower edge.
+        count = BigInt(1) << precision(T)
+        draw = ceil(BigInt, count * lower / total)
+        draw * total < count * upper ||
+            throw(ArgumentError("neutral product checkpoint donor has no possible draw"))
     end
     return _ionization_hazard_probability(T, h, total)
 end
@@ -164,7 +187,11 @@ function _ionizing_es_product_survivors(
     for k = (first+1):length(record.product_uses)
         opening[record.product_uses[k].product] += Q(record.births[k].weight)
     end
-    cells = Dict{Int,Vector{Int}}()
+    cells = if geometry !== nothing && residence_geometry === nothing
+        _ionizing_es_replay_product_cells(g, record, opening, frames, geometry, elapsed, phase.step)
+    else
+        Dict{Int,Vector{Int}}()
+    end
     indices = Int[]
     batch = if residence_geometry !== nothing
         residence = _ionizing_es_residence_batch(
@@ -185,22 +212,6 @@ function _ionizing_es_product_survivors(
             indices[j] = t
         end
         residence
-    elseif geometry !== nothing
-        # Bin each older donor once at the same endpoint as the sampler.
-        for j = 1:older
-            iszero(opening[j]) && continue
-            cell = _ionizing_es_product_source_cell(
-                g,
-                record.transport.origins[j],
-                elapsed,
-                frames[j],
-                geometry.masses,
-                geometry.periods,
-                geometry.strides,
-            )
-            push!(get!(Vector{Int}, cells, cell), j)
-        end
-        nothing
     end
     cursor = Ref(0)
     function forced(p, k)
@@ -229,13 +240,11 @@ function _ionizing_es_product_survivors(
         end
         return _ionizing_es_product_probability(
             g,
-            geometry,
             record,
             opening,
             frames,
             (; position, before),
             phase.step,
-            elapsed,
             h,
             scale,
             law,
@@ -273,6 +282,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
     elapsed = z
     residence_geometry = residence ? _ionizing_es_residence_geometry(g) : nothing
     residence_batch = nothing
+    indexed = nothing
     last_donor = 0
     me = st.factors[1][2]
     threshold = 2Q(st.E_iz) / Q(me)
@@ -287,6 +297,23 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
     # the rounded velocity even in components with no electric response.
     earlier_square = _ExactTripleSum()
     earlier_linear = ntuple(_ -> _ExactProductSum(), 3)
+    # An interval at least one draw wide always contains a possible
+    # quantile. Bound the entire hazard using all atoms ever produced
+    # and four times the largest incoming or parent velocity component.
+    parent_speed = zero(T)
+    stride = _NO_HAZARD
+    if residence_geometry === nothing && !isempty(uses)
+        for event in events
+            parent_speed = max(
+                parent_speed,
+                maximum(abs, event.electron_velocity),
+                maximum(abs, event.ion_velocity),
+            )
+        end
+        area = law === nothing ? 1 : maximum(law.cross_section)
+        spacing = Q(one(T) - prevfloat(one(T)))
+        stride = _enclose(4 * scale * area * record.total.neutral * spacing)
+    end
     for k in eachindex(uses, births)
         j = uses[k].product
         birth = births[k]
@@ -303,6 +330,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
             cursor, elapsed =
                 _ionizing_es_replay_product_time(record.transport.intervals, cursor, birth.step)
             sampled_step = birth.step
+            indexed = nothing
             if residence_geometry !== nothing
                 while last_donor < length(events) && events[last_donor+1].step < birth.step
                     last_donor += 1
@@ -323,6 +351,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
                 )
             end
         end
+        cell = nothing
         if geometry !== nothing
             if residence_geometry === nothing
                 cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
@@ -369,20 +398,36 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         if residence_geometry === nothing
             h = record.transport.intervals[cursor.index].dt
             speed = _enclosed_root(_enclose(speed_squared)) * _ionization_rounding(T)
-            if !_surely_draws(T, _enclose(coefficient) * speed * _enclose(h))
+            hazard = _enclose(coefficient) * speed
+            width = stride * _enclose(max(parent_speed, maximum(abs, row.before)))
+            if !_surely_draws(T, hazard * _enclose(h)) || !(hazard.lower >= width.upper)
+                targets = if cell !== nothing
+                    if indexed === nothing
+                        indexed = _ionizing_es_replay_product_cells(
+                            g,
+                            record,
+                            available,
+                            frames,
+                            geometry,
+                            elapsed,
+                            birth.step,
+                        )
+                    end
+                    indexed[cell]
+                end
                 probability = _ionizing_es_product_probability(
                     g,
-                    geometry,
                     record,
                     available,
                     frames,
                     row,
                     birth.step,
-                    elapsed,
                     h,
                     scale,
                     law,
                     threshold,
+                    targets;
+                    chosen = j,
                 )
                 probability > 0 || throw(
                     ArgumentError(

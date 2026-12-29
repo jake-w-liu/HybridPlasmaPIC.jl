@@ -955,8 +955,14 @@ reconstruct unrecorded incident velocities or draws.
 For each homogeneous or cell-local product birth the reader checks
 the combined probability at the recorded step duration. If the chosen
 donor alone does not establish a positive probability, the reader sums
-the hazards of the eligible donors before rounding. Ballistic residence
-uses its own recorded clock and competing donor draws.
+the hazards of the eligible donors before rounding. A positive hazard
+can still describe a donor too unlikely to be selected by a scalar
+Xoshiro draw. The reader checks that the donor's share of the cumulative
+hazard contains a multiple of `2^(-precision(T))`, including the lower
+edge and excluding the upper edge. This is a test of whether a draw
+exists. The file does not retain the draw itself. Ballistic residence
+retains both the clock draw and any competing donor draw. Each must
+be an unsigned multiple of the same spacing in `[0,1)`.
 At each possible assignment of births to primaries, the reader subtracts
 only the product weights already used by earlier primaries. A surviving
 electron may skip its turn only if it could escape with that stock. An

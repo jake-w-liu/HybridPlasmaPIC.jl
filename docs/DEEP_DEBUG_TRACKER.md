@@ -2148,6 +2148,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P18 CUDA constraint checks, A208.** [Direct spectral differentiation](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/README.md) found false Gauss admissions at initialization and during evolution. Center nearly constant E and B in spare inputs and repeat the endpoint check only for variation on the component axis. Both CUDA.jl versions matched the two independent sweeps. Original valid receipts remain intact on the matched histories. The extra check costs one transform pair and a status read when triggered.
 
+**P36 neutral product draws, A210.** [Donor and residence checks](../benchmark/measurements/reaction_growth_2026_12_28/thermal/donors/README.md) caught a positive-probability donor that no scalar Xoshiro draw could select and recorded samples outside the generator's range. The indexed reader passed 252 file assertions and 2,041 neighboring checks after resolving a branch flagged by JET. A fresh review of cold streams and unequal ion weights has found further gaps in selection replay.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

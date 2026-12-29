@@ -1,0 +1,46 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\r435-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.pkgversion(JET) = v"0.13.7"
+conversion 0
+═════ 1 possible error found ═════
+┌ _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:404
+│┌ _validate_checkpoint_state(s::NamedTuple, st::IonizingElectrostaticPIC) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1740
+││┌ _validate_ionizing_es_source_checkpoint(s::Any, st::IonizingElectrostaticPIC, recombination::NamedTuple) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1643
+│││┌ _validate_ionizing_es_checkpoint(s::Any, st::IonizingElectrostaticPIC, elastic_rng::Nothing, recombination::NamedTuple) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1392
+││││┌ _ionizing_es_replay_products(st::IonizingElectrostaticPIC, phase::Any, record::NamedTuple) @ HybridPlasmaPIC <checkout>\src\io\ionizing_es_product_reuse_checkpoint.jl:415
+│││││ local variable `cell` may be undefined: cell::Any
+└┴┴┴┴──────────────────────────────────────────────────
+
+The package has no reports of its own: Test Failed at <checkout>\test\quality\jet.jl:21
+  Expression: isempty(own)
+   Evaluated: isempty(JET.InferenceErrorReport[UndefVarErrorReport(local variable `cell` may be undefined: cell::Any)])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\quality\jet.jl:14
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\quality\jet.jl:21 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+87 reports in Base and other packages
+[Excerpt omits the expanded report list]
+The package has no reports of its own: Test Failed at <checkout>\test\quality\jet.jl:28
+  Expression: length(reports) <= JET_TOTAL_BASELINE
+   Evaluated: 87 <= 86
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\quality\jet.jl:14
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\quality\jet.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                         | Fail  Total     Time
+The package has no reports of its own |    2      2  3m34.4s
+RNG of the outermost testset: Random.Xoshiro(0xf555651709b2368f, 0xc5ca1d246d0831a6, 0xaf5f008dcbdcbfcc, 0xef480f59977a52ce, 0x3e872abc7072ce1f)
+ERROR: LoadError: Some tests did not pass: 0 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\quality\jet.jl:12
+in expression starting at <scratch>\jet351.jl:10
+exit = 1

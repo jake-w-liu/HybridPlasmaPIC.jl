@@ -249,6 +249,66 @@ end
     H._restore_checkpoint_state!(timed..., H._checkpoint_state(timed...))
 end
 
+@testset "A donor needs a reachable share of the combined hazard" begin
+    g = FourierGrid((2,), (1.0,))
+    m = 2^precision(Float64)
+    # The first removal pairs the two heavier markers. The remaining
+    # electron moves transversely and sees both resting atoms in its cell.
+    seed = first(k for k = 1:100 if begin
+        r = Xoshiro(k)
+        rand(r)
+        rand(r, UInt64) < UInt64(1) << 63
+    end)
+    rec = (; ALWAYS..., rng = Xoshiro(seed))
+    for policy in (true, :cell_local, :ballistic_residence), w in (m, m - 1)
+        atom = (1 / 4, (0.0, 0.0, 0.0), w)
+        light = (1 / 4, (0.0, 0.0, 0.0), 1)
+        far = (3 / 4, (0.0, 0.0, 0.0), 1)
+        fast = (1 / 4, (0.0, 1.0, 0.0), 1)
+        species = rows([atom, light, fast], [atom, light, far])
+        run = started(
+            g,
+            species;
+            neutral_inventory = 0,
+            cross_section = CERTAIN,
+            E_iz = 0,
+            recombination = rec,
+            reuse_products = policy,
+            residence_budget = policy === :ballistic_residence ? 16 : nothing,
+        )
+        step!(run..., 1.0)
+        step!(run..., 1.0)
+        state = H._checkpoint_state(run...)
+        @test map(e -> e.debit, state.events) == [w, 1]
+        @test only(state.product_uses).product == 1
+        if policy === :ballistic_residence
+            # These values are inside [0,1) and retain the same donor.
+            # Even an event time consistent with the draw cannot justify it.
+            tiny = nextfloat(0.0)
+            time = Q(-log1p(-tiny)) / (2Q(CERTAIN) * (w + 1))
+            shifted = s -> merge(s, (; clock_draw = tiny, time))
+            message = "impossible Xoshiro draw"
+            check_damage(
+                run,
+                message => put(shifted, :product_uses, 1, :sample),
+                message => put(tiny, :product_uses, 1, :sample, :donor_draw),
+                message => put(-0.0, :product_uses, 1, :sample, :donor_draw),
+            )
+            continue
+        end
+        change = put(2, :product_uses, 1, :product)
+        # The second atom needs a draw of at least w / (w + 1).
+        # Only at w = m - 1 does the largest draw suffice.
+        @test (Q(prevfloat(1.0)) * (w + 1) >= w) == (w == m - 1)
+        if w == m
+            check_damage(run, "donor has no possible draw" => change)
+        else
+            H._restore_checkpoint_state!(run..., change(state))
+            @test only(H._checkpoint_state(run...).product_uses).product == 2
+        end
+    end
+end
+
 @testset "A certain reaction with an older donor needs a matching birth" begin
     for policy in (true, :cell_local, :ballistic_residence), x in (3 / 16, 1 / 8)
         options = policy === :ballistic_residence ? (residence_budget = 16,) : (;)

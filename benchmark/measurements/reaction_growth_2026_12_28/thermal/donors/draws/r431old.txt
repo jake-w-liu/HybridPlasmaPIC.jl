@@ -1,0 +1,91 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r427-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = :original, archived = false, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = :original, archived = true, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, 1.0f-45), archived = false, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, 1.0f-45), archived = true, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, -0.0f0), archived = false, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, -0.0f0), archived = true, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, 0.0f0), archived = false, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, 0.0f0), archived = true, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, 5.9604645f-8), archived = false, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:clock_draw, 5.9604645f-8), archived = true, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, 1.0f-45), archived = false, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, 1.0f-45), archived = true, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, -0.0f0), archived = false, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, -0.0f0), archived = true, possible = false, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, 0.0f0), archived = false, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, 0.0f0), archived = true, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, 5.9604645f-8), archived = false, possible = true, actual = true)
+(T = Float32, policy = :ballistic_residence, w = 1.6777216f7, name = (:donor_draw, 5.9604645f-8), archived = true, possible = true, actual = true)
+(T = Float32, policy = true, w = 1.6777216f7, name = :original, archived = false, possible = true, actual = true)
+(T = Float32, policy = true, w = 1.6777216f7, name = :original, archived = true, possible = true, actual = true)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float32, policy = true, w = 1.6777216f7, name = :rare_second, archived = false, possible = false, actual = false)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float32, policy = true, w = 1.6777216f7, name = :rare_second, archived = true, possible = false, actual = false)
+(T = Float32, policy = true, w = 1.6777215f7, name = :original, archived = false, possible = true, actual = true)
+(T = Float32, policy = true, w = 1.6777215f7, name = :original, archived = true, possible = true, actual = true)
+(T = Float32, policy = true, w = 1.6777215f7, name = :rare_second, archived = false, possible = true, actual = true)
+(T = Float32, policy = true, w = 1.6777215f7, name = :rare_second, archived = true, possible = true, actual = true)
+(T = Float32, policy = :cell_local, w = 1.6777216f7, name = :original, archived = false, possible = true, actual = true)
+(T = Float32, policy = :cell_local, w = 1.6777216f7, name = :original, archived = true, possible = true, actual = true)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float32, policy = :cell_local, w = 1.6777216f7, name = :rare_second, archived = false, possible = false, actual = false)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float32, policy = :cell_local, w = 1.6777216f7, name = :rare_second, archived = true, possible = false, actual = false)
+(T = Float32, policy = :cell_local, w = 1.6777215f7, name = :original, archived = false, possible = true, actual = true)
+(T = Float32, policy = :cell_local, w = 1.6777215f7, name = :original, archived = true, possible = true, actual = true)
+(T = Float32, policy = :cell_local, w = 1.6777215f7, name = :rare_second, archived = false, possible = true, actual = true)
+(T = Float32, policy = :cell_local, w = 1.6777215f7, name = :rare_second, archived = true, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = :original, archived = false, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = :original, archived = true, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, 5.0e-324), archived = false, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, 5.0e-324), archived = true, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, -0.0), archived = false, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, -0.0), archived = true, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, 0.0), archived = false, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, 0.0), archived = true, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, 1.1102230246251565e-16), archived = false, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:clock_draw, 1.1102230246251565e-16), archived = true, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, 5.0e-324), archived = false, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, 5.0e-324), archived = true, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, -0.0), archived = false, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, -0.0), archived = true, possible = false, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, 0.0), archived = false, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, 0.0), archived = true, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, 1.1102230246251565e-16), archived = false, possible = true, actual = true)
+(T = Float64, policy = :ballistic_residence, w = 9.007199254740992e15, name = (:donor_draw, 1.1102230246251565e-16), archived = true, possible = true, actual = true)
+(T = Float64, policy = true, w = 9.007199254740992e15, name = :original, archived = false, possible = true, actual = true)
+(T = Float64, policy = true, w = 9.007199254740992e15, name = :original, archived = true, possible = true, actual = true)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float64, policy = true, w = 9.007199254740992e15, name = :rare_second, archived = false, possible = false, actual = false)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float64, policy = true, w = 9.007199254740992e15, name = :rare_second, archived = true, possible = false, actual = false)
+(T = Float64, policy = true, w = 9.007199254740991e15, name = :original, archived = false, possible = true, actual = true)
+(T = Float64, policy = true, w = 9.007199254740991e15, name = :original, archived = true, possible = true, actual = true)
+(T = Float64, policy = true, w = 9.007199254740991e15, name = :rare_second, archived = false, possible = true, actual = true)
+(T = Float64, policy = true, w = 9.007199254740991e15, name = :rare_second, archived = true, possible = true, actual = true)
+(T = Float64, policy = :cell_local, w = 9.007199254740992e15, name = :original, archived = false, possible = true, actual = true)
+(T = Float64, policy = :cell_local, w = 9.007199254740992e15, name = :original, archived = true, possible = true, actual = true)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float64, policy = :cell_local, w = 9.007199254740992e15, name = :rare_second, archived = false, possible = false, actual = false)
+ArgumentError: neutral product checkpoint donor has no possible draw
+(T = Float64, policy = :cell_local, w = 9.007199254740992e15, name = :rare_second, archived = true, possible = false, actual = false)
+(T = Float64, policy = :cell_local, w = 9.007199254740991e15, name = :original, archived = false, possible = true, actual = true)
+(T = Float64, policy = :cell_local, w = 9.007199254740991e15, name = :original, archived = true, possible = true, actual = true)
+(T = Float64, policy = :cell_local, w = 9.007199254740991e15, name = :rare_second, archived = false, possible = true, actual = true)
+(T = Float64, policy = :cell_local, w = 9.007199254740991e15, name = :rare_second, archived = true, possible = true, actual = true)
+Test Summary:                          | Pass  Total   Time
+Physical donor support and file replay |  268    268  37.0s
+length(report) = 68
+count((x->begin
+            #= <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\donors\draws\files.jl:97 =#
+            x.actual != x.possible
+        end), report) = 16
+Sys.maxrss() = 0x0000000030725000
+exit = 0

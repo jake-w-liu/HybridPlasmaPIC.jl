@@ -1,0 +1,14 @@
+[testset] depth=1 seconds=2.9 compile=2.7 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=4.6 compile=4.6 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=9.6 compile=9.3 name=A recombination record must admit both the removals and the survivors
+[testset] depth=2 seconds=7.8 compile=7.6 name=A product birth needs a positive combined probability at its own step
+[testset] depth=2 seconds=1.1 compile=1.1 name=One electron scatters before it recombines
+[testset] depth=2 seconds=2.0 compile=1.7 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=6.4 compile=5.4 name=A run with recombination continues from a file
+[testset] depth=2 seconds=1.7 compile=1.7 name=A recombination fixes the velocity before a single ionization
+[testset] depth=1 seconds=39.3 compile=35.7 name=integrators/ionizing_es_recombination.jl
+[testset] depth=1 seconds=2.1 compile=1.5 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=0 seconds=44.5 compile=40.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 2041   2041  44.5s
+exit = 0

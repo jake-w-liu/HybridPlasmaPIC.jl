@@ -1,0 +1,21 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\r436-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.pkgversion(JET) = v"0.13.7"
+conversion 0
+No errors detected
+86 reports in Base and other packages
+Test Summary:                         | Pass  Total     Time
+The package has no reports of its own |    2      2  3m12.6s
+Test Summary:                                                    | Pass  Total  Time
+Raycon conversion samples use the geometry and transport indices |    1      1  0.0s
+Test Summary:                               | Pass  Total  Time
+Loading a saved run has known types, String |    1      1  0.2s
+Test Summary:                                          | Pass  Total  Time
+Loading a saved run has known types, SubString{String} |    1      1  0.0s
+Test Summary:                                      | Pass  Total  Time
+The electromagnetic model has known types, Float32 |    6      6  3.8s
+Test Summary:                                      | Pass  Total  Time
+The electromagnetic model has known types, Float64 |    6      6  3.0s
+Test Summary:                                              | Pass  Total  Time
+Untyped persistent NGP history against its initial records |    9      9  0.0s
+exit = 0
