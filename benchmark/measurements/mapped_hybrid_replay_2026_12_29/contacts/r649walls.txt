@@ -1,0 +1,33 @@
+[testset] depth=2 seconds=35.2 compile=34.1 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=3.5 compile=3.2 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=8.2 compile=7.4 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=4.1 compile=3.3 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=52.8 compile=49.0 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=2.0 compile=2.0 name=Specular walls book momentum and energy
+[testset] depth=2 seconds=1.2 compile=1.1 name=The ions fly between two half turns about the field
+[testset] depth=2 seconds=1.3 compile=1.1 name=Each choice of walls has a configuration of its own
+[testset] depth=2 seconds=1.0 compile=0.7 name=An archive describes its walls
+[testset] depth=1 seconds=8.1 compile=6.7 name=models/toroidal_annulus_hybrid_walls.jl
+[testset] depth=2 seconds=2.3 compile=2.3 name=Contacts with closed forms are exact in Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=Contacts with closed forms are exact in Float64
+[testset] depth=2 seconds=2.6 compile=1.8 name=Every wall law holds in shaped sections
+[testset] depth=2 seconds=1.5 compile=1.4 name=Thermal walls emit the flux of a Maxwellian
+[testset] depth=1 seconds=11.2 compile=9.9 name=models/toroidal_annulus_walls.jl
+[testset] depth=2 seconds=6.8 compile=6.8 name=Reflected orbits agree with Cartesian flights
+[testset] depth=2 seconds=3.7 compile=3.7 name=An inner-wall tangency and a short excursion between admissible ends
+[testset] depth=2 seconds=1.0 compile=1.0 name=Collectors keep the charge, the momentum and the energy
+[testset] depth=2 seconds=1.0 compile=0.8 name=A hot facet emits a flux-weighted Maxwellian
+[testset] depth=2 seconds=2.0 compile=1.9 name=The same diffuse release can reach a collector in one step
+[testset] depth=2 seconds=1.1 compile=0.8 name=Refused steps and inputs
+[testset] depth=1 seconds=19.8 compile=18.7 name=models/toroidal_solid_electrostatic.jl
+[testset] depth=2 seconds=1.9 compile=1.8 name=Each law of the wall has its own format
+[testset] depth=2 seconds=8.0 compile=7.7 name=Float32 mixed walls retain the original thermal slot after compaction
+[testset] depth=2 seconds=1.0 compile=0.6 name=A restart repeats free flights
+[testset] depth=2 seconds=1.1 compile=0.7 name=A restart repeats the contacts with a thermal wall
+[testset] depth=2 seconds=1.2 compile=0.8 name=A restart repeats the contacts with a collecting wall
+[testset] depth=2 seconds=1.2 compile=0.8 name=A restart repeats the contacts with a mixed wall
+[testset] depth=1 seconds=17.3 compile=13.7 name=models/toroidal_solid_electrostatic_restart.jl
+[testset] depth=0 seconds=109.5 compile=98.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1783   1783  1m49.5s
+exit = 0

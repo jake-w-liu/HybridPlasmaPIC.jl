@@ -1,0 +1,13 @@
+(VERSION = v"1.13.6", cpu = "arrowlake-s", threads = 4, BLAS = 1)
+(seed = 44, markers = 17280, threads = 4, setup = (time = 8.0430276, bytes = 2300980967, gctime = 0.5751473, peak_rss = 0x00000000ca76a000))
+(step = 1, time = 25.4821765, bytes = 11180642495, gctime = 4.9403046, peak_rss = 0x00000000f628a000, count = (3023, 4868), heat_denominator_bits = (1433485, 2293972))
+(step = 1, cumulative_wall_sum = (time = 0.0235296, bytes = 20033664, gctime = 0.0, peak_rss = 0x00000000f628a000))
+(step = 2, time = 25.0527681, bytes = 11317933864, gctime = 5.2245533, peak_rss = 0x0000000105d3c000, count = (4861, 9793), heat_denominator_bits = (2287081, 4564711))
+(step = 2, cumulative_wall_sum = (time = 0.0429957, bytes = 37144400, gctime = 0.0, peak_rss = 0x0000000105d3c000))
+(step = 3, time = 25.0545303, bytes = 11210685890, gctime = 5.0793737, peak_rss = 0x0000000105d3c000, count = (6859, 14220), heat_denominator_bits = (3208076, 6589377))
+(step = 3, cumulative_wall_sum = (time = 0.0607928, bytes = 53333568, gctime = 0.0, peak_rss = 0x0000000105d3c000))
+(step = 4, time = 23.709758, bytes = 11100550042, gctime = 4.6485503, peak_rss = 0x0000000105d3c000, profile = false)
+(diagnostics = (time = 8.9863653, bytes = 2577572206, gctime = 0.8760649, peak_rss = 0x000000010c2c8000), save = (time = 34.9227214, bytes = 9443004684, gctime = 3.118802, peak_rss = 0x000000010c2c8000), load = (time = 27.8426682, bytes = 8358022904, gctime = 3.0454954, peak_rss = 0x000000010c2c8000))
+checkpoint bytes 35336038
+All saved values and the continued step agree on 4 threads
+exit = 0

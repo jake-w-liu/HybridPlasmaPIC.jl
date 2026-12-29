@@ -122,11 +122,19 @@ function _tah_contact_integers(poly)
 end
 
 _tah_contact_sign(poly, t) = cmp(_tah_contact_eval(poly, t), 0)
-function _tah_contact_sign(coefficients::Vector{BigInt}, t)
-    value, power = last(coefficients), one(BigInt)
+
+# The coefficients can share storage with the original polynomial.
+# Only the three private integers belong to this bisection.
+function _tah_contact_sign!(scratch, coefficients::Vector{BigInt}, t::_CompositeQ)
+    value, power, term = scratch
+    mpz = Base.GMP.MPZ
+    mpz.set!(value, last(coefficients))
+    mpz.set_ui!(power, 1)
     for i = (length(coefficients)-1):-1:1
-        power *= denominator(t)
-        value = value * numerator(t) + coefficients[i] * power
+        mpz.mul!(power, denominator(t))
+        mpz.mul!(value, numerator(t))
+        mpz.mul!(term, coefficients[i], power)
+        mpz.add!(value, term)
     end
     return iszero(value) ? 0 : (value < 0 ? -1 : 1)
 end
@@ -297,23 +305,36 @@ end
 
 function _tah_contact_machine_bracket(::Type{T}, poly, outward, bracket) where {T}
     Q = _exact_rational
+    lo, hi = bracket
+    a, b = _tah_contact_machine_times(T, bracket)
+    lo == hi && return bracket, (a, b)
     coefficients = _tah_contact_integers(poly)
+    scratch = (BigInt(0), BigInt(0), BigInt(0))
+    side(t) = _tah_contact_sign!(scratch, coefficients, t)
     while true
-        a, b = _tah_contact_machine_times(T, bracket)
-        lo, hi = bracket
-        lo == hi && return bracket, (a, b)
-        if (a == b || nextfloat(a) == b) &&
-           !iszero(_tah_contact_sign(coefficients, lo)) &&
-           !iszero(_tah_contact_sign(coefficients, hi))
-            return bracket, (a, b)
+        if (a == b || nextfloat(a) == b) && !iszero(side(lo)) && !iszero(side(hi))
+            return (lo, hi), (a, b)
         end
         mid = (lo + hi) / 2
-        pivot = Q(_from_exact(T, mid))
-        if mid != pivot && lo < pivot < hi && iszero(_tah_contact_sign(coefficients, pivot))
+        nearest = _from_exact(T, mid)
+        pivot = Q(nearest)
+        if mid != pivot && lo < pivot < hi && iszero(side(pivot))
             # A representable root need not be on the bisection mesh of h.
-            bracket = (pivot, pivot)
+            return (pivot, pivot), (nearest, nearest)
+        end
+        # Update only the moving endpoint. The exact comparison with
+        # its nearest float also gives both directed roundings at a root.
+        sign_at_mid = side(mid)
+        if iszero(sign_at_mid)
+            lower = pivot > mid ? prevfloat(nearest) : nearest
+            upper = pivot < mid ? nextfloat(nearest) : nearest
+            return (mid, mid), (lower, upper)
+        elseif sign_at_mid == outward
+            hi = mid
+            b = pivot < mid ? nextfloat(nearest) : nearest
         else
-            bracket = _tah_contact_refine(coefficients, outward, bracket, mid)
+            lo = mid
+            a = pivot > mid ? prevfloat(nearest) : nearest
         end
     end
 end

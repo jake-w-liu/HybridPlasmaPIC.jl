@@ -2809,6 +2809,19 @@ Both Julia versions matched the rate oracle in 29,400 decisions
 and passed 1,512 registered checks. Histories with earlier local
 withdrawals still need bounds for reactive transport.
 
+P19. [Profiling Case 44](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/contacts/README.md)
+identified repeated integer allocations during contact refinement.
+Reusing private integers and updating one endpoint gave time ratios
+of 0.297–0.339 in paired searches on Julia 1.13.5 and 1.13.6.
+Two attempts to sample the revised gas step stopped in Windows
+stack unwinding. With stack sampling disabled the four-step run
+and the continuation from the earlier serial file agreed on one,
+two and four threads. The 320-step scientific check remains open.
+
+The [alternating sums](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52552842042)
+at `f01b69c6` and [regional comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52554128340)
+at `71fcbbbb` passed all eleven hosted jobs each.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

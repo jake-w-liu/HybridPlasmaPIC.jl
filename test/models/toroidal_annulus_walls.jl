@@ -203,6 +203,31 @@ end
     end
 end
 
+@testset "Wall contact bounds with a shared integer polynomial in $T" for T in (Float32, Float64)
+    # t(1-t)(t-r) has a second zero at each boundary. Its only interior
+    # root is r. The two boundary zeros cannot own an interior crossing.
+    sub = Q(nextfloat(zero(T)))
+    for root in (sub / 3, sub, 3sub / 2, Q(1 // 3), Q(1 // 2), Q(prevfloat(one(T))))
+        for outward in (-1, 1)
+            p = outward .* Q[0, -root, 1+root, -1]
+            original = deepcopy(p)
+            bracket = (zero(Q), one(Q))
+            (lo, hi), (a, b) = H._tah_contact_machine_bracket(T, p, outward, bracket)
+            @test p == original
+            @test Q(a) <= lo <= root <= hi <= Q(b)
+            @test a == b ? Q(a) == root : nextfloat(a) == b
+            @test lo == hi ? lo == root : 0 < lo < root < hi < 1
+        end
+    end
+    # Large integer coefficients share their numerators with the sign work.
+    common = big(3)^400
+    p = Q[-common, 3common]
+    original = deepcopy(p)
+    @test first(H._tah_contact_machine_bracket(T, p, 1, (Q(0), Q(2 // 3)))) ==
+          (Q(1 // 3), Q(1 // 3))
+    @test p == original
+end
+
 @testset "Contacts with closed forms are exact in $T" for T in (Float32, Float64)
     mesh = annulus(T)
     drift(p, v, h) = toroidal_annulus_specular_drift(mesh, p, v, h; max_wall_contacts = 4)

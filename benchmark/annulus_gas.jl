@@ -7,7 +7,9 @@
 # launches one, two and four workers on one host with the same checkout.
 # The first step includes compilation. The next two measure the same steps on both revisions.
 # Time the growing cumulative wall sum separately and check it against the gas energy change.
-# A third warm step is profiled separately. The optional baseline checkout needs the same
+# A third warm step is profiled separately. Set HPIC_ANNULUS_PROFILE=false
+# to time the same step without interrupting it to sample stacks.
+# The optional baseline checkout needs the same
 # dependencies via shared_environment.jl. Compare all saved values, including the wall receipts.
 using HybridPlasmaPIC, Profile, Serialization
 
@@ -36,14 +38,19 @@ function measure(file; serial = nothing)
         println((; step, cumulative_wall_sum = cost(energy)))
         flush(stdout)
     end
-    Profile.init(; n = 10^7, delay = 0.005)
-    Profile.@profile advance()
-    Profile.print(
-        IOContext(stdout, :displaysize => (10_000, 200));
-        format = :flat,
-        sortedby = :count,
-        mincount = 25,
-    )
+    if parse(Bool, get(ENV, "HPIC_ANNULUS_PROFILE", "true"))
+        Profile.init(; n = 10^7, delay = 0.005)
+        Profile.@profile advance()
+        Profile.print(
+            IOContext(stdout, :displaysize => (10_000, 200));
+            format = :flat,
+            sortedby = :count,
+            mincount = 25,
+        )
+    else
+        fourth = @timed advance()
+        println((; step = 4, cost(fourth)..., profile = false))
+    end
     flush(stdout)
     report = @timed toroidal_annulus_diagnostics(st)
     saved = @timed save_checkpoint(file, st, st.owners)
