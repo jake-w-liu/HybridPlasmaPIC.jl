@@ -430,6 +430,12 @@ overlap and setup and diagnostic costs increased.
 
 ## Separating time, mesh and particle errors
 
+The [compressible sheet](../benchmark/measurements/implicit_clouds_2026_12_29/sheets/README.md)
+drives both the mean field and nonuniform charge on a 3 × 9 × 5 grid.
+The independent Gauss and continuity checks use all three spatial
+derivatives. Each rank passed 1,119 assertions on 2, 4 and 8 CPU ranks.
+The separate line study measures mesh and sampling errors.
+
 The [standing-wave experiment](../benchmark/pencil_implicit_refinement.jl)
 propagates both curl signs through a distributed axis. The grid has
 3 × n × 5 cells in a box of lengths (1.5, 8, 2.5). Each cell contains

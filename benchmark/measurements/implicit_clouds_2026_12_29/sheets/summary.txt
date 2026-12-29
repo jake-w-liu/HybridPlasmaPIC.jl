@@ -1,0 +1,36 @@
+r600sheets minimum raw continuity error 9.549777e-05
+time 1.950178 to 2.089709
+mesh 1.897876 to 2.012311
+maximum time and load fractions 0.005072 0.033155
+RMS exponents 0.491636 0.493360 0.493461
+1 peak RMS 0.000813424911 seconds 1.768345 host bytes 656454440
+2 peak RMS 0.00116943013 seconds 1.645515 host bytes 662180248
+3 peak RMS 0.00153323019 seconds 2.117614 host bytes 659344712
+r601sheet641 minimum raw continuity error 9.549777e-05
+time 1.950178 to 2.089709
+mesh 1.897876 to 2.012311
+maximum time and load fractions 0.005072 0.033155
+RMS exponents 0.491636 0.493360 0.493461
+1 peak RMS 0.000813424911 seconds 0.057748 host bytes 3839824
+2 peak RMS 0.00116943013 seconds 0.053236 host bytes 3569456
+3 peak RMS 0.00153323019 seconds 0.048993 host bytes 3392384
+r601sheet6 minimum raw continuity error 9.549777e-05
+time 1.950178 to 2.089709
+mesh 1.897876 to 2.012311
+maximum time and load fractions 0.005072 0.033155
+RMS exponents 0.491636 0.493360 0.493461
+1 peak RMS 0.000813424911 seconds 0.045202 host bytes 1673888
+2 peak RMS 0.00116943013 seconds 0.048642 host bytes 1600704
+3 peak RMS 0.00153323019 seconds 0.046911 host bytes 1544912
+r600sheet3d minimum raw continuity error 9.549777e-05
+time 1.950178 to 2.089709
+maximum independent Gauss residual 3.05311e-16
+r600r2 minimum raw continuity error 9.549777e-05
+time 1.950178 to 2.089709
+maximum independent Gauss residual 2.77556e-16
+r600r4 minimum raw continuity error 9.549777e-05
+time 1.950178 to 2.089709
+maximum independent Gauss residual 2.77556e-16
+r600r8 minimum raw continuity error 9.549777e-05
+time 1.950178 to 2.089709
+maximum independent Gauss residual 2.77556e-16

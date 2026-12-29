@@ -2615,6 +2615,17 @@ A separate plane calculation reproduced the extra maxima. Re-fitting
 The maximum Float64 fit discrepancy from the reduction was 3.118 × 10⁻¹².
 The independent mesh orders describe the reduced calculation only.
 
+#### Nonlinear cold sheets in periodic spectral implicit EMPIC
+
+[Matched serial, CUDA and MPI calculations](../benchmark/measurements/implicit_clouds_2026_12_29/sheets/README.md) separate time,
+space and particle errors. The first trial failed 117 exact-zero
+checks. The early 3D reference omitted two transverse derivatives
+and failed ten Gauss checks. Including them gives at most 3.054 ×
+10⁻¹⁶ residual with the same 256 epsilon limit. Serial and standalone
+NVIDIA runs passed 5,103 checks each. The matched 3D serial and
+pencil runs passed 1,119 checks per rank. The scope is Float64,
+nonrelativistic dynamics to time one, with an extra restart step.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

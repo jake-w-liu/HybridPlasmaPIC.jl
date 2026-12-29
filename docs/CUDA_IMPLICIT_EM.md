@@ -98,6 +98,13 @@ advance one solve per call.
 
 ## Equations and stopping tests
 
+The [nonlinear cold-sheet study](../benchmark/measurements/implicit_clouds_2026_12_29/sheets/README.md)
+checks both currents, the mean field, charge and work against a dense
+midpoint solve. On one NVIDIA device, the Float64 time orders were
+1.950–2.090. The mesh orders including held-out density were 1.897–2.013.
+Both CUDA.jl releases passed all 5,103 checks including raw continuation.
+These are periodic, nonrelativistic results for CIC, TSC and PCS.
+
 The accepted state holds synchronized positions, velocities and
 fields. For each positive interval h the velocity trial gives a mean
 velocity and thus both the midpoint and the final positions. Each
