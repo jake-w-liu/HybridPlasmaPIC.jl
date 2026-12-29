@@ -418,6 +418,28 @@ end
     @test check(1) === nothing
 end
 
+@testset "An excess live dose requires an unused suffix on the same ring" begin
+    limit = H._tah_ion_rf_pending_bounds
+    message = "more release intervals"
+    for steps = 1:3
+        waiting = zeros(Q, 1, 1, 3)
+        waiting[1, 1, 1:steps] .= 1:steps
+        @test limit(waiting, Q(3steps), steps) === nothing
+        @test_throws message limit(waiting, Q(3steps + 3), steps)
+        @test limit(waiting, Q(3steps + 3), steps + 1) === nothing
+    end
+
+    # The first ring retains its only dose at one sector. The other
+    # two sectors released it. Any excess must go to the empty ring,
+    # where all three sectors require their own marker pairs.
+    waiting = zeros(Q, 1, 2, 3)
+    waiting[1, 1, 3] = 1
+    @test limit(waiting, Q(3), 1; site_limit = 2) === nothing
+    @test_throws "more pairs" limit(waiting, Q(6), 1; site_limit = 4)
+    @test limit(waiting, Q(6), 1; site_limit = 5) === nothing
+    @test limit(waiting, Q(6), 2; site_limit = 3) === nothing
+end
+
 @testset "A plateau can spread one release dose over several steps" begin
     message = "more pairs of weighted markers"
     waiting = zeros(Q, 3, 5, 3)

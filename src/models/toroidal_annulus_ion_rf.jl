@@ -872,22 +872,41 @@ function _tah_ion_rf_pending_bounds(
     return nothing
 end
 
-function _tah_ion_rf_pending_bounds(pending, mapped; site_limit = typemax(Int))
+function _tah_ion_rf_pending_bounds(
+    pending,
+    mapped,
+    steps = typemax(Int);
+    site_limit = typemax(Int),
+)
     sectors = size(pending, 3)
     rings = eachslice(pending; dims = (1, 2))
     sites = 0
-    if site_limit >= length(pending)
+    if steps > sectors && site_limit >= length(pending)
         required = sum(maximum, rings)
         extra = 0
     else
         required = zero(mapped)
-        extra = sectors
+        extra = typemax(Int)
+        balances = steps <= sectors ? Set{_CompositeQ}() : nothing
         for ring in rings
             peak = maximum(ring)
             required += peak
             # Every sector below the peak must have released heat.
             at_peak = count(==(peak), ring)
             sites += sectors - at_peak
+            if balances !== nothing
+                # A live map changes between steps. Within one ring the
+                # positive balances are suffix sums of the same doses.
+                empty!(balances)
+                for waiting in ring
+                    iszero(waiting) || push!(balances, waiting)
+                end
+                length(balances) <= steps ||
+                    throw(ArgumentError("annular ion RF pending heat needs more release intervals"))
+                # With every positive suffix accounted for, the largest
+                # balance already equals the full dose for this ring.
+                length(balances) == steps && continue
+            end
             extra = min(extra, at_peak)
         end
     end
@@ -896,26 +915,12 @@ function _tah_ion_rf_pending_bounds(pending, mapped; site_limit = typemax(Int))
         throw(ArgumentError("annular ion RF pending heat exceeds the toroidal sector supply"))
     # If the total dose exceeds this lower bound, at least one ring
     # released heat at every sector, including those at its peak.
-    minimum_mapped < mapped && (sites += extra)
-    return _tah_ion_rf_check_sites(sites, site_limit)
-end
-
-function _tah_ion_rf_pending_bounds(pending, mapped, steps; site_limit = typemax(Int))
-    _tah_ion_rf_pending_bounds(pending, mapped; site_limit)
-    steps >= size(pending, 3) && return nothing
-    # A live map changes between steps. Within one ring the positive
-    # balances must still be suffix sums of the same sequence of doses.
-    balances = Set{_CompositeQ}()
-    for ring in eachslice(pending; dims = (1, 2))
-        empty!(balances)
-        for waiting in ring
-            iszero(waiting) && continue
-            push!(balances, waiting)
-            length(balances) <= steps ||
-                throw(ArgumentError("annular ion RF pending heat needs more release intervals"))
-        end
+    if minimum_mapped < mapped
+        extra != typemax(Int) ||
+            throw(ArgumentError("annular ion RF pending heat needs more release intervals"))
+        sites += extra
     end
-    return nothing
+    return _tah_ion_rf_check_sites(sites, site_limit)
 end
 
 function _tah_ion_rf_replay(st, history, time, count, h, species)

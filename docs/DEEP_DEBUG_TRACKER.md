@@ -2554,6 +2554,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [The independent power calculation](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md#subnormal-launches) passed twice across nine subnormal launch levels. The reader now compares the absorbed power in units of the least positive Float64 and validates converted and transmitted geometry. The registered suite retains a valid single-unit deposit and a failing 32-unit control.
 
+#### Review 243, one-step ion dose histories
+
+[Six live receiver controls](../benchmark/measurements/raycon_feedback_2026_12_28/receivers/suffixes/README.md) account for the number of distinct positive balances that a ring can retain. If they exhaust the deposit history, its peak already includes every dose. Both file formats refused changes to the unspent heat and the work. The independent finite enumeration reproduced the limit on the number of marker pairs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

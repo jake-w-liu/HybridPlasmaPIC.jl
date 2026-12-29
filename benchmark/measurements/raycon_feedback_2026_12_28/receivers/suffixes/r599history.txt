@@ -1,0 +1,21 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r592-src\\src\\HybridPlasmaPIC.jl"
+(mode = Main.ReceiverFiles.ions, policy = :midpoint)
+Test Summary:                                              | Pass  Total   Time
+One-step RF histories, two policies and both restore forms |    5      5  16.1s
+(mode = Main.ReceiverFiles.ions, policy = :resolved)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    5      5  1.0s
+(mode = Main.ReceiverFiles.one_of, policy = :midpoint)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    5      5  3.0s
+(mode = Main.ReceiverFiles.one_of, policy = :resolved)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    5      5  1.3s
+(mode = Main.ReceiverFiles.joint, policy = :midpoint)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    5      5  3.4s
+(mode = Main.ReceiverFiles.joint, policy = :resolved)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    5      5  1.2s
+exit = 0

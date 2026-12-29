@@ -1,0 +1,28 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r599-src\\src\\HybridPlasmaPIC.jl"
+(mode = Main.ReceiverFiles.ions, policy = :midpoint)
+Test Summary:                                              | Pass  Total   Time
+One-step RF histories, two policies and both restore forms |    7      7  14.2s
+(mode = Main.ReceiverFiles.ions, policy = :resolved)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    7      7  1.0s
+(mode = Main.ReceiverFiles.one_of, policy = :midpoint)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    7      7  2.8s
+(mode = Main.ReceiverFiles.one_of, policy = :resolved)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    7      7  1.3s
+(mode = Main.ReceiverFiles.joint, policy = :midpoint)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    7      7  3.1s
+(mode = Main.ReceiverFiles.joint, policy = :resolved)
+Test Summary:                                              | Pass  Total  Time
+One-step RF histories, two policies and both restore forms |    7      7  1.1s
+0 1
+1 235
+2 548
+3 560
+4 560
+Test Summary:                                   |  Pass  Total  Time
+Exact lower bound from two-ring dynamic program | 83784  83784  1.4s
+exit = 0

@@ -484,6 +484,36 @@ const WALLS = (
     ),
 )
 
+@testset "A one-step live supply must appear in every ring retaining heat" begin
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    heat = ions(PLAIN; launch_energy = POWER * STEP)
+    function fresh()
+        p = beams(PLAIN, 1, 1, 1, pe)
+        half = PLAIN.mesh.dx[3] / 2
+        p.weight[.!(half .< p.x[3] .< PLAIN.mesh.L[3] - half)] .= 0
+        return plasma(PLAIN, [p], pe; ion_rf_heating = heat)
+    end
+    function change(saved)
+        history = saved.ion_rf_phase
+        phase = history.receiver
+        @test phase.opening_pending == phase.pending
+        prior = history.opening[1]
+        # Every ring retains a positive balance in its vacant sector.
+        # Their peaks imply only half the mapped energy. Assigning the
+        # rest to released work would require another delivery.
+        pending = zeros(Q, size(phase.pending))
+        pending[:, :, 1] .= prior / (2length(pending))
+        changed = put(pending, :ion_rf_phase, :receiver, :opening_pending)(saved)
+        changed = put(copy(pending), :ion_rf_phase, :receiver, :pending)(changed)
+        return put(prior - sum(pending), :ion_rf_phase, :receiver, :opening_work, :ideal)(changed)
+    end
+    function advance(st, species)
+        step!(st, species, STEP)
+        step!(st, species, STEP)
+    end
+    check_restart(fresh, advance; refused = ["more release intervals" => change])
+end
+
 @testset "Empty feedback reservoirs reproduce the unheated trajectory" begin
     pe = Float64(Q(HEAT[1]) / KELVIN)
     fresh(; kwargs...) = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; kwargs...)

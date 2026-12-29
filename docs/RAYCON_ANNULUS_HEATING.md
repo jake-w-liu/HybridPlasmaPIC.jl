@@ -704,8 +704,13 @@ energy at a node must be a sum of consecutive doses ending at the
 latest delivery. With one previous step every positive balance on
 the same ring must therefore be equal. With more steps, the number
 of distinct positive balances on that ring cannot exceed the number
-of previous steps. For a prescribed map, dividing a partial balance
-by the local power also identifies how much exposure followed the
+of previous steps. If they are equal, the peak already accounts for
+the full dose on that ring. Any excess over the lower bound from all
+the peaks must have gone to a ring with fewer distinct positive
+balances than previous steps. Only such a ring can supply the extra
+releases in the [marker count](../benchmark/measurements/raycon_feedback_2026_12_28/receivers/suffixes/README.md).
+For a prescribed map, dividing a partial balance by the local power
+also identifies how much exposure followed the
 last release. For scheduled power the corresponding gain integral
 must occur at a representable clock value. If a zero-gain plateau
 gives the same integral at several times, any of those times can
