@@ -690,15 +690,19 @@ end
 
 # Gauss fixes only differences. A large alternating field can swallow
 # the entire prescribed bias while satisfying every local equation.
-function _ciy_bootstrap!(st, f)
-    _cye_bootstrap!(st, f)
-    (; n, mean_electric_x, atol, rtol) = st.configuration
+function _ciy_initial_mean_ok(st, f, mean_electric_x)
+    (; n, atol, rtol) = st.configuration
     total = _cye_initial_electric_sum(st, f, n)
     Q = _CH._exact_rational
     target = Q(mean_electric_x)
     limit = Q(atol) + Q(rtol) * max(1, abs(target))
     resolved = iszero(target) || sign(total) == sign(target)
-    resolved && abs(total - n * target) <= n * limit ||
+    return resolved && abs(total - n * target) <= n * limit
+end
+
+function _ciy_bootstrap!(st, f)
+    _cye_bootstrap!(st, f)
+    _ciy_initial_mean_ok(st, f, st.configuration.mean_electric_x) ||
         throw(ArgumentError("CUDA implicit Yee initial mean Ex exceeds tolerance"))
     return nothing
 end

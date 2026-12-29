@@ -166,32 +166,64 @@ function _cie_midfield!(status, midpoint, E0, E1, n)
     return nothing
 end
 
-function _cie_assemble_impulse!(status, I, pieces, keys, offsets, n)
+# Carry the rounding errors of each ordered sum through every species.
+# The three residual vectors are free during both source assemblies.
+@inline function _cie_begin_sum(x, acc, i)
+    acc.first && return (x, 0.0, 0.0, 0.0)
+    @inbounds return (x, acc.tail[i], acc.lo[i], acc.hi[i])
+end
+
+@inline function _cie_add_term(words, part)
+    x, tail, lo, hi = words
+    _, lost = _cx_two_sum(x, part)
+    x, ok = _cye_sum(x, part)
+    tail, rest = _cx_two_sum(tail, lost)
+    lo, hi = CUDA.add_rm(lo, rest), CUDA.add_rp(hi, rest)
+    return (x, tail, lo, hi), ok && isfinite(lo) && isfinite(hi)
+end
+
+@inline function _cie_finish_sum!(status, grid, i, words, acc, scale, component)
+    x, tail, lo, hi = words
+    @inbounds begin
+        if acc.last
+            # Keep the historical value when its error is resolved.
+            # The implicit Yee solver uses this same local bound.
+            x, ok = _ciy_charge_total(x, tail, lo, hi, scale, acc.atol, acc.rtol)
+            ok || _ch_flag!(status, 5, i, component)
+        else
+            acc.tail[i], acc.lo[i], acc.hi[i] = tail, lo, hi
+        end
+        grid[i] = x
+    end
+    return nothing
+end
+
+function _cie_assemble_impulse!(status, I, pieces, keys, offsets, acc, n)
     i = _ch_index()
     if i <= n
         @inbounds begin
-            value = I[i]
+            words = _cie_begin_sum(I[i], acc, i)
             for shift = -1:2
                 bin = _cie_cell(i - 1 + shift, n)
                 for row = offsets[bin]:(offsets[bin+1]-1)
-                    value, valid = _cye_sum(value, pieces[_cie_row(keys[row])][3-shift])
+                    words, valid = _cie_add_term(words, pieces[_cie_row(keys[row])][3-shift])
                     if !valid
                         _ch_flag!(status, 5, i, 4)
                         return nothing
                     end
                 end
             end
-            I[i] = value
+            _cie_finish_sum!(status, I, i, words, acc, 1.0, 4)
         end
     end
     return nothing
 end
 
-function _cie_assemble_charge!(status, rho, x, w, q, keys, offsets, L, dx, n)
+function _cie_assemble_charge!(status, rho, x, w, q, keys, offsets, L, dx, acc, n)
     i = _ch_index()
     if i <= n
         @inbounds begin
-            density = rho[i]
+            words = _cie_begin_sum(rho[i], acc, i)
             for shift = -2:2
                 bin = _cie_cell(i - 1 + shift, n)
                 for row = offsets[bin]:(offsets[bin+1]-1)
@@ -206,7 +238,7 @@ function _cie_assemble_charge!(status, rho, x, w, q, keys, offsets, L, dx, n)
                     for k = 1:3
                         _cie_cell(center + k - 2, n) == i || continue
                         part, resolved = _cye_product(stencil[k], load)
-                        density, finite = _cye_sum(density, part)
+                        words, finite = _cie_add_term(words, part)
                         if !(resolved && finite)
                             _ch_flag!(status, 5, i, 6)
                             return nothing
@@ -214,7 +246,7 @@ function _cie_assemble_charge!(status, rho, x, w, q, keys, offsets, L, dx, n)
                     end
                 end
             end
-            rho[i] = density
+            _cie_finish_sum!(status, rho, i, words, acc, dx, 6)
         end
     end
     return nothing

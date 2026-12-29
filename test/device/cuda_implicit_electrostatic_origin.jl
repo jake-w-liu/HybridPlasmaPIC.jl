@@ -58,3 +58,83 @@ end
         @test isequal(snap(step!(other)), snap(step!(control)))
     end
 end
+
+@testset "Implicit electrostatic signed TSC source sums" begin
+    n = 8
+    function sheet(q, weight; velocity = 0.0, empty = false)
+        p = ParticleSet{1,Float64}(empty ? 0 : n; q, m = 0x1p79)
+        if !empty
+            p.x[1] .= 0:(n-1)
+            p.weight .= weight
+            p.v[1] .= velocity
+        end
+        return resident(p)
+    end
+    snap = cuda_implicit_electrostatic_host_snapshot
+    for sign in (-1, 1)
+        # Every integer-node TSC deposit is dyadic. The two large
+        # sheets cancel exactly and cannot neutralize a unit background.
+        function stack(balanced, empty = false)
+            rows = [
+                sheet(sign, 0x1p65; empty),
+                sheet(sign, 0.0; empty = true),
+                sheet(-sign, 0x1p65; empty),
+                sheet(-sign, balanced ? 1.0 : 0.0; empty),
+            ]
+            return cuda_implicit_electrostatic_stepper(
+                n,
+                8.0,
+                rows;
+                dt = 1,
+                background_charge = sign,
+            )
+        end
+        @test_throws "neutrality tolerance" init!(stack(false))
+        st = init!(stack(true))
+        @test all(iszero, snap(st).fields.rho)
+        s = snap(step!(st))
+        @test all(iszero, s.fields.rho)
+        @test all(iszero, s.impulse)
+        mktempdir() do dir
+            path = joinpath(dir, "signed")
+            save_checkpoint(path, st)
+            dest = stack(false, true)
+            load_checkpoint!(dest, path)
+            @test isequal(snap(dest), s)
+            bad = deepcopy(s)
+            fill!(bad.species[end].weight, 0.0)
+            serialize(path, bad)
+            @test_throws ArgumentError load_checkpoint!(dest, path)
+            @test isequal(snap(dest), s)
+        end
+
+        # The two small sheets carry the same current. The two large
+        # sheets cancel. Every face sees the full signed impulse 1/8.
+        rows = [
+            sheet(sign, 0.5; velocity = 1 / 8),
+            sheet(-sign, 0.5; velocity = -1 / 8),
+            sheet(sign, 0x1p65; velocity = 1 / 8),
+            sheet(-sign, 0x1p65; velocity = 1 / 8),
+        ]
+        moving = init!(cuda_implicit_electrostatic_stepper(n, 8.0, rows; dt = 1, mean_electric = 1))
+        state = snap(step!(moving))
+        @test state.impulse == fill(sign / 8, n)
+        @test state.fields.Ex == fill(1 - sign / 8, n)
+        @test all(iszero, state.fields.rho)
+        work = cuda_implicit_electrostatic_host_diagnostics(moving).latest.work
+        @test work.path == work.grid == sign * (1 - sign / 16)
+        @test work.field == -work.grid
+
+        # Gauss admits the alternating field with either bias, but
+        # the smaller prescribed mean disappears in binary64 storage.
+        positive = [isodd(i) ? 0x1p65 : 0.0 for i = 1:n]
+        function alternating(bias)
+            pair = [sheet(sign, positive), sheet(-sign, reverse(positive))]
+            return cuda_implicit_electrostatic_stepper(n, 8.0, pair; dt = 1, mean_electric = bias)
+        end
+        @test_throws "initial mean Ex" init!(alternating(sign))
+        bias = sign * 0x1p14
+        held = snap(init!(alternating(bias)))
+        @test sum(Rational{BigInt}, held.fields.Ex) == n * bias
+    end
+end

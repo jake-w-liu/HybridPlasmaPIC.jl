@@ -2162,6 +2162,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P18 uniform currents, A214.** [Current centering](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/README.md) excluded four further states on CUDA.jl 6.6.0. Two independent high-precision calculations confirmed the original violation. Each CUDA version passed 5,550 assertions with this and the accompanying electrostatic changes. A218 has reproduced valid states that the first transform incorrectly rejects.
 
+**P14 implicit electrostatic sources, A214.** [Signed impulse controls](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/README.md#electrostatic-cancellation) reproduced cancellation across integer-node TSC populations. Residual buffers now carry the low word and its enclosure between species. The initial signed mean check also runs on first-opening replay. Three of 20 initial timings exceeded 1.5×. The 13-pair repeat stayed below 1.5× in every case, with the worst ratio 1.475 at initialization. A218 identified an additional error in the Gauss spacing product.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

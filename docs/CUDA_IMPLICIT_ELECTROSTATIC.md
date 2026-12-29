@@ -15,7 +15,24 @@ represent the same integer time. The two transverse velocities are constant.
 The optional `background_charge` is a fixed uniform charge density, and
 `mean_electric` sets the initial longitudinal electric mean. Initialization
 uses a resident prefix sum for Gauss's law and verifies the full,
-unprojected charge, including its mean.
+unprojected charge, including its mean. The solver also sums the
+initial electric field in signed integer bins. A nonzero prescribed
+mean must retain its sign in the stored field. The mean error must
+be at most `atol + rtol * max(1, abs(mean_electric))`. This check
+also applies to the first opening on restart.
+
+[Charge and face impulse assembly](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/README.md#electrostatic-cancellation)
+carry a second word and directed
+bounds on the remaining error across particle populations. This
+prevents a pair of large opposing streams from erasing a resolved
+background or current. The solver keeps the original ordered sum when
+its error in `dx * rho` or the face impulse is bounded by both the
+configured local tolerance and 16 machine epsilons times the larger
+of one and the absolute scaled sum. Otherwise it checks a corrected
+sum against both limits. An unresolved sum rejects the operation.
+The checks apply to the represented shape contributions. Earlier
+schema 1 records must reproduce their original closing state and work
+after these checks.
 
 ## Coupled midpoint
 

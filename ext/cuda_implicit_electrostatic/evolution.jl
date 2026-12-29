@@ -240,10 +240,23 @@ function _cie_sort!(st, openings)
     return nothing
 end
 
+function _cie_accumulator(st, s)
+    (; atol, rtol) = st.configuration
+    return (;
+        first = s == 1,
+        last = s == length(st.species),
+        tail = st.gauss,
+        lo = st.continuity,
+        hi = st.residual,
+        atol,
+        rtol,
+    )
+end
+
 function _cie_charge!(st, rho, species, orbits)
     (; n, L, dx, background) = st.configuration
     fill!(rho, background)
-    for (ps, w, (x, _)) in zip(species, st.motion, orbits)
+    for (s, (ps, w, (x, _))) in enumerate(zip(species, st.motion, orbits))
         _ch_launch!(
             st,
             "implicit electrostatic ordered charge",
@@ -257,6 +270,7 @@ function _cie_charge!(st, rho, species, orbits)
             w.offsets,
             L,
             dx,
+            _cie_accumulator(st, s),
         )
     end
     return nothing
@@ -310,6 +324,7 @@ function _cie_residuals!(st, species, openings, closings, E0, E1, I)
             w.pieces,
             w.keys,
             w.offsets,
+            _cie_accumulator(st, s),
         )
         vr = max(vr, _cie_max(w.residual))
         vs = max(vs, _cie_max(v0), _cie_max(v1))
@@ -400,6 +415,8 @@ function _cie_seed!(st, fields, species, openings)
     fields.Ex .= (st.prediction .- mean_prefix) .+ mean_electric
     fill!(st.candidate_impulse, 0.0)
     _cie_constraints(st, fields, fields, st.candidate_impulse)
+    _ciy_initial_mean_ok(st, (; E = (fields.Ex,)), mean_electric) ||
+        throw(ArgumentError("CUDA implicit electrostatic initial mean Ex exceeds tolerance"))
     return nothing
 end
 
