@@ -2116,6 +2116,16 @@ The two fourfold size increases now cost 4.62× and 4.25×.
 One double-work timing control failed. The four-call follow-up
 passed all six comparisons. Wider resource qualification remains open.
 
+**P18 and M034, axial recovery experiment.** Two independent
+[runs of the stalled axial update](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/recovery/README.md) matched all 14 output
+files byte for byte. The trial preserved 27,171 accepted steps
+and admitted 699 more openings and 697 continuations without
+enlarging any solver budget. Four openings and 119 continuations
+reversed the sign of kinetic energy change. The total change also
+reversed in 132 continuations. Work agreed in sign throughout.
+The 256-bit references and discrete endpoint bounds explain the
+limitation. The package solver remains unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

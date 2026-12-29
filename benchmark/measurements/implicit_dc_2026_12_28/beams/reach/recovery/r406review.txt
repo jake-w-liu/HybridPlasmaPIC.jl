@@ -1,0 +1,68 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r406b-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r406b-src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<scratch>\\r406bdep\\Project.toml"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+Test Summary:                                  | Pass  Total  Time
+Signed nearest energy with mixed dyadic masses |  384    384  1.2s
+cnt = [60, 180]
+Test Summary:                          | Pass  Total   Time
+Nonlinear budget and rollback controls | 1441   1441  10.7s
+good = [496, 442, 442]
+ 15.675605 seconds (45.57 M allocations: 2.494 GiB, 5.38% gc time, 41.22% compilation time)
+name = :main
+length(lost) = 0
+length(changed) = 0
+length(won) = 96
+  3.478403 seconds (18.37 M allocations: 902.262 MiB, 9.84% gc time, 66.82% compilation time)
+name = :one
+length(lost) = 0
+length(changed) = 0
+length(won) = 567
+  7.462236 seconds (52.61 M allocations: 1.958 GiB, 11.83% gc time)
+name = :two
+length(lost) = 0
+length(changed) = 0
+length(won) = 554
+  6.402444 seconds (49.99 M allocations: 1.890 GiB, 12.20% gc time)
+name = :three
+length(lost) = 0
+length(changed) = 0
+length(won) = 179
+  2.237686 seconds (16.19 M allocations: 625.938 MiB, 12.32% gc time)
+name = :main
+length(gains) = 48
+name = :one
+length(gains) = 284
+name = :two
+length(gains) = 277
+name = :three
+length(gains) = 90
+ 16.184334 seconds (223.66 M allocations: 7.465 GiB, 16.98% gc time, 4.30% compilation time)
+Unfinished one,1677,2,unresolved_line_search
+Unfinished three,173,2,unresolved_line_search
+(group = "main", step = 1, accepted = 48, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 0, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 0.49124030568635935, max_velocity_eps_ideal = 0.49124030568635935, max_relative_kinetic = 0.557056698434186, max_relative_particle = 0.00624753606467876, any_marker_reversed_or_missed = 0)
+(group = "main", step = 2, accepted = 48, kinetic_local = 9, kinetic_ideal = 9, work_local = 0, work_ideal = 0, total_local = 18, total_ideal = 18, kinetic_vs_particle = 9, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 9, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 3, sign_cost_over_one = 0, minimum_over_half = 9, max_velocity_eps = 0.9868298603597558, max_velocity_eps_ideal = 1.2772765561251218, max_relative_kinetic = 80.42299129497795, max_relative_particle = 6.113828978571156e-5, any_marker_reversed_or_missed = 0)
+(group = "main", row = 88, k = 767.0929956994951, ref = -9.658361291923827, work = -9.658285832391817, best = 0.8394219973242131, signed = 0.8394219973242131, same_signed = 0.9056315475706789)
+(group = "main", row = 112, k = 767.092995710671, ref = -9.658367582060327, work = -9.658347160758392, best = 0.8394221034455331, signed = 0.8394221034455331, same_signed = 0.9040138798274681)
+(group = "main", row = 136, k = 767.0929956994951, ref = -9.658324160198179, work = -9.65891465361953, best = 0.8394213799771204, signed = 0.8394213799771204, same_signed = 0.9056311847682478)
+(group = "main", row = 312, k = 1532.311970114708, ref = -35.81272936864256, work = -35.812780652527834, best = 0.8000827935338296, signed = 0.8000827935338296, same_signed = Inf)
+(group = "main", row = 336, k = 1532.311970114708, ref = -35.812714264899284, work = -35.812745524190866, best = 0.8000835527052281, signed = 0.8000835527052281, same_signed = Inf)
+(group = "main", row = 360, k = 1532.311970114708, ref = -35.812729478850756, work = -35.814305431488336, best = 0.8000827879943501, signed = 0.8000827879943501, same_signed = Inf)
+(group = "main", row = 1176, k = 3068.3719827979803, ref = -38.63344516769531, work = -38.63314332956727, best = 0.8394219973242131, signed = 0.8394219973242131, same_signed = 0.9056315475706789)
+(group = "main", row = 1200, k = 3068.371982842684, ref = -38.63347032824131, work = -38.63338864303357, best = 0.8394221034455331, signed = 0.8394221034455331, same_signed = 0.9040138798274681)
+(group = "main", row = 1224, k = 3068.3719827979803, ref = -38.633296640792715, work = -38.63565861447812, best = 0.8394213799771204, signed = 0.8394213799771204, same_signed = 0.9056311847682478)
+(group = "one", step = 1, accepted = 284, kinetic_local = 2, kinetic_ideal = 2, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 2, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (2, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 1.8974422360914225, max_velocity_eps_ideal = 1.8974422360914225, max_relative_kinetic = 1.2739833575594464, max_relative_particle = 0.028929646676607135, any_marker_reversed_or_missed = 0)
+(group = "one", row = 2453, k = -54.97762265443953, ref = 871.8629921384302, work = 884.215885549257, best = 0.10676035257948219, signed = 0.10676035257948219, same_signed = 1.2825098732668823)
+(group = "one", row = 3745, k = -16.404500503336294, ref = 236.38549739115433, work = 235.1924381289757, best = 0.009113761905855946, signed = 0.009113761905855946, same_signed = 0.010862285016722152)
+(group = "one", step = 2, accepted = 283, kinetic_local = 51, kinetic_ideal = 51, work_local = 0, work_ideal = 0, total_local = 53, total_ideal = 53, kinetic_vs_particle = 51, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 37, over_two_eps = 1, over_two_eps_ideal = 3, zero = (0, 0, 0), cumulative = (5, 0, 6), impossible_sign_in_box = 0, impossible_sign_same_mean = 16, sign_cost_over_one = 8, minimum_over_half = 33, max_velocity_eps = 3.5787654148137076, max_velocity_eps_ideal = 3.6209434184521125, max_relative_kinetic = 3489.7230768491804, max_relative_particle = 0.008629588351377504, any_marker_reversed_or_missed = 0)
+(group = "two", step = 1, accepted = 277, kinetic_local = 2, kinetic_ideal = 2, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 2, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (2, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 2, sign_cost_over_one = 1, minimum_over_half = 1, max_velocity_eps = 1.9095255398793254, max_velocity_eps_ideal = 1.9095255398793254, max_relative_kinetic = 1.710617369617618, max_relative_particle = 0.05571439073034368, any_marker_reversed_or_missed = 0)
+(group = "two", row = 1369, k = -19.016863160948958, ref = 1570.3180082982196, work = 1567.379157739662, best = 1.0096380732708259, signed = 1.0229751981280413, same_signed = Inf)
+(group = "two", row = 3469, k = -125.28870981328168, ref = 6775.805233345991, work = 6786.574084094555, best = 0.07265884422171323, signed = 0.07265884422171323, same_signed = Inf)
+(group = "two", step = 2, accepted = 277, kinetic_local = 48, kinetic_ideal = 48, work_local = 0, work_ideal = 0, total_local = 50, total_ideal = 50, kinetic_vs_particle = 48, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 34, over_two_eps = 3, over_two_eps_ideal = 5, zero = (8, 0, 0), cumulative = (8, 0, 8), impossible_sign_in_box = 0, impossible_sign_same_mean = 14, sign_cost_over_one = 1, minimum_over_half = 14, max_velocity_eps = 103.22332654050393, max_velocity_eps_ideal = 103.3422622757365, max_relative_kinetic = 1288.1947851107057, max_relative_particle = 0.09810629058747522, any_marker_reversed_or_missed = 0)
+(group = "three", step = 1, accepted = 90, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 0, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 1.8484648043476162, max_velocity_eps_ideal = 1.8484648043476162, max_relative_kinetic = 0.9176584345288757, max_relative_particle = 0.029878768203061457, any_marker_reversed_or_missed = 0)
+(group = "three", step = 2, accepted = 89, kinetic_local = 11, kinetic_ideal = 11, work_local = 0, work_ideal = 0, total_local = 11, total_ideal = 11, kinetic_vs_particle = 11, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 8, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (1, 0, 1), impossible_sign_in_box = 0, impossible_sign_same_mean = 2, sign_cost_over_one = 0, minimum_over_half = 3, max_velocity_eps = 1.9198729885501848, max_velocity_eps_ideal = 1.9183967742957364, max_relative_kinetic = 2764.22606939699, max_relative_particle = 0.00039271496482973234, any_marker_reversed_or_missed = 0)
+exit = 0

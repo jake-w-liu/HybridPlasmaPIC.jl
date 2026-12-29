@@ -1,0 +1,12 @@
+main retained 9828 gained 96 residual calls 121457 122810
+one retained 7557 gained 567 residual calls 109140 138322
+two retained 7367 gained 554 residual calls 109460 137923
+three retained 2419 gained 179 residual calls 36646 46235
+Step 1 accepted 699
+local opposite signs for kinetic, work, total 4 0 0
+ideal opposite signs for kinetic, work, total 4 0 0
+zero kinetic changes 0
+Step 2 accepted 697
+local opposite signs for kinetic, work, total 119 0 132
+ideal opposite signs for kinetic, work, total 119 0 132
+zero kinetic changes 8

@@ -1,0 +1,45 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r406b-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r406b-src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<scratch>\\r406bdep\\Project.toml"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+name = :main
+tag = "new"
+n = 5400
+c1 = 5400
+c2 = 4524
+calls = 122810
+bytes = 6156510384
+elapsed = 16.70361809999993
+100.060554 seconds (286.51 M allocations: 14.998 GiB, 5.22% gc time, 11.51% compilation time)
+name = :one
+tag = "new"
+n = 4800
+c1 = 4361
+c2 = 3763
+calls = 138322
+bytes = 6215419988
+elapsed = 15.615277700000009
+ 69.139277 seconds (253.28 M allocations: 12.153 GiB, 6.18% gc time, 0.04% compilation time)
+name = :two
+tag = "new"
+n = 4800
+c1 = 4200
+c2 = 3721
+calls = 137923
+bytes = 6042510060
+elapsed = 14.681020400000005
+ 64.832591 seconds (246.43 M allocations: 11.877 GiB, 6.12% gc time)
+name = :three
+tag = "new"
+n = 1600
+c1 = 1400
+c2 = 1198
+calls = 46235
+bytes = 2039737184
+elapsed = 4.9026071000000115
+ 22.790134 seconds (83.45 M allocations: 3.988 GiB, 6.21% gc time)
+exit = 0

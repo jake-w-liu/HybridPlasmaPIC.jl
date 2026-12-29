@@ -1,0 +1,214 @@
+--- a/src/integrators/implicit_pic_nonlinear.jl
++++ b/src/integrators/implicit_pic_nonlinear.jl
+@@ -728,6 +728,109 @@
+     return Q(trial) <= (1 - Q(alpha) / 4) * Q(rho)
+ end
+
++# The initial axial field update can pass Armijo while every particle
++# remains at its streaming velocity. Try damping only if the subsequent
++# linear solve has already failed, including the fixed-velocity retry.
++function _implicit_em_stalled_kick(st, nv)
++    w = st.work
++    w.newton_iterations > 0 || return false
++    all(a -> all(iszero, a), w.old.E) && all(a -> all(iszero, a), w.old.B) || return false
++    all(iszero, view(w.z, (nv+length(w.old.E[1])+1):length(w.z))) || return false
++    any(x -> abs(x) > w.tolerance, view(w.residual, 1:nv)) || return false
++    i = 0
++    for (s, ps) in enumerate(w.old_species)
++        w.mobile[s] || continue
++        for d = 1:3, v in ps.v[d]
++            i += 1
++            (d == 1 || iszero(v)) && v == w.z[i] || return false
++        end
++    end
++    return true
++end
++
++# At fixed axial velocities the current is independent of the trial field.
++# Alternate a single-rounded kick with the exact axial field solve to find
++# a target. Each deposit and each linear action uses the remaining budget.
++function _implicit_em_damped_kick!(st, A, delta, nv, start, limit)
++    w = st.work
++    u = w.solver.update
++    nearest = _boris_accuracy_mode()
++    remaining() = st.controls.max_linear - (w.linear_iterations - start)
++    remaining() >= 4 || return
++    try
++        copyto!(w.trial, w.z)
++        _implicit_hybrid_linear_tick!(st)
++        _implicit_pic_residual!(w.trial_residual, st, w.trial)
++        for pass = 1:4
++            remaining() >= 3 || return
++            _implicit_em_target!(u, w)
++            all(isfinite, view(u, 1:nv)) || return
++            copyto!(w.trial, 1, u, 1, nv)
++            _implicit_hybrid_linear_tick!(st)
++            _implicit_pic_residual!(w.trial_residual, st, w.trial)
++            for i in eachindex(w.old.E[1])
++                w.trial[nv+i] = fma(-w.h, w.endpoint.J[1][i], w.old.E[1][i])
++            end
++            _implicit_hybrid_linear_tick!(st)
++            candidate = _implicit_pic_final_residual!(w.trial_residual, st, w.trial)
++            if candidate[1] <= eps(Float32) &&
++               maximum(candidate) <= w.tolerance &&
++               !_implicit_em_missed_response(w, w.trial, w.trial_residual)
++                copyto!(w.endpoint.rho_n, w.old.rho_n)
++                _implicit_em_endpoint_gate(st, _implicit_em_trial_defects!(st))
++                break
++            end
++            pass == 4 && return
++        end
++        copyto!(u, w.trial)
++        for pass = 0:3
++            fraction = ldexp(1.0f0, -pass)
++            remaining() >= 1 || return
++            for i in eachindex(u)
++                delta[i] = fraction * _implicit_pic_quotient(u[i], w.z[i], A.scale[i], nearest)
++                w.trial[i] = _implicit_pic_shifted(w.z[i], 1.0f0, A.scale[i], delta[i], nearest)
++            end
++            all(isfinite, delta) && all(isfinite, w.trial) && w.trial != w.z || return
++            if iszero(pass)
++                w.trial == u || continue
++            else
++                # A short probe of the full target may see a different
++                # rounded charge. Reduce the particle part and solve the
++                # field row at its actual new current, leaving one quarter
++                # of the previous field residual as in the forcing policy.
++                remaining() >= 2 || return
++                _implicit_hybrid_linear_tick!(st)
++                _implicit_pic_residual!(w.trial_residual, st, w.trial)
++                for i in eachindex(w.old.E[1])
++                    j = nv + i
++                    e = fma(-w.h, w.endpoint.J[1][i], w.old.E[1][i])
++                    delta[j] =
++                        _implicit_pic_quotient(e, w.z[j], A.scale[j], nearest) +
++                        Float32(_IMPLICIT_PIC_LARGEST_REST) * w.residual[j]
++                    w.trial[j] = _implicit_pic_shifted(w.z[j], 1.0f0, A.scale[j], delta[j], nearest)
++                end
++                isone(_implicit_pic_probe_length(A, delta, true, true)) || continue
++            end
++            _implicit_hybrid_linear_tick!(st)
++            residual = _implicit_pic_linear_residual!(st, A, delta, true)
++            residual <= limit || continue
++            if pass > 0
++                # Only the full target may stop Newton. Require the actual
++                # intermediate iterate to reduce the original raw norm.
++                w.probe == w.trial || continue
++                rho = maximum(abs, w.probe_residual)
++                rho > w.tolerance && _implicit_pic_armijo(rho, maximum(abs, w.residual), 1.0f0) ||
++                    continue
++            end
++            return residual
++        end
++    catch err
++        _implicit_pic_trial_error(st, err) || rethrow()
++    end
++    return
++end
++
++
+ function _implicit_pic_solve!(
+     st::Union{ImplicitHybridStepper,_AbstractImplicitEM,ImplicitYeeEMPICStepper},
+     ::Type{T},
+@@ -752,6 +855,7 @@
+     end
+     nearest = _boris_accuracy_mode()
+     N, rest = I, T(_IMPLICIT_PIC_LARGEST_REST)
++    resolving_axial = false
+     for iteration = 0:controls.max_newton
+         rho <= w.tolerance && break
+         iteration == controls.max_newton && throw(_implicit_pic_failure(st, :nonlinear_limit))
+@@ -778,6 +882,18 @@
+         if st isa _AbstractImplicitEM && linear_residual > rhsnorm / 2
+             linear_residual =
+                 _implicit_em_refine!(st, A, N, delta, nv, start, linear_residual, rhsnorm / 2)
++        end
++        if st isa ImplicitEMPICStepper{1,Float32} && (
++            resolving_axial || (
++                isfinite(linear_residual) &&
++                linear_residual > rhsnorm / 2 &&
++                _implicit_em_stalled_kick(st, nv)
++            )
++        )
++            resolving_axial = true
++            block = _implicit_em_damped_kick!(st, A, delta, nv, start, rhsnorm / 2)
++            block === nothing && throw(_implicit_pic_failure(st, :linear_residual))
++            linear_residual = block
+         end
+         isfinite(linear_residual) && linear_residual <= rhsnorm / 2 ||
+             throw(_implicit_pic_failure(st, :linear_residual))
+--- a/test/models/implicit_em.jl
++++ b/test/models/implicit_em.jl
+@@ -581,6 +581,72 @@
+             @test abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+             @test r.energy_change == sum(r.defects)
+             @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps(T)
++            @test r.linear_iterations <= r.newton_iterations * st.controls.max_linear
++            @test r.residual_evaluations ==
++                  2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
++        end
++        check_restart(build, advance!)
++    end
++end
++
++@testset "A damped coupled correction after a stalled axial kick" begin
++    # The first accepted update can change just the field. At that
++    # iterate the scalar field residual looks small but the remaining
++    # kick of the lighter species exceeds the old nonlinear tolerance.
++    T = Float32
++    Q = Rational{BigInt}
++    for charge in (-1, 1), forcing in (false, true)
++        function build()
++            mass = T(2)^22
++            ps = [
++                ParticleSet{1,T}(3; q = charge * q, m) for
++                (q, m) in ((-1, mass), (1, mass), (1, mass / 4))
++            ]
++            for (s, p) in enumerate(ps)
++                p.x[1] .= (0, 1, 2)
++                p.weight .= (2048, 1, 2048) .* (1, 3 / 4, 1 / 4)[s]
++                s > 1 && (p.v[1] .= (1, 1, -1))
++            end
++            st = ImplicitEMPICStepper(
++                FourierGrid((3,), (T(3),)),
++                CIC(),
++                ps;
++                mobile = [false, true, true],
++                c = 2,
++                reduce_turns = true,
++                nonlinear_rtol = 0,
++                nonlinear_atol = 128eps(T),
++                component_forcing = forcing,
++                max_jv_shrink = 0,
++            )
++            init!(st, ps)
++            return st, ps
++        end
++        function advance!(st, ps)
++            first = iszero(st.step[])
++            h = first ? T(12) : T(12 / 16)
++            opening = copy(st.fields.E[1])
++            step!(st, ps, h)
++            r = st.last_report
++            if first
++                for s = 2:3, i = 1:3
++                    old = (1, 1, -1)[i]
++                    p = ps[s]
++                    ep = st.work.Ep[1][3(s-2)+i]
++                    full = T(old + Q(h) * Q(p.q) * Q(ep) / Q(p.m))
++                    @test p.v[1][i] < old
++                    @test abs(p.v[1][i] - full) <= eps(T)
++                end
++                @test r.velocity_residual <= eps(T)
++            end
++            @test r.delta_kinetic < 0 && r.particle_work < 0
++            target = Q.(opening) .- Q(h) .* Q.(st.fields.J[1])
++            for e in (st.work.z[19:21], st.fields.E[1])
++                @test maximum(abs, Q.(e) .- target) <= Q(r.scales[2]) * Q(r.tolerance)
++            end
++            @test max(r.velocity_residual, r.electric_residual, r.magnetic_residual) <= r.tolerance
++            @test max(r.continuity, r.gauss, r.magnetic_divergence) <= 256eps(T)
++            @test r.energy_change == sum(r.defects)
+             @test r.linear_iterations <= r.newton_iterations * st.controls.max_linear
+             @test r.residual_evaluations ==
+                   2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
