@@ -79,6 +79,34 @@ function change(record; changes...)
     return typeof(record)(fields...)
 end
 
+@testset "Every earlier wall step admits two exact source halves" begin
+    for T in (Float32, Float64)
+        mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 3, r_inner = 0.5, r_outer = 1, T)
+        ions = [ParticleSet{3,T}(18)]
+        load_toroidal_annulus_cold!(only(ions), mesh; number_density = 1)
+        beta0 = ntuple(_ -> zeros(T, mesh.n), 3)
+        st = init!(ToroidalAnnulusHybridPIC(mesh, ions; beta0, particle_boundary = :specular))
+        tick = nextfloat(zero(T))
+        step!(st, ions, 2tick)
+        step!(st, ions, 2tick)
+        saved = H._checkpoint_state(st)
+        # Three or five ticks require an odd first duration. Four ticks
+        # cannot cover three positive material flights, even at rest.
+        for (step, ticks) in ((2, 3), (2, 5), (3, 4))
+            time = ticks * tick
+            r = saved.last_report
+            tail = ntuple(i -> getfield(r, i + 2), fieldcount(typeof(r)) - 2)
+            last_report = H._TAHMaterialStepReport(time, step, tail...)
+            damaged = (; saved..., time, step, last_report)
+            @test_throws "cannot advance" H._restore_checkpoint_state!(st, damaged)
+            @test isequal(H._checkpoint_state(st), saved)
+        end
+        @test H._restore_checkpoint_state!(st, saved) === st
+        step!(st, ions, 2tick)
+        @test st.time == 6tick && st.step == 3
+    end
+end
+
 @testset "The earlier contacts fit their own budgets and transfers" begin
     st, ions = plasma(STEP; field = 0.0, particle_boundary = :specular, max_wall_contacts = 2)
     function edited(saved; changes...)

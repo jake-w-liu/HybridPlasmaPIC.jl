@@ -1121,6 +1121,16 @@ end
 # second normal binade this requires an even number of subnormal ticks.
 _tah_even_ticks(h::T) where {T} = h >= 2floatmin(T) || iseven(_fixed_clock_bits(h))
 
+# Every material duration has an exact half, so the accumulated clock does too.
+# Below 2floatmin, sums on this even lattice are exact. Above it, halving
+# preserves nearest rounding. Count the reachable clocks on that same lattice.
+function _tah_clock_interval(st, time, count, h)
+    st.material === nothing && return _step_clock_interval(time, count, h)
+    return _tah_even_ticks(time) &&
+           _tah_even_ticks(h) &&
+           _step_clock_interval(time / 2, count, h / 2)
+end
+
 _tah_ion_rf_clock(::Nothing) = nothing
 _tah_ion_rf_clock(phase::_TAHJointIonRFPhase) = first(phase.receivers)
 _tah_ion_rf_clock(phase) = _tah_ion_rf_receiver(phase)
@@ -1215,7 +1225,7 @@ function _tah_phase(
                 defect == report.stage_defect &&
                 rk == report.rk_defect ||
                 throw(ArgumentError("annular first completed interval/history is inconsistent"))
-        elseif !_step_clock_interval(time, count, h)
+        elseif !_tah_clock_interval(st, time, count, h)
             throw(ArgumentError("annular last interval cannot advance the recorded clock"))
         end
     end
