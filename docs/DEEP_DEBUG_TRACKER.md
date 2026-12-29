@@ -2917,6 +2917,14 @@ registered, 324 sparse and 62 schedule checks on Julia 1.13.6.
 One raw restore missed the time limit. The sum does not test
 the signed differences between neighboring surfaces.
 
+P15, A263. [A physical scatter control](../benchmark/measurements/cuda_slab_float32_2026_12_29/neutral/README.md)
+found that the original Float32 weight allowed ordinary TSC
+scatters of opposite sign to cancel. With weight 2¹²¹ both signs
+separately triggered the range check in all three logical widths.
+Each release passed 58 checks on one GPU. The independent review
+also reproduced the recorded wave reduction. P15 has scoped
+single-device evidence. Multi-rank science and scaling remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -120,11 +120,11 @@ function duplicate_ids(case)
     end
 end
 
-# A single pair travels half a period. Its finite individual charges divided
-# by dx overflow, so the neutral pair must cancel before atomic deposition.
+# A single pair travels half a period. Scattering either particle alone
+# would overflow, so the neutral pair must cancel before atomic deposition.
 function neutral_migration(case)
     extent, x, endpoint = neutral_path(case.T)
-    weight = case.T === Float64 ? 0x1p1016 : 0x1p120
+    weight = neutral_weight(case.T)
     pair_supply = (; PAIRS..., weight, capacity = 1, velocity = (2.0, 0.0, 0.0))
     options = (; case.options..., pair_supply)
     with_solver((; case..., options), Marker[]; extent) do st

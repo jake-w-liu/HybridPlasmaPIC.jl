@@ -1,0 +1,22 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", source = "<scratch>\\r684-src", mpi_started = false)
+(T = Float32, w = 1.329227995784916e36, slabs = 2, endpoint = 0.006288424f0, q = -1.0f0, matched_empty = true, plain_status = [0, 0, 0], plain_max = 2.0341143f38)
+(T = Float32, w = 1.329227995784916e36, slabs = 2, endpoint = 0.006288424f0, q = 1.0f0, matched_empty = true, plain_status = [0, 0, 0], plain_max = 0.0f0)
+(T = Float32, w = 1.329227995784916e36, slabs = 4, endpoint = 0.006288424f0, q = -1.0f0, matched_empty = true, plain_status = [0, 0, 0], plain_max = 2.0341143f38)
+(T = Float32, w = 1.329227995784916e36, slabs = 4, endpoint = 0.006288424f0, q = 1.0f0, matched_empty = true, plain_status = [0, 0, 0], plain_max = 0.0f0)
+(T = Float32, w = 1.329227995784916e36, slabs = 8, endpoint = 0.006288424f0, q = -1.0f0, matched_empty = true, plain_status = [0, 0, 0], plain_max = 2.0341143f38)
+(T = Float32, w = 1.329227995784916e36, slabs = 8, endpoint = 0.006288424f0, q = 1.0f0, matched_empty = true, plain_status = [0, 0, 0], plain_max = 0.0f0)
+(T = Float32, w = 2.658455991569832e36, slabs = 2, endpoint = 0.006288424f0, q = -1.0f0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 2.6963667f38)
+(T = Float32, w = 2.658455991569832e36, slabs = 2, endpoint = 0.006288424f0, q = 1.0f0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 2.6963667f38)
+(T = Float32, w = 2.658455991569832e36, slabs = 4, endpoint = 0.006288424f0, q = -1.0f0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 2.6963667f38)
+(T = Float32, w = 2.658455991569832e36, slabs = 4, endpoint = 0.006288424f0, q = 1.0f0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 2.6963667f38)
+(T = Float32, w = 2.658455991569832e36, slabs = 8, endpoint = 0.006288424f0, q = -1.0f0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 2.6963667f38)
+(T = Float32, w = 2.658455991569832e36, slabs = 8, endpoint = 0.006288424f0, q = 1.0f0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 2.6963667f38)
+(T = Float64, w = 7.022238808055922e305, slabs = 2, endpoint = 0.006288423947203067, q = -1.0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 0.0)
+(T = Float64, w = 7.022238808055922e305, slabs = 2, endpoint = 0.006288423947203067, q = 1.0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 0.0)
+(T = Float64, w = 7.022238808055922e305, slabs = 4, endpoint = 0.006288423947203067, q = -1.0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 0.0)
+(T = Float64, w = 7.022238808055922e305, slabs = 4, endpoint = 0.006288423947203067, q = 1.0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 0.0)
+(T = Float64, w = 7.022238808055922e305, slabs = 8, endpoint = 0.006288423947203067, q = -1.0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 0.0)
+(T = Float64, w = 7.022238808055922e305, slabs = 8, endpoint = 0.006288423947203067, q = 1.0, matched_empty = true, plain_status = [5, 1, 1], plain_max = 0.0)
+Test Summary:                                            | Pass  Total  Time
+MPI/CUDA neutral qualification discriminator, one device |   58     58  6.6s
+exit = 0

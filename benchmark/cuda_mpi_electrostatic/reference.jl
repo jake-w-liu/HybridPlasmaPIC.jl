@@ -143,6 +143,12 @@ function optical_depth(slot)
     return -log((Float64(word(a, b) >> 12) + 0.5) * 0x1p-52)
 end
 
+# At dx = 1/256 the Float64 charge density overflows before weighting.
+# Float32 evaluates in Float64 first. Even the smallest central TSC weight
+# (1/2) must overflow the Float32 store for an unpaired marker.
+neutral_weight(::Type{Float64}) = 0x1p1016
+neutral_weight(::Type{Float32}) = Float32(0x1p121)
+
 # At half a period the signed offset is exact for this 53-bit draw.
 # Adding half a period before taking the residue can lose a coordinate bit.
 function neutral_path(T = Float64)

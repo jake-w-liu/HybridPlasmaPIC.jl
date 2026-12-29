@@ -325,6 +325,23 @@ using HybridPlasmaPIC
 include("../../benchmark/cuda_mpi_electrostatic/reference.jl")
 end
 
+@testset "Unpaired slab migration control overflows in $T" for T in (Float64, Float32)
+    extent, _, endpoint = SlabReference.neutral_path(T)
+    n = SlabReference.CELLS
+    geo = (extent, extent / n, n, 1, n, TSC())
+    x = dev(T[endpoint])
+    weight = dev(T[SlabReference.neutral_weight(T)])
+    key = dev(UInt64[0x0000000100000001]) # slot 1, row 1
+    for s = 1:2
+        rho = dev(zeros(T, n + 3))
+        q = s == 1 ? -one(T) : one(T)
+        pair = (rho, x, weight, dev(UInt64[s]), copy(x), key, zero(UInt64), 1, s, q)
+        @test all(iszero, launch!(K._dcp_pair_charge!, pair..., geo..., 1))
+        @test all(iszero, Array(rho))
+        @test launch!(K._dcp_charge!, rho, x, weight, q, geo..., 1) == [5, 1, 1]
+    end
+end
+
 @testset "Arbitrary motion at a seam or slab cut with $shape" for shape in (CIC(), TSC())
     # Unit period and timestep make the displacement exactly the input
     # velocity. Round the wrapped coordinate only after exact division.

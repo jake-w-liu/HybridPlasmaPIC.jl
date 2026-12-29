@@ -650,8 +650,14 @@ for these two steps, with an absolute projected Gauss limit of
 `1024eps(Float64)`. The Float32 limits are `64eps(Float32)` at the same
 component scale and `64eps(Float32)` for absolute projected Gauss error.
 Both precisions retain the Float64 limit for optical depth.
-The extra neutral-pair control moves both partners half a period. Its individual
-charge densities overflow unless the coincident pair cancels before deposition.
+The extra neutral-pair control moves both partners half a period.
+The [individual scatter check](../benchmark/measurements/cuda_slab_float32_2026_12_29/neutral/README.md)
+requires each partner alone to overflow and the matched pair to
+leave every bin zero. At spacing 1/256 the Float32 control now
+uses weight 2¹²¹. A central TSC share of at least one half
+then exceeds the finite Float32 range, even when computed first
+in Float64. The previous weight of 2¹²⁰ allowed two ordinary
+scatters to cancel. Float64 still uses 2¹⁰¹⁶.
 
 Each writer checks the accepted and unchanged rebalance paths, saves the
 nonuniform layout and advances one more step. Readers start with empty
