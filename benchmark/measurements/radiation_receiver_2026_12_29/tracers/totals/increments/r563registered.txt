@@ -1,0 +1,23 @@
+[testset] depth=2 seconds=1.3 compile=1.3 name=The momentum decays exponentially at a frozen rate
+[testset] depth=2 seconds=1.2 compile=1.1 name=Every tier gives the exact factor for a Float16 particle at any optical depth
+[testset] depth=1 seconds=4.6 compile=4.4 name=particles/radiation_reaction.jl
+[testset] depth=2 seconds=9.7 compile=9.6 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=2 seconds=2.5 compile=2.5 name=Infeasible requests and altered plans are rejected
+[testset] depth=1 seconds=12.3 compile=12.1 name=models/empic_schedule_planning.jl
+[testset] depth=2 seconds=30.3 compile=29.9 name=Only accepted intervals can charge or cool a receiver
+[testset] depth=3 seconds=1.5 compile=1.5 name=common, K = 0, true
+[testset] depth=2 seconds=2.9 compile=2.8 name=The kicked and cooled electrons drive the field
+[testset] depth=1 seconds=33.8 compile=33.3 name=models/radiating_empic.jl
+[testset] depth=2 seconds=4.1 compile=3.9 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=6.9 compile=3.9 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=1.0 compile=0.2 name=The exact radiation clock agrees with earlier rounded field steps
+[testset] depth=2 seconds=1.4 compile=0.2 name=Changing both receiver totals cannot hide impossible transfers
+[testset] depth=2 seconds=3.0 compile=1.4 name=An empty species has no radiation work
+[testset] depth=2 seconds=2.0 compile=1.3 name=A zero-weight kick cannot deliver radiation or reset the cooling clock
+[testset] depth=2 seconds=2.5 compile=0.4 name=Cooling and collection respect the earlier kick calendar
+[testset] depth=2 seconds=1.2 compile=1.1 name=Invalid input and altered models are rejected
+[testset] depth=1 seconds=25.5 compile=13.7 name=models/radiating_empic_restart.jl
+[testset] depth=0 seconds=76.6 compile=63.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4296   4296  1m16.6s
+exit = 0

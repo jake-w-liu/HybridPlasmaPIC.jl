@@ -2438,6 +2438,10 @@ Private work from an unfinished review suggested checking which fractions a stag
 
 The [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/a4704b93-6.4.1.txt) and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/a4704b93-6.txt) standalone suites each passed 102,169 assertions across the same 58 device files on the RTX PRO 4000 Blackwell. Both used Julia 1.13.5 outside MPI. Wall times in the test harness were 51m30s and 49m27s while the runs overlapped. This revision includes implicit common substeps. Later divergence, transfer and gather work requires separate runs.
 
+#### Radiation observation costs
+
+[Reusing the verified receiver increment](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/totals/increments/README.md) saved 455 allocations for a ledger query at step 4,096. The median time fell from 4.603 to 1.715 ms in that comparison. Each step incurred one additional allocation. The exact history continued growing, and no integration speedup is claimed. Both readers and all nine continuations matched the original state. The initial test command referenced a nonexistent calendar selector. The corrected scheduling, radiation and restart selection passed 4,296 assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

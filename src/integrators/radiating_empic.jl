@@ -738,8 +738,8 @@ end
 function radiation_ledger(st::RadiatingEMPICStepper)
     _acquire_radiating_empic!(st)
     try
-        _validate_radiating_empic_boundary(st)
-        return _radiating_ledger_snapshot(st)
+        increment = _validate_radiating_empic_boundary(st)
+        return _radiating_ledger_snapshot(st, increment)
     finally
         st.busy[] = false
     end
@@ -755,11 +755,11 @@ An exception propagates to the caller and does not retry or undo a step.
 function radiation_ledger(observer, st::RadiatingEMPICStepper)
     _acquire_radiating_empic!(st)
     snapshot = try
-        _validate_radiating_empic_boundary(st)
+        increment = _validate_radiating_empic_boundary(st)
         (
             source_clock = st.source_clock,
             source_phase = deepcopy(st.source_phase),
-            radiation = _radiating_ledger_snapshot(st),
+            radiation = _radiating_ledger_snapshot(st, increment),
         )
     finally
         st.busy[] = false
@@ -771,9 +771,10 @@ function electromagnetic_diagnostics(st::RadiatingEMPICStepper, species::Abstrac
     _acquire_radiating_empic!(st)
     try
         _validate_radiating_empic_binding(st, species)
-        _validate_radiating_empic_boundary(st)
+        increment = _validate_radiating_empic_boundary(st)
         diagnostic = electromagnetic_diagnostics(st.inner, st.species)
-        source = (radiation = _radiating_ledger_snapshot(st), source_clock = st.source_clock)
+        source =
+            (radiation = _radiating_ledger_snapshot(st, increment), source_clock = st.source_clock)
         st.variable_dt && (source = merge(source, (source_phase = deepcopy(st.source_phase),)))
         return merge(diagnostic, source)
     finally

@@ -35,7 +35,7 @@ _empic_receiver_energy(total) = total.absorbed.energy - total.released
 _empic_radiation_difference(a, b) =
     (energy = a.energy - b.energy, momentum = map(-, a.momentum, b.momentum))
 
-function _empic_receiver_advance(config, before, incident, elapsed)
+function _empic_receiver_increment(config, before, incident, elapsed)
     # Cool only the opening inventory. An empty receiver cannot build
     # credit against future absorption, even if no kick was due.
     opening = _empic_receiver_energy(before)
@@ -44,10 +44,19 @@ function _empic_receiver_advance(config, before, incident, elapsed)
     energy = min(available, config.fraction * incident.energy)
     share = iszero(energy) ? zero(energy) : energy / incident.energy
     absorbed = (energy = energy, momentum = map(p -> share * p, incident.momentum))
+    return (; absorbed, released)
+end
+
+function _empic_receiver_add(before, increment)
     return (
-        absorbed = _add_empic_radiation(before.absorbed, absorbed),
-        released = before.released + released,
+        absorbed = _add_empic_radiation(before.absorbed, increment.absorbed),
+        released = before.released + increment.released,
     )
+end
+
+function _empic_receiver_advance(config, before, incident, elapsed)
+    increment = _empic_receiver_increment(config, before, incident, elapsed)
+    return _empic_receiver_add(before, increment)
 end
 
 function _empic_receiver_macro_clock(st)
@@ -213,7 +222,7 @@ function _validate_empic_receiver(
     if iszero(step)
         history == _empty_empic_receiver(config) ||
             throw(ArgumentError("initial radiation receiver must be empty"))
-        return nothing
+        return history.before
     end
     before = history.before
     incident = _empic_radiation_difference(ledger.total, ledger.last)
@@ -294,18 +303,21 @@ function _validate_empic_receiver(
     _empic_collection(st.inner).schedule isa _EMPICCoupledSchedule ||
         _empic_receiver_energy_units(config, before) ||
         throw(ArgumentError("radiation receiver totals cannot arise from the configured rates"))
-    history.after == _empic_receiver_advance(config, before, ledger.last, elapsed) ||
+    # Reuse the verified transfer in the receipt. Subtracting two long
+    # momentum histories would repeat a large rational reduction.
+    increment = _empic_receiver_increment(config, before, ledger.last, elapsed)
+    history.after == _empic_receiver_add(before, increment) ||
         throw(ArgumentError("radiation receiver latest cooling and absorption do not replay"))
-    return nothing
+    return increment
 end
 
-function _empic_receiver_receipt(config, history, ledger)
-    before, after = history.before, history.after
-    absorbed = _empic_radiation_difference(after.absorbed, before.absorbed)
+function _empic_receiver_receipt(config, history, ledger, increment)
+    after = history.after
+    absorbed = increment.absorbed
     last = (;
         absorbed,
         escaped = _empic_radiation_difference(ledger.last, absorbed),
-        released = after.released - before.released,
+        released = increment.released,
     )
     total = (
         absorbed = after.absorbed,
@@ -315,10 +327,10 @@ function _empic_receiver_receipt(config, history, ledger)
     return (; config, stored_energy = _empic_receiver_energy(after), last, total)
 end
 
-function _radiating_ledger_snapshot(st)
+function _radiating_ledger_snapshot(st, increment)
     st.receiver === nothing && return deepcopy(st.ledger)
     history = st.receiver_history
     history === nothing && throw(ArgumentError("radiation receiver lacks its accepted inventory"))
-    receiver = _empic_receiver_receipt(st.receiver, history, st.ledger)
+    receiver = _empic_receiver_receipt(st.receiver, history, st.ledger, increment)
     return deepcopy((; st.ledger..., receiver))
 end

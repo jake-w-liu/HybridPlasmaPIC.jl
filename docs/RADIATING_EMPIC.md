@@ -207,6 +207,10 @@ repeatedly frees just enough capacity to accept part of each transfer,
 successive factors `A/E` can introduce new denominator factors. The stored
 receipt, checkpoint size and cost of later steps can then grow with the
 number of accepted steps, even at fixed mesh and particle count.
+The public reports reuse the latest verified increment. In a
+[4,096-step cooled run](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/totals/increments/README.md),
+this saved 6,897,344 allocated bytes per ledger query. The exact
+receiver history itself still occupied 1,011,120 bytes.
 
 ```julia
 sample = radiation_ledger(state) do snapshot

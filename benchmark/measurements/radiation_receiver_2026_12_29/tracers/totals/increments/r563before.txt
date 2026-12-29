@@ -1,0 +1,34 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r562-src\\src\\HybridPlasmaPIC.jl"
+((Sys.cpu_info())[1]).model = "Intel(R) Core(TM) Ultra 7 265K"
+(name = :cool, i = 32, partial = 32, bits = (8036, 8040, 1), eq = false, ratbits = 4, sz = 8592, reduced = 4664, peak = 0x0000000037f00000)
+BENCH cool 32 step 274.4 248646 5561 0.0 diag 324.7 246899 2703 0.0 ledger 54.0 49831 864 0.0 validate 16.7 16552 447 0.0
+WALL cool 32 file 13852 14301 allocations 478183 552471 637195 657266 ms 13.6594 14.0307 4.0623 4.0748
+(name = :cool, i = 512, partial = 512, bits = (127057, 127060, 1), eq = false, ratbits = 6, sz = 127632, reduced = 64184, peak = 0x0000000037f00000)
+BENCH cool 512 step 570.1 367646 5573 0.0 diag 449.20000000000005 647307 2708 0.0 ledger 375.5 450239 869 0.0 validate 95.9 76088 448 0.0
+WALL cool 512 file 173802 174251 allocations 1025207 1437079 1380403 1558147 ms 31.5704 44.5165 8.8684 9.013399999999999
+(name = :cool, i = 2048, partial = 2048, bits = (506755, 506741, 1), eq = false, ratbits = 22, sz = 507288, reduced = 254024, peak = 0x000000003bb75000)
+BENCH cool 2048 step 1027.3999999999999 2261206 5620 0.0 diag 3113.1000000000004 5773947 2940 0.0 ledger 1924.0 5576879 1101 0.0 validate 533.0 1025888 454 0.0
+WALL cool 2048 file 683952 684409 allocations 8711304 10841352 8539887 9227871 ms 58.861200000000004 63.2597 31.362599999999997 29.4562
+(name = :cool, i = 4096, partial = 4096, bits = (1010553, 1010562, 1), eq = false, ratbits = 4, sz = 1011120, reduced = 505952, peak = 0x000000003bb75000)
+BENCH cool 4096 step 1881.3 4276942 5658 0.0 diag 5745.9 11927491 3140 0.0 ledger 4603.4 11730423 1301 0.0 validate 1024.3999999999999 2033768 460 0.0
+WALL cool 4096 file 1360976 1361425 allocations 34877935 39084943 23649105 25018319 ms 113.39009999999999 153.3603 64.81689999999999 49.956
+(name = :sealed, i = 32, partial = 1, bits = (267, 268, 1), eq = false, ratbits = 1, sz = 992, reduced = 816, peak = 0x000000003bb75000)
+BENCH sealed 32 step 462.1 241638 5501 0.0 diag 256.0 229523 2648 0.0 ledger 38.4 32455 809 0.0 validate 10.6 11272 397 0.0
+WALL sealed 32 file 3336 3785 allocations 426631 471575 605443 614954 ms 16.4484 18.6722 3.5706 4.2221
+(name = :sealed, i = 512, partial = 1, bits = (267, 268, 1), eq = false, ratbits = 1, sz = 992, reduced = 816, peak = 0x000000003bb75000)
+BENCH sealed 512 step 344.7 241726 5513 0.0 diag 328.1 229595 2649 0.0 ledger 20.8 32527 810 0.0 validate 9.4 11288 398 0.0
+WALL sealed 512 file 3354 3803 allocations 422352 467264 605707 615074 ms 21.5306 14.3454 3.8564 4.0109
+(name = :pulse, i = 32, partial = 16, bits = (4076, 4075, 1), eq = false, ratbits = 2, sz = 4776, reduced = 2696, peak = 0x000000003bb75000)
+BENCH pulse 32 step 858.1 495506 8449 0.0 diag 820.0 490303 7697 0.0 ledger 133.7 121983 2488 0.0 validate 100.3 95616 2092 0.0
+WALL pulse 32 file 8761 9210 allocations 4153322 4212538 4179117 7006134 ms 29.727300000000003 26.2908 21.1579 56.5999
+(name = :pulse, i = 512, partial = 256, bits = (63839, 63850, 1), eq = false, ratbits = 9, sz = 64552, reduced = 32584, peak = 0x000000003bb75000)
+BENCH pulse 512 step 878.9 555130 8451 0.0 diag 827.4000000000001 609967 7713 0.0 ledger 220.29999999999998 241583 2495 0.0 validate 155.7 125552 2099 0.0
+WALL pulse 512 file 48958 49399 allocations 4413883 4606203 4502846 4649244 ms 20.498700000000003 24.7577 14.1011 11.9858
+(name = :pulse, i = 2048, partial = 1024, bits = (254619, 254625, 1), eq = false, ratbits = 10, sz = 255336, reduced = 127976, peak = 0x000000004234e000)
+BENCH pulse 2048 step 926.4 746914 8505 0.0 diag 930.9 1402151 7718 0.0 ledger 409.8 1033783 2502 0.0 validate 132.5 220952 2100 0.0
+WALL pulse 2048 file 177156 177605 allocations 5241546 5639914 6141754 6417432 ms 43.371399999999994 49.7557 25.0401 22.3671
+exit = 0

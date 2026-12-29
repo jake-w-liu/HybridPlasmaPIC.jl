@@ -1,0 +1,43 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r563-src\\src\\HybridPlasmaPIC.jl"
+((Sys.cpu_info())[1]).model = "Intel(R) Core(TM) Ultra 7 265K"
+(name = :cool, i = 32, partial = 32, bits = (8036, 8040, 1), eq = false, ratbits = 4, sz = 8592, reduced = 4664, peak = 0x000000003743f000)
+BENCH cool 32 step 376.4 248774 5562 0.0 diag 238.6 245491 2662 0.0 ledger 35.3 48407 823 0.0 validate 17.5 16648 448 0.0
+WALL cool 32 file 13852 14301 allocations 478295 552631 637147 655019 ms 28.5169 40.0114 5.6235 5.8424000000000005
+EQUAL cool_32 baseline every leaf, diagnostics, raw and archive continued
+(name = :cool, i = 512, partial = 512, bits = (127057, 127060, 1), eq = false, ratbits = 6, sz = 127632, reduced = 64184, peak = 0x000000003743f000)
+BENCH cool 512 step 505.40000000000003 367662 5574 0.0 diag 521.0 483595 2663 0.0 ledger 180.1 286527 824 0.0 validate 90.9 76184 449 0.0
+WALL cool 512 file 173802 174251 allocations 1025415 1437079 1378236 1560282 ms 19.5529 31.6069 6.819000000000001 9.875200000000001
+EQUAL cool_512 baseline every leaf, diagnostics, raw and archive continued
+(name = :cool, i = 2048, partial = 2048, bits = (506755, 506741, 1), eq = false, ratbits = 22, sz = 507288, reduced = 254024, peak = 0x000000003b89e000)
+BENCH cool 2048 step 1375.5 2261222 5621 0.0 diag 970.0 2636819 2679 0.0 ledger 1052.0 2439751 840 0.0 validate 508.69999999999993 1025984 455 0.0
+WALL cool 2048 file 683952 684405 allocations 8715631 10845503 8539903 9227871 ms 57.01 64.8871 22.139499999999998 38.1002
+EQUAL cool_2048 baseline every leaf, diagnostics, raw and archive continued
+(name = :cool, i = 4096, partial = 4096, bits = (1010553, 1010562, 1), eq = false, ratbits = 4, sz = 1011120, reduced = 505952, peak = 0x000000003b89e000)
+BENCH cool 4096 step 2107.0 4277006 5659 0.0 diag 2806.7000000000003 5030147 2685 0.0 ledger 1715.3999999999999 4833079 846 0.0 validate 712.1 2033864 461 0.0
+WALL cool 4096 file 1360976 1361425 allocations 34878063 39085055 23649025 25018207 ms 125.9854 132.1222 54.2826 57.878600000000006
+EQUAL cool_4096 baseline every leaf, diagnostics, raw and archive continued
+(name = :sealed, i = 32, partial = 1, bits = (267, 268, 1), eq = false, ratbits = 1, sz = 992, reduced = 816, peak = 0x000000003b89e000)
+BENCH sealed 32 step 248.60000000000002 241750 5502 0.0 diag 263.5 228203 2609 0.0 ledger 22.099999999999998 31151 770 0.0 validate 8.2 11368 398 0.0
+WALL sealed 32 file 3344 3785 allocations 426631 471623 605523 615002 ms 15.272 13.8375 4.0573 4.4611
+EQUAL sealed_32 baseline every leaf, diagnostics, raw and archive continued
+(name = :sealed, i = 512, partial = 1, bits = (267, 268, 1), eq = false, ratbits = 1, sz = 992, reduced = 816, peak = 0x000000003b89e000)
+BENCH sealed 512 step 307.9 241790 5514 0.0 diag 265.2 228291 2610 0.0 ledger 23.099999999999998 31223 771 0.0 validate 7.9 11384 399 0.0
+WALL sealed 512 file 3354 3803 allocations 422368 467408 605659 613019 ms 18.976300000000002 22.384500000000003 5.036 4.2735
+EQUAL sealed_512 baseline every leaf, diagnostics, raw and archive continued
+(name = :pulse, i = 32, partial = 16, bits = (4076, 4075, 1), eq = false, ratbits = 2, sz = 4776, reduced = 2696, peak = 0x000000003b89e000)
+BENCH pulse 32 step 983.2 495586 8450 0.0 diag 853.4000000000001 489015 7658 0.0 ledger 153.8 120695 2449 0.0 validate 105.69999999999999 95712 2093 0.0
+WALL pulse 32 file 8761 9210 allocations 4153418 4212826 4179021 6909711 ms 18.3625 19.4056 11.9533 58.8475
+EQUAL pulse_32 baseline every leaf, diagnostics, raw and archive continued
+(name = :pulse, i = 512, partial = 256, bits = (63839, 63850, 1), eq = false, ratbits = 9, sz = 64552, reduced = 32584, peak = 0x000000003b89e000)
+BENCH pulse 512 step 1154.3 555322 8452 0.0 diag 748.7 608663 7674 0.0 ledger 154.6 240279 2456 0.0 validate 108.6 125648 2100 0.0
+WALL pulse 512 file 48950 49399 allocations 4413899 4623042 4502766 4650428 ms 28.558699999999998 31.565099999999997 10.6299 11.439
+EQUAL pulse_512 baseline every leaf, diagnostics, raw and archive continued
+(name = :pulse, i = 2048, partial = 1024, bits = (254619, 254625, 1), eq = false, ratbits = 10, sz = 255336, reduced = 127976, peak = 0x0000000040a38000)
+BENCH pulse 2048 step 1114.0 746962 8506 0.0 diag 756.5 990239 7673 0.0 ledger 358.5 621855 2457 0.0 validate 180.7 221048 2101 0.0
+WALL pulse 2048 file 177156 177613 allocations 5241594 5640170 6158177 6415928 ms 37.727700000000006 38.9153 21.6119 19.8936
+EQUAL pulse_2048 baseline every leaf, diagnostics, raw and archive continued
+exit = 0
