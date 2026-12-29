@@ -557,11 +557,20 @@ end
         before = state.receiver_history.before
         return replay(state, merge(before, (; released = before.released - capacity / 16)))
     end
+    # A loss to saturation forces one of the first two intervals to
+    # finish full. Saturation in interval two would leave 12/16 after
+    # the dry third interval. Earlier saturation costs at least 8/16
+    # in cooling. This edit leaves 11/16 and claims only 7/16 cooled.
+    function earlier(state)
+        opening = state.receiver_history.before
+        absorbed = merge(opening.absorbed, (; energy = 18capacity / 16))
+        return replay(state, (; absorbed, released = 7capacity / 16))
+    end
     fast = (; species_dt = [3 / 8, 0], event_budget = 16)
     check_restart(
         () -> beam(fast; variable_dt = false, receiver),
         (run...) -> advance(run, 1 / 4, 1 / 4, 1 / 4, 1 / 4);
-        refused = [calendar_error => shortfall],
+        refused = [calendar_error => shortfall, calendar_error => earlier],
     )
 
     # Even without a kick calendar, loss to saturation followed by

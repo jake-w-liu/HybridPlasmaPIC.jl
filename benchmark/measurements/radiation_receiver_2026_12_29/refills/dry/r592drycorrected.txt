@@ -1,0 +1,18 @@
+VERSION = v"1.13.6"
+pathof(HybridPlasmaPIC) = "<scratch>\\r592-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+86400 admissible sums retained
+163800 finite receiver histories retained
+rejected coordinated changes in both formats, clean continuations restored
+ledger calendar=false variable_dt=false median(us)=32.6 bytes=33447
+ledger calendar=false variable_dt=true median(us)=32.2 bytes=36591
+ledger calendar=true variable_dt=false median(us)=105.4 bytes=114623
+ledger calendar=true variable_dt=true median(us)=127.8 bytes=117663
+sort(collect(reachable)) = [(16, 4), (16, 8), (17, 5), (17, 8), (18, 6), (18, 8), (19, 7), (19, 8), (20, 8)]
+Test Summary:                     | Pass  Total  Time
+Exact chronology after saturation |   43     43  1.9s
+original = false
+impossible[] = 6
+Sys.maxrss() = 0x0000000046325000
+exit = 0

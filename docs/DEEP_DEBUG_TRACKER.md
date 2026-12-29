@@ -2534,6 +2534,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [The one-dimensional control](../benchmark/measurements/implicit_clouds_2026_12_29/axial/README.md) reproduced guide errors up to 2.71e35 times the input. Both axial rows now bypass the transform. The candidate retained all eight guides exactly and the joint CPU selection passed 8,108 assertions.
 
+#### Review 243, cooling after saturation
+
+[Enumerating the demand pairs](../benchmark/measurements/radiation_receiver_2026_12_29/refills/dry/README.md) exposed three impossible tank readings after a dry interval. Both readers now reject all three and leave the receiver and clock unchanged.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

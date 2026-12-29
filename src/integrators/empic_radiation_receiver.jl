@@ -170,6 +170,14 @@ function _empic_receiver_calendar(
         remaining = max(0, available - dry_steps * power * elapsed)
         stored <= remaining && (last >= elapsed || stored == remaining) ||
             throw(ArgumentError("radiation receiver cooling differs from its kick calendar"))
+        # If saturation lost part of the demand, a full receiver once
+        # existed. Below the inventory left by the dry tail from a full
+        # tank, that saturation must predate the last eligible interval.
+        # Count its cooling too. A complete drain costs at least capacity.
+        if stored < remaining && before.absorbed.energy < demand
+            before.released >= min(config.capacity, (dry_steps + 1) * power * elapsed) ||
+                throw(ArgumentError("radiation receiver cooling differs from its kick calendar"))
+        end
         # Only cooling through the interval of the last possible kick
         # can make space for more collection. Later cooling may drain
         # the tank completely but cannot fund a refill.

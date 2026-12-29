@@ -282,6 +282,10 @@ A kick of zero-weight tracers cannot supply a transfer or delay the start
 of those cooling intervals. Restore checks the saved particles, which
 can have different weights from the destination. Only cooling
 through that last kick interval can have freed space for another deposit.
+If capacity limited collection and the inventory is below what a full
+receiver would retain after those dry intervals, saturation must have
+occurred earlier. With d dry intervals this requires at least
+`min(Umax, (d+1) P Δt)` of cumulative cooling.
 When all earlier kicks with positive drag
 coefficients fell in the first macro interval, the opening absorption
 and momentum must match one deposit. This also holds for variable
