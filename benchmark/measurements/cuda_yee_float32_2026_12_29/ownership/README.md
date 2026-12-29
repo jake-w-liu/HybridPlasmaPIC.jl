@@ -56,8 +56,8 @@ and 18.08 to 25.87 ms. Recomputing the ES trajectory adds the same
 temporary device allocation as one step, 880 and 17,264 bytes.
 The two small-grid time ratios, 1.697 and 1.516, exceed 1.5.
 The layer writer reused resident candidate storage but added about
-466 kB of host allocation at each size. The exact energy and work
-reconstruction needs separate measurement.
+466 kB of host allocation at each size. [The paired reduction study](bins/README.md)
+measures the exact energy and work reconstruction separately.
 
 Use one BLAS and Julia thread, `--startup-file=no --threads=1,0
 --compiled-modules=existing -O1 --check-bounds=yes --heap-size-hint=1G`.

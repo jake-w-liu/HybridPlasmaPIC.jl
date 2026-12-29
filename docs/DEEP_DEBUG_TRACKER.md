@@ -2190,6 +2190,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 writer replay, audit 221.** [Regression and cost](../benchmark/measurements/cuda_yee_float32_2026_12_29/ownership/README.md) cover a neutral PCS chart, an unsupported periodic curl, modified implicit ES velocity and both signs of an interior field with the same conductive layer energy. On each runtime the three physical selections passed 10,917 assertions and the additional lifecycle driver passed 288. Two ES write medians at 64 cells exceeded the 1.5 ratio. Layer writers allocated about 466 kB more host memory per call.
 
+**P14 conductive layer reduction.** The [paired comparison](../benchmark/measurements/cuda_yee_float32_2026_12_29/ownership/bins/README.md) measured 99.2% lower allocation for ten exact sums and lower median step time at both sizes on each CUDA version. Per version, 1,393 field and receipt assertions, 58 paired checks and 288 lifecycle checks passed. Separate file tests still include a 1.573 archive-save ratio on 64 cells.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

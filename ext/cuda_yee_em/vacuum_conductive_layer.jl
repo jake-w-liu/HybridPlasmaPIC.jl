@@ -245,15 +245,19 @@ function _cyv_layer_tally!(status, bins, stages, nodes)
 end
 
 function _cyv_decode_binary_sum(receipt, slot, bound)
-    accumulator = BigInt(0)
+    # Grid-wide digits can exceed one bin's radix and a Windows C long.
+    # Accumulate only occupied powers, keeping the full signed 64-bit digit.
+    total, scratch = _CH._DyadicSum(), BigInt(0)
     base = (slot - 1) * _CYV_BIN_COUNT
-    for i = (base+_CYV_BIN_COUNT):-1:(base+1)
-        digit = receipt[i]
+    for j = 0:(_CYV_BIN_COUNT-1)
+        digit = receipt[base+j+1]
         0 <= digit <= bound ||
             throw(ArgumentError("$_CYV_CONTEXT integer energy receipt exceeds its bin bound"))
-        accumulator = (accumulator << _CYV_BIN_BITS) + digit
+        iszero(digit) && continue
+        power = j * _CYV_BIN_BITS - _CYV_SQUARE_QUANTUM
+        _CH._dyadic_add!(total, _CH._set_int64!(scratch, digit), power)
     end
-    return accumulator // (BigInt(1) << _CYV_SQUARE_QUANTUM)
+    return _CH._exact_rational(total)
 end
 
 function _cyv_layer_energies(st, fields)
