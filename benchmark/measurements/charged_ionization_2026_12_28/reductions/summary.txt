@@ -1,0 +1,12 @@
+Default exact matches 7/7. Level 1 exact matches 5/7. Different verified/gates.csv verified/wave.csv
+wave F 142 different, maximum absolute change 2.22044605e-16
+wave W 251 different, maximum absolute change 2.77555756e-16
+wave defect 49 different, maximum absolute change 2.22044605e-16
+gates observed 52 different, maximum absolute change 2.22044605e-15
+gates error 52 different, maximum absolute change 2.22044605e-15
+gates se 41 different, maximum absolute change 1.88044025e-15
+gates lower 13 different, maximum absolute change 1.25767452e-17
+gates upper 8 different, maximum absolute change 1.25767452e-17
+default both reductions recovered from the same fields, Float64.(worst) = [2.50803844559986e-16, 1.0831954696479273e-16]
+level1 both reductions recovered from the same fields, Float64.(worst) = [2.276770633390116e-16, 2.419876502680304e-16]
+Common field trace 97280 bytes e3b46f1ddfe82c5b70dc4d9e57543a4f62a39aac1bb998ba3a60ca1295fa0a33

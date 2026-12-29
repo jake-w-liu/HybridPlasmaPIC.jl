@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+(Base.JLOptions()).opt_level = 2
+digest = "e3b46f1ddfe82c5b70dc4d9e57543a4f62a39aac1bb998ba3a60ca1295fa0a33"
+precision(BigFloat) = 256
+Float64.(worst) = [2.50803844559986e-16, 1.0831954696479273e-16]
+Test Summary:     | Pass  Total  Time
+Fixed field input | 1029   1029  0.8s
+exit = 0

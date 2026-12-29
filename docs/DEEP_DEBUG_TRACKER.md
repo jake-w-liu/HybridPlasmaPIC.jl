@@ -2514,6 +2514,10 @@ The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_
 
 [MS-MPI on two, four and eight ranks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/amplified/README.md#distributed-repetition) passed 29,240 registered and 2,352 rotating-wave assertions on the amplified-curl source. The separate reference agreed on 1,692 acceptances and 866 final refusals. The 130 earlier refusals remain outside this comparison.
 
+#### Charged-wave output hashes
+
+[Independent observations of the same field trace](../benchmark/measurements/charged_ionization_2026_12_28/reductions/README.md) reproduced both versions of the field amplitude and energy. The default run matched all seven historical digests. The `-O1` run failed the two wave-table digests despite identical observed fields and all 108 unchanged gate decisions. The strict verifier still reports this distinction.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

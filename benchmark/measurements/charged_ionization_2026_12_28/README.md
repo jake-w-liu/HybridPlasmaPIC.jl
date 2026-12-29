@@ -64,3 +64,8 @@ including the two independent reference tables. See the logs for the
 [first reaction](vg476passage.txt). The measured costs include work
 on a shared machine. These controls leave calibrated cross sections,
 other geometries, electromagnetic and device evolution outside their scope.
+
+The [optimization-level comparison](reductions/README.md) isolates a
+platform-specific difference in the two field reductions. The documented
+launch matched all seven hashes. Adding `-O1` reproduced all 512 field
+vectors and 108 decisions but changed two CSV digests.
