@@ -317,9 +317,16 @@ r = P*a + S*(C - G0) + eta
 
 where `a` is the unknown-field Ampère row, `P` its DC projection, `S` the
 zero-mean cyclic primitive, `C` the continuity defect, `G0` the old Gauss
-defect and `eta` the final `Ex` storage error. Solver tolerance controls only
-the first term. The report's `exact_residuals` gate the solver rows;
-`exact_electric_residual` and `field_residual_work` use the published field.
+defect and `eta` the final `Ex` storage error. Newton controls the first
+term. Before publication, both the solver rows and the rows of the
+conditioned fields must meet the same nonlinear tolerance. The report's
+`exact_residuals` retain the greater normalized defect in each block.
+`field_residual_work` uses the published fields.
+
+For a single periodic orbit in 1D, earlier reports record only the
+solver-row norms. Their checkpoints lack the opening fields needed
+to recompute the full Ampère residual. Restore preserves the saved
+report. The next positive step checks both sets of rows.
 
 The shared bounded Newton / forward-difference Jv / restarted GMRES /
 backtracking solver uses `nonlinear_rtol = sqrt(eps(T))`,

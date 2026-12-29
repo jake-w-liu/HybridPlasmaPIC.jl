@@ -109,6 +109,43 @@ space(; options...) = plasma(
     @test advance!(st, species) === st
 end
 
+@testset "Periodic line Ampère uses the stored endpoint" begin
+    for T in (Float32, Float64), direction in (-1, 1), scale in (T(64), T(128), inv(eps(T)))
+        grid = YeeGrid((4,), (T(4),); boundaries = (:periodic,))
+        species = [ParticleSet{1,T}(1; q, m = 1) for q in (1, -1, 1)]
+        for (ps, v, w) in zip(species, (3 / 4, 3 / 8, 0), (1, 2, 1))
+            ps.x[1][1] = 1.5
+            ps.v[1][1] = direction * v
+            ps.weight[1] = w * scale
+        end
+        st = ImplicitYeeEMPICStepper(grid, species; shape = cloud(T(1 / 4)), nonlinear_rtol = 0)
+        h = eps(T)
+        init!(st, species)
+        step!(st, species, h / 2)
+        @test iszero(st.last_report.energy_change)
+        # The edge currents cancel. Only the first marker changes stored position at h.
+        # Its rounded displacement moves h*scale between the two adjacent nodes.
+        if scale == 64
+            step!(st, species, h)
+            r = st.last_report
+            @test iszero(r.gauss) && all(iszero, st.J[1])
+            @test r.exact_residuals[2] == maximum(abs, st.fields.E[1]) == 48h
+            @test r.residuals[2] == 48h
+            @test r.delta_field == 3 * (h * scale)^2 / 8
+        else
+            check_rejected(
+                () -> step!(st, species, h),
+                ["endpoint_domain", "exact_final_residual"],
+                st,
+                species,
+            )
+            @test !st.busy[]
+            @test step!(st, species, h / 2) === st
+            @test iszero(st.last_report.energy_change)
+        end
+    end
+end
+
 @testset "The conditioned electric field must pass its own Gauss check" for T in (Float32, Float64)
     grid = YeeGrid((4,), (T(4),); boundaries = (:periodic,))
     species = [ParticleSet{1,T}(1; q, m = 1) for q in (-1, 1)]

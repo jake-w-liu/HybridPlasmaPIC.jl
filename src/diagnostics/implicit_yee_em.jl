@@ -387,15 +387,14 @@ end
 
 function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
     w, Q = st.work, _exact_rational
-    if !_pyee_1d(st.g) || w.orbits !== nothing || _pyee_pec(st.g)
-        # Check the represented endpoints as well as the Newton coordinates.
-        physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
-        physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
-        v, e, b = w.exact_residuals
-        w.exact_residuals = (v, max(e, physical_e), max(b, physical_b))
-        w.electric_residual = _from_exact(T, w.exact_residuals[2])
-        w.magnetic_residual = _from_exact(T, w.exact_residuals[3])
-    end
+    # The charge prefix can change the published longitudinal field even on
+    # a periodic line with one orbit. Test the physical and Newton rows together.
+    physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
+    physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
+    v, e, b = w.exact_residuals
+    w.exact_residuals = (v, max(e, physical_e), max(b, physical_b))
+    w.electric_residual = _from_exact(T, w.exact_residuals[2])
+    w.magnetic_residual = _from_exact(T, w.exact_residuals[3])
     all(x -> x <= Q(w.tolerance), w.exact_residuals) ||
         throw(_CompatibleYeeTrialError(:exact_final_residual))
     continuity, gauss = _pyee_final_constraints(st)
