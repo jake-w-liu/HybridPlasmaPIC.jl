@@ -328,6 +328,14 @@ solver-row norms. Their checkpoints lack the opening fields needed
 to recompute the full Ampère residual. Restore preserves the saved
 report. The next positive step checks both sets of rows.
 
+A zero-iteration report on a uniform periodic line also constrains its
+saved current. No Newton update changed the electric unknown or magnetic
+field. The absolute value of each raw row
+`h (c² curl B − J)` must fit the recorded electric defect multiplied
+by its block scale. The check applies to diagnostics, advances and
+restores, including earlier reports. Continuity alone cannot detect a
+changed transverse current on a line.
+
 The shared bounded Newton / forward-difference Jv / restarted GMRES /
 backtracking solver uses `nonlinear_rtol = sqrt(eps(T))`,
 `nonlinear_atol = 64eps(T)`, `max_newton = 20`, `max_linear = 200`,

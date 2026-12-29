@@ -77,6 +77,37 @@ space(; options...) = plasma(
     options...,
 )
 
+@testset "Zero Newton updates constrain the previous periodic current" begin
+    function resting()
+        grid = YeeGrid((4,), (4.0,); boundaries = (:periodic,))
+        species = [ParticleSet{1,Float64}(1; q, m = 1) for q in (-1, 1)]
+        for ps in species
+            ps.x[1][1] = 1.5
+            ps.weight[1] = 1
+        end
+        st = ImplicitYeeEMPICStepper(grid, species; shape = cloud(1 / 4))
+        return init!(st, species), species
+    end
+    message = "current violates the recorded Ampère residual"
+    refused = [message => s -> (s.current[2][1] = 1; s)]
+    check_restart(resting, advance!; refused)
+    st, species = resting()
+    advance!(st, species)
+    @test iszero(st.last_report.newton_iterations) && iszero(st.last_report.exact_residuals[2])
+    st.J[2][1] = 1
+    @test_throws message implicit_yee_em_diagnostics(st)
+    @test_throws message step!(st, species, 0.0)
+    @test_throws message advance!(st, species)
+    st.J[2][1] = 0
+    @test advance!(st, species) === st
+
+    st, species = resting()
+    species[1].v[2][1] = 1 / 2
+    step!(st, species, eps())
+    @test iszero(st.last_report.newton_iterations) && any(!iszero, st.J[2])
+    @test step!(st, species, 0) === st
+end
+
 @testset "Vacuum and tracers cannot carry a transverse current" begin
     function source_free(empty)
         grid = YeeGrid((4,), (4.0,); boundaries = (:periodic,))

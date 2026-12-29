@@ -187,6 +187,19 @@ function _pyee_check_opening_moments(st, species, report, fields, current)
         norm2,
         opening2,
     )
+    # A periodic line leaves B unchanged when the initial iterate passes.
+    # The raw electric unknown also equals its opening value, even when
+    # Gauss conditioning changes its longitudinal component afterwards.
+    if iszero(solve.newton_iterations) && st.g isa YeeGrid{1} && !_pyee_pec(st.g)
+        Q = _exact_rational
+        h, light2 = Q(solve.dt), Q(st.c)^2
+        limit = solve.exact_residuals[2] * Q(solve.scales[2])
+        for c = 1:3, i in CartesianIndices(current[c])
+            curl = _yee_curl_exact(fields.B, i, c, st.g, false)
+            abs(h * (light2 * curl - Q(current[c][i]))) <= limit ||
+                throw(ArgumentError("compatible Yee current violates the recorded Ampère residual"))
+        end
+    end
     return energy
 end
 
