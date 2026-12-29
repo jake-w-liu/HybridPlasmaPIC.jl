@@ -473,6 +473,10 @@ order checks on the coarsest pair. The discrete symbols explain
 the cancellation. An [independent five-point calculation](../benchmark/measurements/cuda_wave_controls_2026_12_27/README.md)
 also reproduced the coarse misses and showed the effect of rounding
 the Float32 input on finer meshes. The original checks remain open.
+An [input error bound](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/sampling/README.md#separate-mixed-sign-heat-control)
+gives sufficient pressure significand lengths of 27 and 28 bits
+for pointwise D2 orders on 16 → 32 and 32 → 64 cells, respectively,
+before any arithmetic error in the heat calculation.
 
 ## Harmonic heat flux
 

@@ -172,6 +172,14 @@ both precisions. Node-loaded proper TSC passed over 8–64 cells
 per side. Signed CIC and TSC pairs matched independent discrete
 trajectories on both CUDA.jl versions.
 
+A [separate D1 refinement](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/sampling/README.md)
+isolated the largest 256-cell TSC errors at markers that moved
+only 0.062 cells. Sampling the density with one marker per cell
+accounts for most of both errors. With 256 time steps, two TSC
+markers per cell at the quarter points passed all 8–256 cell orders
+in both precisions on both CUDA.jl versions. The 128-step position
+order still missed on the last pair with that load.
+
 ## Signed charge accumulation
 
 Set `charge_sum=:signed_bins` when large opposing contributions can

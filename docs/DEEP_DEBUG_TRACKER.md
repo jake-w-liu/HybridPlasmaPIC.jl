@@ -2676,6 +2676,18 @@ the 16 rejection and recovery cases and 26,496 supporting checks.
 One further 1.13.5 run passed all 18 timing screens. The measured
 allocation reduction applies to the compressed history validator.
 
+#### D1 TSC peak errors on the expanding sheet
+
+[Independent quadrature and oscillator response](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/sampling/README.md) separated the sampling, deposition, gather and time
+errors at the markers with the largest deviations. At 256 cells the
+one-marker sampling error contributes −136.711 to a velocity error
+of −135.270 in millionths of the amplitude. Quarter-point TSC loading
+with 256 steps passed every original order interval in both precisions
+on both CUDA releases. The three unmodified CUDA.jl 6.6.0 controls
+reproduced four heat, fourteen proper-velocity and six CIC misses.
+A second CPU run repeated the 52 trajectory and 68 decomposition checks.
+The original convergence failures remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
