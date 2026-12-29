@@ -59,6 +59,66 @@ function _cye_charge_bounds(a, b, k, total)
     return _CH._from_exact(Float64, lo), _CH._from_exact(Float64, hi)
 end
 
+# Most nodes have a narrow range of binary exponents. Keep their exact
+# dyadic sums inline. Wider sums promote to the original GMP accumulator
+# without replaying the marker list. The sentinel cannot be an IEEE power.
+struct _CYENodeCharge
+    integer::Int128
+    power::Int
+end
+const _CYE_WIDE_CHARGE = _CYENodeCharge(0, typemin(Int))
+
+@inline function _cye_align_charge(s::_CYENodeCharge, x::Float64)
+    value, power = _CH._dyadic_parts(x)
+    iszero(value) && return (s.integer, Int128(0), s.power)
+    low = min(power, s.power)
+    left, right = s.power - low, power - low
+    # Two 73-bit magnitudes add to less than 2^74. The final bound
+    # multiplies by at most 2^53, so signed Int128 suffices.
+    left + 128 - leading_zeros(_CH._exact_int128_magnitude(s.integer)) <= 73 &&
+        right + 64 - leading_zeros(abs(value)) <= 73 || return nothing
+    return (s.integer << left, Int128(value) << right, low)
+end
+
+@inline function _cye_charge_accumulate!(totals, i, s, scratch, value)
+    if s !== _CYE_WIDE_CHARGE
+        aligned = _cye_align_charge(s, value)
+        if aligned !== nothing
+            a, b, e = aligned
+            return _CYENodeCharge(a + b, e)
+        end
+        totals[i] = _CH._DyadicSum(BigInt(s.integer), s.power)
+    end
+    _cye_charge_term!(totals[i], scratch, value)
+    return _CYE_WIDE_CHARGE
+end
+
+# Use the same exact rational bound as the general path. Both signed
+# endpoint numerators are bounded by (|x| + |delta|) * 2^53.
+function _cye_node_bounds(a, b, k, s, totals, i)
+    if s !== _CYE_WIDE_CHARGE
+        if k == 2 && iszero(a) && iszero(b)
+            v = _CH._from_exact(Float64, s.integer, s.power)
+            return v, v
+        end
+        if 128 - leading_zeros(_CH._exact_int128_magnitude(s.integer)) <= 73
+            left = _cye_align_charge(s, a)
+            right = _cye_align_charge(s, b)
+            if left !== nothing && right !== nothing
+                d = (Int64(1) << 53) - k
+                v, x, e = left
+                w, y, f = right
+                lo = (v + x) * d - (abs(v) + abs(x)) * k
+                hi = (w + y) * d + (abs(w) + abs(y)) * k
+                return _CH._from_exact(Float64, lo, UInt64(d), e),
+                _CH._from_exact(Float64, hi, UInt64(d), f)
+            end
+        end
+        return _cye_charge_bounds(a, b, k, _CH._DyadicSum(BigInt(s.integer), s.power))
+    end
+    return _cye_charge_bounds(a, b, k, totals[i])
+end
+
 function _cye_charge_mismatch(s, st, positions, rho)
     n, L, dx = only(st.g.n), only(st.g.L), only(st.g.dx)
     # Both policies sum binary64 increments. A Float32 field rounds once
@@ -68,6 +128,7 @@ function _cye_charge_mismatch(s, st, positions, rho)
     hi = copy(lo)
     counts, touched = zeros(Int, n), Int[]
     first_term = Vector{Float64}(undef, n)
+    words = Vector{_CYENodeCharge}(undef, n)
     totals = Vector{_CH._DyadicSum}(undef, n)
     scratch = BigInt(0)
     for (j, ps) in enumerate(s.species)
@@ -92,10 +153,9 @@ function _cye_charge_mismatch(s, st, positions, rho)
                     first_term[i] = value
                 else
                     if counts[i] == 2
-                        totals[i] = _CH._DyadicSum()
-                        _cye_charge_term!(totals[i], scratch, first_term[i])
+                        words[i] = _CYENodeCharge(_CH._dyadic_parts(first_term[i])...)
                     end
-                    _cye_charge_term!(totals[i], scratch, value)
+                    words[i] = _cye_charge_accumulate!(totals, i, words[i], scratch, value)
                 end
             end
         end
@@ -103,7 +163,7 @@ function _cye_charge_mismatch(s, st, positions, rho)
             a, b = if counts[i] == 1
                 lo[i] + first_term[i], hi[i] + first_term[i]
             else
-                _cye_charge_bounds(lo[i], hi[i], counts[i], totals[i])
+                _cye_node_bounds(lo[i], hi[i], counts[i], words[i], totals, i)
             end
             # Overflow of a running atomic sum is permanent. Retain only
             # finite candidates, even if the unsigned total exceeds range.

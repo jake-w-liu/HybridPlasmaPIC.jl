@@ -1,0 +1,15 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r474-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(span = 0, promoted = 0, matched = 4000)
+(span = 3, promoted = 0, matched = 4000)
+(span = 12, promoted = 0, matched = 4000)
+(span = 16, promoted = 0, matched = 4000)
+(span = 19, promoted = 80, matched = 4000)
+(span = 20, promoted = 331, matched = 4000)
+(span = 21, promoted = 863, matched = 4000)
+(span = 24, promoted = 2213, matched = 4000)
+(span = 72, promoted = 3842, matched = 4000)
+(span = 2045, promoted = 3997, matched = 4000)
+exit = 0

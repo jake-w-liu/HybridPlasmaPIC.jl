@@ -48,3 +48,20 @@ This check can reject a redistribution even when total charge is unchanged.
 Severe cancellation can leave several values inside the bound. Passing does
 not establish a particular atomic order, authenticate particles, or certify
 the trajectory current.
+
+## Exact accumulation cost
+
+A node starts with a signed integer times a power of two. Each alignment
+accepts magnitudes below 2⁷³. Two aligned terms sum to less than 2⁷⁴
+in magnitude. For a bound at incoming endpoint x with exact increment
+sum δ, the denominator is 2⁵³ − k. In the common binary units the
+numerator has magnitude at most (|x| + |δ|) 2⁵³, strictly below 2¹²⁷
+when the two inputs fit the alignment limit. The code checks the limit
+before shifting or multiplying. A wider node switches to the same
+arbitrary precision calculation used previously. Each path rounds once
+at the same endpoints.
+
+The [cost study](../benchmark/measurements/cuda_yee_float32_2026_12_29/bounds/README.md) includes
+independent endpoint comparisons and file operations after physical steps.
+At 4,096 cells the median two-endpoint Float32 batch check fell from
+27.96 to 2.71 ms and from 29.62 to 0.78 MB of host allocations.

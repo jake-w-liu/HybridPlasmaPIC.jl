@@ -1,0 +1,6 @@
+[testset] depth=2 seconds=25.2 compile=20.7 name=Bounds after a physical deposit with narrow and wide nodes
+[testset] depth=1 seconds=34.2 compile=21.7 name=device/cuda_yee_charge_bounds.jl
+[testset] depth=0 seconds=34.6 compile=22.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  390    390  34.6s
+exit = 0

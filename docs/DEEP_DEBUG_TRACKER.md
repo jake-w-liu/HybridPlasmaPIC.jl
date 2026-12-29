@@ -2182,6 +2182,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P18 and P14 integrated implicit CUDA checks.** The [repeat runs](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md) covered all 8,032 assertions under the implicit device prefix on each physical runtime through `ca71292d`. The 1,305 independent decisions agreed on both. Each 2,880-case scan retained all 1,746 refusals and admitted 1,134 steps. These checks leave distributed/device equivalence and release qualification open.
 
+**P14 checkpoint costs.** [Fixed-width exact node sums](../benchmark/measurements/cuda_yee_float32_2026_12_29/bounds/README.md) with local promotion preserved all 40,000 independent interval comparisons and reduced host allocation in all 80 measured operations. Four small Float64 batch writes were up to 6.0% slower. Float32 batch restore still checks an additional deposit. Both physical runtimes passed the 4,852-assertion periodic Yee selection.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

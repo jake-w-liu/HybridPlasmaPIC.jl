@@ -53,8 +53,9 @@ Float32 steps took 1.029–1.049 times the corresponding Float64 times.
 The Float32 batch scheme checks both ends of every orbit. Earlier
 Float64 batch records lack opening positions. On the larger mesh,
 Float32 batch save and restore allocated about 46.6 MB on the host
-versus 17.9 MB. The largest restore ratio was 4.72. Checkpoint cost
-needs further investigation. The test machine ran concurrent jobs.
+versus 17.9 MB. The largest restore ratio was 4.72. A [follow-up study](bounds/README.md)
+reduced host allocation in raw Float32 batch restore to 3.28 MB at this
+size. Both studies ran on a shared machine.
 
 ## Reproduction
 
