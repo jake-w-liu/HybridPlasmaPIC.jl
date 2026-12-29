@@ -1,0 +1,50 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", path = "<scratch>\\r580-src\\src\\HybridPlasmaPIC.jl", project = "<scratch>\\r5806\\Project.toml", threads = 1, blas = 1)
+CONTINUED (T = Float32, negative = false, direction = -1, variable_dt = false, action = "read", opening = (0.0f0, 0.0f0, 0.0f0), closing = (0.0f0, 0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total   Time
+Historical neutral marker replay |   19     19  13.7s
+CONTINUED (T = Float32, negative = false, direction = -1, variable_dt = true, action = "read", opening = (0.0f0, 0.0f0, 0.0f0), closing = (0.0f0, 0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  1.9s
+CONTINUED (T = Float32, negative = false, direction = 1, variable_dt = false, action = "read", opening = (0.0f0, 0.0f0, 0.0f0), closing = (0.0f0, 0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   19     19  0.1s
+CONTINUED (T = Float32, negative = false, direction = 1, variable_dt = true, action = "read", opening = (0.0f0, 0.0f0, 0.0f0), closing = (0.0f0, 0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  0.1s
+CONTINUED (T = Float32, negative = true, direction = -1, variable_dt = false, action = "read", opening = (-0.0f0, -0.0f0, -0.0f0), closing = (0.0f0, -0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   19     19  0.1s
+CONTINUED (T = Float32, negative = true, direction = -1, variable_dt = true, action = "read", opening = (-0.0f0, -0.0f0, -0.0f0), closing = (0.0f0, -0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  0.1s
+CONTINUED (T = Float32, negative = true, direction = 1, variable_dt = false, action = "read", opening = (-0.0f0, -0.0f0, -0.0f0), closing = (0.0f0, 0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   19     19  0.1s
+CONTINUED (T = Float32, negative = true, direction = 1, variable_dt = true, action = "read", opening = (-0.0f0, -0.0f0, -0.0f0), closing = (0.0f0, 0.0f0, 0.0f0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  0.1s
+CONTINUED (T = Float64, negative = false, direction = -1, variable_dt = false, action = "read", opening = (0.0, 0.0, 0.0), closing = (0.0, 0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   19     19  8.8s
+CONTINUED (T = Float64, negative = false, direction = -1, variable_dt = true, action = "read", opening = (0.0, 0.0, 0.0), closing = (0.0, 0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  1.5s
+CONTINUED (T = Float64, negative = false, direction = 1, variable_dt = false, action = "read", opening = (0.0, 0.0, 0.0), closing = (0.0, 0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   19     19  0.1s
+CONTINUED (T = Float64, negative = false, direction = 1, variable_dt = true, action = "read", opening = (0.0, 0.0, 0.0), closing = (0.0, 0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  0.1s
+CONTINUED (T = Float64, negative = true, direction = -1, variable_dt = false, action = "read", opening = (-0.0, -0.0, -0.0), closing = (0.0, -0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   19     19  0.1s
+CONTINUED (T = Float64, negative = true, direction = -1, variable_dt = true, action = "read", opening = (-0.0, -0.0, -0.0), closing = (0.0, -0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  0.1s
+CONTINUED (T = Float64, negative = true, direction = 1, variable_dt = false, action = "read", opening = (-0.0, -0.0, -0.0), closing = (0.0, 0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   19     19  0.1s
+CONTINUED (T = Float64, negative = true, direction = 1, variable_dt = true, action = "read", opening = (-0.0, -0.0, -0.0), closing = (0.0, 0.0, 0.0))
+Test Summary:                    | Pass  Total  Time
+Historical neutral marker replay |   17     17  0.3s
+exit = 0

@@ -86,3 +86,28 @@ for version, neutral in (("641", 338), ("6", 2630)):
     before = read("r555probe" + version)[0].splitlines()
     after = read("r570profile" + version)[0].splitlines()
     assert [a for a in before if a.startswith("(case =")] == [b for b in after if b.startswith("(case =")]
+
+print("Two registered selections with overlapping coverage")
+for version in ("641","6"):
+    for prefix, nfiles, n in (("r570tests", 11, 16330), ("r580tests", 9, 16877)):
+        body = (root / (prefix + version + ".txt")).read_text(encoding="utf-8")
+        assert body.endswith("exit = 0\n") and body.count("depth=1 ") == nfiles
+        assert re.search(r"HybridPlasmaPIC +\| +%d +%d " % (n, n), body)
+        print(prefix + version, nfiles, n)
+keys = set(product(("Float32", "Float64"), ("false", "true"), ("-1", "1"), ("false", "true")))
+reference = None
+for name in ("r587write641","r588write6","r588read641","r588read6"):
+    data, total = read(name)
+    assert total == (128 if "write" in name else 288)
+    rows = [r for r in data.splitlines() if r.startswith("CONTINUED ")]
+    values = {}
+    for row in rows:
+        item = dict(re.findall(r"(\w+) = ([\w-]+)", row))
+        key = tuple(item[k] for k in ("T", "negative", "direction", "variable_dt"))
+        assert key not in values
+        values[key] = row.split("opening = ")[1]
+    assert set(values) == keys
+    if reference is None:
+        reference = values
+    assert reference == values
+    print(name, len(values), "states", total, "assertions")

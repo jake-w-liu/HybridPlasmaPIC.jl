@@ -52,3 +52,12 @@ Float64 3 PCS 659.931250 659.806250 1.000815
 b_err 24 1.988334 to 2.001459
 decay 12 4.215452 to 5.037686
 u_err 24 2.013326 to 2.053128
+Two registered selections with overlapping coverage
+r570tests641 11 16330
+r580tests641 9 16877
+r570tests6 11 16330
+r580tests6 9 16877
+r587write641 16 states 128 assertions
+r588write6 16 states 128 assertions
+r588read641 16 states 288 assertions
+r588read6 16 states 288 assertions

@@ -132,3 +132,43 @@ identical physics observations and zero measured device allocations.
 Ratios are medians of within-pair ratios. The two latency columns are
 medians over each side separately. Float64 paired ratios were 0.990
 to 1.005. The cost of the general Float64 check remains.
+
+## Historical neutral marker continuations
+
+[history.jl](history.jl) writes both formats from each older environment,
+then reads **both sets** from each corrected environment. The older solver
+is the one in the first guarded comparison before the neutral change.
+The updated device sources match `2c799854`. Each set has 16 states,
+covering both precisions, positive and negative zero, both beam directions
+and fixed and variable intervals.
+
+| CUDA.jl | Earlier writer | Updated reader | Files continued by the reader |
+| --- | --- | --- | ---: |
+| 6.4.1 | [128 checks](r587write641.txt) | [288 checks](r588read641.txt) | 64 |
+| 6.6.0 | [128 checks](r588write6.txt) | [288 checks](r588read6.txt) | 64 |
+
+We initially requested a different duration on a fixed clock. The
+solver correctly rejected it. Both fixed-clock controls now require
+that rejection and compare the complete state before continuing.
+Another initial check compared the 6.4.1 snapshot on 6.6.0 including
+both dependency versions. It failed on the version fields. Each reader
+now verifies the complete **same-version** next snapshot and separately
+checks the other writer's entire entry and next snapshots with its
+expected CUDA.jl and cuFFT.jl versions. Every load and subsequent step
+must match the local uninterrupted result exactly, including the signs
+of zeros and the full local runtime record. The readers passed in both
+directions.
+
+Run the Julia command above with `history.jl` and the arguments
+`write DIR641` on the older 6.4.1 solver and `write DIR6` on the
+older 6.6.0 solver. Both directories must be new. Use `read DIR641 DIR6`
+and `read DIR6 DIR641` on the respective updated solvers.
+
+Two overlapping registered selections also passed outside MPI.
+
+* The Float32 optimization and neutral electrostatic build passed
+  16,330 assertions in eleven files per release on [6.4.1](r570tests641.txt)
+  and [6.6.0](r570tests6.txt). Use `test/runtests.jl device/cuda_slab device/cuda_electrostatic_cartesian device/cuda_primitives device/cuda_electrostatic_replay device/cuda_models device/cuda_camcl_limits device/cuda_coupling coupling/shapes coupling/deposit`.
+* The integrated implicit neutral and slab changes passed 16,877
+  assertions across nine files per release on [6.4.1](r580tests641.txt)
+  and [6.6.0](r580tests6.txt). Use `test/runtests.jl device/cuda_implicit_em device/cuda_electrostatic_cartesian device/cuda_electrostatic_replay device/cuda_primitives`.

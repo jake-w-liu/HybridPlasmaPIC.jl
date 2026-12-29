@@ -2518,6 +2518,10 @@ The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_
 
 [Independent observations of the same field trace](../benchmark/measurements/charged_ionization_2026_12_28/reductions/README.md) reproduced both versions of the field amplitude and energy. The default run matched all seven historical digests. The `-O1` run failed the two wave-table digests despite identical observed fields and all 108 unchanged gate decisions. The strict verifier still reports this distinction.
 
+#### Review 239, runtime provenance and signed zeros
+
+[Both updated readers](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#historical-neutral-marker-continuations) continued all earlier cases from both releases. The initial driver exposed a fixed interval refusal and a cross-version metadata mismatch. The final driver retains both controls and verifies the two expected version strings explicitly. The complete local states and histories then agreed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
