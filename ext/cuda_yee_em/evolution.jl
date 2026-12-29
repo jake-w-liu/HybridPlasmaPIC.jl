@@ -590,13 +590,33 @@ function _cye_boundary(st, species)
     return nothing
 end
 
+function _cye_check_pcs_locations!(st, x)
+    st.shape isa _CH.PCS || return nothing
+    _ch_launch!(
+        st,
+        "Yee EM PCS chart",
+        _cye_pcs_locations!,
+        length(x),
+        x,
+        only(st.g.L),
+        only(st.g.dx),
+        only(st.g.n),
+    )
+    return nothing
+end
+
 function _cye_deposit_charge!(st, rho, positions, species)
     n, L, dx = only(st.g.n), only(st.g.L), only(st.g.dx)
     output = rho
     rho = st.wide === nothing ? output : st.wide.rho
     fill!(rho, Float64(st.configuration.background_charge))
     for (x, ps) in zip(positions, species)
-        _ch_zero(ps.q) && continue
+        if _ch_zero(ps.q)
+            # The neutral shortcut bypasses both charged kernels. Still
+            # enforce the PCS restart chart at the seed and each endpoint.
+            _cye_check_pcs_locations!(st, x)
+            continue
+        end
         _ch_launch!(
             st,
             "Yee EM charge",

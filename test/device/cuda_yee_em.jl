@@ -629,3 +629,110 @@ end
     @test_throws ArgumentError step!(st; dt = 1)
     @test st.step == 1 && st.time === h
 end
+
+@testset "PEC layer writers replay the signed fields, driven = $driven" for driven in (false, true)
+    j = zeros(N + 1)
+    j[2] = 0.25
+    st = cuda_yee_em_stepper(
+        (N,),
+        (L,);
+        dt = DT,
+        boundaries = (:pec,),
+        conductive_layer = (cells = ((2, 2),), peak_rate = ((1.0, 2.0),)),
+        prescribed_current = driven,
+        E = (j, zeros(N + 1)),
+    )
+    step!(st; current_impulse = driven ? (device(-j), device(j)) : nothing)
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        for _ = 1:2
+            saved = snapshot(st)
+            save_checkpoint(raw, st)
+            archive_run(arc, st; rng_seed = 4)
+            original = read(raw), read(arc)
+            # A sign change at one interior node leaves the energy ledger intact.
+            bad = copy(saved.fields.E[1])
+            @test !iszero(bad[2])
+            bad[2] = -bad[2]
+            copyto!(st.fields.E[1], bad)
+            @test_throws "closing fields on replay" save_checkpoint(raw, st)
+            @test_throws "closing fields on replay" archive_run(arc, st; rng_seed = 4)
+            @test (read(raw), read(arc)) == original
+            copyto!(st.fields.E[1], saved.fields.E[1])
+            @test isequal(snapshot(st), saved)
+            for (restore!, file) in ((load_checkpoint!, raw), (load_archive!, arc))
+                @test isequal(snapshot(restore!(st, file)), saved)
+            end
+            @test step!(st) === st
+        end
+    end
+end
+
+@testset "Neutral PCS endpoints share the restart chart" begin
+    function ballistic(x, v)
+        p = population([x], (v, 0, 0); q = 0, weight = 1)
+        return cuda_yee_em_stepper((8,), (0x1p33,), p; dt = 1 / 8, shape = PCS())
+    end
+    # x is normal, but x/dx is subnormal on this wide grid.
+    tiny = 0x1p-1000
+    @test issubnormal(tiny / 0x1p30)
+    @test_throws "PCS chart" init!(ballistic(tiny, 0.0))
+    st = init!(ballistic(0.0, 8tiny))
+    before = snapshot(st)
+    @test_throws "PCS chart" step!(st)
+    @test isequal(snapshot(st), before)
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 4)
+        original = read(raw), read(arc)
+        x = only(only(st.species).x)
+        copyto!(x, [tiny])
+        @test_throws "PCS chart" save_checkpoint(raw, st)
+        @test_throws "PCS chart" archive_run(arc, st; rng_seed = 4)
+        @test (read(raw), read(arc)) == original
+        copyto!(x, [0.0])
+        @test isequal(snapshot(st), before)
+
+        # The smallest normal fraction remains admissible and replayable.
+        control = step!(init!(ballistic(0.0, 0x1p-989)))
+        expected = snapshot(control)
+        @test only(only(expected.species[1].x)) / 0x1p30 == floatmin(Float64)
+        save_checkpoint(raw, control)
+        @test isequal(snapshot(load_checkpoint!(st, raw)), expected)
+    end
+end
+
+@testset "Single-step batch replay checks native Maxwell intermediates" begin
+    p = population([1.0], (0.25, 0, 0); q = 0, weight = 1)
+    st = step!(init!(cuda_yee_em_stepper((8,), (8.0,), p; dt = 1 / 8)))
+    accepted = snapshot(st)
+    # The difference is subnormal. Its half-curl product rounds to
+    # zero, so both endpoints alone look like a stationary field.
+    row = fill(floatmin(Float64), 8)
+    row[1] = nextfloat(row[1])
+    @test iszero(st.configuration.magnetic_factor * (row[2] - row[1]))
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 4)
+        original = read(raw), read(arc)
+        for f in (st.fields, st.previous)
+            copyto!(f.E[2], row)
+        end
+        @test_throws "magnetic half step" save_checkpoint(raw, st)
+        @test_throws "magnetic half step" archive_run(arc, st; rng_seed = 4)
+        @test (read(raw), read(arc)) == original
+        for f in (st.fields, st.previous)
+            fill!(f.E[2], 0.0)
+        end
+        bad = deepcopy(accepted)
+        bad.fields.E[2] .= bad.previous.E[2] .= row
+        serialize(raw, bad)
+        save_run(arc, bad, load_run(arc).meta)
+        @test_throws "magnetic half step" load_checkpoint!(st, raw)
+        @test_throws "magnetic half step" load_archive!(st, arc)
+        @test isequal(snapshot(st), accepted)
+        @test step!(st) === st
+    end
+end

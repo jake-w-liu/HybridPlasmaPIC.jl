@@ -548,6 +548,9 @@ function _cye_replay_history!(
     cycles,
 )
     n = only(st.g.n)
+    for ps in species
+        _cye_check_pcs_locations!(st, only(ps.x))
+    end
     # Validate the seed deposit before its transform, even near overflow.
     # With a retained orbit, diagnose a bad trajectory before its charges.
     iszero(saved.step) && _cye_validate_saved_charge(saved, st)
@@ -569,7 +572,6 @@ function _cye_replay_history!(
             (previous.E[1],),
         )
     end
-    replay_single = opening_position !== nothing || st.projection !== nothing
     if !iszero(saved.step) && cycles !== nothing
         opening = previous
         for (k, impulse) in enumerate(cycles.accepted.impulses)
@@ -577,7 +579,9 @@ function _cye_replay_history!(
             _cye_check_substep!(st, opening, closing, impulse, n)
             opening = closing
         end
-    elseif !iszero(saved.step) && replay_single
+    elseif !iszero(saved.step)
+        # Even a batch without a saved orbit must pass the native curl
+        # range checks. An unsupported product can round to zero on the host.
         _cye_check_substep!(st, previous, fields, last_impulse, n)
     end
     if _cye_rel_policy(st.configuration) === nothing
@@ -686,21 +690,6 @@ function _cye_restore!(st, species, saved)
         end
         _ch_independent(arrays)
         _cye_particle_values(st, restored)
-        if st.shape isa _CH.PCS
-            for ps in restored
-                x = only(ps.x)
-                _ch_launch!(
-                    st,
-                    "restored Yee EM PCS chart",
-                    _cye_pcs_locations!,
-                    length(x),
-                    x,
-                    only(st.g.L),
-                    only(st.g.dx),
-                    only(st.g.n),
-                )
-            end
-        end
         _cye_field_values(st, fields)
         _cye_field_values(st, previous)
         n = only(st.g.n)

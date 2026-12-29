@@ -1,0 +1,50 @@
+[testset] depth=2 seconds=20.3 compile=16.2 name=Implicit electrostatic writers replay the accepted trajectory
+[testset] depth=2 seconds=2.9 compile=2.7 name=Implicit electrostatic signed TSC source sums
+[testset] depth=1 seconds=35.0 compile=20.1 name=device/cuda_implicit_electrostatic_origin.jl
+[testset] depth=2 seconds=9.4 compile=6.3 name=Original population receives the accepted arrays in pec
+[testset] depth=2 seconds=17.5 compile=11.0 name=Original population receives the accepted arrays in yee
+[testset] depth=2 seconds=14.2 compile=9.7 name=Original population receives the accepted arrays in spectral
+[testset] depth=1 seconds=41.8 compile=27.5 name=device/cuda_resident_owners.jl
+[testset] depth=2 seconds=5.0 compile=4.3 name=A Nyquist charge cannot erase a prescribed Ex
+[testset] depth=2 seconds=2.9 compile=2.7 name=Represented Maxwell stability with one or more intervals
+[testset] depth=2 seconds=4.6 compile=3.5 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, batch
+[testset] depth=2 seconds=3.1 compile=2.5 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true, batch
+[testset] depth=2 seconds=2.1 compile=1.7 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, particle
+[testset] depth=2 seconds=3.2 compile=2.3 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, batch
+[testset] depth=2 seconds=1.3 compile=1.3 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true, batch
+[testset] depth=2 seconds=1.6 compile=1.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, particle
+[testset] depth=2 seconds=4.3 compile=2.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, batch
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true, batch
+[testset] depth=2 seconds=1.9 compile=1.3 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, particle
+[testset] depth=2 seconds=2.7 compile=2.0 name=Certified restart CIC() 1 none
+[testset] depth=2 seconds=3.7 compile=2.9 name=Certified restart CIC() 1 longitudinal
+[testset] depth=2 seconds=3.2 compile=2.9 name=Certified restart CIC() 2 none
+[testset] depth=2 seconds=3.4 compile=3.1 name=Certified restart CIC() 2 longitudinal
+[testset] depth=2 seconds=2.2 compile=1.9 name=Certified restart TSC() 1 longitudinal
+[testset] depth=2 seconds=2.8 compile=2.5 name=Certified restart TSC() 2 none
+[testset] depth=2 seconds=3.1 compile=2.8 name=Certified restart TSC() 2 longitudinal
+[testset] depth=2 seconds=1.4 compile=0.8 name=Certified restart PCS() 1 none
+[testset] depth=2 seconds=2.4 compile=2.2 name=Certified restart PCS() 1 longitudinal
+[testset] depth=2 seconds=3.3 compile=3.0 name=Certified restart PCS() 2 none
+[testset] depth=2 seconds=3.2 compile=2.9 name=Certified restart PCS() 2 longitudinal
+[testset] depth=2 seconds=1.2 compile=0.7 name=Yee charge on save and restore false batch 1
+[testset] depth=2 seconds=1.3 compile=1.1 name=Yee charge on save and restore false batch 2
+[testset] depth=2 seconds=1.8 compile=1.5 name=Yee charge on save and restore true batch 1
+[testset] depth=2 seconds=3.2 compile=3.0 name=Yee charge on save and restore true batch 2
+[testset] depth=2 seconds=1.7 compile=1.6 name=Yee charge cancellation in either atomic order
+[testset] depth=2 seconds=2.6 compile=2.5 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.7 compile=1.6 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=5.5 compile=4.2 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=5.8 compile=3.4 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=2.4 compile=2.0 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.9 compile=1.8 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.4 compile=1.3 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=2 seconds=1.1 compile=0.7 name=Rational Yee vacuum step and wave speed
+[testset] depth=2 seconds=1.5 compile=1.3 name=PEC layer writers replay the signed fields, driven = false
+[testset] depth=1 seconds=105.2 compile=84.1 name=device/cuda_yee_em.jl
+[testset] depth=2 seconds=16.1 compile=12.2 name=Periodic Yee owner identity Float32
+[testset] depth=1 seconds=16.6 compile=12.5 name=device/cuda_yee_owner.jl
+[testset] depth=0 seconds=198.9 compile=144.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1409   1409  3m18.9s
+exit = 0

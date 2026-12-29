@@ -1,0 +1,23 @@
+[testset] depth=2 seconds=31.5 compile=20.0 name=A rounded coordinate preserves the side of a PEC cell plane
+[testset] depth=1 seconds=43.8 compile=21.6 name=device/cuda_pec_boris.jl
+[testset] depth=2 seconds=12.1 compile=11.6 name=Maxwell and reflected Lorentz equations, relativistic=false
+[testset] depth=2 seconds=6.1 compile=5.7 name=Maxwell and reflected Lorentz equations, relativistic=true
+[testset] depth=2 seconds=2.9 compile=2.7 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=false
+[testset] depth=2 seconds=4.1 compile=3.7 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=true
+[testset] depth=2 seconds=2.8 compile=2.5 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=false
+[testset] depth=2 seconds=2.6 compile=2.1 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=true
+[testset] depth=2 seconds=2.4 compile=2.1 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=false
+[testset] depth=2 seconds=4.0 compile=3.6 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=true
+[testset] depth=2 seconds=2.9 compile=2.6 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=false
+[testset] depth=2 seconds=2.7 compile=2.2 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=true
+[testset] depth=2 seconds=4.8 compile=4.5 name=Variable PEC half duration before rounding
+[testset] depth=1 seconds=50.1 compile=45.1 name=device/cuda_pec_midpoint.jl
+[testset] depth=2 seconds=1.4 compile=1.3 name=The initial PEC trace binds the first opening, schema 3
+[testset] depth=2 seconds=1.5 compile=1.4 name=The initial PEC trace binds the first opening, schema 4
+[testset] depth=2 seconds=1.5 compile=1.3 name=The initial PEC trace binds the first opening, schema 7
+[testset] depth=2 seconds=1.6 compile=1.4 name=The initial PEC trace binds the first opening, schema 8
+[testset] depth=1 seconds=8.5 compile=7.3 name=device/cuda_pec_origin.jl
+[testset] depth=0 seconds=102.9 compile=74.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1392   1392  1m42.9s
+exit = 0

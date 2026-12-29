@@ -83,7 +83,7 @@ function _CH._validate_checkpoint_state(s, st::_ResidentCUDAYeeVacuum)
     return nothing
 end
 
-function _cyv_snapshot_locked(st)
+function _cyv_snapshot_locked(st; for_write = false)
     fields, layer_state = _cyv_scope(st) do
         _cyv_field_values(st, st.fields)
         fields = (E = map(Array, st.fields.E), B = map(Array, st.fields.B))
@@ -117,6 +117,12 @@ function _cyv_snapshot_locked(st)
     )
     layer_state === nothing || (saved = merge(saved, (; layer_state)))
     _CH._validate_checkpoint_state(saved, st)
+    if for_write && layer_state !== nothing && st.step > 0
+        _cyv_scope(st) do
+            impulse = st.current === nothing ? nothing : st.current.accepted
+            _cyv_replay_layer!(st, st.layer.opening, st.fields, impulse, layer_state)
+        end
+    end
     return saved
 end
 
@@ -179,6 +185,26 @@ function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeeVacuum)
     return report
 end
 
+function _cyv_replay_layer!(st, opening, current, impulse, receipt)
+    if impulse !== nothing && all(a -> all(_ch_zero, a), receipt.impulse)
+        impulse = nothing
+    end
+    measured = _cyv_layer_transition!(st, opening, st.candidate, impulse)
+    _ch_launch!(
+        st,
+        "conductive layer closing fields on replay",
+        _cyv_layer_check_fields!,
+        _cyv_nodes(st.configuration),
+        _cyv_arrays(current),
+        _cyv_arrays(st.candidate),
+    )
+    all(
+        name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
+        keys(measured),
+    ) || throw(ArgumentError("$_CYV_CONTEXT conductive layer receipt differs on replay"))
+    return nothing
+end
+
 function _cyv_restore_layer_locked!(st, saved)
     layer, cfg = st.layer, st.configuration
     current, opening, phase = _cyv_scope(st) do
@@ -197,23 +223,10 @@ function _cyv_restore_layer_locked!(st, saved)
             candidate = st.current.candidate
             foreach(copyto!, candidate, receipt.impulse)
             _cyv_validate_current(st, candidate)
-            all(a -> all(_ch_zero, a), receipt.impulse) ? nothing : candidate
+            candidate
         end
         if !iszero(saved.step)
-            measured = _cyv_layer_transition!(st, opening, st.candidate, impulse)
-            _ch_launch!(
-                st,
-                "conductive layer closing fields on replay",
-                _cyv_layer_check_fields!,
-                nodes,
-                _cyv_arrays(current),
-                _cyv_arrays(st.candidate),
-            )
-            all(
-                name -> isequal(getproperty(measured, name), getproperty(receipt.phase, name)),
-                keys(measured),
-            ) ||
-                throw(ArgumentError("$_CYV_CONTEXT conductive layer receipt differs on replay"))
+            _cyv_replay_layer!(st, opening, current, impulse, receipt)
         end
         return current, opening, deepcopy(receipt.phase)
     end
@@ -238,7 +251,7 @@ end
 
 function _CH.save_checkpoint(path::AbstractString, st::_ResidentCUDAYeeVacuum)
     return _cyv_operation(st) do
-        _CH._save_checkpoint(path, st, _cyv_snapshot_locked(st))
+        _CH._save_checkpoint(path, st, _cyv_snapshot_locked(st; for_write = true))
     end
 end
 
@@ -262,7 +275,7 @@ function _CH.archive_run(
         _CH._archive_run(
             path,
             st,
-            _cyv_snapshot_locked(st);
+            _cyv_snapshot_locked(st; for_write = true);
             normalization,
             boundary_desc,
             kwargs...,

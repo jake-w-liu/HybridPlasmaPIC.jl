@@ -399,8 +399,10 @@ omit the extra device replay.
 The decoder checks the clock and replays
 both magnetic half-steps and all three electric components from the prior
 accepted fields and stored impulse. It restores the accepted physical
-fields and velocities as stored. PCS restore also admits the saved particle
-positions to the native floor chart. After a successful step or restore, refetch
+fields and velocities as stored. The PCS floor chart must resolve the seed
+and every fine endpoint, including neutral markers. Both writers and readers
+check the saved positions and replay each completed Maxwell step with the
+native curl range checks. After a successful step or restore, refetch
 the arrays from the state and populations because former published
 buffers can serve as new scratch. Write access to those arrays during
 state operations is outside the exclusive-use contract.
@@ -509,8 +511,8 @@ rounding, respectively. Both use the physical energy of the inputs to
 the two damping stages.
 
 Raw and archived schema 3 carries the opening fields and signed energy
-ledger. Restore replays the last two damping stages and the intervening
-Yee update before publishing. Future NVIDIA qualification needs profile
+ledger. Both writers and readers replay the last two damping stages and the
+intervening Yee update before publication. Future NVIDIA qualification needs profile
 and energy comparison with the host layer, pulse attenuation, rejected
 candidate rollback, and raw/archive split runs.
 
@@ -548,7 +550,7 @@ energy change. The cumulative identity is
 `current_energy + total_loss + total_source_work - initial_energy = total_vacuum_defect`.
 
 Raw and archive schema 4 binds the driven policy and records the last
-accepted impulse alongside the opening fields and ledger. Restore compares
+accepted impulse alongside the opening fields and ledger. Each writer and reader compares
 the latest device replay's closing bits, conductive losses, and source work.
 The caller supplies subsequent impulses after restart. NVIDIA qualification
 remains due for both work signs, PEC rejection and rollback, exact work
