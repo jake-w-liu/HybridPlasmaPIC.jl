@@ -1,0 +1,16 @@
+(baseline = true, VERSION = v"1.13.5", path = "<audit>\\devicebase\\src\\HybridPlasmaPIC.jl", device = "NVIDIA RTX PRO 4000 Blackwell", cuda = v"6.6.0", threads = 1, blas = 1)
+(control = :oscillator, n = (7, 11, 3), step = 1, iterations = 2, gauss = 0.0, ampere = 0.0, faraday = 0.0)
+(control = :oscillator, stage = :initialization, median_ms = 0.9634999999999999, median_bytes = 58943, times = [1.3619, 1.0049, 0.9634999999999999, 0.8506, 1.0352000000000001, 1.08, 0.9378000000000001, 0.9336, 0.8297], bytes = [58527, 58815, 58815, 59247, 58943, 59263, 59231, 58543, 58975])
+(control = :oscillator, stage = :advance, median_ms = 2.2948, median_bytes = 77535, times = [3.0933, 2.5117, 2.2872, 2.3080000000000003, 2.2494, 2.4118, 2.2948, 2.1839, 2.1719999999999997], bytes = [77823, 77423, 77439, 77519, 77823, 77423, 77551, 77535, 77807])
+(control = :oscillator, stage = :diagnostics, median_ms = 0.5362, median_bytes = 34088, times = [0.5416000000000001, 0.5362, 0.5247999999999999, 0.5362, 0.5194000000000001, 0.5587, 0.6478, 0.4971, 0.5469], bytes = [33976, 34376, 34376, 34088, 34664, 33976, 34088, 34088, 34376])
+(control = :oscillator, stage = :save, median_ms = 24.292, median_bytes = 534775, times = [27.216, 28.4622, 28.7103, 24.292, 439.2952, 18.0801, 18.7004, 18.6505, 18.5321], bytes = [531920, 537095, 535511, 535991, 46306794, 533607, 534775, 530912, 534023])
+(control = :oscillator, stage = :restore, median_ms = 7.5657, median_bytes = 449858, times = [15.5152, 18.0307, 15.6825, 15.881800000000002, 6.2565, 6.2879, 7.5657, 6.8577, 6.1796999999999995], bytes = [451314, 451314, 451522, 451090, 449858, 449810, 449410, 449794, 449314])
+(control = :oblique, n = (7, 11, 3), step = 1, iterations = 1, gauss = 9.033078338375336e-14, ampere = 1.4079997373029397e-14, faraday = 4.5282359684001076e-15)
+(control = :oblique, stage = :initialization, median_ms = 0.7709, median_bytes = 55951, times = [0.6991999999999999, 0.8145, 0.6705, 1.2327, 0.6633, 1.0823, 0.6742, 0.7709, 0.8312], bytes = [56239, 56191, 55951, 55839, 56223, 55535, 55519, 56223, 55935])
+(control = :oblique, stage = :advance, median_ms = 1.2165, median_bytes = 55375, times = [1.1244, 1.7493999999999998, 1.156, 1.9019, 1.1602, 1.5726, 1.5104, 1.2165, 1.1919000000000002], bytes = [55711, 55007, 56079, 54863, 55375, 54575, 55695, 55311, 56095])
+(control = :oblique, stage = :diagnostics, median_ms = 0.4202, median_bytes = 32288, times = [0.3695, 0.6376, 0.4193, 0.6669999999999999, 0.4202, 0.6163, 0.7614, 0.4145, 0.3982], bytes = [32688, 32000, 32688, 32288, 32000, 32000, 32288, 32000, 32688])
+(control = :oblique, stage = :save, median_ms = 17.0791, median_bytes = 402659, times = [15.2601, 18.4967, 17.0706, 38.2285, 17.7555, 17.145, 17.0791, 14.7483, 14.83], bytes = [403699, 401667, 404659, 464547, 402659, 398124, 401987, 399660, 403107])
+(control = :oblique, stage = :restore, median_ms = 5.5975, median_bytes = 325444, times = [4.5627, 5.5975, 4.7024, 5.029999999999999, 6.5327, 4.5316, 5.7164, 6.7804, 6.6436], bytes = [325476, 325348, 325444, 325444, 324676, 325892, 324644, 324724, 326708])
+Test Summary:            | Pass  Total   Time
+Matched device lifecycle |    4      4  19.4s
+(peak = 0x000000005f6c4000,)

@@ -60,7 +60,7 @@ end
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
-function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, count) where {N}
+function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, initial, count) where {N}
     i = _ch_index()
     if i <= count
         field = first(fields)
@@ -108,6 +108,21 @@ function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, count
                             changes |= Int64(1) << (36 + a - 1)
                         end
                     end
+                end
+            end
+            if N == 15 && (initial ? d <= 6 : 7 <= d <= 12)
+                # At zero duration the six curl lanes duplicate the
+                # endpoint. Use them for a second derivative input. A
+                # large uniform offset can bury a resolved Gauss defect.
+                level = Float64(fields[d][1])
+                delta = CUDA.sub_rn(x, level)
+                if abs(delta) <= sqrt(eps(Float64)) * abs(level)
+                    initial && (x = delta)
+                else
+                    # Bits 0:44 already hold the axis variation masks.
+                    # One distant sample vetoes this entire component.
+                    component = initial ? d : d - 6
+                    changes |= Int64(1) << (44 + component)
                 end
             end
             input[i+(d-1)*count] = complex(x)
@@ -182,6 +197,7 @@ function _cpem_constants!(
     fields::NTuple{N},
     legacy,
     old,
+    initial,
     count,
 ) where {N}
     i = _ch_index()
@@ -225,6 +241,27 @@ function _cpem_constants!(
                 input[i+(d-1)*count] = complex(0.0)
             elseif iszero(axes)
                 input[i+(d-1)*count] = complex(_cpem_input(fields, d, 1, legacy) * count)
+            end
+        end
+        if N == 15 && initial
+            # Use the offset-free spectrum only when every subtraction
+            # was exact. Both copies have the same zero-mode derivative.
+            @inbounds for d = 1:6
+                iszero(changes & (Int64(1) << (44 + d))) || continue
+                input[i+(d+5)*count] = input[i+(d-1)*count]
+            end
+        elseif N == 15 && i == 1
+            # Recheck only a nearly flat component that varies on its
+            # divergence axis. The velocity maximum is complete on this
+            # stream. Its unused sign bit shares the existing status read.
+            @inbounds for d = 1:6
+                iszero(changes & (Int64(1) << (44 + d))) || continue
+                axis = (d - 1) % 3
+                own = 3 * (d + 5) + axis
+                if !iszero(changes & (Int64(1) << own))
+                    status[4] |= typemin(Int64)
+                    break
+                end
             end
         end
     end
@@ -500,10 +537,21 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
     return nothing
 end
 
-function _cpem_fft!(s, w, fields, count, dc, legacy, old = nothing)
+function _cpem_fft!(s, w, fields, count, dc, legacy, old = nothing; initial = false)
     fill!(w.varied, 0)
     dc === nothing || fill!(dc, 0)
-    _ch_enqueue!(s, "Maxwell input", _cpem_pack!, count, w.input, w.varied, dc, fields, legacy)
+    _ch_enqueue!(
+        s,
+        "Maxwell input",
+        _cpem_pack!,
+        count,
+        w.input,
+        w.varied,
+        dc,
+        fields,
+        legacy,
+        initial,
+    )
     LinearAlgebra.mul!(w.input, w.forward, w.input)
     _ch_enqueue!(
         s,
@@ -516,6 +564,7 @@ function _cpem_fft!(s, w, fields, count, dc, legacy, old = nothing)
         fields,
         legacy,
         old,
+        initial,
     )
     return nothing
 end
@@ -559,7 +608,8 @@ function _cpem_check!(s, w, opening, f, h, c2, legacy = false)
     a = iszero(h) ? f : (legacy ? w.mid : opening)
     # A zero-duration check uses only endpoint divergences. Avoid
     # forming a potentially out-of-range difference for unused curls.
-    _cpem_fft!(s, w, (a.E..., a.B..., f.E..., f.B..., f.J...), count, nothing, legacy || iszero(h))
+    fields = (a.E..., a.B..., f.E..., f.B..., f.J...)
+    _cpem_fft!(s, w, fields, count, nothing, legacy || iszero(h); initial = iszero(h))
     _ch_enqueue!(s, "Maxwell constraints", _cpem_derivatives!, count, w.output, w.input, s.g.k)
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(

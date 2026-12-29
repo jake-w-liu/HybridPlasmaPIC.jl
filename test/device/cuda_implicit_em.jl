@@ -913,6 +913,100 @@ function unequal_intervals(n, T, shape)
     end
 end
 
+@testset "Initial Gauss and magnetic divergence across a uniform offset" begin
+    n = (7, 11, 3)
+    make() = cuda_implicit_empic(
+        n,
+        Float64.(n),
+        resident(lattice(n, Float64; empty = true));
+        dt = 1 / 4,
+        c = 2,
+    )
+    st = init!(make())
+    prior = snapshot(st)
+    # On the odd y grid the largest derivative of one pulse is at
+    # its nearest neighbor. Three spacings pass, five exceed 256 eps.
+    level = 120.0
+    unit = eps(level) * pi / (11sinpi(1 / 11))
+    @test 3unit < 256eps() < 5unit
+    mktempdir() do dir
+        path = joinpath(dir, "initial")
+        for field in (:E, :B), sign in (-1, 1)
+            state = deepcopy(prior)
+            a = getproperty(state.fields, field)[2]
+            fill!(a, sign * level)
+            a[:, 1, :] .= sign * prevfloat(level, 3)
+            serialize(path, state)
+            load_checkpoint!(st, path)
+            @test isequal(snapshot(st), state)
+            held = snapshot(st)
+            a[:, 1, :] .= sign * prevfloat(level, 5)
+            serialize(path, state)
+            @test_throws "constraint residual" load_checkpoint!(st, path)
+            @test isequal(snapshot(st), held)
+        end
+    end
+end
+
+@testset "Oblique vacuum modes on a uniform electric field" begin
+    for (n, level, scale) in (((7, 11, 3), 192.0, 2), ((3, 5, 3), 320.0, 12))
+        wave = [
+            scale * eps(level) * cospi(2 * ((I[1] - 1) / n[1] + (I[2] - 1) / n[2])) for
+            I in CartesianIndices(n)
+        ]
+        function make(atol)
+            built = cuda_implicit_empic(
+                n,
+                Float64.(n),
+                resident(lattice(n, Float64; empty = true));
+                dt = 1 / 4,
+                c = 2,
+                nonlinear_atol = 1e-10,
+                constraint_atol = atol,
+            )
+            fill!(built.fields.E[2], level)
+            copyto!(built.fields.B[3], wave)
+            CUDA.synchronize()
+            return init!(built)
+        end
+        # A loose gate exposes the actual rounded candidate. Check
+        # its divergence with the odd-grid differentiation matrix.
+        loose = make(1e-10)
+        step!(loose)
+        fields = snapshot(loose).fields
+        derivative = map(CartesianIndices(n)) do I
+            sum(1:3) do d
+                a = fields.E[d]
+                sum(1:n[d]) do j
+                    k = I[d] - j
+                    iszero(k) && return 0.0
+                    value = a[Base.setindex(Tuple(I), j, d)...]
+                    (value - a[I]) * pi * (-1)^abs(k) / (n[d] * sinpi(k / n[d]))
+                end
+            end
+        end
+        tol = 256eps()
+        st = make(tol)
+        if maximum(abs, derivative) <= tol
+            @test step!(st) === st
+            state = snapshot(st)
+            @test isequal(state.fields, fields)
+            @test state.latest.gauss <= tol
+            mktempdir() do dir
+                path = joinpath(dir, "oblique")
+                save_checkpoint(path, st)
+                fresh = make(tol)
+                load_checkpoint!(fresh, path)
+                @test isequal(snapshot(fresh), state)
+            end
+        else
+            prior = snapshot(st)
+            @test_throws "constraint residual" step!(st)
+            @test isequal(snapshot(st), prior)
+        end
+    end
+end
+
 @testset "Prescribed spectral intervals" begin
     for T in (Float32, Float64)
         rational_intervals(T)

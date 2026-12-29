@@ -420,15 +420,29 @@ function _cpem_particles(s, rows, motion, primed)
     return nothing
 end
 
-function _cpem_constraints(s; trial = false)
+function _cpem_constraints(s; trial = false, endpoint = nothing)
     CUDA.synchronize(s.stream)
     data = Array(s.status)
     _ch_check_status(data, "implicit EM field certificate")
-    trial && reinterpret(Float64, data[4]) > s.configuration.nonlinear_atol && return nothing
+    velocity = reinterpret(Float64, data[4])
+    trial && abs(velocity) > s.configuration.nonlinear_atol && return nothing
     e, b, g, d, r = ntuple(i -> reinterpret(Float64, data[i+4]), Val(5))
     max(e, b) <= s.configuration.nonlinear_atol ||
         throw(ArgumentError("CUDA implicit EM Maxwell residual exceeds tolerance"))
-    max(g, d, r) <= s.configuration.constraint_atol ||
+    atol = s.configuration.constraint_atol
+    if endpoint !== nothing && signbit(velocity) && r <= atol
+        # The zero-duration check removes large offsets before taking
+        # the endpoint divergences. Require that check to pass, keeping
+        # the original report for exact replay when both checks pass.
+        # Maxwell and continuity have independent gates on this interval.
+        fill!(s.status, 0)
+        _cpem_check!(s, s.fourier, endpoint, endpoint, 0.0, 0.0)
+        _, _, gauss, divB, _ = _cpem_constraints(s)
+        if max(g, d) > atol
+            g, d = gauss, divB
+        end
+    end
+    max(g, d, r) <= atol ||
         throw(ArgumentError("CUDA implicit EM constraint residual exceeds tolerance"))
     return e, b, g, d, r
 end
@@ -746,14 +760,15 @@ end
 
 # A schema 1 receipt records curls of the rounded midpoint fields. Preserve
 # that exact replay comparison and independently require the endpoint
-# residuals to pass. The second pass can only raise the status maxima.
+# residuals to pass. Both passes must meet the same tolerances.
 function _cpem_certificate!(s, opening, f, h, c2; trial = false)
     legacy = s.legacy && !iszero(h)
     _cpem_check!(s, s.fourier, opening, f, h, c2, legacy)
-    report = _cpem_constraints(s; trial)
+    endpoint = iszero(h) ? nothing : f
+    report = _cpem_constraints(s; trial, endpoint)
     if legacy && report !== nothing
         _cpem_check!(s, s.fourier, opening, f, h, c2)
-        _cpem_constraints(s)
+        _cpem_constraints(s; endpoint)
     end
     return report
 end

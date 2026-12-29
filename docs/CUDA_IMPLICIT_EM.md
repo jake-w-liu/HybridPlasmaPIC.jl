@@ -134,6 +134,18 @@ stored field endpoints and current checks the Maxwell equations. The
 curl calculation subtracts the first node's midpoint before rounding
 each input. Differencing compensated sums retains small changes on a
 strong uniform field without changing its derivative.
+
+A nearly uniform endpoint can hide a longitudinal perturbation in the
+transform. [Direct divergence checks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/README.md)
+cover this case. At zero duration the solver reuses the six curl
+inputs to subtract the first value of each E and B component. It uses
+the result only when the largest absolute difference is at most
+√ε times the magnitude of the first value. The subtraction is exact. A positive step with such a component varying on its own
+axis also checks the centered endpoint. This requires another batched
+transform pair and a 72-byte status read. A violation rejects the
+step. If both checks pass, the original report survives for replay.
+Earlier files that violate the centered constraint can fail to load.
+
 Directed rounding bounds residual arithmetic on the represented
 data. Transform error and uncertainty in the input data lie outside
 these bounds. The absolute maxima of the velocity and the two

@@ -1,0 +1,41 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(v"1.13.5", "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.4.1", 1, 1, false)
+i = 1
+j = 1
+level = 192.0
+ratio = 2.0
+oracle = 2.8360098151071672e-14
+tol = 5.684341886080802e-14
+st.latest.gauss = 2.836009815107167e-14
+relaxed.latest.gauss = 9.033078338375336e-14
+st.latest.ampere = 1.4079997373029397e-14
+st.latest.faraday = 4.5282359684001076e-15
+(n = (7, 11, 3), variable_dt = false, started = 500, accepted = 128, expected = 128, same = 39, wrong = 0, unsafe = 0, oldunsafe = 0)
+(v"1.13.5", "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.4.1", 1, 1, false)
+(n = (3, 5, 3), variable_dt = false, started = 400, accepted = 326, expected = 326, same = 220, wrong = 0, unsafe = 0, oldunsafe = 4)
+(v"1.13.5", "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.4.1", 1, 1, false)
+(n = (3, 11, 3), variable_dt = false, started = 400, accepted = 278, expected = 278, same = 95, wrong = 0, unsafe = 0, oldunsafe = 1)
+Test Summary:                           | Pass  Total   Time
+Oblique vacuum and endpoint constraints | 7164   7164  21.6s
+(v"1.13.5", "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.4.1", 1, 1, true)
+i = 1
+j = 1
+level = 192.0
+ratio = 2.0
+oracle = 2.8360098151071672e-14
+tol = 5.684341886080802e-14
+st.latest.gauss = 2.836009815107167e-14
+relaxed.latest.gauss = 9.033078338375336e-14
+st.latest.ampere = 1.4079997373029397e-14
+st.latest.faraday = 4.5282359684001076e-15
+(n = (7, 11, 3), variable_dt = true, started = 500, accepted = 128, expected = 128, same = 39, wrong = 0, unsafe = 0, oldunsafe = 0)
+(v"1.13.5", "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.4.1", 1, 1, true)
+(n = (3, 5, 3), variable_dt = true, started = 400, accepted = 326, expected = 326, same = 220, wrong = 0, unsafe = 0, oldunsafe = 4)
+(v"1.13.5", "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.4.1", 1, 1, true)
+(n = (3, 11, 3), variable_dt = true, started = 400, accepted = 278, expected = 278, same = 95, wrong = 0, unsafe = 0, oldunsafe = 1)
+Test Summary:                           | Pass  Total  Time
+Oblique vacuum and endpoint constraints | 7164   7164  7.5s
+exit = 0

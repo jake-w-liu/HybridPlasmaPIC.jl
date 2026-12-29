@@ -1,0 +1,14 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(VERSION = v"1.13.5", source = "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", threads = 1, blas = 1)
+Test Summary:                                    | Pass  Total   Time
+Physical CUDA uniform controls and negative seam |   23     23  18.6s
+Test Summary:                                    | Pass  Total   Time
+Physical CUDA uniform controls and negative seam |   23     23  11.3s
+(T = Float32, axis = 1, seen = 127, admitted = false)
+(T = Float32, axis = 2, seen = 127, admitted = false)
+(T = Float64, axis = 1, seen = 127, admitted = false)
+(T = Float64, axis = 2, seen = 127, admitted = false)
+exit = 0

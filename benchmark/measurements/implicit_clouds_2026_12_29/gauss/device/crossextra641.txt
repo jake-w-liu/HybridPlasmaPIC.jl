@@ -1,0 +1,8 @@
+(baseline = false, VERSION = v"1.13.5", path = "<audit>\\src\\src\\HybridPlasmaPIC.jl", device = "NVIDIA RTX PRO 4000 Blackwell", cuda = v"6.4.1", threads = 1, blas = 1)
+(control = :oscillator, n = (7, 11, 3), step = 1, iterations = 2, gauss = 0.0, ampere = 0.0, faraday = 0.0)
+(control = :oblique, n = (7, 11, 3), step = 1, iterations = 1, gauss = 9.033078338375336e-14, ampere = 1.4079997373029397e-14, faraday = 4.5282359684001076e-15)
+Test Summary:            | Pass  Total   Time
+Matched device lifecycle |    6      6  19.1s
+(peak = 0x00000000627b8000,)
+Test Summary:        | Pass  Total   Time
+GPU Maxwell operator |  190    190  24.5s

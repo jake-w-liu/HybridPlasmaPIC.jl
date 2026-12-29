@@ -1,0 +1,21 @@
+(baseline = false, VERSION = v"1.13.5", path = "<audit>\\src\\src\\HybridPlasmaPIC.jl", device = "NVIDIA RTX PRO 4000 Blackwell", cuda = v"6.6.0", threads = 1, blas = 1)
+(control = :oscillator, n = (7, 11, 3), step = 1, iterations = 2, gauss = 0.0, ampere = 0.0, faraday = 0.0)
+(control = :oscillator, stage = :initialization, median_ms = 0.6920999999999999, median_bytes = 58959, times = [0.6983999999999999, 0.7257, 0.6735000000000001, 0.6945, 0.6920999999999999, 0.6920999999999999, 0.6631, 0.7506999999999999, 0.6646], bytes = [59247, 59263, 58959, 59231, 58831, 59215, 58831, 58863, 58959])
+(control = :oscillator, stage = :advance, median_ms = 1.8167, median_bytes = 77535, times = [1.82, 1.8167, 1.9247999999999998, 1.6626, 1.842, 1.7004, 2.0924, 1.7306000000000001, 1.6245999999999998], bytes = [77935, 77535, 77167, 77807, 77151, 77519, 77951, 77279, 77535])
+(control = :oscillator, stage = :diagnostics, median_ms = 0.4267, median_bytes = 34488, times = [0.4455, 0.4267, 0.4757, 0.4185, 0.4661, 0.4108, 0.6219, 0.42410000000000003, 0.38539999999999996], bytes = [34488, 33800, 34488, 34488, 34088, 34776, 34088, 34200, 34488])
+(control = :oscillator, stage = :save, median_ms = 22.1857, median_bytes = 534903, times = [22.471, 22.0754, 22.1857, 28.723599999999998, 26.426000000000002, 19.501, 23.0338, 16.9367, 15.776200000000001], bytes = [535751, 535095, 535031, 535015, 531920, 533959, 533351, 534903, 530768])
+(control = :oscillator, stage = :restore, median_ms = 10.7777, median_bytes = 451426, times = [10.7777, 12.1573, 12.467799999999999, 12.2993, 30.585500000000003, 5.2303999999999995, 5.4851, 4.850700000000001, 4.5682], bytes = [451666, 451458, 451474, 451426, 515154, 449762, 449122, 449730, 450034])
+(control = :oblique, n = (7, 11, 3), step = 1, iterations = 1, gauss = 9.033078338375336e-14, ampere = 1.4079997373029397e-14, faraday = 4.5282359684001076e-15)
+(control = :oblique, stage = :initialization, median_ms = 0.5434, median_bytes = 55839, times = [0.5566, 0.5947, 0.4829, 0.5078, 0.5015, 0.5661, 0.5231, 0.7799, 0.5434], bytes = [55839, 55839, 55807, 55823, 55951, 55839, 55519, 55839, 55807])
+(control = :oblique, stage = :advance, median_ms = 1.057, median_bytes = 58447, times = [1.0433000000000001, 1.1338, 0.9454, 0.9240999999999999, 0.9263, 1.1397, 1.057, 1.3378999999999999, 1.1352], bytes = [58415, 58863, 58447, 58527, 58863, 58175, 58847, 58047, 58447])
+(control = :oblique, stage = :diagnostics, median_ms = 0.4893, median_bytes = 35440, times = [0.5277, 0.4626, 0.4844, 0.4588, 0.4401, 0.5458000000000001, 0.5843, 0.6375000000000001, 0.4893], bytes = [35440, 35840, 35840, 35552, 35840, 35152, 35440, 35440, 35440])
+(control = :oblique, stage = :save, median_ms = 14.6851, median_bytes = 412787, times = [14.5999, 14.141, 14.6851, 13.7382, 25.2894, 17.567, 15.448699999999999, 15.6946, 13.6057], bytes = [412787, 412179, 412995, 413635, 472675, 411075, 412323, 413203, 408972])
+(control = :oblique, stage = :restore, median_ms = 3.7437, median_bytes = 331188, times = [3.7437, 3.4791000000000003, 3.3346, 3.453, 3.7723999999999998, 3.7344, 5.4412, 3.8080000000000003, 4.6846], bytes = [331156, 331188, 331524, 331604, 330692, 331204, 330436, 332132, 330932])
+Test Summary:            | Pass  Total   Time
+Matched device lifecycle |    6      6  19.0s
+(peak = 0x00000000641c3000,)
+(v"1.13.5", "<audit>\\src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.6.0", 1, 1)
+Test Summary:                                                | Pass  Total  Time
+No bypass of the independent acceptance gates and axis flags |  226    226  0.7s
+Test Summary:        | Pass  Total   Time
+GPU Maxwell operator |  190    190  20.9s

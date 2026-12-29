@@ -1,0 +1,9 @@
+(VERSION = v"1.13.5", source = "<audit>\\src\\src\\HybridPlasmaPIC.jl", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", threads = 1, blas = 1)
+Test Summary:                                    | Pass  Total   Time
+Physical CUDA uniform controls and negative seam |   23     23  24.4s
+Test Summary:                                    | Pass  Total   Time
+Physical CUDA uniform controls and negative seam |   23     23  16.4s
+(T = Float32, axis = 1, seen = 127, admitted = false)
+(T = Float32, axis = 2, seen = 127, admitted = false)
+(T = Float64, axis = 1, seen = 127, admitted = false)
+(T = Float64, axis = 2, level = 120.0, k = -5, tol = 5.684341886080802e-14, expected = 7.202949246204686e-14, ratio = 1.2671562320771883, admitted = true, restored = true, seen = 112)

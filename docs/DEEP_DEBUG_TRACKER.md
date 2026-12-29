@@ -2146,6 +2146,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 and P18 compensated shapes, A206 and A211.** [Rational knots and nonbinary cell spacing](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/knots/README.md) exposed lost weights and incorrect drift across a nearest-node tie. Use signed distances and keep midpoint and endpoint rounding errors. A shared chart change initially broke implicit spectral replay. Preserve the earlier quotient for schemas 1–4. Both physical CUDA builds restored 72 older raw and archive files with 48 exact continuations each. Historical hybrid density loss can still trigger a refusal.
 
+**P18 CUDA constraint checks, A208.** [Direct spectral differentiation](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/README.md) found false Gauss admissions at initialization and during evolution. Center nearly constant E and B in spare inputs and repeat the endpoint check only for variation on the component axis. Both CUDA.jl versions matched the two independent sweeps. Original valid receipts remain intact on the matched histories. The extra check costs one transform pair and a status read when triggered.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

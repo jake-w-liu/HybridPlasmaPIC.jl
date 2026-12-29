@@ -1,0 +1,6 @@
+(v"1.13.5", "<audit>\\src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.6.0", 1, 1)
+(i = 1, j = 1, level = 320.0, ratio = 12.0, n = (3, 5, 3), started = 60, accepted = 40, tol = 5.684341886080802e-14, peak = 6.792545389142924e-14, excess = 1.194957222009424, reported = 4.396262154739085e-14, ampere = 2.535849478035856e-14, faraday = 5.890166567412587e-15)
+(v"1.13.5", "<audit>\\src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.6.0", 1, 1)
+(i = 1, j = 1, level = 160.0, ratio = 12.0, n = (3, 11, 3), started = 20, accepted = 14, tol = 5.684341886080802e-14, peak = 5.700953998968631e-14, excess = 1.0029224338051355, reported = 5.4791430455304615e-14, ampere = 1.410191051488124e-14, faraday = 3.816874498981556e-15)
+(v"1.13.5", "<audit>\\src\\src\\HybridPlasmaPIC.jl", "NVIDIA RTX PRO 4000 Blackwell", v"6.6.0", 1, 1)
+(n = (3, 7, 3), started = 400, accepted = 88, best = 1.0336405732090217)
