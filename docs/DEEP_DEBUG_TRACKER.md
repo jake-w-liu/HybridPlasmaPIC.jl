@@ -2322,6 +2322,14 @@ The checks cover ordered exposure, zero-power plateaus, depletion
 and split material steps. Both readers restored all eight controls.
 Full dose and multiphysics acceptance remains open.
 
+### A227 continued, December 29, 2026. Maxwellian exhaust
+
+[Earlier heat and mass controls](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/exhaust/README.md)
+found 96 inconsistent records. The reader now subtracts common
+drift energy before bounding heat and exposure. The same checks
+protect both writers. All 4,482 independent checks and 7,286
+registered checks passed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

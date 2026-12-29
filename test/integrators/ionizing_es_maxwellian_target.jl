@@ -495,6 +495,38 @@ end
     )
 end
 
+@testset "An earlier drain must remove heat with the mass" begin
+    pulse = (times = (0, 1 / 4), rates = (4, 4))
+    for T in (Float32, Float64), supplied in (false, true), speed in (0, 2^24)
+        g = FourierGrid((4,), (one(T),))
+        wind = (zero(T), T(speed), zero(T))
+        feed = (rate = 32, velocity = wind, thermal_energy_per_neutral = 1 / 2)
+        run = started(
+            g,
+            together(g, [(1 / 8,)]; speed = 0);
+            neutral_inventory = supplied ? 0 : 8,
+            neutral_thermal_energy = supplied ? 0 : 4,
+            neutral_velocity = wind,
+            neutral_feed = supplied ? feed : nothing,
+            neutral_exhaust = pulse,
+            cross_section = 0,
+            E_iz = 0,
+        )
+        foreach(_ -> step!(run..., 1 / 4), 1:3)
+        # Half of the first interval's 40 mass and 4 heat leaves.
+        # The next two intervals are quiet. Each edited energy still
+        # gives physical moments for both the removed and retained gas.
+        record = H._checkpoint_state(run...)
+        drained = record.bath_total_exhaust
+        @test drained.mass == 20
+        @test drained.energy - sum(abs2, drained.momentum) / (2 * drained.mass) == 2
+        H._restore_checkpoint_state!(run..., record)
+        edit(amount) = put(x -> x + amount, :bath_total_exhaust, :energy)
+        message = "earlier Maxwellian exhaust energy"
+        check_damage(run, message => edit(-2), message => edit(1 // big(2)^110))
+    end
+end
+
 @testset "A run with a gas continues from a file" begin
     law, wind = table((0, 1), (1 / 8, 1 / 8)), (-0.25, 0.125, 0.0)
     settings = (; neutral_inventory = 64, neutral_velocity = wind, neutral_thermal_energy = 30)

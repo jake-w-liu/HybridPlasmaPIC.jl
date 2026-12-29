@@ -1,0 +1,27 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r524-src\\src\\HybridPlasmaPIC.jl"
+verified mode=rest T=Float64 earlier_mass=20//1 earlier_heat=2//1
+verified mode=wind T=Float64 earlier_mass=20//1 earlier_heat=2//1
+verified mode=fast T=Float64 earlier_mass=20//1 earlier_heat=2//1
+verified mode=fed T=Float64 earlier_mass=40//1 earlier_heat=4//1
+verified mode=feedonly T=Float64 earlier_mass=20//1 earlier_heat=2//1
+verified mode=profile T=Float64 earlier_mass=40//1 earlier_heat=4//1
+verified mode=rest T=Float32 earlier_mass=20//1 earlier_heat=2//1
+verified mode=wind T=Float32 earlier_mass=20//1 earlier_heat=2//1
+verified mode=fast T=Float32 earlier_mass=20//1 earlier_heat=2//1
+verified mode=fed T=Float32 earlier_mass=40//1 earlier_heat=4//1
+verified mode=feedonly T=Float32 earlier_mass=20//1 earlier_heat=2//1
+verified mode=profile T=Float32 earlier_mass=40//1 earlier_heat=4//1
+Test Summary:                     | Pass  Total   Time
+Conservative Maxwellian residence |  756    756  22.0s
+stress (Float32, :decay, 48)
+stress (Float32, :mixed, 48)
+stress (Float32, :fast, 0)
+stress (Float64, :decay, 63)
+stress (Float64, :mixed, 65)
+stress (Float64, :fast, 0)
+Test Summary:                                  | Pass  Total  Time
+Mixed feed, reaction, decay, common fast drift |  126    126  6.0s
+Test Summary:                         | Pass  Total  Time
+Exhaust energy bound on exact moments | 3600   3600  0.3s
+exit = 0

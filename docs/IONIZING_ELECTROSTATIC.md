@@ -438,6 +438,29 @@ last and cumulative removed weight, mass, lab momentum and lab kinetic
 energy. `neutral_remaining` includes the loss. The exhaust receipts stay
 separate from sampled reaction debits and external feed.
 
+On restart the reader can reconstruct the first drain when the second
+interval has just ended. For longer histories it bounds the earlier
+energy removal using the drained mass, total exposure, feed and reaction
+debits. It subtracts the bulk energy of velocity components shared by
+the initial stock, any earlier feed and every withdrawn target. This
+keeps a small heat loss visible in a fast uniform drift.
+
+Write `xⱼ` for each earlier exposure, `fⱼ = xⱼ/(1 + xⱼ)` and `X = Σ xⱼ`.
+The fraction `D = 1 − ∏ (1 − fⱼ)` removed from the initial stock before
+rounding lies between `X/(1 + X)` and `min(1, 2X/(2 + X))`. Each later
+addition or reaction debit has a removal fraction between zero and
+`D`. Before accounting for reaction debits and rounding, the exhausted
+energy per mass therefore lies between those of the initial and fed gas.
+
+For the remaining velocity components let `K` be the gas energy and
+`u` the rounding frame. Rounding the mean velocity to the nearest
+Float64, or using zero if it overflows, leaves frame energy at most
+`K` and frame bulk energy `M|u|²/2 ≤ 4K`. Cauchy's inequality bounds
+the absolute slip work by `4K`. Rounding the three terms separately
+therefore changes the removed energy by at most `9 × 2⁻¹²⁷ fⱼ K`.
+The coefficients `fⱼ ∏_{k>j} (1 − fₖ)` sum to `D`, so the reader can
+use the total supplied energy to bound all accumulated rounding errors.
+
 ### Bounded exact stock
 
 Exhaust and periodic transport multiply the stock by a fraction such as

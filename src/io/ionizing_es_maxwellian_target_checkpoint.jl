@@ -216,6 +216,47 @@ function _ionizing_es_validate_sampled_bath_receipts(s, ::Type{T}) where {T}
     return nothing
 end
 
+# Earlier exhaust removes the same fraction of mass and energy before
+# rounding. Subtract the kinetic energy per mass of common velocity
+# components first so a fast uniform drift cannot hide a loss of heat.
+function _ionizing_es_exhaust_energy(st, bath, debit, removed, supplied, exposure, common)
+    iszero(removed.mass) && return nothing
+    Q = _exact_rational
+    unit = _ionizing_es_maxwell_unit_mass(st)
+    initial = unit * st.initial_neutral
+    added = supplied - initial
+    specific(v) = sum(abs2, map(Q, v)) / 2 - common
+    seed = if !iszero(initial)
+        specific(st.neutral_velocity) + bath.thermal_energy / initial
+    end
+    inlet = if bath.feed !== nothing && !iszero(added)
+        specific(bath.feed.velocity) + bath.feed.thermal_energy_per_neutral / unit
+    end
+    a, b = something(seed, inlet), something(inlet, seed)
+    available = a * initial + b * added
+    reaction = debit.energy - common * debit.mass
+    taken = removed.energy - common * removed.mass
+
+    # Unroll the linear retained fractions. Each earlier addition or
+    # withdrawal contributes at most the whole-run removal fraction d.
+    # The rounded transfer errors have the same total coefficient since
+    # sum(f_j * prod(1-f_k for k>j)) = 1 - prod(1-f_j).
+    d = min(one(exposure), 2 * exposure / (2 + exposure))
+    error = d / (big(1) << (_IONIZING_ES_STOCK_BITS - 1))
+    # The energy in the rounding frame is at most the lab energy K,
+    # and the frame's own bulk kinetic energy at most 4K. Cauchy bounds
+    # the slip term by 4K. See docs/IONIZING_ELECTROSTATIC.md.
+    margin = 9 * error * available
+    lower = max(
+        min(a, b) * removed.mass - d * reaction,
+        (a * initial - reaction) * exposure / (1 + exposure),
+    )
+    upper = min(max(a, b) * (removed.mass + d * debit.mass + error * supplied), d * available)
+    lower - margin <= taken <= upper + margin ||
+        throw(ArgumentError("earlier Maxwellian exhaust energy differs from its mass and supply"))
+    return nothing
+end
+
 # Reactions use the opening stock, so a spurious earlier drain can change
 # the next draw even when the latest interval has zero exposure.
 function _ionizing_es_check_earlier_exhaust(st, bath, step, time, debit, removed, targets)
@@ -250,14 +291,17 @@ function _ionizing_es_check_earlier_exhaust(st, bath, step, time, debit, removed
     # drain. Its momentum must leave with the same rounded mass.
     feed = bath.feed
     drift = iszero(st.initial_neutral) && feed !== nothing ? feed.velocity : st.neutral_velocity
+    common = zero(_IonizingESQ)
+    unfed = supplied == unit * st.initial_neutral
     for d = 1:3
         u = drift[d]
-        feed === nothing || feed.velocity[d] == u || continue
+        feed === nothing || unfed || feed.velocity[d] == u || continue
         all(v -> v[d] == u, targets) || continue
         removed.momentum[d] == removed.mass * _exact_rational(u) ||
             throw(ArgumentError("earlier Maxwellian exhaust changed a common velocity"))
+        common += _exact_rational(u)^2 / 2
     end
-    return nothing
+    return _ionizing_es_exhaust_energy(st, bath, debit, removed, supplied, exposure, common)
 end
 
 function _ionizing_es_replay_maxwell_bath(
