@@ -2154,6 +2154,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P38 missing branch histories, A212.** [Transmitted power](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/splits/README.md) was spent twice at a descendant split in three configurations. A fourth ray claimed 0.6940 after inheriting 0.5552. All four are refused. Earlier complete histories and 1,620 scientific checks passed. Large absolute log powers and separately rounded species have additional range cases under investigation.
 
+**P36 ion partners and cold streams, A213.** [Partner selection](../benchmark/measurements/reaction_growth_2026_12_28/thermal/donors/partners/README.md) exposed twelve impossible raw and archive admissions. The corrected reader handles the different sampler precisions and swap order. After a compiler report on a one-element tuple, survivors and selected primaries share one exact hazard loop. JET passed with zero package and 86 total reports. The follow-up A216 identified additional multi-birth constraints.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

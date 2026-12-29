@@ -117,12 +117,7 @@ function _ionizing_es_product_probability(
         j == chosen && (upper = total)
     end
     if chosen > 0 && !iszero(total)
-        # A scalar Xoshiro variate is k / 2^precision(T). The partition
-        # includes its lower edge and excludes the upper edge. Test the
-        # first possible draw at or above the lower edge.
-        count = BigInt(1) << precision(T)
-        draw = ceil(BigInt, count * lower / total)
-        draw * total < count * upper ||
+        _ionizing_es_possible_quantile(lower, upper, total, precision(T)) ||
             throw(ArgumentError("neutral product checkpoint donor has no possible draw"))
     end
     return _ionization_hazard_probability(T, h, total)

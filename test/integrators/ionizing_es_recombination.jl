@@ -192,6 +192,65 @@ end
     end
 end
 
+@testset "An ion partner needs a reachable UInt64 quantile" begin
+    # The first electron reacts with the light ion at draw zero. Move that
+    # ion past its two competitors, keeping the surviving order intact.
+    marker(x, w) = (x, (0.0, 0.0, 0.0), w)
+    function source(we, wi)
+        return started(
+            UNIT,
+            rows(we, wi);
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 0,
+            recombination = (; ALWAYS..., rng = Xoshiro(0, 1, 0, 1)),
+        )
+    end
+    message = "partner has no possible draw"
+    big = prevfloat(2.0^64)
+    for middle in (2047, 2048)
+        small = marker(1 / 8, 1)
+        run = source(
+            [small, marker(7 / 8, big), marker(7 / 8, middle)],
+            [small, marker(1 / 8, big), marker(1 / 8, middle)],
+        )
+        step!(run..., 1 / 16)
+        saved = H._checkpoint_state(run...)
+        @test only(saved.events).ids == (1, 4)
+        move = put(rows -> rows[[2, 3, 1]], :seeds, 2)
+        # At a total weight of 2^64 the very last draw reaches this ion.
+        @test (Q(big) + middle + 1 == Q(2)^64) == (middle == 2047)
+        if middle == 2047
+            H._restore_checkpoint_state!(run..., move(saved))
+            @test last(H._checkpoint_state(run...).seeds[2]).first == 4
+        else
+            check_damage(run, message => move)
+        end
+    end
+
+    # Start in distinct cells. With every parent at the same point the
+    # first hit replaces the head of the bin by the last ion. This puts
+    # the light second partner after a heavy one on the second draw.
+    heavy = 2.0^65
+    particles = [marker(1 / 8, heavy), marker(3 / 8, 1), marker(7 / 8, heavy)]
+    run = source(particles, particles)
+    for _ = 1:2
+        step!(run..., 1 / 16)
+        saved = H._checkpoint_state(run...)
+        @test length(saved.events) == 3
+        colocate = put(
+            origins -> [merge(deepcopy(first(origins)), (; row.ids)) for row in origins],
+            :transport,
+            :origins,
+        )
+        check_damage(run, message => colocate)
+        reachable = put(rows -> rows[[1, 3, 2]], :seeds, 2)(colocate(saved))
+        H._restore_checkpoint_state!(run..., reachable)
+        @test length(H._checkpoint_state(run...).events) == 3
+        H._restore_checkpoint_state!(run..., saved)
+    end
+end
+
 @testset "A product birth needs a positive combined probability at its own step" begin
     function reuse(policy, area, n; rng = Xoshiro(0, 1, 0, 0))
         atom = (1 / 8, (0.0, 0.0, 0.0), 1)

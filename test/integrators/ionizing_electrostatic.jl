@@ -100,6 +100,55 @@ end
     end
 end
 
+@testset "A selected cold stream must have a reachable draw" begin
+    # Both streams have speed one relative to every primary. A zero second
+    # draw reaches the smaller stream first. Move it to the last position
+    # without changing any velocity, debit or work.
+    function source(T, m, reversed, cross_section, count)
+        g = FourierGrid((4,), (one(T),))
+        gas = ((fraction = 1, velocity = (0, 1, 0)), (fraction = m, velocity = (0, -1, 0)))
+        return started(
+            g,
+            together(g, spread(count); weight = 1 / 4, speed = 0);
+            neutral_inventory = T(2)^precision(T),
+            cross_section,
+            E_iz = count == 1 ? 1 / 8 : 0,
+            neutral_streams = reversed ? reverse(gas) : gas,
+            rng = Xoshiro(0, 1, 0, 1),
+        )
+    end
+    for T in (Float32, Float64), count in (1, 2)
+        grid = T(2)^precision(T)
+        law = count == 1 ? 1 : table((0, 1), (1, 1))
+        for m in (grid, grid - one(T))
+            run = source(T, m, false, law, count)
+            step!(run..., T(1 / 16))
+            saved = H._checkpoint_state(run...)
+            @test length(saved.birth_targets) == count && first(saved.birth_targets) == 1
+            target = source(T, m, true, law, count)
+            candidate = merge(
+                saved,
+                (
+                    neutral_streams = reverse(saved.neutral_streams),
+                    birth_targets = 3 .- saved.birth_targets,
+                ),
+            )
+            # When m = grid - 1 the lower endpoint is the last scalar draw.
+            @test (Q(prevfloat(one(T))) * (Q(m) + 1) >= m) == (m < grid)
+            if m == grid
+                check_rejected(
+                    () -> H._restore_checkpoint_state!(target..., candidate),
+                    "matching ordered primary",
+                    target...,
+                )
+            else
+                H._restore_checkpoint_state!(target..., candidate)
+                @test first(H._checkpoint_state(target...).birth_targets) == 2
+            end
+        end
+    end
+end
+
 @testset "Only an energy above the binding energy ionizes" begin
     # The energy in the frame of the target is 1/4 before the step.
     for (E_iz, events) in ((1 / 4, 0), (prevfloat(1 / 4), 2), (0, 2))

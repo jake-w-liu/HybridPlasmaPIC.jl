@@ -1,0 +1,54 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r440-src\\src\\HybridPlasmaPIC.jl"
+(version = 19, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 19, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 20, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 20, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 21, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 21, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 22, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 22, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 23, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 23, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 24, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 24, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 35, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 35, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 36, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 36, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 37, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 37, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 38, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 38, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 39, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 39, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 40, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 40, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 53, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 53, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 54, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 54, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 55, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 55, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 56, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 56, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 57, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 57, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 58, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 58, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 59, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 59, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 60, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 60, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 4, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 4, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 5, hit = true, events = 1, tag = :maxwellian_resolved_thermal_drift_v1)
+(version = 5, hit = false, events = 0, tag = :maxwellian_resolved_thermal_drift_v1)
+Test Summary:                          | Pass  Total   Time
+Active thermal policy by reader schema |  330    330  35.7s
+Sys.maxrss() = 0x0000000028f90000
+exit = 0

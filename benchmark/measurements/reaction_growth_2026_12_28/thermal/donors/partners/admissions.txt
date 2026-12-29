@@ -1,0 +1,31 @@
+version=1.13.5 threads=1 BLAS=1 FFTW=1 path=<trial>\src\src\HybridPlasmaPIC.jl project=<trial>\wk\Project.toml
+T=Float64 ballistic=true n=4 first_pair=(0x0000000000000001, 0x0000000000000003) chosen_share=1//36893488147419103233 first_scalar_at_or_above_damaged_interval=18446744073709551616/18446744073709551616
+IMPOSSIBLE CHOICE ACCEPTED, destination replaced
+RAW accepted invalid seed order=Pair{UInt64, Float64}[0x0000000000000004 => 3.6893488147419103e19, 0x0000000000000003 => 1.0]
+ARCHIVE accepted invalid seed order=Pair{UInt64, Float64}[0x0000000000000004 => 3.6893488147419103e19, 0x0000000000000003 => 1.0]
+valid retained
+T=Float32 ballistic=true n=4 first_pair=(0x0000000000000001, 0x0000000000000003) chosen_share=1//36893488147419103233 first_scalar_at_or_above_damaged_interval=18446744073709551616/18446744073709551616
+IMPOSSIBLE CHOICE ACCEPTED, destination replaced
+RAW accepted invalid seed order=Pair{UInt64, Float32}[0x0000000000000004 => 3.689349f19, 0x0000000000000003 => 1.0]
+ARCHIVE accepted invalid seed order=Pair{UInt64, Float32}[0x0000000000000004 => 3.689349f19, 0x0000000000000003 => 1.0]
+valid retained
+T=Float64 stream table=false first target contribution=36028797018963968//36028797018963969 maxdraw=9007199254740991//9007199254740992 work=-2413471766374059//1298074214633706907132624082305024
+IMPOSSIBLE STREAM ACCEPTED, destination replaced
+RAW accepted invalid target=[2]
+ARCHIVE accepted invalid target=[2]
+valid retained
+T=Float64 stream table=true first target contribution=36028797018963968//36028797018963969 maxdraw=9007199254740991//9007199254740992 work=-2413471766374059//1298074214633706907132624082305024
+IMPOSSIBLE STREAM ACCEPTED, destination replaced
+RAW accepted invalid target=[2]
+ARCHIVE accepted invalid target=[2]
+valid retained
+T=Float32 stream table=false first target contribution=67108864//67108865 maxdraw=16777215//16777216 work=-8990883//9007199254740992
+IMPOSSIBLE STREAM ACCEPTED, destination replaced
+RAW accepted invalid target=[2]
+ARCHIVE accepted invalid target=[2]
+valid retained
+T=Float32 stream table=true first target contribution=67108864//67108865 maxdraw=16777215//16777216 work=-8990883//9007199254740992
+IMPOSSIBLE STREAM ACCEPTED, destination replaced
+RAW accepted invalid target=[2]
+ARCHIVE accepted invalid target=[2]
+valid retained

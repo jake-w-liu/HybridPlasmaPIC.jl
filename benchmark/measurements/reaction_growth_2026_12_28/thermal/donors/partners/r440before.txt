@@ -1,0 +1,74 @@
+version=1.13.5 threads=1 BLAS=1 FFTW=1 path=<checkout>\src\HybridPlasmaPIC.jl project=<scratch>\r436dep\Project.toml
+partial init ms=0.4169 bytes=424252
+partial setup ms=224.2664 bytes=69247783 final step ms=0.5016 bytes=219330
+partial births=0 last=0 removals=1061
+partial replay ms=2.348 bytes=2091334 peak=862023680 samples=[2.568, 2.348, 2.153, 2.638, 2.401, 2.136, 2.12]
+partial diagnose ms=0.082 bytes=54584 peak=862023680 samples=[0.165, 0.159, 0.094, 0.082, 0.081, 0.079, 0.079]
+partial save_raw ms=10.223 bytes=2398681 peak=862023680 samples=[10.336, 10.732, 10.136, 10.074, 10.512, 10.223, 9.911]
+partial file size=291965
+partial load_raw ms=2.966 bytes=2863972 peak=862023680 samples=[3.47, 3.185, 2.817, 2.884, 2.934, 3.007, 2.966]
+partial save_archive ms=12.354 bytes=2983913 peak=862023680 samples=[13.498, 12.574, 12.354, 11.375, 12.05, 12.381, 12.078]
+partial file size=292414
+partial load_archive ms=3.749 bytes=3146660 peak=862023680 samples=[4.067, 3.967, 3.749, 3.511, 3.944, 3.672, 3.571]
+partial OK
+ballistic init ms=0.363 bytes=424588
+ballistic setup ms=181.17249999999999 bytes=69636996 final step ms=0.46190000000000003 bytes=220034
+ballistic births=0 last=0 removals=1061
+ballistic replay ms=11.616 bytes=9160932 peak=862023680 samples=[11.738, 11.315, 11.192, 11.616, 11.702, 11.557, 12.243]
+ballistic diagnose ms=8.159 bytes=11655593 peak=862023680 samples=[8.074, 8.159, 8.209, 7.833, 10.285, 8.508, 7.707]
+ballistic save_raw ms=23.775 bytes=10848412 peak=862023680 samples=[23.61, 23.148, 23.578, 24.485, 23.775, 24.426, 24.047]
+ballistic file size=364654
+ballistic load_raw ms=15.551 bytes=12666403 peak=862023680 samples=[16.47, 15.431, 17.149, 14.962, 15.353, 15.551, 33.682]
+ballistic save_archive ms=22.685 bytes=12028396 peak=862023680 samples=[22.685, 23.09, 22.382, 22.511, 22.492, 23.471, 40.822]
+ballistic file size=365103
+ballistic load_archive ms=15.478 bytes=13042529 peak=862023680 samples=[15.486, 15.372, 15.271, 15.308, 15.478, 31.808, 15.912]
+ballistic OK
+stream init ms=0.2918 bytes=278514
+stream setup ms=137.5145 bytes=21375798 final step ms=0.4792 bytes=35304
+stream births=651 last=0 removals=0
+stream replay ms=0.66 bytes=378678 peak=863412224 samples=[0.971, 0.567, 0.674, 0.706, 0.66, 0.633, 0.506]
+stream diagnose ms=0.137 bytes=76760 peak=863412224 samples=[0.228, 0.227, 0.137, 0.136, 0.132, 0.137, 0.131]
+stream save_raw ms=10.094 bytes=496139 peak=863412224 samples=[10.776, 9.347, 9.18, 10.094, 11.791, 10.372, 9.182]
+stream file size=290161
+stream load_raw ms=1.454 bytes=1069086 peak=863412224 samples=[2.012, 1.541, 1.397, 1.354, 1.454, 1.376, 1.554]
+stream save_archive ms=12.354 bytes=1232123 peak=863412224 samples=[12.548, 12.622, 12.403, 11.881, 12.263, 12.354, 11.807]
+stream file size=290610
+stream load_archive ms=3.216 bytes=1365701 peak=863412224 samples=[4.203, 3.527, 3.216, 3.039, 3.356, 3.156, 2.288]
+stream OK
+table init ms=0.333 bytes=280810
+table setup ms=164.3165 bytes=22170518 final step ms=0.5452 bytes=37672
+table births=651 last=0 removals=0
+table replay ms=0.468 bytes=378758 peak=863412224 samples=[0.76, 0.485, 0.468, 0.453, 0.46, 0.47, 0.46]
+table diagnose ms=0.127 bytes=76760 peak=863412224 samples=[0.194, 0.212, 0.127, 0.125, 0.122, 0.126, 0.132]
+table save_raw ms=9.165 bytes=496731 peak=863412224 samples=[10.866, 9.3, 9.313, 8.789, 7.839, 9.165, 8.656]
+table file size=290277
+table load_raw ms=1.386 bytes=1070334 peak=863412224 samples=[2.38, 1.812, 1.633, 1.356, 1.313, 1.386, 1.221]
+table save_archive ms=10.525 bytes=1232955 peak=863412224 samples=[12.181, 10.248, 9.724, 11.118, 10.913, 10.257, 10.525]
+table file size=290726
+table load_archive ms=1.973 bytes=1367157 peak=863412224 samples=[3.307, 2.537, 1.919, 1.973, 1.805, 1.976, 1.895]
+table OK
+wide init ms=0.0937 bytes=155413
+wide setup ms=9.999999999999999e-5 bytes=0 final step ms=0.3873 bytes=609178
+wide births=0 last=0 removals=256
+wide replay ms=3.012 bytes=2300208 peak=863412224 samples=[3.38, 3.021, 2.898, 3.012, 3.059, 2.788, 2.85]
+wide diagnose ms=1.783 bytes=2850170 peak=863412224 samples=[1.686, 1.783, 1.843, 1.76, 1.811, 1.755, 2.017]
+wide save_raw ms=11.797 bytes=2786897 peak=863412224 samples=[11.309, 11.797, 11.593, 11.494, 11.83, 12.253, 11.828]
+wide file size=66019
+wide load_raw ms=4.64 bytes=3245358 peak=863412224 samples=[5.606, 4.64, 4.622, 4.596, 4.435, 4.793, 4.79]
+wide save_archive ms=12.155 bytes=2942145 peak=863412224 samples=[14.333, 12.466, 12.155, 11.496, 12.393, 11.612, 10.829]
+wide file size=66468
+wide load_archive ms=4.705 bytes=3388675 peak=863412224 samples=[6.462, 4.99, 4.651, 4.868, 4.422, 4.388, 4.705]
+wide OK
+zero init ms=0.27999999999999997 bytes=278578
+zero setup ms=0.0003 bytes=0 final step ms=2.2588 bytes=2522838
+zero births=2048 last=2048 removals=0
+zero replay ms=1.248 bytes=1037680 peak=863412224 samples=[1.672, 1.345, 1.263, 1.244, 1.248, 1.248, 1.23]
+zero diagnose ms=0.179 bytes=88024 peak=863412224 samples=[0.288, 0.188, 0.179, 0.179, 0.177, 0.177, 0.178]
+zero save_raw ms=10.088 bytes=1165613 peak=863412224 samples=[11.543, 10.143, 9.938, 10.088, 9.892, 9.154, 10.4]
+zero file size=446548
+zero load_raw ms=2.198 bytes=2041727 peak=863412224 samples=[3.206, 2.7, 2.312, 2.198, 2.18, 2.151, 2.024]
+zero save_archive ms=13.088 bytes=2281853 peak=863412224 samples=[13.857, 12.157, 13.639, 11.853, 13.709, 13.088, 13.075]
+zero file size=446997
+zero load_archive ms=3.172 bytes=2495046 peak=863412224 samples=[4.372, 3.536, 3.122, 3.195, 3.136, 3.172, 2.995]
+zero OK
+exit = 0

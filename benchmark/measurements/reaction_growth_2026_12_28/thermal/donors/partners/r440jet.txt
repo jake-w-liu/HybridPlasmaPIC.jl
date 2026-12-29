@@ -1,0 +1,45 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\r440-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.pkgversion(JET) = v"0.13.7"
+conversion 0
+No errors detected
+87 reports in Base and other packages
+[Excerpt of the report added since the previous run]
+┌ _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:416
+│┌ _validate_checkpoint_state(s::NamedTuple, st::IonizingElectrostaticPIC) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1763
+││┌ _validate_ionizing_es_source_checkpoint(s::NamedTuple, st::IonizingElectrostaticPIC, recombination::Nothing) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1698
+│││┌  @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1548
+││││┌ _ionizing_es_cold_survivors(st::IonizingElectrostaticPIC, phase::NamedTuple, e::Any, history::Nothing) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1018
+│││││┌ sum(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, a::Base.OneTo{…}) @ Base ./reducedim.jl:999
+││││││┌ sum(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, a::Base.OneTo{…}; dims::Colon, kw::@Kwargs{}) @ Base ./reducedim.jl:999
+│││││││┌ _sum(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, a::Base.OneTo{…}, ::Colon) @ Base ./reducedim.jl:1003
+││││││││┌ _sum(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, a::Base.OneTo{…}, ::Colon; kw::@Kwargs{}) @ Base ./reducedim.jl:1003
+│││││││││┌ mapreduce(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, op::typeof(Base.add_sum), A::Base.OneTo{…}) @ Base ./reducedim.jl:330
+││││││││││┌ mapreduce(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, op::typeof(Base.add_sum), A::Base.OneTo{…}; dims::Colon, init::Base._InitialValue) @ Base ./reducedim.jl:330
+│││││││││││┌ _mapreduce_dim(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, op::typeof(Base.add_sum), ::Base._InitialValue, A::Base.OneTo{…}, ::Colon) @ Base ./reducedim.jl:347
+││││││││││││┌ _mapreduce(f::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…}, op::typeof(Base.add_sum), ::IndexLinear, A::Base.OneTo{…}) @ Base ./reduce.jl:440
+│││││││││││││┌ (::HybridPlasmaPIC.var"#_ionizing_es_cold_survivors##6#_ionizing_es_cold_survivors##7"{…} where {…})(j::Int64) @ HybridPlasmaPIC <checkout>\src\io\ionizing_electrostatic_checkpoint.jl:1019
+││││││││││││││┌ _ionization_velocity_hazard(batch::HybridPlasmaPIC._IonizationStreamBatch{…} where {…}, velocity::Any, target::Int64) @ HybridPlasmaPIC <checkout>\src\particles\collisions.jl:1790
+│││││││││││││││┌ getindex(t::Tuple{Rational{BigInt}}, i::Int64) @ Base ./tuple.jl:33
+││││││││││││││││ BoundsError: attempt to access Tuple{Rational{BigInt}} at index [2]: getfield(t::Tuple{Rational{BigInt}}, i::Int64, $(Expr(:boundscheck)))
+└┴┴┴┴┴┴┴┴┴┴┴┴┴┴┴───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[Remaining external reports omitted]
+The package has no reports of its own: Test Failed at <checkout>\test\quality\jet.jl:28
+  Expression: length(reports) <= JET_TOTAL_BASELINE
+   Evaluated: 87 <= 86
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\quality\jet.jl:14
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\quality\jet.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                         | Pass  Fail  Total     Time
+The package has no reports of its own |    1     1      2  5m01.6s
+RNG of the outermost testset: Random.Xoshiro(0x245ba248669dfac7, 0x4e4610caf22d2189, 0x636618a6883fa322, 0xf580d8a7fbc4e2e6, 0xb6b23c81c8c5c356)
+ERROR: LoadError: Some tests did not pass: 1 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\quality\jet.jl:12
+in expression starting at <scratch>\jet351.jl:10
+exit = 1

@@ -114,6 +114,18 @@ function _ionizing_es_recombination_checkpoint_policy(
     return (12, :ballistic_neutral_product_reuse_v2, _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS)
 end
 
+# A hazard interval includes its lower endpoint and excludes its upper
+# endpoint. Scalar Xoshiro draws use precision(T) bits. Unequal-weight
+# recombination instead scales a complete UInt64. Test the first grid
+# point at or above the lower endpoint without rounding either hazard.
+function _ionizing_es_possible_quantile(lower, upper, total, bits)
+    upper > lower || return false
+    iszero(lower) && return true
+    count = BigInt(1) << bits
+    draw = ceil(BigInt, count * lower / total)
+    return draw * total < count * upper
+end
+
 include("ionizing_es_product_reuse_checkpoint.jl")
 
 function _ionizing_es_checkpoint_policy(st)
@@ -738,6 +750,42 @@ function _ionizing_es_depth_possible(
     return !exact_depth && _collision_exact_probability(v, rate, dt, u) > 0
 end
 
+# A recovered incident velocity fixes the categorical probabilities as
+# well as the combined probability. Competing streams retain their opening
+# stock throughout the batch, including weights consumed on this step.
+function _ionizing_es_cold_batch(st, phase, history)
+    used = history === nothing ? nothing : map(-, history.used, history.last_used)
+    remaining = phase.initial_neutral - phase.total.neutral + phase.last.neutral
+    scale, law = _ionizing_es_target_law(st, st.cross_section)
+    return _ionizing_es_target_batch(st, scale, law, remaining, used)
+end
+
+function _ionizing_es_stream_interval(batch, incoming, chosen)
+    lower = upper = total = zero(_IonizingESQ)
+    for j in eachindex(batch.rates)
+        j == chosen && (lower = total)
+        total += _ionization_velocity_hazard(batch, incoming, j)
+        j == chosen && (upper = total)
+    end
+    return lower, upper, total
+end
+
+function _ionizing_es_stream_draw(batch, dt::T, velocity, chosen) where {T}
+    # An interval at least one draw wide always contains a quantile.
+    bounds, v = batch.bounds, map(_enclose, velocity)
+    target, rate = bounds.velocities[chosen], bounds.rates[chosen]
+    hazard = _bounded_hazard(T, bounds, v, target, rate)
+    spacing = one(T) - prevfloat(one(T))
+    width = _ionization_limit(bounds, v, 1) * _enclose(spacing)
+    if _surely_draws(T, hazard * _enclose(dt)) && hazard.lower >= width.upper
+        return true
+    end
+    incoming = map(_exact_rational, velocity)
+    lower, upper, total = _ionizing_es_stream_interval(batch, incoming, chosen)
+    return _ionization_hazard_probability(T, dt, total) > 0 &&
+           _ionizing_es_possible_quantile(lower, upper, total, precision(T))
+end
+
 # In a batch of one the entire recoil belongs to one primary. For each
 # possible row, recover its stored incoming velocity before testing the
 # threshold, the area at that energy, cooling and the target-frame loss.
@@ -778,11 +826,9 @@ function _ionizing_es_single_primary(st, e, p, history, phase, before)
         probability = _ionization_candidate_probability(frame, stored, e.m, st.E_iz, rate, dt)
         return probability !== nothing && probability > 0
     end
-    used = history === nothing ? nothing : map(-, history.used, history.last_used)
-    scale, law = _ionizing_es_target_law(st, section)
-    batch = _ionizing_es_target_batch(st, scale, law, remaining, used)
-    hazard = sum(j -> _ionization_velocity_hazard(batch, incoming, j), eachindex(batch.rates))
-    return _ionization_hazard_probability(T, dt, hazard) > 0
+    batch = _ionizing_es_cold_batch(st, phase, history)
+    chosen = history === nothing ? 1 : history.targets[n]
+    return _ionizing_es_stream_draw(batch, dt, stored, chosen)
 end
 
 function _ionizing_es_primary_transition(st, m::T, stored, final, history, n, last) where {T}
@@ -974,8 +1020,7 @@ function _ionizing_es_cold_survivors(st, phase, e, history)
             end
         else
             incoming = map(Q, v)
-            hazard =
-                sum(j -> _ionization_velocity_hazard(batch, incoming, j), eachindex(batch.rates))
+            _, _, hazard = _ionizing_es_stream_interval(batch, incoming, 0)
             _ionization_hazard_probability(T, h, hazard) == 1 || continue
         end
         required[p] = true
@@ -989,6 +1034,10 @@ end
 # positions. Product reuse also records each cooled primary velocity.
 function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, phase, residuals)
     earlier = uses === nothing ? 0 : length(uses) - length(last_e)
+    streams =
+        if history !== nothing && length(last_e) > 1 && (residuals !== nothing || iszero(st.E_iz))
+            _ionizing_es_cold_batch(st, phase, history)
+        end
     function matches(primary, k)
         birth = last_e[k]
         isequal(e.weight[primary], e.weight[birth]) || return false
@@ -1010,6 +1059,16 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
             event = phase.total.events - length(last_e) + k
             _ionizing_es_primary_transition(st, e.m, before, after, history, event, nothing) ||
                 return false
+            if streams !== nothing
+                target = history.targets[event]
+                _ionizing_es_stream_draw(streams, phase.inner.last_dt, before, target) ||
+                    return false
+            end
+        elseif streams !== nothing && iszero(st.E_iz)
+            # Zero binding leaves every primary velocity unchanged.
+            incoming = map(v -> v[primary], e.v)
+            target = history.targets[phase.total.events-length(last_e)+k]
+            _ionizing_es_stream_draw(streams, phase.inner.last_dt, incoming, target) || return false
         end
         return true
     end
@@ -2030,6 +2089,108 @@ function _ionizing_es_possible_draws(g::FourierGrid{D,T}, rec, phase, saved, e, 
     return nothing
 end
 
+# Rebuild the opening ion bins only when a selected partner could have
+# a share below 2^-64. A surviving parent or a ballistic origin fixes the
+# collision cell. An untouched ion has a known position only at the latest
+# step. Without all cells there may be more than one admissible partition.
+function _ionizing_es_partner_draws(
+    g::FourierGrid{D,T},
+    phase,
+    saved,
+    e,
+    i,
+    live,
+    order,
+    rows,
+    limit,
+) where {D,T}
+    single = length(g.cbuf) == 1
+    cells = Dict{UInt64,Int}()
+    if !single && haskey(saved, :transport)
+        for k in rows
+            cells[saved.events[k].ids[2]] = saved.transport.origins[k].cell
+        end
+    end
+    if !single && saved.events[first(rows)].step == phase.step
+        strides = _particle_cell_strides(g)
+        ions = _checkpoint_species(i, Val(D), T)
+        for p = 1:(length(i.id)-phase.last.events)
+            cells[i.id[p]] = _particle_linear_cell(ions, g, p, strides)
+        end
+        if !haskey(saved, :transport)
+            partners = Dict(saved.events[k].ids for k in rows)
+            electrons = _checkpoint_species(e, Val(D), T)
+            for p = 1:(length(e.id)-phase.last.events)
+                id = get(partners, e.id[p], zero(UInt64))
+                iszero(id) || (cells[id] = _particle_linear_cell(electrons, g, p, strides))
+            end
+        end
+    end
+    single || length(cells) == length(live) || return nothing
+    bins = Dict{Int,Vector{UInt64}}()
+    for id in order
+        haskey(live, id) || continue
+        push!(get!(Vector{UInt64}, bins, single ? 1 : cells[id]), id)
+    end
+    for k in rows
+        event = saved.events[k]
+        id = event.ids[2]
+        bin = bins[single ? 1 : cells[id]]
+        slot = findfirst(==(id), bin)::Int
+        weight = _exact_rational(max(event.before...))
+        if slot != 1 && weight < limit
+            we = event.before[1]
+            total = _ionizing_es_partner_sum((live[j] for j in bin), we)
+            lower = _ionizing_es_partner_sum((live[bin[j]] for j = 1:(slot-1)), we)
+            _ionizing_es_possible_quantile(lower, lower + weight, total, 64) ||
+                throw(ArgumentError("recombination partner has no possible draw"))
+        end
+        # The forward sampler swaps the last slot into the selected slot.
+        # Even an ion with residual weight has no second turn in this batch.
+        bin[slot] = last(bin)
+        pop!(bin)
+    end
+    return nothing
+end
+
+function _ionizing_es_check_partners(g, phase, saved, e, i)
+    events, births, ions = saved.events, saved.births, saved.seeds[2]
+    isempty(events) && return nothing
+    T = eltype(i.weight)
+    # If the electron outweighs every ion the partition is uniform.
+    # Otherwise each hazard is bounded by the largest initial or born ion.
+    largest =
+        max(maximum(last, ions; init = zero(T)), maximum(row -> row.weight, births; init = zero(T)))
+    limit = _exact_rational(largest) * (length(ions) + length(births)) / (BigInt(1) << 64)
+    _exact_rational(minimum(row -> max(row.before...), events)) >= limit && return nothing
+
+    order, live = first.(ions), Dict(ions)
+    k = b = 1
+    while k <= length(events)
+        start, step = k, events[k].step
+        while b <= length(births) && births[b].step < step
+            id = phase.initial_nextid + 2UInt64(b - 1) + one(UInt64)
+            push!(order, id)
+            live[id] = births[b].weight
+            b += 1
+        end
+        lightest = T(Inf)
+        while k <= length(events) && events[k].step == step
+            lightest = min(lightest, max(events[k].before...))
+            k += 1
+        end
+        rows = start:(k-1)
+        if _exact_rational(lightest) < limit
+            _ionizing_es_partner_draws(g, phase, saved, e, i, live, order, rows, limit)
+        end
+        for j in rows
+            id, rest = events[j].ids[2], events[j].after[2]
+            iszero(rest) ? delete!(live, id) : (live[id] = rest)
+        end
+    end
+    return nothing
+end
+
 function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     events, last, total = saved.events, saved.last, saved.total
     rec = st.recombination
@@ -2096,6 +2257,8 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     if phase.step > 0
         g = st.inner.g
         _ionizing_es_possible_draws(g, rec, phase, saved, e, i)
+        rec isa _IonizingESPartialRecombination &&
+            _ionizing_es_check_partners(g, phase, saved, e, i)
         if haskey(saved, :transport)
             _ionizing_es_earlier_removals(g, rec.rate, phase, saved)
         end

@@ -1,0 +1,10 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r449-src\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                | Pass  Total   Time
+Thermal drift and exhausted global namespace |   56     56  20.9s
+Sys.maxrss() = 0x000000002f84b000
+exit = 0

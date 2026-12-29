@@ -831,6 +831,10 @@ and weights. With exactly one birth the recorded recoil and the candidate's
 closing velocity determine its incoming velocity. At least one matching row
 must admit that velocity at grid precision, exceed the energy threshold at
 a positive cross section and reproduce the cooling and kinetic loss.
+For velocity streams the selected target must have a reachable scalar
+draw among the opening hazards. The same test applies to a larger batch
+where a surviving parent records its incident velocity or zero binding
+leaves the velocity unchanged.
 Reused products record the cooled primary velocities individually.
 Identical rows cannot be distinguished further. Earlier batches have moved.
 For earlier finite-mass impacts, the momentum of the primaries must
@@ -934,6 +938,16 @@ removals the exact intervals and the other collision cells of that
 batch still constrain the hazard. Untouched ions have no earlier
 position record. These checks bound probabilities without reconstructing
 missing random draws.
+
+Unequal-weight recombination chooses an ion with a uniform 64-bit
+integer. When all opening ion cells can be recovered, the reader checks
+that each chosen interval of cumulative hazard contains a multiple of
+`2^-64` after normalization. It follows the original ion order and
+moves the last available ion into the selected slot after each hit.
+A surviving parent or a ballistic origin fixes the reaction cell.
+Earlier positions of untouched ions and some fully removed pairs without
+ballistic transport are unknown. The reader skips this partition check
+when that information is absent.
 
 An unreacted primary keeps its incident velocity. For a cold gas or
 velocity quadrature the reader uses the stock at the start of the

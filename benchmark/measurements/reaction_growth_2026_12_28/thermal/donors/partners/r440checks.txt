@@ -1,0 +1,6 @@
+version=1.13.5 threads=1 BLAS=1 FFTW=1 path=<checkout>\src\HybridPlasmaPIC.jl project=<scratch>\r440dep\Project.toml
+Test Summary:                           | Pass  Total   Time
+Bad quantiles before public publication |   76     76  32.5s
+Test Summary:                   |  Pass  Total  Time
+Independent lattice point count | 15000  15000  0.1s
+exit = 0
