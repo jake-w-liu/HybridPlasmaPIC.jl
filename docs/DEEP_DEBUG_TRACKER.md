@@ -2186,6 +2186,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P36 elastic scattering, audit 219.** The [independent rerun](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/elastic/README.md) reproduced 138 changes of a shared component, eight incorrect birth decisions and 60 false range refusals. Joint rounding matched 630 axis and 4,320 nearby angle controls, with all 7,171 registered assertions and 64 Case 49 metrics passing. Eight median cost ratios were at most 1.064. The separate ballistic residence finding remains open.
 
+**P14 and P18 publication, audit 221.** A replacement object sharing the same particle arrays could receive the accepted step while the caller retained stale storage. The [owner tests](../test/device/cuda_resident_owners.jl) exercise PEC, implicit Yee, implicit electrostatics and spectral EM. Removing an ES population or aliasing its candidate impulse with the accepted field now fails before a write. Both implicit ES writers replay the stored interval. CUDA.jl 6.4.1 and 6.6.0 each passed 1,409 assertions including these checks and all 1,392 PEC assertions on the physical card. Replay adds cost to checkpoint writes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

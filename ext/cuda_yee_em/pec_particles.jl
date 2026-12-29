@@ -55,6 +55,7 @@ mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
     configuration::C
     const layout::L
     const species::Vector{_CHParticle}
+    const owners::Tuple{Vararg{_CHParticle}}
     binding::Vector{_CYPParticleBinding}
     fields::_CYPECFields
     previous::_CYPECFields
@@ -127,7 +128,7 @@ function _cyp_storage(st, species)
     for i = 1:k
         ps = species[i]
         q, m, _ = cfg.factors[i]
-        ps === st.species[i] && isequal((ps.q, ps.m), (q, m)) || throw(
+        ps === st.species[i] === st.owners[i] && isequal((ps.q, ps.m), (q, m)) || throw(
             ArgumentError("$_CYP_CONTEXT population object, order or original factors changed"),
         )
         leaves = _ch_binding(ps)
@@ -514,6 +515,7 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
         cfg,
         layout,
         owners,
+        Tuple(owners),
         map(_ch_binding, owners),
         f,
         old,

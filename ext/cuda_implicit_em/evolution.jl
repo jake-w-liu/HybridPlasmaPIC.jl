@@ -17,7 +17,7 @@ mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
     const dt::T
     const shape::S
     const species::Vector{P}
-    const owners::Vector{P}
+    const owners::Tuple{Vararg{P}}
     bindings::Vector{Tuple}
     fields::F
     candidate::F
@@ -63,8 +63,8 @@ end
 _cpem_arrays(f) = (f.E..., f.B..., f.J..., f.Jraw..., f.rho)
 function _cpem_storage(s, rows; rebind = false)
     cfg, ctx, dev, n = s.configuration, s.context, s.device, s.g.n
-    axes(rows) == axes(s.species) == axes(s.owners) == axes(s.motion) == axes(s.bindings) &&
-        length(rows) == length(cfg.scalars) ||
+    axes(rows) == axes(s.species) == axes(s.motion) == axes(s.bindings) &&
+        length(rows) == length(s.owners) == length(cfg.scalars) ||
         throw(ArgumentError("CUDA implicit EM population layout changed"))
     arrays = Any[]
     for (i, ps) in enumerate(rows)
@@ -340,7 +340,7 @@ function _CH.cuda_implicit_empic(
                 h,
                 shape,
                 rows,
-                copy(rows),
+                Tuple(rows),
                 Tuple[_cx_binding(p) for p in rows],
                 f,
                 _cpem_field_storage(T, n),

@@ -75,6 +75,7 @@ mutable struct _ResidentCUDAImplicitYee{C,F,M} <: _CH.CUDAImplicitYeeEMPICSteppe
     const fixed_charge::Union{Nothing,_CHF}
     const g::_CUDAYeeEMGrid
     const species::Vector{_CHParticle}
+    const owners::Tuple{Vararg{_CHParticle}}
     counts::Vector{Int}
     binding::Vector{_CIEBinding}
     motion::Vector{M}
@@ -287,6 +288,7 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
         fixed_charge,
         g,
         owners,
+        Tuple(owners),
         counts,
         _ch_binding.(owners),
         motion,
@@ -501,7 +503,8 @@ function _ciy_storage(st, species)
     _ch_leaf(st.work_digits, 5 * _CYP_BINS, st.context, st.device)
     push!(arrays, st.status, st.work_digits)
     for (s, ps) in enumerate(species)
-        ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) ||
+        ps === st.species[s] === st.owners[s] &&
+            isequal((ps.q, ps.m), st.configuration.species[s]) ||
             throw(ArgumentError("CUDA implicit Yee population ownership or factors changed"))
         count, w = st.counts[s], st.motion[s]
         leaves = _ch_binding(ps)

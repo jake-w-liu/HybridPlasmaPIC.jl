@@ -21,6 +21,32 @@ function electrostatic(mean)
     )
 end
 
+@testset "Implicit electrostatic writers replay the accepted trajectory" begin
+    snap = cuda_implicit_electrostatic_host_snapshot
+    st = electrostatic(0.25)
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        for k = 0:2
+            saved = snap(st)
+            save_checkpoint(raw, st)
+            archive_run(arc, st; rng_seed = 12)
+            original = read(raw), read(arc)
+            a = k == 0 ? st.fields.Ex : only(st.species).v[1]
+            expected = Array(a)
+            copyto!(a, expected .+ 0.125)
+            @test_throws "replay" save_checkpoint(raw, st)
+            @test_throws "replay" archive_run(arc, st; rng_seed = 12)
+            @test (read(raw), read(arc)) == original
+            copyto!(a, expected)
+            @test isequal(snap(st), saved)
+            for (restore!, file) in ((load_checkpoint!, raw), (load_archive!, arc))
+                @test isequal(snap(restore!(st, file)), saved)
+            end
+            @test step!(st) === st
+        end
+    end
+end
+
 @testset "The first implicit electrostatic opening retains its initial mean" begin
     snap = cuda_implicit_electrostatic_host_snapshot
     state = electrostatic(0.25)

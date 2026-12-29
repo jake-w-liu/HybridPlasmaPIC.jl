@@ -16,12 +16,16 @@ _cie_host_fields(fields) = (rho = Array(fields.rho), Ex = Array(fields.Ex))
 _cie_restore_fields(fields) =
     _CUDAESFields(_ch_device_vector(fields.rho), _ch_device_vector(fields.Ex))
 
-function _cie_snapshot(st, species)
+function _cie_snapshot(st, species; for_write = false)
     return _ces_scope(st) do
         _cie_bound(st, species)
         st.initialized ||
             throw(ArgumentError("initialize CUDA implicit electrostatic before taking a snapshot"))
         _cie_validate_particles(st, species)
+        if for_write
+            _cie_boundary_clock(st)
+            _cie_replay!(st, st.opening_fields, st.fields, st.impulse, st.step, st.last)
+        end
         CUDA.synchronize(st.stream)
         opening =
             st.step == 0 ? nothing :
@@ -62,6 +66,9 @@ end
 function _CH.cuda_implicit_electrostatic_host_diagnostics(st::_ResidentCUDAImplicitElectrostatic)
     _ces_acquire(st)
     try
+        _ces_scope(st) do
+            _cie_bound(st, st.species)
+        end
         st.initialized ||
             throw(ArgumentError("initialize CUDA implicit electrostatic before diagnostics"))
         _cie_boundary_clock(st)
@@ -196,23 +203,21 @@ function _cie_compare(st, a, b, label)
     return nothing
 end
 
-function _cie_replay!(trial, saved)
+# The writer can rerun the interval in the existing candidate arrays.
+# The reader uses a separate state when the incoming count changes.
+function _cie_replay!(trial, opening, expected, expected_impulse, step, latest)
     particles = trial.species
-    expected = _cie_restore_fields(saved.fields)
-    expected_impulse = _ch_device_vector(saved.impulse)
-    if saved.step == 0
+    if step == 0
         _cie_seed!(trial, trial.candidate, particles, _cie_public_orbits(particles))
     else
-        trial.fields = _cie_restore_fields(saved.opening.fields)
-        trial.opening_particles = [map(_ch_device_vector, rows) for rows in saved.opening.particles]
-        if saved.step == 1
+        if step == 1
             # Gauss residuals cannot distinguish a uniform shift in Ex.
             # Only the first opening still has the prescribed initial mean.
             _cie_seed!(trial, trial.candidate, particles, trial.opening_particles)
-            _cie_compare(trial, trial.candidate.Ex, trial.fields.Ex, "implicit initial Gauss field")
+            _cie_compare(trial, trial.candidate.Ex, opening.Ex, "implicit initial Gauss field")
         end
-        last = _cie_solve!(trial, particles, trial.opening_particles)
-        isequal(last, saved.latest) || throw(
+        last = _cie_solve!(trial, particles, trial.opening_particles, opening)
+        isequal(last, latest) || throw(
             ArgumentError(
                 "CUDA implicit electrostatic checkpoint latest step receipt differs on replay",
             ),
@@ -240,7 +245,20 @@ function _cie_restore!(st, species, saved)
         particles = _ch_restore_particles(saved.species)
         trial = _cie_allocate(st.configuration, particles, st.context, st.device, st.stream)
         _cie_validate_particles(trial, particles)
-        _cie_replay!(trial, saved)
+        if saved.step > 0
+            trial.fields = _cie_restore_fields(saved.opening.fields)
+            trial.opening_particles = map(saved.opening.particles) do rows
+                map(_ch_device_vector, rows)
+            end
+        end
+        _cie_replay!(
+            trial,
+            trial.fields,
+            _cie_restore_fields(saved.fields),
+            _ch_device_vector(saved.impulse),
+            saved.step,
+            saved.latest,
+        )
         CUDA.synchronize(st.stream)
         trial
     end
@@ -265,7 +283,7 @@ function _CH.save_checkpoint(
 )
     _ces_acquire(st)
     try
-        return _CH._save_checkpoint(path, st, _cie_snapshot(st, species))
+        return _CH._save_checkpoint(path, st, _cie_snapshot(st, species; for_write = true))
     finally
         _ces_release(st)
     end
@@ -279,7 +297,7 @@ function _CH.archive_run(
 )
     _ces_acquire(st)
     try
-        return _CH._archive_run(path, st, _cie_snapshot(st, species); kwargs...)
+        return _CH._archive_run(path, st, _cie_snapshot(st, species; for_write = true); kwargs...)
     finally
         _ces_release(st)
     end

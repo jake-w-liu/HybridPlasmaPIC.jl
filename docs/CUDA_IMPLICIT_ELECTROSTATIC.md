@@ -100,9 +100,10 @@ the nonlinear tolerance.
 `cuda_implicit_electrostatic_host_snapshot(st)`, `save_checkpoint`, and
 `archive_run` explicitly copy the fields and particles to the host.
 The dedicated schema records the integer-time boundary and the immediately
-preceding longitudinal particle and field endpoints. Loading on a matching
-configuration reconstructs a seed or reruns the latest nonlinear interval
-before any destination changes. At step one it also reconstructs the opening
+preceding longitudinal particle and field endpoints. Before replacing a
+file, both writers reconstruct the seed or rerun the latest nonlinear
+interval in the candidate arrays. Loading repeats those checks before any
+destination changes. At step one it also reconstructs the opening
 electric field from the initial particle positions and prescribed mean.
 A [uniform shift](../benchmark/measurements/cuda_implicit_electrostatic_origin_2026_12_27/README.md)
 leaves the Gauss residual unchanged, so the reader checks the full field.

@@ -19,6 +19,7 @@ end
 mutable struct _ResidentCUDAImplicitElectrostatic{C} <: _CH.CUDAImplicitElectrostaticStepper
     const configuration::C
     const species::Vector{_CHParticle}
+    const owners::Tuple{Vararg{_CHParticle}}
     counts::Vector{Int}
     binding::Vector{_CIEBinding}
     motion::Vector{_CIEPopulationWork}
@@ -66,6 +67,7 @@ function _cie_allocate(configuration, owners, ctx, dev, stream)
         _ResidentCUDAImplicitElectrostatic(
             configuration,
             owners,
+            Tuple(owners),
             counts,
             _ch_binding.(owners),
             work,
@@ -183,17 +185,55 @@ function _cie_bound(st, species)
             "CUDA implicit electrostatic requires host nearest rounding and gradual underflow",
         ),
     )
-    axes(species, 1) == Base.OneTo(length(st.species)) ||
+    k = length(st.owners)
+    axes(species, 1) == Base.OneTo(k) &&
+        length(st.species) == length(st.counts) == length(st.binding) == k &&
+        length(st.motion) == length(st.opening_particles) == length(st.pending_opening) == k ||
         throw(ArgumentError("CUDA implicit electrostatic requires its bound population order"))
+    n = st.configuration.n
+    arrays = Any[
+        _ces_arrays(st.fields)...,
+        _ces_arrays(st.candidate)...,
+        _ces_arrays(st.opening_fields)...,
+        st.impulse,
+        st.candidate_impulse,
+        st.midpoint,
+        st.prediction,
+        st.residual,
+        st.gauss,
+        st.continuity,
+        st.field_work...,
+    ]
+    foreach(a -> _ch_leaf(a, n, st.context, st.device), arrays)
+    _ch_leaf(st.status, 3, st.context, st.device)
+    push!(arrays, st.status)
     for (s, ps) in enumerate(species)
-        ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) || throw(
+        ps === st.species[s] === st.owners[s] &&
+            isequal((ps.q, ps.m), st.configuration.species[s]) || throw(
             ArgumentError("CUDA implicit electrostatic population or original factors changed"),
         )
+        count, w = st.counts[s], st.motion[s]
         leaves = _ch_binding(ps)
-        all(i -> leaves[i] === st.binding[s][i], eachindex(leaves)) ||
+        0 <= count <= _CH_INDEX_LIMIT &&
+            all(i -> leaves[i] === st.binding[s][i], eachindex(leaves)) ||
             throw(ArgumentError("CUDA implicit electrostatic bound particle storage changed"))
-        foreach(a -> _ch_leaf(a, st.counts[s], st.context, st.device), leaves)
+        rows = (
+            leaves...,
+            st.opening_particles[s]...,
+            st.pending_opening[s]...,
+            w.orbit...,
+            w.v_prediction,
+            w.residual,
+            w.work...,
+            w.keys,
+        )
+        foreach(a -> _ch_leaf(a, count, st.context, st.device), rows)
+        _ch_vector_binding(w.pieces, count, st.context, st.device)
+        _ch_leaf(w.offsets, n + 1, st.context, st.device)
+        append!(arrays, rows)
+        push!(arrays, w.pieces, w.offsets)
     end
+    _ch_independent(arrays)
     return nothing
 end
 
@@ -448,9 +488,9 @@ function _cie_boundary_clock(st)
     return nothing
 end
 
-function _cie_solve!(st, species, openings)
+function _cie_solve!(st, species, openings, opening = st.fields)
     closings = [w.orbit for w in st.motion]
-    E0, E1 = st.fields.Ex, st.candidate.Ex
+    E0, E1 = opening.Ex, st.candidate.Ex
     copyto!(E1, E0)
     for ((_, v0), (_, v1)) in zip(openings, closings)
         copyto!(v1, v0)
@@ -460,14 +500,14 @@ function _cie_solve!(st, species, openings)
     _cie_neutral_mean(st, st.candidate.rho)
     fill!(st.candidate_impulse, 0.0)
     opening_charge = _CUDAESFields(st.candidate.rho, E0)
-    _cie_constraints(st, opening_charge, st.fields, st.candidate_impulse)
+    _cie_constraints(st, opening_charge, opening, st.candidate_impulse)
     for iteration = 1:st.configuration.max_iterations
         residuals = _cie_residuals!(st, species, openings, closings, E0, E1, st.candidate_impulse)
         if residuals.admitted
             _cie_charge!(st, st.candidate.rho, species, closings)
             _cie_neutral_mean(st, st.candidate.rho)
             report =
-                _cie_report(st, iteration, residuals, st.fields, st.candidate, st.candidate_impulse)
+                _cie_report(st, iteration, residuals, opening, st.candidate, st.candidate_impulse)
             return report
         end
         copyto!(E1, st.prediction)
