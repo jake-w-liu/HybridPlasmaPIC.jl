@@ -2482,6 +2482,10 @@ The [axial test](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted
 
 [Two device witnesses](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#unresolved-first-cell-displacement) showed exact charge and current terms lost at the first cell. The shared floor coordinate and the host restart check now reject the unsupported displacement. Both releases passed the 29 new local checks. Transport to another device remains unmeasured.
 
+#### Review 241, slab velocity bath
+
+The [epoch and transfer controls](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#accepted-bath-state) reproduced two accepted edits on each CUDA build. The solver now binds the accepted bath state at creation, initialization and commit, including restore. The 32 local controls passed on each release. Identical edits during distributed execution remain in the physical qualification driver.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

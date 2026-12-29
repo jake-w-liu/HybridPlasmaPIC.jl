@@ -176,6 +176,33 @@ function late_rejection(st)
     end
 end
 
+function changed_bath(st)
+    b = st.bath
+    delta = b.last_work + 1.0
+    # Every rank makes the same edit. Both ledgers have consistent totals.
+    for edited in (
+        (; b..., epoch = b.epoch + one(UInt64)),
+        (; b..., last_work = delta, total_work = b.previous_work + delta),
+    )
+        for operation in (
+            () -> init!(st),
+            () -> step!(st; dt = 0.0),
+            () -> step!(st),
+            () -> cuda_mpi_electrostatic_host_snapshot(st),
+            () -> cuda_mpi_electrostatic_rebalance!(st),
+        )
+            unchanged(st, "bath receipt changed") do
+                st.bath = edited
+                try
+                    operation()
+                finally
+                    st.bath = b
+                end
+            end
+        end
+    end
+end
+
 function changed_origin(st)
     opening = st.pair_supply
     opening === nothing && return nothing
@@ -253,6 +280,7 @@ function write_case(case, directory, layout)
             step!(st)
         end
         moved = observe(st, case, 1, old; moved = true)
+        case.source == :velocity_bath && changed_bath(st)
         for previous in (old, layout)
             receipt = measured(:rebalance) do
                 cuda_mpi_electrostatic_rebalance!(st)

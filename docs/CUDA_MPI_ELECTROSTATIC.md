@@ -204,6 +204,11 @@ the same after changing a slab layout or rank count, even if particle rows
 are reordered. The field solve and local reduction order can still change
 the represented trajectories and diagnostic sums.
 
+The stepper retains the accepted bath epoch and work and momentum totals.
+Changing the live receipt on every rank still fails validation before a new
+draw, reinitialization, snapshot or rebalance. Restore installs the saved
+receipt as the new reference on each owner.
+
 `cuda_mpi_electrostatic_diagnostics(st).velocity_bath` reports signed energy
 and three-component momentum transferred to the particles, with last,
 opening, and cumulative values. Device reductions use adjacent pairs in

@@ -55,6 +55,7 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
     transfer::NTuple{2,Int}
     winding::Union{Nothing,NTuple{2,Float64}}
     bath::Union{Nothing,_CESBathPhase}
+    bath_binding::Union{Nothing,_CESBathPhase}
     bath_rows::Union{Nothing,Vector{_DCPBathRows}}
     pair_supply::Union{Nothing,_DCPPairPhase}
     accepted_pair::Union{Nothing,_DCPPairPhase}
@@ -378,6 +379,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
                     status = _CHStatus(undef, 3)
                     stock_owner = (; rank, size, stream, status)
                     photo_stock = _dcp_photo_stock(stock_owner, _ces_photo_config(cfg))
+                    initial_bath = bath === nothing ? nothing : _ces_zero_bath(zero(UInt64))
                     st = _ResidentCUDAMPIES(
                         private_comm,
                         rank,
@@ -405,7 +407,8 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         0.0,
                         (0, 0),
                         _dcp_empty_winding(cfg),
-                        bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
+                        initial_bath,
+                        initial_bath,
                         bath === nothing ? nothing : _dcp_bath_bind(owners, nothing, bath),
                         supply,
                         supply,
@@ -562,6 +565,9 @@ end
 # batch an increased global maximum still classifies every row as an
 # original. Collective agreement cannot detect the same edit on all ranks.
 function _dcp_check_source(st)
+    # An agreed edit to the bath epoch changes the next draw. A consistent
+    # edit to the work total would enter the opening ledger of the next step.
+    st.bath === nothing || _ces_bound_bath(st)
     isequal(st.pair_supply, st.accepted_pair) ||
         throw(ArgumentError("MPI/CUDA slab differs from its accepted source phase"))
     return nothing
@@ -1025,6 +1031,7 @@ function _dcp_commit!(
     st.transfer = transfer
     st.winding = winding
     st.bath, st.bath_rows = bath, bath_rows
+    st.bath_binding = bath
     st.pair_supply, st.pair_rows = pair_supply, pair_rows
     st.accepted_pair = pair_supply
     st.initialized = true
@@ -1050,6 +1057,7 @@ function _CH.init!(st::_ResidentCUDAMPIES)
         st.transfer = (0, 0)
         st.winding = _dcp_empty_winding(st.configuration)
         st.bath = bath
+        st.bath_binding = bath
         st.initialized = true
         st
     end

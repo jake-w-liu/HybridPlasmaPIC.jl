@@ -1,0 +1,9 @@
+(VERSION = v"1.13.5", package = "<scratch>\\r570-src", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell", mpi = false, blas = 1)
+shape = CIC()
+K._dcp_ready(st) = nothing
+CHANGED EPOCH AND WORK ACCEPTED CIC()
+shape = TSC()
+K._dcp_ready(st) = nothing
+CHANGED EPOCH AND WORK ACCEPTED TSC()
+(mpi = false, rss = 0x0000000052947000)
+exit = 0

@@ -378,10 +378,10 @@ end
 # A physically resident local slab, with no communicator or transport.
 # Both original populations live on this slab. No product has yet been
 # issued, so shifting the global maximum up still passes all ID kernels.
-function source_slab(shape, photo, initial)
+function source_slab(shape, photo, initial; velocity_bath = nothing)
     seed = 0x9876543210abcdef
     settings = (; capacity = 17, seed, weight = 1 / 8, tag = UInt32(9))
-    rate = photo ? nothing : (; settings..., rate = 1.0)
+    rate = photo || velocity_bath !== nothing ? nothing : (; settings..., rate = 1.0)
     reaction =
         photo ? (; settings..., hazard = 1.0, photon_energy = 1.0, binding_energy = 1.0) : nothing
     seeds = [ParticleSet{1,Float64}(initial; q, m) for (q, m) in ((-1, 1), (1, 4))]
@@ -402,7 +402,7 @@ function source_slab(shape, photo, initial)
         2,
         migration,
         shape,
-        nothing,
+        velocity_bath,
         rate,
         reaction,
     )
@@ -422,6 +422,9 @@ function source_slab(shape, photo, initial)
         K._ces_photo_config(configuration),
     )
     species = K._ch_restore_particles(seeds)
+    cfg = K._ces_bath(configuration)
+    bath = cfg === nothing ? nothing : K._ces_zero_bath(zero(UInt64))
+    supply = cfg === nothing ? phase : nothing
     fields = K._ces_fields(8)
     foreach(a -> fill!(a, 0.0), K._ces_arrays(fields))
     return (;
@@ -443,17 +446,40 @@ function source_slab(shape, photo, initial)
         recycled = [K._dcp_particles(initial, ps.q, ps.m) for ps in species],
         scratch = K._ch_float(8),
         charge_halo = K._ch_float(8 + K._dcp_charge_halo_width(shape)),
-        bath = nothing,
-        bath_rows = nothing,
-        pair_supply = phase,
-        accepted_pair = phase,
-        pair_rows = K._dcp_bath_bind(species, nothing, nothing),
+        bath,
+        bath_binding = bath,
+        bath_rows = cfg === nothing ? nothing : K._dcp_bath_bind(species, nothing, cfg),
+        pair_supply = supply,
+        accepted_pair = supply,
+        pair_rows = supply === nothing ? nothing : K._dcp_bath_bind(species, nothing, nothing),
         photo_stock = stock,
         initialized = true,
         step = 0,
         time = 0.0,
         last_dt = 0.0,
     )
+end
+
+@testset "A slab keeps its accepted bath epoch and transfers" for shape in (CIC(), TSC()),
+    initial in (0, 1)
+
+    settings = (frequency = (1.0, 0.0), temperature = 1.0, seed = 7)
+    st = source_slab(shape, false, initial; velocity_bath = settings)
+    @test K._dcp_ready(st) === nothing
+    b = st.bath
+    changed = (; b..., epoch = one(UInt64))
+    @test_throws "bath receipt changed" K._dcp_ready((; st..., bath = changed))
+    accepted = (; st..., bath = changed, bath_binding = changed)
+    @test K._dcp_ready(accepted) === nothing
+    advanced = (; st..., step = 1, time = 0.5, last_dt = 0.5)
+    for edited in (
+        (; b..., last_work = 99.0, total_work = 99.0),
+        (; b..., last_momentum = (1.0, 0.0, 0.0), total_momentum = (1.0, 0.0, 0.0)),
+    )
+        @test K._ces_bath_phase(advanced, edited, advanced.step) === nothing
+        @test_throws "bath receipt changed" K._dcp_ready((; advanced..., bath = edited))
+    end
+    @test K._dcp_ready(advanced) === nothing
 end
 
 @testset "Accepted origin before slab growth" for shape in (CIC(), TSC()),

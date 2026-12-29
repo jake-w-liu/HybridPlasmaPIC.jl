@@ -29,3 +29,18 @@ checkout, from its root. Set STUDY to the absolute path of this folder.
 ```sh
 julia --startup-file=no --threads=1,0 --compiled-modules=existing --project="$CUDA_ENV" -O1 --check-bounds=yes --heap-size-hint=1G "$STUDY/baseline.jl"
 ```
+
+## Accepted bath state
+
+[prebath.jl](prebath.jl) ran on the slab solver at `b5d2fd6c` with
+the coordinate correction. The [6.4.1](r579prebath641.txt) and
+[6.6.0](r579prebath6.txt) results show that changing the epoch changed
+the counter key and still passed the original admission check. Changing
+both work totals to 99 at step one also passed. Agreement between ranks
+alone cannot reveal identical edits.
+
+Each build now passes 32 local controls covering CIC and TSC with both
+empty and occupied starting populations, including internally consistent
+work and momentum edits. The [multi-device driver](../../../cuda_mpi_electrostatic/run.jl)
+also checks that edits on all ranks leave the state unchanged. This
+collective check requires more than one physical device.
