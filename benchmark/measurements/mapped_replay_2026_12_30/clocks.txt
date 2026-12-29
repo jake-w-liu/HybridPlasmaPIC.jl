@@ -1,0 +1,10 @@
+IEEE precision 24 step 4 exact alteration in ulps -1 relative RF exposure 8388607/8388608 material False prior accepted True revised accepted False
+IEEE precision 24 step 4 exact alteration in ulps 1 relative RF exposure 8388609/8388608 material False prior accepted True revised accepted False
+IEEE precision 24 step 4 exact alteration in ulps 1 relative RF exposure 5/4 material False prior accepted True revised accepted False
+IEEE precision 24 step 6 exact alteration in ulps 2 relative RF exposure 7/6 material True prior accepted True revised accepted False
+IEEE precision 53 step 4 exact alteration in ulps -1 relative RF exposure 4503599627370495/4503599627370496 material False prior accepted True revised accepted False
+IEEE precision 53 step 4 exact alteration in ulps 1 relative RF exposure 4503599627370497/4503599627370496 material False prior accepted True revised accepted False
+IEEE precision 53 step 4 exact alteration in ulps 1 relative RF exposure 5/4 material False prior accepted True revised accepted False
+IEEE precision 53 step 6 exact alteration in ulps 2 relative RF exposure 7/6 material True prior accepted True revised accepted False
+precision 4 material False valid endpoints with known/unknown openings preserved 84430 unreachable +/-1,2 tick exposures through t=40 admitted before/after 8194 2964
+precision 4 material True valid endpoints with known/unknown openings preserved 29356 unreachable +/-1,2 tick exposures through t=40 admitted before/after 1504 308

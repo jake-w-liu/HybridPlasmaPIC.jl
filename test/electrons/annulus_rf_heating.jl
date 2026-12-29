@@ -185,6 +185,12 @@ end
         delta = 3Q(eps(4dt)) / 2
         message = "exposure differs from the completed clock"
         check_damage(run, message => put(x -> x + delta, :rf_elapsed))
+        # The previous clock can only be 3dt or nextfloat(3dt). Two
+        # earlier roundings cannot attain the full error at the odd one.
+        for sign in (-1, 1)
+            change = sign * Q(eps(4dt))
+            check_damage(run, message => put(x -> x + change, :rf_elapsed))
+        end
         @test report(run...).cumulative_exposure == 4Q(dt)
     end
 end
@@ -228,4 +234,25 @@ end
         "original annular mesh and precision" => () -> annulus(; rf_heating = heat(Float32)),
         "launch_energy must be nonnegative" => () -> H._tah_rf_launch_energy(-1, Float64),
     )
+end
+
+@testset "Exact RF histories through narrow clock spacings in $T" for T in (Float32, Float64)
+    tick = nextfloat(zero(T))
+    message = "exposure differs from the completed clock"
+    for (material, count, h) in ((:reject, 4, tick), (:specular, 6, 2tick))
+        run = annulus(T; rf_heating = heat(T), particle_boundary = material)
+        foreach(_ -> step!(run..., h), 1:count)
+        # Every duration is an integer number of ticks here. No rounding
+        # can explain the extra interval, even if the material halves fit.
+        check_damage(run, message => put(x -> x + Q(h), :rf_elapsed))
+        rf = report(run...)
+        @test rf.cumulative_work == count * Q(h) * rf.annulus_power
+    end
+    # A schedule retains the opening, which also has no rounding error here.
+    @test !H._tah_rf_elapsed_valid(5Q(tick), 3tick, 4tick, 4, tick)
+    # A valid nonzero rounding error remains admissible.
+    dt = T(STEP)
+    genuine = 3Q(dt) + Q(nextfloat(dt))
+    @test dt + nextfloat(dt) + dt + dt == 4dt
+    @test H._tah_rf_elapsed_valid(genuine, nothing, 4dt, 4, dt)
 end

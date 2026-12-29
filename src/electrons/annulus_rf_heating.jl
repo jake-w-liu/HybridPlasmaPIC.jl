@@ -396,6 +396,30 @@ function _tah_rf_midpoint_heating(st, time, h, load)
     return map(x -> factor * x, load.density)
 end
 
+# Unscheduled heat keeps only the final clock. Bound its possible opening
+# using the exact exposure before this step. The first addition is exact.
+# Each subsequent addition has at most half the largest earlier spacing.
+function _tah_rf_possible_opening(prior, time::T, step, h) where {T}
+    Q = _exact_rational
+    latest = min(prevfloat(time), time - h + eps(time))
+    spacing = eps(latest)
+    # Until the spacing grows, every positive sum lies on the same lattice.
+    allowance = spacing == nextfloat(zero(T)) ? zero(prior) : (step - 2) * Q(spacing) / 2
+    low = max((step - 1) * Q(nextfloat(zero(T))), prior - allowance)
+    high = min(Q(prevfloat(time)), prior + allowance)
+    low <= high || return false
+    a, b = _from_exact(T, low), _from_exact(T, high)
+    Q(a) < low && (a = nextfloat(a))
+    Q(b) > high && (b = prevfloat(b))
+    # Attaining a nonzero bound requires a halfway rounding to the opening.
+    # An odd last bit cannot receive that tie.
+    if !iszero(allowance)
+        isodd(_fixed_clock_bits(a)) && Q(a) == prior - allowance && (a = nextfloat(a))
+        isodd(_fixed_clock_bits(b)) && Q(b) == prior + allowance && (b = prevfloat(b))
+    end
+    return a <= b && a + h <= time <= b + h
+end
+
 # The RF exposure clock adds the represented timesteps exactly. Check it
 # against the opening clock when available, before the latest rounding.
 function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}
@@ -407,20 +431,14 @@ function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}
     if opening === nothing
         if step > 3
             _source_elapsed_matches(elapsed, time, step, minimum_step) || return false
-            # The opening is unknown but strictly earlier. One final
-            # spacing covers both the last addition and the subtraction
-            # below. All previous additions had at most this opening's
-            # spacing, even if the last step crossed a power of two.
-            latest = min(prevfloat(time), time - h + eps(time))
-            eps(latest) == eps(time) && return true
-            Q = _exact_rational
-            return 2abs(elapsed - Q(time)) <= (step - 2) * Q(eps(latest)) + Q(eps(time))
+            return _tah_rf_possible_opening(prior, time, step, h)
         end
         # One or two earlier durations uniquely determine their public sum,
         # even when the latest addition swallowed a tiny opening time.
         opening = _from_exact(T, prior)
         0 < opening < time && isequal(opening + h, time) || return false
     end
+    eps(opening) == minimum_step && prior != _exact_rational(opening) && return false
     return _source_elapsed_matches(prior, opening, step - 1, minimum_step)
 end
 

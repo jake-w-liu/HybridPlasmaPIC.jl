@@ -1194,6 +1194,14 @@ function _tah_phase(
         limit = _step_time_denominator(T) >> 1
         _tah_even_ticks(time) &&
             _tah_even_ticks(opening) &&
+            # A material duration is a multiple of two subnormal ticks.
+            # Until the clock spacing exceeds two ticks the sum stays exact.
+            (time >= 4floatmin(T) || elapsed == _exact_rational(time)) &&
+            (
+                iszero(opening) ||
+                opening >= 4floatmin(T) ||
+                elapsed - _exact_rational(h) == _exact_rational(opening)
+            ) &&
             _step_time_on_grid(elapsed, limit) &&
             elapsed - _exact_rational(h) >= (count - 1) // limit ||
             throw(ArgumentError("annular RF exposure differs from the material half steps"))
