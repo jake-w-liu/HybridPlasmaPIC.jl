@@ -2144,6 +2144,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P36 and P38 resource controls.** [Six survivor workloads](../benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/calibration/README.md) passed all 36 additional four-call screens across two revisions. [Live receiver checks through b9ddb6db](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/integrals/linked/README.md) passed 102 pooled comparisons with 36.7–58.8% lower writer allocation. Individual electron read and save times exceeded 1.5. Peak RSS rose 20.7–22.7% in long histories. Earlier one-call and per-process flags remain on record.
 
+**P14 and P18 compensated shapes, A206 and A211.** [Rational knots and nonbinary cell spacing](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/knots/README.md) exposed lost weights and incorrect drift across a nearest-node tie. Use signed distances and keep midpoint and endpoint rounding errors. A shared chart change initially broke implicit spectral replay. Preserve the earlier quotient for schemas 1–4. Both physical CUDA builds restored 72 older raw and archive files with 48 exact continuations each. Historical hybrid density loss can still trigger a refusal.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

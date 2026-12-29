@@ -38,12 +38,43 @@ end
     return n + 1 - base - length(weights), reverse(weights)
 end
 
+# Use the rounded quotient only to locate a nearby shape knot. Subtract
+# that knot in physical units before adding the displacement. A low part
+# smaller than a Float64 ulp of x can still change an NGP cell or the
+# entire contribution at the outside node of a spline.
+@inline function _cx_knot_weights(shape, x, p, dx, n, s)
+    @inbounds z, low = x.coordinate[p], x.residual[p]
+    seam = iszero(z) && low < 0
+    a = floor(s)
+    k = unsafe_trunc(Int, a) + ifelse(seam, n, 0)
+    half = shape isa _CH.NGP || shape isa _CH.TSC
+    k += Int(!half && CUDA.sub_rn(s, a) >= 0.5)
+    knot = Float64(k) + ifelse(half, 0.5, 0.0)
+    origin = Float64(ifelse(seam, x.width, z))
+    distance = CUDA.add_rn(fma(-knot, Float64(dx), origin), low)
+    shape isa _CH.NGP && return k + Int(distance >= 0), (1.0,)
+
+    r = CUDA.div_rn(abs(distance), Float64(dx))
+    if shape isa _CH.TSC
+        weights = (r^2 / 2, 0.75 - (0.5 - r)^2, (1.0 - r)^2 / 2)
+        right = distance > 0 || (iszero(distance) && isodd(k))
+        return right ? (k, reverse(weights)) : (k - 1, weights)
+    end
+    base, weights = _cx_weights(shape, r, 0, r)
+    distance < 0 && return k + 1 - base - length(weights), reverse(weights)
+    return k + base, weights
+end
+
 @inline function _cx_stencil(status, shape, x::NTuple{D}, p, dx, n) where {D}
     return ntuple(Val(D)) do d
         # All public positions and new drift coordinates have passed [0,L).
         s = _cx_cell_coordinate(x[d], p, dx[d], n[d])
-        if x[d] isa NamedTuple && -n[d] <= s < 0
-            return _cx_reflected_weights(shape, -s, n[d])
+        if x[d] isa NamedTuple
+            if haskey(x[d], :rounded_quotient)
+                -n[d] <= s < 0 && return _cx_reflected_weights(shape, -s, n[d])
+            elseif -n[d] <= s < n[d] + 1
+                return _cx_knot_weights(shape, x[d], p, dx[d], n[d], s)
+            end
         end
         a = floor(s)
         if !(isfinite(s) && 0 <= a <= n[d])
@@ -194,8 +225,14 @@ function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, offset
             for d in eachindex(x)
                 if offsets !== nothing
                     r = offsets.accepted[d][p]
-                    zmid, midtail = _cx_compensated_drift(x[d][p], r, value[d], h / 2, L[d])
-                    z, tail = _cx_compensated_drift(x[d][p], r, value[d], h, L[d])
+                    # A shape knot can lie inside a Float32 rounding interval.
+                    # Keep the addition errors even when the rounded sum has a
+                    # nonzero remainder. Drift-only CGL keeps its original map.
+                    drift =
+                        haskey(offsets, :middle) ? _CH._espic_compensated_drift :
+                        _cx_compensated_drift
+                    zmid, midtail = drift(x[d][p], r, value[d], h / 2, L[d])
+                    z, tail = drift(x[d][p], r, value[d], h, L[d])
                     if !(
                         _ch_supported(zmid) &&
                         0 <= zmid < L[d] &&

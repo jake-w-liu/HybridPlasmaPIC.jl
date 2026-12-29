@@ -83,7 +83,10 @@ as Cartesian electrostatic PIC at both drift points. In Float64 the
 drift includes the rounding error of the velocity product. The current uses the
 midpoint cloud and velocity. The new charge uses the endpoint cloud.
 Signed integer bins sum the represented contributions before rounding
-to the grid precision.
+to the grid precision. For exact replay, schemas 1–4 round the compensated
+cell coordinate to Float64 before subtracting the shape origin. A
+displacement below that spacing can remain in the position remainder
+without affecting the cloud.
 
 For each nonzero wave vector k the longitudinal current is
 `i k (ρ₁ − ρ₀) / (h |k|²)`. The transverse raw current and the raw

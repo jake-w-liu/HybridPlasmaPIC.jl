@@ -1,0 +1,45 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\r424-src\\src\\HybridPlasmaPIC.jl"
+(shape = NGP(), total = 1183, failed = 0, worst = 0.0)
+(shape = CIC(), total = 1379, failed = 0, worst = 0.0)
+(shape = TSC(), total = 1183, failed = 0, worst = 1.0)
+(shape = PCS(), total = 1379, failed = 0, worst = 1.5)
+(label = "init", ms = 1.8843, cpu = 101447, gpu = 24600)
+(label = "step", ms = 8.3623, cpu = 276327, gpu = 108)
+(label = "snapshot", ms = 3.7213, cpu = 112197, gpu = 16)
+(label = "save", ms = 13.4763, cpu = 204435, gpu = 16)
+(label = "load", ms = 2.6869, cpu = 146188, gpu = 32784)
+(maxrss = 0x0000000063d74000,)
+shape = NGP()
+x = 3.5f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 1.0f0
+target = 1.0f0
+shape = CIC()
+x = 3.0f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 1.0, 1.1529215f18, 1.0, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 2.0, 1.1529215f18, 1.0, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 1.0737418f9
+target = 1.0737418f9
+shape = TSC()
+x = 3.5f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 1.0, 1.329228f36, 1.329228f36, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 2.0, 1.329228f36, 1.329228f36, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 4.656613f-10
+target = 4.656613f-10
+shape = PCS()
+x = 3.0f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 2.21538f35, 8.86152f35, 2.21538f35, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 2.21538f35, 8.86152f35, 2.21538f35, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 1.3463227f-28
+target = 1.3463227f-28
+Test Summary:                                   | Pass  Total   Time
+Public hybrid and independent rational controls |   56     56  33.3s
+exit = 0

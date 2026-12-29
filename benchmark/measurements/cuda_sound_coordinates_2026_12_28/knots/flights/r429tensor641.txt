@@ -1,0 +1,29 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\r429-src\\src\\HybridPlasmaPIC.jl"
+(shape = NGP(), dims = (6, 7), side = -1, peak = 0x00000000658a6000)
+(shape = NGP(), dims = (6, 7), side = -1, peak = 0x0000000066802000)
+(shape = NGP(), dims = (6, 7), side = 1, peak = 0x00000000668f8000)
+(shape = NGP(), dims = (6, 7), side = 1, peak = 0x0000000066a19000)
+(shape = NGP(), dims = (6, 7, 8), side = -1, peak = 0x000000006d6f1000)
+(shape = NGP(), dims = (6, 7, 8), side = -1, peak = 0x000000006d777000)
+(shape = NGP(), dims = (6, 7, 8), side = 1, peak = 0x000000006d853000)
+(shape = NGP(), dims = (6, 7, 8), side = 1, peak = 0x000000006d9d5000)
+(shape = CIC(), dims = (6, 7), side = -1, peak = 0x000000006e425000)
+(shape = CIC(), dims = (6, 7), side = -1, peak = 0x000000006e427000)
+(shape = CIC(), dims = (6, 7), side = 1, peak = 0x000000006e427000)
+(shape = CIC(), dims = (6, 7), side = 1, peak = 0x000000006e4ef000)
+(shape = CIC(), dims = (6, 7, 8), side = -1, peak = 0x000000006f64c000)
+(shape = CIC(), dims = (6, 7, 8), side = 1, peak = 0x000000006f65d000)
+(shape = TSC(), dims = (6, 7), side = -1, peak = 0x000000006f861000)
+(shape = TSC(), dims = (6, 7), side = 1, peak = 0x000000006f863000)
+(shape = TSC(), dims = (6, 7, 8), side = -1, peak = 0x000000007052a000)
+(shape = TSC(), dims = (6, 7, 8), side = 1, peak = 0x000000007052a000)
+(shape = PCS(), dims = (6, 7), side = -1, peak = 0x0000000071052000)
+(shape = PCS(), dims = (6, 7), side = 1, peak = 0x0000000071053000)
+(shape = PCS(), dims = (6, 7, 8), side = -1, peak = 0x0000000071886000)
+(shape = PCS(), dims = (6, 7, 8), side = 1, peak = 0x000000007188a000)
+Test Summary:                          | Pass  Total   Time
+Simultaneous displacements on all axes |  260    260  48.1s
+exit = 0

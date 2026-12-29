@@ -1,0 +1,13 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+(directory = "pre", version = "6.4.1", reader = "6.4.1")
+(directory = "pre", version = "6.6.0", reader = "6.4.1")
+(directory = "post", version = "6.4.1", reader = "6.4.1")
+(directory = "post", version = "6.6.0", reader = "6.4.1")
+Test Summary:                                                | Pass  Total   Time
+Fresh-process cross-version replay and changing marker count |   60     60  20.2s
+copies = Dict(("[copy device to pageable memory]", 24) => 54, ("[copy pageable to device memory]", 8) => 1, ("[copy device to pageable memory]", 4) => 27, ("[copy device to device memory]", 256) => 3)
+Test Summary:                         | Pass  Total  Time
+Transfers during one compensated step |    1      1  1.1s

@@ -1,0 +1,682 @@
+Path <checkout>\src\HybridPlasmaPIC.jl Julia 1.13.5 CUDA.jl 6.6.0 NVIDIA RTX PRO 4000 Blackwell scalar off, BLAS 1
+(1, NGP(), false, 3.0517574f-5, 0.00024414065f0, 7.450580596923828e-9, 7.450580596923722e-9, 3.725290298461914e-9, 3.725290298461861e-9, 0.0f0, 1.0f0, Float32[5.0, 5.0, 5.0, 10.0, 5.0])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: 7.450580596923828e-9 == 7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: 3.725290298461914e-9 == 3.725290298461861e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.0f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:86
+  Expression: (vec(a.fields.n))[1:5] == Float32[5, 5, 10, 5, 5]
+   Evaluated: Float32[5.0, 5.0, 5.0, 10.0, 5.0] == Float32[5.0, 5.0, 10.0, 5.0, 5.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:86
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(2, NGP(), false, 3.0517574f-5, 0.00024414065f0, 7.450580596923828e-9, 7.450580596923722e-9, 3.725290298461914e-9, 3.725290298461861e-9, 0.0f0, 1.0f0, Float32[5.0, 5.0, 5.0, 10.0, 5.0])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: 7.450580596923828e-9 == 7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: 3.725290298461914e-9 == 3.725290298461861e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.0f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:86
+  Expression: (vec(a.fields.n))[1:5] == Float32[5, 5, 10, 5, 5]
+   Evaluated: Float32[5.0, 5.0, 5.0, 10.0, 5.0] == Float32[5.0, 5.0, 10.0, 5.0, 5.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:86
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(3, NGP(), true, 3.0517574f-5, 0.00024414065f0, 7.450580596923828e-9, 7.450580596923722e-9, 3.725290298461914e-9, 3.725290298461861e-9, 0.0f0, 1.0f0, Float32[5.0, 5.0, 5.0, 10.0, 5.0])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: 7.450580596923828e-9 == 7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: 3.725290298461914e-9 == 3.725290298461861e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.0f0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:86
+  Expression: (vec(a.fields.n))[1:5] == Float32[5, 5, 10, 5, 5]
+   Evaluated: Float32[5.0, 5.0, 5.0, 10.0, 5.0] == Float32[5.0, 5.0, 10.0, 5.0, 5.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::NGP, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:86
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(1, CIC(), false, 3.0517574f-5, -0.0004882813f0, -1.4901161193847656e-8, -1.4901161193847444e-8, -7.450580596923828e-9, -7.450580596923722e-9, 0.0f0, 1.3421773f9, Float32[5.0, 5.0, 5.0, 9.999999, 5.0000005])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: -1.4901161193847656e-8 == -1.4901161193847444e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: -7.450580596923828e-9 == -7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.3421773f9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(2, CIC(), false, 3.0517574f-5, -0.0004882813f0, -1.4901161193847656e-8, -1.4901161193847444e-8, -7.450580596923828e-9, -7.450580596923722e-9, 0.0f0, 1.3421773f9, Float32[5.0, 5.0, 5.0, 9.999999, 5.0000005])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: -1.4901161193847656e-8 == -1.4901161193847444e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: -7.450580596923828e-9 == -7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.3421773f9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(3, CIC(), true, 3.0517574f-5, -0.0004882813f0, -1.4901161193847656e-8, -1.4901161193847444e-8, -7.450580596923828e-9, -7.450580596923722e-9, 0.0f0, 1.3421773f9, Float32[5.0, 5.0, 5.0, 9.999999, 5.0000005])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: -1.4901161193847656e-8 == -1.4901161193847444e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: -7.450580596923828e-9 == -7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.3421773f9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::CIC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(1, TSC(), false, 3.0517574f-5, 0.00024414065f0, 7.450580596923828e-9, 7.450580596923722e-9, 3.725290298461914e-9, 3.725290298461861e-9, 0.0f0, 1.7763568f-13, Float32[5.0, 5.0, 7.4999995, 7.5, 5.0])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: 7.450580596923828e-9 == 7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: 3.725290298461914e-9 == 3.725290298461861e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.7763568f-13
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(2, TSC(), false, 3.0517574f-5, 0.00024414065f0, 7.450580596923828e-9, 7.450580596923722e-9, 3.725290298461914e-9, 3.725290298461861e-9, 0.0f0, 1.7763568f-13, Float32[5.0, 5.0, 6.8749995, 6.875, 5.0])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: 7.450580596923828e-9 == 7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: 3.725290298461914e-9 == 3.725290298461861e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.7763568f-13
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(3, TSC(), true, 3.0517574f-5, 0.00024414065f0, 7.450580596923828e-9, 7.450580596923722e-9, 3.725290298461914e-9, 3.725290298461861e-9, 0.0f0, 1.7763568f-13, Float32[5.0, 5.0, 6.4062495, 6.40625, 5.0])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: 7.450580596923828e-9 == 7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: 3.725290298461914e-9 == 3.725290298461861e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 1.7763568f-13
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::TSC, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(1, PCS(), false, 3.0517574f-5, -0.0004882813f0, -1.4901161193847656e-8, -1.4901161193847444e-8, -7.450580596923828e-9, -7.450580596923722e-9, 0.0f0, 2.5077211f-34, Float32[5.0, 5.0, 5.833333, 8.333333, 5.8333335])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: -1.4901161193847656e-8 == -1.4901161193847444e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: -7.450580596923828e-9 == -7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 2.5077211f-34
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(2, PCS(), false, 3.0517574f-5, -0.0004882813f0, -1.4901161193847656e-8, -1.4901161193847444e-8, -7.450580596923828e-9, -7.450580596923722e-9, 0.0f0, 2.5077211f-34, Float32[5.0, 5.0, 5.5555553, 7.2222223, 5.555556])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: -1.4901161193847656e-8 == -1.4901161193847444e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: -7.450580596923828e-9 == -7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 2.5077211f-34
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+(3, PCS(), true, 3.0517574f-5, -0.0004882813f0, -1.4901161193847656e-8, -1.4901161193847444e-8, -7.450580596923828e-9, -7.450580596923722e-9, 0.0f0, 2.5077211f-34, Float32[5.0, 5.0, 5.37037, 6.4814816, 5.3703704])
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+  Expression: r == exact
+   Evaluated: -1.4901161193847656e-8 == -1.4901161193847444e-8
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:82
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+  Expression: mid == exact / 2
+   Evaluated: -7.450580596923828e-9 == -7.450580596923722e-9
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:83
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+
+Non-dyadic cell count and compensated product: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+  Expression: force == expected
+   Evaluated: 0.0f0 == 2.5077211f-34
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] flight(D::Int64, shape::PCS, cam::Bool; marker::Int64)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:84
+   [3] flight
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:34 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:92 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:91
+Test Summary:                                 | Fail  Total   Time
+Non-dyadic cell count and compensated product |   39     39  52.7s
+RNG of the outermost testset: Random.Xoshiro(0x23d1340449225a2b, 0x69a77b39059ae47d, 0x13a5d1fe823d2a21, 0xf43369b3ed7b3471, 0x706ca3936383495e)
+ERROR: LoadError: Some tests did not pass: 0 passed, 39 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\flights\fractional.jl:90
+exit = 1

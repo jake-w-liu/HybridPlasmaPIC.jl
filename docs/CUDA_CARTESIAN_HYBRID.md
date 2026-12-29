@@ -43,16 +43,24 @@ each drift's rounding remainder and use it in the particle shape.
 The public positions, velocities, fields and Fourier transforms remain
 Float32. The solver stores a Float64 remainder per particle and axis.
 It computes separate remainders for the midpoint and trial endpoint.
+Both drifts retain the addition errors because a knot can lie between
+adjacent Float32 coordinates. Even a nonzero remainder from a rounded
+Float64 sum can put the marker on the wrong side of that knot.
 Only an accepted step exchanges the old and new arrays.
 
-For a public position x and remainder r the shape uses (x+r)/dx in
-Float64. When x is zero and r is negative, the particle is at L+r.
-The solver measures the displacement from the last periodic node as
-(L−n dx)+r and reflects the stencil for a negative displacement.
-This retains a small weight even when L+r would round to L in Float64.
-A small motion across a nearest-node tie can change the assigned cell
-even when x stays fixed. Both scatter and
-gather see the same coordinate. Reinitialization starts at the public
+[Physical CUDA tests](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/knots/README.md)
+check these distances against rational splines and follow coupled
+two- and three-dimensional trajectories on both supported CUDA builds.
+
+For a coordinate x with remainder r the solver locates a knot of the
+particle shape and computes the signed distance ((x−k dx)+r)/dx
+in Float64. The knot k is an integer for CIC and PCS and a half-integer
+for NGP and TSC. When x is zero and r is negative, the solver uses L
+in place of x. Subtracting the knot first preserves a change of NGP
+cell or a small outer spline weight even when x+r rounds to x in
+Float64. Both scatter and gather use this distance. An older checkpoint
+whose density lost such a contribution can fail the existing density
+replay check. Reinitialization starts at the public
 positions with zero remainders. Omitting the option preserves the
 original closure policy, including the drift correction for Float32 CGL.
 

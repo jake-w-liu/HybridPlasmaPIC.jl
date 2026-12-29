@@ -1,0 +1,145 @@
+[testset] depth=2 seconds=46.0 compile=40.0 name=Polytropic pressure (8,) Float32 TSC() 1.6666666666666667
+[testset] depth=2 seconds=30.1 compile=25.0 name=Polytropic pressure (9,) Float64 CIC() 1.3333333333333333
+[testset] depth=2 seconds=26.1 compile=21.0 name=Polytropic pressure (5, 4) Float32 PCS() 1.5
+[testset] depth=2 seconds=24.4 compile=19.5 name=Polytropic pressure (6, 5) Float64 TSC() 1.6666666666666667
+[testset] depth=2 seconds=32.5 compile=26.5 name=Polytropic pressure (4, 3, 2) Float32 CIC() 3
+[testset] depth=2 seconds=33.7 compile=27.7 name=Polytropic pressure (5, 4, 3) Float64 NGP() 1.625
+[testset] depth=2 seconds=3.0 compile=2.6 name=Pressure with a large binary exponent Float32
+[testset] depth=2 seconds=1.9 compile=1.9 name=Pressure with a large binary exponent Float64
+[testset] depth=2 seconds=15.4 compile=12.1 name=Cartesian CGL predictor, force and history (9,) Float32 NGP()
+[testset] depth=2 seconds=17.7 compile=13.8 name=Cartesian CGL predictor, force and history (8,) Float64 PCS()
+[testset] depth=2 seconds=21.0 compile=14.9 name=Cartesian CGL predictor, force and history (6, 5) Float32 CIC()
+[testset] depth=2 seconds=16.1 compile=12.7 name=Cartesian CGL predictor, force and history (5, 6) Float64 TSC()
+[testset] depth=2 seconds=20.1 compile=15.3 name=Cartesian CGL predictor, force and history (4, 3, 5) Float32 TSC()
+[testset] depth=2 seconds=19.1 compile=13.9 name=Cartesian CGL predictor, force and history (5, 6, 3) Float64 PCS()
+[testset] depth=2 seconds=4.2 compile=3.3 name=Atomic order before rounding the Cartesian density to Float32
+[testset] depth=2 seconds=4.7 compile=4.5 name=Cartesian CUDA hybrid (5, 4) Float32 PCS()
+[testset] depth=2 seconds=10.1 compile=9.2 name=Cartesian CUDA hybrid (5, 4, 3) Float64 CIC()
+[testset] depth=2 seconds=7.9 compile=6.7 name=Cartesian CUDA hybrid (8,) Float32 TSC()
+[testset] depth=2 seconds=10.2 compile=9.2 name=Cartesian CUDA hybrid (5, 4) Float64 NGP()
+[testset] depth=2 seconds=7.3 compile=6.2 name=Cartesian CUDA hybrid (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=6.6 compile=6.3 name=Cartesian CUDA hybrid (9,) Float64 PCS()
+[testset] depth=2 seconds=7.0 compile=6.7 name=Cartesian CUDA hybrid (4, 3, 5) Float64 PCS()
+[testset] depth=2 seconds=5.5 compile=5.3 name=Cartesian CUDA hybrid (8,) Float32 NGP()
+[testset] depth=2 seconds=5.4 compile=5.2 name=Cartesian CUDA hybrid (5, 4) Float32 CIC()
+[testset] depth=2 seconds=2.5 compile=2.1 name=Cartesian quadratic pressure (8,) Float32 TSC()
+[testset] depth=2 seconds=5.4 compile=5.1 name=Cartesian quadratic pressure (5, 4) Float32 PCS()
+[testset] depth=2 seconds=6.9 compile=6.5 name=Cartesian quadratic pressure (5, 4, 3) Float64 CIC()
+[testset] depth=2 seconds=7.5 compile=7.1 name=Cartesian quadratic pressure (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=5.6 compile=5.2 name=Cartesian quadratic pressure (9,) Float64 PCS()
+[testset] depth=2 seconds=6.0 compile=5.0 name=Cartesian quadratic pressure (5, 4) Float64 NGP()
+[testset] depth=2 seconds=2.1 compile=2.1 name=Pressure range and rollback Float32
+[testset] depth=2 seconds=2.9 compile=2.5 name=Pressure range and rollback Float64
+[testset] depth=2 seconds=4.3 compile=3.1 name=A single Fourier mode per curl component Float32
+[testset] depth=2 seconds=3.4 compile=2.8 name=A single Fourier mode per curl component Float64
+[testset] depth=2 seconds=2.8 compile=2.5 name=Uniform drift through a periodic seam 255
+┌ Info: Counterstream gyro error at carried half time
+│   T = Float32
+│   errors = (0.009005948971687334, 0.0023006446528879144, 0.0005810841926066464)
+└   rates = (1.968840134642823, 1.9852190543747799)
+[testset] depth=2 seconds=2.6 compile=2.3 name=Counterstream gyro phase Float32
+┌ Info: Counterstream gyro error at carried half time
+│   T = Float64
+│   errors = (0.00900594831881874, 0.002300721057178013, 0.0005811014161391109)
+└   rates = (1.9687921190252353, 1.98522420407064)
+[testset] depth=2 seconds=3.1 compile=2.5 name=Counterstream gyro phase Float64
+[testset] depth=2 seconds=4.3 compile=3.9 name=Cartesian dissipative pressure (8,) Float32 TSC()
+[testset] depth=2 seconds=2.1 compile=1.8 name=Cartesian dissipative pressure (5, 4) Float32 PCS()
+[testset] depth=2 seconds=6.4 compile=5.8 name=Cartesian dissipative pressure (5, 4, 3) Float64 CIC()
+[testset] depth=2 seconds=5.9 compile=4.6 name=Cartesian dissipative pressure (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=5.2 compile=4.5 name=Cartesian dissipative pressure (9,) Float64 PCS()
+[testset] depth=2 seconds=4.1 compile=3.8 name=Cartesian dissipative pressure (5, 4) Float64 NGP()
+[testset] depth=2 seconds=4.1 compile=3.9 name=Full Laplacian, ion recoil and magnetic stability Float32
+[testset] depth=2 seconds=3.5 compile=3.3 name=Full Laplacian, ion recoil and magnetic stability Float64
+[testset] depth=2 seconds=9.9 compile=8.2 name=Resistive ion mixtures (8,) Float32 TSC()
+[testset] depth=2 seconds=7.8 compile=5.6 name=Resistive ion mixtures (9,) Float64 PCS()
+[testset] depth=2 seconds=8.1 compile=6.0 name=Resistive ion mixtures (4, 3) Float32 PCS()
+[testset] depth=2 seconds=13.3 compile=10.4 name=Resistive ion mixtures (5, 4) Float64 CIC()
+[testset] depth=2 seconds=3.9 compile=3.6 name=Resistive ion mixtures (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=7.2 compile=6.8 name=Resistive ion mixtures (5, 4, 3) Float64 NGP()
+[testset] depth=2 seconds=3.3 compile=2.9 name=Separate electron recoil and charge-weighted drag Float32
+[testset] depth=2 seconds=4.1 compile=3.7 name=Separate electron recoil and charge-weighted drag Float64
+[testset] depth=2 seconds=1.7 compile=1.6 name=A lost intermediate cannot erase species drag Float32
+[testset] depth=2 seconds=2.0 compile=1.8 name=A lost intermediate cannot erase species drag Float64
+[testset] depth=2 seconds=11.2 compile=9.5 name=Evolving scalar pressure (8,) Float32 CIC()
+[testset] depth=2 seconds=17.2 compile=13.6 name=Evolving scalar pressure (9,) Float64 TSC()
+[testset] depth=2 seconds=20.9 compile=18.4 name=Evolving scalar pressure (6, 5) Float64 PCS()
+[testset] depth=2 seconds=20.5 compile=18.3 name=Evolving scalar pressure (5, 4) Float32 TSC()
+[testset] depth=2 seconds=24.3 compile=21.6 name=Evolving scalar pressure (5, 4, 3) Float64 NGP()
+[testset] depth=2 seconds=20.9 compile=18.8 name=Evolving scalar pressure (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=3.9 compile=3.8 name=Adiabatic pressure rollback and cold limit Float32
+[testset] depth=2 seconds=3.2 compile=3.1 name=Adiabatic pressure rollback and cold limit Float64
+[testset] depth=2 seconds=2.0 compile=2.0 name=Adiabatic pressure translation (4, 4, 8) Float64
+[testset] depth=2 seconds=2.1 compile=2.1 name=A lost Fourier slope cannot freeze advection Float32
+[testset] depth=2 seconds=6.8 compile=6.4 name=A lost Fourier slope cannot freeze advection Float64
+[testset] depth=2 seconds=8.9 compile=6.6 name=Unprimed velocity is a checkpoint source (4,) Float64 CIC()
+[testset] depth=2 seconds=5.5 compile=4.7 name=Unprimed velocity is a checkpoint source (4, 3) Float32 PCS()
+[testset] depth=2 seconds=6.9 compile=4.5 name=Unprimed velocity is a checkpoint source (3, 2, 3) Float64 NGP()
+[testset] depth=2 seconds=16.2 compile=11.4 name=Cartesian spectral heat (5, 4) Float32 PCS()
+[testset] depth=2 seconds=14.4 compile=10.7 name=Cartesian spectral heat (4, 3, 5) Float64 CIC()
+[testset] depth=2 seconds=10.0 compile=8.6 name=Cartesian spectral heat (8,) Float64 TSC()
+[testset] depth=2 seconds=10.1 compile=7.7 name=Cartesian spectral heat (7,) Float32 NGP()
+[testset] depth=2 seconds=11.4 compile=10.0 name=Cartesian spectral heat (4, 5) Float64 TSC()
+[testset] depth=2 seconds=18.2 compile=15.4 name=Cartesian spectral heat (4, 3, 5) Float32 PCS()
+[testset] depth=2 seconds=4.1 compile=3.7 name=Independent mixed Nyquist heat 2 Float32
+[testset] depth=2 seconds=4.1 compile=3.5 name=Independent mixed Nyquist heat 3 Float64
+[testset] depth=2 seconds=2.9 compile=2.8 name=Conductive temperature differences at grid precision Float32
+[testset] depth=2 seconds=1.8 compile=1.7 name=Conductive temperature differences at grid precision Float64
+[testset] depth=2 seconds=18.0 compile=15.2 name=Cartesian harmonic heat (8,) Float64 TSC() 10
+[testset] depth=2 seconds=18.8 compile=15.3 name=Cartesian harmonic heat (4, 5) Float32 PCS() 11
+[testset] depth=2 seconds=17.9 compile=12.6 name=Cartesian harmonic heat (5, 4, 3) Float64 CIC() 12
+[testset] depth=2 seconds=16.8 compile=12.7 name=Cartesian harmonic heat (7,) Float32 NGP() 13
+[testset] depth=2 seconds=19.2 compile=14.2 name=Cartesian harmonic heat (5, 4, 3) Float32 CIC() 10
+[testset] depth=2 seconds=10.7 compile=9.3 name=Cartesian harmonic heat (5,) Float64 PCS() 11
+[testset] depth=2 seconds=15.2 compile=13.3 name=Cartesian harmonic heat (4, 5) Float32 TSC() 12
+[testset] depth=2 seconds=21.3 compile=13.6 name=Cartesian harmonic heat (4, 5, 3) Float64 NGP() 13
+[testset] depth=2 seconds=7.8 compile=7.4 name=Out-of-plane fluxes and a shared harmonic cap Float32
+[testset] depth=2 seconds=5.5 compile=5.0 name=Out-of-plane fluxes and a shared harmonic cap Float64
+[testset] depth=2 seconds=3.7 compile=3.6 name=Cold field-aligned heat at a magnetic null Float32
+[testset] depth=2 seconds=5.6 compile=4.9 name=Cold field-aligned heat at a magnetic null Float64
+[testset] depth=2 seconds=4.5 compile=2.5 name=Cartesian conductivity contrast Float32
+[testset] depth=2 seconds=3.8 compile=0.8 name=Cartesian conductivity contrast Float64
+[testset] depth=2 seconds=4.3 compile=3.8 name=One occupied ion species has exactly zero slip (4,) Float64
+[testset] depth=2 seconds=1.1 compile=0.9 name=One occupied ion species has exactly zero slip (4, 4) Float32
+[testset] depth=2 seconds=3.8 compile=1.2 name=One occupied ion species has exactly zero slip (4, 4) Float64
+[testset] depth=2 seconds=1.0 compile=0.2 name=Co-moving ion mixtures and resolved small drifts (4,) Float64
+[testset] depth=2 seconds=6.1 compile=3.4 name=Co-moving ion mixtures and resolved small drifts (4, 4) Float32
+[testset] depth=2 seconds=2.8 compile=1.6 name=Co-moving ion mixtures and resolved small drifts (4, 4) Float64
+[testset] depth=2 seconds=6.0 compile=4.9 name=A dominant population cannot hide a lost moment (4,) Float64
+[testset] depth=2 seconds=6.1 compile=2.9 name=A dominant population cannot hide a lost moment (4, 4) Float32
+[testset] depth=2 seconds=3.8 compile=1.9 name=A dominant population cannot hide a lost moment (4, 4) Float64
+[testset] depth=1 seconds=1002.4 compile=815.0 name=device/cuda_cartesian.jl
+[testset] depth=2 seconds=6.7 compile=5.8 name=A compensated coordinate decides a nearest-node tie
+[testset] depth=2 seconds=4.4 compile=3.5 name=A negative displacement approaches the seam from below
+[testset] depth=2 seconds=1.9 compile=1.9 name=A seam tail below the spacing of the Float64 width CIC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=A seam tail below the spacing of the Float64 width PCS()
+[testset] depth=2 seconds=8.3 compile=6.6 name=Compensated tensor shapes and closure restart scaled
+[testset] depth=2 seconds=7.3 compile=6.1 name=Compensated tensor shapes and closure restart conducting
+[testset] depth=2 seconds=5.5 compile=5.0 name=Compensated tensor shapes and closure restart cgl
+[testset] depth=2 seconds=6.4 compile=4.0 name=Compensated tensor shapes and closure restart mixture
+[testset] depth=2 seconds=14.9 compile=11.5 name=An interior knot displaced by less than one Float64 ulp
+[testset] depth=1 seconds=58.1 compile=46.5 name=device/cuda_cartesian_coordinates.jl
+[testset] depth=2 seconds=14.8 compile=11.6 name=One-sided gradient ensembles Float64 (7,) CIC()
+[testset] depth=2 seconds=11.9 compile=8.3 name=One-sided gradient ensembles Float32 (6,) PCS()
+[testset] depth=2 seconds=9.4 compile=6.1 name=One-sided gradient ensembles Float32 (5, 2) NGP()
+[testset] depth=2 seconds=11.6 compile=8.0 name=One-sided gradient ensembles Float64 (4, 5) TSC()
+[testset] depth=2 seconds=12.1 compile=9.2 name=One-sided gradient ensembles Float32 (4, 3, 5) CIC()
+[testset] depth=2 seconds=10.9 compile=7.7 name=One-sided gradient ensembles Float64 (3, 4, 2) PCS()
+[testset] depth=2 seconds=5.8 compile=4.0 name=Perpendicular conduction at a symmetry point Float32
+[testset] depth=2 seconds=2.2 compile=2.1 name=Perpendicular conduction at a symmetry point Float64
+[testset] depth=2 seconds=1.9 compile=0.7 name=Competing parallel and transverse heat Float32
+[testset] depth=2 seconds=2.4 compile=2.0 name=Competing parallel and transverse heat Float64
+[testset] depth=2 seconds=1.7 compile=1.6 name=Paired differences at the temperature rounding floor Float32
+[testset] depth=2 seconds=2.9 compile=2.8 name=Paired differences at the temperature rounding floor Float64
+[testset] depth=2 seconds=1.2 compile=1.0 name=Temperature product interval replay, paired_faces
+[testset] depth=2 seconds=1.4 compile=1.2 name=Temperature product interval replay, spectral
+[testset] depth=1 seconds=91.6 compile=67.5 name=device/cuda_cartesian_faces.jl
+[testset] depth=3 seconds=6.5 compile=3.1 name=Float32 electrostatic (3.7778932f22, 3.7778932f22, 2.646978f-23)
+[testset] depth=3 seconds=1.3 compile=1.2 name=Float64 hybrid (8.997827589086393e161, 8.997827589086393e161, 1.1113793747425387e-162)
+[testset] depth=3 seconds=5.2 compile=3.1 name=Float64 electrostatic (8.997827589086393e161, 8.997827589086393e161, 1.1113793747425387e-162)
+[testset] depth=2 seconds=14.3 compile=8.2 name=Extreme normal volumes
+[testset] depth=1 seconds=19.8 compile=13.4 name=device/cuda_cartesian_scale.jl
+[testset] depth=0 seconds=1172.4 compile=942.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total      Time
+HybridPlasmaPIC | 8482   8482  19m32.4s
+exit = 0

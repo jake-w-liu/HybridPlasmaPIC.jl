@@ -962,3 +962,44 @@ end
         end
     end
 end
+
+@testset "Implicit spectral EM replays the rounded cell quotient" begin
+    # The quotient in schemas 1–4 is rounded before the CIC subtraction.
+    # Replacing it with a local knot distance changes the opening charge.
+    p = ParticleSet{1,Float64}(1; q = -1, m = 1)
+    p.x[1][1] = 0.6
+    p.weight[1] = 1
+    st = init!(
+        cuda_implicit_empic(
+            (5,),
+            (1.0,),
+            resident(p);
+            dt = 1 / 64,
+            shape = CIC(),
+            background_charge = 1,
+        ),
+    )
+    dx = 1 / 5
+    @test snapshot(st).fields.rho[3] == 1 - (3 - 0.6 / dx) / dx
+
+    # The midpoint offset survives in the drift but cannot change the
+    # rounded quotient. Both raw currents must keep the same support.
+    for T in (Float32, Float64)
+        p = lattice((5,), T)
+        fill!(p.v[2], zero(T))
+        p.v[1][4] = T(2)^(-50)
+        st = init!(
+            cuda_implicit_empic(
+                (5,),
+                (T(5),),
+                resident(p);
+                dt = T(1 / 64),
+                shape = CIC(),
+                background_charge = 1,
+            ),
+        )
+        a = snapshot(step!(st))
+        @test only(a.offsets)[1][4] == 2.0^(-56)
+        @test iszero(a.fields.Jraw[1][5])
+    end
+end

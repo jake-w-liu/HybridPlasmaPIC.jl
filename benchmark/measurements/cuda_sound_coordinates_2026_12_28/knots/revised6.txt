@@ -1,0 +1,56 @@
+VERSION = v"1.13.5"
+Base.pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+(shape = NGP(), total = 1183, failed = 0, worst = 0.0)
+(shape = CIC(), total = 1379, failed = 0, worst = 0.0)
+(shape = TSC(), total = 1183, failed = 0, worst = 1.0)
+(shape = PCS(), total = 1379, failed = 0, worst = 1.5)
+(label = "init", ms = 1.8837000000000002, cpu = 83735, gpu = 24624)
+(label = "step", ms = 8.7058, cpu = 157783, gpu = 216)
+(label = "snapshot", ms = 1.8864999999999998, cpu = 96213, gpu = 32)
+(label = "save", ms = 14.955, cpu = 184275, gpu = 32)
+(label = "load", ms = 3.2398000000000002, cpu = 127228, gpu = 32800)
+(maxrss = 0x000000005f5f8000,)
+shape = NGP()
+x = 3.5f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 1.0f0
+target = 1.0f0
+shape = CIC()
+x = 3.0f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 1.0, 1.1529215f18, 1.0, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 2.0, 1.1529215f18, 1.0, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 1.0737418f9
+target = 1.0737418f9
+shape = TSC()
+x = 3.5f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 1.0, 1.329228f36, 1.329228f36, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 2.0, 1.329228f36, 1.329228f36, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 4.656613f-10
+target = 4.656613f-10
+shape = PCS()
+x = 3.0f0
+tail = -8.673617379884035e-19
+init.fields.n = Float32[1.0, 1.0, 2.21538f35, 8.86152f35, 2.21538f35, 1.0, 1.0, 1.0]
+snap.fields.n = Float32[1.0, 1.0, 2.21538f35, 8.86152f35, 2.21538f35, 1.0, 1.0, 1.0]
+(Array(m.Ep[1]))[var"end"] = 1.3463227f-28
+target = 1.3463227f-28
+Test Summary:                                   | Pass  Total   Time
+Public hybrid and independent rational controls |   48     48  35.3s
+[testset] depth=2 seconds=4.6 compile=4.0 name=A compensated coordinate decides a nearest-node tie
+[testset] depth=2 seconds=10.4 compile=6.9 name=A negative displacement approaches the seam from below
+[testset] depth=2 seconds=1.3 compile=1.0 name=A seam tail below the spacing of the Float64 width CIC()
+[testset] depth=2 seconds=2.6 compile=2.1 name=A seam tail below the spacing of the Float64 width PCS()
+[testset] depth=2 seconds=13.8 compile=9.1 name=Compensated tensor shapes and closure restart scaled
+[testset] depth=2 seconds=7.9 compile=5.2 name=Compensated tensor shapes and closure restart conducting
+[testset] depth=2 seconds=7.0 compile=5.3 name=Compensated tensor shapes and closure restart cgl
+[testset] depth=2 seconds=7.4 compile=4.5 name=Compensated tensor shapes and closure restart mixture
+[testset] depth=1 seconds=55.9 compile=38.8 name=device/cuda_cartesian_coordinates.jl
+[testset] depth=0 seconds=56.3 compile=39.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  110    110  56.3s

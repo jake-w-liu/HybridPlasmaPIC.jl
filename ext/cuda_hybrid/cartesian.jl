@@ -778,6 +778,11 @@ function _cx_chart(st, x, motion, phase::Symbol)
     _cx_compensated(st.configuration) || return x
     offsets = getproperty(motion.offsets, phase)
     return map(x, offsets, st.g.L) do coordinate, residual, width
+        # Spectral implicit EM schemas 1–4 replay charge and current
+        # exactly, including rounding the coordinate before subtraction.
+        if st isa _CH.CUDAImplicitEMPICStepper
+            return (; coordinate, residual, width, rounded_quotient = nothing)
+        end
         (; coordinate, residual, width)
     end
 end

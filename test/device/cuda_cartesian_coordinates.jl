@@ -217,3 +217,106 @@ end
         end
     end
 end
+
+@testset "An interior knot displaced by less than one Float64 ulp" begin
+    for (shape, index, expected) in (
+        (NGP(), 4, 1.0f0),
+        (CIC(), 3, 2.0f0^30),
+        (TSC(), 3, 2.0f0^(-31)),
+        (PCS(), 2, Float32(2.0^(-90) / 6)),
+    )
+        ps = lattice((8,), true)
+        ps.x[1][end] = shape isa Union{NGP,TSC} ? 3.5f0 : 3.0f0
+        ps.v[1][end] = -2.0f0^(-57)
+        # Give the outer spline node a normal momentum even at the midpoint.
+        ps.weight[end] =
+            shape isa CIC ? 2.0f0^60 : shape isa TSC ? 2.0f0^121 : shape isa PCS ? 2.0f0^120 : 1.0f0
+        st = init!(
+            cuda_hybrid_stepper(
+                (8,),
+                (8.0f0,),
+                HybridModel(IsothermalElectrons(0.0f0)),
+                device(ps);
+                dt = 0.125f0,
+                shape,
+                particle_coordinates = :compensated,
+            ),
+        )
+        s = snapshot(step!(st))
+        @test only(s.offsets)[1][end] == -2.0^(-60)
+        # At displacement -t the extra marker contributes 1, t, t²/2
+        # or t³/6. Only the cubic tail stays below one ulp of the lattice.
+        if !(shape isa PCS)
+            @test s.fields.n[index] == 2.0f0
+        end
+        field = zeros(Float32, 8)
+        field[index] = shape isa NGP ? 1.0f0 : 2.0f0^90
+        cu._ch_scope(st) do
+            m = only(st.motion)
+            chart = cu._cx_chart(st, only(st.species).x, m, :accepted)
+            cu._cx_gather!(st, m, chart, st.fields, map(device, (field, field, field)))
+            @test all(a -> Array(a)[end] == expected, m.Ep)
+        end
+        in_directory() do dir
+            raw = joinpath(dir, "raw")
+            save_checkpoint(raw, st)
+            load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), s)
+            if !(shape isa PCS)
+                damaged = deepcopy(s)
+                only(damaged.offsets)[1][end] = 0.0
+                serialize(raw, damaged)
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(snapshot(st), s)
+            end
+        end
+    end
+end
+
+@testset "A flight ends on one side of a nonrepresentable knot" begin
+    # The represented spacing on [0,1) is Float32(1/5). Starting
+    # from 1/2, the exact flight ends 2^-73 below 2.5dx. Starting
+    # from Float32(3/5), the reverse flight ends 2^-72 above 3dx.
+    h = ldexp(1.0f0 - eps(1.0f0), -15)
+    for (shape, index) in ((NGP(), 3), (CIC(), 5), (TSC(), 2), (PCS(), 1))
+        half = shape isa Union{NGP,TSC}
+        x = half ? 0.5f0 : 0.6f0
+        v = ldexp(nextfloat(1.0f0), -12) * (half ? 1 : -2)
+        ps = lattice((5,), true)
+        ps.x[1] ./= 5
+        ps.x[1][end] = x
+        # Keep all lattice momenta normal even at the outer spline node.
+        fill!(ps.v[1], 0.25f0)
+        ps.v[1][end] = v
+        st = init!(
+            cuda_hybrid_stepper(
+                (5,),
+                (1.0f0,),
+                HybridModel(IsothermalElectrons(0.0f0)),
+                device(ps);
+                dt = h,
+                shape,
+                particle_coordinates = :compensated,
+            ),
+        )
+        s = snapshot(step!(st))
+        move = Float64(h) * Float64(v)
+        @test only(s.offsets)[1][end] == move
+        @test Array(only(st.motion).offsets.middle[1])[end] == move / 2
+        if shape isa NGP
+            @test s.fields.n == Float32[5, 5, 10, 5, 5]
+        end
+        distance = (half ? 2.0^(-73) : 2.0^(-72)) / Float64(0.2f0)
+        weight =
+            shape isa NGP ? 1.0 :
+            shape isa CIC ? distance : shape isa TSC ? distance^2 / 2 : distance^3 / 6
+        field = zeros(Float32, 5)
+        field[index] = 2.0f0^100
+        cu._ch_scope(st) do
+            m = only(st.motion)
+            chart = cu._cx_chart(st, only(st.species).x, m, :accepted)
+            cu._cx_gather!(st, m, chart, st.fields, map(device, (field, field, field)))
+            @test Array(m.Ep[1])[end] == Float32(weight * field[index])
+        end
+    end
+end

@@ -1,0 +1,23 @@
+Error excerpt
+CIC() (6, 7, 8) -1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 136, component 2
+CIC() (6, 7, 8) 1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 62, component 2
+TSC() (6, 7) -1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 11, component 2
+TSC() (6, 7) 1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 26, component 2
+TSC() (6, 7, 8) -1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 177, component 2
+TSC() (6, 7, 8) 1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 110, component 2
+PCS() (6, 7) -1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 5, component 2
+PCS() (6, 7) 1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 25, component 2
+PCS() (6, 7, 8) -1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 44, component 2
+PCS() (6, 7, 8) 1: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_sound_coordinates_2026_12_28\knots\tensor.jl:96
+  ArgumentError: CUDA hybrid moments rejected category 5 at index 133, component 2
+ERROR: LoadError: Some tests did not pass: 66 passed, 0 failed, 10 errored, 0 broken.
+exit = 1

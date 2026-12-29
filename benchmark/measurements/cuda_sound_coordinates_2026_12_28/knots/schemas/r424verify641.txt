@@ -1,0 +1,58 @@
+Path <checkout>\src\HybridPlasmaPIC.jl Julia 1.13.5 CUDA.jl 6.4.1 NVIDIA RTX PRO 4000 Blackwell scalar off, BLAS 1
+(Float64, :fractional, 0, 4, [0.6], [0.0], [1.0, 1.0, 0.9999999999999978, -3.9999999999999982, 1.0])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float64, :fractional, 1, 4, [0.6015624046383887], [2.233456475320139e-17], [1.0, 1.0, 1.0, -3.9609398840402825, 0.960939884040283])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float64, :fractional, 2, 4, [0.6031244278536129], [-4.380176776841438e-17], [1.0, 1.0, 1.0, -3.921889303659679, 0.9218893036596789])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+Test Summary:                                    | Pass  Total   Time
+Earlier implicit spectral raw and archive states |   10     10  17.4s
+(Float64, :regular, 0, 4, [3.0], [0.0], [1.0, 1.0, 1.0, -4.0, 1.0])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float64, :regular, 1, 4, [3.001562404638389], [-8.847089727481716e-17], [1.0, 1.0, 1.0, -3.992187976808056, 0.9921879768080557])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float64, :regular, 2, 4, [3.0031244278536127], [1.7867651802561113e-16], [1.0, 1.0, 1.0, -3.9843778607319367, 0.9843778607319367])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+Test Summary:                                    | Pass  Total  Time
+Earlier implicit spectral raw and archive states |   10     10  0.1s
+(Float32, :fractional, 0, 4, Float32[0.6], [0.0], Float32[1.0, 1.0, 1.0, -3.9999995, 0.99999964])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float32, :fractional, 1, 4, Float32[0.60156244], [-1.1874362826347351e-8], Float32[1.0, 1.0, 1.0, -3.9609394, 0.9609395])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float32, :fractional, 2, 4, Float32[0.60312444], [1.210719347000122e-8], Float32[1.0, 1.0, 1.0, -3.9218888, 0.92188895])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+Test Summary:                                    | Pass  Total   Time
+Earlier implicit spectral raw and archive states |   10     10  12.4s
+(Float32, :regular, 0, 4, Float32[3.0], [0.0], Float32[1.0, 1.0, 1.0, -4.0, 1.0])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float32, :regular, 1, 4, Float32[3.0015624], [4.7730281949043274e-8], Float32[1.0, 1.0, 1.0, -3.992188, 0.992188])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+(Float32, :regular, 2, 4, Float32[3.0031245], [-4.7497451305389404e-8], Float32[1.0, 1.0, 1.0, -3.9843779, 0.98437786])
+peak new vs old density delta 0.0
+load_checkpoint! passed
+load_archive! passed
+Test Summary:                                    | Pass  Total  Time
+Earlier implicit spectral raw and archive states |   10     10  0.1s
+exit = 0

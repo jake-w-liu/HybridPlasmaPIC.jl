@@ -1,0 +1,28 @@
+Path <checkout>\src\HybridPlasmaPIC.jl Julia 1.13.5 CUDA.jl 6.6.0 NVIDIA RTX PRO 4000 Blackwell scalar off, BLAS 1
+WRITE ((17, 15), CIC(), false, 0, 20)
+WRITE ((17, 15), CIC(), false, 1, 20)
+WRITE ((17, 15), CIC(), false, 2, 20)
+WRITE ((17, 15), CIC(), true, 0, 20)
+WRITE ((17, 15), CIC(), true, 1, 20)
+WRITE ((17, 15), CIC(), true, 2, 20)
+WRITE ((17, 15), TSC(), false, 0, 20)
+WRITE ((17, 15), TSC(), false, 1, 20)
+WRITE ((17, 15), TSC(), false, 2, 20)
+WRITE ((17, 15), TSC(), true, 0, 20)
+WRITE ((17, 15), TSC(), true, 1, 20)
+WRITE ((17, 15), TSC(), true, 2, 20)
+WRITE ((7, 7, 7), NGP(), false, 0, 20)
+WRITE ((7, 7, 7), NGP(), false, 1, 20)
+WRITE ((7, 7, 7), NGP(), false, 2, 20)
+WRITE ((7, 7, 7), NGP(), true, 0, 20)
+WRITE ((7, 7, 7), NGP(), true, 1, 20)
+WRITE ((7, 7, 7), NGP(), true, 2, 20)
+WRITE ((7, 7, 7), PCS(), false, 0, 20)
+WRITE ((7, 7, 7), PCS(), false, 1, 20)
+WRITE ((7, 7, 7), PCS(), false, 2, 20)
+WRITE ((7, 7, 7), PCS(), true, 0, 20)
+WRITE ((7, 7, 7), PCS(), true, 1, 20)
+WRITE ((7, 7, 7), PCS(), true, 2, 20)
+Test Summary:                        | Pass  Total   Time
+Ordinary hybrid and CAM-CL histories |   24     24  40.4s
+exit = 0
