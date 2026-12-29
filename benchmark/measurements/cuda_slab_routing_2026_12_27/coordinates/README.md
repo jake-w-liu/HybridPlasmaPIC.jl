@@ -59,3 +59,38 @@ requirements also enforce uniqueness and completeness. The new checks
 run on device before use and share the field status download.
 Each release passed 38 tests for the first draw, including rollback
 after rejected edits.
+
+## Transfers and verification cost
+
+Each direct departure downloads a 64-byte record including its
+destination. The seven words that remain after host grouping use
+56 bytes. The existing payload pair still reports the MPI send and
+receive sizes. The new diagnostic separates local downloads, sends
+and uploads. For 2,048 departures the measured packet buffers held
+131,072 bytes before grouping and 114,688 bytes afterward for both
+CIC and TSC. No MPI message was sent in this experiment.
+
+[joint.jl](joint.jl) ran the registered kernel and source files plus
+[stress.jl](stress.jl) and [stock_cost.jl](stock_cost.jl) on the four
+slab corrections applied to `05f53841`. The physical results on
+[6.4.1](r579joint641.txt) and [6.6.0](r579joint6.txt) each include
+2,767 registered assertions, 16,294 endpoint, conservation, packing
+and stream controls, and nine cost controls. A preliminary 6.4.1 run
+on the coordinate-only change stopped in the separate stress driver
+when it requested the later staging helper. Only the combined run
+counts here.
+
+| CUDA.jl | Field check only | Field and 1,048,576 clocks | Change in host allocations |
+| --- | ---: | ---: | ---: |
+| 6.4.1 | 97.9 µs | 219.2 µs | 848 to 1,632 bytes |
+| 6.6.0 | 58.9 µs | 190.7 µs | 176 to 976 bytes |
+
+These are medians of 23 alternating pairs with 4,096 field cells.
+Checking the stock adds a linear pass. The measured device allocations
+were zero. Launch latency varies under shared load. [verify.py](verify.py)
+checks the archived logs and produces the [counts and medians](summary.txt).
+
+Reuse the baseline command above with the filename changed to
+`prebath.jl` or `prestock.jl` on the coordinate-only slab source.
+Use `joint.jl` for the combined version. From this directory run
+`python -B verify.py` for the retained evidence.

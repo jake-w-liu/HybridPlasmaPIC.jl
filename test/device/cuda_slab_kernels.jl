@@ -68,6 +68,11 @@ end
     src = (xn, v, dev([-0.0, 1.0, -2.0, 3.0]), dev([1.0, -0.0, 2.0, -0.0]), w, id, tag)
     dest = map(similar, src)
     @test all(iszero, launch!(K._dcp_pack!, send, masks, scan, src..., 4))
+    cfg = (transport = :cuda_stayers_packed_host_neighbor_migrants,)
+    downloaded = sum(sizeof, map(Array, send))
+    @test K._dcp_particle_staging(cfg, (2, 1)) ==
+          (download = downloaded, exchange = downloaded, upload = sizeof(send[1]))
+    @test K._dcp_particle_staging(cfg, (0, 0)) == (download = 0, exchange = 0, upload = 0)
     @test all(iszero, launch!(K._dcp_keep!, dest, masks, scan, src..., 4))
     for i = 1:2
         @test all(iszero, launch!(K._dcp_unpack!, dest, send[i], 1 + i, 1))
@@ -396,4 +401,12 @@ end
         @test isequal(reinterpret(Float64, record[1:5]), [wrapped[i], half[i], -0.0, x[i], w[i]])
         @test record[6:8] == UInt64[ids[i], tags[i], targets[i]]
     end
+    packed = (sent = length(migrants), packets = Array(packet))
+    _, _, words = K._dcp_routed_send(packed, (size = length(cuts), rank = 1))
+    cfg = (transport = :cuda_stayers_packed_host_rank_routed_migrants,)
+    download, exchange = sizeof(packed.packets), sizeof(words)
+    @test K._dcp_particle_staging(cfg, (packed.sent, 0)) == (; download, exchange, upload = 0)
+    @test K._dcp_particle_staging(cfg, (0, packed.sent)) ==
+          (download = 0, exchange = 0, upload = sizeof(dev(words)))
+    @test download - exchange == sizeof(UInt64) * packed.sent
 end

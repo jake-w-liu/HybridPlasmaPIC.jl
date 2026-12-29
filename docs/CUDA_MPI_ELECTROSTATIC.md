@@ -108,6 +108,15 @@ bound to the agreed ordered population index. The receipt reports the
 seven-word MPI particle payload separately from control and halo messages.
 The step copies no complete particle or field arrays to the host.
 
+Diagnostics report `last_local_particle_payload_bytes` as the MPI particle
+bytes sent and received. The additional `last_local_particle_host_staging`
+receipt gives packet bytes for each movement in the last accepted migration.
+`download` counts 56 bytes per neighbor departure or 64 per direct departure,
+including the temporary destination word. `exchange` counts 56 bytes per
+departure sent over MPI. `upload` counts 56 bytes per arrival. These counts
+exclude control, halo, source and diagnostic transfers. Repartition and
+an adopted rebalance reset the migration counts.
+
 `migration=:neighbor` is the default. It requires strictly less than
 half a cell of represented displacement and at most one checked logical
 cell crossing. The solver rounds the displacement and then rounds the

@@ -487,11 +487,26 @@ end
 include("repartition.jl")
 include("rebalance.jl")
 
+# Only the physical record crosses MPI. Direct routing downloads one extra
+# destination word per departure for host-side ordering. Count sends once,
+# as in the rebalance receipt, and count uploads at the receiving device.
+function _dcp_particle_staging(cfg, transfer)
+    sent, received = map(BigInt, transfer)
+    packed_words = _dcp_is_arbitrary(cfg) ? _DCP_ROUTED_WORDS : _DCP_WORDS
+    return (
+        download = packed_words * sizeof(UInt64) * sent,
+        exchange = _DCP_WORDS * sizeof(UInt64) * sent,
+        upload = _DCP_WORDS * sizeof(UInt64) * received,
+    )
+end
+
 """
     cuda_mpi_electrostatic_diagnostics(st)
 
 Compute collective scalar charge, energy and projected Gauss diagnostics from
 an explicit rank-local snapshot. No full rank-owned fields are gathered.
+`last_local_particle_host_staging` reports downloaded, MPI-sent and uploaded
+migration packet bytes, excluding control, halo, source and observation data.
 """
 function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
     return _dcp_operation(st, :diagnostics) do
@@ -534,6 +549,7 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
             _dcp_native(_CH._from_exact(Float64, result), "diagnostic Gauss residual")
         end
         gauss = _DCPMPI.Allreduce(local_gauss, max, st.comm)
+        staging = _dcp_particle_staging(st.configuration, st.transfer)
         result = (
             rank = st.rank,
             owned = _dcp_owned(st),
@@ -548,10 +564,7 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
             projected_gauss_error = gauss,
             last_local_migrants_sent = st.transfer[1],
             last_local_migrants_received = st.transfer[2],
-            last_local_particle_payload_bytes = (
-                _DCP_WORDS * 8 * BigInt(st.transfer[1]),
-                _DCP_WORDS * 8 * BigInt(st.transfer[2]),
-            ),
+            last_local_particle_payload_bytes = (staging.exchange, staging.upload),
         )
         if st.bath !== nothing
             result = merge(result, (velocity_bath = st.bath,))
@@ -575,10 +588,12 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
                 ),
             )
         end
-        _dcp_is_arbitrary(st.configuration) || return result
-        return merge(
-            result,
-            (last_winding_charge = s.winding[1], last_mean_current_impulse = s.winding[2]),
-        )
+        if _dcp_is_arbitrary(st.configuration)
+            result = merge(
+                result,
+                (last_winding_charge = s.winding[1], last_mean_current_impulse = s.winding[2]),
+            )
+        end
+        return merge(result, (last_local_particle_host_staging = staging,))
     end
 end

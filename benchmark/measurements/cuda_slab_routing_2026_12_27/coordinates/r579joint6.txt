@@ -1,0 +1,95 @@
+(VERSION = v"1.13.5", package = "<scratch>\\r579-src", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", mpi = false, blas = 1)
+Test Summary:                 | Pass  Total  Time
+Two-cell CUDA slab with CIC() |   37     37  6.8s
+Test Summary:                 | Pass  Total  Time
+Two-cell CUDA slab with TSC() |   37     37  1.4s
+Test Summary:                                       | Pass  Total  Time
+A lost slab coordinate can carry charge and current |   29     29  1.5s
+Test Summary:                                     | Pass  Total  Time
+CIC exits through both faces into one remote cell |   12     12  0.1s
+Test Summary:                                     | Pass  Total  Time
+Neighbor drift rounds once at the seam with CIC() |   12     12  0.1s
+Test Summary:                                     | Pass  Total  Time
+Neighbor drift rounds once at the seam with TSC() |   12     12  0.0s
+Test Summary:                                     | Pass  Total  Time
+Slab drift checks the wrapped endpoint with CIC() |   18     18  0.1s
+Test Summary:                                     | Pass  Total  Time
+Slab drift checks the wrapped endpoint with TSC() |   18     18  0.0s
+Test Summary:                                 | Pass  Total  Time
+Device prefix sum and periodic Gauss residual |   18     18  1.4s
+Test Summary:                                             | Pass  Total  Time
+Arbitrary slab motion divides the original binary product |  126    126  0.7s
+Test Summary:                                     | Pass  Total  Time
+Arbitrary motion at a seam or slab cut with CIC() |   32     32  0.1s
+Test Summary:                                     | Pass  Total  Time
+Arbitrary motion at a seam or slab cut with TSC() |   32     32  0.0s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with CIC() |   24     24  1.0s
+Test Summary:                                        | Pass  Total  Time
+Signed winding and direct migrant records with TSC() |   24     24  0.0s
+Test Summary:                                | Pass  Total  Time
+Physical source kernels, CIC(), photon=false |  466    466  5.6s
+Test Summary:                               | Pass  Total  Time
+Physical source kernels, CIC(), photon=true |  610    610  1.8s
+Test Summary:                                | Pass  Total  Time
+Physical source kernels, TSC(), photon=false |  466    466  1.6s
+Test Summary:                               | Pass  Total  Time
+Physical source kernels, TSC(), photon=true |  610    610  0.6s
+Test Summary:                                 | Pass  Total  Time
+A moving marker keeps its 64-bit bath address |   74     74  1.5s
+Test Summary:                                      | Pass  Total  Time
+A slab keeps its accepted bath epoch and transfers |    8      8  1.7s
+Test Summary:                                      | Pass  Total  Time
+A slab keeps its accepted bath epoch and transfers |    8      8  0.2s
+Test Summary:                                      | Pass  Total  Time
+A slab keeps its accepted bath epoch and transfers |    8      8  0.4s
+Test Summary:                                      | Pass  Total  Time
+A slab keeps its accepted bath epoch and transfers |    8      8  0.0s
+Test Summary:                              | Pass  Total  Time
+Slab optical records before the first draw |   19     19  1.0s
+Test Summary:                              | Pass  Total  Time
+Slab optical records before the first draw |   19     19  0.5s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.3s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.2s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+(wraps = 8193, rejected = 143)
+(shape = CIC(), N = 257, number = 8, bytes = (download = 512, exchange = 448, upload = 0))
+(label = (:scatter, CIC(), 257), median = 5.35e-5, host = 672, GPU = 0)
+(label = (:drift, CIC(), 257), median = 5.54e-5, host = 1040, GPU = 0)
+(label = (:pack_download, CIC(), 257), median = 6.51e-5, host = 1136, GPU = 0)
+(shape = CIC(), N = 65537, number = 2048, bytes = (download = 131072, exchange = 114688, upload = 0))
+(label = (:scatter, CIC(), 65537), median = 0.0021276, host = 1088, GPU = 0)
+(label = (:drift, CIC(), 65537), median = 0.0021316, host = 1456, GPU = 0)
+(label = (:pack_download, CIC(), 65537), median = 0.0021036, host = 132135, GPU = 0)
+(shape = TSC(), N = 257, number = 8, bytes = (download = 512, exchange = 448, upload = 0))
+(label = (:scatter, TSC(), 257), median = 7.18e-5, host = 672, GPU = 0)
+(label = (:drift, TSC(), 257), median = 9.49e-5, host = 1040, GPU = 0)
+(label = (:pack_download, TSC(), 257), median = 0.0020954, host = 1536, GPU = 0)
+(label = (:damping_and_reduction, 257), median = 0.0001223, host = 992, GPU = 0)
+(shape = TSC(), N = 65537, number = 2048, bytes = (download = 131072, exchange = 114688, upload = 0))
+(label = (:scatter, TSC(), 65537), median = 0.0021581, host = 1088, GPU = 0)
+(label = (:drift, TSC(), 65537), median = 0.0021379, host = 1456, GPU = 0)
+(label = (:pack_download, TSC(), 65537), median = 0.0020919, host = 132151, GPU = 0)
+(label = (:damping_and_reduction, 65537), median = 0.0043009, host = 1808, GPU = 0)
+Test Summary:                                       |  Pass  Total  Time
+One-device independent endpoint and transfer checks | 16294  16294  6.6s
+(capacity = 257, baseline = 2.01e-5, guarded = 6.04e-5, oldhost = 176, newhost = 528, gpu = 0)
+(capacity = 65537, baseline = 2.12e-5, guarded = 5.49e-5, oldhost = 176, newhost = 576, gpu = 0)
+(capacity = 1048576, baseline = 5.89e-5, guarded = 0.0001907, oldhost = 176, newhost = 976, gpu = 0)
+Test Summary:                | Pass  Total  Time
+Local optical inventory cost |    9      9  0.7s
+(mpi = false, rss = 0x0000000061cc3000)
+exit = 0

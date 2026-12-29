@@ -2490,6 +2490,10 @@ The [epoch and transfer controls](../benchmark/measurements/cuda_slab_routing_20
 
 A [sorted optical edit](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#optical-stock-before-the-first-draw) advanced a birth. The solver checks ordinal, owner, depth and order on the GPU before the stock can affect another step. Both builds rejected the edits and recovered the original counts.
 
+#### Review 241, direct slab transfers
+
+The [packet measurements](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#transfers-and-verification-cost) separate temporary destinations from wire records, preserving the old payload result. All 19,070 checks passed per release. For 1,048,576 optical clocks the new stock check added 121.3 and 131.8 microseconds to the respective median field checks. No multi-device result follows from these single-device kernels.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -130,6 +130,9 @@ function check_snapshot(case, records, step, layout; moved = false)
         @assert s.transfer == (sent, received)
         @assert (d.last_local_migrants_sent, d.last_local_migrants_received) == s.transfer
         @assert d.last_local_particle_payload_bytes == (56sent, 56received)
+        download = (case.migration == :arbitrary ? 64 : 56) * sent
+        @assert d.last_local_particle_host_staging ==
+                (; download, exchange = 56sent, upload = 56received)
         migrants += sent
         check_source(case, s, d, ref, step)
     end
@@ -143,7 +146,8 @@ function check_snapshot(case, records, step, layout; moved = false)
     sort!(rows; by = p -> p.id)
     state = (; rows, mesh = (; rho, Ex), phase, winding, optical)
     err = check_physics(state, ref)
-    println((; step, layout, markers = length(rows), migrants, max_scaled_error = err))
+    staging = [d.last_local_particle_host_staging for (_, d) in records]
+    println((; step, layout, markers = length(rows), migrants, staging, max_scaled_error = err))
     return state
 end
 

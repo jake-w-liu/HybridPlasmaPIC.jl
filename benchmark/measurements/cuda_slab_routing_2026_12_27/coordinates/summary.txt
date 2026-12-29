@@ -1,0 +1,16 @@
+6.4.1 assertions 19070 zero-device-allocation paths 14
+CIC 257 departures 8 device to host 512 MPI packet bytes 448
+CIC 65537 departures 2048 device to host 131072 MPI packet bytes 114688
+TSC 257 departures 8 device to host 512 MPI packet bytes 448
+TSC 65537 departures 2048 device to host 131072 MPI packet bytes 114688
+stock 257 field only / field + stock in us 54.9 122.6 host bytes 848 1568
+stock 65537 field only / field + stock in us 39.7 53.9 host bytes 848 1616
+stock 1048576 field only / field + stock in us 97.9 219.2 host bytes 848 1632
+6.6.0 assertions 19070 zero-device-allocation paths 14
+CIC 257 departures 8 device to host 512 MPI packet bytes 448
+CIC 65537 departures 2048 device to host 131072 MPI packet bytes 114688
+TSC 257 departures 8 device to host 512 MPI packet bytes 448
+TSC 65537 departures 2048 device to host 131072 MPI packet bytes 114688
+stock 257 field only / field + stock in us 20.1 60.4 host bytes 176 528
+stock 65537 field only / field + stock in us 21.2 54.9 host bytes 176 576
+stock 1048576 field only / field + stock in us 58.9 190.7 host bytes 176 976
