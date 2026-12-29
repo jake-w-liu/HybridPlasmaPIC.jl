@@ -2418,6 +2418,10 @@ The [independent line study](../benchmark/measurements/implicit_clouds_2026_12_2
 
 [Two populations with different periods](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/README.md) separated a scheduled kick from the ability to deliver radiation. The previous reader accepted eight fictitious energy transfers and four incorrect receiver inventories. All twelve are now refused with destination preservation, valid reload and next-step identity. The related CPU selection passed 5,483 assertions.
 
+#### Review 236, reproducible Case 41 evidence
+
+The [archived comparison](../validation/41_open_hall_shock/run_51974675496/README.md) could not run from a clean archive because two retained text files were ignored. Both are now included, and the reduced validation suite runs the independent replay. Julia 1.13.5 and 1.13.6 each passed 4,233 assertions including all 593 consistency checks. The original between-model density, magnetic field and pressure failures remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

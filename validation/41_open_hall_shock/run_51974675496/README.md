@@ -34,3 +34,19 @@ behind the front. The largest differences are 7.5 and 9 lengths behind
 the front, respectively. Matching the resistive flux removes most of
 the discrepancy with the same interior reference stencil. This result
 leaves the original comparison and its failed exit status in place.
+
+## Checkout replay
+
+The repository used to exclude both text files from this directory.
+The [seed rows](seeds.txt) and [historical output](checks.txt) now
+travel with the profiles. The registered [open shock tests](../../test/open_hall_shock.jl)
+run [check.jl](check.jl) in an isolated module. The test reproduces
+the archived decisions, including the three failures at the original
+limits. It never substitutes the zero exterior flux reference for the
+separate model. Julia 1.13.5 and 1.13.6 each passed 4,233 checks in
+the complete file, including these 593 consistency checks. To replay
+only the stored comparison, run the following from the repository root.
+
+```text
+julia --startup-file=no --threads=1,0 validation/41_open_hall_shock/run_51974675496/check.jl
+```

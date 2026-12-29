@@ -26,5 +26,9 @@ tmp
 validation/**/vpic_build/
 validation/**/*.txt
 
+# Retained evidence and independent reduction for the archived Case 41 campaign.
+!validation/41_open_hall_shock/run_51974675496/seeds.txt
+!validation/41_open_hall_shock/run_51974675496/checks.txt
+
 # Verified external reference attempts, raw outputs and provenance records.
 validation/**/reference_cache/

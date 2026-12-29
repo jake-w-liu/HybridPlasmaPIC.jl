@@ -5,6 +5,12 @@ include(joinpath(@__DIR__, "..", "45_open_hall_shock_plane", "run.jl"))
 include(joinpath(@__DIR__, "..", "45_open_hall_shock_plane", "ensemble.jl"))
 include(joinpath(@__DIR__, "..", "..", "benchmark", "open_hall_shock_diffusion.jl"))
 
+# Replay the retained seeds and profiles from a clean checkout. The three
+# failed comparisons are part of the reference record.
+module ArchivedHallShock
+include(joinpath(@__DIR__, "..", "41_open_hall_shock", "run_51974675496", "check.jl"))
+end
+
 @testset "Resistive flux at the two faces of case 41" begin
     for n in (3, 7, 8)
         # Use dyadic numbers to check the rates and total flux without a rounding allowance.

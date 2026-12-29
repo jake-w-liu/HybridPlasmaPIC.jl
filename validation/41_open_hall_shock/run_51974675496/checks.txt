@@ -1,0 +1,12 @@
+(label = "resistive_mesh", q = "n_i", gap = 0.01819162415220677, behind = 0.6088718418004985, peak = -2.5)
+(label = "resistive_mesh", q = "Bz", gap = 0.008533519663502931, behind = 0.9276348065668588, peak = -7.5)
+(label = "resistive_mesh", q = "pe", gap = 0.018191624152206765, behind = 0.6088718418004989, peak = -2.5)
+(label = "between_models", q = "n_i", gap = 0.07752819014356271, behind = 0.9706064806710967, peak = -7.5)
+(label = "between_models", q = "Bz", gap = 0.06670125750070159, behind = 0.9661360373369523, peak = -9.0)
+(label = "between_models", q = "pe", gap = 0.07752819014356266, behind = 0.9706064806710952, peak = -7.5)
+(label = "zero_flux", q = "n_i", gap = 0.019570410949624032, behind = 0.7245417417010501, peak = -12.0)
+(label = "zero_flux", q = "Bz", gap = 0.017106171260368352, behind = 0.9660867596970267, peak = -12.0)
+(label = "zero_flux", q = "pe", gap = 0.01957041094962391, behind = 0.7245417417010588, peak = -12.0)
+(passed = 89, failures = ["between_models_Bz", "between_models_n_i", "between_models_pe"])
+Test Summary:                                                  | Pass  Total  Time
+Reproduce all reported decisions, including failed comparisons |  593    593  1.7s
