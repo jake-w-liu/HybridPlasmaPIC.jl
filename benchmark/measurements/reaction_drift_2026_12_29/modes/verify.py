@@ -71,5 +71,6 @@ if __name__ == "__main__":
     screen(old, "023ce48c to first fix", True)
     screen(current, "6ac2efb9 to first fix", False)
     screen(log("r642cost"), "6ac2efb9 to in-place sums 1.13.5", False)
+    screen(log("r636cost"), "6ac2efb9 to in-place sums 1.13.6", False)
     for tag in ("a254-baseline-births", "a254-fixed-births", "r642fixed", "r636baseline", "r636fixed"):
         births(tag)

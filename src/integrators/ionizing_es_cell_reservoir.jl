@@ -490,6 +490,7 @@ function _ionizing_es_check_cold_mixing(
     shift = nothing,
     variance = nothing,
     drift = nothing,
+    forced = nothing,
 ) where {D}
     regions = _ionizing_es_transport_region(velocity, shape)
     axes_moved = count(d -> regions[d] != shape[d], 1:D)
@@ -497,6 +498,7 @@ function _ionizing_es_check_cold_mixing(
     global_error = moments ? factor * _ionizing_es_sum_weights(initial) : zero(_IonizingESQ)
     seeds, saved = reshape(initial, shape), reshape(opening, shape)
     for region in CartesianIndices(regions)
+        forced !== nothing && forced[region] && continue
         cells = ntuple(Val(D)) do d
             iszero(velocity[d]) ? (region[d]:region[d]) : (1:shape[d])
         end
@@ -625,15 +627,18 @@ function _ionizing_es_validate_cell_reservoir(
         regions = _ionizing_es_transport_region(transport.velocity, g.n)
         supplied = fill(zero(_IonizingESQ), regions)
         accounted = copy(supplied)
+        forced = falses(regions)
         for (j, cell) in enumerate(CartesianIndices(g.n))
             region = CartesianIndex(_ionizing_es_transport_region(transport.velocity, Tuple(cell)))
             rate = _ionizing_es_cell_rate(reservoir.supply, j)
-            supplied[region] +=
-                _exact_rational(stock[j].inventory) +
-                _ionizing_es_cell_integral(rate, zero(_IonizingESQ), phase.opening_elapsed)
+            added = _ionizing_es_cell_integral(rate, zero(_IonizingESQ), phase.opening_elapsed)
+            supplied[region] += _exact_rational(stock[j].inventory) + added
             old_reaction = history.used[j] - history.last_used[j]
             old_exhaust = phase.total[j] - phase.last[j]
             accounted[region] += transport_opening[j] + old_reaction + old_exhaust
+            # Only actual earlier additions or withdrawals in this region
+            # can alter the opening before the latest translation.
+            forced[region] |= !iszero(added) || !iszero(old_reaction) || !iszero(old_exhaust)
         end
         accounted == supplied ||
             throw(ArgumentError("pre-translation stock disagrees with its net source budget"))
@@ -642,10 +647,7 @@ function _ionizing_es_validate_cell_reservoir(
                 j -> transport_opening[j] == _exact_rational(stock[j].inventory),
                 eachindex(transport_opening),
             ) || throw(ArgumentError("initial pre-translation stock differs from its seeds"))
-        elseif step > 2 &&
-               history.used == history.last_used &&
-               phase.total == phase.last &&
-               reservoir.supply === nothing
+        elseif step > 2 && !all(forced)
             initial = [_exact_rational(row.inventory) for row in stock.rows]
             motion = _ionizing_es_cold_motion(
                 g,
@@ -660,6 +662,7 @@ function _ionizing_es_validate_cell_reservoir(
                 step - 1,
                 initial,
                 transport_opening;
+                forced,
                 motion...,
             )
         end

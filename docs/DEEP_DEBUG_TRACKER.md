@@ -2800,6 +2800,15 @@ reported 83 findings in other packages at `8daaab52`. The local
 Julia 1.13.6 run of the JET file reported 84. Both passed the
 unchanged cap of 86 with no reports from this package.
 
+A254, P36. A [delayed feed](../benchmark/measurements/reaction_drift_2026_12_29/modes/sources/README.md)
+or an actual transfer on a disconnected row exempted unforced
+regions from the mixing tests. The first change at `f01b69c6`
+still admitted 20 extra and 20 missing births through this path.
+Checking actual earlier transfers per region removed all 40.
+Both Julia versions matched the rate oracle in 29,400 decisions
+and passed 1,512 registered checks. Histories with earlier local
+withdrawals still need bounds for reactive transport.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

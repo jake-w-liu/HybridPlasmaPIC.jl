@@ -698,3 +698,37 @@ end
         @test (first(run).last.events, first(run).nextid) == (cell == 5 ? (0, 3) : (1, 5))
     end
 end
+
+@testset "Only earlier sources in the same row can affect a pre-translation opening" begin
+    g = FourierGrid((8, 2), (1.0, 1.0))
+    cells = stock(repeat([1, 1, 1, 2, 1, 1, 4, 3], 2), fill((1, 0, 0), 16))
+    delayed = (times = (1 / 8, 1 / 4), rates = (1, 1))
+    for source in (:latest, :other_row)
+        rates = [j == 1 ? delayed : j == 9 && source == :other_row ? 4 : nothing for j = 1:16]
+        run = started(
+            g,
+            together(g, [(9 / 16, 1 / 4)]; speed = 0, weight = 1 / 32);
+            neutral_cells = cells,
+            neutral_cell_transport = :ballistic_periodic,
+            neutral_cell_supply = rates,
+            rng = Xoshiro(17),
+            cross_section = 3 / 16,
+            E_iz = 1 / 8,
+        )
+        for dt in (1 / 16, 1 / 16, 1 / 8)
+            step!(run..., dt)
+        end
+        @test diagnostics(run).supply.total.added_weight[1] == 1 // 8
+        function swap(s)
+            bad = deepcopy(s)
+            before = bad.cell_transport_opening
+            after = bad.cell_reservoir_phase.opening
+            before[3], before[4] = before[4], before[3]
+            after[4], after[5] = after[5], after[4]
+            return bad
+        end
+        check_damage(run, "alternating cold cell mass" => swap)
+        step!(run..., 1 / 8)
+        @test (first(run).total.events, first(run).nextid) == (0, 3)
+    end
+end

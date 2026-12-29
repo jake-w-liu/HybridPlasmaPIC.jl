@@ -5,8 +5,10 @@ using Random, Serialization, Test
 @assert realpath(pkgdir(HybridPlasmaPIC)) == realpath(pwd())
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
-const proposed = only(ARGS) == "fixed"
-@assert proposed || only(ARGS) == "baseline"
+const delayed = length(ARGS) == 2 && last(ARGS) == "delayed"
+@assert length(ARGS) == 1 || delayed
+const proposed = first(ARGS) == "fixed"
+@assert proposed || first(ARGS) == "baseline"
 # This predictor uses only the occupied cell's volume, the relative speed and the cross section.
 # Cell volume = 1/8, relative speed = 1, represented area = 3/8. No prior field or reaction.
 const area = 3 // 8
@@ -60,6 +62,11 @@ function setup(T, moments, dir, target, seed, table)
             cross_section = (T(1 // 4), T(1 // 2)),
             above_table = :zero,
         ) : T(area)
+    if delayed
+        @assert !moments
+        rates = [j == 1 ? (times = (1, 2), rates = (0, 1)) : nothing for j = 1:8]
+        config = (; config..., neutral_cell_supply = rates)
+    end
     st = IonizingElectrostaticPIC(
         g,
         species;
@@ -118,6 +125,10 @@ function experiment(T, moments, dir, which, table)
         step!(live..., dt)
     end
     @test totals(live) == (0, 3, 1, 1, Q(0))
+    if delayed
+        supply = electrostatic_diagnostics(live...).neutral_cell_stock.supply
+        @test all(iszero, supply.total.added_weight)
+    end
     state = H._checkpoint_state(live...)
     edit = alter(state, moments, dir, y, bad)
     mktempdir() do root
@@ -175,7 +186,7 @@ function experiment(T, moments, dir, which, table)
 end
 @testset "Opening mass, random selection and restoration" begin
     for T in (Float64, Float32),
-        moments in (false, true),
+        moments in (delayed ? (false,) : (false, true)),
         dir in (1, -1),
         which in (5, 6),
         table in (false, true)

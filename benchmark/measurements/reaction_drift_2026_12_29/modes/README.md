@@ -65,7 +65,10 @@ added 0.33–1.18% in allocated bytes on six 1,024-cell problems.
 cost to 0.24–0.54%. Both the ratio of medians and the median
 of paired ratios stayed between 0.925 and 1.116. All 18 timing
 screens passed, including identical and double-work controls.
-The results measure the validator alone.
+The results measure the validator alone. On Julia 1.13.6 the
+[arithmetic](r636modes.txt) and [transport](r636motion.txt) totals
+matched Julia 1.13.5. The [18 timing controls](r636cost.txt)
+passed with changed ratios between 0.943 and 1.055.
 
 ## Reproduction
 

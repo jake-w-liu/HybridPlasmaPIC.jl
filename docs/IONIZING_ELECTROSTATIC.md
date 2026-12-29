@@ -1289,8 +1289,10 @@ When only some velocity components are nonzero, each line or plane
 parallel to those moving axes balances independently. Moving stock
 between two such regions would change which primaries can react.
 Earlier spatial remaps enter the restart through that saved inventory.
-For an unforced cold population with one drift and no earlier
-withdrawals, the inventory in each region must remain within its
+For prescribed stock, the [regional source check](../benchmark/measurements/reaction_drift_2026_12_29/modes/sources/README.md)
+counts additions, reactions and exhaust through the opening of the
+last interval. A later feed or a withdrawal on a disconnected row
+cannot affect this opening. In each unforced region with one drift, the inventory in each region must remain within its
 initial extrema, allowing for rounding. This also applies to cold
 moment transport, whose remainder can accumulate in a carrier in
 another region. [The two-line comparison](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/README.md)
