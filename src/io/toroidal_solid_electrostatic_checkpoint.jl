@@ -199,6 +199,7 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
         0 < saved.last_dt <= saved.time &&
             0 <= saved.opening_time < saved.time &&
             isequal(saved.opening_time + saved.last_dt, saved.time) &&
+            saved.step - 1 <= _fixed_clock_bits(saved.opening_time) &&
             (saved.step == 1 ? isequal(saved.opening_time, zero(T)) : saved.opening_time > 0) &&
             saved.opening isa _TSEPhase{T} ||
             throw(ArgumentError("advanced solid toroidal checkpoint lacks its opening phase"))

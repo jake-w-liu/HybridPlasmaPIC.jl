@@ -69,6 +69,17 @@ end
     check_restart(fresh, advance!)
 end
 
+@testset "A solid electrostatic opening must admit every preceding advance" begin
+    p = markers([(0.0, 0.0)], [(0, 0, 0)]; q = 0)
+    st = init!(ToroidalSolidElectrostaticPIC(BOX, [p]))
+    step!(step!(st, nextfloat(0.0)), 1 / 32)
+    saved = H._checkpoint_state(st)
+    @test saved.time == saved.last_dt && saved.opening_time == nextfloat(0.0)
+    @test H._restore_checkpoint_state!(st, saved) === st
+    # The clock has exactly one positive tick available before the last step.
+    check_damage(st, "lacks its opening phase" => put(3, :step))
+end
+
 @testset "A restart repeats free flights" begin
     fresh() = torus(:reject, disk((2, 8)))
     check_restart(fresh, st -> step!(st, 1 / 16))
