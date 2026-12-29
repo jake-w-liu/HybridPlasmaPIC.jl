@@ -276,6 +276,15 @@ end
         last_report = change(s.last_report; endpoint = last_endpoint)
         return merge(s, (; last_endpoint, last_report))
     end
+    function edited_divergence(s)
+        # The value passes the admission bound and agrees across the two
+        # reports, but it is not the measured divergence of this endpoint.
+        divergence = s.last_endpoint.divergence_tolerance
+        @test s.last_endpoint.divergence < divergence
+        last_endpoint = change(s.last_endpoint; divergence)
+        last_report = change(s.last_report; endpoint = last_endpoint)
+        return merge(s, (; last_endpoint, last_report))
+    end
     damages = (
         "keys/schema do not match" => s -> s[(:integrator, :schema)],
         "unsupported annular checkpoint family" => s -> merge(s, (; schema = 0)),
@@ -298,6 +307,7 @@ end
         "synchronous energy ledger is inconsistent" =>
             s -> merge(s, (; controller_work = s.controller_work + 1)),
         "divergence source allowance" => wider,
+        "endpoint divergence differs" => edited_divergence,
     )
     for (message, damage) in damages
         @test_throws message H._restore_checkpoint_state!(st, damage(deepcopy(state)))

@@ -1,0 +1,10 @@
+(julia = v"1.13.6", threads = 1)
+annulus corruption refused Float32 step=0 original=0.0 forged=0.00024286023002429146
+annulus corruption refused Float32 step=1 original=4.907313474424109e-19 forged=0.00024286023002429146
+Test Summary:                              | Pass  Total   Time
+Annulus divergence and recovery in Float32 |   30     30  51.7s
+annulus corruption refused Float64 step=0 original=0.0 forged=1.0481452817476083e-8
+annulus corruption refused Float64 step=1 original=0.0 forged=1.0481452817476083e-8
+Test Summary:                              | Pass  Total   Time
+Annulus divergence and recovery in Float64 |   30     30  48.4s
+exit = 0

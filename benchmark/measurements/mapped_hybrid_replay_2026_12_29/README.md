@@ -43,3 +43,23 @@ The diagnostic also varies the major radius of a solid torus. At large
 aspect ratio Cartesian coordinates in Float32 lose the smaller radial
 offsets. The two wall refusals in that sweep are recorded separately
 and are outside the three findings above.
+
+## Annular endpoint verification
+
+With only the annular change on `a7732c4a`, the reader compares both
+saved scalars to the divergence calculation on the recovered flux.
+A copy of the report can agree with a changed residual even when the
+actual field gives a different value. No admission threshold changed.
+Exact agreement requires a compatible FFT environment.
+
+The [replay driver](annulus.jl) checks both precisions before and after
+a step. It tests raw and archive restore, a live step, diagnostics,
+preservation of an existing file and successful reuse after repair.
+All [60 checks](r627annulus.txt) passed with Julia 1.13.6. The
+[two registered restart groups](r627neighbors.txt) passed 312 checks.
+These were single-thread checks, including one BLAS thread.
+
+```sh
+julia +1.13.6 --project="$PROJECT" --startup-file=no --threads=1,0 --compiled-modules=existing -O1 --check-bounds=yes --heap-size-hint=1500M benchmark/measurements/mapped_hybrid_replay_2026_12_29/annulus.jl
+julia +1.13.6 --project="$PROJECT" --startup-file=no --threads=1,0 --compiled-modules=existing -O1 --check-bounds=yes --heap-size-hint=1500M test/runtests.jl models/toroidal_annulus_hybrid_restart models/toroidal_annulus_hybrid_wall_restart
+```

@@ -2731,6 +2731,14 @@ took 58m10.3s and the [6.6.0 suite](../benchmark/measurements/cuda_workstation_2
 took 55m47.8s. This revision includes the cubic-tail correction.
 It predates Float32 MPI/CUDA slabs and the later Maxwell changes.
 
+A251, P19. The [annulus replay](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/README.md#annular-endpoint-verification)
+on `a7732c4a` with the endpoint change rejected altered measurements at
+steps zero and one. Both replay formats, live use, existing files and
+recovery passed 60 checks. The two registered restart groups passed
+312 checks on Julia 1.13.6. Exact divergence needs a compatible FFT
+environment. Shear, threaded continuation and whole-operation costs
+still need qualification.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

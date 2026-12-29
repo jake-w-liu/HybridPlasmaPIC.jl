@@ -184,6 +184,8 @@ function _tah_endpoint_receipt(
     )
     saved.divergence_tolerance == refreshed.divergence_tolerance ||
         throw(ArgumentError("annular endpoint divergence source allowance differs"))
+    saved.divergence == refreshed.divergence ||
+        throw(ArgumentError("annular endpoint divergence differs from the saved magnetic flux"))
     # Native derivative refresh is qualified by source work, while the saved
     # endpoint's own exact algebra/contact data remain unchanged. Signed defect
     # cancellation never supplies its own relative-error denominator.

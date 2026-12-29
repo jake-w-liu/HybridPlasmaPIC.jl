@@ -1,0 +1,17 @@
+[testset] depth=2 seconds=31.1 compile=30.7 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.3 compile=0.8 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=1.5 compile=1.5 name=Only one operation runs at a time
+[testset] depth=2 seconds=2.5 compile=2.1 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.9 compile=1.4 name=A damaged state is refused
+[testset] depth=2 seconds=1.7 compile=1.5 name=A state fits only an equal model
+[testset] depth=2 seconds=2.4 compile=2.3 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=43.3 compile=40.8 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=4.9 compile=3.6 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=3.4 compile=3.0 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=6.4 compile=5.8 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=3.2 compile=2.5 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=19.4 compile=15.7 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=0 seconds=63.1 compile=56.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  312    312  1m03.1s
+exit = 0

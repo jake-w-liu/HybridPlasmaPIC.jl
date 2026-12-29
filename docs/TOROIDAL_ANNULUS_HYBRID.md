@@ -699,6 +699,10 @@ which the checkpoint binds, and replay regenerates the latest draws. States with
 reflecting walls also store exact Cartesian positions and replay the latest contacts
 against their endpoints.
 
+The saved endpoint divergence and its tolerance must both match a new
+calculation from the saved magnetic flux. Use a compatible FFT environment
+to reproduce the divergence exactly.
+
 All states have the schema 86017. The saved configuration names the geometry, the
 walls, the reservoirs and all sources, and a state fits only a model with an equal
 one. Earlier schemas described walls that clamped the field at their nodes, and
