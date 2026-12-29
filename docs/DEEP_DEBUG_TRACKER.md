@@ -2849,6 +2849,26 @@ the three-point charge constraints. Those remain under review.
 The [contact search revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52558006244)
 at `e33b08e4` passed all eleven hosted jobs.
 
+P15, A258. [Independent nonlinear waves](../benchmark/measurements/cuda_slab_float32_2026_12_29/wave/README.md)
+tested both CIC and TSC. The serial calculation checked 144 reference
+snapshots. Physical tests on CUDA.jl 6.4.1 and 6.6.0 independently
+reproduced the phase and energy convergence and translated records
+across 2, 4 and 8 unequal segments. All 4,608 departures per run
+preserved their IDs, tags, weights and passive velocities. This
+study uses one device and no MPI. Communication, recovery and
+scaling across physical GPUs still require additional hardware.
+
+Both standalone suites at `930d6356` on Julia 1.13.6 encountered
+one `ptxas` allocation failure each. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/930d6356-6.4.1-ptxas.txt)
+recorded 105,483 passes and one error in the bath and growth file.
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/930d6356-6-ptxas.txt)
+recorded 105,580 passes and one error in the bath and Coulomb file.
+Both files then passed together on the same revision and device
+in separate processes with 3,755 checks on
+[6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/r639bath641.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/r639bath6.txt).
+The full runs remain failed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -534,6 +534,17 @@ capabilities.
 
 ## One-device qualification on Windows
 
+The [nonlinear slab wave](../benchmark/measurements/cuda_slab_float32_2026_12_29/wave/README.md)
+checks 2, 4 and 8 unequal segments of the periodic mesh on one
+GPU. The program runs the charge, Gauss, push and migration
+kernels on the device and relays scalar moments, halos and
+compacted departures through the host. Each CUDA version moved
+4,608 records and retained winding, weights, transverse velocity,
+IDs and tags. Time orders for the phase, field and energy drift
+ranged from 1.999 to 2.003. The separate field and charge mesh
+orders ranged from 1.990 to 2.000 and the RMS noise exponent
+was 0.526 over 64 seeds. No MPI rank exchange occurred.
+
 The [two-precision comparison](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md)
 uses the same local CUDA kernels as the stepper. It checks charge and
 field values, two Verlet steps, migration records, winding and the source

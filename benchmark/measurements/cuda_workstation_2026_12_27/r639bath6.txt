@@ -1,0 +1,46 @@
+[testset] depth=2 seconds=45.4 compile=38.0 name=Sequential bath and Coulomb D1 Float32
+[testset] depth=2 seconds=30.7 compile=25.2 name=Sequential bath and Coulomb D1 Float64
+[testset] depth=2 seconds=28.0 compile=24.7 name=Sequential bath and Coulomb D2 Float32
+[testset] depth=2 seconds=26.2 compile=23.2 name=Sequential bath and Coulomb D2 Float64
+[testset] depth=2 seconds=29.7 compile=26.2 name=Sequential bath and Coulomb D3 Float32
+[testset] depth=2 seconds=27.3 compile=24.3 name=Sequential bath and Coulomb D3 Float64
+[testset] depth=2 seconds=7.6 compile=6.8 name=Source order and late Coulomb failure
+[testset] depth=2 seconds=3.8 compile=3.4 name=Coulomb then bath D1 Float32
+[testset] depth=2 seconds=2.5 compile=2.2 name=Coulomb then bath D1 Float64
+[testset] depth=2 seconds=2.8 compile=2.4 name=Coulomb then bath D2 Float32
+[testset] depth=2 seconds=3.2 compile=2.8 name=Coulomb then bath D2 Float64
+[testset] depth=2 seconds=2.6 compile=2.2 name=Coulomb then bath D3 Float32
+[testset] depth=2 seconds=2.5 compile=2.2 name=Coulomb then bath D3 Float64
+[testset] depth=1 seconds=241.5 compile=193.0 name=device/cuda_cartesian_bath_coulomb.jl
+[testset] depth=3 seconds=10.8 compile=8.5 name=D1 Float32 pair_supply
+[testset] depth=3 seconds=9.5 compile=7.4 name=D1 Float32 photoionization
+[testset] depth=3 seconds=8.3 compile=6.3 name=D1 Float64 pair_supply
+[testset] depth=3 seconds=7.3 compile=5.8 name=D1 Float64 photoionization
+[testset] depth=3 seconds=7.8 compile=6.1 name=D2 Float32 pair_supply
+[testset] depth=3 seconds=7.2 compile=5.6 name=D2 Float32 photoionization
+[testset] depth=3 seconds=7.9 compile=6.2 name=D2 Float64 pair_supply
+[testset] depth=3 seconds=7.2 compile=5.5 name=D2 Float64 photoionization
+[testset] depth=3 seconds=6.9 compile=5.2 name=D3 Float32 pair_supply
+[testset] depth=3 seconds=6.6 compile=5.4 name=D3 Float32 photoionization
+[testset] depth=3 seconds=6.6 compile=5.2 name=D3 Float64 pair_supply
+[testset] depth=3 seconds=6.4 compile=5.0 name=D3 Float64 photoionization
+[testset] depth=2 seconds=103.1 compile=74.4 name=Cartesian bath precedes finite pair creation
+[testset] depth=2 seconds=2.8 compile=2.1 name=A changed latest bath receipt cannot become earlier history
+[testset] depth=3 seconds=2.4 compile=1.0 name=D1 Float32 pair_supply
+[testset] depth=3 seconds=2.3 compile=0.9 name=D1 Float32 photoionization
+[testset] depth=3 seconds=1.7 compile=0.6 name=D1 Float64 pair_supply
+[testset] depth=3 seconds=1.7 compile=0.5 name=D1 Float64 photoionization
+[testset] depth=3 seconds=2.0 compile=0.7 name=D2 Float32 pair_supply
+[testset] depth=3 seconds=1.7 compile=0.4 name=D2 Float32 photoionization
+[testset] depth=3 seconds=1.6 compile=0.5 name=D2 Float64 pair_supply
+[testset] depth=3 seconds=1.4 compile=0.4 name=D2 Float64 photoionization
+[testset] depth=3 seconds=1.5 compile=0.5 name=D3 Float32 pair_supply
+[testset] depth=3 seconds=1.3 compile=0.4 name=D3 Float32 photoionization
+[testset] depth=3 seconds=1.6 compile=0.5 name=D3 Float64 pair_supply
+[testset] depth=3 seconds=1.6 compile=0.4 name=D3 Float64 photoionization
+[testset] depth=2 seconds=30.1 compile=7.7 name=Finite injection precedes the endpoint velocity bath
+[testset] depth=1 seconds=137.2 compile=85.1 name=device/cuda_cartesian_bath_growth.jl
+[testset] depth=0 seconds=379.3 compile=278.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3755   3755  6m19.3s
+exit = 0

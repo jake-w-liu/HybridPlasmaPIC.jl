@@ -1,0 +1,75 @@
+Commit 930d6356, RTX PRO 4000 Blackwell, Windows, driver 596.36. Selected lines. Local paths removed.
+julia --startup-file=no tools/cuda_tests.jl 6.4.1
+⌃ [052768ef] CUDA v6.4.1
+Testing device/cuda on Julia 1.13.6 (NT, x86_64)
+[testset] depth=1 seconds=186.4 compile=55.8 name=device/cuda_camcl_limits.jl
+[testset] depth=1 seconds=6.7 compile=5.8 name=device/cuda_camcl_mixed.jl
+[testset] depth=1 seconds=893.0 compile=753.3 name=device/cuda_cartesian.jl
+[testset] depth=1 seconds=200.4 compile=154.1 name=device/cuda_cartesian_bath_coulomb.jl
+D2 Float64 pair_supply: Error During Test at <checkout>\test\device\cuda_cartesian_bath_growth.jl:278
+  Failed to compile PTX code (ptxas exited with code 4294967295)
+  ptxas fatal   : Memory allocation failure
+  ptxas fatal   : Ptx assembly aborted due to errors
+[testset] depth=1 seconds=188.2 compile=97.4 name=device/cuda_cartesian_bath_growth.jl
+[testset] depth=1 seconds=52.7 compile=43.2 name=device/cuda_cartesian_camcl.jl
+[testset] depth=1 seconds=40.7 compile=31.7 name=device/cuda_cartesian_cgl.jl
+[testset] depth=1 seconds=39.2 compile=33.3 name=device/cuda_cartesian_coordinates.jl
+[testset] depth=1 seconds=104.0 compile=89.9 name=device/cuda_cartesian_coulomb.jl
+[testset] depth=1 seconds=5.5 compile=4.6 name=device/cuda_cartesian_extent.jl
+[testset] depth=1 seconds=75.8 compile=56.4 name=device/cuda_cartesian_faces.jl
+[testset] depth=1 seconds=33.0 compile=29.6 name=device/cuda_cartesian_growth.jl
+[testset] depth=1 seconds=6.5 compile=4.5 name=device/cuda_cartesian_scale.jl
+[testset] depth=1 seconds=41.7 compile=32.9 name=device/cuda_collision_statistics.jl
+[testset] depth=1 seconds=50.2 compile=32.2 name=device/cuda_coupling.jl
+[testset] depth=1 seconds=56.3 compile=46.5 name=device/cuda_electrostatic.jl
+[testset] depth=1 seconds=165.6 compile=146.5 name=device/cuda_electrostatic_cartesian.jl
+[testset] depth=1 seconds=24.0 compile=22.3 name=device/cuda_electrostatic_cartesian_bath.jl
+[testset] depth=1 seconds=16.0 compile=12.9 name=device/cuda_electrostatic_replay.jl
+[testset] depth=1 seconds=2.3 compile=1.1 name=device/cuda_electrostatic_work.jl
+[testset] depth=1 seconds=10.5 compile=9.1 name=device/cuda_explicit_owners.jl
+[testset] depth=1 seconds=15.4 compile=14.8 name=device/cuda_host.jl
+[testset] depth=1 seconds=36.8 compile=0.1 name=device/cuda_host_repartition.jl
+[testset] depth=1 seconds=4.6 compile=4.5 name=device/cuda_host_slab_precision.jl
+- driver 596.36.0 for CUDA 13.2
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 20.028 GiB / 23.894 GiB available)
+[testset] depth=1 seconds=59.6 compile=48.6 name=device/cuda_hybrid.jl
+[testset] depth=1 seconds=14.2 compile=11.4 name=device/cuda_hybrid_null.jl
+[testset] depth=1 seconds=0.5 compile=0.4 name=device/cuda_hybrid_rk4.jl
+[testset] depth=1 seconds=16.5 compile=13.3 name=device/cuda_implicit_electrostatic_origin.jl
+[testset] depth=1 seconds=302.9 compile=225.2 name=device/cuda_implicit_em.jl
+[testset] depth=1 seconds=3.0 compile=2.2 name=device/cuda_implicit_em_curls.jl
+[testset] depth=1 seconds=8.9 compile=5.4 name=device/cuda_implicit_em_lines.jl
+[testset] depth=1 seconds=2.8 compile=1.4 name=device/cuda_implicit_em_publication.jl
+[testset] depth=1 seconds=94.5 compile=78.8 name=device/cuda_implicit_em_substeps.jl
+[testset] depth=1 seconds=71.3 compile=49.0 name=device/cuda_implicit_fixed_charge.jl
+[testset] depth=1 seconds=51.0 compile=44.3 name=device/cuda_implicit_origin.jl
+[testset] depth=1 seconds=1.4 compile=0.7 name=device/cuda_implicit_work.jl
+[testset] depth=1 seconds=99.8 compile=81.9 name=device/cuda_implicit_yee_em.jl
+[testset] depth=1 seconds=26.4 compile=22.9 name=device/cuda_implicit_yee_em_turns.jl
+[testset] depth=1 seconds=135.8 compile=80.5 name=device/cuda_models.jl
+[testset] depth=1 seconds=23.6 compile=16.1 name=device/cuda_motion.jl
+[testset] depth=1 seconds=16.0 compile=8.3 name=device/cuda_pec_boris.jl
+[testset] depth=1 seconds=62.3 compile=54.1 name=device/cuda_pec_midpoint.jl
+[testset] depth=1 seconds=11.9 compile=10.4 name=device/cuda_pec_origin.jl
+[testset] depth=1 seconds=11.7 compile=9.4 name=device/cuda_periodic_drift.jl
+[testset] depth=1 seconds=23.1 compile=20.1 name=device/cuda_primitives.jl
+[testset] depth=1 seconds=3.4 compile=2.8 name=device/cuda_resident_owners.jl
+[testset] depth=1 seconds=25.8 compile=16.5 name=device/cuda_slab_kernels.jl
+[testset] depth=1 seconds=5.4 compile=4.8 name=device/cuda_slab_physics.jl
+[testset] depth=1 seconds=37.6 compile=28.7 name=device/cuda_slab_source_kernels.jl
+[testset] depth=1 seconds=15.4 compile=15.1 name=device/cuda_spectral_maxwell.jl
+[testset] depth=1 seconds=0.4 compile=0.3 name=device/cuda_transfer_tree.jl
+[testset] depth=1 seconds=22.5 compile=20.3 name=device/cuda_yee_charge_bounds.jl
+[testset] depth=1 seconds=9.9 compile=6.7 name=device/cuda_yee_dc.jl
+[testset] depth=1 seconds=91.3 compile=77.6 name=device/cuda_yee_em.jl
+[testset] depth=1 seconds=0.8 compile=0.4 name=device/cuda_yee_energy_bins.jl
+[testset] depth=1 seconds=90.5 compile=73.2 name=device/cuda_yee_float32.jl
+[testset] depth=1 seconds=10.1 compile=9.2 name=device/cuda_yee_float32_work.jl
+[testset] depth=1 seconds=6.3 compile=4.8 name=device/cuda_yee_geometry.jl
+[testset] depth=1 seconds=49.4 compile=36.2 name=device/cuda_yee_origin.jl
+[testset] depth=1 seconds=0.9 compile=0.7 name=device/cuda_yee_owner.jl
+HybridPlasmaPIC                                                 | 105483      1  105484  61m02.8s
+  device/cuda_cartesian_bath_coulomb.jl                         |   1399           1399   3m20.4s
+  device/cuda_cartesian_bath_growth.jl                          |   2231      1    2232   3m08.2s
+ERROR: LoadError: Some tests did not pass: 105483 passed, 0 failed, 1 errored, 0 broken.
+exit = 1
