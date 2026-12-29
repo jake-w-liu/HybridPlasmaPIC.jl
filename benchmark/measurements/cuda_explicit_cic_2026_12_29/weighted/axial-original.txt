@@ -1,0 +1,9 @@
+5fc74037 on the RTX PRO 4000. Excerpt from the opening 8 lines with local paths removed.
+RAM = 14.1779098510742 GiB, GPU = 21.0517578125 GiB
+(VERSION = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", path = "<scratch>\\src\\src\\HybridPlasmaPIC.jl", project = "<scratch>\\r5256\\Project.toml", threads = 1, blas = 1)
+(case = :axial, x = 0.0, actual = 5.795634610449096e-70, expected = 5.795634610449096e-70)
+(replay = true,)
+(case = :axial, x = 9.332636185032189e-302, actual = 5.795634610449096e-70, expected = 1.1591269220898192e-69)
+(replay = true,)
+(case = :axial, x = 1.1282464849155185e-277, actual = 7.006492321624085e-46, expected = 7.006492321624085e-46)
+(replay = true,)

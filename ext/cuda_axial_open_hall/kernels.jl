@@ -23,7 +23,7 @@ end
 @inline function _aoh_cic(x, L, dx, n)
     s = x == L ? Float64(n - 1) : CUDA.div_rn(x, dx)
     lo = floor(s)
-    0 <= lo <= n - 1 || return ((0, (0.0, 0.0)), false)
+    0 <= lo <= n - 1 && (!_ch_zero(s) || _ch_zero(x)) || return ((0, (0.0, 0.0)), false)
     fraction = CUDA.sub_rn(s, lo)
     return ((unsafe_trunc(Int, lo), (CUDA.sub_rn(1.0, fraction), fraction)), true)
 end

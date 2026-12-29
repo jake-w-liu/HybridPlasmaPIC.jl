@@ -2474,6 +2474,10 @@ A [large-axis sweep](../benchmark/measurements/pencil_owners_2026_12_29/README.m
 
 The earlier D1 [uniform guide field](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#cam-cl-guide-field) produced nonzero divergence before and after a device step. Removing the constant line before the host transform restored the exact zero at all five prime lengths. The registered and independent checks passed on both NVIDIA environments. Review 233 was interrupted, so the reruns cover only the cases recorded here.
 
+#### Review 233, open Hall coupling
+
+The [axial test](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#open-axial-hall-coordinates) showed half the required second-node density after initialization and restart. Device and checkpoint checks now reject the unresolved displacement, including when the other markers still keep the node populated. Both NVIDIA builds passed the new case and adjacent tests.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

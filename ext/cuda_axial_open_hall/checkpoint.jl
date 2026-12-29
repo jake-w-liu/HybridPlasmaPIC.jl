@@ -182,6 +182,9 @@ function _aoh_check_deposition(f, rows, opening, c, ::Type{T} = Float64) where {
         for p in eachindex(x)
             iszero(row.weight[p]) && continue
             r = x[p] == c.L ? Float64(c.n - 1) : x[p] / c.dx
+            !_ch_zero(r) ||
+                _ch_zero(x[p]) ||
+                throw(ArgumentError("CUDA axial checkpoint lost a CIC coordinate"))
             base = floor(Int, r)
             0 <= base < c.n || throw(ArgumentError("CUDA axial checkpoint CIC cell outside grid"))
             fraction = r - base

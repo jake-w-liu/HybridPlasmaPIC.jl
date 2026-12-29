@@ -462,3 +462,36 @@ end
     @test maximum(abs, a.fields.B[3]) > 1e-5
     @test abs(a.last.field.hall.sbp_defect) < 1e-15
 end
+
+@testset "A small positive axial coordinate must retain its CIC displacement" begin
+    dx, x = 0x1p100, 0x1p-1000
+    function build(z)
+        ps = line([z, dx, 2dx, 3dx, 4dx])
+        copyto!(ps.weight, [0x1p970, 0x1p-130, dx, dx, dx])
+        model = HybridModel(IsothermalElectrons(0.0); nfloor = 0x1p-250)
+        cuda_axial_open_hall(5, 4dx, model, [ps]; dt = 1 / 32)
+    end
+    # Node two should get equal contributions from the first two
+    # particles. The first vanishes if x/dx rounds to zero.
+    @test iszero(x / dx)
+    @test (0x1p970 * x) / dx^2 == 0x1p-230
+    @test_throws ArgumentError init!(build(x))
+    snap = cuda_axial_open_hall_host_snapshot
+    @test snap(init!(build(dx * floatmin(Float64)))).fields.n[2] == 0x1p-152
+    st = init!(build(0.0))
+    before = snap(st)
+    @test before.fields.n[2] == 0x1p-230
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = 0)
+        bad = deepcopy(before)
+        only(bad.species).x[1][1] = x
+        serialize(raw, bad)
+        save_run(archive, bad, load_run(archive).meta)
+        for (restore!, file) in ((load_checkpoint!, raw), (load_archive!, archive))
+            @test_throws "lost a CIC coordinate" restore!(st, file)
+            @test isequal(snap(st), before)
+        end
+    end
+end
