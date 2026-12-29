@@ -2566,6 +2566,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [The Raycon conversion check](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md#type-of-the-launch-power) reproduced both reports in the new weak-power path. Specifying the two Float64 inputs of the exponent scaling helper cleared both. The test still calls the complete tree reader with three abstract vectors and requires zero reports.
 
+#### Review 243, angular marker noise
+
+[The SI calculation](../benchmark/measurements/raycon_noise_2026_12_29/README.md) and three coupled runs reproduced the 72 seeds. Only 18 of 2,048 synthetic density ensembles reached the measured slope of 0.669. This leaves the predicted inverse square root behavior intact. The four-interval absorbed fraction is a held-out observable and the separate SI reference checks the first interval.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
