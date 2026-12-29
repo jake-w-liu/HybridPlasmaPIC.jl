@@ -37,8 +37,10 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   must start before its parent has lost its power. For a complete
   `trace_rays` result, each conversion must match its incident sample and
   one transmitted ray in queue order. The amplitude restarts at the
-  converted point with the same cumulative absorption. Both outgoing
-  log powers must match the split when supplied. The two adaptive
+  converted point with the same cumulative absorption. When a parent
+  supplies log power, the converted sample must match the split even
+  if the [child supplies only deposition](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/README.md).
+  If both supply power, the transmitted sample must also match. The two adaptive
   histories share a launch point. Amplitude transport marked
   `:end_of_span` must reach the geometric endpoint within the ray
   integrator's final step floor. Every geometric branch marked

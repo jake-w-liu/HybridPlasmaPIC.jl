@@ -1838,6 +1838,15 @@ passed. The [separate live study](../benchmark/measurements/raycon_feedback_2026
 passed all 34 long-history resource screens and 62 of 68 pooled
 larger-grid screens. All six remaining flags were times.
 
+**P38 supplied conversion histories.** A fresh audit reproduced a
+threefold incident power at the parent restart that passed validation
+when the child omitted its log powers. The
+[reproducer](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/README.md)
+went from 14/17 to 17/17 across three receivers. The parent now keeps
+its split check independently of the child's record. The combined
+tree passed 1,037 receiver, 1,620 science and 120 continuation checks.
+This closes that input defect. M063 still needs the broader review.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

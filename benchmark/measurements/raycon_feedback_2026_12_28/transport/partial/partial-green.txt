@@ -1,0 +1,4 @@
+(k = 33, event = 0.013969822258604884, incoming = 0.9925405928131835, correct = 0.43733872877311797, altered = 2.977621778439551)
+Test Summary:                      | Pass  Total   Time
+Partially supplied power histories |   17     17  15.2s
+exit = 0

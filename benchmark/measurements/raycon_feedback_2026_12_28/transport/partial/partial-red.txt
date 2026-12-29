@@ -1,0 +1,67 @@
+(k = 33, event = 0.013969822258604884, incoming = 0.9925405928131835, correct = 0.43733872877311797, altered = 2.977621778439551)
+
+Partially supplied power histories: Test Failed at <audit>\partial.jl:37
+  Expression: prepare(increased)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] partial()
+     @ Main <audit>\partial.jl:37
+   [3] top-level scope
+     @ <audit>\partial.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Partially supplied power histories: Test Failed at <audit>\partial.jl:37
+  Expression: prepare(increased)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] partial()
+     @ Main <audit>\partial.jl:37
+   [3] top-level scope
+     @ <audit>\partial.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Partially supplied power histories: Test Failed at <audit>\partial.jl:37
+  Expression: prepare(increased)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] partial()
+     @ Main <audit>\partial.jl:37
+   [3] top-level scope
+     @ <audit>\partial.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+Test Summary:                      | Pass  Fail  Total   Time
+Partially supplied power histories |   14     3     17  12.7s
+RNG of the outermost testset: Random.Xoshiro(0xc596d14f958a6f28, 0x25d951c92ef35621, 0x7405df0281d48cf8, 0xb4241522c047e882, 0x683cb5aaed828df1)
+ERROR: LoadError: Some tests did not pass: 14 passed, 3 failed, 0 errored, 0 broken.
+in expression starting at <audit>\partial.jl:40
+exit = 1

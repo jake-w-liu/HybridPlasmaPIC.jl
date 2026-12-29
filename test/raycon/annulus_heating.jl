@@ -349,6 +349,14 @@ end
     split = searchsortedfirst(parent.sigma, only(data.conversions).sigma)
     parent.lnP[split:end] .= -Inf
     parent.dep[:, split:end] .= parent.dep[:, split]
+    # A child may report only its deposited history. The parent's
+    # converted power must still match the incident wave at the split.
+    outgoing = data.amplitude[2]
+    deposit = (; outgoing.sigma, outgoing.y, outgoing.dep, outgoing.status)
+    partial = (; data..., amplitude = Any[first(data.amplitude), deposit])
+    boosted = deepcopy(partial)
+    restart = searchsortedlast(first(data.amplitude).sigma, only(data.conversions).sigma)
+    first(boosted.amplitude).lnP[restart] += 2
     # An absorbed parent still supplied every earlier split.
     late = deepcopy(data)
     late.amplitude[1] = (; late.amplitude[1]..., status = :absorbed)
@@ -384,6 +392,8 @@ end
         @test_throws "unmatched amplitude restart" prepare(erased)
         @test_throws "split power" prepare(stronger)
         @test_throws "split power" prepare(extinguished)
+        @test prepare(partial) !== nothing
+        @test_throws "split power" prepare(boosted)
         @test_throws "before parent absorption" prepare(late)
     end
 end

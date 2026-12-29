@@ -191,10 +191,11 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
         restarts += origin.sigma[restart-1] == t
         _tah_ray_segment_power(origin, starts[p], restart - 1)
         starts[p] = restart
-        if hasproperty(origin, :lnP) && hasproperty(wave, :lnP)
+        # A deposition-only child leaves the parent power check intact.
+        if hasproperty(origin, :lnP)
             incoming = origin.lnP[restart-1]
             origin.lnP[restart] == incoming + log(abs2(split.beta)) &&
-                first(wave.lnP) == incoming - 2π * split.eta2 ||
+                (!hasproperty(wave, :lnP) || first(wave.lnP) == incoming - 2π * split.eta2) ||
                 throw(ArgumentError("Raycon split power differs from the incident wave"))
         end
     end
