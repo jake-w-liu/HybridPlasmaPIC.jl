@@ -695,52 +695,18 @@ function _tah_compare_meridional_level(major2, center, y, radius)
     return difference > 0 ? 1 : -cmp(difference^2, cross2)
 end
 
-function _tah_shaped_meridian(mesh::ToroidalAnnulusGrid{T}, x, y, z, major) where {T}
-    Q = _exact_rational
-    R2, R0 = Q(x)^2 + Q(y)^2, Q(mesh.R0)
-    level = _tah_radius_level(mesh, R2, z)
-    level(Q(mesh.r_inner)) >= 0 && level(Q(mesh.r_outer)) <= 0 ||
-        throw(ArgumentError("Cartesian point is outside the admitted shaped annulus"))
-    compare(n, e) = level(_exact_binary_scale(Q(n), Int(e)))
-    lo, hi = exponent(mesh.r_inner), exponent(mesh.r_outer) + 1
-    one_integer = BigInt(1)
-    while hi - lo > 1
-        middle = (lo + hi) >> 1
-        if compare(one_integer, middle) < 0
-            hi = middle
-        else
-            lo = middle
-        end
-    end
-    radius = _round_exact_comparison(T, Int128(lo), compare, false)
-    # The rationalized meridional component feeds only the angle. The radius
-    # and its wall admission are rounded from the original nested root.
-    radial = (R2 - R0^2) / (Q(major) + R0)
-    vertical = _tah_centered_vertical(mesh, z, radius)
-    return radius,
-    _tah_round(T, radial, "annular meridian R"),
-    _tah_round(T, vertical, "annular meridian Z")
-end
-
 function to_logical(mesh::ToroidalAnnulusGrid{T}, point::NTuple{3,Real}) where {T}
     _tah_geometry(mesh)
     x, y, z = ntuple(d -> _require_finite_real("annular Cartesian coordinate", point[d], T), 3)
-    if _tah_shifted(mesh)
-        return _tah_material_phase(mesh, map(_exact_rational, (x, y, z))).logical
-    end
+    position = map(_exact_rational, (x, y, z))
+    _tah_shifted(mesh) && return _tah_material_phase(mesh, position).logical
     major = hypot(x, y)
     isfinite(major) && major > 0 ||
         throw(ArgumentError("Cartesian point has no admitted toroidal major radius"))
-    if isone(mesh.elongation)
-        radial, vertical = major - mesh.R0, z
-        r = hypot(radial, vertical)
-    else
-        r, radial, vertical = _tah_shaped_meridian(mesh, x, y, z, major)
-    end
-    isfinite(r) && mesh.r_inner <= r <= mesh.r_outer ||
-        throw(ArgumentError("Cartesian point is outside the admitted toroidal annulus"))
-    xi = _tah_round(T, _exact_rational(r) - _exact_rational(mesh.r_inner), "annular inverse radius")
-    u = _periodic_coordinate(atan(vertical, radial) / mesh.tau, zero(T), one(T), one(T))
-    v = _periodic_coordinate(atan(y, x) / mesh.tau, zero(T), one(T), one(T))
-    return (xi, u, v)
+    # Use the original Cartesian point for both wall tests and the inverse.
+    # Rounding either radius first can erase a representable offset.
+    outside =
+        isone(mesh.elongation) ? "Cartesian point is outside the admitted toroidal annulus" :
+        "Cartesian point is outside the admitted shaped annulus"
+    return _tah_material_phase(mesh, position, outside).logical
 end

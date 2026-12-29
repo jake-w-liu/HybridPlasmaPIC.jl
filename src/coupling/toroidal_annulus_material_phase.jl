@@ -87,14 +87,16 @@ function _tah_radial_view(mesh::ToroidalAnnulusGrid{T}, major2, z) where {T}
     return xi, :interior, clamp(inner + Q(xi), inner, outer)
 end
 
-function _tah_material_phase(mesh::ToroidalAnnulusGrid{T}, point) where {T}
+function _tah_material_phase(
+    mesh::ToroidalAnnulusGrid{T},
+    point,
+    outside = "annular material position starts outside the closed Cartesian annulus",
+) where {T}
     all(isfinite, point) || throw(ArgumentError("annular material position must be finite"))
     x, y, z = point
     major2 = x^2 + y^2
     view = _tah_radial_view(mesh, major2, z)
-    view !== nothing && major2 > 0 || throw(
-        ArgumentError("annular material position starts outside the closed Cartesian annulus"),
-    )
+    view !== nothing && major2 > 0 || throw(ArgumentError(outside))
     xi, wall, radius = view
     vertical = _tah_centered_vertical(mesh, z, radius)
     # Rationalize R−R_center before approximating its positive denominator. Its

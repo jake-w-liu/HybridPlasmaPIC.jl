@@ -203,6 +203,36 @@ end
     )
 end
 
+@testset "A rounded major radius cannot hide a wall crossing in $T" for T in (Float32, Float64)
+    m = annulus(; T)
+    # Adding any nonzero y increases the major radius. At x=4 this
+    # exits the outer wall and at x=2.5 it enters the central hole.
+    for x in (T(4), T(2.5))
+        @test to_logical(m, (x, zero(T), zero(T)))[1] == abs(x - 3) - T(0.5)
+        point = (x, eps(T), zero(T))
+        @test_throws ArgumentError toroidal_annulus_material_phase(m, point)
+        @test_throws "outside the admitted toroidal annulus" to_logical(m, point)
+    end
+end
+
+@testset "The inverse retains small radial offsets in $T" for T in (Float32, Float64)
+    for shape in ((;), STRETCHED)
+        # The minor radius rounds to the inner radius, but the offset
+        # from that wall is positive and representable.
+        m = annulus(shape; T)
+        point = (T(3.5), eps(T), zero(T))
+        expected = T(hypot(BigFloat(point[1]), BigFloat(point[2])) - BigFloat(3.5))
+        @test to_logical(m, point)[1] == expected > 0
+
+        # The difference between two large radii is an ordinary offset.
+        R0 = ldexp(one(T), precision(T) - 8)
+        m = annulus((; shape..., R0); T)
+        point = (R0, sqrt(T(1.4) * R0), zero(T))
+        expected = T(hypot(BigFloat(R0), BigFloat(point[2])) - BigFloat(R0) - 0.5)
+        @test to_logical(m, point)[1] == expected
+    end
+end
+
 @testset "A mesh whose stored geometry was changed is refused" begin
     m = annulus(TRIANGULAR)
     poloidal, toroidal = m._directions
