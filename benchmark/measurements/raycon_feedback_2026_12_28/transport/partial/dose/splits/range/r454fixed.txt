@@ -1,0 +1,48 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r453-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+x = 710.0
+y = 0.0
+a = 1.0e308
+Float64((big(2) * a) / truth) = 0.895257245135026
+(bad = false, count = 6)
+x = 710.0
+y = 0.0
+a = 1.2e308
+Float64((big(2) * a) / truth) = 1.0743086941620312
+(bad = true, count = 0)
+x = 710.0
+y = 708.0
+a = 8.0e307
+Float64((big(2) * a) / truth) = 0.8283046390384958
+(bad = false, count = 6)
+x = 710.0
+y = 708.0
+a = 1.0e308
+Float64((big(2) * a) / truth) = 1.0353807987981198
+(bad = true, count = 0)
+x = 710.0
+y = 709.5
+a = 5.0e307
+Float64((big(2) * a) / truth) = 1.1376454954294322
+(bad = true, count = 0)
+x = 710.0
+y = 709.5
+a = 9.0e307
+Float64((big(2) * a) / truth) = 2.047761891772978
+(bad = true, count = 0)
+i = 32
+x = -44.906971974031514
+exp(x) = 3.141592653589793e-20
+a = 1.0e-20
+(bad = false, count = 6)
+i = 32
+x = -44.906971974031514
+exp(x) = 3.141592653589793e-20
+a = 1.0e-16
+(bad = true, count = 0)
+Test Summary: | Pass  Total   Time
+Recorded loss |    8      8  15.0s
+exit = 0

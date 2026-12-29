@@ -31,6 +31,28 @@ function ions(mesh, traced = ORDINARY; options...)
 end
 # One launch with two receivers.
 const RECEIVERS = ((ray_species = 2,), (ray_species = 3,))
+
+@testset "Cumulative deposits share a finite loss across scales" begin
+    # exp(710) and both sums overflow Float64. The first sum fits the
+    # physical loss, while the second exceeds it by more than 7%.
+    function recorded(a)
+        base = path(PLACES[1:2], [0.0 a; 0.0 a; 0.0 0.0])
+        rays = [(; base.sigma, base.y, base.status, parent = 0)]
+        return (; rays, amplitude = [(; base..., lnP = [710.0, 0.0])], conversions = [])
+    end
+    @test 2big(1.0e308) < exp(big(710)) - 1 < 2big(1.2e308)
+    for deposition in (:midpoint, :resolved)
+        @test electrons(MESH, recorded(1.0e308); deposition).annulus_power == 3
+        @test_throws "segment tube power loss" electrons(MESH, recorded(1.2e308); deposition)
+    end
+    # The old half unit belongs entirely to the first species and
+    # cannot hide absorption in the second after conversion.
+    for first in (0.0, 0.5, 1.0e200)
+        wave(a) = (; dep = [first first; 0.0 a], lnP = log.([2.0e-20, 1.0e-20]))
+        @test H._tah_ray_dose_limit(wave(0.99e-20), 1, 2) === nothing
+        @test_throws "segment tube power loss" H._tah_ray_dose_limit(wave(1.01e-20), 1, 2)
+    end
+end
 const JOINT = (receivers = RECEIVERS, launch_power = Q(1 // 4), calibration = 1)
 joint(traced) = H._tah_joint_ion_ray_maps(MESH, PROBLEM, traced, JOINT)
 

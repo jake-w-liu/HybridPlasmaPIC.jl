@@ -1,0 +1,96 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r442-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+x = 710.0
+y = 0.0
+a = 1.0e308
+Float64((big(2) * a) / truth) = 0.895257245135026
+(bad = false, count = 6)
+x = 710.0
+y = 0.0
+a = 1.2e308
+Float64((big(2) * a) / truth) = 1.0743086941620312
+(bad = true, count = 6)
+
+Recorded loss: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:69
+  Expression: count == expected
+   Evaluated: 6 == 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(data::@NamedTuple{rays::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol, parent::Int64}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol, dep::Matrix{Float64}, lnP::Vector{Float64}}}, conversions::Vector{Any}}, p::HybridPlasmaPIC.Raycon.RayconProblem, calibrate::Float64, bad::Bool)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:69
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:76 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:73
+x = 710.0
+y = 708.0
+a = 8.0e307
+Float64((big(2) * a) / truth) = 0.8283046390384958
+(bad = false, count = 6)
+x = 710.0
+y = 708.0
+a = 1.0e308
+Float64((big(2) * a) / truth) = 1.0353807987981198
+(bad = true, count = 6)
+
+Recorded loss: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:69
+  Expression: count == expected
+   Evaluated: 6 == 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(data::@NamedTuple{rays::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol, parent::Int64}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol, dep::Matrix{Float64}, lnP::Vector{Float64}}}, conversions::Vector{Any}}, p::HybridPlasmaPIC.Raycon.RayconProblem, calibrate::Float64, bad::Bool)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:69
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:76 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:73
+x = 710.0
+y = 709.5
+a = 5.0e307
+Float64((big(2) * a) / truth) = 1.1376454954294322
+(bad = true, count = 0)
+x = 710.0
+y = 709.5
+a = 9.0e307
+Float64((big(2) * a) / truth) = 2.047761891772978
+(bad = true, count = 0)
+i = 32
+x = -44.906971974031514
+exp(x) = 3.141592653589793e-20
+a = 1.0e-20
+(bad = false, count = 6)
+i = 32
+x = -44.906971974031514
+exp(x) = 3.141592653589793e-20
+a = 1.0e-16
+(bad = true, count = 6)
+
+Recorded loss: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:69
+  Expression: count == expected
+   Evaluated: 6 == 0
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] check(data::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol, dep::Matrix{Float64}, lnP::Vector{Float64}}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}}, p::HybridPlasmaPIC.Raycon.RayconProblem, calibrate::Int64, bad::Bool)
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:69
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:80 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:73
+Test Summary: | Pass  Fail  Total   Time
+Recorded loss |    5     3      8  15.4s
+RNG of the outermost testset: Random.Xoshiro(0xbbf0d28aba99d836, 0xe53f2e9a60e401b1, 0x073f3d6b57d3d293, 0x479616dd759e46c1, 0x85053180cbbce96f)
+ERROR: LoadError: Some tests did not pass: 5 passed, 3 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\dose\splits\range\recorded.jl:72
+exit = 1

@@ -2156,6 +2156,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P36 ion partners and cold streams, A213.** [Partner selection](../benchmark/measurements/reaction_growth_2026_12_28/thermal/donors/partners/README.md) exposed twelve impossible raw and archive admissions. The corrected reader handles the different sampler precisions and swap order. After a compiler report on a one-element tuple, survivors and selected primaries share one exact hazard loop. JET passed with zero package and 86 total reports. The follow-up A216 identified additional multi-birth constraints.
 
+**P38 recorded ray losses, A217.** [Absolute ray losses](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/splits/range/README.md) exceeded the recorded loss on two large launches and on a weak converted branch. Three physical tests failed on the earlier reader. Each case affected six preparation paths. All 18 extra overclaims are now rejected. The 320-bit controls, 951 neighboring assertions and 1,620 physical checks passed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

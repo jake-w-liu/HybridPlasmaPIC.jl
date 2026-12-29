@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r453-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+counts = [792, 801]
+Sys.maxrss() = 0x000000001545b000
+Test Summary:                                   | Pass  Total  Time
+Absolute power with independent species ledgers | 1593   1593  0.5s
+exit = 0

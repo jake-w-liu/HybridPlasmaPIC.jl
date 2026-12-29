@@ -120,26 +120,26 @@ function _tah_ray_dose_limit(wave, start, stop)
     dose = wave.dep::Matrix{Float64}
     initial = nextfloat(Float64(powers[start]))
     launch = exp(initial)
+    # The lost power and the sum of individually representable
+    # deposits can both exceed floatmax. In that range compare
+    # fractions, scaling each channel before summing.
+    scaled = launch > floatmax(Float64) / 2
+    scale = scaled ? exp(-initial / 2) : 1.0
+    allowance = 8size(dose, 1)
     for k = (start+1):stop
         closing = prevfloat(Float64(powers[k]))
         fraction = -expm1(min(0.0, prevfloat(closing - initial)))
-        loss = fraction * launch
-        if !isfinite(launch)
-            # A large tube can lose a representable fraction of its
-            # power even when its full power exceeds Float64.
-            root = exp(initial / 2)
-            loss = (fraction * root) * root
-            isinf(loss) && continue
-        end
+        loss = scaled ? fraction : fraction * launch
         absorbed = 0.0
-        spacing = eps(loss)
         for j in axes(dose, 1)
-            absorbed += dose[j, k] - dose[j, start]
-            spacing += eps(dose[j, k])
+            # Use each cumulative addition's rounding allowance only
+            # for that species. An unchanged large channel cannot
+            # supply a different channel on a weak converted branch.
+            final = dose[j, k]
+            amount = final - dose[j, start] - allowance * eps(final)
+            amount > 0 && (absorbed += scaled ? (amount * scale) * scale : amount)
         end
-        # The differences include a rounded addition of the previous
-        # cumulative dose. Allow also for summing across the species.
-        absorbed <= loss + 8size(dose, 1) * spacing ||
+        absorbed <= loss + allowance * eps(loss) ||
             throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
     end
     return nothing

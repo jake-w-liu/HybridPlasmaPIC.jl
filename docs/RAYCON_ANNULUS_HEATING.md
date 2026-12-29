@@ -86,6 +86,10 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   at each sample. Count only the increase since the latest split. It
   cannot exceed the power lost over that interval, up to rounding in
   absolute logs and cumulative doses. This permits unobserved losses.
+  A species can use only the rounding allowance of its own deposit.
+  When the launch power approaches or exceeds the largest finite
+  Float64, the validator [compares fractions](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/splits/range/README.md)
+  before summing over channels.
   A prescribed standalone profile without the list has its own scale.
   The check rejects a decreasing
   absorption history in any species or a nonpositive major radius on an

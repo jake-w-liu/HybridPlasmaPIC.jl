@@ -44,4 +44,4 @@ absolute control root. The isolated comparison reads the original
 and revised tree routines from source. The control used the same
 Raycon tree at `2f34b620`. Save the output as r444split.txt and run
 [reduce.py](reduce.py). The span, history and science checks use
-the [earlier procedure](../spans/README.md).
+the [earlier procedure](../../spans/README.md).

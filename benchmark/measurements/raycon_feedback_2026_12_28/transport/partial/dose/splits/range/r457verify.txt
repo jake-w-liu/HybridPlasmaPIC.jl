@@ -1,0 +1,355 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Base.find_package("HybridPlasmaPIC") = "<scratch>\\r453-src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<scratch>\\r453dep\\Project.toml"
+Sys.maxrss() = 0x000000000aeeb000
+m = Main.Control
+path = "<scratch>/r436-src\\src\\raycon\\annulus_heating.jl"
+m = Main.Revision
+path = "<scratch>\\r453-src\\src\\raycon\\annulus_heating.jl"
+Sys.maxrss() = 0x000000003b06c000
+(sigma = 0.013969822258604884, transmitted = 0.5552018640400657, prior = 0.00018979229911264648, claimed = 0.694002330050082, converted = 0.44062553404849414, fraction = 0.5593744659515059)
+(H = Main.Control, key = :direct, status = "accepted")
+(H = Main.Control, key = :logged_child, status = "accepted")
+(H = Main.Control, key = :converted, status = "accepted")
+(H = Main.Control, key = :unlogged_child, status = "accepted")
+(sigma = 0.013969822258604884, transmitted = 0.5552018640400657, prior = 0.00018979229911264648, claimed = 0.694002330050082, converted = 0.44062553404849414, fraction = 0.5593744659515059)
+(H = Main.Revision, key = :direct, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(H = Main.Revision, key = :logged_child, status = "ArgumentError: Raycon split power exceeds the available incident power")
+(H = Main.Revision, key = :converted, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(H = Main.Revision, key = :unlogged_child, status = "ArgumentError: Raycon deposition exceeds inherited split power")
+(path = Main.Control, name = :native, sample = 0, time = 0.0052002, bytes = 248144, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :native, sample = 0, time = 0.0107661, bytes = 246432, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :native, sample = 1, time = 0.007201, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :native, sample = 1, time = 0.0019385, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :native, sample = 2, time = 0.0017162, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :native, sample = 2, time = 0.0072144, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :native, sample = 3, time = 0.0062107, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :native, sample = 3, time = 0.0019485, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :native, sample = 4, time = 0.0019034, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :native, sample = 4, time = 0.0063919, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :native, sample = 5, time = 0.0066069, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :native, sample = 5, time = 0.0018929, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :native, sample = 6, time = 0.0019099, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :native, sample = 6, time = 0.0069777, bytes = 98736, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :partial, sample = 0, time = 0.0182203, bytes = 18245408, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :partial, sample = 0, time = 0.0823495, bytes = 18229120, gctime = 0.0553701, rss = 990298112)
+(path = Main.Revision, name = :partial, sample = 1, time = 0.0185023, bytes = 18088368, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :partial, sample = 1, time = 0.0179005, bytes = 18104752, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :partial, sample = 2, time = 0.0112918, bytes = 18104752, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :partial, sample = 2, time = 0.0257406, bytes = 18088368, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :partial, sample = 3, time = 0.018957, bytes = 18088368, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :partial, sample = 3, time = 0.0985742, bytes = 18104752, gctime = 0.0815995, rss = 990298112)
+(path = Main.Control, name = :partial, sample = 4, time = 0.0113723, bytes = 18104752, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :partial, sample = 4, time = 0.0153296, bytes = 18088368, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :partial, sample = 5, time = 0.0155928, bytes = 18088368, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :partial, sample = 5, time = 0.0281894, bytes = 18104752, gctime = 0.0061638, rss = 990298112)
+(path = Main.Control, name = :partial, sample = 6, time = 0.011116, bytes = 18104752, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :partial, sample = 6, time = 0.0153671, bytes = 18088368, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :split, sample = 0, time = 0.0129399, bytes = 18874800, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :split, sample = 0, time = 0.0291721, bytes = 18907568, gctime = 0.0042335, rss = 990298112)
+(path = Main.Revision, name = :split, sample = 1, time = 0.020353, bytes = 18907568, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :split, sample = 1, time = 0.0134912, bytes = 18874800, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :split, sample = 2, time = 0.0187394, bytes = 18874800, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :split, sample = 2, time = 0.0285243, bytes = 18907568, gctime = 0.0043863, rss = 990298112)
+(path = Main.Revision, name = :split, sample = 3, time = 0.0186763, bytes = 18907568, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :split, sample = 3, time = 0.02155, bytes = 18874800, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :split, sample = 4, time = 0.0167654, bytes = 18874800, gctime = 0.0038762, rss = 990298112)
+(path = Main.Revision, name = :split, sample = 4, time = 0.0198863, bytes = 18907568, gctime = 0.0, rss = 990298112)
+(path = Main.Revision, name = :split, sample = 5, time = 0.0210945, bytes = 18907568, gctime = 0.0038922, rss = 990298112)
+(path = Main.Control, name = :split, sample = 5, time = 0.0126897, bytes = 18874800, gctime = 0.0, rss = 990298112)
+(path = Main.Control, name = :split, sample = 6, time = 0.0182653, bytes = 18874800, gctime = 0.0039265, rss = 990298112)
+(path = Main.Revision, name = :split, sample = 6, time = 0.0256646, bytes = 18907568, gctime = 0.0, rss = 990298112)
+Test Summary:                      | Pass  Total  Time
+Bounded missing-log split evidence |   30     30  3.7s
+logp = -0.071
+n = 1
+z = 0.0
+base = 0.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 1
+z = 0.0
+base = 0.0625
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 1
+z = 0.0
+base = 16384.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 2
+z = 0.0
+base = 0.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 2
+z = 0.0
+base = 0.0625
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 2
+z = 0.0
+base = 16384.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 3
+z = 0.0
+base = 0.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 3
+z = 0.0
+base = 0.0625
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 3
+z = 0.0
+base = 16384.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 7
+z = 0.0
+base = 0.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 7
+z = 0.0
+base = 0.0625
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 7
+z = 0.0
+base = 16384.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 32
+z = 0.0
+base = 0.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 32
+z = 0.0
+base = 0.0625
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -0.071
+n = 32
+z = 0.0
+base = 16384.0
+allowance = -0.071
+direct = -0.07099999999999999367172875963660771958529949188232421875
+logp = -2.220446049250313e-16
+n = 1
+z = 0.0
+base = 0.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 1
+z = 0.0
+base = 0.0625
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 1
+z = 0.0
+base = 16384.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 2
+z = 0.0
+base = 0.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 2
+z = 0.0
+base = 0.0625
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 2
+z = 0.0
+base = 16384.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 3
+z = 0.0
+base = 0.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 3
+z = 0.0
+base = 0.0625
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 3
+z = 0.0
+base = 16384.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 7
+z = 0.0
+base = 0.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 7
+z = 0.0
+base = 0.0625
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 7
+z = 0.0
+base = 16384.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 32
+z = 0.0
+base = 0.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 32
+z = 0.0
+base = 0.0625
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = -2.220446049250313e-16
+n = 32
+z = 0.0
+base = 16384.0
+allowance = -2.220446049250313e-16
+direct = -2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 1
+z = 0.0
+base = 0.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 1
+z = 0.0
+base = 0.0625
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 1
+z = 0.0
+base = 16384.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 2
+z = 0.0
+base = 0.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 2
+z = 0.0
+base = 0.0625
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 2
+z = 0.0
+base = 16384.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 3
+z = 0.0
+base = 0.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 3
+z = 0.0
+base = 0.0625
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 3
+z = 0.0
+base = 16384.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 7
+z = 0.0
+base = 0.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 7
+z = 0.0
+base = 0.0625
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 7
+z = 0.0
+base = 16384.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 32
+z = 0.0
+base = 0.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 32
+z = 0.0
+base = 0.0625
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+logp = 2.220446049250313e-16
+n = 32
+z = 0.0
+base = 16384.0
+allowance = 2.220446049250313e-16
+direct = 2.220446049250313080847263336181640625e-16
+accepted = 2893
+denied = 770
+Sys.maxrss() = 0x000000003b06c000
+Test Summary:                                 | Pass  Total  Time
+Independent high precision transported powers | 6568   6568  0.2s
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.009173521365189098, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.009173521365189098, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.009173521365189098, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.009173521437949334, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.009173521437949334, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.009173521437949334, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.0091735214397228, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1),), rays = 2, total = 0.0091735214397228, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1), Base.ScopedValues.ScopedValue{Bool}(1)), rays = 2, total = 0.009173521447873622, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1), Base.ScopedValues.ScopedValue{Bool}(1)), rays = 2, total = 0.009173521482374235, rss = 990298112)
+(history = (Base.ScopedValues.ScopedValue{Bool}(1), Base.ScopedValues.ScopedValue{Bool}(1)), rays = 2, total = 0.009173521482374235, rss = 990298112)
+Test Summary:                                       | Pass  Total  Time
+Old ray policies preserve the complete logged trace |   22     22  0.4s
+Sys.maxrss() = 0x000000003b06c000
+exit = 0
