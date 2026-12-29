@@ -2502,6 +2502,10 @@ The [plateau permutation](../benchmark/measurements/reaction_growth_2026_12_28/r
 
 The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#weighted-samples-and-neutral-markers) show why a charged marker needs the lost-product check even when its own weight is zero. Neutral markers need the zero kick and no particle work. Two historical reads exposed a sign change in an early implicit candidate. Both builds loaded all four earlier files with the corrected predictor. The [first measurements](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#waves-and-cost-of-the-guard) also show the cost of checking each term.
 
+#### Float32 gather cost
+
+[Paired kernel comparisons](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#float32-field-and-weights) on 65,537 markers reproduced the physics observations from the first guard. Both CUDA releases used eight fewer registers in D3 when each input and shape factor was Float32. The Float64 and residual-coordinate cases retain the wider product checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -103,3 +103,32 @@ private module alongside the updated kernel.
 ```sh
 julia --startup-file=no --threads=1,0 --compiled-modules=existing --project="$CUDA_ENV" -O1 --check-bounds=yes --heap-size-hint=1G benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/run.jl
 ```
+
+## Float32 field and weights
+
+A product of up to four nonzero Float32 factors has magnitude at
+least 2⁻⁵⁹⁶. When all three field components and all represented
+weights are Float32, the Float64 product cannot round to zero in
+D1–D3. This lets the compiler remove the intermediate loss flags.
+The final conversion still has its own check. Residual coordinates
+can yield Float64 weights and retain the general checks.
+
+The second set of 33 alternating pairs compares the fully checked
+kernel to this specialization on the `b5d2fd6c` device source with the
+preceding coupling changes, including neutral electrostatics. Use the
+same run command with HPIC_GATHER_BASE set to `ce7f431a` for the
+checked gather. The measurements used the initial guard before the
+neutral implicit change. Both [6.4.1](r570profile641.txt) and
+[6.6.0](r570profile6.txt) again passed 2,022 assertions each with
+identical physics observations and zero measured device allocations.
+
+| CUDA.jl | D3 shape | Initial guard µs | Specialized µs | Median paired ratio | Registers |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 6.4.1 | CIC | 113.08 | 94.96 | 0.839 | 64 to 56 |
+| 6.4.1 | PCS | 576.24 | 423.70 | 0.735 | 64 to 56 |
+| 6.6.0 | CIC | 93.91 | 88.65 | 0.945 | 72 to 64 |
+| 6.6.0 | PCS | 675.17 | 539.23 | 0.799 | 72 to 64 |
+
+Ratios are medians of within-pair ratios. The two latency columns are
+medians over each side separately. Float64 paired ratios were 0.990
+to 1.005. The cost of the general Float64 check remains.

@@ -111,21 +111,30 @@ end
 @inline function _cx_force_at(status, field, x::NTuple{D}, dx, n, shape, p, active = true) where {D}
     # Use the same represented weights and wide products as scatter. A
     # tensor weight below Float32 range can still give a normal force.
-    st = map(_cx_stencil(status, shape, x, p, dx, n)) do (base, weights)
+    raw = _cx_stencil(status, shape, x, p, dx, n)
+    # No product of at most four nonzero Float32 inputs can vanish
+    # in Float64. Residual coordinates can yield Float64 weights even
+    # on a Float32 grid. The final conversion still needs its own check.
+    narrow =
+        D <= 3 &&
+        all(a -> eltype(a) === Float32, field) &&
+        all(row -> eltype(row[2]) === Float32, raw)
+    st = map(raw) do (base, weights)
         (base, map(Float64, weights))
     end
     stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
-    result, lost = _CH._gather_vector_stencil(
+    sample = _CH._gather_vector_stencil(
         st,
         n,
         stamp,
         Float64,
         Val(:periodic),
-        Val(:loss_flags),
+        narrow ? Val(false) : Val(:loss_flags),
         _CUDARNOps(),
     ) do idx
         @inbounds map(Float64, (field[1][idx...], field[2][idx...], field[3][idx...]))
     end
+    result, lost = narrow ? (sample, (false, false, false)) : sample
     return ntuple(Val(3)) do c
         value = eltype(field[c])(result[c])
         # A neutral predictor only needs the signs to replay a stored

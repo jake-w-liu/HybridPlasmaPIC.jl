@@ -82,3 +82,7 @@ for version, neutral in (("641", 338), ("6", 2630)):
             assert log.count("identical=" + status) == 4
         print(tag + version, total)
     study("r555probe" + version)
+    study("r570profile" + version)
+    before = read("r555probe" + version)[0].splitlines()
+    after = read("r570profile" + version)[0].splitlines()
+    assert [a for a in before if a.startswith("(case =")] == [b for b in after if b.startswith("(case =")]
