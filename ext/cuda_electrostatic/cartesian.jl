@@ -7,7 +7,7 @@ mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B,R} <: _CH.CUDAElectrostaticStepp
     const dt::T
     const shape::S
     const species::Vector{P}
-    const owners::Vector{P}
+    const owners::Tuple{Vararg{P}}
     bindings::Vector{Tuple}
     fields::F
     candidate::F
@@ -187,7 +187,7 @@ function _cex_stepper(
                 h,
                 shape,
                 rows,
-                copy(rows),
+                Tuple(rows),
                 Tuple[_cx_binding(ps) for ps in rows],
                 _cex_fields(T, n),
                 _cex_fields(T, n),
@@ -219,8 +219,8 @@ function _cex_stepper(
 end
 
 function _cex_storage(st, species; rebind = false)
-    axes(species) == axes(st.species) == axes(st.owners) == axes(st.bindings) == axes(st.motion) &&
-        length(species) == length(st.configuration.scalars) ||
+    axes(species) == axes(st.species) == axes(st.bindings) == axes(st.motion) &&
+        length(species) == length(st.owners) == length(st.configuration.scalars) ||
         throw(ArgumentError("CUDA electrostatic population layout changed"))
     settings = _ces_bath(st.configuration)
     _cex_bath_phase(st, st.bath, st.step)

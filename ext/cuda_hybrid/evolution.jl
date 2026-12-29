@@ -150,6 +150,7 @@ function _ch_stepper(
                 cyclic,
                 _ch_configuration(g, model, h, nb, scalars, shape, spectral),
                 owners,
+                Tuple(owners),
                 scalars,
                 factors,
                 counts,

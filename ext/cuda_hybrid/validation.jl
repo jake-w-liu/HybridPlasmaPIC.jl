@@ -356,7 +356,7 @@ end
 function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = true)
     species isa AbstractVector &&
         axes(species, 1) == Base.OneTo(length(species)) &&
-        length(species) == length(st.species) ||
+        length(species) == length(st.species) == length(st.owners) ||
         throw(ArgumentError("CUDA hybrid requires its bound ordered populations"))
     _ch_model(st.model)
     isequal(
@@ -389,7 +389,7 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
     for (s, ps) in enumerate(species)
-        ps === st.species[s] && ps isa _CHParticle ||
+        ps === st.species[s] === st.owners[s] ||
             throw(ArgumentError("CUDA hybrid population object/order or storage type changed"))
         isequal((ps.q, ps.m), st.scalars[s]) ||
             throw(ArgumentError("CUDA hybrid original q/m must match construction"))

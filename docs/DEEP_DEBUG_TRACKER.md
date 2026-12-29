@@ -2255,6 +2255,15 @@ rational rotation controls passed on two ranks. All twelve prior
 schemas continued with the same results. The registered test passed
 4,430, 7,742 and 14,366 assertions on two, four and eight local ranks.
 
+#### P13 explicit CUDA particle ownership
+
+[Immutable population bindings](../benchmark/measurements/cuda_yee_float32_2026_12_29/ownership/explicit/README.md) reject a substitute ParticleSet sharing every original array.
+In the failing example the substitute advanced to 1/32 while the
+caller remained at zero. Both standalone CUDA runs passed 264
+owner checks and 2,135 nearby hybrid, electrostatic and CAM-CL
+checks. Rejected writes left both files intact and the true
+population advanced after restoration.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -225,7 +225,8 @@ mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     NB::Int
     const cyclic::Bool
     configuration::C
-    species::Vector{_CHParticle}
+    const species::Vector{_CHParticle}
+    const owners::Tuple{Vararg{_CHParticle}}
     scalars::Vector{Tuple{Float64,Float64}}
     factors::Vector{_CH._BorisSpeciesFactors{Float64}}
     counts::Vector{Int}

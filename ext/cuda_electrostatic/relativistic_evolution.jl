@@ -24,6 +24,7 @@ mutable struct _ResidentCUDARelativisticES{F,C,S<:_CESShape} <: _CH.CUDAElectros
     const configuration::C
     const shape::S
     const species::Vector{_CHParticle}
+    const owners::Tuple{Vararg{_CHParticle}}
     const fourier::F
     const charge_bins::_CHStatus
     const metric_bins::_CHStatus
@@ -58,6 +59,7 @@ function _cesr_storage(st, species)
     k = length(cfg.counts)
     axes(species, 1) == Base.OneTo(k) &&
         length(st.species) ==
+        length(st.owners) ==
         length(st.binding) ==
         length(st.phase) ==
         length(st.previous) ==
@@ -71,7 +73,7 @@ function _cesr_storage(st, species)
     end
     for i = 1:k
         p = species[i]
-        p === st.species[i] && isequal((p.q, p.m), cfg.species[i]) ||
+        p === st.species[i] === st.owners[i] && isequal((p.q, p.m), cfg.species[i]) ||
             throw(ArgumentError("$_CESR_CONTEXT population object or original factors changed"))
         leaves = _ch_binding(p)
         all(j -> leaves[j] === st.binding[i][j], eachindex(leaves)) &&
@@ -384,6 +386,7 @@ function _cesr_construct(n, L, owners, h, background, shape, c)
                 cfg,
                 shape,
                 owners,
+                Tuple(owners),
                 _ces_fourier(count),
                 _CHStatus(undef, count * _CYP_BINS),
                 _CHStatus(undef, _CESR_METRICS * _CYP_BINS),

@@ -34,6 +34,7 @@ mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrost
     const shape::S
     const configuration::C
     const species::Vector{_CHParticle}
+    const owners::Tuple{Vararg{_CHParticle}}
     const kicks::Vector{Float64}
     counts::Vector{Int}
     binding::Vector{Tuple{_CHF,_CHF,_CHF,_CHF,_CHF,_CHI,_CHT}}
@@ -373,6 +374,7 @@ function _CH.cuda_electrostatic_stepper(
                 shape,
                 configuration,
                 owners,
+                Tuple(owners),
                 kicks,
                 counts,
                 [_ch_binding(ps) for ps in owners],
@@ -463,12 +465,14 @@ function _ces_storage(st, species; bound = true)
             foreach(a -> _ch_leaf(a, count, st.context, st.device), leaves)
         end
     end
-    species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
+    species isa AbstractVector &&
+        axes(species, 1) == Base.OneTo(length(st.species)) &&
+        length(species) == length(st.owners) ||
         throw(ArgumentError("CUDA electrostatic requires its bound ordered populations"))
     all(length(a) == length(st.species) for a in (st.counts, st.binding, st.motion, st.kicks)) ||
         throw(ArgumentError("CUDA electrostatic population owners and workspace layouts differ"))
     for (s, ps) in enumerate(species)
-        ps === st.species[s] && ps isa _CHParticle ||
+        ps === st.species[s] === st.owners[s] ||
             throw(ArgumentError("CUDA electrostatic population object/order/type changed"))
         isequal((ps.q, ps.m), st.configuration.species[s]) &&
             isequal(st.kicks[s], st.configuration.half_kick[s]) ||

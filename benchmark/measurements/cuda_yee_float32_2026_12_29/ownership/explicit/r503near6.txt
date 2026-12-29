@@ -1,0 +1,93 @@
+[testset] depth=2 seconds=23.6 compile=17.0 name=Parallel steady state
+[testset] depth=1 seconds=44.4 compile=25.3 name=device/cuda_camcl_mixed.jl
+[testset] depth=2 seconds=29.6 compile=22.8 name=Persistent copies and current, D1 Float32 CIC()
+[testset] depth=2 seconds=6.3 compile=4.8 name=Persistent copies and current, D1 Float64 CIC()
+[testset] depth=2 seconds=22.0 compile=15.9 name=Persistent copies and current, D2 Float32 TSC()
+[testset] depth=2 seconds=19.5 compile=13.7 name=Persistent copies and current, D2 Float64 TSC()
+[testset] depth=2 seconds=20.1 compile=14.6 name=Persistent copies and current, D3 Float32 NGP()
+[testset] depth=2 seconds=19.7 compile=14.0 name=Persistent copies and current, D3 Float64 NGP()
+[testset] depth=2 seconds=6.3 compile=5.0 name=Persistent copies and current, D3 Float32 PCS()
+[testset] depth=2 seconds=5.6 compile=4.4 name=Persistent copies and current, D3 Float64 PCS()
+[testset] depth=1 seconds=129.3 compile=95.5 name=device/cuda_cartesian_camcl.jl
+[testset] depth=2 seconds=9.8 compile=8.0 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=5.9 compile=3.2 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=2.5 compile=1.9 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=5.4 compile=4.1 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=1.7 compile=1.4 name=Line Poisson scaling and rejection across scatter stages
+[testset] depth=2 seconds=1.0 compile=0.4 name=No force from a uniform background, proper motion false
+[testset] depth=2 seconds=1.4 compile=1.3 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=3.8 compile=3.1 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=4.6 compile=3.0 name=Self Coulomb rejects a nonzero kick lost to underflow
+[testset] depth=2 seconds=5.0 compile=4.0 name=D1 longitudinal FMA restart binds the chosen rotation
+[testset] depth=2 seconds=4.5 compile=3.4 name=Collision counts respect the bound species
+[testset] depth=2 seconds=5.0 compile=4.0 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=3.2 compile=2.6 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=3.1 compile=2.4 name=Stochastic cross collisions with unequal weights
+[testset] depth=2 seconds=4.0 compile=2.7 name=An earlier pair_supply batch exceeds the restart limit
+[testset] depth=2 seconds=4.1 compile=2.9 name=An earlier photoionization batch exceeds the restart limit
+[testset] depth=2 seconds=3.4 compile=2.7 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=1.5 compile=0.7 name=Population growth across a 32-bit ID boundary
+[testset] depth=2 seconds=10.1 compile=8.2 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=12.2 compile=10.7 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=98.5 compile=75.3 name=device/cuda_electrostatic.jl
+[testset] depth=3 seconds=4.0 compile=2.4 name=product, 1 markers
+[testset] depth=3 seconds=1.4 compile=1.3 name=sum, 1 markers
+[testset] depth=2 seconds=6.3 compile=3.7 name=CUDA charge replay arithmetic, Float32, NGP()
+[testset] depth=3 seconds=2.6 compile=1.8 name=product, 1 markers
+[testset] depth=3 seconds=1.2 compile=1.0 name=sum, 1 markers
+[testset] depth=2 seconds=4.6 compile=2.8 name=CUDA charge replay arithmetic, Float64, NGP()
+[testset] depth=2 seconds=1.8 compile=0.5 name=CUDA charge replay arithmetic, Float64, CIC()
+[testset] depth=1 seconds=13.3 compile=7.5 name=device/cuda_electrostatic_replay.jl
+CUDA toolchain:
+- runtime 13.5.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.11.0
+- cuSPARSE: 12.9.8
+- cuSOLVER: 12.4.2
+- cuFFT: 12.5.0
+- cuRAND: 10.4.5
+- CUPTI: 2026.4.1 (API 13.5.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.6.0
+- GPUArrays: 12.5.0
+- GPUCompiler: 2.33.1
+- KernelInterface: 0.4.7
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.26.2+0
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+- KernelAbstractions: 0.10.9
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 21.843 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.5 (LLVM: sm_120a / PTX 9.2)
+[testset] depth=2 seconds=13.2 compile=12.7 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=11.7 compile=9.4 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=7.3 compile=6.5 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=3.1 compile=2.5 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=14.9 compile=12.7 name=Steps of the serial model, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=9.0 compile=7.8 name=Steps of the serial model, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+[testset] depth=2 seconds=4.5 compile=3.7 name=Hybrid charge follows endpoint positions and weights, CIC()
+[testset] depth=2 seconds=1.9 compile=1.7 name=Fixed-interval files, CIC()
+[testset] depth=2 seconds=4.1 compile=3.5 name=A damaged force cannot be carried to the next kick
+[testset] depth=2 seconds=1.2 compile=0.0 name=The individual resistive kicks agree with the stored field, TSC()
+[testset] depth=2 seconds=2.4 compile=1.7 name=CAM-CL writers check their saved phase
+[testset] depth=2 seconds=1.3 compile=1.2 name=The friction share must stay positive
+[testset] depth=2 seconds=4.7 compile=4.4 name=D1 CGL principal pressure CIC()
+[testset] depth=2 seconds=1.2 compile=1.1 name=D1 CGL unequal guide field tilts
+[testset] depth=2 seconds=4.1 compile=3.8 name=D1 latest stages survive save FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625)
+[testset] depth=2 seconds=2.8 compile=1.8 name=Conducting pressure at the Nyquist frequency
+[testset] depth=1 seconds=94.1 compile=78.6 name=device/cuda_hybrid.jl
+[testset] depth=0 seconds=380.2 compile=282.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2135   2135  6m20.2s
+exit = 0

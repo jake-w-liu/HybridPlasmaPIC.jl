@@ -1,0 +1,19 @@
+[testset] depth=2 seconds=30.7 compile=24.5 name=Explicit resident population identity hybrid Float64
+[testset] depth=2 seconds=2.9 compile=2.7 name=Explicit resident population identity camcl Float64
+[testset] depth=2 seconds=5.5 compile=3.2 name=Explicit resident population identity electrostatic Float64
+[testset] depth=2 seconds=7.7 compile=4.9 name=Explicit resident population identity proper Float64
+[testset] depth=2 seconds=18.3 compile=12.6 name=Explicit resident population identity hybrid Float32
+[testset] depth=2 seconds=5.0 compile=4.5 name=Explicit resident population identity camcl Float32
+[testset] depth=2 seconds=5.6 compile=3.5 name=Explicit resident population identity electrostatic Float32
+[testset] depth=2 seconds=4.4 compile=2.5 name=Explicit resident population identity proper Float32
+[testset] depth=1 seconds=91.1 compile=59.3 name=device/cuda_explicit_owners.jl
+[testset] depth=2 seconds=8.2 compile=5.4 name=Original population receives the accepted arrays in pec
+[testset] depth=2 seconds=12.5 compile=6.9 name=Original population receives the accepted arrays in yee
+[testset] depth=2 seconds=5.5 compile=3.7 name=Original population receives the accepted arrays in electrostatic
+[testset] depth=2 seconds=11.6 compile=8.1 name=Original population receives the accepted arrays in spectral
+[testset] depth=2 seconds=1.1 compile=1.1 name=Implicit electrostatic inventory and private writes
+[testset] depth=1 seconds=38.9 compile=25.1 name=device/cuda_resident_owners.jl
+[testset] depth=0 seconds=130.4 compile=84.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  264    264  2m10.4s
+exit = 0

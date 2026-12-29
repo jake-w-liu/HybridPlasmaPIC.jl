@@ -22,7 +22,7 @@ mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
     const dt::T
     const NB::Int
     const species::Vector{P}
-    const owners::Vector{P}
+    const owners::Tuple{Vararg{P}}
     bindings::Vector{Tuple}
     fields::F
     candidate::F
@@ -230,9 +230,9 @@ end
 
 function _cx_storage(st, species; rebind = false, extra = ())
     n = st.g.n
-    axes(species) == axes(st.species) == axes(st.owners) == axes(st.bindings) == axes(st.motion) ||
+    axes(species) == axes(st.species) == axes(st.bindings) == axes(st.motion) ||
         throw(ArgumentError("CUDA hybrid population layout changed"))
-    length(species) == length(st.configuration.scalars) ||
+    length(species) == length(st.owners) == length(st.configuration.scalars) ||
         throw(ArgumentError("population count changed"))
     arrays = Any[]
     for (i, ps) in enumerate(species)
@@ -483,7 +483,7 @@ function _cx_stepper(
                 h,
                 Int(NB),
                 rows,
-                copy(rows),
+                Tuple(rows),
                 Tuple[_cx_binding(ps) for ps in rows],
                 fields,
                 candidate,
