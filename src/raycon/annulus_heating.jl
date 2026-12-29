@@ -249,9 +249,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
         # floor of 16 spacings, including at a power-of-two boundary.
         latest = maximum(ray -> last(ray.sigma), rays)
         for ray in rays
-            ray.status === :end_of_span &&
-                latest - last(ray.sigma) > 32eps(latest) &&
-                throw(ArgumentError("Raycon geometric branches disagree on the end of span"))
+            _tah_ray_span(ray, latest)
         end
     end
     # Even if a child and its conversion record both disappear, the
@@ -264,6 +262,74 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
         end
     end
     iszero(restarts) || throw(ArgumentError("unmatched amplitude restart in Raycon trace"))
+    return nothing
+end
+
+function _tah_ray_span(ray, latest, spacings = 32)
+    ray.status === :end_of_span &&
+        latest - last(ray.sigma) > spacings * eps(latest) &&
+        throw(ArgumentError("Raycon geometric branches disagree on the end of span"))
+    return nothing
+end
+
+# Without a conversion list, the parent indices still identify rays of
+# one launch. Collect a lower bound on its geometric endpoint, then
+# compare its completed branches. Unlinked launches have separate spans.
+function _tah_ray_linked_spans!(latest, rays, amplitude)
+    fill!(latest, -Inf)
+    for i in reverse(eachindex(rays))
+        ray, wave = rays[i], amplitude[i]
+        if hasproperty(ray, :sigma)
+            latest[i] = max(latest[i], last(ray.sigma))
+        elseif wave.status !== :parent_absorbed
+            # Without geometry, allow for the amplitude integrator's
+            # final step floor. Launch is still a known geometric time.
+            times = wave.sigma::Vector{Float64}
+            floor = 16eps(max(abs(first(times)), abs(last(times))))
+            latest[i] = max(latest[i], first(times), last(times) - floor)
+        end
+        if i > 1 && hasproperty(ray, :parent)
+            p = ray.parent
+            latest[p] = max(latest[p], latest[i])
+        end
+    end
+    for (i, ray) in enumerate(rays)
+        if i > 1 && hasproperty(ray, :parent)
+            latest[i] = latest[ray.parent]
+        end
+        if hasproperty(ray, :sigma)
+            _tah_ray_span(ray, latest[i])
+        elseif ray.status === :end_of_span
+            # A completed amplitude solve provides the missing endpoint
+            # up to one more final step floor.
+            _tah_ray_span(amplitude[i], latest[i], 32 + 16)
+        end
+    end
+    return nothing
+end
+
+# A child of an absorbed parent has no amplitude launch. Propagate
+# the earliest possible birth across any missing geometric histories.
+function _tah_ray_unpowered_times!(earliest, rays, amplitude)
+    for (i, ray) in enumerate(rays)
+        amplitude[i].status === :parent_absorbed || continue
+        bound = -Inf
+        if hasproperty(ray, :parent)
+            p = ray.parent
+            source, origin = rays[p], amplitude[p]
+            bound = origin.status === :absorbed ? last(origin.sigma) : earliest[p]
+            hasproperty(ray, :sigma) &&
+                hasproperty(source, :sigma) &&
+                first(ray.sigma) > last(source.sigma) &&
+                throw(ArgumentError("Raycon unpowered child lies outside its parent span"))
+        end
+        if hasproperty(ray, :sigma)
+            first(ray.sigma) >= bound ||
+                throw(ArgumentError("Raycon child was born before parent absorption"))
+            bound = first(ray.sigma)
+        end
+        earliest[i] = bound
+    end
     return nothing
 end
 
@@ -399,6 +465,12 @@ function _tah_ray_absorption_paths(normalized_trace, species_count)
                 amplitude[parent].status in (:absorbed, :parent_absorbed) ||
                 throw(ArgumentError("a Raycon ray names a parent that was not absorbed"))
         end
+    end
+    if limits !== nothing
+        # All parents precede their children. Reuse the power scratch
+        # for the two time bounds on standalone histories.
+        _tah_ray_unpowered_times!(limits, rays, amplitude)
+        _tah_ray_linked_spans!(limits, rays, amplitude)
     end
     hasproperty(normalized_trace, :conversions) &&
         _tah_ray_conversion_tree(rays, normalized_trace.conversions, amplitude)

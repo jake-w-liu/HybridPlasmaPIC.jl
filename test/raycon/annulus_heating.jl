@@ -445,6 +445,10 @@ end
     receiver(t) = raycon_annulus_ion_heating(mesh, UNITS, problem, t; target...)
     pair(t) = H._tah_joint_ion_ray_maps(mesh, problem, t, JOINT)
     independent(t) = (; t.rays, t.amplitude)
+    without_geometry(t, missing) = (
+        rays = Any[j in missing ? (; r.status, r.parent) : r for (j, r) in enumerate(t.rays)],
+        amplitude = t.amplitude,
+    )
     too_strong = deepcopy(data)
     too_strong.amplitude[2].lnP[1] = first(data.amplitude).lnP[restart-1] + log(3.0)
     premature = deepcopy(data)
@@ -459,6 +463,11 @@ end
         @test_throws "incident ray differs" prepare(changed)
         @test_throws "amplitude span" prepare(short)
         @test_throws "end of span" prepare(both)
+        @test_throws "end of span" prepare(independent(both))
+        for missing in ((1,), (2,), (1, 2))
+            @test prepare(without_geometry(data, missing)) !== nothing
+            @test_throws "end of span" prepare(without_geometry(both, missing))
+        end
         @test_throws "absorbed branch" prepare(false_stop)
         @test_throws "absorbed branch" prepare(active)
         @test_throws "tube power increased" prepare(rising)
@@ -579,9 +588,19 @@ end
     missing = pair((; child..., status = :max_steps), root)
     backwards = copy(TAKEN)
     backwards[3, end] = 0.0
+    stopped = (; child..., sigma = child.sigma[end:end], y = child.y[:, end:end])
+    descendant(r) = (
+        rays = Any[ray, (; child.status, child.parent), (; r..., parent = 2)],
+        amplitude = Any[root, unpowered, unpowered],
+    )
     for prepare in (t -> electrons(MESH, t), t -> ions(MESH, t), joint)
-        @test prepare(pair(child, root)) !== nothing
+        @test prepare(pair(stopped, root)) !== nothing
+        @test prepare(pair((; child.status, child.parent), root)) !== nothing
+        @test_throws "before parent absorption" prepare(pair(child, root))
+        @test prepare(descendant(stopped)) !== nothing
+        @test_throws "before parent absorption" prepare(descendant(child))
         late = (; child..., sigma = history.sigma .+ 3)
+        @test_throws "outside its parent span" prepare(pair(late, root))
         wave = (; history..., sigma = late.sigma)
         born_late = (rays = [ray, late], amplitude = [root, wave])
         @test_throws "after parent absorption" prepare(born_late)
@@ -597,7 +616,9 @@ end
         exited = (; history..., status = :left_domain, sigma = history.sigma ./ 8)
         edge = (rays = [ray, (; child..., sigma = early.sigma)], amplitude = [exited, early])
         @test_throws "after its parent ended" prepare(edge)
-        @test prepare((rays = bare, amplitude = [root, early])) !== nothing
+        @test_throws "end of span" prepare((rays = bare, amplitude = [root, early]))
+        complete = (; early..., sigma = [0.5, 1.25, 2.0])
+        @test prepare((rays = bare, amplitude = [root, complete])) !== nothing
         @test_throws "complete geometric ray" prepare(missing)
         @test_throws "parent that was not absorbed" prepare(pair(child, history))
         @test_throws "representation flags" prepare(trace((; history..., inkspace = [false])))

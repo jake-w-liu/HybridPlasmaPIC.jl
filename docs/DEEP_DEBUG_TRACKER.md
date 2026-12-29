@@ -2079,6 +2079,15 @@ passed 95,537 in 56m43.8s. Both processes overlapped and the
 totals include compilation. This run predates the Float32 midpoint
 repair. Multi-GPU and multi-node qualification remains open.
 
+**A203 · P38 · Linked branches without conversion records.**
+One truncated child lost its transmitted dose. A second child was
+treated as dark before its parent lost power. The [30 failing checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/spans/README.md)
+now pass with complete or missing geometric samples. The candidate
+passed 5,117 package assertions and 564 history checks. All 40
+smooth temporal checks passed again. The preceding [physics
+repeat](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/r395science.txt)
+passed 1,620 checks of damping, feedback, heating and marker noise.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

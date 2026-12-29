@@ -1,0 +1,617 @@
+(VERSION = v"1.13.5", julia = 1, blas = 1, path = "<scratch>\\r395-src\\src\\HybridPlasmaPIC.jl")
+(time = 0.013969822258604884, child_end = 0.02, root_end = 0.02, child_dose = 0.00018979229911264648, root_dose = 0.008983729066076451)
+(policy = :midpoint, label = :full, annulus = 0.28734871349039354)
+(policy = :midpoint, label = :trimmed, annulus = 0.27229308067495345)
+(policy = :midpoint, label = :still_lit, annulus = 0.00592098809985876)
+(policy = :midpoint, label = :declared_dark, annulus = 0.005497019658857347)
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+  Expression: f(parent_indices(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+  Expression: f(parent_indices(premature))
+    Expected: before parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+  Expression: f(parent_indices(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+  Expression: f(parent_indices(premature))
+    Expected: before parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+  Expression: f(parent_indices(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+  Expression: f(parent_indices(premature))
+    Expected: before parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+(policy = :resolved, label = :full, annulus = 0.28929266063479125)
+(policy = :resolved, label = :trimmed, annulus = 0.27427809608790366)
+(policy = :resolved, label = :still_lit, annulus = 0.005961044266350412)
+(policy = :resolved, label = :declared_dark, annulus = 0.005537092909051861)
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+  Expression: f(parent_indices(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+  Expression: f(parent_indices(premature))
+    Expected: before parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+  Expression: f(parent_indices(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+  Expression: f(parent_indices(premature))
+    Expected: before parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+  Expression: f(parent_indices(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:114
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+  Expression: f(hidden(shortened))
+    Expected: end of span
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:124
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Linked standalone Raycon branches: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+  Expression: f(parent_indices(premature))
+    Expected: before parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] checks()
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:127
+   [3] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+(peak = 0x000000004357c000,)
+Test Summary:                     | Pass  Fail  Total   Time
+Linked standalone Raycon branches |   62    30     92  23.3s
+RNG of the outermost testset: Random.Xoshiro(0x63da3ac1115eee52, 0x9708c95e189abf6d, 0xc2b004452cc2ebb1, 0xde1e0d3c8ebb7f95, 0x093708dd221e4421)
+ERROR: LoadError: Some tests did not pass: 62 passed, 30 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\raycon_feedback_2026_12_28\transport\partial\spans\lineage.jl:132
+exit = 1

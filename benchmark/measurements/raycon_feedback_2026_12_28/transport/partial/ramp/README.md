@@ -112,3 +112,10 @@ assertions. Use `test/runtests.jl raycon/annulus_heating
 raycon/annulus_feedback electrons/annulus_rf_heating
 models/toroidal_annulus_ion_rf models/toroidal_annulus_hybrid.jl
 models/toroidal_annulus_hybrid_restart` on the corrected source.
+
+The [physics rerun](r395science.txt) on the same corrected source
+passed four damping challenges, 174 electron feedback checks, 847
+independent-ray heating checks and 595 marker noise checks. Use
+[science.jl](../science.jl) with no arguments. The damping controls
+reverse a sign, omit the Landau term and halve the absorption rate.
+Only the unmodified independent reference fell within 2 × 10⁻⁷.

@@ -38,7 +38,11 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   The [parent span tests](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/history.md) also cover
   amplitude histories that end before the geometric ray.
   The amplitude launch gives that time even when the geometric samples
-  are absent. For a complete
+  are absent. For an unpowered child, the geometric launch time, when
+  available, must fall within its parent's trajectory and cannot
+  precede the ancestor's absorption. These checks also apply without
+  a conversion list. The [linked-history tests](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/spans/README.md)
+  exercise both deposition policies. For a complete
   `trace_rays` result, each conversion must match its incident sample and
   one transmitted ray in queue order. The amplitude restarts at the
   converted point with the same cumulative absorption. When a parent
@@ -61,7 +65,11 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   `:end_of_span` must reach the geometric endpoint within the ray
   integrator's final step floor. Every geometric branch marked
   `:end_of_span` must reach the common span within the uncertainty of
-  those final steps. With recorded tube powers, each segment between
+  those final steps. Parent indices still identify branches of a shared
+  launch when the conversion list is absent. If a geometric sampling
+  grid is missing, the amplitude samples still bound the span within
+  the amplitude solver's final step floor. Independent launches can
+  have different spans. With recorded tube powers, each segment between
   conversions must have nonincreasing power. An `:absorbed` stop must
   follow an advance and retain at most `eps()` of the segment's initial
   power. These launch, span and power checks also apply to paired
