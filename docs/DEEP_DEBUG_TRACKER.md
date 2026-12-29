@@ -2434,6 +2434,10 @@ The [independent endpoint test](../benchmark/measurements/implicit_clouds_2026_1
 
 Private work from an unfinished review suggested checking which fractions a staggered receiver could accumulate. The [four-step reproduction](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/totals/README.md) confirmed 16 false acceptances through checkpoint and archive readers across timing policies. Both now reject all 16. The full-time solver and momentum share may introduce other factors and are excluded. The reproduction and regression runs count as local verification. The independent review remains incomplete.
 
+#### Complete physical CUDA selections at a4704b93
+
+The [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/a4704b93-6.4.1.txt) and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/a4704b93-6.txt) standalone suites each passed 102,169 assertions across the same 58 device files on the RTX PRO 4000 Blackwell. Both used Julia 1.13.5 outside MPI. Wall times in the test harness were 51m30s and 49m27s while the runs overlapped. This revision includes implicit common substeps. Later divergence, transfer and gather work requires separate runs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
