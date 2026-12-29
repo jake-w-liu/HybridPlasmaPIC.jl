@@ -2977,6 +2977,12 @@ missed its work bound for NGP. At 256-bit measurement precision
 the same workload gave zero discrepancy. Hardware Metal checks
 remain open.
 
+P12, A266. The Metal NGP path now counts binary half cells
+before periodic subtraction and stores integer node indices.
+CIC and TSC retain small signed seam distances. [Host arithmetic](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/images/r717host.txt)
+passed 1,746 comparisons. The Apple device tests are registered
+but remain physically unverified.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

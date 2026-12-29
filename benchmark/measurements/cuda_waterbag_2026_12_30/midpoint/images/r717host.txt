@@ -1,0 +1,5 @@
+Test Summary:                                                     | Pass  Total  Time
+Metal NGP image and midpoint arithmetic against rational geometry | 1740   1740  0.3s
+Test Summary:                               | Pass  Total  Time
+Seam offsets used by the Metal spline chart |    6      6  0.1s
+exit = 0

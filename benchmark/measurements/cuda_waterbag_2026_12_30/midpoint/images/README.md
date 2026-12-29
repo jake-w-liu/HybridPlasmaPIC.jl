@@ -49,3 +49,11 @@ Use Julia 1.13.6, the project resolving each checkout and
 `--startup-file=no --threads=1,0 -O1 --check-bounds=yes`.
 No physical Apple hardware was available. Host checks do not
 establish Metal compilation or execution.
+
+## Metal source checks
+
+The [host arithmetic runner](r717host.txt) passed 1,740 rational NGP
+comparisons and six signed spline coordinate controls on Julia 1.13.6.
+It ran `test/coupling/metal_ngp_chart.jl` on the CPU. The corresponding
+gather, vector gather, deposition and wide-axis checks in
+`test/device/metal_particles.jl` require an Apple GPU and remain open.

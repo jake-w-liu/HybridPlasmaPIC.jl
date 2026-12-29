@@ -99,11 +99,18 @@ end
 _shape_code(::HybridPlasmaPIC.ShapeFunction) =
     throw(ArgumentError("Metal coupling requires NGP, CIC or TSC"))
 
+# NGP has a one-node stencil. Its integer buffer keeps each node
+# distinct even when the axis has more than 2^24 cells.
+@inline _stencil_base(::Int32, node::UInt32) = Int(node)
+@inline _stencil_weight(::Int32, ::UInt32, ::Int, ::Int32) = 1.0f0
+
 # Float32 at the largest admitted axis can round a coordinate to
 # 2^31. Such coordinates have no fractional part, but their TSC
 # neighbors and periodic remainders must still be formed in a wide type.
 @inline function _stencil_base(code::Int32, s::Float32)
-    if s >= Float32(typemax(Int32))
+    if s < 0.0f0 && code == Int32(2)
+        return -Int(_floor_int32(-s)) - 1
+    elseif s >= Float32(typemax(Int32))
         return Int(unsafe_trunc(UInt32, s)) - Int(code == Int32(3))
     elseif code == Int32(1)
         return Int(unsafe_trunc(Int32, HybridPlasmaPIC._ngp_node(s)))
@@ -118,6 +125,10 @@ end
     if code == Int32(1)
         return 1.0f0
     elseif code == Int32(2)
+        if s < 0.0f0
+            f = -s - (-base - 1)
+            return offset == Int32(1) ? f : 1.0f0 - f
+        end
         f = s - base
         return offset == Int32(1) ? 1.0f0 - f : f
     else
@@ -230,7 +241,7 @@ function _gather3_kernel!(
     return nothing
 end
 
-@inline function _axis_weight_for_cell(code::Int32, s::Float32, cell::Int, n::Int32)
+@inline function _axis_weight_for_cell(code::Int32, s, cell::Int, n::Int32)
     base = _stencil_base(code, s)
     width = _shape_width(code)
     weight = 0.0f0
@@ -337,49 +348,9 @@ function _metal_launch_config(N::Int)
     return threads, groups
 end
 
-# Positive Float32 magnitude in units of 2^(exponent-150). The
-# nonzero significand is normalized even for subnormal inputs.
-@inline function _metal_significand(bits)
-    power = (bits >> 23) % Int32
-    significand = bits & 0x007fffff
-    if iszero(power)
-        power = Int32(1)
-        while significand < 0x00800000
-            significand <<= 1
-            power -= Int32(1)
-        end
-    else
-        significand |= 0x00800000
-    end
-    return significand, power
-end
+include("metal_coupling_chart.jl")
 
-# Reduce before dividing by dx. A finite position can be so far outside
-# the primary box that x/dx overflows or loses the periodic cell. Binary
-# long division keeps the remainder in at most 25 bits throughout.
-@inline function _metal_periodic_image(x, L)
-    bits, period = _mes_bits(x), _mes_bits(L)
-    if bits >= period
-        a, e = _metal_significand(bits)
-        b, h = _metal_significand(period)
-        while e > h
-            a >= b && (a -= b)
-            a <<= 1
-            e -= Int32(1)
-        end
-        a >= b && (a -= b)
-        iszero(a) && return 0.0f0
-        while a < 0x00800000 && h > Int32(1)
-            a <<= 1
-            h -= Int32(1)
-        end
-        bits = h < Int32(1) ? a >> (Int32(1) - h) : a + (((h - Int32(1)) % UInt32) << 23)
-    end
-    value = reinterpret(Float32, bits)
-    return signbit(x) && !iszero(bits) ? L - value : value
-end
-
-function _metal_coupling_positions!(flag, count, coordinates, x, L, dx)
+function _metal_coupling_positions!(flag, count, coordinates, x, L, dx, origin)
     p = _mes_index()
     p <= count || return nothing
     @inbounds for d in eachindex(x)
@@ -388,8 +359,12 @@ function _metal_coupling_positions!(flag, count, coordinates, x, L, dx)
             _mes_mark!(flag)
             return nothing
         end
-        s = _metal_periodic_image(value, L[d]) / dx[d]
-        if !(0.0f0 <= s < 4294967296.0f0)
+        if eltype(coordinates[d]) === UInt32
+            coordinates[d][p] = _metal_ngp_node(value, L[d], dx[d])
+            continue
+        end
+        s = _metal_spline_coordinate(value, L[d], dx[d], origin[d])
+        if !(-2147483648.0f0 < s < 4294967296.0f0)
             _mes_mark!(flag)
             return nothing
         end
@@ -398,7 +373,7 @@ function _metal_coupling_positions!(flag, count, coordinates, x, L, dx)
     return nothing
 end
 
-function _metal_coupling_positions(ps, g, outputs, inputs)
+function _metal_coupling_positions(ps, g, outputs, inputs, code)
     dev = Metal.device()
     all(a -> Metal.device(a) == dev, (ps.x..., outputs..., inputs...)) ||
         throw(ArgumentError("Metal coupling requires arrays on the active device"))
@@ -406,9 +381,18 @@ function _metal_coupling_positions(ps, g, outputs, inputs)
     iszero(count) && return ps.x
     all(L -> isfinite(L) && L > 0, g.L) && all(dx -> isfinite(dx) && dx > 0, g.dx) ||
         throw(ArgumentError("Metal coupling requires finite positive periods and cell widths"))
-    coordinates = map(similar, ps.x)
+    coordinates = if code == Int32(1)
+        all(d -> Float64(g.L[d]) < 0x1p32 * Float64(g.dx[d]), eachindex(g.n)) ||
+            throw(ArgumentError("Metal NGP node index exceeds UInt32"))
+        map(a -> similar(a, UInt32), ps.x)
+    else
+        map(similar, ps.x)
+    end
     flag = Metal.MtlArray{UInt32,1,Metal.SharedStorage}(UInt32[0])
-    _mes_launch!((; flag), _metal_coupling_positions!, count, coordinates, ps.x, g.L, g.dx)
+    origin = ntuple(length(g.n)) do d
+        Float32(fma(-Float64(g.n[d]), Float64(g.dx[d]), Float64(g.L[d])))
+    end
+    _mes_launch!((; flag), _metal_coupling_positions!, count, coordinates, ps.x, g.L, g.dx, origin)
     Metal.synchronize()
     iszero(only(Array(flag))) ||
         throw(ArgumentError("Metal particle positions and cell coordinates must be finite"))
@@ -465,7 +449,7 @@ function HybridPlasmaPIC.deposit_scalar!(
     HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
     Np, Ncells = _check_metal_deposit_args(out, vals, ps, g)
     code = _shape_code(shape)
-    coordinates = _metal_coupling_positions(ps, g, (out,), (vals,))
+    coordinates = _metal_coupling_positions(ps, g, (out,), (vals,), code)
     threads, groups = _metal_launch_config(Ncells)
     kernel = (_deposit1_kernel!, _deposit2_kernel!, _deposit3_kernel!)[D]
     args = (out, vals, coordinates..., map(Int32, g.n)..., code, Int32(Np))
@@ -478,7 +462,7 @@ function _metal_gather!(outputs, fields, ps, g, shape)
     HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), eltype(ps))
     N = _check_metal_gather_args(outputs, fields, ps, g)
     code = _shape_code(shape)
-    coordinates = _metal_coupling_positions(ps, g, outputs, fields)
+    coordinates = _metal_coupling_positions(ps, g, outputs, fields, code)
     iszero(N) && return nothing
     threads, groups = _metal_launch_config(N)
     kernel = (_gather1_kernel!, _gather2_kernel!, _gather3_kernel!)[length(g.n)]

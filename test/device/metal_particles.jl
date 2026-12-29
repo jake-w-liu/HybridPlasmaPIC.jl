@@ -77,6 +77,61 @@ end
     @test Array(gather_scalar!(out, field, resident(ps), g, NGP())) == [1, 2, 4, 1]
 end
 
+@testset "Metal NGP uses physical midpoints and signed periodic images" begin
+    for (n, L) in ((8, 8.0f0), (8, 8nextfloat(1.0f0)), (7, 1.0f0), (11, 0.1f0))
+        g = FourierGrid((n,), (L,))
+        h = only(g.dx)
+        x = Float32[0, -0.0, L, -L, prevfloat(-0.5f0), 2.5f0+2eps(Float32)]
+        for i = -n:n
+            cut = Float32((Q(i) + 1 // 2) * Q(h))
+            append!(x, (prevfloat(cut), cut, nextfloat(cut)))
+        end
+        append!(x, (floatmax(Float32), -floatmax(Float32)))
+        node(t) = mod(floor(Int, mod(Q(t), Q(L)) / Q(h) + 1 // 2), n) + 1
+        expected = node.(x)
+        ps = cloud(Val(1), length(x))
+        ps.x[1] .= x
+        device = resident(ps)
+        field = private(Float32.(1:n))
+        outputs = ntuple(_ -> private(zeros(Float32, length(x))), 3)
+        @test Array(gather_scalar!(outputs[1], field, device, g, NGP())) == expected
+        gather_vector!(outputs, (field, field, field), device, g, NGP())
+        @test all(==(expected), host(outputs))
+        values = private(ones(Float32, length(x)))
+        @test Array(deposit_scalar!(field, device, values, g, NGP())) ==
+              [count(==(j), expected) for j = 1:n]
+    end
+    # Test the device chart without a full Fourier workspace at this size.
+    ext = Base.get_extension(H, :HybridPlasmaPICMetalExt)
+    g = (; n = (2^24 + 4,), L = (25165830.0f0,), dx = (1.5f0,))
+    ps = cloud(Val(1), 1)
+    ps.x[1][1] = 25165826.0f0
+    chart = ext._metal_coupling_positions(resident(ps), g, (), (), ext._shape_code(NGP()))
+    @test Array(only(chart)) == UInt32[16777217]
+end
+
+@testset "Metal spline tails on the negative periodic image" begin
+    g = FourierGrid((5,), (5.0f0,))
+    gap = eps(Float32) / 8
+    half = -0.5f0
+    for (shape, x, node, scale) in (
+        (CIC(), -gap, 5, inv(gap)),
+        (TSC(), prevfloat(half), 4, 2.0f0 / (half - prevfloat(half))^2),
+    )
+        ps = cloud(Val(1), 1)
+        ps.x[1][1] = x
+        device = resident(ps)
+        plane = zeros(Float32, 5)
+        plane[node] = scale
+        field = private(plane)
+        outputs = ntuple(_ -> private(zeros(Float32, 1)), 3)
+        @test only(Array(gather_scalar!(outputs[1], field, device, g, shape))) == 1
+        gather_vector!(outputs, (field, field, field), device, g, shape)
+        @test all(a -> only(a) == 1, host(outputs))
+        @test Array(deposit_scalar!(field, device, private(Float32[scale]), g, shape))[node] == 1
+    end
+end
+
 @testset "A rejected particle-grid exchange leaves every component unchanged" begin
     g, ps = FourierGrid((4,), (4.0f0,)), resident(cloud(Val(1), 4))
     fields = ntuple(c -> private(fill(Float32(c), 4)), 3)
