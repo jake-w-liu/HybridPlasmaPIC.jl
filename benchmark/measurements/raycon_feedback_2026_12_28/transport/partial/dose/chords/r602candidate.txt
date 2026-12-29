@@ -1,0 +1,5 @@
+VERSION = v"1.13.6"
+pathof(H) = "<scratch>\\r602-src\\src\\HybridPlasmaPIC.jl"
+Base.pkgversion(JET) = v"0.13.7"
+n = 0
+exit = 0

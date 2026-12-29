@@ -1,0 +1,23 @@
+VERSION = v"1.13.6"
+pathof(H) = "<scratch>\\r599-src\\src\\HybridPlasmaPIC.jl"
+Base.pkgversion(JET) = v"0.13.7"
+n = 2
+═════ 2 possible errors found ═════
+┌ _tah_ray_conversion_tree(rays::Vector, conversions::Vector, amplitude::Vector) @ HybridPlasmaPIC <checkout>\src\raycon\annulus_heating.jl:403
+│┌ _tah_ray_segment_power(wave::Any, start::Int64, stop::Int64, limit::Float64) @ HybridPlasmaPIC <checkout>\src\raycon\annulus_heating.jl:295
+││┌ _tah_ray_dose_limit(wave::Any, start::Int64, stop::Int64) @ HybridPlasmaPIC <checkout>\src\raycon\annulus_heating.jl:128
+│││┌ _tah_ray_small_dose(wave::Any, start::Int64, stop::Int64, initial::Any, launch::Any) @ HybridPlasmaPIC <checkout>\src\raycon\annulus_heating.jl:191
+││││┌ ldexp(x::T, e::Int64) where T<:Union{Float16, Float32, Float64} @ Base.Math ./math.jl:912
+│││││┌ reinterpret(::Type{T} where T<:Union{Float16, Float32, Float64}, x::UInt16) @ Base ./essentials.jl:791
+││││││┌ _reinterpret(::Type{T} where T<:Union{Float16, Float32, Float64}, x::UInt16) @ Base ./reinterpretarray.jl:873
+│││││││┌ packedsize(::Type{T} where T<:Union{Float16, Float32, Float64}) @ Base ./reinterpretarray.jl:830
+││││││││┌ padding(T::Type{T} where T<:Union{Float16, Float32, Float64}) @ Base ./reinterpretarray.jl:770
+│││││││││┌ padding(T::Type{T} where T<:Union{Float16, Float32, Float64}, baseoffset::Int64) @ Base ./reinterpretarray.jl:774
+││││││││││ invalid builtin function call: fT = fieldtype(T::Type{T} where T<:Union{Float16, Float32, Float64}, i)
+││││││└┴┴┴───────────────────────────────────────────────────────────────────────────────────────────────────────
+││││││┌ _reinterpret(::Type{T} where T<:Union{Float16, Float32, Float64}, x::UInt16) @ Base ./reinterpretarray.jl:889
+│││││││┌ _reinterpret_padding(::Type{T} where T<:Union{Float16, Float32, Float64}, x::UInt16) @ Base ./reinterpretarray.jl:906
+││││││││┌ _copyfrompacked!(ptr_out::Ptr{T} where T<:Union{Float16, Float32, Float64}, ptr_in::Ptr{UInt16}) @ Base ./reinterpretarray.jl:856
+│││││││││ invalid builtin function call: fT = fieldtype(Out::Type{T} where T<:Union{Float16, Float32, Float64}, i)
+└┴┴┴┴┴┴┴┴─────────────────────────────────────────────────────────────────────────────────────────────────────────
+exit = 0

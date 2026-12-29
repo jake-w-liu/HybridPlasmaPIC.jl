@@ -186,7 +186,7 @@ function _tah_ray_small_gain(final, before, endpoints)
     return max(0.0, gain - endpoints * error)
 end
 
-function _tah_ray_small_dose(wave, start, stop, initial, launch)
+function _tah_ray_small_dose(wave, start, stop, initial::Float64, launch::Float64)
     dose = wave.dep::Matrix{Float64}
     units = ldexp(launch, 1074)
     lower = prevfloat(Float64(wave.lnP[start]))

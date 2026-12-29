@@ -110,10 +110,22 @@ at the smallest representable powers. Relative errors can remain
 large when a whole launch occupies only a few Float64 quanta.
 
 [An independent repeat](r599weak.txt) also passed all 2,925 tests.
-The [joint CPU regression](../../../../../../implicit_clouds_2026_12_29/axial/r592tests.txt)
+The [joint CPU regression](../../../../../implicit_clouds_2026_12_29/axial/r592tests.txt)
 includes the annulus map checks for an altered conversion point, a
 transmitted component that did not pass its saddle and a 32-unit dose
 from a launch worth one unit. Legacy transmission replay retains its
 original branch convention. The tests constrain the conversion
 geometry and available power. They do not establish experimental
 absorption accuracy.
+
+## Type of the launch power
+
+[CI on 83b4ca5d](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52522709120/job/162496690962)
+exposed two JET reports in the subnormal power branch when the
+conversion tree is called with abstract vectors. The launch and
+initial log are both computed in Float64. Passing that type
+through the helper kept the analysis of `ldexp` on the matching
+representation. The [two original reports](r602previous.txt) and
+[zero reports after the change](r602candidate.txt) were measured
+using JET 0.13.7 with Julia 1.13.6. Both used the same call as
+the registered conversion test in `test/quality/jet.jl`.

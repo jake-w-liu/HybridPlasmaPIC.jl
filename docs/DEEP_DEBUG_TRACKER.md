@@ -2562,6 +2562,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [Six impulse changes](../benchmark/measurements/raycon_feedback_2026_12_28/receivers/suffixes/README.md#momentum-carried-by-an-earlier-ion-release) passed the previous parity check despite exceeding the squared momentum budget by a factor of 3.11 million. Both readers now reject all three directions. Independent cold-pair controls approach equality in both precisions.
 
+#### Review 243, static analysis follow-up
+
+[The Raycon conversion check](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md#type-of-the-launch-power) reproduced both reports in the new weak-power path. Specifying the two Float64 inputs of the exponent scaling helper cleared both. The test still calls the complete tree reader with three abstract vectors and requires zero reports.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
