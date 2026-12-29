@@ -38,6 +38,11 @@ schema 1, with the coordinate and pressure policies in the core record.
 The raw and archive readers validate the declared grid, frozen moments,
 cyclic pair and field replay before replacing the accepted state. Restore requires matching fixed model, grid, shape and default interval configuration. Atomic particle deposition remains outside the exact field replay.
 
+Both implementations use the [hybrid derivative rules](CUDA_CARTESIAN_HYBRID.md#differentiation-near-a-uniform-field)
+for the host divergence diagnostic. A uniform axial field in D1
+gives zero divergence at any grid length, including prime lengths.
+The magnetic energy still uses the full field.
+
 ## Cartesian stability and qualification
 
 For each active dimension let Kᵢ be the largest magnitude of its

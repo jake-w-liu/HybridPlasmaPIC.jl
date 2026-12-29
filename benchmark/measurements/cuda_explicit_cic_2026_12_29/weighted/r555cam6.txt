@@ -1,0 +1,5 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", path = "<scratch>\\r555-src\\src\\HybridPlasmaPIC.jl", project = "<scratch>\\r5556\\Project.toml", threads = 1, blas = 1)
+Test Summary:                            | Pass  Total     Time
+CAM-CL prime lines and rounded intervals |  208    208  1m23.9s
+Sys.maxrss() = 0x0000000069018000
+exit = 0

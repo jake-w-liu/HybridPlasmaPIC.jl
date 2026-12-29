@@ -100,3 +100,31 @@ CUDA.allowscalar(false)
         @test HybridPlasmaPIC._checkpoint_state(runner).receipt.sub_dt === h / 2
     end
 end
+
+@testset "A constant axial field has zero CAM-CL divergence on a prime grid" begin
+    n, bx = 53, 0x1p52
+    device(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+    ps = ParticleSet{1,Float64}(
+        (device(Float64.(0:n-1)),),
+        ntuple(_ -> device(zeros(n)), 3),
+        device(fill(bx, n)),
+        device(UInt64.(1:n)),
+        device(zeros(UInt32, n)),
+        1.0,
+        1.0,
+    )
+    B = map(device, (fill(bx, n), zeros(n), zeros(n)))
+    model = HybridModel(IsothermalElectrons(0.0))
+    for cartesian in (false, true)
+        st = init_camcl!(
+            cuda_camcl_stepper((n,), (Float64(n),), model, ps; dt = 0x1p-55, B, cartesian),
+        )
+        for stage = 0:1
+            stage == 1 && step_camcl!(st)
+            d = cuda_camcl_host_diagnostics(st)
+            @test d.step == stage
+            @test iszero(d.divergence_max) && iszero(d.divergence_l2)
+            @test d.energy.magnetic == n * bx^2 / 2
+        end
+    end
+end

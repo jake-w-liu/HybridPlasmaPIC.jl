@@ -1,0 +1,13 @@
+5fc74037 on the RTX PRO 4000. Excerpt from the opening 12 lines with local paths removed.
+RAM = 19.697811126709 GiB, GPU = 21.6474609375 GiB
+(VERSION = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", path = "<scratch>\\src\\src\\HybridPlasmaPIC.jl", project = "<scratch>\\r5256\\Project.toml", threads = 1, blas = 1)
+(case = :cam_cl, N = 53, cartesian = false, stage = 0, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 6.4118165702541905, independent = 0.0)
+(case = :cam_cl, N = 53, cartesian = false, stage = 1, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 6.4118165702541905, independent = 0.0)
+(case = :cam_cl, N = 103, cartesian = false, stage = 0, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 5.667435417591178, independent = 0.0)
+(case = :cam_cl, N = 103, cartesian = false, stage = 1, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 5.667435417591178, independent = 0.0)
+(case = :cam_cl, N = 127, cartesian = false, stage = 0, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 5.408060176082862, independent = 0.0)
+(case = :cam_cl, N = 127, cartesian = false, stage = 1, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 5.408060176082862, independent = 0.0)
+(case = :cam_cl, N = 257, cartesian = false, stage = 0, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 4.0000996207508965, independent = 0.0)
+(case = :cam_cl, N = 257, cartesian = false, stage = 1, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 4.0000996207508965, independent = 0.0)
+(case = :cam_cl, N = 317, cartesian = false, stage = 0, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 6.295325495671909, independent = 0.0)
+(case = :cam_cl, N = 317, cartesian = false, stage = 1, bx = (4.503599627370496e15, 4.503599627370496e15), inferred = 6.295325495671909, independent = 0.0)

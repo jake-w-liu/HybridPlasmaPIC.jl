@@ -2470,6 +2470,10 @@ A [second 256-bit comparison](../benchmark/measurements/implicit_clouds_2026_12_
 
 A [large-axis sweep](../benchmark/measurements/pencil_owners_2026_12_29/README.md) reproduced 8,708 incorrect bounds and owner results. Checked rank counts and exact intermediate products eliminated them with zero heap bytes for the ordinary lookup loop. This comparison uses logical ranks.
 
+#### Review 233, CAM-CL divergence
+
+The earlier D1 [uniform guide field](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#cam-cl-guide-field) produced nonzero divergence before and after a device step. Removing the constant line before the host transform restored the exact zero at all five prime lengths. The registered and independent checks passed on both NVIDIA environments. Review 233 was interrupted, so the reruns cover only the cases recorded here.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

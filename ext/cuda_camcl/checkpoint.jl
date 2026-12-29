@@ -330,7 +330,8 @@ function _CH.cuda_camcl_host_diagnostics(
         model === nothing ? _CH.IsothermalElectrons(cfg.Te) :
         _CH.PolytropicElectrons(model.pe0, model.n0, model.gamma)
     divergence = zeros(Float64, g.n)
-    _CH.divergence!(divergence, c.fields.B, g)
+    axial = _ch_divergence_input(c.fields.B[1], 1)
+    _CH.divergence!(divergence, (axial,), g)
     return (
         energy = _CH.energy_budget(populations, c.fields.B, c.fields.n, closure, g),
         momentum = _CH.momentum_budget(populations, c.fields.B, g),
