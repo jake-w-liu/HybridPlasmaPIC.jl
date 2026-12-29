@@ -1,6 +1,6 @@
 # A synchronous, three-dimensional ideal Hall model on the solid ToroidalGrid.
 # The edge potential carries the exact topology of all magnetic increments.
-const _TG_SCHEMA = 3
+const _TG_SCHEMA = 4
 const _TGState{T} =
     @NamedTuple{potential::_TGTriplet{T}, x::Vector{_TGVector{T}}, v::Vector{_TGVector{T}}}
 
@@ -338,7 +338,7 @@ end
 
 function _tg_rk4(g, metrics, config, old, h, schema = _TG_SCHEMA)
     legacy = schema == 1
-    weights = schema < 3 ? nothing : _tg_weights(g)
+    weights = schema < 3 ? nothing : _tg_weights(g, schema == 3)
     rhs(s) = _tg_rhs(g, metrics, config, s, legacy, weights).rate
     a = rhs(old)
     b = rhs(_tg_stage(old, h / 2, a))

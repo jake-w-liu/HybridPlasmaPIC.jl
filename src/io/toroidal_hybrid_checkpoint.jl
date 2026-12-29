@@ -14,7 +14,8 @@ const _TG_KEYS = (
 function _tg_phase(schema)
     schema == 1 && return :cartesian_ions_edge_potential_rk4
     schema == 2 && return :cartesian_ions_edge_potential_pec_rk4
-    return :cartesian_ions_edge_potential_volume_rk4
+    schema == 3 && return :cartesian_ions_edge_potential_volume_rk4
+    return :cartesian_ions_edge_potential_meridian_rk4
 end
 
 function _tg_replay(st::ToroidalHybridPIC{T}, metrics, s) where {T}

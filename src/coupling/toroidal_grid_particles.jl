@@ -70,7 +70,7 @@ end
 # of the true charge on the first ring. Match the mass on the two sides
 # of each face, first in θ at fixed r, then in r for each receiving θ
 # cell. See docs/TOROIDAL_GRID_HYBRID.md for the integral identities.
-function _tg_weights(g::ToroidalGrid{T}) where {T}
+function _tg_weights(g::ToroidalGrid{T}, rounded_axis = false) where {T}
     n, m, _ = gridsize(g)
     radial = Matrix{NTuple{2,T}}(undef, n - 1, m)
     offset = [cld(m, 4b) for b = 1:n-1]
@@ -99,13 +99,37 @@ function _tg_weights(g::ToroidalGrid{T}) where {T}
             radial[b, j] = (T(shift), T(share))
         end
     end
-    return (; radial, fan, polar, offset)
+    return (; radial, fan, polar, offset, rounded_axis)
+end
+
+# The rounded cylindrical radius can equal R0 for a point several radial
+# cells from the axis. Rationalize the difference, keeping the square
+# residuals until after cancellation. Only the denominator needs a root.
+@inline function _tg_major_offset(R0::T, x, y) where {T}
+    iszero(y) && return abs(x) - R0
+    iszero(x) && return abs(y) - R0
+    a, b, r = Float64(x), Float64(y), Float64(R0)
+    if all(_dd_factor, (a, b, r))
+        xx, ex = _eft_two_product(a, a)
+        yy, ey = _eft_two_product(b, b)
+        rr, er = _eft_two_product(r, r)
+        numerator = _eft_sum_dd((xx, yy, -rr, ex, ey, -er))
+        return T(numerator[1] / (hypot(a, b) + r))
+    end
+    Q = _exact_rational
+    major2 = Q(x)^2 + Q(y)^2
+    root = _scaled_positive_rational_root(Float64, major2, RoundNearest)
+    return _from_exact(T, (major2 - Q(R0)^2) / (root + Q(R0)))
 end
 
 function _tg_shape(g::ToroidalGrid{T}, x, weights = _tg_weights(g)) where {T}
     n, m, l = gridsize(g)
     _tg_inside(g, x) || throw(ArgumentError("toroidal ion reaches or leaves its outer wall"))
-    major = hypot(x[1], x[2]) - g.R0
+    major = if isnothing(weights) || weights.rounded_axis
+        hypot(x[1], x[2]) - g.R0
+    else
+        _tg_major_offset(g.R0, x[1], x[2])
+    end
     r = hypot(major, x[3])
     j, dt = iszero(r) ? (1, zero(T)) : _tg_angle(x[3], major, g.dθ, m)
     if !isnothing(weights)

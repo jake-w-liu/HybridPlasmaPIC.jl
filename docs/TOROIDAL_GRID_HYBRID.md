@@ -33,8 +33,12 @@ fixed charge is in [the study](../benchmark/toroidal_grid_hybrid.jl).
 
 Write R = R₀ + r cos θ. The Cartesian map is
 (R cos φ, R sin φ, r sin θ). Positions and velocities are Cartesian.
-The particle shape uses r = hypot(hypot(x,y) − R₀,z), θ = atan(z,R − R₀)
-and φ = atan(y,x). Both angles wrap. The magnetic axis is the whole
+The particle shape uses u = R − R₀, r = hypot(u,z), θ = atan(z,u)
+and φ = atan(y,x). Rounding R before the subtraction can put an ion
+on the axis even several cells away. For nonzero x and y the shape
+evaluates u as (x² + y² − R₀²)/(hypot(x,y) + R₀), retaining the
+rounding residuals of the squares through the subtraction.
+Both angles wrap. The magnetic axis is the whole
 circle r = 0. A particle can pass through it with finite Cartesian velocity.
 
 The cell centres are the samples of [`ToroidalGrid`](../src/meshes/curvilinear_mesh.jl).
@@ -324,7 +328,7 @@ this model. The [annulus](TOROIDAL_ANNULUS_HYBRID.md) and
 [axisymmetric solid mesh](TOROIDAL_SOLID_POISSON.md) have separate laws.
 
 One operation at a time owns the solver. All candidate arrays and endpoint
-diagnostics are built before publication. [Schema 3](../src/io/toroidal_hybrid_checkpoint.jl)
+diagnostics are built before publication. [Schema 4](../src/io/toroidal_hybrid_checkpoint.jl)
 stores the mesh parameters, fixed ion inventory and physical parameters,
 the Cartesian and potential states at the opening and closing of the last
 step, and its clock. Operations compare the live time, step count, last
@@ -337,13 +341,15 @@ Saving verifies the opening by replay. A new step uses the accepted
 endpoint and replaces the previous opening after success.
 
 Schema 1 used the base field transfer, schema 2 the PEC correction.
-Both used the original linear particle weights. Each historical step
+Both used the original linear particle weights. Schema 3 introduced
+physical-volume weights and still rounded R before subtracting R₀.
+Schema 4 retains the radial offset in the particle shape. Each historical step
 replays with its own field and particle maps. Its endpoint must also
 admit the current diagnostics. Saving before another accepted step
 retains the old schema for that opening. Diagnostics and new steps
 use the PEC correction and physical-volume particle weights. Once
-the next step succeeds, both formats write schema 3. An unadvanced
-record has no step to replay and can be saved immediately as schema 3.
+the next step succeeds, both formats write schema 4. An unadvanced
+record has no step to replay and can be saved immediately as schema 4.
 The trajectory can differ from continuation in the old executable.
 
 ## Checks after the PEC correction

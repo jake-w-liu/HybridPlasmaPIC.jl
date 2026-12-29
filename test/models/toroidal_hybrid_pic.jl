@@ -357,6 +357,26 @@ end
     end
 end
 
+@testset "A rounded cylindrical radius cannot move an ion onto the axis in $T" for T in (
+    Float32,
+    Float64,
+)
+    R0 = ldexp(one(T), precision(T))
+    g = ToroidalGrid(R0, 1, 5, 5, 3; T)
+    p = ParticleSet{3,T}(1)
+    p.x[1][1], p.x[2][1], p.x[3][1] = R0, sqrt(R0), 0
+    # This point is at the third centre to mesh precision. Rounding the
+    # cylindrical radius first would distribute it over the first ring.
+    x, y = BigFloat(R0), BigFloat(p.x[2][1])
+    @test T(hypot(x, y) - x) == g.r[3]
+    @test hypot(p.x[1][1], p.x[2][1]) == R0
+    model = ToroidalHybridPIC(g, p; background_charge_density = 1)
+    charge = snapshot(model).density .* toroidal_metrics(g).volume
+    @test sum(charge[3, :, :]) ≈ 1 rtol = 8eps(T)
+    @test all(iszero, charge[1, :, :])
+    @test iszero(H._tg_major_offset(T(5), T(3), T(4)))
+end
+
 @testset "An ion passes through the axis, and the vacuum field is stationary" begin
     g = ToroidalGrid(4, 1, 3, 5, 7; T = Float32)
     p = ParticleSet{3,Float32}(1)
@@ -421,7 +441,8 @@ end
         s -> step!(s, s.step == 0 ? 1 / 128 : 1 / 64);
         refused = [
             "replayed step" => change,
-            "schema" => s -> merge(s, (schema = 4,)),
+            "schema" => s -> merge(s, (schema = 5,)),
+            "schema" => s -> merge(s, (schema = 3,)),
             "schema" => s -> merge(s, (schema = 3.0,)),
             "schema" => s -> merge(s, (schema = 2,)),
             "schema" => s -> merge(s, (schema = 1,)),
@@ -433,13 +454,13 @@ end
     )
 end
 
-@testset "A schema $schema opening survives until the first new step" for schema in (1, 2)
+@testset "A schema $schema opening survives until the first new step" for schema in (1, 2, 3)
     in_directory() do dir
         raw, archive = joinpath(dir, "old"), joinpath(dir, "archive")
         st = step!(fresh(), 1 / 128)
         save_checkpoint(raw, st)
         current = deserialize(raw)
-        @test current.schema === 3
+        @test current.schema === 4
         legacy = H._tg_rk4(
             st.mesh,
             toroidal_metrics(st.mesh),
@@ -451,7 +472,8 @@ end
         @test !isequal(legacy, current.state)
         phase =
             schema == 1 ? :cartesian_ions_edge_potential_rk4 :
-            :cartesian_ions_edge_potential_pec_rk4
+            schema == 2 ? :cartesian_ions_edge_potential_pec_rk4 :
+            :cartesian_ions_edge_potential_volume_rk4
         old = merge(current, (; schema, phase, state = legacy))
         serialize(raw, merge(old, (state = current.state,)))
         check_rejected(() -> load_checkpoint!(st, raw), "replayed step", st)
@@ -470,7 +492,7 @@ end
             step!(model, 1 / 64)
             @test isequal(model.state, expected)
             save_checkpoint(raw, model)
-            @test deserialize(raw).schema === 3
+            @test deserialize(raw).schema === 4
         end
     end
 end
