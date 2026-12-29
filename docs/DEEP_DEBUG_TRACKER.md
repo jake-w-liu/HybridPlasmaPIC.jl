@@ -2570,6 +2570,15 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [The SI calculation](../benchmark/measurements/raycon_noise_2026_12_29/README.md) and three coupled runs reproduced the 72 seeds. Only 18 of 2,048 synthetic density ensembles reached the measured slope of 0.669. This leaves the predicted inverse square root behavior intact. The four-interval absorbed fraction is a held-out observable and the separate SI reference checks the first interval.
 
+#### Complete physical CUDA selections at 2c799854
+
+Both standalone runs passed 102,575 assertions in the same 58 device files on
+one RTX PRO 4000 Blackwell. Julia 1.13.5 ran outside MPI with driver 596.36.
+The [6.4.1 run](../benchmark/measurements/cuda_workstation_2026_12_27/2c799854-6.4.1.txt)
+took 51m40.6s and the [6.6.0 run](../benchmark/measurements/cuda_workstation_2026_12_27/2c799854-6.txt)
+took 50m12.6s. These qualify the device tests at this revision only. The
+later cubic weight changes require new runs on both CUDA.jl versions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
