@@ -173,13 +173,16 @@ transform. [Direct divergence checks](../benchmark/measurements/implicit_clouds_
 cover this case. Each component contributes to the divergence only
 through its own axis. A [different offset on each parallel line](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/README.md)
 therefore has zero derivative. At zero duration the solver reuses
-the six curl inputs to subtract the first sample of each such line.
-For every sample in a component, the sample must be within √ε
-in relative terms of its line's first value, or both values must be
-that close to the global first value. This ensures exact subtraction.
+the six curl inputs to subtract the first sample of each eligible line.
+Every sample on that line must be within √ε in relative terms of its
+first value, or both values must be that close to the global first
+value. This ensures exact subtraction. In two or three dimensions
+the solver uses the idle deposition bins to record a [separate decision](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/divergence/README.md)
+for each line. A pulse on a weak line can then retain its original
+samples while the transform discards a large offset on another line.
 
-At positive duration, a component of E, B or J meeting the same
-test and varying along its own axis triggers a second divergence check.
+At positive duration, a component of E, B or J varying along its
+own axis triggers a second divergence check if any line may qualify.
 [Strong uniform currents](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/README.md)
 can mask local charge errors in the transform. The second check
 subtracts each eligible line offset before transforming the samples.

@@ -68,6 +68,28 @@ end
     @inbounds return Float64(fields[d][axis <= D ? origin[axis] : 1])
 end
 
+# Each line has one veto bit per component at its first node. A pulse
+# on a weak line must not prevent removing an unrelated strong offset.
+# A second kernel sees all the votes before shifting any of that line.
+function _cpem_center_lines!(status, input, fields, lines, current, count)
+    i = _ch_index()
+    if i <= count
+        field = first(fields)
+        idx = CartesianIndices(size(field))[i]
+        @inbounds for d = 1:(current ? 9 : 6)
+            axis = (d - 1) % 3 + 1
+            axis <= ndims(field) || continue
+            origin = i - (idx[axis] - 1) * stride(field, axis)
+            iszero(lines[origin] & (Int64(1) << (d - 1))) || continue
+            lane = d <= 6 ? d : d + 6
+            slot = i + (lane - 1) * count
+            level = Float64(fields[lane][origin])
+            input[slot] = complex(CUDA.sub_rn(real(input[slot]), level))
+        end
+    end
+    return nothing
+end
+
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
@@ -80,6 +102,7 @@ function _cpem_pack!(
     legacy,
     initial,
     previous,
+    lines,
     count,
 ) where {N}
     i = _ch_index()
@@ -148,14 +171,14 @@ function _cpem_pack!(
                     end
                 end
             end
-            if N == 15 && previous !== nothing && d >= 13
+            if N == 15 && previous !== nothing && d >= 13 && lines === nothing
                 # The first transform verified the same per-line shift
                 # for all current samples. The integrated residual still
                 # uses the original duration and both endpoint densities.
                 if iszero(previous[1] & (Int64(1) << (44 + d - 6)))
                     x = CUDA.sub_rn(x, _cpem_line_level(fields, d, origin))
                 end
-            elseif N == 15 && (initial ? d <= 6 : d >= 7)
+            elseif N == 15 && (initial ? d <= 6 || (previous !== nothing && d >= 13) : d >= 7)
                 # At zero duration the six curl lanes duplicate the
                 # endpoint. Use them for a second derivative input. A
                 # large transverse offset can bury a resolved Gauss defect.
@@ -166,13 +189,24 @@ function _cpem_pack!(
                 # is in [1/2,2] and their difference is exact.
                 anchor = Float64(fields[d][1])
                 near = sqrt(eps(Float64))
-                if abs(delta) <= near * abs(level) ||
-                   max(abs(x - anchor), abs(level - anchor)) <= near * abs(anchor)
+                close = abs(delta) <= near * abs(level) ||
+                        max(abs(x - anchor), abs(level - anchor)) <= near * abs(anchor)
+                axis = (d - 1) % 3 + 1
+                component = d <= 6 ? d : d - 6
+                if lines !== nothing
+                    if !close && axis <= length(origin)
+                        CUDA.atomic_or!(pointer(lines, origin[axis]), Int64(1) << (component - 1))
+                    end
+                elseif close
                     initial && (x = delta)
+                    # Bits 55:63 flag a possible nonzero shift on any
+                    # parallel line. The second pass verifies its full extent.
+                    if length(origin) > 1 && axis <= length(origin) &&
+                       i != origin[axis] && !iszero(level)
+                        changes |= Int64(1) << (54 + component)
+                    end
                 else
-                    # Bits 0:44 already hold the axis variation masks.
-                    # One distant sample vetoes this entire component.
-                    component = initial ? d : d - 6
+                    # The one-dimensional case needs only this veto.
                     changes |= Int64(1) << (44 + component)
                 end
             end
@@ -315,11 +349,12 @@ function _cpem_constants!(
                 end
                 lines && (status[3] = -1)
             end
-            # Recheck only a component with nearly flat lines varying on its
-            # divergence axis. The velocity maximum is complete on this
-            # stream. Its unused sign bit shares the existing status read.
+            # Recheck a component varying along its divergence axis
+            # if even one line may admit a shift. The velocity maximum
+            # is complete, so its sign bit shares the existing status read.
             @inbounds for d = 1:9
-                iszero(changes & (Int64(1) << (44 + d))) || continue
+                veto = !iszero(changes & (Int64(1) << (44 + d)))
+                veto && iszero(changes & (Int64(1) << (54 + d))) && continue
                 axis = (d - 1) % 3
                 own = 3 * (d + 5) + axis
                 if !iszero(changes & (Int64(1) << own))
@@ -660,6 +695,10 @@ function _cpem_fft!(
     recheck && copyto!(w.dc, 1, w.varied, 1, 1)
     fill!(w.varied, 0)
     dc === nothing || fill!(dc, 0)
+    # The signed deposition bins are idle during a field certificate.
+    # Reuse one word per node for the component votes on its lines.
+    lines = initial && ndims(first(fields)) > 1 ? view(s.raw, 1:count) : nothing
+    lines === nothing || fill!(lines, Int64(0))
     _ch_enqueue!(
         s,
         "Maxwell input",
@@ -672,6 +711,17 @@ function _cpem_fft!(
         legacy,
         initial,
         recheck ? w.dc : nothing,
+        lines,
+    )
+    lines === nothing || _ch_enqueue!(
+        s,
+        "Maxwell line offsets",
+        _cpem_center_lines!,
+        count,
+        w.input,
+        fields,
+        lines,
+        recheck,
     )
     LinearAlgebra.mul!(w.input, w.forward, w.input)
     _ch_enqueue!(

@@ -230,6 +230,6 @@ passed [6,085 checks on 6.4.1](r538suite641.txt) and
 [6,085 on 6.6.0](r538suite6.txt). The larger selection above adds
 190 checks for vacuum Maxwell. These runs use the same implicit
 solver files in private trees with other changes to unrelated
-models. The pulse tests exercise the curls. Longitudinal checks on
-meshes containing both a high constant line and a low nonuniform
-line need separate qualification.
+models. The pulse tests exercise the curls. The [follow-up study](divergence/README.md)
+checks longitudinal fields with both a high constant line and a low
+nonuniform line.

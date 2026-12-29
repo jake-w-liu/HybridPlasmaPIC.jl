@@ -1,0 +1,8 @@
+6.4.1 prior stored decisions 15360 false passes 1760 false refusals 832 balanced currents 0
+  1728 public seeds, accepted 1484 false passes 6 worst failing peak / tolerance 1.2882620516224321
+6.4.1 after stored decisions 15360 false passes 0 false refusals 0 balanced currents 30
+  1728 public seeds, accepted 1492 false passes 0 worst failing peak / tolerance 0.0
+6.6.0 prior stored decisions 15360 false passes 1760 false refusals 832 balanced currents 0
+  1728 public seeds, accepted 1484 false passes 6 worst failing peak / tolerance 1.2882620516224321
+6.6.0 after stored decisions 15360 false passes 0 false refusals 0 balanced currents 30
+  1728 public seeds, accepted 1492 false passes 0 worst failing peak / tolerance 0.0

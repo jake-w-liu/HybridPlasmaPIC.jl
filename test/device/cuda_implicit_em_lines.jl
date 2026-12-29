@@ -33,10 +33,10 @@ function pulse!(r, axis, level, k)
     m = size(r, axis)
     return abs(Float64(nextfloat(level, k)) - Float64(level)) * pi / (m * sinpi(1 / m))
 end
-function certificate(st, h)
+function certificate(st, h, opening = st.fields)
     X._ces_scope(st) do
         fill!(st.status, 0)
-        X._cpem_certificate!(st, st.fields, st.fields, h, 1.0)
+        X._cpem_certificate!(st, opening, st.fields, h, 1.0)
     end
 end
 function check(T, n, axis)
@@ -88,6 +88,93 @@ end
     for T in (Float32, Float64), D in (2, 3), axis = 1:D
         n = ntuple(i -> i == axis ? 7 : 3, D)
         check(T, n, axis)
+    end
+end
+
+# A non-flat weak line cannot use its first sample as a common offset.
+# A separate, strong constant line must still make no contribution.
+function split_lines(T, D, axis)
+    n = ntuple(_ -> 3, D)
+    st = problem(T, n, axis)
+    level = T(1024eps(T) / eps(Float64))
+    tol = st.configuration.constraint_atol
+    for f in (st.opening.E..., st.opening.B..., st.opening.rho)
+        fill!(f, zero(T))
+    end
+    for pulse in (128eps(T), 256eps(T), -256eps(T))
+        r = zeros(T, n)
+        for I in CartesianIndices(r)
+            line = I[mod1(axis + 1, D)]
+            r[I] = line == 1 ? level : line == 2 && I[axis] == 1 ? pulse : zero(T)
+        end
+        peak = abs(Float64(pulse)) * pi / (3sinpi(1 / 3))
+        for f in (st.fields.E[axis], st.fields.B[axis])
+            copyto!(f, r)
+            if peak <= tol
+                @test step!(st; dt = 0) === st
+                @test maximum(certificate(st, 0x1p-80)) <= tol
+            else
+                @test_throws "constraint residual" step!(st; dt = 0)
+                @test_throws "constraint residual" certificate(st, 0x1p-80)
+            end
+            fill!(f, zero(T))
+        end
+        # E₀ = J/2 and E₁ = −J/2 satisfy both Maxwell rows at h = 1.
+        # The electric divergence is admissible even on the failing
+        # trials. Only continuity can reject them.
+        @test peak / 2 < tol
+        copyto!(st.fields.J[axis], r)
+        copyto!(st.opening.E[axis], r ./ 2)
+        copyto!(st.fields.E[axis], -r ./ 2)
+        if peak <= tol
+            @test certificate(st, 1.0, st.opening)[5] <= tol
+        else
+            @test_throws "constraint residual" certificate(st, 1.0, st.opening)
+        end
+        fill!(st.fields.J[axis], zero(T))
+        fill!(st.fields.E[axis], zero(T))
+    end
+end
+
+# Projection can leave a small longitudinal component at a different
+# transverse level. Classify the actual stored candidate independently.
+function split_projection(T)
+    n = (3, 3)
+    p = resident(ParticleSet{2,T}(0; q = 0, m = 1))
+    st = cuda_implicit_empic(n, T.(n), p; dt = 1 / 8)
+    seed = zeros(T, n)
+    seed[:, 1] .= T(1024eps(T) / eps(Float64))
+    seed[1, 2] = -1024eps(T)
+    copyto!(st.fields.E[1], seed)
+    accepted = try
+        init!(st)
+        true
+    catch err
+        err isa ArgumentError && occursin("constraint residual", err.msg) || rethrow()
+        false
+    end
+    f = accepted ? st.fields : st.candidate
+    x, y = map(a -> BigFloat.(Array(a)), f.E[1:2])
+    peak = maximum(CartesianIndices(n)) do I
+        i, j = Tuple(I)
+        dx = x[mod1(i + 1, 3), j] - x[mod1(i - 1, 3), j]
+        dy = y[i, mod1(j + 1, 3)] - y[i, mod1(j - 1, 3)]
+        abs(dx + dy) * big(pi) / (3sinpi(big(1) / 3))
+    end
+    @test accepted == (peak <= st.configuration.constraint_atol)
+    if !accepted
+        @test !st.initialized && Array(st.fields.E[1]) == seed
+        fill!(st.fields.E[1], zero(T))
+        @test init!(st) === st
+    end
+end
+
+@testset "A large transverse offset next to a weak longitudinal signal" begin
+    for T in (Float32, Float64), D in (2, 3), axis = 1:D
+        split_lines(T, D, axis)
+    end
+    for T in (Float32, Float64)
+        split_projection(T)
     end
 end
 end
