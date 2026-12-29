@@ -60,6 +60,13 @@ mutable struct _ResidentCUDAElectrostatic{F,C,S<:_CESShape} <: _CH.CUDAElectrost
     const busy::Threads.Atomic{Bool}
 end
 
+# Keep the projection threshold and scale in a separate device pair
+# while cuFFT consumes both complex vectors in place.
+function _ces_fourier(n)
+    fft = _ch_fourier(n)
+    return (; fft.input, fft.accumulator, fft.forward, fft.inverse, decision = _ch_float(2))
+end
+
 _ces_fields(n) = _CUDAESFields(_ch_float(n), _ch_float(n))
 _ces_arrays(f::_CUDAESFields) = (f.rho, f.Ex)
 function _ces_motion_rows(w::_CUDAESMotion)
@@ -373,7 +380,7 @@ function _CH.cuda_electrostatic_stepper(
                 candidate,
                 _ces_allocate_motion(configuration, counts),
                 _ch_float(count),
-                _ch_fourier(count),
+                _ces_fourier(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
                 ctx,
                 dev,
@@ -410,6 +417,7 @@ function _ces_owned(st)
         st.g.ik,
         st.fourier.input,
         st.fourier.accumulator,
+        st.fourier.decision,
         st.status,
     ]
     for (ps, w) in zip(st.species, st.motion)
@@ -507,6 +515,7 @@ function _ces_storage(st, species; bound = true)
             _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("CUDA electrostatic FFT plan binding changed"))
     end
+    _ch_leaf(st.fourier.decision, 2, st.context, st.device)
     _ch_leaf(st.status, 3, st.context, st.device)
     _ch_independent(_ces_owned(st))
     return nothing
@@ -602,13 +611,16 @@ function _ces_solve!(st, field, positions, species)
         # Only a previously inserted pair needs access to both rows.
         positions = Tuple(positions)
     end
+    # A rejected deposit never publishes its destination. Keep the first
+    # failure latched through all remaining bounded scatter and FFT work.
+    fill!(st.status, Int64(0))
     fill!(field.rho, st.background)
     for (s, (x, ps)) in enumerate(zip(positions, species))
         _ch_zero(ps.q) && continue
         fill!(st.raw, 0.0)
         if paired
             other = 3 - s
-            _ch_launch!(
+            _ch_enqueue!(
                 st,
                 "electrostatic pair inventory deposit",
                 _ces_deposit_pair_inventory!,
@@ -625,7 +637,7 @@ function _ces_solve!(st, field, positions, species)
                 st.shape,
             )
         else
-            _ch_launch!(
+            _ch_enqueue!(
                 st,
                 deposit_label,
                 _ces_deposit!,
@@ -639,7 +651,7 @@ function _ces_solve!(st, field, positions, species)
                 st.shape,
             )
         end
-        _ch_launch!(
+        _ch_enqueue!(
             st,
             "electrostatic charge assembly",
             _ces_accumulate!,
@@ -650,53 +662,23 @@ function _ces_solve!(st, field, positions, species)
             dx,
         )
     end
-    return _ces_poisson!(st, field.Ex, field.rho)
+    return _ces_poisson!(st, field.Ex, field.rho; reset = false)
 end
 
-# A large null mode can leak through forward FFT roundoff before the
-# multiplier zeros it. Measure the within-class variation in the same
-# reduction as the input magnitude. Center only when the variation is
-# below half precision relative to the raw source. The ordinary solve
-# and its replay keep the original input bits.
-function _ces_fft_source!(st, scratch, charge)
-    T = eltype(charge)
-    rows = Base.Broadcast.broadcasted(_ces_extent, charge, CartesianIndices(charge), Ref(charge))
-    peak, spread = mapreduce(
-        identity,
-        _ces_extent_merge,
-        Base.Broadcast.instantiate(rows);
-        init = (zero(T), zero(T)),
-    )
-    if !isfinite(peak)
-        _ch_status!(st.status, st.stream, "electrostatic scatter")
-        throw(ArgumentError("CUDA electrostatic charge must be finite"))
-    end
-    n = length(charge)
-    if !iszero(peak) && spread <= sqrt(eps(T)) * peak
-        # For |ref| > 2 spread the subtraction is exact by Sterbenz.
-        # Every other class is already bounded by 3 spread. The first
-        # electric component is available until the inverse transform.
-        _ch_enqueue!(st, "electrostatic projection", _ces_center!, n, scratch, charge, 2spread)
-        charge = scratch
-        peak = 4spread
-    end
-    safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, st.g.gain)
-    return charge, _CH.SpectralOperators._fft_input_scale(peak, safe)
-end
-
-function _ces_poisson!(st, electric, charge)
-    source, scale = _ces_fft_source!(st, electric, charge)
-    _ch_forward!(st, source, scale)
-    _ch_launch!(
-        st,
-        "electrostatic Poisson multiplier",
-        _ces_poisson_mode!,
-        only(st.g.n),
-        st.fourier.accumulator,
-        st.fourier.input,
-        st.g.ik,
-    )
-    _ch_inverse_store!(st, electric, scale)
+# Share the Cartesian parity reduction and scaling policy. The two
+# transform buffers alternate as partial reductions until the last
+# block writes the decision. Only the final status goes to the host.
+function _ces_poisson!(st, electric, charge; reset = true)
+    reset && fill!(st.status, Int64(0))
+    fft = st.fourier
+    n = only(st.g.n)
+    label = "electrostatic scatter and Poisson"
+    _cex_fft_input!(st, charge)
+    LinearAlgebra.mul!(fft.input, fft.forward, fft.input)
+    _ch_enqueue!(st, label, _ces_poisson_mode!, n, fft.accumulator, fft.input, st.g.ik)
+    LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
+    _ch_enqueue!(st, label, _cex_fft_store!, n, electric, fft.accumulator, 1.0 / n, fft.decision)
+    _ch_status!(st.status, st.stream, label)
     return nothing
 end
 

@@ -164,19 +164,6 @@ end
 end
 
 @inline _ces_extent(v, I, charge) = (abs(v), abs(v - _ces_parity_reference(charge, I)))
-@inline _ces_extent_merge(a, b) = (max(a[1], b[1]), max(a[2], b[2]))
-
-function _ces_center!(status, out, charge, threshold, count)
-    i = _ch_index()
-    if i <= count
-        @inbounds begin
-            ref = _ces_parity_reference(charge, CartesianIndices(charge)[i])
-            v = charge[i]
-            out[i] = abs(ref) > threshold ? CUDA.sub_rn(v, ref) : v
-        end
-    end
-    return nothing
-end
 
 # The projected modes are zero by policy. Every nonprojected product must
 # resolve without underflow, like the resident FFT scaling and inverse store.
@@ -188,6 +175,8 @@ function _ces_poisson_mode!(status, out, charge, multiplier, count)
             coefficient = imag(multiplier[i])
             if !isfinite(value)
                 _ch_flag!(status, 8, i, 2)
+                # The inverse runs before the pipeline status is read.
+                out[i] = zero(ComplexF64)
                 return nothing
             end
             if _ch_zero(coefficient)

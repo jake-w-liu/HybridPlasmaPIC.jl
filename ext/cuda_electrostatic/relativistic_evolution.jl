@@ -107,6 +107,7 @@ function _cesr_storage(st, species)
     add(st.charge_bins, _CYP_BINS * n)
     add(st.metric_bins, _CYP_BINS * _CESR_METRICS)
     add(st.metrics, _CESR_METRICS)
+    add(st.fourier.decision, 2)
     add(st.status, 3)
     _ch_independent(arrays)
     return nothing
@@ -383,7 +384,7 @@ function _cesr_construct(n, L, owners, h, background, shape, c)
                 cfg,
                 shape,
                 owners,
-                _ch_fourier(count),
+                _ces_fourier(count),
                 _CHStatus(undef, count * _CYP_BINS),
                 _CHStatus(undef, _CESR_METRICS * _CYP_BINS),
                 _ch_float(_CESR_METRICS),

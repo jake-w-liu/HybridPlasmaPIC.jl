@@ -1978,6 +1978,13 @@ ranks. Final CPU checks passed 3,160 and 2,200 assertions and JET
 reported zero package errors. The single-node evidence leaves
 distributed hardware scaling and the device solve open.
 
+**P14 · Specialized line projection.** [Eight physical GPU processes](../benchmark/measurements/cuda_line_poisson_2026_12_29/README.md)
+measured the device reduction and shared failure latch. The 16
+release and trajectory combinations matched the control endpoint
+digests, and the two focused suites passed 9,760 assertions each.
+Median step times were 1.86–40.63% lower. CUDA.jl 6.6.0 still
+allocated 8,400,896 device bytes per step on the longest line.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

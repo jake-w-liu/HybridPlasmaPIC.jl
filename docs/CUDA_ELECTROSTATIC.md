@@ -113,10 +113,9 @@ difference is at most `sqrt(eps(T))` times the largest charge magnitude,
 the solver subtracts the class reference where its magnitude exceeds
 twice that difference. This subtraction is exact, and the removed
 array belongs to the nullspace. Other classes are already small.
-The specialized line solver stores the temporary source in the first
-electric component. The Cartesian solver reduces both maxima in blocks
-of 256 using the two FFT buffers, keeps the scale and threshold in two
-device scalars, and projects the source as it enters the forward FFT.
+Both solvers reduce the maxima in blocks of 256 using the two FFT
+buffers, keep the scale and threshold in two device scalars, and
+project the source as it enters the forward FFT.
 [Physical tests](../test/device/cuda_cartesian_extent.jl) compare the
 input bits, including class boundaries, large magnitudes, short blocks
 and a three-pass reduction. The stored charge, multipliers and
@@ -1030,8 +1029,11 @@ Expected validation and numerical failures leave the live fields, particles
 and clock intact. Device/context loss or an asynchronous driver failure
 can leave the device unusable.
 
-The hot evolution uses bounded scalar status and FFT-control transfers and
-keeps all particle and field physics resident. The explicit host snapshot
+The ordinary line solve checks one device status after scatter and
+both transforms. The relativistic solve also checks signed charge
+assembly. The [physical comparison](../benchmark/measurements/cuda_line_poisson_2026_12_29/README.md)
+reports step times, allocation bytes and endpoint digests on both CUDA
+versions. The particle and field arrays stay on the device. The explicit host snapshot
 and diagnostics perform full transfers on request. The ordinary model reports exact reductions of the represented energy.
 The relativistic policy reduces rounded particle and field contributions
 in signed bins and transfers six scalar metrics. Neither method enforces

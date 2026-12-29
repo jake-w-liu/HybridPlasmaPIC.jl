@@ -104,6 +104,40 @@ end
     proper && shape isa TSC && replay(st, build)
 end
 
+@testset "Line Poisson scaling and rejection across scatter stages" begin
+    for n in (255, 256, 257, 65537), proper in (false, true)
+        # The final block can be a single value. The ordinary odd
+        # nullspace and both parity classes on even lines are constant.
+        st = model(
+            population([1.0], (0, 0, 0); weight = [0.0]);
+            n,
+            L = Float64(n),
+            background_charge = 2.0^24,
+            relativistic_c = proper ? 1.0 : nothing,
+        )
+        step!(st)
+        @test Array(st.fourier.decision) == [1.0, 0.0]
+        @test all(iszero, Array(st.fields.Ex))
+        @test all(==(2.0^24), Array(st.fields.rho))
+        decision = st.fourier.decision
+        step!(st)
+        @test decision === st.fourier.decision
+    end
+
+    # The first species overflows the density assembly. The next
+    # deposit and the FFT must not clear the original error.
+    ps = [population([0.0], (0, 0, 0); q) for q in (-1, 1)]
+    st = model(ps; L = 4.0)
+    before = snapshot(st)
+    fill!(first(ps).weight, floatmax(Float64))
+    @test_throws "category 5" step!(st)
+    fill!(first(ps).weight, 1.0)
+    @test isequal(snapshot(st), before)
+    step!(st)
+    @test all(iszero, Array(st.fields.Ex))
+    @test st.step == 1
+end
+
 @testset "No force from a uniform background, proper motion $proper" for proper in (false, true)
     build() = model(
         population([1.0], (0, 0, 0); weight = [0.0]);
