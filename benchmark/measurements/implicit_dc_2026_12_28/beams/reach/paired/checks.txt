@@ -1,0 +1,95 @@
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+pkgversion(JuliaFormatter) = v"1.0.62"
+path = "../formatcopy"
+JuliaFormatter.format(path) = false
+path = "benchmark/measurements/implicit_dc_2026_12_28/beams/reach/paired"
+JuliaFormatter.format(path) = false
+(T = Float32, trials = 432, tiny = 432, low = 2.3074099286699878e-54, high = 4.838827566007397e-48, maxwell = 0.00037200192912264444, divb = 2.0778596841140975e-14, exact = 7.929392989443067e-107, deviation = 9.923916758061746e-9)
+(T = Float64, trials = 432, tiny = 0, low = 2.5617394999199436e-70, high = 5.3723571157254034e-64, maxwell = 1.3298300609460068e-12, divb = 1.1989110822868482e-14, exact = 1.240828498568002e-115, deviation = 1.0969159981263505e-24)
+  3.244366 seconds (13.19 M allocations: 704.740 MiB, 13.02% gc time, 84.70% compilation time)
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+pathof(H) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<audit>\\dep\\Project.toml"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+main-base.csv 17a395bf413f830a8699201bb9fff34f48bf227808b1963822940d6043ca067a
+main-new.csv eb63a60d5f1bb6e15aeacd4d8e2f5f6e67ddfa39f81518b98e9136d49487b1bc
+group = :main
+length(old) = 9828
+length(new) = 9836
+lost = Set{Tuple{Int64, Int64}}()
+won = [(2883, 2), (3943, 2), (3963, 2), (3971, 2), (5031, 2), (5051, 2), (5059, 2), (5067, 2)]
+changed = Tuple{Int64, Int64}[]
+previous = Tuple{Int64, Int64}[]
+one-base.csv ade00846de19ea4ccb6c97812c5acdbf4cd289b4501b36cf62c6698154e04d2d
+one-new.csv 7a824ff86e8137fe056ccf5527012fd78823e7c9ca21457ee3a6729c48fa0651
+group = :one
+length(old) = 7564
+length(new) = 7565
+lost = Set{Tuple{Int64, Int64}}()
+won = [(1372, 2)]
+changed = Tuple{Int64, Int64}[]
+previous = Tuple{Int64, Int64}[]
+two-base.csv 84a7f1a3a86fcf6a2f8485e374c0910996b00e3eb2a2a4befabf1cba19d89e1f
+two-new.csv 30760dc2d7220d7d16f040025bb4e265c4fbddd1cb40ab34abc75d4bb3fa9022
+group = :two
+length(old) = 7396
+length(new) = 7397
+lost = Set{Tuple{Int64, Int64}}()
+won = [(3034, 2)]
+changed = Tuple{Int64, Int64}[]
+previous = Tuple{Int64, Int64}[]
+three-base.csv 06ae5bc5a54e2f053d7358ea0ef777d0c4fc67aac5c879798cdf774f94347637
+three-new.csv b41154fd44f8aaf0a5c30c1b5e3d2cc315ceec7bcd6cff259ad2f1867ac9a12f
+group = :three
+length(old) = 2418
+length(new) = 2419
+lost = Set{Tuple{Int64, Int64}}()
+won = [(1599, 2)]
+changed = Tuple{Int64, Int64}[]
+previous = Tuple{Int64, Int64}[]
+(group = "main", step = 1, accepted = 8, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 5, total_ideal = 5, kinetic_vs_particle = 0, particle_plus_field = 3, particle_plus_field_ideal = 3, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (5, 0, 0), cumulative = (0, 0, 5), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 0.7491225406837009, max_velocity_eps_ideal = 0.7491225406837009, max_relative_kinetic = 388.89358173461864, max_relative_particle = 0.9811455275620159, any_marker_reversed_or_missed = 0)
+(group = "main", step = 2, accepted = 8, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 0, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 1.316680923060166, max_velocity_eps_ideal = 1.4197064553818821, max_relative_kinetic = 0.09250013935814594, max_relative_particle = 8.577349630556341e-8, any_marker_reversed_or_missed = 0)
+(group = "one", step = 1, accepted = 1, kinetic_local = 1, kinetic_ideal = 1, work_local = 0, work_ideal = 0, total_local = 1, total_ideal = 1, kinetic_vs_particle = 1, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 1, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (1, 0, 1), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 1, max_velocity_eps = 0.8791297769743625, max_velocity_eps_ideal = 0.8791297769743625, max_relative_kinetic = 45.22882072878728, max_relative_particle = 0.3479470919561891, any_marker_reversed_or_missed = 0)
+(group = "one", row = 1372, k = 4095.907470708713, ref = -92.60720505809923, work = -60.38479736394311, best = 0.9402719332649154, signed = 0.9402719332649154, same_signed = 573.9602937130616)
+(group = "one", step = 2, accepted = 1, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 0, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 1.2309055425390705, max_velocity_eps_ideal = 1.511120312447989, max_relative_kinetic = 0.11009672559210992, max_relative_particle = 9.111278376217058e-8, any_marker_reversed_or_missed = 0)
+(group = "two", step = 1, accepted = 1, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 0, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 0.7494954909163395, max_velocity_eps_ideal = 0.7494954909163395, max_relative_kinetic = 4.031472232863177, max_relative_particle = 0.8820818909837361, any_marker_reversed_or_missed = 0)
+(group = "two", step = 2, accepted = 1, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 0, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 1.2324301248835725, max_velocity_eps_ideal = 1.4198014937487913, max_relative_kinetic = 0.12746598636329054, max_relative_particle = 1.5066635272731332e-8, any_marker_reversed_or_missed = 0)
+(group = "three", step = 1, accepted = 1, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 1, total_ideal = 1, kinetic_vs_particle = 0, particle_plus_field = 1, particle_plus_field_ideal = 1, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 1), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 0.14814024363467995, max_velocity_eps_ideal = 0.14814024363467995, max_relative_kinetic = 0.9995504550517206, max_relative_particle = 0.9979173695660776, any_marker_reversed_or_missed = 0)
+(group = "three", step = 2, accepted = 1, kinetic_local = 0, kinetic_ideal = 0, work_local = 0, work_ideal = 0, total_local = 0, total_ideal = 0, kinetic_vs_particle = 0, particle_plus_field = 0, particle_plus_field_ideal = 0, both_reversed = 0, over_two_eps = 0, over_two_eps_ideal = 0, zero = (0, 0, 0), cumulative = (0, 0, 0), impossible_sign_in_box = 0, impossible_sign_same_mean = 0, sign_cost_over_one = 0, minimum_over_half = 0, max_velocity_eps = 1.1845633265549056, max_velocity_eps_ideal = 1.2910381656048462, max_relative_kinetic = 0.08774802091695921, max_relative_particle = 1.328422707391752e-7, any_marker_reversed_or_missed = 0)
+ 18.039900 seconds (56.68 M allocations: 2.979 GiB, 7.13% gc time, 95.06% compilation time: <1% of which was recompilation)
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+pathof(H) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<audit>\\dep\\Project.toml"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(i = 374, j = 1, obs = (-84.04857012768349, -32769.99804675579, -5.995906717532378, 0.7491225406837009, 0.0009141128883299001, 0, 0), total = -78.05625154584123, actual = -32763.998045647593, ideal = -84.04857012768349, local_total = -78.05625154584123)
+(i = 374, j = 2, obs = (-1.859602094026819e6, -2.031615546875e6, -1.8596022535313924e6, 1.2324310593303414, 1.4638220564519473e-7, 0, 0), total = -246138.29041959046, actual = -418151.3112809286, ideal = -1.8596043754614783e6, local_total = -246138.10684643217)
+(i = 374, j = 3, obs = (-5.030050286568425e6, -5.177331367186546e6, -5.030049644516495e6, 0.8844567197924519, 2.0692935162685366e-7, 0, 0), total = -189658.6144839723, actual = -336942.136347186, ideal = -5.030052075008741e6, local_total = -189658.73118474535)
+(i = 384, j = 1, obs = (-84.04857012768349, -32769.99804675579, -5.995906717532378, 0.7491225406837009, 0.0009141128883299001, 0, 0), total = -78.05625154584123, actual = -32763.998045647593, ideal = -84.04857012768349, local_total = -78.05625154584123)
+(i = 384, j = 2, obs = (-1.859602094026819e6, -2.031615546875e6, -1.8596022535313924e6, 1.2324310593303414, 1.4638220564519473e-7, 0, 0), total = -246138.29041959046, actual = -418151.3112809286, ideal = -1.8596043754614783e6, local_total = -246138.10684643217)
+(i = 384, j = 3, obs = (-5.030050286568425e6, -5.177331367186546e6, -5.030049644516495e6, 0.8844567197924519, 2.0692935162685366e-7, 0, 0), total = -189658.6144839723, actual = -336942.136347186, ideal = -5.030052075008741e6, local_total = -189658.73118474535)
+complete = [496, 444, 444]
+gains = [374, 384]
+wider = [54, 12, 12]
+ 26.065277 seconds (102.83 M allocations: 4.549 GiB, 7.81% gc time, 65.56% compilation time)
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+pathof(H) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<audit>\\dep\\Project.toml"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+records = Dict(:possible => 2, :projected => 4, :lattice => 24, :raw => 10, :velocity => 14)
+ 42.588655 seconds (686.43 M allocations: 15.975 GiB, 36.84% gc time, 2.30% compilation time)
+ 44.525414 seconds (695.25 M allocations: 16.447 GiB, 35.60% gc time, 6.07% compilation time)
+Test Summary:                     | Pass  Total     Time
+Independent beam and pulse checks | 1744   1744  1m31.9s

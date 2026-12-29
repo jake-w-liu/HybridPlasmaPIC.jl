@@ -232,6 +232,15 @@ can exhaust the FFT or deposition bounds. The solver rejects
 unsupported storage values. A small absolute residual alone gives
 no relative accuracy guarantee for a weak impulse.
 
+A [host reference for the transverse pulse](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/paired/README.md#transverse-storage-on-the-device)
+separates the 84 earlier Float32 storage refusals from failures
+of the Maxwell test. All 432 inputs per interval policy have
+a representable trial within both absolute limits. The exact
+coupled solution also has a small nonzero magnetic component
+below the Float32 range. The archived device logs do not identify
+the offending samples. These trials leave the device path and its
+storage checks unchanged.
+
 ## Ownership, work and restart
 
 The stepper owns the supplied particle sets. It exchanges their

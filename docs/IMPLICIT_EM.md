@@ -332,6 +332,19 @@ of at least 50% for every combination of axial velocities within
 two Float32 epsilons of the reference. The kinetic bound concerns
 the error magnitude. A change of sign requires a separate check.
 
+The [balanced pair check](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/paired/README.md)
+covered the 54 Float32 refusals. A pair of equal weights with
+opposite velocities can move together at an impulse of two
+velocity spacings. The leading terms in the change of kinetic
+energy cancel. Two more histories then complete all three steps,
+for 444 of 496. In the other 28 cases beyond the global field
+bound, no correction within two Float32 epsilons of the reference
+velocities meets the raw field, projection and one-epsilon velocity
+requirements together. This result concerns the serial axial
+correction at the stored opening. The public nonlinear tolerance
+is larger. New stress cases still had up to 12.75% relative error
+in kinetic change.
+
 For extremely small fields, every stencil product can round to
 zero even when the full Lorentz kick is representable. The serial
 and pencil gathers [recompute affected components](../benchmark/measurements/implicit_clouds_2026_12_29/range/README.md)

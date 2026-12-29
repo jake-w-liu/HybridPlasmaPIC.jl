@@ -1,0 +1,46 @@
+VERSION = v"1.13.5"
+pkgdir(HybridPlasmaPIC) = "<audit>\\src"
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+pathof(H) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<audit>\\dep\\Project.toml"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+name = :main
+tag = "new"
+n = 5400
+c1 = 5352
+c2 = 4484
+calls = 120960
+bytes = 6083336416
+elapsed = 15.447527899999983
+ 90.735572 seconds (285.43 M allocations: 14.988 GiB, 5.76% gc time, 10.99% compilation time)
+name = :one
+tag = "new"
+n = 4800
+c1 = 4080
+c2 = 3485
+calls = 109214
+bytes = 5238670540
+elapsed = 14.367891700000081
+ 70.256893 seconds (216.55 M allocations: 11.034 GiB, 6.11% gc time)
+name = :two
+tag = "new"
+n = 4800
+c1 = 3937
+c2 = 3460
+calls = 109578
+bytes = 5119553200
+elapsed = 13.700608899999963
+ 69.506700 seconds (211.89 M allocations: 10.823 GiB, 6.12% gc time)
+name = :three
+tag = "new"
+n = 1600
+c1 = 1310
+c2 = 1109
+calls = 36715
+bytes = 1724610828
+elapsed = 4.8130106999999995
+ 25.821012 seconds (71.60 M allocations: 3.627 GiB, 6.73% gc time)

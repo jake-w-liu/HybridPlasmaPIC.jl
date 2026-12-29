@@ -2710,6 +2710,18 @@ to an archive. A second process reproduced these results. M035 and M036
 were already open. The five-row chart now counts P19 among the packages
 with scoped scientific results pending further qualification.
 
+#### Two-spacing corrections for a balanced Float32 pair
+
+[Search over represented velocities](../benchmark/measurements/implicit_dc_2026_12_28/beams/reach/paired/README.md)
+identified two admissible histories among 54 earlier refusals.
+Equal corrections of both opposite predictions preserve the leading
+kinetic terms. The 16-proposal cap, nonlinear tolerances and all
+field and work checks are unchanged. Each of the 27,206 successful
+stress steps survived with its state and report. Eleven more passed,
+with material errors in weak energy changes. Of the remaining
+52 refusals, 24 have a field accuracy floor and the other 28 exclusions
+depend on the tested velocity interval and projection.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

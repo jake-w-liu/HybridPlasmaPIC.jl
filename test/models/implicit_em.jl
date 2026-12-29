@@ -694,6 +694,89 @@ end
     end
 end
 
+@testset "Only opposite peaks qualify at two velocity spacings" begin
+    T = Float32
+    p = ParticleSet{1,T}(3; q = 1, m = 1)
+    p.v[1] .= (1, 1, -1)
+    p.weight .= (1, 1 / 2, 1)
+    d = eps(T)
+    v = T[0, 0, 1-2d, 1, -1+2d]
+    pair() = H._implicit_em_opposite_pair(p, one(T), v, 2, d)
+    @test pair() == (3, 5)
+    v[5] = nextfloat(v[5])
+    @test pair() === nothing
+    v[3], v[5] = 1 - d, -1 + d
+    @test pair() === nothing
+    v[3], v[5] = 1 - 2d, -1 + 2d
+    p.weight[2] = 1
+    @test pair() === nothing
+    p.weight[2] = 1 / 2
+    p.v[1][3] = 1
+    @test pair() === nothing
+    p.v[1] .= (2d, 1, -2d)
+    v[3], v[5] = floatmin(T), -floatmin(T)
+    @test d - v[3] == d - v[5] == d
+    @test pair() === nothing
+end
+
+@testset "A balanced pair can resolve the two-spacing axial kick" begin
+    # At six time units the opening is neutral and nearly ballistic.
+    # The next interval needs the same displacement for both peak-weight
+    # markers. An independent correction at this scale is excluded.
+    T = Float32
+    Q = Rational{BigInt}
+    for sign in (-1, 1), forcing in (false, true)
+        function build()
+            m = T(2)^28
+            ps = [
+                ParticleSet{1,T}(3; q = sign * q, m = mass) for
+                (q, mass) in ((-1, m), (1, m), (1, m / 4))
+            ]
+            for (s, p) in enumerate(ps)
+                p.x[1] .= (0, 1, 2)
+                p.weight .= (16384, 1, 16384) .* (1, 3 / 4, 1 / 4)[s]
+                s > 1 && (p.v[1] .= (1, 1, -1))
+            end
+            st = ImplicitEMPICStepper(
+                FourierGrid((3,), (T(3),)),
+                CIC(),
+                ps;
+                mobile = [false, true, true],
+                c = 2,
+                reduce_turns = true,
+                nonlinear_rtol = 0,
+                nonlinear_atol = 128eps(T),
+                max_jv_shrink = 0,
+                component_forcing = forcing,
+            )
+            init!(st, ps)
+            return st, ps
+        end
+        function advance!(st, ps)
+            iszero(st.step[]) && return step!(st, ps, T(6))
+            opening = copy(st.fields.E[1])
+            h = T(6 / 64)
+            step!(st, ps, h)
+            r = st.last_report
+            target = Q.(opening) .- Q(h) .* Q.(st.fields.J[1])
+            limit = Q(r.scales[2]) * Q(r.tolerance)
+            for field in (st.work.z[19:21], st.fields.E[1])
+                @test maximum(abs, Q.(field) .- target) <= limit
+            end
+            @test r.velocity_residual <= eps(T)
+            @test r.tolerance == 128eps(T)
+            @test r.delta_kinetic < 0 && r.particle_work < 0
+            @test abs(r.delta_kinetic - r.particle_work) <= abs(r.particle_work) / 8
+            @test r.energy_change == sum(r.defects)
+            @test max(r.gauss, r.continuity, r.magnetic_divergence) <= 256eps(T)
+            @test r.linear_iterations <= r.newton_iterations * st.controls.max_linear
+            @test r.residual_evaluations ==
+                  2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
+        end
+        check_restart(build, advance!)
+    end
+end
+
 @testset "Longitudinal means are independent of BigFloat precision" begin
     T = Float32
     ps = [ParticleSet{1,T}(3; q, m = T(2)^24) for q in (1, -1)]

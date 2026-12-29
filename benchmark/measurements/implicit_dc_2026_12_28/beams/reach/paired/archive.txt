@@ -1,0 +1,24 @@
+main archived 9828 baseline 9828 paired 9836
+archive to baseline missing 0 additional 0
+[]
+archive to paired missing 0 additional 8
+[]
+additional pairs [(2883, 2), (3943, 2), (3963, 2), (3971, 2), (5031, 2), (5051, 2), (5059, 2), (5067, 2)]
+one archived 7557 baseline 7564 paired 7565
+archive to baseline missing 24 additional 31
+[((1, 'linear_residual'), 9), ((1, 'unresolved_line_search'), 3), ((2, 'skip'), 12)]
+archive to paired missing 24 additional 32
+[((1, 'linear_residual'), 9), ((1, 'unresolved_line_search'), 3), ((2, 'skip'), 12)]
+additional pairs [(1372, 2)]
+two archived 7367 baseline 7396 paired 7397
+archive to baseline missing 30 additional 59
+[((1, 'linear_residual'), 15), ((2, 'skip'), 15)]
+archive to paired missing 30 additional 60
+[((1, 'linear_residual'), 15), ((2, 'skip'), 15)]
+additional pairs [(3034, 2)]
+three archived 2419 baseline 2418 paired 2419
+archive to baseline missing 15 additional 14
+[((1, 'linear_residual'), 6), ((1, 'unresolved_line_search'), 1), ((2, 'skip'), 7), ((2, 'unresolved_line_search'), 1)]
+archive to paired missing 15 additional 15
+[((1, 'linear_residual'), 6), ((1, 'unresolved_line_search'), 1), ((2, 'skip'), 7), ((2, 'unresolved_line_search'), 1)]
+additional pairs [(1599, 2)]

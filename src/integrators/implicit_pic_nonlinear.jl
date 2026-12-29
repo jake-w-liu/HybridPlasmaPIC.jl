@@ -420,6 +420,31 @@ function _implicit_em_axial_projection_miss(w)
     return false
 end
 
+# Two equal-weight markers with opposite opening and predicted velocities
+# can move together at the boundary of the one-spacing search. For a common
+# displacement d from ±u, their combined kinetic change relative to the
+# prediction is m*w*d². An independent shift would retain a term in u*d.
+function _implicit_em_opposite_pair(ps, peak, native, offset, spacing)
+    a = b = 0
+    for p in eachindex(ps.weight)
+        ps.weight[p] == peak || continue
+        if iszero(a)
+            a = p
+        elseif iszero(b)
+            b = p
+        else
+            return nothing
+        end
+    end
+    iszero(b) && return nothing
+    v, u = ps.v[1][a], native[offset+a]
+    !iszero(v) && ps.v[1][b] == -v && native[offset+b] == -u || return nothing
+    # At this magnitude subtracting the shifted and original predictions
+    # is exact, so two rounded differences cannot conceal unequal shifts.
+    abs(u) >= 2spacing && abs(u - v) == 2spacing || return nothing
+    return (offset + a, offset + b)
+end
+
 # For two counterstreaming clouds a coherent shift can miss a change
 # in the charge distribution that enters the nonuniform current.
 # Try the two signs of motion independently at the highest weight in
@@ -484,12 +509,18 @@ function _implicit_em_axial_beams!(
                 old = ps.v[1][p]
                 ps.weight[p] == peak && !iszero(old) && abs(native[k+p] - old) > 2spacing
             end
-        active || continue
+        # Keep the independent shifts for resolved streams. At exactly
+        # two spacings only an equal displacement of a balanced pair is tried.
+        pair =
+            !active && T === Float32 ? _implicit_em_opposite_pair(ps, peak, native, k, spacing) :
+            nothing
+        active || pair !== nothing || continue
         # Equal shifts first. Opposite streams of equal weight and speed
         # then cancel the leading change in kinetic energy.
         directions = ((0, 0), (1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1))
         for (left, right) in directions
             opening && !try_native && return
+            pair !== nothing && left != right && continue
             st.controls.max_linear - (w.linear_iterations - start) >= 3 || return
             probes < 16 || return
             if left == right == 0
@@ -503,7 +534,7 @@ function _implicit_em_axial_beams!(
                 ps.weight[p] == peak || continue
                 i = k + p
                 old, t = ps.v[1][p], native[i]
-                !iszero(old) && abs(t - old) > 2spacing || continue
+                pair !== nothing || (!iszero(old) && abs(t - old) > 2spacing) || continue
                 target = t + (old > 0 ? right : left) * spacing
                 isfinite(target) && 0 < abs(target - t) <= spacing || continue
                 mean = _implicit_pic_mean_value(old, target)
@@ -527,6 +558,10 @@ function _implicit_em_axial_beams!(
                 u[i] = _implicit_pic_shifted(w.z[i], one(T), A.scale[i], delta[i], nearest)
             end
             all(isfinite, u) && all(isfinite, delta) || continue
+            if pair !== nothing
+                a, b = pair
+                u[a] - native[a] == u[b] - native[b] == left * spacing || continue
+            end
             _implicit_hybrid_linear_tick!(st)
             _implicit_pic_residual!(f, st, u)
             _implicit_em_axial_blocked(st, nearest) && continue
