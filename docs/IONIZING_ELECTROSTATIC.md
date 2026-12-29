@@ -1278,6 +1278,12 @@ When only some velocity components are nonzero, each line or plane
 parallel to those moving axes balances independently. Moving stock
 between two such regions would change which primaries can react.
 Earlier spatial remaps enter the restart through that saved inventory.
+For an unforced cold population with one drift and no earlier
+withdrawals, the inventory in each region must remain within its
+initial extrema, allowing for rounding. This also applies to cold
+moment transport, whose remainder can accumulate in a carrier in
+another region. [The two-line comparison](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/README.md)
+shows why using the extrema of the whole box would be insufficient.
 Independent Maxwellian cells instead retain the sampled cell and target
 velocity for each birth. Restore retallies each cell's latest and cumulative
 withdrawals from the retained birth weights and checks the remaining moments

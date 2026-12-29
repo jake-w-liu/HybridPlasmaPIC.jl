@@ -1,0 +1,64 @@
+version=1.13.5 threads=1 BLAS=1 pkg=<checkout>\src\HybridPlasmaPIC.jl
+mode=cells T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  9.896146 seconds (18.70 M allocations: 1004.074 MiB, 3.11% gc time, 99.33% compilation time)
+mode=moments T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  1.548265 seconds (4.78 M allocations: 256.601 MiB, 95.90% compilation time)
+mode=cells T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  7.468854 seconds (25.41 M allocations: 1.332 GiB, 6.51% gc time, 99.18% compilation time)
+mode=moments T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  1.241229 seconds (3.78 M allocations: 205.813 MiB, 95.96% compilation time)
+version=1.13.5 threads=1 BLAS=1 pkg=<checkout>\src\HybridPlasmaPIC.jl
+mode=cells T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  4.770426 seconds (9.37 M allocations: 513.751 MiB, 2.29% gc time, 98.86% compilation time)
+mode=moments T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  0.701139 seconds (2.01 M allocations: 110.216 MiB, 91.48% compilation time)
+mode=cells T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  5.721323 seconds (16.95 M allocations: 928.440 MiB, 6.03% gc time, 99.08% compilation time)
+mode=moments T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin refused corrupted file with destination intact and exact recovery
+  .arc refused corrupted file with destination intact and exact recovery
+  0.806722 seconds (1.80 M allocations: 100.060 MiB, 14.63% gc time, 91.86% compilation time)
+history=impact Float64 step=384 births=8 retired=0 threads=1 RSSmax=1221451776
+passed <scratch>/r561stock\history-impact-Float64 raw and archive continuation
+history=elastic Float64 step=384 births=12 retired=10 threads=1 RSSmax=1226838016
+passed <scratch>/r561stock\history-elastic-Float64 raw and archive continuation
+history=recycle Float64 step=384 births=17 retired=31 threads=1 RSSmax=1349390336
+passed <scratch>/r561stock\history-recycle-Float64 raw and archive continuation
+history=exhaust Float64 step=384 births=15 retired=0 threads=1 RSSmax=1349390336
+passed <scratch>/r561stock\history-exhaust-Float64 raw and archive continuation
+history=cells Float64 step=384 births=20 retired=0 threads=1 RSSmax=1349390336
+passed <scratch>/r561stock\history-cells-Float64 raw and archive continuation
+history=cellwarm Float64 step=384 births=33 retired=0 threads=1 RSSmax=1349390336
+passed <scratch>/r561stock\history-cellwarm-Float64 raw and archive continuation
+Sys.maxrss() = 0x0000000052aa1000
+exit = 0

@@ -265,6 +265,44 @@ function _ionizing_es_transport_region(velocity, index::NTuple{D,Int}) where {D}
     return ntuple(d -> iszero(velocity[d]) ? index[d] : 1, Val(D))
 end
 
+# An unforced cold gas with one velocity cannot acquire a new extremum
+# by translation. In a cold-stock sweep each cell differs from its
+# convex combination by the difference of two downward rounding errors.
+# Each is at most 2^-127 times the region's weight, and they cancel on
+# a uniform region. The moment remap rounds only once per step, but its
+# carrier may take the remainders from every cell in the box.
+function _ionizing_es_check_cold_mixing(
+    shape::NTuple{D,Int},
+    velocity,
+    steps,
+    initial,
+    opening;
+    moments = false,
+) where {D}
+    regions = _ionizing_es_transport_region(velocity, shape)
+    axes_moved = count(d -> regions[d] != shape[d], 1:D)
+    factor = _exact_binary_scale(steps, 1 - _IONIZING_ES_STOCK_BITS)
+    global_error = moments ? factor * sum(initial) : zero(_IonizingESQ)
+    seeds, saved = reshape(initial, shape), reshape(opening, shape)
+    for region in CartesianIndices(regions)
+        cells = ntuple(Val(D)) do d
+            iszero(velocity[d]) ? (region[d]:region[d]) : (1:shape[d])
+        end
+        start = view(seeds, cells...)
+        lo, hi = extrema(start)
+        margin = moments || lo == hi ? global_error : factor * axes_moved * sum(start)
+        values = view(saved, cells...)
+        if moments && prod(regions) > 1
+            abs(sum(values) - sum(start)) <= global_error ||
+                throw(ArgumentError("cold cell transport changed a region's mass"))
+        end
+        low, high = extrema(values)
+        lo - margin <= low && high <= hi + margin ||
+            throw(ArgumentError("periodic transport cannot concentrate or dilute this cold gas"))
+    end
+    return nothing
+end
+
 function _ionizing_es_validate_cell_reservoir(
     phase,
     reservoir::_IonizingESCellReservoir{T},
@@ -341,6 +379,18 @@ function _ionizing_es_validate_cell_reservoir(
                 j -> transport_opening[j] == _exact_rational(stock[j].inventory),
                 eachindex(transport_opening),
             ) || throw(ArgumentError("initial pre-translation stock differs from its seeds"))
+        elseif step > 2 &&
+               history.used == history.last_used &&
+               phase.total == phase.last &&
+               reservoir.supply === nothing
+            initial = [_exact_rational(row.inventory) for row in stock.rows]
+            _ionizing_es_check_cold_mixing(
+                g.n,
+                transport.velocity,
+                step - 1,
+                initial,
+                transport_opening,
+            )
         end
         displacement = _ionizing_es_cell_displacement(g, transport.velocity, dt)
         _ionizing_es_translate_cells(transport_opening, g.n, displacement), supplied

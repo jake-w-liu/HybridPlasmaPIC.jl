@@ -1,0 +1,52 @@
+version=1.13.5 threads=1 BLAS=1 pkg=<checkout>\src\HybridPlasmaPIC.jl
+mode=cells T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  9.976796 seconds (18.75 M allocations: 1007.173 MiB, 3.85% gc time, 99.12% compilation time)
+mode=moments T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  1.740694 seconds (4.79 M allocations: 257.554 MiB, 3.03% gc time, 95.18% compilation time)
+mode=cells T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  7.289657 seconds (25.21 M allocations: 1.322 GiB, 4.93% gc time, 99.00% compilation time)
+mode=moments T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  1.269992 seconds (3.78 M allocations: 206.646 MiB, 93.60% compilation time)
+version=1.13.5 threads=1 BLAS=1 pkg=<checkout>\src\HybridPlasmaPIC.jl
+mode=cells T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  5.031552 seconds (9.39 M allocations: 514.178 MiB, 4.07% gc time, 98.40% compilation time)
+mode=moments T=Float64 seed=17 draws=[0.8449674943652021, 0.6690098747921803, 0.6860866343487287, 0.3626056620092022] p=0.2591817793182821 p_tampered=0.45118836390597356
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  0.745781 seconds (1.97 M allocations: 108.627 MiB, 89.40% compilation time)
+mode=cells T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  5.450986 seconds (16.78 M allocations: 918.874 MiB, 4.75% gc time, 98.67% compilation time)
+mode=moments T=Float32 seed=17 draws=Float32[0.8449675, 0.66900986, 0.6860866, 0.36260563] p=0.2591818 p_tampered=0.4511884
+  .bin valid unchanged => step 4 births 0 nextid 3
+  .arc valid unchanged => step 4 births 0 nextid 3
+  .bin accepted impossible history => step 4 births 1 nextid 5
+  .arc accepted impossible history => step 4 births 1 nextid 5
+  0.702648 seconds (1.75 M allocations: 97.453 MiB, 88.93% compilation time)
+Sys.maxrss() = 0x0000000049c9d000
+exit = 0

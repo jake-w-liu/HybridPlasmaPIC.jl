@@ -382,3 +382,55 @@ end
     step!(run..., 1 / 4)
     @test (run[1].last.events, run[1].nextid) == (0, 3)
 end
+
+@testset "Transport alone cannot concentrate a moving cold gas" begin
+    g = FourierGrid((4, 2), (1.0, 1.0))
+    wind = (1, 0, 0)
+    for first_row in ([1, 1, 1, 1], [1, 7 / 8, 9 / 8, 1]), moments in (false, true)
+        # The second row has a broader range but cannot mix with the first.
+        weights = [first_row; 4; 0; 4; 0]
+        gas = if moments
+            (
+                neutral_cell_baths = [
+                    (inventory = w, velocity = wind, thermal_energy = 0) for w in weights
+                ],
+                neutral_cell_bath_transport = :ballistic_moments,
+            )
+        else
+            (
+                neutral_cells = stock(weights, fill(wind, 8)),
+                neutral_cell_transport = :ballistic_periodic,
+            )
+        end
+        run = started(
+            g,
+            together(g, [(1 / 8, 1 / 8)]; speed = 0);
+            gas...,
+            rng = Xoshiro(17),
+            cross_section = 0.15,
+            E_iz = 1 / 8,
+        )
+        foreach(_ -> step!(run..., 1 / 4), 1:3)
+        @test iszero(first(run).total.events)
+        # Change the opening and closing weights together so that the last
+        # one-cell shift, regional budgets and final random draw still agree.
+        function concentrate(saved)
+            bad = deepcopy(saved)
+            before = Q[1, 0, 2, 1]
+            after = circshift(before, 1)
+            if moments
+                parcel(w) = (mass = 5w, energy = 5w / 2, momentum = (5w, Q(0), Q(0)))
+                bad.cell_bath_transport_opening[1:4] .= parcel.(before)
+                bad.cell_bath_remaining[1:4] .= parcel.(after)
+            else
+                bad.cell_transport_opening[1:4] .= before
+                bad.cell_reservoir_phase.opening[1:4] .= after
+            end
+            return bad
+        end
+        check_damage(run, "concentrate" => concentrate)
+        # Draw 0.3626 exceeds 1-exp(-0.3) but falls below 1-exp(-0.6).
+        step!(run..., 1 / 4)
+        @test (first(run).last.events, first(run).nextid) == (0, 3)
+    end
+end

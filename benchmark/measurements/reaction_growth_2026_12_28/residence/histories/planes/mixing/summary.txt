@@ -1,0 +1,4 @@
+before 16 valid continuations, 16 edited records accepted
+after 16 valid continuations, 16 edited records refused
+6 histories at 384 steps with both formats and 13 further steps
+7370 registered assertions

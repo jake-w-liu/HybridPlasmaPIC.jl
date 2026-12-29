@@ -106,6 +106,39 @@ function _ionizing_es_replay_cell_maxwell_transport(
         before == expected ||
             throw(ArgumentError("stationary cell Maxwellian inventory differs before transport"))
     end
+    # Identical packets translate to identical moments before projection,
+    # regardless of the missing first interval. This remains true at later
+    # times if projection was exact and there have been no withdrawals.
+    if s.step > 1 && all(==(first(bath.initial)), bath.initial)
+        projected = _ionizing_es_bound_cell_maxwell(bath.initial)
+        if s.step == 2 || (isempty(older.by_cell) && projected == bath.initial)
+            for (j, debit) in older.by_cell
+                projected[j] = _ionizing_es_maxwell_combine(-, projected[j], debit)
+            end
+            before == projected ||
+                throw(ArgumentError("periodic transport cannot concentrate a uniform cell bath"))
+        end
+    end
+    if s.step > 1 && isempty(older.by_cell)
+        # A cold common drift remains cold after mixing. Different drifts
+        # or warm packets can physically concentrate in a receiving cell.
+        occupied = findfirst(row -> !iszero(row.inventory), bath.rows)
+        if occupied !== nothing
+            velocity = bath.rows[occupied].velocity
+            coherent(row) =
+                iszero(row.inventory) || (iszero(row.thermal_energy) && row.velocity == velocity)
+            if all(coherent, bath.rows)
+                _ionizing_es_check_cold_mixing(
+                    st.inner.g.n,
+                    velocity,
+                    s.step - 1,
+                    map(row -> row.mass, bath.initial),
+                    map(row -> row.mass, before);
+                    moments = true,
+                )
+            end
+        end
+    end
     opening = [_ionizing_es_cell_maxwell_state(T, row) for row in before]
     translated = _ionizing_es_translate_cell_maxwell(st.inner.g, opening, s.inner.last_dt)
     z = _ionizing_es_maxwell_zero_debit()

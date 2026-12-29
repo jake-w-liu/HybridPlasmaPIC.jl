@@ -2446,6 +2446,10 @@ The [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/a4704b93-6.4.1
 
 The first eight-rank development run exposed an invalid MPI test shape. A three-cell axis could not span the four partitions after transpose. Repeating the pulse at the same spacing retains its exact derivative and both threshold decisions. With the corrected fixture and endpoint sum remainder the [eight-rank run](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/r558r8.txt) passed 17,062 assertions on one host.
 
+#### Local reproduction after the incomplete review 235
+
+The [cold transport comparison](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/README.md) confirmed 16 false acceptances across raw and archive restore. Restricting concentration to the extrema of each moving region stopped those extra births and preserved valid continuation. This evidence verifies the specific repair. Another independent review found a different rearrangement inside the same extrema.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
