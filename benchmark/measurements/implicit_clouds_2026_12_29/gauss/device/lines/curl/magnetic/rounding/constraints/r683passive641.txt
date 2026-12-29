@@ -1,0 +1,9 @@
+[testset] depth=2 seconds=22.0 compile=16.9 name=Gauss and continuity on one Fourier pair
+[testset] depth=2 seconds=17.1 compile=12.4 name=Maxwell bounds with and without a neutral tracer
+[testset] depth=1 seconds=60.0 compile=30.9 name=device/cuda_implicit_em_pairs.jl
+[testset] depth=2 seconds=16.0 compile=9.4 name=Passive tracers cannot remove the weak vacuum impulse
+[testset] depth=1 seconds=17.9 compile=11.3 name=device/cuda_implicit_em_passive.jl
+[testset] depth=0 seconds=78.4 compile=42.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  552    552  1m18.4s
+exit = 0

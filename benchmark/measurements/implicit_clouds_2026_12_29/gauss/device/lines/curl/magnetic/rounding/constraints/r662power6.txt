@@ -1,0 +1,34 @@
+VERSION = v"1.13.6"
+pkgversion(CUDA) = v"6.6.0"
+pathof(HybridPlasmaPIC) = "<scratch>\\r659-src\\src\\HybridPlasmaPIC.jl"
+marker = false
+power = 48
+accepted = 2
+bad = 16
+firstbad = (power = 48, q = 11, pl = 2, marker = false, budget = 2, orientation = 1, schema = 4, iterations = 1, exactE = false, faraday = 3.53504280555788e-13, ampere = 9.675787157510104e-24, divB = 2.745847523088426e-27, reported = (0.0, 9.675787157510103e-24, 4.5093929068455085e-27))
+marker = false
+power = 24
+accepted = 2
+bad = 16
+firstbad = (power = 24, q = 11, pl = 2, marker = false, budget = 2, orientation = 1, schema = 4, iterations = 1, exactE = false, faraday = 3.53504280555788e-13, ampere = 9.675787157510138e-24, divB = 4.606767699791951e-20, reported = (0.0, 9.675787157510138e-24, 7.565505882701498e-20))
+marker = false
+power = 0
+accepted = 2
+bad = 4
+firstbad = (power = 0, q = 11, pl = 1, marker = false, budget = 2, orientation = 1, schema = 4, iterations = 1, exactE = false, faraday = 1.0124307033067612e-13, ampere = 1.935157431502021e-23, divB = 0.0, reported = (0.0, 1.935157431502021e-23, 4.923121559937851e-15))
+marker = false
+power = 64
+accepted = 6
+bad = 0
+firstbad = nothing
+marker = true
+power = 64
+accepted = 2
+bad = 16
+firstbad = (power = 64, q = 11, pl = 2, marker = true, budget = 2, orientation = 1, schema = 4, iterations = 1, exactE = false, faraday = 3.53504280555788e-13, ampere = 9.675787157510104e-24, divB = 4.1898308152594393e-32, reported = (0.0, 9.675787157510103e-24, 6.880787516548933e-32))
+marker = true
+power = 48
+accepted = 2
+bad = 16
+firstbad = (power = 48, q = 11, pl = 2, marker = true, budget = 2, orientation = 1, schema = 4, iterations = 1, exactE = false, faraday = 3.53504280555788e-13, ampere = 9.675787157510104e-24, divB = 2.745847523088426e-27, reported = (0.0, 9.675787157510103e-24, 4.5093929068455085e-27))
+exit = 0

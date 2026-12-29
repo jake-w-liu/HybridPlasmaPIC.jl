@@ -1,0 +1,8 @@
+VERSION = v"1.13.6"
+pkgversion(CUDA) = v"6.4.1"
+pathof(HybridPlasmaPIC) = "<scratch>\\r659-src\\src\\HybridPlasmaPIC.jl"
+r = (kind = :gauss, j = 96, offset = 0, g0 = 402.87552506363795, e0 = [79.39136094073805, 79.39136094073804, -158.78272188147608])
+r = (kind = :continuity, j = 69, offset = 0, g0 = 195.24921669931047, g = 195.24921669931047, r = 390.49843339862093, reported = (128.0, 256.0), e0 = [57.06254067615547, 57.06254067615547, -114.12508135231094], J = [114.12508135231094, 114.12508135231094, -228.25016270462189])
+facts = Dict(:steprefuse => 12, :initrefuse => 20, :ok => 9, :continuity => 19, :gauss => 27)
+facts = Dict(:initrefuse => 158, :ok => 22)
+exit = 0

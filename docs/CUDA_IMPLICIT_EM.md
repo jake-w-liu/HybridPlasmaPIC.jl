@@ -249,8 +249,8 @@ also has a magnetic component smaller than Float32 can store.
 The independent tests bound the absolute error in all components
 and check that the representable transverse impulse survives.
 
-With no markers and zero background charge, the first midpoint
-iterate uses the opening fields to form both curls. It gives
+With zero background charge and no charged markers, the first
+midpoint iterate uses the opening fields to form both curls. It gives
 `E₁ = E₀ + h c² curl B₀` and `B₁ = B₀ − h curl E₀`.
 Line offsets are removed separately for each derivative. The
 device can use this estimate when `(h c kmax / 2)² ≤ √ε`, where
@@ -264,18 +264,25 @@ and bounds the omitted feedback using `h kmax √(3N) / 2` times
 the largest component of ΔE or c²ΔB on N cells. If either
 estimate exceeds half the nonlinear tolerance, the coupled
 inverse supplies the first trial. In less extreme boxes the
-inverse always comes first. A refused first trial can use the
-other proposal only within the configured iteration limit.
+inverse always comes first. A [neutral tracer](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/rounding/constraints/README.md#neutral-tracers)
+follows the same field policy as an empty box. Its particle
+path and velocity checks still apply. A refused first trial
+can use the other proposal only within the configured
+iteration limit.
 A storage retry applies only to field underflow. Every accepted
 trial must still satisfy all endpoint, current, constraint and
 work checks. There is no retry on a nonfinite certificate.
 
-For a box in the first regime with exactly three points on
-each axis, every nonconstant mode on each line belongs to one
-conjugate pair. The derivative is k times the right neighbor
-minus the left neighbor, divided by √3. The GPU uses this
-formula on each physical line for the proposal and checks both
-endpoint equations independently with directed rounding. The
+With exactly three points on each axis, every nonconstant
+mode on each line belongs to one conjugate pair. The derivative
+is the right neighbor minus the left neighbor, multiplied by
+k/√3. The GPU uses this formula for the line proposal and
+[independently checks the endpoints](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/rounding/constraints/README.md)
+at every aspect ratio, including charged populations. Both
+Maxwell equations, Gauss’s law, magnetic divergence and
+continuity must meet the original limits with directed rounding.
+Initialization also checks the two field divergences. A stored
+state that fails a direct check cannot be restored. The
 [isolated pulse study](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/README.md#isolated-pulses-with-one-conjugate-pair)
 compares all three-dimensional curl components after projection.
 In the two-dimensional sweep, 96 of 180 cases passed at each

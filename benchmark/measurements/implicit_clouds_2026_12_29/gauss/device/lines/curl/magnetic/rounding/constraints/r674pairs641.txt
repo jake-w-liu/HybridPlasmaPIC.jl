@@ -1,0 +1,7 @@
+[testset] depth=2 seconds=22.9 compile=17.7 name=Gauss and continuity on one Fourier pair
+[testset] depth=2 seconds=18.7 compile=13.9 name=Maxwell bounds with and without a neutral tracer
+[testset] depth=1 seconds=63.0 compile=33.1 name=device/cuda_implicit_em_pairs.jl
+[testset] depth=0 seconds=63.5 compile=33.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |   72     72  1m03.5s
+exit = 0

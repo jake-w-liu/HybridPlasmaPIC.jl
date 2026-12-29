@@ -2878,6 +2878,24 @@ three on both versions. Both passed 923 device tests. The
 independent review was interrupted after reporting the numerical
 findings and does not count as a clean pass.
 
+P18, A259 follow-up. [Endpoint differences](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/rounding/constraints/README.md)
+on three-point axes exposed 68 accepted electric pulses beyond
+the Maxwell bounds in a 108-case sweep. An independent charge
+exchange also exposed 27 initial Gauss and 19 continuity
+violations. Direct device checks removed all 114 on each CUDA
+version. The same nine valid charge exchanges survived. Valid
+diagonal magnetic openings increased from 22 to 43 out of 180.
+All 72 registered checks passed per release. A larger odd
+mesh still needs separate qualification.
+
+P18, A265. [Neutral tracers](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/curl/magnetic/rounding/constraints/README.md#neutral-tracers)
+changed the vacuum proposal order. With the inverse first,
+eight cases refused and 16 lost a weak magnetic impulse per
+release. Giving neutral tracers the same proposal order as
+empty boxes and initializing screened midpoint slots restored
+all 32 comparisons. Each release passed 552 checks including
+the preceding 72. This verifies a 3 × 3 and 5 × 3 pulse family.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

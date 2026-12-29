@@ -128,7 +128,9 @@ constant in z, which must survive initialization unchanged.
 
 The independent follow-up found further failures with different
 length ratios, neutral tracers and transverse magnetic seeds.
-Those cases need separate verification.
+The [three-point checks](rounding/constraints/README.md) cover
+the first two, and the [projection study](projection/README.md)
+checks the magnetic seeds.
 
 ## Reproduction
 

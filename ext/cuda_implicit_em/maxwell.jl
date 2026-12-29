@@ -795,13 +795,18 @@ end
 # On three points the Fourier derivative contains one conjugate
 # pair. Each row is k/sqrt(3) times the difference of its neighbors.
 # Work on each physical line to avoid mixing roundoff between lines.
+@inline function _cpem_neighbors(field, axis, i)
+    stride_d = stride(field, axis)
+    position = ((i - 1) ÷ stride_d) % 3
+    left = i + (position == 0 ? 2 : -1) * stride_d
+    right = i + (position == 2 ? -2 : 1) * stride_d
+    return left, right
+end
+
 @inline function _cpem_pair_delta(fields, wave, component, axis, i)
     axis > length(wave) && return _ciy_exact(0.0)
     @inbounds begin
-        stride_d = stride(first(fields), axis)
-        position = ((i - 1) ÷ stride_d) % 3
-        left = i + (position == 0 ? 2 : -1) * stride_d
-        right = i + (position == 2 ? -2 : 1) * stride_d
+        left, right = _cpem_neighbors(first(fields), axis, i)
         a = _cpem_delta(fields[component][right], fields[component][left])
         b = _cpem_delta(fields[component+6][right], fields[component+6][left])
         return _ciy_scale(0.5 * Float64(wave[axis][2]), _ciy_compensated_add(a, b))
@@ -814,7 +819,10 @@ end
     off = d <= 3 ? 3 : 0
     a = _cpem_pair_delta(fields, wave, off + k, j, i)
     b = _cpem_pair_delta(fields, wave, off + j, k, i)
-    v = _ciy_difference(a, b)
+    return _cpem_pair_scale(_ciy_difference(a, b))
+end
+
+@inline function _cpem_pair_scale(v)
     # Enclose 1/sqrt(3) by a high part and one spacing about its tail.
     x = _ciy_compensated_add(
         _ciy_scale(0x1.279a74590331cp-1, v),
@@ -824,9 +832,34 @@ end
     return x[1], CUDA.sub_rm(x[2], error), CUDA.add_rp(x[3], error)
 end
 
-function _cpem_pair_defects!(status, fields, currents, wave, h, c2, count)
+# Combine the signed terms before applying the common irrational
+# weight. A small divergence may be the difference of two large terms.
+@inline function _cpem_pair_divergence(fields, first_slot, wave, i)
+    total = _ciy_exact(0.0)
+    @inbounds for axis in eachindex(wave)
+        field = fields[first_slot+axis-1]
+        left, right = _cpem_neighbors(field, axis, i)
+        delta = _cpem_delta(field[right], field[left])
+        term = _ciy_scale(Float64(wave[axis][2]), delta)
+        total = _ciy_compensated_add(total, term)
+    end
+    return _cpem_pair_scale(total)
+end
+
+function _cpem_pair_defects!(status, fields, currents, r0, r1, wave, h, c2, count)
     i = _ch_index()
     if i <= count
+        @inbounds begin
+            g = _cpem_pair_divergence(fields, 7, wave, i)
+            d = _cpem_pair_divergence(fields, 10, wave, i)
+            gauss = _ciy_difference(g, _ciy_exact(Float64(r1[i])))
+            _cpem_max!(status, 7, _ciy_abs_bound(gauss), i)
+            _cpem_max!(status, 8, _ciy_abs_bound(d), i)
+            iszero(h) && return nothing
+            j = _cpem_pair_divergence(currents, 1, wave, i)
+            continuity = _ciy_compensated_add(_cpem_delta(r1[i], r0[i]), _ciy_scale(h, j))
+            _cpem_max!(status, 9, _ciy_abs_bound(continuity), i)
+        end
         @inbounds for d = 1:6
             curl = _cpem_pair_curl(fields, wave, d, i)
             delta = _cpem_delta(fields[d+6][i], fields[d][i])
@@ -883,6 +916,9 @@ function _cpem_vacuum_trial!(
                 feedback = screen.gain * abs(delta) * (d <= 3 ? 1.0 : c2)
                 rounding = abs(CUDA.fma_rn(-scale, curl, delta))
                 if max(feedback, rounding) > screen.half || !isfinite(T(x))
+                    # A neutral tracer with a signed zero velocity can
+                    # still gather before the host reads this refusal.
+                    mid[d][i] = opening[d][i]
                     CUDA.atomic_or!(pointer(status, 4), Int64(1))
                     continue
                 end

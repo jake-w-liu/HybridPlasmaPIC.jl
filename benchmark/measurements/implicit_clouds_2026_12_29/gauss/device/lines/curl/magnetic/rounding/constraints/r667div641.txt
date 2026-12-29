@@ -1,0 +1,6 @@
+VERSION = v"1.13.6"
+pkgversion(CUDA) = v"6.4.1"
+pathof(HybridPlasmaPIC) = "<scratch>\\r667-src\\src\\HybridPlasmaPIC.jl"
+facts = Dict(:initrefuse => 44, :steprefuse => 34, :ok => 9)
+facts = Dict(:initrefuse => 137, :ok => 43)
+exit = 0

@@ -1,0 +1,20 @@
+(VERSION = v"1.13.6", cuda = v"6.6.0", cufft = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+(T = Float32, case = :wave, budget = 1, earlier = true, schema = 4, iterations = 1, ampere = 5.043594089831053e-8, faraday = 4.436212686087515e-8)
+(T = Float32, case = :wave, budget = 1, earlier = false, schema = 7, iterations = 1, ampere = 5.043594089831053e-8, faraday = 4.436212686087515e-8)
+(T = Float32, case = :wave, budget = 2, earlier = true, schema = 4, iterations = 1, ampere = 5.043594089831053e-8, faraday = 4.436212686087515e-8)
+(T = Float32, case = :wave, budget = 2, earlier = false, schema = 7, iterations = 1, ampere = 5.043594089831053e-8, faraday = 4.436212686087515e-8)
+(T = Float32, case = :pulse, budget = 1, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float32, case = :pulse, budget = 1, earlier = false, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float32, case = :pulse, budget = 2, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float32, case = :pulse, budget = 2, earlier = false, schema = 7, iterations = 2, ampere = 2.0778596840838607e-14, faraday = 8.933084343510338e-10)
+(T = Float64, case = :wave, budget = 1, earlier = true, schema = 4, iterations = 1, ampere = 7.690356067888135e-17, faraday = 0.0)
+(T = Float64, case = :wave, budget = 1, earlier = false, schema = 7, iterations = 1, ampere = 7.690356067888135e-17, faraday = 0.0)
+(T = Float64, case = :wave, budget = 2, earlier = true, schema = 4, iterations = 1, ampere = 7.690356067888135e-17, faraday = 0.0)
+(T = Float64, case = :wave, budget = 2, earlier = false, schema = 7, iterations = 1, ampere = 7.690356067888135e-17, faraday = 0.0)
+(T = Float64, case = :pulse, budget = 1, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float64, case = :pulse, budget = 1, earlier = false, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float64, case = :pulse, budget = 2, earlier = true, msg = "CUDA implicit EM Maxwell residual exceeds tolerance")
+(T = Float64, case = :pulse, budget = 2, earlier = false, schema = 7, iterations = 2, ampere = 2.3068874257491362e-30, faraday = 2.4155342021217975e-27)
+Test Summary:                                       | Pass  Total   Time
+Vacuum field comparisons at fixed iteration budgets |   68     68  26.5s
+exit = 0

@@ -485,6 +485,8 @@ function _cpem_constraints(s; trial = false, endpoint = nothing, retry = false, 
                 length(f.rho),
                 (opening.E..., opening.B..., f.E..., f.B...),
                 f.J,
+                opening.rho,
+                f.rho,
                 s.g.k,
                 h,
                 c2,
@@ -494,7 +496,14 @@ function _cpem_constraints(s; trial = false, endpoint = nothing, retry = false, 
         end
         line_result = _cpem_constraints(s; retry)
         line_result === nothing && return nothing
-        ampere, faraday, _, _, _ = line_result
+        ampere, faraday, gauss, divB, continuity = line_result
+        if pair
+            atol = s.configuration.constraint_atol
+            r > atol && (r = continuity)
+            if max(g, d) > atol
+                g, d = gauss, divB
+            end
+        end
         # Preserve a passing receipt for exact replay. Historical mean
         # checks also use the Ampere slot and must remain binding.
         if max(e, b) > limit && !s.legacy && !s.rounded_sum
@@ -506,7 +515,7 @@ function _cpem_constraints(s; trial = false, endpoint = nothing, retry = false, 
         throw(ArgumentError("CUDA implicit EM Maxwell residual exceeds tolerance"))
     end
     atol = s.configuration.constraint_atol
-    if endpoint !== nothing && signbit(velocity)
+    if endpoint !== nothing && !pair && signbit(velocity)
         # Remove large offsets before taking the three divergences.
         # Retain the original receipt for exact replay when both
         # checks pass. The Maxwell rows were checked independently.
@@ -580,12 +589,7 @@ function _cpem_opening!(s, rows, initial)
     )
     duration = _cpem_interval(s) ? s.interval.dt : s.dt
     h = report === nothing ? 0.0 : Float64(_cpem_fast(duration, s.n_sub))
-    pair =
-        report !== nothing &&
-        s.vacuum_lines &&
-        all(==(3), s.configuration.n) &&
-        _cpem_vacuum_order(s, _cpem_fast(duration, s.n_sub)) == 1
-    residuals = _cpem_certificate!(s, opening, f, h, Float64(s.configuration.c)^2; pair)
+    residuals = _cpem_certificate!(s, opening, f, h, Float64(s.configuration.c)^2)
     if report !== nothing
         (; ampere, faraday, gauss, magnetic_divergence, continuity) = report
         isequal(residuals, (ampere, faraday, gauss, magnetic_divergence, continuity)) ||
@@ -619,8 +623,7 @@ function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
             seed = (; s.fields.E, s.fields.B, f.rho)
             c2 = Float64(s.configuration.c)^2
             _cpem_solve!(s, s.fourier, seed, f, 0.0, c2)
-            _cpem_check!(s, s.fourier, seed, f, 0.0, c2)
-            _cpem_constraints(s)
+            _cpem_certificate!(s, seed, f, 0.0, c2)
             (m, Tuple[_cx_binding(ps) for ps in rows], _cpem_relaxation(s, rows)...)
         end
         s.fields, s.candidate = s.candidate, s.fields
@@ -855,14 +858,15 @@ end
 # A schema 1 receipt records curls of the rounded midpoint fields. Preserve
 # that exact replay comparison and independently require the endpoint
 # residuals to pass. Both passes must meet the same tolerances.
-function _cpem_certificate!(s, opening, f, h, c2; trial = false, retry = false, pair = false)
+function _cpem_certificate!(s, opening, f, h, c2; trial = false, retry = false)
+    pair = all(==(3), s.configuration.n)
     legacy = s.legacy && !iszero(h)
     _cpem_check!(s, s.fourier, opening, f, h, c2, legacy)
-    endpoint = iszero(h) ? nothing : (opening, f, h, c2)
+    endpoint = iszero(h) && !pair ? nothing : (opening, f, h, c2)
     report = _cpem_constraints(s; trial, endpoint, retry, pair)
     if legacy && report !== nothing
         _cpem_check!(s, s.fourier, opening, f, h, c2)
-        _cpem_constraints(s; endpoint)
+        _cpem_constraints(s; endpoint, pair)
     end
     return report
 end
@@ -883,7 +887,7 @@ end
 function _cpem_vacuum_order(s, h)
     cfg = s.configuration
     !s.legacy && !s.rounded_sum && iszero(cfg.background_charge) || return 0
-    all(p -> isempty(p.weight), s.species) || return 0
+    all(p -> isempty(p.weight) || iszero(p.q), s.species) || return 0
     high, low = _cpem_wave_scale(cfg)
     (Float64(h) * Float64(cfg.c) * high)^2 <= 4sqrt(eps(typeof(h))) || return 0
     # If the wave scales span all binary64 significand bits, a single
@@ -895,7 +899,7 @@ end
 
 function _cpem_propose!(s, dt, active, kicks, gain, lines = 0)
     cfg = s.configuration
-    pair = lines == 1 && all(==(3), cfg.n)
+    pair = all(==(3), cfg.n)
     midpoints = map(w -> _cx_chart(s, w.xmid, w, :middle), active.motion)
     positions = map(eachindex(active.motion)) do i
         m = active.motion[i]
@@ -911,7 +915,7 @@ function _cpem_propose!(s, dt, active, kicks, gain, lines = 0)
         retry = lines != 0 && i == 1 && cfg.max_iterations >= 2
         coupled = lines != i
         if !coupled
-            # In an empty vacuum the predictor status is idle. Before
+            # Neutral tracers have zero velocity residual. Before
             # choosing a line estimate for the first trial, compare its
             # feedback with the budget. The spectral curl has 2-norm at
             # most kmax, and a three-vector on N cells has 2-norm at
@@ -956,7 +960,7 @@ function _cpem_propose!(s, dt, active, kicks, gain, lines = 0)
         # Reuse the certificate status read before copying any work back.
         _cpem_enqueue_work!(s, first, midpoints, h, c2, active)
         residuals =
-            _cpem_certificate!(s, active.fields, active.candidate, h, c2; trial = true, retry, pair)
+            _cpem_certificate!(s, active.fields, active.candidate, h, c2; trial = true, retry)
         residuals === nothing && continue
         ampere, faraday, gauss, magnetic_divergence, continuity = residuals
         return (; iterations = i, velocity, ampere, faraday, gauss, magnetic_divergence, continuity)
