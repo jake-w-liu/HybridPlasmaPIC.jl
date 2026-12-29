@@ -1,0 +1,39 @@
+[testset] depth=2 seconds=3.2 compile=3.2 name=Every node gets its share, NGP() in 1 dimensions
+[testset] depth=2 seconds=2.2 compile=2.2 name=Every node gets its share, NGP() in 2 dimensions
+[testset] depth=2 seconds=1.9 compile=1.9 name=Every node gets its share, NGP() in 3 dimensions
+[testset] depth=2 seconds=1.0 compile=1.0 name=Every node gets its share, CIC() in 3 dimensions
+[testset] depth=2 seconds=1.0 compile=1.0 name=Every node gets its share, TSC() in 1 dimensions
+[testset] depth=2 seconds=1.6 compile=1.6 name=Refused arrays stay as they are
+[testset] depth=1 seconds=19.9 compile=19.5 name=coupling/deposit.jl
+[testset] depth=1 seconds=0.2 compile=0.1 name=coupling/metal_ngp_chart.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Moments are rounded once if the volume overflows
+[testset] depth=2 seconds=3.0 compile=3.0 name=A shape may have coefficients of any real type
+[testset] depth=2 seconds=1.6 compile=1.6 name=Pressure outside the range of its parts
+[testset] depth=2 seconds=2.8 compile=2.0 name=The moments of all species are rounded once, Float32
+[testset] depth=2 seconds=2.1 compile=1.4 name=The moments of all species are rounded once, Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=A complete gather rounds each component once in Float64
+[testset] depth=2 seconds=1.7 compile=1.7 name=Refused moments leave all arrays as they are
+[testset] depth=2 seconds=6.6 compile=6.5 name=Small signed sources at a common position
+[testset] depth=1 seconds=23.7 compile=21.7 name=coupling/moments.jl
+[testset] depth=1 seconds=1.5 compile=1.4 name=coupling/ngp_midpoints.jl
+[testset] depth=1 seconds=1.1 compile=1.0 name=coupling/shapes.jl
+[testset] depth=2 seconds=1.9 compile=1.9 name=Small spline tails on the negative periodic image in Float32
+[testset] depth=1 seconds=2.6 compile=2.5 name=coupling/spline_seams.jl
+[testset] depth=2 seconds=18.5 compile=18.3 name=Heat follows collisions in every step, nearest
+[testset] depth=2 seconds=13.5 compile=13.5 name=Heat follows collisions in every step, short
+[testset] depth=2 seconds=8.7 compile=8.6 name=Heat follows collisions in every step, linear
+[testset] depth=2 seconds=4.0 compile=3.9 name=Heat follows collisions in every step, friction_nearest
+[testset] depth=2 seconds=3.5 compile=3.5 name=Heat follows collisions in every step, friction_linear
+[testset] depth=2 seconds=2.8 compile=2.7 name=Heat follows collisions in every step, coulomb_nearest
+[testset] depth=2 seconds=2.5 compile=2.4 name=Heat follows collisions in every step, coulomb_linear
+[testset] depth=2 seconds=5.4 compile=5.4 name=Rounding may lower the entropy near equilibrium, NGP()
+[testset] depth=2 seconds=1.9 compile=1.8 name=Rounding may lower the entropy near equilibrium, CIC()
+[testset] depth=2 seconds=7.1 compile=6.8 name=No heat flows in a cold plasma or without logarithms, nearest
+[testset] depth=2 seconds=3.3 compile=3.0 name=No heat flows in a cold plasma or without logarithms, linear
+[testset] depth=2 seconds=6.4 compile=4.2 name=Restart
+[testset] depth=2 seconds=3.1 compile=3.0 name=Refused requests
+[testset] depth=1 seconds=81.8 compile=77.7 name=electrons/thermal_exchange.jl
+[testset] depth=0 seconds=131.0 compile=124.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4768   4768  2m11.0s
+exit = 0

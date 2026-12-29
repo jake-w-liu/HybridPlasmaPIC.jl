@@ -150,6 +150,35 @@ end
 Base.@propagate_inbounds @inline _particle_stencil(shape, ps, g, d, p) =
     _stencil1d(shape, _particle_cell_position(ps, g, d, p))
 
+# Adding a small negative periodic remainder to the full width can
+# erase the entire outside weight. Keep a signed distance to node n
+# instead, including the rounding in L/n. An exact translation keeps
+# the same arithmetic as its primary image.
+@inline function _periodic_spline_stencil(shape, x::T, L::T, h::T, n::Int) where {T}
+    z = 0 <= x < L ? x : rem(x, L)
+    iszero(z) && return _stencil1d(shape, zero(T))
+    z > 0 && return _stencil1d(shape, z / h)
+    primary, tail = _eft_fast_two_sum(L, z)
+    iszero(tail) && return _stencil1d(shape, primary / h)
+    origin = T(fma(-Float64(n), Float64(h), Float64(L)))
+    r = (origin + z) / h
+    base, weights = _stencil1d(shape, abs(r))
+    r < 0 && return n + 1 - base - length(weights), reverse(weights)
+    return base, weights
+end
+
+Base.@propagate_inbounds @inline function _particle_stencil(
+    shape::Union{CIC,TSC,PCS},
+    ps::ParticleSet{D,T},
+    g::FourierGrid{D,T},
+    d::Int,
+    p::Int,
+) where {D,T<:Union{Float32,Float64}}
+    x = ps.x[d][p]
+    isfinite(x) || throw(ArgumentError("particle position x[$d][$p] must be finite"))
+    return _periodic_spline_stencil(shape, x, g.L[d], g.dx[d], g.n[d])
+end
+
 # At a false half tie the exact gap may be smaller than the least
 # subnormal. With nearest rounding its negative sign still survives.
 @inline function _ngp_primary_node(x, h)

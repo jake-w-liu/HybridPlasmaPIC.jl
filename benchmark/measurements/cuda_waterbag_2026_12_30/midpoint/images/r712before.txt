@@ -1,0 +1,39 @@
+VERSION = v"1.13.6"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r696-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, shape = CIC(), x = -1.4901161f-8, node = 5, gathered = 0.0f0, deposited = 0.0f0)
+(T = Float32, shape = TSC(), x = -0.50000006f0, node = 4, gathered = 0.0f0, deposited = 0.0f0)
+(T = Float32, shape = PCS(), x = -1.4901161f-8, node = 4, gathered = 0.0f0, deposited = 0.0f0)
+(T = Float32, shape = NGP(), count = 65536, total = 30908.362556874752, micros = 1381.0, bytes = 0)
+(T = Float32, shape = CIC(), count = 65536, total = 30887.882650547777, micros = 1544.5, bytes = 0)
+(T = Float32, shape = TSC(), count = 65536, total = 30888.566560376436, micros = 1665.4, bytes = 0)
+(T = Float32, shape = PCS(), count = 65536, total = 30883.247331805527, micros = 2086.4, bytes = 0)
+(T = Float64, shape = CIC(), x = -2.7755575615628914e-17, node = 5, gathered = 0.0, deposited = 0.0)
+(T = Float64, shape = TSC(), x = -0.5000000000000001, node = 4, gathered = 0.0, deposited = 0.0)
+(T = Float64, shape = PCS(), x = -2.7755575615628914e-17, node = 4, gathered = 0.0, deposited = 0.0)
+
+Gather and deposit at translated splines and ordinary points: Test Failed at <scratch>\r712.jl:45
+  Expression: abs(sum(Float64, out) / 2 - dot(Float64.(field), Float64.(cloud))) <= count * eps(T)
+   Evaluated: 1.8189894035458565e-11 <= 1.4551915228366852e-11
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] costs(T::Type{Float64})
+     @ Main <scratch>\r712.jl:45
+   [3] macro expansion
+     @ <scratch>\r712.jl:61 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <scratch>\r712.jl:59
+(T = Float64, shape = NGP(), count = 65536, total = 31048.933197298415, micros = 947.7, bytes = 0)
+(T = Float64, shape = CIC(), count = 65536, total = 31058.084091541845, micros = 1080.4, bytes = 0)
+(T = Float64, shape = TSC(), count = 65536, total = 31050.505405907563, micros = 1762.8, bytes = 0)
+(T = Float64, shape = PCS(), count = 65536, total = 31046.153851332747, micros = 1868.6, bytes = 0)
+Test Summary:                                                | Pass  Fail  Total  Time
+Gather and deposit at translated splines and ordinary points |   27     1     28  4.7s
+RNG of the outermost testset: Xoshiro(0x26649c1b590d1c35, 0x110a0aed5a53faa2, 0x0521f78db4d3d12e, 0xcfa1a6b79fb25abf, 0x209821ad4e0c9d3a)
+ERROR: LoadError: Some tests did not pass: 27 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r712.jl:58
+exit = 1

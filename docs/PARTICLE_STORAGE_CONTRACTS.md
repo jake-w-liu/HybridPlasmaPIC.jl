@@ -190,6 +190,11 @@ continuation and republication. For already normalized coordinates
 `_ngp_node(s)` uses nearest rounding with upward ties. The standalone
 Metal path still needs physical midpoint verification.
 
+For CIC, TSC and PCS on CPU Fourier grids, [small negative images](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/images/README.md)
+retain their signed distance from the seam when adding the period
+would erase a spline weight. This distance includes the residual
+between the physical period and the stored widths of all cells.
+
 ## Collision storage
 
 BGK, Coulomb, elastic neutral and ionization calls check particle axes before

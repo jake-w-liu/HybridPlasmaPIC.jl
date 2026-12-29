@@ -1,0 +1,29 @@
+VERSION = v"1.13.6"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r711-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, shape = CIC(), x = -1.4901161f-8, node = 5, gathered = 1.0f0, deposited = 1.0f0)
+(T = Float32, shape = TSC(), x = -0.50000006f0, node = 4, gathered = 1.0f0, deposited = 1.0f0)
+(T = Float32, shape = PCS(), x = -1.4901161f-8, node = 4, gathered = 1.0f0, deposited = 1.0f0)
+(T = Float32, shape = NGP(), plain = 0.0, work = 0.0, limit = 0.0078125f0)
+(T = Float32, shape = NGP(), count = 65536, total = 30908.362556874752, micros = 966.4, bytes = 0)
+(T = Float32, shape = CIC(), plain = 0.00026708429140853696, work = 0.0002670842918632843, limit = 0.0078125f0)
+(T = Float32, shape = CIC(), count = 65536, total = 30887.882650547777, micros = 970.7, bytes = 0)
+(T = Float32, shape = TSC(), plain = 0.0002801111913868226, work = 0.0002801111904773279, limit = 0.0078125f0)
+(T = Float32, shape = TSC(), count = 65536, total = 30888.566560376436, micros = 1115.1, bytes = 0)
+(T = Float32, shape = PCS(), plain = 0.0012408281545503996, work = 0.0012408281559146417, limit = 0.0078125f0)
+(T = Float32, shape = PCS(), count = 65536, total = 30883.247331805527, micros = 1492.8000000000002, bytes = 0)
+(T = Float64, shape = CIC(), x = -2.7755575615628914e-17, node = 5, gathered = 1.0, deposited = 1.0)
+(T = Float64, shape = TSC(), x = -0.5000000000000001, node = 4, gathered = 1.0, deposited = 1.0)
+(T = Float64, shape = PCS(), x = -2.7755575615628914e-17, node = 4, gathered = 1.0, deposited = 1.0)
+(T = Float64, shape = NGP(), plain = 1.8189894035458565e-11, work = 0.0, limit = 1.4551915228366852e-11)
+(T = Float64, shape = NGP(), count = 65536, total = 31048.933197298415, micros = 891.0, bytes = 0)
+(T = Float64, shape = CIC(), plain = 1.8189894035458565e-12, work = 2.108079664121721e-13, limit = 1.4551915228366852e-11)
+(T = Float64, shape = CIC(), count = 65536, total = 31058.084091541845, micros = 896.5, bytes = 0)
+(T = Float64, shape = TSC(), plain = 0.0, work = 3.5705868990114593e-13, limit = 1.4551915228366852e-11)
+(T = Float64, shape = TSC(), count = 65536, total = 31050.505405907563, micros = 1115.8999999999999, bytes = 0)
+(T = Float64, shape = PCS(), plain = 1.8189894035458565e-12, work = 8.886707746955706e-13, limit = 1.4551915228366852e-11)
+(T = Float64, shape = PCS(), count = 65536, total = 31046.153851332747, micros = 1602.1, bytes = 0)
+Test Summary:                                                | Pass  Total  Time
+Gather and deposit at translated splines and ordinary points |   28     28  4.6s
+exit = 0

@@ -2970,6 +2970,13 @@ exposed six further false acceptances. One redistribution needed
 The revision rejected all six and passed 4,695 registered, 324
 sparse, 62 schedule and 640 manufactured checks.
 
+P12, A266. [Translated splines](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/images/README.md)
+lost unit contributions on all six CPU controls. Retaining the
+signed distance recovered all six. The timing harness initially
+missed its work bound for NGP. At 256-bit measurement precision
+the same workload gave zero discrepancy. Hardware Metal checks
+remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
