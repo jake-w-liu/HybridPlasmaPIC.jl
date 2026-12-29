@@ -315,6 +315,16 @@ function _cie_constraints!(status, gauss, continuity, rho0, rho1, E, I, dx, atol
                 _ch_flag!(status, 6, i, 1)
                 return nothing
             end
+            # Both implicit solvers keep the historical rounded maxima.
+            # Check the two balances again on the stored operands before
+            # a rounded spacing product can erase the whole defect.
+            div_e = _ciy_difference(_ciy_exact(E[i]), _ciy_exact(E[j]))
+            charge = _ciy_scale(dx, _ciy_exact(rho1[i]))
+            delta = _ciy_difference(_ciy_exact(rho1[i]), _ciy_exact(rho0[i]))
+            increment = _ciy_scale(dx, delta)
+            inflow = _ciy_difference(_ciy_exact(I[j]), _ciy_exact(I[i]))
+            _ciy_balance_ok(div_e, charge, atol, rtol) &&
+                _ciy_balance_ok(increment, inflow, atol, rtol) || _ch_flag!(status, 6, i, 2)
             _cie_constraint!(status, gauss, i, CUDA.div_rn(abs(g), gs), 4)
             _cie_constraint!(status, continuity, i, CUDA.div_rn(abs(c), cs), 5)
         end

@@ -2174,6 +2174,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P18 constant current and valid continuations, A218.** [Independent divergence checks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md) gave 117.047 ε where the original uncentered transform exceeded 310 ε. Both physical CUDA versions now admit that step and still reject the 469 ε violation. The first comparison misclassified the reason for 120 rejections. All 120 failed the independent physical gate as well as the additional rounded Maxwell test.
 
+**P14 electrostatic Gauss check, A218.** [Electrostatic Gauss product](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md#electrostatic-spacing-product) showed a zero receipt after a rounded multiplication concealed a 1.11 × 10⁻¹⁶ defect. The shared electrostatic kernel now applies the implicit Yee directed bounds. The 6.6.0 focused run passed all 61 origin checks and 1,928 neighboring Yee work assertions. The integrated 6.4.1 reproducer refused the over-limit case and replayed the legal control.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

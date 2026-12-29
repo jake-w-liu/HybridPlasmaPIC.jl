@@ -138,3 +138,37 @@ end
         @test sum(Rational{BigInt}, held.fields.Ex) == n * bias
     end
 end
+
+@testset "Electrostatic Gauss uses the stored spacing and density" begin
+    n, dx = 8, 17 / 16
+    # The alternating TSC sheets give ±(1 + 8ε). The product dx*rho
+    # falls halfway between adjacent floats. Its rounded value cancels
+    # the face difference, while the exact defect is ε/2.
+    function alternating(tol)
+        rows = [ParticleSet{1,Float64}(n; q, m = 1) for q in (-1, 1)]
+        for (s, p) in enumerate(rows)
+            p.x[1] .= (0:(n-1)) .* dx
+            p.weight[s:2:n] .= 2dx * (1 + 8eps())
+            p.weight[(3-s):2:n] .= 0
+        end
+        return cuda_implicit_electrostatic_stepper(
+            n,
+            n * dx,
+            resident.(rows);
+            dt = 1,
+            atol = tol,
+            rtol = tol,
+        )
+    end
+    strict = alternating(1e-20)
+    @test_throws ArgumentError init!(strict)
+    @test !strict.initialized && strict.step == 0
+    ok = init!(alternating(1e-15))
+    f = cuda_implicit_electrostatic_host_snapshot(step!(ok)).fields
+    Q = Rational{BigInt}
+    for i = 1:n
+        jump = Q(f.Ex[i]) - Q(f.Ex[mod1(i - 1, n)])
+        @test jump == Q(dx * f.rho[i])
+        @test abs(jump - Q(dx) * Q(f.rho[i])) == Q(eps()) / 2
+    end
+end

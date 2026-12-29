@@ -27,24 +27,11 @@ end
     return nothing
 end
 
-# Preserve the rounded receipt but also check Gauss and continuity from
-# the stored operands. A rounded spacing-density product, for example,
-# can make a nonzero Gauss defect disappear before the subtraction.
 function _ciy_endpoint_constraints!(status, rho0, rho1, E, I, dx, atol, rtol, digits, n)
     _cie_constraints!(status, nothing, nothing, rho0, rho1, E, I, dx, atol, rtol, n)
     i = _ch_index()
     if i <= n
         digits === nothing || _ciy_work_span!(status, digits, i, n)
-        j = _cye_previous(i, n)
-        @inbounds begin
-            divergence = _ciy_difference(_ciy_exact(E[i]), _ciy_exact(E[j]))
-            enclosed = _ciy_scale(dx, _ciy_exact(rho1[i]))
-            change = _ciy_difference(_ciy_exact(rho1[i]), _ciy_exact(rho0[i]))
-            source = _ciy_scale(dx, change)
-            inflow = _ciy_difference(_ciy_exact(I[j]), _ciy_exact(I[i]))
-            _ciy_balance_ok(divergence, enclosed, atol, rtol) &&
-                _ciy_balance_ok(source, inflow, atol, rtol) || _ch_flag!(status, 6, i, 2)
-        end
     end
     return nothing
 end

@@ -62,7 +62,12 @@ A bounded Picard iteration solves the represented velocity and Ampère rows
 together. Each residual is checked against `atol + rtol * scale`, with a
 unit minimum for the global velocity or electric scale. Final acceptance
 also checks charge continuity and Gauss using separate local scales based
-on the magnitudes of the terms in each row. A periodic neutrality check
+on the magnitudes of the terms in each row. The solver retains
+the rounded residuals for replay and checks both balances again with
+directed rounding on the stored fields, densities and impulses.
+This includes the initial Gauss check, where a rounded
+[spacing product](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md#electrostatic-spacing-product)
+can conceal a nonzero defect. A periodic neutrality check
 uses the enclosed charge scale. The uniform electric field and uniform
 current cannot increase these physical constraint tolerances. The defaults are
 `atol=1e-13`, `rtol=1e-11`, and `max_iterations=48`. A failed convergence,
