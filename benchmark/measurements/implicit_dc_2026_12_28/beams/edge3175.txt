@@ -1,0 +1,16 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src188\\src\\HybridPlasmaPIC.jl"
+ref.DK = -1.768144363923260928608584548642178416881419545801080668477811556631319875216663e6
+Float64(st.last_report.delta_kinetic) = -1.4424317618293762e6
+Float64(st.last_report.particle_work) = -1.7681447244855892e6
+vn = Float32[0.99999964, 1.0, -0.99999964, 0.9999999, 1.0, -0.9999999]
+v0 = Float32[1.0, 1.0, -1.0, 1.0, 1.0, -1.0]
+z[idx] = Float32[0.99999964, 1.0, -0.9999997, 0.9999999, 1.0, -0.9999999]
+map(length, opts) = [5, 1, 5, 1, 1, 1]
+accepted = 20
+least = 0.03609699357959327
+shift = Float32[-0.5, 0.0, 0.0, 0.0, 0.0, 0.0]
+same = 2
+sameleast = 0.1842115433217086
+sameshift = Float32[0.0, 0.0, -0.5, 0.0, 0.0, 0.0]
+  1.938197 seconds (7.16 M allocations: 374.853 MiB, 94.38% compilation time)

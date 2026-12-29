@@ -1010,6 +1010,55 @@ function _implicit_em_longitudinal!(w, g, z::Vector{Float32})
     return nothing
 end
 
+# A single conjugate pair has an analytic inverse derivative. In Float64
+# the forward and inverse transforms can lose several spacings if the
+# current dominates the opening field. Use bounded double-double arithmetic
+# to certify each rounding independently. Keep the transform result for
+# any undecided component, including inputs outside the bounded range.
+function _implicit_em_single_mode(w)
+    j = w.endpoint.J[1]
+    return length(j) == 3 &&
+           _boris_accuracy_mode() &&
+           !all(iszero, w.old.E[1]) &&
+           !_quotient_less(maximum(abs, j), w.electric_scale, 64.0, w.h)
+end
+
+function _implicit_em_longitudinal!(w, g, z::Vector{Float64})
+    _implicit_em_single_mode(w) || return
+    f = w.endpoint
+    B = _bounded
+    h = B(w.h)
+    den = _bounded_sqrt(B(3.0)) * B(g.kvec[1][2])
+    mean3(a, k = 0) = (B(a[k+1]) + B(a[k+2]) + B(a[k+3])) / B(3.0)
+    raw = mean3(z, length(z) - 6length(f.J[1]))
+    current = mean3(f.Jraw[1])
+    opening = mean3(w.old.E[1])
+    for i = 1:3
+        left, right = mod1(i - 1, 3), mod1(i + 1, 3)
+        l0, r0 = B(w.old.rho_n[left]), B(w.old.rho_n[right])
+        l1, r1 = B(f.rho_np1[left]), B(f.rho_np1[right])
+        # On three points P(rho)[i] = (rho[i-1]-rho[i+1])/(sqrt(3)*k).
+        b = (l1 - r1) / den
+        e, ok = _bounded_round(Float64, raw + b)
+        ok && (f.E[1][i] = e)
+        j = current + ((l0 - l1) - (r0 - r1)) / den / h
+        nearest, ok = _bounded_round(Float64, j)
+        ok || continue
+        f.J[1][i] = nearest
+        # As for Float32, only the other bracketing current is eligible.
+        before, good0 = _bounded_round(Float64, opening + (l0 - r0) / den)
+        after, good1 = _bounded_round(Float64, opening - h * current + b)
+        good0 && good1 || continue
+        paired, good = _bounded_round(Float64, (B(before) - B(after)) / h)
+        good && paired != nearest || continue
+        if (paired == nextfloat(nearest) && _bounded_positive(j - B(nearest))) ||
+           (paired == prevfloat(nearest) && _bounded_positive(B(nearest) - j))
+            f.J[1][i] = paired
+        end
+    end
+    return nothing
+end
+
 # The shared depositors report out-of-range source arrays as argument
 # errors. In a nonlinear trial the positions and velocities are iterates.
 # A failed deposit must allow a smaller probe or the original line trial.
@@ -1079,7 +1128,7 @@ function _implicit_em_residual!(
     all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
     _implicit_em_project!(w.endpoint.E, w.endpoint.rho_np1, g)
     _implicit_em_project!(w.endpoint.B, nothing, g)
-    D == 1 && T === Float32 && _implicit_em_longitudinal!(w, g, z)
+    D == 1 && _implicit_em_longitudinal!(w, g, z)
     _implicit_em_midpoint!(w)
     _implicit_em_curl!(w.curlE, w.midpoint.E, g, w.divergence)
     _implicit_em_curl!(w.curlB, w.midpoint.B, g, w.divergence)

@@ -261,6 +261,17 @@ of earlier successes. All 496 first steps succeed. Of the 80 remaining
 refusals, 24 have no field and current pair in the observed binades.
 The bounds and line search remain unchanged.
 
+When a coherent shift cannot resolve the current, the serial
+[stream correction](../benchmark/measurements/implicit_dc_2026_12_28/beams/README.md)
+tries the two directions independently at the peak marker weight.
+It stays within one velocity spacing and the original linear
+budget. A three-node Float64 line also has a direct inverse
+derivative with certified component rounding at high current.
+The history sweep reached 441/496 and a wider Float32 study
+reached 4,476/5,400. For the extra 221 wider completions, all
+signed work checks passed but the stored kinetic change differed
+by up to 18.42% from the 256-bit midpoint solution.
+
 A nonfinite charge or current deposited by a serial trial is a
 [trial range failure](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range).
 An initial failure rejects the solve without changing the accepted

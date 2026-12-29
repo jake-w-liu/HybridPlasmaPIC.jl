@@ -1,0 +1,31 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src188\\src\\HybridPlasmaPIC.jl"
+Test Summary:                                | Pass  Total  Time
+Binade pruning has the exact rational result | 2500   2500  0.2s
+force = false
+sgn = -1
+low = 3
+high = 21
+lost = 15
+won = 6
+force = false
+sgn = 1
+low = 3
+high = 21
+lost = 15
+won = 6
+force = true
+sgn = -1
+low = 3
+high = 21
+lost = 15
+won = 6
+force = true
+sgn = 1
+low = 3
+high = 21
+lost = 15
+won = 6
+Test Summary:                                        | Pass  Total  Time
+Restricted linear budgets keep the previous interval |  376    376  0.7s
+  1.216963 seconds (6.60 M allocations: 240.389 MiB, 35.87% compilation time)

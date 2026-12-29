@@ -1,0 +1,6 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<audit>\\src188\\src\\HybridPlasmaPIC.jl"
+nchecks = 1024
+Test Summary:                                              | Pass  Total  Time
+Three nodes, both current signs, direct 256-bit projection | 3073   3073  0.6s
+  0.807445 seconds (3.20 M allocations: 186.643 MiB, 5.90% gc time, 83.88% compilation time)

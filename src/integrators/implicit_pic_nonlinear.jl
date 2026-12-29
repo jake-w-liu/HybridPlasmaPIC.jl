@@ -386,6 +386,139 @@ function _implicit_em_axial_direction!(st, A, delta, nearest, negative_mean, rou
     return changed
 end
 
+# For h = m*2^b, m odd, the possible E+hJ in these binades are
+# multiples of min(eps(E), 2^b*eps(J)). For Float32 inputs both this
+# spacing and the full tolerance product fit exactly in Float64.
+# This check prunes only the optional one-spacing search.
+function _implicit_em_axial_binades(w)
+    _, exponent = _dyadic_parts(w.h)
+    bound = Float64(w.electric_scale) * Float64(w.tolerance)
+    for i in eachindex(w.endpoint.J[1])
+        e = Float64(eps(w.endpoint.E[1][i]))
+        d = min(e, ldexp(Float64(eps(w.endpoint.J[1][i])), exponent))
+        abs(rem(Float64(w.old.E[1][i]), d, RoundNearest)) > bound && return false
+    end
+    return true
+end
+
+# For two counterstreaming clouds a coherent shift can miss a change
+# in the charge distribution that enters the nonuniform current.
+# Try the two signs of motion independently at the highest weight in
+# a population. A shift never exceeds one spacing of the velocity scale.
+function _implicit_em_axial_beams!(st, A, delta, nv, start, limit, nearest)
+    w = st.work
+    T = eltype(delta)
+    T === Float32 && !_implicit_em_axial_binades(w) && return
+    u, f, native = w.solver.update, w.solver.w, w.solver.p
+    spacing = eps(w.velocity_scale)
+    try_native = false
+    for i = 1:nv
+        native[i] = fma(-w.velocity_scale, w.trial_residual[i], w.trial[i])
+        try_native |= native[i] != w.trial[i]
+    end
+    # A shift dv changes momentum by m*w*dv and the integrated raw
+    # current by q*w*dv/2 before rounding the mean. Try the largest
+    # |q/m| first to perturb the momentum least per unit current.
+    preferred = (s = 0, offset = 0, charge = zero(T), mass = one(T))
+    offset = 0
+    for (s, ps) in enumerate(w.old_species)
+        w.mobile[s] || continue
+        charge = abs(ps.q)
+        if !iszero(charge) &&
+           _quotient_less(preferred.charge, preferred.mass, charge, ps.m) &&
+           any(!iszero, ps.weight)
+            preferred = (s = s, offset = offset, charge = charge, mass = ps.m)
+        end
+        offset += 3nparticles(ps)
+    end
+    iszero(preferred.s) && return
+    offset = probes = 0
+    for pass = 0:length(w.old_species)
+        s = iszero(pass) ? preferred.s : pass
+        w.mobile[s] || continue
+        ps = w.old_species[s]
+        k = iszero(pass) ? preferred.offset : offset
+        iszero(pass) || (offset += 3nparticles(ps))
+        (pass == preferred.s || iszero(ps.q)) && continue
+        peak = maximum(ps.weight; init = zero(T))
+        iszero(peak) && continue
+        # Skip unresolved populations before copying the full state.
+        active =
+            try_native || any(eachindex(ps.weight)) do p
+                old = ps.v[1][p]
+                ps.weight[p] == peak && !iszero(old) && abs(native[k+p] - old) > 2spacing
+            end
+        active || continue
+        # Equal shifts first. Opposite streams of equal weight and speed
+        # then cancel the leading change in kinetic energy.
+        directions = ((0, 0), (1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1))
+        for (left, right) in directions
+            st.controls.max_linear - (w.linear_iterations - start) >= 3 || return
+            probes < 16 || return
+            if left == right == 0
+                try_native || continue
+                try_native = false
+            end
+            copyto!(u, w.trial)
+            copyto!(u, 1, native, 1, nv)
+            forward = backward = false
+            for p in eachindex(ps.weight)
+                ps.weight[p] == peak || continue
+                i = k + p
+                old, t = ps.v[1][p], native[i]
+                !iszero(old) && abs(t - old) > 2spacing || continue
+                target = t + (old > 0 ? right : left) * spacing
+                isfinite(target) && 0 < abs(target - t) <= spacing || continue
+                mean = _implicit_pic_mean_value(old, target)
+                mean != _implicit_pic_mean_value(old, t) || continue
+                # A smaller endpoint displacement can give the identical
+                # represented mean and hence the same two source deposits.
+                closer = target > t ? prevfloat(target) : nextfloat(target)
+                if closer != t && _implicit_pic_mean_value(old, closer) == mean
+                    target = closer
+                end
+                backward |= old < 0
+                forward |= old > 0
+                u[i] = target
+            end
+            (backward == !iszero(left) && forward == !iszero(right)) || continue
+            # The velocity proposal, its field correction and the verified
+            # directional derivative each spend a linear iteration.
+            probes += 1
+            for i in eachindex(u)
+                delta[i] = _implicit_pic_quotient(u[i], w.z[i], A.scale[i], nearest)
+                u[i] = _implicit_pic_shifted(w.z[i], one(T), A.scale[i], delta[i], nearest)
+            end
+            all(isfinite, u) && all(isfinite, delta) || continue
+            _implicit_hybrid_linear_tick!(st)
+            _implicit_pic_residual!(f, st, u)
+            _implicit_em_axial_blocked(st, nearest) && continue
+            # Reconstruct the field direction at the new current and
+            # verify the result of applying the scaled direction.
+            for i in eachindex(w.endpoint.J[1])
+                j = nv + i
+                e = fma(-w.h, w.endpoint.J[1][i], w.old.E[1][i])
+                delta[j] = _implicit_pic_quotient(e, w.z[j], A.scale[j], nearest)
+                u[j] = _implicit_pic_shifted(w.z[j], one(T), A.scale[j], delta[j], nearest)
+            end
+            all(isfinite, u) && all(isfinite, delta) && u != w.z || continue
+            _implicit_hybrid_linear_tick!(st)
+            candidate = _implicit_pic_final_residual!(f, st, u)
+            maximum(candidate) <= w.tolerance && candidate[1] <= eps(T) || continue
+            _implicit_em_missed_response(w, u, f) && continue
+            copyto!(w.endpoint.rho_n, w.old.rho_n)
+            _implicit_em_endpoint_gate(st, _implicit_em_trial_defects!(st))
+            _implicit_hybrid_linear_tick!(st)
+            residual = _implicit_pic_linear_residual!(st, A, delta)
+            residual <= limit || continue
+            copyto!(w.trial, u)
+            copyto!(w.trial_residual, f)
+            return candidate
+        end
+    end
+    return nothing
+end
+
 # A full Armijo trial can pass on the raw fields and miss after projection.
 # A converged line trial can hide a missed or reversed velocity change.
 # Keep the accepted trial intact until an alternate direction passes the
@@ -395,16 +528,22 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
     remaining = st.controls.max_linear - (w.linear_iterations - start)
     remaining > 0 || return
     projected = maximum(metrics) > w.tolerance
-    axial = false
+    axial = beams = false
     if projected
         metrics[1] <= w.tolerance || return
         axial = !_implicit_pic_all(st, all(x -> abs(x) <= w.tolerance, w.trial_residual))
         if axial
-            st isa ImplicitEMPICStepper{1,Float32} &&
-                remaining >= 3 &&
-                iszero(w.newton_iterations) &&
-                !all(iszero, w.old.E[1]) &&
-                iszero(metrics[1]) || return
+            st isa ImplicitEMPICStepper{1} && remaining >= 3 && !all(iszero, w.old.E[1]) || return
+            if st isa ImplicitEMPICStepper{1,Float64}
+                _implicit_em_single_mode(w) || return
+                beams = true
+            elseif !iszero(w.newton_iterations) || !iszero(metrics[1])
+                # A later update can first resolve the native particle rows.
+                w.newton_iterations == 1 &&
+                    iszero(metrics[1]) &&
+                    view(w.trial, 1:nv) != view(w.z, 1:nv) || return
+                beams = true
+            end
         end
     else
         iszero(metrics[1]) && return
@@ -416,7 +555,10 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
     # GMRES is finished for this update. Its scratch holds the alternate trial.
     u, f, update = w.solver.update, w.solver.w, w.solver.p
     negative_mean = false
-    if axial
+    if beams
+        _implicit_em_axial_blocked(st, nearest) || return
+        copyto!(w.solver.V[1], w.action)
+    elseif axial
         _implicit_em_axial_blocked(st, nearest) || return
         mean = only(_implicit_em_dc((w.endpoint.Jraw[1],)))
         iszero(mean) && return
@@ -446,6 +588,7 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
         end
     end
     try
+        beams && return _implicit_em_axial_beams!(st, A, delta, nv, start, limit, nearest)
         for pass = 1:4
             w.linear_iterations - start < st.controls.max_linear || return
             _implicit_pic_all(st, all(isfinite, delta)) || return
@@ -487,6 +630,17 @@ function _implicit_em_correct_response!(st, A, N, delta, nv, start, limit, metri
                 copyto!(w.trial, u)
                 copyto!(w.trial_residual, f)
                 return candidate
+            end
+            if (axial && (pass == 4 || (pass == 2 && _implicit_em_axial_blocked(st, nearest)))) || (
+                projected &&
+                !axial &&
+                st isa ImplicitEMPICStepper{1,Float32} &&
+                iszero(metrics[1]) &&
+                w.longitudinal !== nothing &&
+                Float64(w.h) * maximum(abs, w.endpoint.J[1]) >= 64.0 * w.electric_scale &&
+                !all(iszero, w.old.E[1])
+            )
+                return _implicit_em_axial_beams!(st, A, delta, nv, start, limit, nearest)
             end
             ((projected && !axial) || pass == 4) && return
             if axial && pass == 1 && _implicit_em_axial_blocked(st, nearest)

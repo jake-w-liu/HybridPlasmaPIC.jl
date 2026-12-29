@@ -461,6 +461,70 @@ end
     end
 end
 
+@testset "Counterstreaming markers need independent axial corrections" begin
+    # Two coherent Float32 shifts still miss the axial row. The Float64
+    # case also needs a more accurate projection of the conjugate modes.
+    Q = Rational{BigInt}
+    for T in (Float32, Float64), sign in (-1, 1), forcing in (false, true)
+        double = T === Float64
+        function build()
+            m = T(2)^26
+            ps = [
+                ParticleSet{1,T}(3; q = sign * q, m = mass) for
+                (q, mass) in ((-1, m), (1, m), (1, m / 4))
+            ]
+            for (s, p) in enumerate(ps)
+                p.x[1] .= (0, 1, 2)
+                weights = double ? (1, 16384, 16384) : (4096, 1, 4096)
+                p.weight .= weights .* (1, 3 / 4, 1 / 4)[s]
+                s > 1 && (p.v[1] .= double ? (1, -1, 1) : (1, 1, -1))
+            end
+            st = ImplicitEMPICStepper(
+                FourierGrid((3,), (T(3),)),
+                CIC(),
+                ps;
+                mobile = [false, true, true],
+                c = 2,
+                reduce_turns = true,
+                nonlinear_rtol = 0,
+                nonlinear_atol = 128eps(T),
+                max_jv_shrink = 0,
+                component_forcing = forcing,
+            )
+            init!(st, ps)
+            return st, ps
+        end
+        function advance!(st, ps)
+            iszero(st.step[]) && return step!(st, ps, T(12))
+            opening = copy(st.fields.E[1])
+            before = map(p -> copy(p.v[1]), ps[2:3])
+            h = double ? T(12 / 64) : T(12 / 16)
+            step!(st, ps, h)
+            r = st.last_report
+            target = Q.(opening) .- Q(h) .* Q.(st.fields.J[1])
+            err = maximum(a -> maximum(abs, Q.(a) .- target), (st.work.z[19:21], st.fields.E[1]))
+            @test err <= Q(r.tolerance) * Q(r.scales[2])
+            @test r.electric_residual == T(err / Q(r.scales[2]))
+            for (v0, p) in zip(before, ps[2:3])
+                if double
+                    @test p.v[1][2] > v0[2] && p.v[1][3] < v0[3]
+                else
+                    @test p.v[1][1] < v0[1] && p.v[1][3] > v0[3]
+                end
+            end
+            @test implicit_em_diagnostics(st, ps).last_report.energy_change == r.energy_change
+            @test r.velocity_residual <= eps(T)
+            @test r.delta_kinetic < 0 && r.particle_work < 0
+            @test r.energy_change == sum(r.defects)
+            @test max(r.continuity, r.gauss, r.magnetic_divergence) <= 256eps(T)
+            @test r.linear_iterations <= r.newton_iterations * st.controls.max_linear
+            @test r.residual_evaluations ==
+                  2 + r.linear_iterations + 2r.newton_iterations + r.backtracks
+        end
+        check_restart(build, advance!)
+    end
+end
+
 @testset "Longitudinal means are independent of BigFloat precision" begin
     T = Float32
     ps = [ParticleSet{1,T}(3; q, m = T(2)^24) for q in (1, -1)]

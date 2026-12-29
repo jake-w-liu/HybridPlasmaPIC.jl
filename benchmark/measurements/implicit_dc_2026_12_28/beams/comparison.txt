@@ -1,0 +1,12 @@
+Float32 480 406 426
+Float64 16 10 15
+Wide 4255 4476 new 221
+velocity/eps 1.4726189222512165
+kinetic 0.1842115433217086
+work 5.072727833799788e-07
+field 6.207633372848664e-07
+r363base median seconds, bytes and calls 2.098455900000001 741469328 13585
+r363new median seconds, bytes and calls 1.8599793 767709328 14147
+2 ranks, local checks 1759
+4 ranks, local checks 3315
+8 ranks, local checks 6427

@@ -1893,6 +1893,16 @@ alongside 18,019 coefficient checks, 1,247 + 729 package checks,
 preserves historical gamma replay. The independent G9 assessment
 remains open.
 
+**A188 · P18, counterstreaming axial currents.** The
+[serial recovery and independent reference](../benchmark/measurements/implicit_dc_2026_12_28/beams/README.md)
+retained all previous completions and gained 25/496 histories and
+221/5,400 second intervals. The bounded three-node Float64
+projection changed ten earlier step digests. The largest relative
+kinetic error among wider gains reached 18.42%. Allocation rose.
+The parent repeated 4,490 serial checks, the 11,128-assertion
+sweep and the implicit pencil regressions on 2, 4 and 8 CPU
+ranks. The direction search remains serial only.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
