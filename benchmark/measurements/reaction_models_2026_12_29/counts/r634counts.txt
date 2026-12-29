@@ -1,0 +1,50 @@
+(VERSION = v"1.13.6", threads = 1)
+none                    16.5 ms      0.02 MB      0 created      0 removed electrons, 0 ions retired, 0 recombinations
+(name = :none, setup = (ms = 7.983499999999999, bytes = 7666124), steps = [(ms = 13.3981, bytes = 20096), (ms = 16.3488, bytes = 20096), (ms = 16.5493, bytes = 20096), (ms = 16.8797, bytes = 20096), (ms = 17.2002, bytes = 20096)], diagnostics = (ms = 2.8832, bytes = 43232))
+(name = :none, save = (ms = 28.8571, bytes = 207133), load = (ms = 12.4083, bytes = 13879025), file_bytes = 6850320, peak_bytes = 0x00000000405d2000)
+gas                     23.1 ms      0.74 MB   1588 created      0 removed electrons, 0 ions retired, 0 recombinations
+(name = :gas, setup = (ms = 11.2255, bytes = 7666036), steps = [(ms = 23.404899999999998, bytes = 3716052), (ms = 23.0701, bytes = 756455), (ms = 22.6113, bytes = 741911), (ms = 23.037599999999998, bytes = 765823), (ms = 23.665100000000002, bytes = 763135)], diagnostics = (ms = 2.9053, bytes = 62464))
+(name = :gas, save = (ms = 24.7951, bytes = 1044506), load = (ms = 40.8892, bytes = 29477449), file_bytes = 7842582, peak_bytes = 0x0000000041629000)
+equal_pairs             24.6 ms      3.04 MB      0 created    540 removed electrons, 540 ions retired, 540 recombinations
+(name = :equal_pairs, setup = (ms = 11.263499999999999, bytes = 8749992), steps = [(ms = 27.9652, bytes = 3163525), (ms = 25.3223, bytes = 3265413), (ms = 24.323500000000003, bytes = 3050318), (ms = 24.5515, bytes = 3038006), (ms = 20.4035, bytes = 3457829)], diagnostics = (ms = 2.7754, bytes = 72903))
+(name = :equal_pairs, save = (ms = 19.4753, bytes = 632349), load = (ms = 12.124899999999998, bytes = 14756351), file_bytes = 6709113, peak_bytes = 0x0000000041c12000)
+unequal_pairs           31.7 ms      5.23 MB      0 created    285 removed electrons, 440 ions retired, 722 recombinations
+(name = :unequal_pairs, setup = (ms = 10.8752, bytes = 12385542), steps = [(ms = 56.0269, bytes = 5507528), (ms = 32.51649999999999, bytes = 5692448), (ms = 31.6834, bytes = 5284241), (ms = 31.6916, bytes = 6078112), (ms = 23.0718, bytes = 5231937)], diagnostics = (ms = 4.0724, bytes = 55192))
+(name = :unequal_pairs, save = (ms = 104.8673, bytes = 22581165), load = (ms = 81.076, bytes = 40395230), file_bytes = 9220983, peak_bytes = 0x0000000044273000)
+atoms                   31.5 ms      5.35 MB      0 created    285 removed electrons, 440 ions retired, 722 recombinations
+(name = :atoms, setup = (ms = 10.1914, bytes = 12385814), steps = [(ms = 27.477700000000002, bytes = 5719412), (ms = 32.6677, bytes = 6002156), (ms = 30.5028, bytes = 5402038), (ms = 33.866800000000005, bytes = 6583772), (ms = 31.5289, bytes = 5349478)], diagnostics = (ms = 167.171, bytes = 50480136))
+(name = :atoms, save = (ms = 121.9705, bytes = 57908477), load = (ms = 129.1046, bytes = 88956551), file_bytes = 9538534, peak_bytes = 0x000000004560e000)
+mixed_atoms             60.9 ms     11.02 MB     17 created    548 removed electrons, 548 ions retired, 548 recombinations
+(name = :mixed_atoms, setup = (ms = 8.0108, bytes = 11862328), steps = [(ms = 52.3279, bytes = 11020003), (ms = 59.3463, bytes = 16385331), (ms = 67.9222, bytes = 21014449), (ms = 153.85969999999998, bytes = 25886063), (ms = 60.851, bytes = 31890247)], diagnostics = (ms = 207.09449999999998, bytes = 57028232))
+(name = :mixed_atoms, save = (ms = 215.52859999999998, bytes = 74023964), load = (ms = 222.8632, bytes = 100235099), file_bytes = 9238726, peak_bytes = 0x0000000046d94000)
+atoms_in_cells          56.0 ms     14.30 MB     32 created    547 removed electrons, 547 ions retired, 547 recombinations
+(name = :atoms_in_cells, setup = (ms = 12.9701, bytes = 11862328), steps = [(ms = 55.976400000000005, bytes = 14301897), (ms = 42.282199999999996, bytes = 22366787), (ms = 49.9498, bytes = 29283200), (ms = 77.5768, bytes = 36544679), (ms = 218.2574, bytes = 45089694)], diagnostics = (ms = 173.7996, bytes = 56852440))
+(name = :atoms_in_cells, save = (ms = 270.95419999999996, bytes = 73739088), load = (ms = 106.14840000000001, bytes = 101019775), file_bytes = 9242550, peak_bytes = 0x0000000048d23000)
+atoms_on_paths          87.8 ms     19.48 MB     18 created    541 removed electrons, 541 ions retired, 541 recombinations
+(name = :atoms_on_paths, setup = (ms = 8.3148, bytes = 11862312), steps = [(ms = 67.7876, bytes = 19479261), (ms = 70.7689, bytes = 33000605), (ms = 87.8192, bytes = 46439674), (ms = 100.7, bytes = 59057271), (ms = 293.9727, bytes = 74030143)], diagnostics = (ms = 244.36659999999998, bytes = 56858416))
+(name = :atoms_on_paths, save = (ms = 675.5738, bytes = 270980440), load = (ms = 612.8351, bytes = 298203870), file_bytes = 9248439, peak_bytes = 0x000000004a2e5000)
+Verified none (created = 0, recombinations = 0, electrons_removed = 0, ions_removed = 0)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    3      3  0.6s
+Verified gas (created = 1588, recombinations = 0, electrons_removed = 0, ions_removed = 0)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    3      3  0.2s
+Verified equal_pairs (created = 0, recombinations = 540, electrons_removed = 540, ions_removed = 540)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    8      8  0.3s
+Verified unequal_pairs (created = 0, recombinations = 722, electrons_removed = 285, ions_removed = 440)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    8      8  0.4s
+Verified atoms (created = 0, recombinations = 722, electrons_removed = 285, ions_removed = 440)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    8      8  0.4s
+Verified mixed_atoms (created = 17, recombinations = 548, electrons_removed = 548, ions_removed = 548)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    7      7  0.8s
+Verified atoms_in_cells (created = 32, recombinations = 547, electrons_removed = 547, ions_removed = 547)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    7      7  0.6s
+Verified atoms_on_paths (created = 18, recombinations = 541, electrons_removed = 541, ions_removed = 541)
+Test Summary:                            | Pass  Total  Time
+Actual sixth-step reaction and ID counts |    7      7  1.3s
+exit = 0

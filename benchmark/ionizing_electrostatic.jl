@@ -4,7 +4,8 @@
 #
 # Each model starts with 65,536 warm electrons and as many ions in 1024 cells. About one electron in
 # a hundred reacts with the prescribed gases in a step. Each row gives the median time and the least
-# allocation of five steps after a first one, and the pairs that the last step created and removed.
+# allocation of five steps after a first one, and the last step's pair births, particle retirements
+# and recombinations. With unequal weights a reaction can leave one of the partners in the plasma.
 # Log each sample and the warm costs of setup, diagnostics and a raw checkpoint separately. The
 # peak resident size includes compilation and earlier models in the same process.
 #
@@ -118,24 +119,35 @@ end
 
 cost(sample) = (ms = 1e3 * sample.time, bytes = sample.bytes)
 
+function reaction_counts(report, before, species)
+    created = report.last_ionization.events
+    recombinations = hasproperty(report, :recombination) ? report.recombination.last.events : 0
+    electrons_removed = before[1] + created - nparticles(species[1])
+    ions_removed = before[2] + created - nparticles(species[2])
+    return (; created, recombinations, electrons_removed, ions_removed)
+end
+
 function measure(name, directory)
     build(name)
     setup = @timed build(name)
     st, species = setup.value
     step!(st, species, STEP)
-    before = 0
+    before = (0, 0)
     samples = map(1:SAMPLES) do _
-        before = nparticles(species[1])
+        before = (nparticles(species[1]), nparticles(species[2]))
         @timed step!(st, species, STEP)
     end
     seconds = sort!([sample.time for sample in samples])[(end+1)÷2]
     megabytes = minimum(sample.bytes for sample in samples) / 1e6
     electrostatic_diagnostics(st, species)
     report = @timed electrostatic_diagnostics(st, species)
-    created = report.value.last_ionization.events
-    removed = before + created - nparticles(species[1])
-    row = (string(name), 1e3 * seconds, megabytes, created, removed)
-    println(Printf.format(Printf.format"%-18s %9.1f ms %9.2f MB %6d created %6d removed", row...))
+    counts = reaction_counts(report.value, before, species)
+    row = (string(name), 1e3 * seconds, megabytes, counts.created, counts.electrons_removed)
+    summary = Printf.format"%-18s %9.1f ms %9.2f MB %6d created %6d removed"
+    println(
+        Printf.format(summary, row...),
+        " electrons, $(counts.ions_removed) ions retired, $(counts.recombinations) recombinations",
+    )
     println((; name, setup = cost(setup), steps = cost.(samples), diagnostics = cost(report)))
     flush(stdout)
     path = joinpath(directory, string(name))

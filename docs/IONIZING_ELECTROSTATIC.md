@@ -1417,6 +1417,13 @@ allocation of five full steps. The logs include all samples, setup,
 diagnostics, raw save and restore times, file sizes and peak resident
 bytes. The peak includes compilation and earlier models in the process.
 
+The earlier `removed` column counts retired electron markers. With
+unequal weights a recombination can leave either partner in the
+population. The [separate counts](../benchmark/measurements/reaction_models_2026_12_29/counts/README.md)
+use the reaction history and both particle inventories. The sixth step
+of the unequal-pair example has 722 events, 285 electron retirements
+and 440 ion retirements.
+
 The first comparison used Julia 1.13.5, FFTW.jl 1.10.0 and
 SpectralOperators.jl 0.1.10. For all 15 compatible models the saved state
 and the next step agreed across revisions. Each revision also repeated the

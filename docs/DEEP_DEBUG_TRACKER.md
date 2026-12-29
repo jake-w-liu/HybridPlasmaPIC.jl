@@ -2757,6 +2757,15 @@ registered assertions passed on Julia 1.13.6. The earlier writer supplied
 raw and archived schema 2 states. The reader verifies the original
 report before computing the schema 3 fields.
 
+A252, P36. The [sixth-step ID comparison](../benchmark/measurements/reaction_models_2026_12_29/counts/README.md)
+confirmed that the old benchmark label counted retired electrons.
+The unequal-pair and atom cases each give 722 recombinations, 285
+retired electrons and 440 retired ions. The revised output preserves
+the original count and distinguishes all three quantities. There
+were 51 passing checks and eight raw and archive continuations on
+Julia 1.13.6. The benchmark change leaves the model unchanged.
+The broader review was interrupted and does not count as a clean pass.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
