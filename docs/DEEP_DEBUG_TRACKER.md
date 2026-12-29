@@ -2462,6 +2462,10 @@ The [Case 25 timing replay and Case 41 flux tests](../benchmark/measurements/sho
 
 [Tests 7/8](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52505384483/job/162442855964) detected a potential Boolean index in the final dose check. The final segment now takes its length from the validated Float64 amplitude vector. Julia 1.13.6 passed 521 annulus assertions and the complete JET test file at 15ead5f9's Raycon source. The targeted conversion report was empty.
 
+#### Reproduction after the interrupted review 238
+
+A [second 256-bit comparison](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/amplified/README.md) confirmed the amplification of missing endpoint remainders and subnormal derivatives. The earlier CPU solver accepted 126 cases outside tolerance. Extending exact subtraction and scaling tiny terms before the FFT removed those misses. All 548 remaining published cases passed the independent rows tested. The review itself did not finish.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

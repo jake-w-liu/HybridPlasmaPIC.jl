@@ -1,0 +1,19 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r563-src\\src\\HybridPlasmaPIC.jl"
+WAVES (T = Float32, magnetic = true, kept = 116, bad = 0, total = 144, worst = 0.6108290717737919)
+MISS (T = Float32, magnetic = false, p = 1, phase = 2, sign = -1, c = 3.0517578f-5, h = 1024.0f0, score = 19.105592949799483)
+MISS (T = Float32, magnetic = false, p = 1, phase = 2, sign = 1, c = 3.0517578f-5, h = 1024.0f0, score = 19.105592949799483)
+WAVES (T = Float32, magnetic = false, kept = 12, bad = 6, total = 84, worst = 19.105592949799483)
+WEAK (T = Float32, kept = 116, bad = 42, total = 144, worst = 1857.330548975839)
+MISS (T = Float64, magnetic = true, p = 10, phase = 0, sign = -1, c = 1024.0, h = 0.0009765625, score = 10.018895683514701)
+MISS (T = Float64, magnetic = true, p = 10, phase = 0, sign = 1, c = 1024.0, h = 0.0009765625, score = 10.018895683514701)
+WAVES (T = Float64, magnetic = true, kept = 238, bad = 2, total = 336, worst = 10.018895683514701)
+MISS (T = Float64, magnetic = false, p = 2, phase = 0, sign = -1, c = 3.0517578125e-5, h = 1024.0, score = 10.291299974419353)
+MISS (T = Float64, magnetic = false, p = 2, phase = 0, sign = 1, c = 3.0517578125e-5, h = 1024.0, score = 10.291299974419353)
+WAVES (T = Float64, magnetic = false, kept = 98, bad = 10, total = 270, worst = 10.291299974419353)
+WEAK (T = Float64, kept = 94, bad = 66, total = 144, worst = 3.190869586285182e13)
+Test Summary:          | Pass  Total   Time
+Published Maxwell rows |    4      4  18.7s
+exit = 0

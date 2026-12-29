@@ -252,7 +252,10 @@ and remain in the other. The two terms use separate line offsets.
 Ranks sharing a split axis exchange both pairs of extrema in one
 maximum reduction per vector field, reusing the idle directional probe
 buffers. If any rank shifts a line, all ranks recompute the corresponding
-curl component as a signed divergence. The original residual and the
+curl component as a signed divergence. For a strongly amplified
+derivative the ranks use the global peak of both shifted inputs to
+agree on [a common scale](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/amplified/README.md).
+The original residual and the
 additional Maxwell check must both pass. See the
 [rotating pair tests](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/README.md)
 for independent field, current, work and restart checks.

@@ -3,6 +3,52 @@
 const ROW_CELLS = (5, 5, 5)
 const ROW_LENGTHS = (5, 5, 2.5)
 
+# A large wave speed can turn one quantum of B into a resolved
+# electric update even when an unscaled derivative rounds to zero.
+function check_amplified_curls(T, n, build)
+    D = length(n)
+    L = ntuple(d -> T(d == 1 ? 48 : n[d]), D)
+    ps = ParticleSet{D,T}[]
+    tiny = nextfloat(zero(T))
+    c = ldexp(one(T), T === Float32 ? 72 : 537)
+    tol = 64eps(T)
+    st = build(n, L, ps; c, nonlinear_atol = tol, nonlinear_rtol = 0, max_newton = 0)
+    for sign in (-1, 1)
+        for f in (st.fields.E..., st.fields.B...)
+            fill!(parent(f), zero(T))
+        end
+        seed = parent(st.fields.B[2])
+        seed[1:3:end] .= sign * tiny
+        init!(st, ps)
+        saved = copy(seed)
+        peak = BigFloat(c)^2 * BigFloat(tiny) * 2big(pi) / (48sqrt(big(3)))
+        h = T(0x1p-48)
+        @test h * peak < tol < peak
+        @test_throws ImplicitEMConvergenceError step!(st, ps, one(T))
+        @test st.step[] == 0 && st.last_report === nothing && !st.busy && seed == saved
+        @test step!(st, ps, h) === st
+        @test iszero(st.last_report.newton_iterations)
+    end
+    # A rounded mean at one loses half a spacing on the second node.
+    # The first node differs by much more than sqrt(eps), but the two
+    # neighboring differences at that node still have an exact shift.
+    st = build(n, L, ps; c = 1, nonlinear_atol = tol, nonlinear_rtol = 0)
+    init!(st, ps)
+    step!(st, ps, one(T))
+    w = st.work
+    for sign in (-1, 1)
+        for u in (w.old, w.endpoint)
+            fill!(u.E[3], T(sign))
+            u.E[3][1:3:end] .= sign * T(1 + 1 / 1024)
+        end
+        w.endpoint.E[3][2:3:end] .= sign * nextfloat(one(T))
+        HybridPlasmaPIC._implicit_em_midpoint!(w)
+        HybridPlasmaPIC._implicit_em_line_check!(st, w.z)
+        exact = -sign * eps(T) * pi / (48sqrt(3))
+        @test all(x -> abs(x / exact - 1) <= 1 / 16, w.curlE[2][1:3:end])
+    end
+end
+
 # A one-spacing pulse in a stored endpoint disappears from a rounded
 # mean at one. Its half-amplitude derivative still enters the actual
 # Maxwell row. With x unsplit on CPU pencils, every third entry starts

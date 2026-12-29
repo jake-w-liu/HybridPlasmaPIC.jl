@@ -12,6 +12,7 @@ include("../support/implicit_em.jl")
     end
     for n in ((3, 3), (3, 3, 5))
         check_transverse_curls(T, n, build, copyto!)
+        check_amplified_curls(T, n, build)
     end
 end
 

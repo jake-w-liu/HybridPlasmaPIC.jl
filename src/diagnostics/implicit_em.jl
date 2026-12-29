@@ -100,7 +100,14 @@ _implicit_em_flat_vector(fields, D) = all(d -> _implicit_em_flat_lines(fields[d]
 _implicit_em_transverse_seed(fields, rho) =
     all(iszero, rho) && _implicit_em_flat_vector(fields, ndims(rho))
 
-function _implicit_em_divergence_lines!(scratch, field, axis, bounds = nothing, j = 1)
+function _implicit_em_divergence_lines!(
+    scratch,
+    field,
+    axis,
+    bounds = nothing,
+    j = 1,
+    shift = _implicit_em_divergence_shift,
+)
     input = field
     for (i, I) in enumerate(_implicit_em_lines(field, axis))
         lo, hi = if bounds === nothing
@@ -108,7 +115,7 @@ function _implicit_em_divergence_lines!(scratch, field, axis, bounds = nothing, 
         else
             -bounds[1, i, j], bounds[2, i, j]
         end
-        _implicit_em_divergence_shift(lo, hi) || continue
+        shift(lo, hi) || continue
         input === field && (input = copyto!(scratch, field))
         _implicit_em_line(input, I, axis) .-= hi
     end

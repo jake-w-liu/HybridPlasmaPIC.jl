@@ -1139,27 +1139,54 @@ function _implicit_em_curl!(out, fields, g::FourierGrid{D}, scratch) where {D}
     return curl!(out, reduced, g)
 end
 
+# Sterbenz subtraction is exact across a factor of two. The endpoint
+# remainder can matter well beyond a nearly constant line when h or
+# c² amplifies curl. Test the ratio without overflowing a doubled bound.
+@inline _implicit_em_curl_anchor(lo, hi) =
+    !iszero(hi) && signbit(lo) == signbit(hi) && hi - lo <= min(abs(lo), abs(hi))
+
 # A one-spacing change in either endpoint can round away at the
-# midpoint. After the exact line shift, restore the discarded part of
-# that sum before differentiation. Only shifted samples need the repair.
-function _implicit_em_curl_line!(scratch, mid, before, after, axis, bounds, j)
-    input = _implicit_em_divergence_lines!(scratch, mid, axis, bounds, j)
-    input === mid && return input
+# midpoint. Restore that remainder after the exact line shift. In
+# the scaled path even half a subnormal spacing can be significant.
+function _implicit_em_curl_line!(scratch, input, mid, before, after, power)
+    iszero(power) && input === mid && return mid
     T = eltype(input)
     @inbounds for i in eachindex(input)
-        input[i] == mid[i] && continue
         a, b = before[i], after[i]
-        a == b && continue
-        if 4floatmin(T) <= abs(a + b) <= floatmax(T)
-            _, tail = _eft_two_sum(a, b)
-            input[i] = fma(T(0.5), tail, input[i])
-        else
-            # An overflowing sum or a rounded half needs its exact mean.
-            Q = _exact_rational
-            input[i] = _from_exact(T, Q(input[i]) + (Q(a) + Q(b)) / 2 - Q(mid[i]))
+        if !iszero(power)
+            if a == b
+                scratch[i] = ldexp(input[i], power)
+            else
+                Q = _exact_rational
+                x = Q(input[i]) + (Q(a) + Q(b)) / 2 - Q(mid[i])
+                scratch[i] = _from_exact(T, _exact_binary_scale(x, power))
+            end
+        elseif input[i] != mid[i] && a != b
+            if 4floatmin(T) <= abs(a + b) <= floatmax(T)
+                _, tail = _eft_two_sum(a, b)
+                scratch[i] = fma(T(0.5), tail, input[i])
+            else
+                Q = _exact_rational
+                scratch[i] = _from_exact(T, Q(input[i]) + (Q(a) + Q(b)) / 2 - Q(mid[i]))
+            end
         end
     end
-    return input
+    return scratch
+end
+
+# An FFT may round a curl to zero before h or h*c² brings it back
+# into range. For a large multiplier and a tiny input, move an even
+# power of two from the multiplier into both derivative terms.
+function _implicit_em_curl_power(st, plus, minus, magnetic)
+    h, c = st.work.h, st.c
+    T = typeof(c)
+    iszero(h) && return 0
+    gain = exponent(h) + (magnetic ? 2exponent(c) : 0)
+    gain + exponent(floatmin(T)) >= 2exponent(eps(T)) || return 0
+    magnitude(a) = a === nothing ? zero(T) : maximum(abs, a)
+    peak = _implicit_pic_max(st, max(magnitude(plus), magnitude(minus)))
+    peak <= sqrt(floatmin(T)) || return 0
+    return 2 * (-exponent(floatmin(T)) ÷ 4)
 end
 
 # A level varying between parallel lines may be constant along just one
@@ -1175,31 +1202,40 @@ function _implicit_em_line_curl!(
     wrap,
 ) where {D}
     scratch = st.work.divergence
+    magnetic = out === st.work.curlB
     function centered(d, m, term)
         d > D && return nothing
-        return _implicit_em_curl_line!(
+        return _implicit_em_divergence_lines!(
             scratch[d],
             fields[m],
-            before[m],
-            after[m],
             Val(d),
             bounds[d],
             term,
+            _implicit_em_curl_anchor,
         )
     end
-    changed = false
-    for c = 1:3
+    powers = ntuple(Val(3)) do c
         j, k = mod1(c + 1, 3), mod1(c + 2, 3)
+        j > D && k > D && return -1
         plus, minus = centered(j, k, 1), centered(k, j, 2)
+        power = _implicit_em_curl_power(st, plus, minus, magnetic)
         shifted = (j <= D && plus !== fields[k]) || (k <= D && minus !== fields[j])
-        _implicit_pic_any(st, shifted) || continue
-        changed = true
+        power > 0 || _implicit_pic_any(st, shifted) || return -1
+        positive = if j <= D
+            _implicit_em_curl_line!(scratch[j], plus, fields[k], before[k], after[k], power)
+        end
+        if k <= D
+            minus = _implicit_em_curl_line!(scratch[k], minus, fields[j], before[j], after[j], power)
+            scratch[k] .= .-minus
+        end
         c <= D && fill!(scratch[c], zero(eltype(scratch[c])))
-        k <= D && (scratch[k] .= .-minus)
-        inputs = ntuple(i -> wrap(i == j ? plus : scratch[i]), Val(D))
+        inputs = ntuple(i -> wrap(i == j ? positive : scratch[i]), Val(D))
         divergence!(wrap(out[c]), inputs, st.g)
+        return power
     end
-    return changed
+    factor = magnetic ? st.c : st.work.h
+    factors = map(p -> p > 0 ? ldexp(factor, magnetic ? -(p ÷ 2) : -p) : factor, powers)
+    return (; changed = any(>=(0), powers), factors)
 end
 
 function _implicit_em_line_check!(st::ImplicitEMPICStepper{D,T}, z) where {D,T}
@@ -1207,8 +1243,17 @@ function _implicit_em_line_check!(st::ImplicitEMPICStepper{D,T}, z) where {D,T}
     bounds = ntuple(_ -> nothing, Val(D))
     e = _implicit_em_line_curl!(st, w.curlE, w.midpoint.E, w.old.E, w.endpoint.E, bounds, identity)
     b = _implicit_em_line_curl!(st, w.curlB, w.midpoint.B, w.old.B, w.endpoint.B, bounds, identity)
-    e || b || return nothing
-    return _implicit_em_field_rows!(nothing, st, z, true, 3length(w.Ep[1]), zero(T))
+    e.changed || b.changed || return nothing
+    return _implicit_em_field_rows!(
+        nothing,
+        st,
+        z,
+        true,
+        3length(w.Ep[1]),
+        zero(T),
+        e.factors,
+        b.factors,
+    )
 end
 
 function _implicit_em_residual!(
@@ -1406,7 +1451,16 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
     return _implicit_em_field_rows!(out, st, z, final, i, vmax)
 end
 
-function _implicit_em_field_rows!(out, st::_AbstractImplicitEM{D,T}, z, final, i, vmax) where {D,T}
+function _implicit_em_field_rows!(
+    out,
+    st::_AbstractImplicitEM{D,T},
+    z,
+    final,
+    i,
+    vmax,
+    durations = ntuple(_ -> st.work.h, Val(3)),
+    speeds = ntuple(_ -> st.c, Val(3)),
+) where {D,T}
     w = st.work
     nearest = _boris_accuracy_mode()
     # Keep the signed Newton rows in raw coordinates. A line trial that
@@ -1423,7 +1477,7 @@ function _implicit_em_field_rows!(out, st::_AbstractImplicitEM{D,T}, z, final, i
             w.curlB[c][I],
             w.endpoint.J[c][I],
             w.h,
-            st.c,
+            speeds[c],
             w.electric_scale,
             nearest,
             final,
@@ -1441,7 +1495,15 @@ function _implicit_em_field_rows!(out, st::_AbstractImplicitEM{D,T}, z, final, i
     end
     for c = 1:3, I in eachindex(w.old.B[c])
         i += 1
-        args = (w.old.B[c][I], w.h, -w.curlE[c][I], w.magnetic_scale, nearest, final, w.tolerance)
+        args = (
+            w.old.B[c][I],
+            durations[c],
+            -w.curlE[c][I],
+            w.magnetic_scale,
+            nearest,
+            final,
+            w.tolerance,
+        )
         value = _implicit_em_faraday_defect(z[i], args...)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out === nothing || (out[i] = value)

@@ -1,0 +1,10 @@
+r567before WAVES 834 attempts 464 accepted 18 outside tolerance peak 19.105593
+r567before WEAK 288 attempts 210 accepted 108 outside tolerance peak 3.1908696e+13
+r567shift WAVES 834 attempts 446 accepted 0 outside tolerance peak 0.98714376
+r567shift WEAK 288 attempts 210 accepted 108 outside tolerance peak 3.1908696e+13
+r567scaled WAVES 834 attempts 446 accepted 0 outside tolerance peak 0.98714376
+r567scaled WEAK 288 attempts 102 accepted 0 outside tolerance peak 0.60459979
+r572waves WAVES 834 attempts 446 accepted 0 outside tolerance peak 0.98714376
+r572waves WEAK 288 attempts 102 accepted 0 outside tolerance peak 0.60459979
+serial 2715
+ranks 2 waves 336 registered 4816

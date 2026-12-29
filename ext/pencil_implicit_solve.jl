@@ -303,9 +303,18 @@ function HPIC._implicit_em_line_check!(st::DistributedImplicitEMPIC{T}, z) where
     end
     e = check!(w.curlE, w.midpoint.E, w.old.E, w.endpoint.E)
     b = check!(w.curlB, w.midpoint.B, w.old.B, w.endpoint.B)
-    e || b || return nothing
+    e.changed || b.changed || return nothing
     metrics = _implicit_trial(st, "line-centered Maxwell rows") do
-        HPIC._implicit_em_field_rows!(nothing, st, z, true, 3length(w.Ep[1]), zero(T))
+        HPIC._implicit_em_field_rows!(
+            nothing,
+            st,
+            z,
+            true,
+            3length(w.Ep[1]),
+            zero(T),
+            e.factors,
+            b.factors,
+        )
     end
     return _implicit_pencil_maxima(st, metrics)
 end

@@ -1,0 +1,13 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r572-src\\src\\HybridPlasmaPIC.jl"
+WAVES (T = Float32, magnetic = true, kept = 116, bad = 0, total = 144, worst = 0.6108290717737919)
+WAVES (T = Float32, magnetic = false, kept = 6, bad = 0, total = 84, worst = 0.6205035393864202)
+WEAK (T = Float32, kept = 74, bad = 0, total = 144, worst = 0.6045997880780726)
+WAVES (T = Float64, magnetic = true, kept = 236, bad = 0, total = 336, worst = 0.8410304353062745)
+WAVES (T = Float64, magnetic = false, kept = 88, bad = 0, total = 270, worst = 0.987143762700424)
+WEAK (T = Float64, kept = 28, bad = 0, total = 144, worst = 0.5857060447006328)
+Test Summary:          | Pass  Total   Time
+Published Maxwell rows |    4      4  16.4s
+exit = 0
