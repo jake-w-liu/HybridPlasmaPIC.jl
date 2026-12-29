@@ -905,6 +905,38 @@ and available relative energy. The outgoing momentum must fit the
 recorded outgoing kinetic energy. Each test uses the exact inequality
 `|P|² ≤ 2 M K` with the corresponding mass and energy.
 
+The relative energy also constrains the joint velocities. Write `a, b`
+for the total incident primary and target masses, `K, H` for their
+kinetic energies and `P, U` for their momenta. With `E` the available
+energy plus binding, expanding the squared relative velocity gives
+`J = b K + a H − (a+b) E`. This is `ab` times the weighted mean of the
+velocity dot products. Removing the means and applying Cauchy gives
+`(J − P⋅U)² ≤ (2aK − |P|²)(2bH − |U|²)`. The outgoing primary must
+satisfy the same check with its own moments and `J − b W`, where `W`
+is the recorded target work. One impact has zero primary variance
+before and after scattering.
+
+The two mode energies and the assembled lab energy have separate
+rounding bounds. With `q = eps(T)` and `η = nextfloat(zero(T))`, a
+component `x` rounds with absolute error at most `max(q|x|, η)/2`.
+Its square changes by at most `2q x² + η²/q`, including subnormal
+velocities. For mass `M` and energy `K` this bounds the energy change
+by `2q K + 3M η²/(2q)`. Only the last rounding changes lab momentum,
+so its squared change cannot exceed `M (2q² K + 3M η²)/4`.
+
+The earlier mean impact energy must lie within the range of energies
+with positive cross section. When all pairs have one common relative
+velocity, the table must be positive at that exact energy. This occurs
+when the variance of their velocity difference vanishes, even if
+neither the targets nor the primaries share one velocity.
+For a single earlier cooling event without finite-mass recoil, the
+loss `L`, momentum change `R` and primary mass `M` also give a lower
+bound on the incident target-frame energy. With `D = |R|²/M > 0` it
+is `(L + D/2)²/(2D)`, by Cauchy applied to the incoming relative
+velocity and its change. A positive loss requires nonzero recoil for
+one such primary. A table ending below this bound cannot explain
+the recorded birth.
+
 The earlier recoil and work must also fit the kinetic loss in the target
 frame. If a primary cools from `v` to `v′` toward the stored target velocity
 `U`, then `|v−v′|² ≤ |v−U|² − |v′−U|²`. The reader uses this bound on the

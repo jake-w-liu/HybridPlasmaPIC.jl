@@ -1,0 +1,170 @@
+VERSION=1.13.6 BLAS=1 threads=1 active=<scratch>\deps\Project.toml module=<checkout>\src\HybridPlasmaPIC.jl
+JuliaFormatter 1.0.62 src/io/ionizing_electrostatic_checkpoint.jl reformatted=true
+JuliaFormatter 1.0.62 src/io/ionizing_es_impact_recoil_checkpoint.jl reformatted=false
+JuliaFormatter 1.0.62 test/integrators/ionizing_electrostatic.jl reformatted=false
+(n = 128, old = 0.0003907111111111111, new = 0.0004062111111111111, ratio = 1.0417104467157003, before = 294983, after = 309687)
+(n = 2048, old = 0.0007309444444444444, new = 0.0007793666666666667, ratio = 1.0116697908626457, before = 801399, after = 816119)
+(T = Float32, label = :original, gap = :accepted)
+(T = Float32, label = :candidate, gap = :refused, msg = "earlier impact energy has no available cross section")
+(T = Float64, label = :original, gap = :accepted)
+(T = Float64, label = :candidate, gap = :refused, msg = "earlier impact energy has no available cross section")
+(T = Float32, label = :original, zero_recoil = :accepted)
+(T = Float32, label = :candidate, zero_recoil = :refused, msg = "a single cooling loss requires nonzero recoil")
+(T = Float64, label = :original, zero_recoil = :accepted)
+(T = Float64, label = :candidate, zero_recoil = :refused, msg = "a single cooling loss requires nonzero recoil")
+Test Summary:           | Pass  Total     Time
+A230 extra verification | 9450   9450  1m03.9s
+(T = Float32, mode = :rest, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float32, mode = :rest, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :rest, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :rest, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float32, mode = :rest, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(T = Float32, mode = :moving, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float32, mode = :moving, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :moving, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :moving, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float32, mode = :moving, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(T = Float32, mode = :stream, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float32, mode = :stream, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :stream, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :stream, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float32, mode = :stream, item = "work", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float32, mode = :stream, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(T = Float32, mode = :stream_table, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float32, mode = :stream_table, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :stream_table, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float32, mode = :stream_table, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float32, mode = :stream_table, item = "work", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float32, mode = :stream_table, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(T = Float64, mode = :rest, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float64, mode = :rest, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :rest, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :rest, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float64, mode = :rest, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(T = Float64, mode = :moving, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float64, mode = :moving, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :moving, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :moving, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float64, mode = :moving, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(T = Float64, mode = :stream, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float64, mode = :stream, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :stream, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :stream, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float64, mode = :stream, item = "work", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float64, mode = :stream, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(T = Float64, mode = :stream_table, item = "available", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float64, mode = :stream_table, item = "mode", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :stream_table, item = "lab", status = :refused, message = "earlier impact energy change exceeds velocity rounding")
+(T = Float64, mode = :stream_table, item = "momentum", status = :refused, message = "earlier impact momentum change exceeds velocity rounding")
+(T = Float64, mode = :stream_table, item = "work", status = :refused, message = "earlier impact energy or work disagrees with its target velocities")
+(T = Float64, mode = :stream_table, item = "primary", status = :refused, message = "a single impact primary cannot have velocity dispersion")
+(label = :validate, n = 128, elapsed = 0.0003346, bytes = 162519, rss = 0x0000000057603000)
+(label = :restore, n = 128, elapsed = 0.0003436, bytes = 310775, rss = 0x0000000057603000)
+(label = :diag, n = 128, elapsed = 5.41e-5, bytes = 64776, rss = 0x0000000057603000)
+(label = :save, n = 128, elapsed = 0.0135019, bytes = 296716, rss = 0x0000000057603000)
+(label = :raw, n = 128, elapsed = 0.0017265, bytes = 348843, rss = 0x0000000057603000)
+(label = :archive, n = 128, elapsed = 0.0016151, bytes = 386130, rss = 0x0000000057603000)
+(label = :generate, n = 128, elapsed = 0.0090141, bytes = 9100823, rss = 0x0000000057603000)
+(T = Float32, impact = true, kind = :global, status = :refused, msg = "earlier impact energy has no available cross section")
+(T = Float32, impact = true, kind = :local, status = :refused, msg = "earlier impact energy has no available cross section")
+(T = Float32, impact = false, kind = :global, status = :refused, msg = "earlier cooling exceeds the available cross section")
+(T = Float32, impact = false, kind = :local, status = :refused, msg = "earlier cooling exceeds the available cross section")
+(T = Float64, impact = true, kind = :global, status = :refused, msg = "earlier impact energy has no available cross section")
+(T = Float64, impact = true, kind = :local, status = :refused, msg = "earlier impact energy has no available cross section")
+(T = Float64, impact = false, kind = :global, status = :refused, msg = "earlier cooling exceeds the available cross section")
+(T = Float64, impact = false, kind = :local, status = :refused, msg = "earlier cooling exceeds the available cross section")
+("threshold_massive_0.75", 0, 0, "absolute", 0, 0.0)
+("threshold_massive_1.0", 0, 0, "absolute", 0, 0.0)
+("threshold_massive_1.0625", 0.3155975341796875, 0.3140796837713932, "standard_errors", 0.8371671555840522, 4.5)
+("threshold_massive_1.25", 0.41217041015625, 0.41365924584078934, "standard_errors", 0.7739097644579372, 4.5)
+("threshold_massive_1.5", 0.515045166015625, 0.5164315972749205, "standard_errors", 0.7102364323303283, 4.5)
+("threshold_massive_2.0", 0.5239105224609375, 0.5276334472589853, "standard_errors", 1.9090552638143061, 4.5)
+("threshold_massive_3.0", 0.31201171875, 0.3127107212090278, "standard_errors", 0.3859912845166968, 4.5)
+(count = 65536, elapsed = 1.4564475, bytes = 691145278, rss = 0x0000000063b48000)
+("threshold_finite_0.75", 0, 0, "absolute", 0, 0.0)
+("threshold_finite_1.0", 0, 0, "absolute", 0, 0.0)
+("threshold_finite_1.0625", 0.28009033203125, 0.2789279345859367, "standard_errors", 0.6635280256979369, 4.5)
+("threshold_finite_1.25", 0.36370849609375, 0.3639473641737089, "standard_errors", 0.12709611234641732, 4.5)
+("threshold_finite_1.5", 0.4905853271484375, 0.4892499768709893, "standard_errors", 0.6838574175490225, 4.5)
+("threshold_finite_2.0", 0.5821075439453125, 0.5831379803214916, "standard_errors", 0.5350314590032539, 4.5)
+("threshold_finite_3.0", 0.4560394287109375, 0.45630943048699957, "standard_errors", 0.13877171771710595, 4.5)
+(count = 65536, elapsed = 22.0073818, bytes = 10197033800, rss = 0x000000007e7e0000)
+("warm_events_0.25", 0.1371002197265625, 0.13768289183472943, "standard_errors", 0.4329031080949436, 4.5)
+("warm_targets_0.25", -0.036092273174041525, -0.03501551511941245, "standard_errors", 1.0682824075483794, 4.5)
+("warm_events_0.75", 0.26715087890625, 0.2668186274789864, "standard_errors", 0.1923060893513594, 4.5)
+("warm_targets_0.75", -0.08695569195193388, -0.08751167643553044, "standard_errors", 0.5269981968071747, 4.5)
+("warm_events_1.0", 0.355865478515625, 0.3587378966432781, "standard_errors", 1.533137857959214, 4.5)
+("warm_targets_1.0", -0.09164830522776432, -0.09364249689952327, "standard_errors", 1.8216703193948285, 4.5)
+("warm_events_1.5", 0.5287628173828125, 0.5275782624998913, "standard_errors", 0.6074167583127293, 4.5)
+("warm_targets_1.5", -0.07110565208347755, -0.07051495642912255, "standard_errors", 0.4519507376830423, 4.5)
+("warm_events_3.0", 0.7796478271484375, 0.7793757513795896, "standard_errors", 0.16796924256483775, 4.5)
+("warm_targets_3.0", -0.025815089840943432, -0.02678562502096941, "standard_errors", 0.5664836029729915, 4.5)
+(count = 65536, elapsed = 1.9498484, bytes = 578036457, rss = 0x000000007e7e0000)
+("recoil_events", 65536, 65536, "absolute", 0, 0.0)
+("recoil_directions_electrons", 1.5636121919390062, 0.0, "standard_errors", 1.5636121919390062, 4.5)
+("recoil_directions_ion", 1.4465893084237742, 0.0, "standard_errors", 1.4465893084237742, 4.5)
+("recoil_independence", 0.00025543343038891613, 0.0, "standard_errors", 0.11326046192261395, 4.5)
+("recoil_energy_primary", 1.2178520419742744, 1.21875, "standard_errors", 0.28914993469576133, 4.5)
+("recoil_energy_secondary", 1.2219636758920696, 1.21875, "standard_errors", 1.032749124858224, 4.5)
+("recoil_energy_ion", 1.685184282133656, 1.6875, "standard_errors", 0.6454526652511476, 4.5)
+(count = 65536, elapsed = 9.1779887, bytes = 4644663709, rss = 0x000000007e7e0000)
+("elastic_events", 0.3945770263671875, 0.3934693402873666, "standard_errors", 0.5804633918324275, 4.5)
+("elastic_directions", 2.0548730689572405, 0.0, "standard_errors", 2.0548730689572405, 4.5)
+(count = 65536, elapsed = 0.7548781, bytes = 103573703, rss = 0x000000007e7e0000)
+Test Summary:                  | Pass  Total   Time
+A230 fresh process and physics |   83     83  38.2s
+[testset] depth=2 seconds=1.7 compile=1.6 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=An electron pays for each new pair, Float32
+[testset] depth=2 seconds=2.8 compile=2.8 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.2 compile=2.2 name=Refused ionization changes nothing
+[testset] depth=1 seconds=15.6 compile=15.1 name=particles/collisions.jl
+[testset] depth=1 seconds=1.7 compile=1.6 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=2.2 compile=2.2 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.2 compile=1.2 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=5.1 compile=4.9 name=A selected cold stream must have a reachable draw
+[testset] depth=2 seconds=2.1 compile=2.0 name=Each of several cold births needs a positive probability
+[testset] depth=2 seconds=1.4 compile=1.4 name=Cold births must admit the incident momentum and energy
+[testset] depth=2 seconds=3.1 compile=3.1 name=A subnormal density times area can give an ordinary optical depth
+[testset] depth=2 seconds=1.7 compile=1.6 name=A shared elastic drift distinguishes a comoving ionization target
+[testset] depth=2 seconds=2.0 compile=0.5 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.8 compile=1.3 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=1.5 compile=1.4 name=An untouched primary must have a chance to escape ionization
+[testset] depth=2 seconds=6.6 compile=3.7 name=A run continues from a file
+[testset] depth=2 seconds=1.8 compile=1.8 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.3 compile=1.1 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=41.0 compile=33.8 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=2.3 compile=2.3 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=2.7 compile=2.7 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.1 compile=1.1 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=9.1 compile=7.6 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.0 compile=1.0 name=Invalid neutral cells are refused
+[testset] depth=1 seconds=19.6 compile=17.7 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.5 compile=1.4 name=A gas gives no more than it has
+[testset] depth=2 seconds=4.9 compile=4.8 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=2.5 compile=2.4 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=1.1 compile=1.0 name=The gas of a cell spreads by drift and heat, warm
+[testset] depth=2 seconds=1.3 compile=1.3 name=An earlier drain must remove heat with the mass
+[testset] depth=2 seconds=10.1 compile=7.7 name=A run with a gas continues from a file
+[testset] depth=2 seconds=1.0 compile=1.0 name=Invalid gases are refused
+[testset] depth=1 seconds=30.6 compile=26.1 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=6.8 compile=6.5 name=A recombination record must admit both the removals and the survivors
+[testset] depth=2 seconds=9.1 compile=8.9 name=A product birth needs a positive combined probability at its own step
+[testset] depth=2 seconds=1.4 compile=0.9 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=8.8 compile=6.6 name=A run with recombination continues from a file
+[testset] depth=2 seconds=2.3 compile=2.3 name=A recombination fixes the velocity before a single ionization
+[testset] depth=1 seconds=39.6 compile=32.9 name=integrators/ionizing_es_recombination.jl
+[testset] depth=1 seconds=2.3 compile=1.6 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=2 seconds=4.3 compile=4.3 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=5.0 compile=4.5 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=7.6 compile=7.6 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=1.5 compile=0.4 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=2.8 compile=1.0 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=22.6 compile=18.7 name=models/paired_empic.jl
+[testset] depth=0 seconds=173.3 compile=147.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 7081   7081  2m53.3s
+Exit=0 Elapsed=321.8374225 FreeAtStart=16333512

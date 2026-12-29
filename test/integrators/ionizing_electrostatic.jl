@@ -1086,14 +1086,97 @@ end
                 "primary moments do not balance" =>
                     put(Q(1000), :total_impact, :momentum_before, 1),
                 "incoming momentum exceeds" => put(Q(1 // 3), :total_impact, :available),
+                # A smaller relative energy leaves ample center-of-mass
+                # energy but disagrees with the original target velocity.
+                "target velocities" => put(Q(7 // 48), :total_impact, :available),
                 "outgoing momentum exceeds" => put(Q(1000), :total_impact, :momentum_after, 1),
+                "momentum change exceeds" =>
+                    put(x -> x - 1 // 64, :total_impact, :momentum_after, 1),
+                "velocity dispersion" => put(x -> x - 1 // 64, :total, :kinetic_loss),
+                # Both changes retain the exact sum of the three rounding terms.
+                "energy change exceeds" =>
+                    put(raise, :total_impact, :electron_mode_rounding) ∘
+                    put(lower, :total_impact, :ion_mode_rounding),
+                "energy change exceeds" =>
+                    put(raise, :total_impact, :lab_rounding) ∘
+                    put(raise, :total_impact, :kinetic_after),
                 "outgoing primary moments" => put(Q(1000), :total, :recoil, 1),
                 "outgoing primary moments" => put(Q(1000), :total, :kinetic_loss),
                 "earlier newborn moments" => put(Q(-1000), :total, :kinetic_loss),
                 "earlier newborn momentum" => put(Q(1000), :total, :birth_phase_momentum, 1),
             ],
         )
+        if neutral_streams !== nothing
+            run = depleted()
+            step!(run..., 1 / 16)
+            # This change preserves the lab loss and alters the frame work.
+            check_damage(
+                run,
+                "target velocities" => put(lower, :total, :kinetic_loss) ∘ put(raise, :bath_work),
+            )
+        end
     end
+end
+
+@testset "Earlier reactions require a cross section at the incident energy" begin
+    for impact in (nothing, (neutral_mass = 5, electron_fraction = 0.4))
+        build(law) = started(
+            UNIT,
+            together(UNIT, [(1 / 4,)]),
+            neutral_inventory = 1,
+            E_iz = 1 / 8,
+            impact_recoil = impact,
+            cross_section = law,
+        )
+        run = build(table((0, 0.25, 1), (CERTAIN, CERTAIN, CERTAIN), :zero))
+        foreach(_ -> step!(run..., 1 / 16), 1:2)
+        saved = H._checkpoint_state(run...)
+        @test saved.total.events == 1 && saved.last.events == 0
+        # A stationary target fixes the impact energy at 5/12. Without
+        # recoil the one primary's loss and momentum change require at
+        # least 1/2. Neither table has area at those energies.
+        for limit in (1 / 8, 1 / 4)
+            reader = build(table((0, limit, 1), (CERTAIN, 0, 0)))
+            section = H._checkpoint_state(reader...).cross_section
+            damaged = (; saved..., cross_section = section)
+            check_rejected(
+                () -> H._restore_checkpoint_state!(reader..., damaged),
+                "available cross section",
+                reader...,
+            )
+        end
+    end
+
+    # The two beams strike different streams with the same relative
+    # velocity. Their common energy 5/12 cannot lie inside a zero-area gap.
+    function beams(areas)
+        ps = together(UNIT, spread(2); speed = 0)
+        foreach(pop -> pop.v[2] .= (1, 2), ps)
+        return started(
+            UNIT,
+            ps;
+            neutral_inventory = 2,
+            neutral_streams = (
+                (fraction = 1, velocity = (0, 0, 0)),
+                (fraction = 1, velocity = (0, 1, 0)),
+            ),
+            E_iz = 1 / 8,
+            impact_recoil = (neutral_mass = 5, electron_fraction = 0.4),
+            cross_section = table((0, 0.25, 0.5, 1), areas, :zero),
+        )
+    end
+    run = beams((CERTAIN, CERTAIN, CERTAIN, CERTAIN))
+    foreach(_ -> step!(run..., 1 / 16), 1:2)
+    saved = H._checkpoint_state(run...)
+    @test saved.birth_targets == [1, 2]
+    reader = beams((CERTAIN, 0, 0, CERTAIN))
+    section = H._checkpoint_state(reader...).cross_section
+    damaged = (; saved..., cross_section = section)
+    check_rejected(
+        () -> H._restore_checkpoint_state!(reader..., damaged),
+        "available cross section",
+        reader...,
+    )
 end
 
 @testset "Earlier ionization must account for the primary and both newborns" begin
@@ -1115,6 +1198,7 @@ end
         (st, ps) -> step!(st, ps, 1 / 16);
         refused = [
             "recoil exceeds" => put(Q(1000), :total, :recoil, 1),
+            "single cooling loss" => put(Q(0), :total, :recoil, 1),
             "binding energy bound" => put(Q(1000), :total, :kinetic_loss),
             "target work exceeds" => put(Q(1), :bath_work),
             "earlier newborn momentum" => put(Q(1000), :total, :birth_phase_momentum, 1),

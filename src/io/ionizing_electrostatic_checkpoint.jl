@@ -481,6 +481,41 @@ function _ionizing_es_check_cooling(mass, loss, recoil, stock, work, binding)
     return nothing
 end
 
+# Above the last interval with nonzero area, a table can forbid an
+# entire earlier history. A single cooling event bounds its incident
+# energy more tightly than its loss L. For relative velocity v, change
+# d and mass M, M v⋅d = L + M |d|²/2 and M d is the recorded recoil.
+function _ionizing_es_check_earlier_area(st, mass, count, loss, recoil, relative, uniform)
+    section = st.cross_section
+    section isa _IonizingESTabulatedSection || return nothing
+    law = section.law
+    last = something(findlast(!iszero, law.cross_section))
+    held = last == length(law.energy) && law.above_table === :hold
+    limit = law.energy[min(last + 1, length(law.energy))]
+    weight = mass / _exact_rational(st.factors[1][2])
+    if relative !== nothing
+        # The mean relative energy may fall in a gap in the table,
+        # unless all impacts had the same relative velocity.
+        mean = relative / weight
+        first = something(findfirst(!iszero, law.cross_section))
+        low = law.energy[max(first - 1, 1)]
+        if uniform || mean <= low || (!held && mean >= limit)
+            _ionization_cross_section_at(law, mean) > 0 ||
+                throw(ArgumentError("earlier impact energy has no available cross section"))
+        end
+    elseif !held
+        minimum = loss
+        if count == 1 && loss > 0
+            change = sum(abs2, recoil) / mass
+            minimum = (loss + change / 2)^2 / (2 * change)
+        end
+        limit > _exact_rational(st.E_iz) && (
+            minimum < weight * limit || (minimum == weight * limit && law.cross_section[end] > 0)
+        ) || throw(ArgumentError("earlier cooling exceeds the available cross section"))
+    end
+    return nothing
+end
+
 function _ionizing_es_check_earlier_births(
     s,
     st,
@@ -509,26 +544,32 @@ function _ionizing_es_check_earlier_births(
     total.events > last.events || return nothing
     stock = _ionizing_es_maxwell_combine(-, total_stock, last_stock)
     mass = m * (total.neutral - last.neutral)
+    count = total.events - last.events
     loss = total.kinetic_loss - last.kinetic_loss
     recoil = map(-, total.recoil, last.recoil)
     work = bath === nothing ? nothing : bath.bath_work - bath.last_bath_work
     energy, momentum = stock.energy, stock.momentum
     if replay !== nothing
-        # Earlier impact moments cover all three outgoing particles. Recover
-        # the primary first and subtract it to isolate the newborn pair.
-        previous = replay.previous
         frame_work =
             work === nothing ? sum(map(*, map(_exact_rational, st.neutral_velocity), recoil)) : work
-        primary_energy = previous.kinetic_before - stock.energy - loss - frame_work
-        primary_momentum = map(-, map(-, previous.momentum_before, stock.momentum), recoil)
-        sum(abs2, primary_momentum) <= 2 * mass * primary_energy ||
-            throw(ArgumentError("impact recoil earlier outgoing primary moments do not balance"))
-        energy = previous.kinetic_after - primary_energy
-        momentum = map(-, previous.momentum_after, primary_momentum)
-        sum(abs2, momentum) <= 2 * stock.mass * energy ||
-            throw(ArgumentError("impact recoil earlier newborn moments do not balance"))
+        energy, momentum = _ionizing_es_check_impact_stock(
+            st,
+            replay.previous,
+            stock,
+            mass,
+            total.binding - last.binding,
+            count,
+            loss,
+            recoil,
+            frame_work,
+        )
     elseif st.product_stock === nothing
         _ionizing_es_check_cooling(mass, loss, recoil, stock, work, total.binding - last.binding)
+        count == 1 &&
+            loss > 0 &&
+            all(iszero, recoil) &&
+            throw(ArgumentError("a single cooling loss requires nonzero recoil"))
+        _ionizing_es_check_earlier_area(st, mass, count, loss, recoil, nothing, false)
     end
     carried = map(+, momentum, map(-, total.birth_phase_momentum, last.birth_phase_momentum))
     kinetic = energy + total.birth_phase_energy - last.birth_phase_energy

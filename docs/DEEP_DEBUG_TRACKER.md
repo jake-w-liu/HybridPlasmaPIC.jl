@@ -2393,6 +2393,15 @@ The solver and checkpoint schema are unchanged. The cold and
 exhaust checks passed all controls against the earlier readers,
 including the deliberate double-work controls.
 
+### A230, December 29, 2026. Earlier impact energy
+
+[The incident and outgoing covariances](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/impact/README.md)
+rule out 7/48 of available energy when the impact requires 7/24.
+The review also found missing checks on lab momentum, Jacobi
+rounding, energy table support and recoil. Both precision paths
+now reject all 52 edited raw files and pass the physical and
+continuation controls.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

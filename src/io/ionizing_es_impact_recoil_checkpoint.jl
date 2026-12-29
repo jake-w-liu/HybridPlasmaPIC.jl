@@ -187,14 +187,6 @@ function _ionizing_es_replay_impact(
         cooling.recoil == saved.last.recoil &&
         (history === nothing || cooling.bath_work == history.last_bath_work) ||
         throw(ArgumentError("impact recoil latest receipts differ from replay"))
-    weight = saved.total.neutral - saved.last.neutral
-    stock = if history === nothing
-        _ionizing_es_bulk(st, weight)
-    else
-        _ionizing_es_stream_bulk(st, map(-, history.used, history.last_used))
-    end
-    binding = saved.total.binding - saved.last.binding
-    _ionizing_es_check_impact_stock(previous, stock, Q(me) * weight, binding)
     return (;
         outcomes,
         previous,
@@ -202,12 +194,22 @@ function _ionizing_es_replay_impact(
     )
 end
 
-function _ionizing_es_check_impact_stock(exchange, stock, primary_mass, binding)
+function _ionizing_es_check_impact_stock(
+    st,
+    exchange,
+    stock,
+    primary_mass,
+    binding,
+    count,
+    loss,
+    recoil,
+    work,
+)
     energy = exchange.kinetic_before - stock.energy
     momentum = map(-, exchange.momentum_before, stock.momentum)
-    # Subtract the actual consumed targets. The remaining primary moments
-    # must satisfy the mass-weighted Cauchy bound, including zero old births.
-    energy >= 0 && sum(abs2, momentum) <= 2 * primary_mass * energy ||
+    # Subtract the consumed targets to isolate the incident primaries.
+    spread = 2 * primary_mass * energy - sum(abs2, momentum)
+    spread >= 0 ||
         throw(ArgumentError("impact recoil original stock and primary moments do not balance"))
     # The incoming relative energy is unavailable to the center of mass.
     # After scattering use the actual represented kinetic energy, including
@@ -218,5 +220,78 @@ function _ionizing_es_check_impact_stock(exchange, stock, primary_mass, binding)
         throw(ArgumentError("impact recoil incoming momentum exceeds center-of-mass energy"))
     sum(abs2, exchange.momentum_after) <= 2 * mass * exchange.kinetic_after ||
         throw(ArgumentError("impact recoil outgoing momentum exceeds kinetic energy"))
+
+    # The outgoing primary and the two newborns each have their own
+    # kinetic energy budget. A single primary has no velocity dispersion.
+    final_energy = energy - loss - work
+    final_momentum = map(-, momentum, recoil)
+    final_spread = 2 * primary_mass * final_energy - sum(abs2, final_momentum)
+    final_spread >= 0 ||
+        throw(ArgumentError("impact recoil earlier outgoing primary moments do not balance"))
+    born_energy = exchange.kinetic_after - final_energy
+    born_momentum = map(-, exchange.momentum_after, final_momentum)
+    sum(abs2, born_momentum) <= 2 * stock.mass * born_energy ||
+        throw(ArgumentError("impact recoil earlier newborn moments do not balance"))
+    count != 1 ||
+        (iszero(spread) && iszero(final_spread)) ||
+        throw(ArgumentError("a single impact primary cannot have velocity dispersion"))
+
+    # Every pair uses one common weight. Expanding the relative kinetic
+    # energy fixes the weighted dot product of the two incident velocities.
+    # The frame work fixes that of the cooled primary and the same target.
+    # After subtracting the means, both must fit the target variance.
+    relative = binding + exchange.available
+    target_spread = 2 * stock.mass * stock.energy - sum(abs2, stock.momentum)
+    joint = stock.mass * energy + primary_mass * stock.energy - mass * relative
+    covariance = joint - sum(map(*, momentum, stock.momentum))
+    final_covariance = joint - stock.mass * work - sum(map(*, final_momentum, stock.momentum))
+    covariance^2 <= spread * target_spread && final_covariance^2 <= final_spread * target_spread ||
+        throw(ArgumentError("earlier impact energy or work disagrees with its target velocities"))
+    if st.cross_section isa _IonizingESTabulatedSection
+        # The difference of the velocities can be constant even if
+        # neither population has a single velocity.
+        uniform =
+            stock.mass^2 * spread + primary_mass^2 * target_spread ==
+            2 * primary_mass * stock.mass * covariance
+        _ionizing_es_check_earlier_area(st, primary_mass, count, loss, recoil, relative, uniform)
+    end
+    _ionizing_es_check_impact_rounding(st.impact_recoil, exchange, primary_mass, mass)
+    return born_energy, born_momentum
+end
+
+# For each rounded component x, its absolute error is at most
+# max(eps(T) * abs(x), nextfloat(zero(T))) / 2. Apply that bound to
+# the two Jacobi modes and the assembled lab velocities separately.
+function _ionizing_es_check_impact_rounding(
+    impact::_IonizingESImpactRecoil{T},
+    exchange,
+    primary_mass,
+    mass,
+) where {T}
+    Q = _exact_rational
+    q = Q(eps(T))
+    electron = Q(impact.frame.electron_fraction) * exchange.available
+    ion = exchange.available - electron
+    lab = exchange.kinetic_after - exchange.lab_rounding
+    reduced_ion = 2 * primary_mass * (mass - 2 * primary_mass) / mass
+    for (energy, change, m) in (
+        (electron, exchange.electron_mode_rounding, primary_mass / 2),
+        (ion, exchange.ion_mode_rounding, reduced_ion),
+        (lab, exchange.lab_rounding, mass),
+    )
+        # Defer the subnormal term for ordinary energies.
+        excess = abs(change) - 2 * q * energy
+        energy > 0 &&
+            energy + change > 0 &&
+            (excess <= 0 || 2 * q * excess <= 3 * m * Q(nextfloat(zero(T)))^2) ||
+            throw(ArgumentError("earlier impact energy change exceeds velocity rounding"))
+    end
+    # The exact assembly conserves momentum even with rounded Jacobi
+    # vectors. Only the final lab rounding contributes to this difference.
+    delta = map(-, exchange.momentum_after, exchange.momentum_before)
+    excess = 4 * sum(abs2, delta) - 2 * mass * q^2 * lab
+    excess <= 0 ||
+        excess <= 3 * mass^2 * Q(nextfloat(zero(T)))^2 ||
+        throw(ArgumentError("earlier impact momentum change exceeds velocity rounding"))
     return nothing
 end
