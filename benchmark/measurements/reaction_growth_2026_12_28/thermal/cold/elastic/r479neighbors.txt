@@ -1,0 +1,24 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r479-src\\src\\HybridPlasmaPIC.jl"
+T = Float32
+compared = [240 240 240; 240 240 240; 240 240 240]
+violations = [79 117 38; 88 121 44; 44 44 44]
+under = [0 2 6; 9 10 8; 44 44 44]
+ERROR: LoadError: AssertionError: iszero(violations) && iszero(under)
+Stacktrace:
+ [1] directions(T::Type{Float32})
+   @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\cold\elastic\neighbors.jl:46
+ [2] top-level scope
+   @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\cold\elastic\neighbors.jl:49
+ [3] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [4] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [5] _start()
+   @ Base .\client.jl:577
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\cold\elastic\neighbors.jl:48
+exit = 1

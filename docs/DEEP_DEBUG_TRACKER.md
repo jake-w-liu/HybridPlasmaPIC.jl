@@ -2184,6 +2184,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 checkpoint costs.** [Fixed-width exact node sums](../benchmark/measurements/cuda_yee_float32_2026_12_29/bounds/README.md) with local promotion preserved all 40,000 independent interval comparisons and reduced host allocation in all 80 measured operations. Four small Float64 batch writes were up to 6.0% slower. Float32 batch restore still checks an additional deposit. Both physical runtimes passed the 4,852-assertion periodic Yee selection.
 
+**P36 elastic scattering, audit 219.** The [independent rerun](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/elastic/README.md) reproduced 138 changes of a shared component, eight incorrect birth decisions and 60 false range refusals. Joint rounding matched 630 axis and 4,320 nearby angle controls, with all 7,171 registered assertions and 64 Case 49 metrics passing. Eight median cost ratios were at most 1.064. The separate ballistic residence finding remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -334,6 +334,45 @@ end
     end
 end
 
+@testset "A shared elastic drift distinguishes a comoving ionization target" begin
+    # Two unequal masses share the y velocity 7/8. The elastic draw
+    # gives a half turn and radius one about (8, 7/8, 0).
+    for T in (Float32, Float64)
+        stream = Xoshiro(UInt64(1) << 56, 0, 0, 0)
+        gas = (; nσ = 64, mass = 2, velocity = (8, 7 / 8, -1 / 2), rng = copy(stream))
+        ntuple(_ -> randn(stream, T), 3)
+        rand(stream, T)
+        z = 2big(rand(stream, T)) - 1
+        @test rand(stream, T) == 1 / 2
+        velocity = T.((8 - sqrt(1 - z^2), 7 / 8, z))
+        for shift in (-1, 0, 1)
+            g = FourierGrid((4,), (one(T),))
+            ps = together(g, spread(1); speed = 8)
+            ps[1].v[2][1] = T(7 / 8)
+            ps[1].v[3][1] = 1
+            target = Base.setindex(velocity, nextfloat(velocity[2], shift), 2)
+            run = started(
+                g,
+                ps;
+                neutral_inventory = 4,
+                cross_section = 128 / eps(T),
+                E_iz = 0,
+                neutral_velocity = target,
+                elastic_neutral = gas,
+                rng = Xoshiro(612),
+            )
+            step!(run..., one(T))
+            st = first(run)
+            @test map(first, ps[1].v) == velocity
+            @test st.last.events == !iszero(shift)
+            @test st.nextid == (iszero(shift) ? 3 : 5)
+            @test (st.rng == Xoshiro(612)) == iszero(shift)
+            @test st.elastic.rng == stream
+            H._validate_checkpoint_state(H._checkpoint_state(run...), st)
+        end
+    end
+end
+
 @testset "An almost polar elastic collision leaves the primary below threshold" begin
     mass = 0.1742815289792201
     rate = inv(floatmin(Float64))

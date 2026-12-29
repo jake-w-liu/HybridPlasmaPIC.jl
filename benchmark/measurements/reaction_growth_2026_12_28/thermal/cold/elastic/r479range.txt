@@ -1,0 +1,28 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r479-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, d = 1, v = (-3.4028235f38, 1.7014117f38, 1.7014117f38), u = (-3.4028235f38, 0.0f0, 1.7014117f38), z = 0.5f0, t = 0.0f0, desired = (-2.121549f38, 2.2192328f37, 2.441156f38), m = 3, n = 20)
+(T = Float32, d = 2, v = (1.7014117f38, -3.4028235f38, 1.7014117f38), u = (1.7014117f38, -3.4028235f38, 0.0f0), z = 0.5f0, t = 0.25f0, desired = (1.7014117f38, -2.121549f38, 9.616675f37), m = 3, n = 20)
+(T = Float32, d = 3, v = (1.7014117f38, 1.7014117f38, -3.4028235f38), u = (0.0f0, 1.7014117f38, -3.4028235f38), z = 0.5f0, t = 0.0f0, desired = (1.5031978f38, 1.7014117f38, -2.6630792f38), m = 3, n = 20)
+(T = Float32, recoverable = 72, rejected = [8, 8, 8], missed = [0, 0, 0])
+(T = Float64, d = 1, v = (-1.7976931348623157e308, 8.988465674311579e307, 8.988465674311579e307), u = (-1.7976931348623157e308, 0.0, 8.988465674311579e307), z = 0.5, t = 0.0, desired = (-1.1208027335581199e308, 1.1724085662145538e307, 1.2896494228360092e308), m = 3, n = 20)
+(T = Float64, d = 2, v = (8.988465674311579e307, -1.7976931348623157e308, 8.988465674311579e307), u = (8.988465674311579e307, -1.7976931348623157e308, 0.0), z = 0.5, t = 0.25, desired = (8.988465674311579e307, -1.1208027335581199e308, 5.080437120263066e307), m = 3, n = 20)
+(T = Float64, d = 3, v = (8.988465674311579e307, 8.988465674311579e307, -1.7976931348623157e308), u = (0.0, 8.988465674311579e307, -1.7976931348623157e308), z = 0.5, t = 0.0, desired = (7.941312579256511e307, 8.988465674311579e307, -1.4068902794574645e308), m = 3, n = 20)
+(T = Float64, recoverable = 72, rejected = [12, 12, 12], missed = [0, 0, 0])
+n = 60
+Sys.maxrss() = 0x000000001eb05000
+ERROR: LoadError: AssertionError: n == 0
+Stacktrace:
+ [1] top-level scope
+   @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\cold\elastic\range.jl:72
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\cold\elastic\range.jl:72
+exit = 1

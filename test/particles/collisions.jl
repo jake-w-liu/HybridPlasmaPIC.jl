@@ -148,6 +148,53 @@ end
     @test map(only, ps.v) == Tuple(T.(only(result)))
 end
 
+@testset "Elastic scattering preserves a shared velocity normal to the kick" begin
+    # The relative speed is 3/2. With masses 1 and 2 the scattering
+    # radius is one. On the selected axis the centre is exactly 7/8.
+    for T in (Float32, Float64), d = 1:3, offset in (-1, 0, 1)
+        polar, turn = T.(((3 / 4, 1 / 4), (1 / 4, 1 / 2), (1 / 2, 1 / 16))[d])
+        if d == 3
+            polar += offset * eps(T) / 2
+        else
+            turn += offset * eps(T) / 2
+        end
+        draw = Draws(fill(:normal => 0, 3)..., :uniform => 0, :uniform => polar, :uniform => turn)
+        v = fill(T(7 / 8), 3)
+        gas = ntuple(c -> c == mod1(d + 1, 3) ? T(-5 / 8) : v[c], 3)
+        ps = particles(T, v)
+        collide_neutral_mcc!(ps, 1; nσ = 64, T_n = 0, m_n = 2, u_n = gas, rng = draw)
+        z = 2big(polar) - 1
+        s, c = sincospi(2big(turn))
+        r = sqrt(1 - z^2)
+        expected = T(big(v[d]) + (r * c, r * s, z)[d])
+        @test only(ps.v[d]) == expected
+        @test iszero(offset) == (expected == v[d])
+        @test isempty(draw.chosen)
+    end
+end
+
+@testset "Only the final scattered velocity has to fit" begin
+    for T in (Float32, Float64), turn in (0, 1 / 2)
+        M = floatmax(T)
+        v = T[M, M/2, M/2]
+        gas = (M, zero(T), M / 2)
+        ps = particles(T, v; m = 3)
+        rng = Draws(fill(:normal => 0, 3)..., :uniform => 0, :uniform => 3 / 4, :uniform => turn)
+        op() = collide_neutral_mcc!(ps, 1; nσ = 1, T_n = 0, m_n = 20, u_n = gas, rng)
+        if iszero(turn)
+            @test_throws "scattered velocity must be finite" op()
+            @test map(only, ps.v) == Tuple(v)
+        else
+            op()
+            # Centre x is exactly M. Its two rounded terms overflow before
+            # the negative radial contribution can reduce the velocity.
+            @test only(ps.v[1]) == T(big(M) * (1 - 5sqrt(big(3)) / 23))
+            @test all(isfinite, map(only, ps.v))
+        end
+        @test isempty(rng.chosen)
+    end
+end
+
 @testset "Collinear elastic collisions keep the smaller speed, $T" for T in (Float32, Float64)
     fast = ldexp(one(T), precision(T) + 4)
     angles = (

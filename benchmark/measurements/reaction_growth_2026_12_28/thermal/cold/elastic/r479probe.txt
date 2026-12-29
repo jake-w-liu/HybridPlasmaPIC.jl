@@ -1,0 +1,40 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r479-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, d = 1, v = (0.875f0, 4.0f0, 5.0f0), u = (0.875f0, 2.5f0, 5.0f0), z = 0.5f0, t = 0.25f0, observed = (0.87500006f0, 3.8660254f0, 5.5f0), expected = (0.875f0, 3.8660254f0, 5.5f0))
+(T = Float32, d = 2, v = (3.0f0, 0.875f0, 5.0f0), u = (3.0f0, 0.875f0, 3.5f0), z = -0.5f0, t = 0.0f0, observed = (3.8660254f0, 0.87500006f0, 3.5f0), expected = (3.8660254f0, 0.875f0, 3.5f0))
+(T = Float32, d = 3, v = (3.0f0, 4.0f0, 0.875f0), u = (1.5f0, 4.0f0, 0.875f0), z = 0.0f0, t = 0.0625f0, observed = (2.9238796f0, 4.3826833f0, 0.87500006f0), expected = (2.9238796f0, 4.3826833f0, 0.875f0))
+(T = Float32, compared = [105, 105, 105], wrong = [20, 20, 20])
+(T = Float32, d = 2, δ = -1, z = -0.8749995f0, t = 0.5f0, w = (7.5158763f0, 0.875f0, -0.8749995f0), target = (7.5158763f0, 0.87499994f0, -0.8749995f0), observed = (7.5158763f0, 0.87500006f0, -0.8749995f0), births = 1, expected = 1, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+(T = Float32, d = 2, δ = 0, z = -0.8749995f0, t = 0.5f0, w = (7.5158763f0, 0.875f0, -0.8749995f0), target = (7.5158763f0, 0.875f0, -0.8749995f0), observed = (7.5158763f0, 0.87500006f0, -0.8749995f0), births = 1, expected = 0, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+(T = Float32, d = 2, δ = 1, z = -0.8749995f0, t = 0.5f0, w = (7.5158763f0, 0.875f0, -0.8749995f0), target = (7.5158763f0, 0.87500006f0, -0.8749995f0), observed = (7.5158763f0, 0.87500006f0, -0.8749995f0), births = 0, expected = 1, nextid = 0x0000000000000003, elastic = true, unchanged = true)
+(T = Float32, d = 3, δ = -1, z = 0.0f0, t = 0.06642258f0, w = (8.914168f0, 0.40533513f0, 0.875f0), target = (8.914168f0, 0.40533513f0, 0.87499994f0), observed = (8.914168f0, 0.40533513f0, 0.87500006f0), births = 1, expected = 1, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+(T = Float32, d = 3, δ = 0, z = 0.0f0, t = 0.06642258f0, w = (8.914168f0, 0.40533513f0, 0.875f0), target = (8.914168f0, 0.40533513f0, 0.875f0), observed = (8.914168f0, 0.40533513f0, 0.87500006f0), births = 1, expected = 0, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+(T = Float32, d = 3, δ = 1, z = 0.0f0, t = 0.06642258f0, w = (8.914168f0, 0.40533513f0, 0.875f0), target = (8.914168f0, 0.40533513f0, 0.87500006f0), observed = (8.914168f0, 0.40533513f0, 0.87500006f0), births = 0, expected = 1, nextid = 0x0000000000000003, elastic = true, unchanged = true)
+(T = Float64, d = 1, v = (0.875, 4.0, 5.0), u = (0.875, 2.5, 5.0), z = 0.5, t = 0.25, observed = (0.8749999999999999, 3.8660254037844384, 5.5), expected = (0.875, 3.866025403784439, 5.5))
+(T = Float64, d = 2, v = (3.0, 0.875, 5.0), u = (3.0, 0.875, 3.5), z = -0.5, t = 0.0, observed = (3.8660254037844384, 0.8749999999999999, 3.4999999999999996), expected = (3.866025403784439, 0.875, 3.5))
+(T = Float64, d = 3, v = (3.0, 4.0, 0.875), u = (1.5, 4.0, 0.875), z = 0.0, t = 0.0625, observed = (2.923879532511287, 4.38268343236509, 0.8749999999999999), expected = (2.923879532511287, 4.38268343236509, 0.875))
+(T = Float64, compared = [105, 105, 105], wrong = [26, 26, 26])
+(T = Float64, d = 2, δ = -1, z = -0.8749995231623586, t = 0.5, w = (7.515876219892427, 0.875, -0.8749995231623586), target = (7.515876219892427, 0.8749999999999999, -0.8749995231623586), observed = (7.515876219892427, 0.8749999999999999, -0.8749995231623586), births = 0, expected = 1, nextid = 0x0000000000000003, elastic = true, unchanged = true)
+(T = Float64, d = 2, δ = 0, z = -0.8749995231623586, t = 0.5, w = (7.515876219892427, 0.875, -0.8749995231623586), target = (7.515876219892427, 0.875, -0.8749995231623586), observed = (7.515876219892427, 0.8749999999999999, -0.8749995231623586), births = 1, expected = 0, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+(T = Float64, d = 2, δ = 1, z = -0.8749995231623586, t = 0.5, w = (7.515876219892427, 0.875, -0.8749995231623586), target = (7.515876219892427, 0.8750000000000001, -0.8749995231623586), observed = (7.515876219892427, 0.8749999999999999, -0.8749995231623586), births = 1, expected = 1, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+(T = Float64, d = 3, δ = -1, z = 0.0, t = 0.06642258167291182, w = (8.914168167082401, 0.4053351234388668, 0.875), target = (8.914168167082401, 0.4053351234388668, 0.8749999999999999), observed = (8.914168167082401, 0.4053351234388668, 0.8749999999999999), births = 0, expected = 1, nextid = 0x0000000000000003, elastic = true, unchanged = true)
+(T = Float64, d = 3, δ = 0, z = 0.0, t = 0.06642258167291182, w = (8.914168167082401, 0.4053351234388668, 0.875), target = (8.914168167082401, 0.4053351234388668, 0.875), observed = (8.914168167082401, 0.4053351234388668, 0.8749999999999999), births = 1, expected = 0, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+(T = Float64, d = 3, δ = 1, z = 0.0, t = 0.06642258167291182, w = (8.914168167082401, 0.4053351234388668, 0.875), target = (8.914168167082401, 0.4053351234388668, 0.8750000000000001), observed = (8.914168167082401, 0.4053351234388668, 0.8749999999999999), births = 1, expected = 1, nextid = 0x0000000000000005, elastic = true, unchanged = false)
+failures[] = 150
+Sys.maxrss() = 0x0000000031561000
+ERROR: LoadError: AssertionError: iszero(failures[])
+Stacktrace:
+ [1] top-level scope
+   @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\cold\elastic\probe.jl:121
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\thermal\cold\elastic\probe.jl:121
+exit = 1

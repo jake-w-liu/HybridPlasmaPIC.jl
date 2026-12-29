@@ -1,0 +1,36 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r475-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+probability = 0.43291097602033146
+d.last_ionization.events = 28405
+score = (birth = 0.266048591156864, energy = 0.21014564754564832, px = 0.16820687421995226, py = 0.2101298388833634, pz = 1.5599647083480568)
+map(test_birth, controls) = (omit = 102.92603764721113, force = 59.90055855911204, skip = 63.17729666844545, speed = 6.152596538824508)
+maximum(abs, st.inner.E[1]) = 8.427125f-5
+Sys.maxrss() = 0x000000002d6ae000
+  5.783943 seconds (14.85 M allocations: 604.272 MiB, 6.36% gc time, 90.94% compilation time)
+T = Float64
+probability = 0.43291099360599844
+d.last_ionization.events = 28405
+score = (birth = 0.26603950385411734, energy = 0.2101337650004811, px = 0.16821394526643482, py = 0.210133765000341, pz = 1.5599854464282348)
+map(test_birth, controls) = (omit = 102.92603231501496, force = 59.90055333781829, skip = 63.177291406401764, speed = 6.1525976139489895)
+maximum(abs, st.inner.E[1]) = 0.00012366290042754678
+Sys.maxrss() = 0x0000000035121000
+  5.408944 seconds (18.55 M allocations: 807.330 MiB, 6.24% gc time, 88.54% compilation time)
+Test Summary:                    | Pass  Total   Time
+Charged mixed threshold controls |   18     18  11.2s
+T = Float32
+namespace = :shared
+st.born = 12
+Sys.maxrss() = 0x000000003f100000
+  9.792272 seconds (23.55 M allocations: 1.210 GiB, 4.43% gc time, 99.18% compilation time)
+T = Float64
+namespace = :per_species
+st.born = 12
+Sys.maxrss() = 0x00000000415e9000
+  7.607751 seconds (18.56 M allocations: 985.762 MiB, 4.36% gc time, 99.05% compilation time)
+Test Summary:                                       | Pass  Total   Time
+Paired nonzero supply at exact current cancellation |  170    170  17.4s
+exit = 0

@@ -643,6 +643,20 @@ most `64eps(T)` times the radius, the solver uses the same joint
 rounding. A small residual on one axis can then determine whether
 the primary ionizes that target.
 
+A small change in a large velocity can have the same effect. If
+the two particles share one velocity component and the outgoing
+relative motion is perpendicular to that axis, the component must
+stay unchanged. Summing two rounded contributions to the centre
+can move it by one spacing. The sampler uses joint rounding when
+any component of the change in relative velocity is at most
+`64eps(T)` times the incident relative speed. It keeps the original
+draws. A changed velocity can alter the next ionization decision.
+The sampler also retries a nonfinite result with joint rounding.
+Near the largest finite speed the rounded centre can overflow
+before an inward kick brings the velocity back into range.
+[Direct and coupled controls](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/elastic/README.md)
+check both signs of the rounding effect, range, restart and cost.
+
 ### Recoiling elastic reservoir
 
 For a finite elastic bath that absorbs the recoil, give `inventory`,

@@ -1273,9 +1273,20 @@ function _neutral_mcc_apply!(
         # the scattered particle. Even a single component lost to roundoff
         # can then decide the reaction. Allow for the angular and centre
         # errors at the scale of the radius, as well as a slow lab velocity.
+        # An almost unchanged component can also set the relative speed.
+        # For example, when both particles share a velocity along one axis
+        # and the outgoing direction is perpendicular to it, summing the
+        # two rounded contributions to the centre can add a spurious kick.
+        # Near floatmax they can even overflow before a finite inward kick.
         if T <: _IEEEFloat && (
+            !isfinite(max(abs(outx), abs(outy), abs(outz))) ||
             max(abs(outx), abs(outy), abs(outz)) <= sqrt(eps(T)) * radius ||
-            min(abs(outx), abs(outy), abs(outz)) <= 64eps(T) * radius
+            min(abs(outx), abs(outy), abs(outz)) <= 64eps(T) * radius ||
+            min(
+                abs(gmag * (sinχ * cx) - gx),
+                abs(gmag * (sinχ * sy) - gy),
+                abs(gmag * cosχ - gz),
+            ) <= 64eps(T) * gmag
         )
             direction = (sinχ * cx, sinχ * sy, cosχ)
             outx, outy, outz =
