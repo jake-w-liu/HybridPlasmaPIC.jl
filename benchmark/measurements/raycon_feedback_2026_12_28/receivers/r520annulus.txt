@@ -1,0 +1,65 @@
+[testset] depth=2 seconds=23.1 compile=22.9 name=Fields and powers follow from the ions, the flux and the pressure
+[testset] depth=2 seconds=14.1 compile=13.7 name=Tracers gyrate in a steady uniform field
+[testset] depth=2 seconds=1.0 compile=0.8 name=A step has fourth order and books every energy
+[testset] depth=2 seconds=2.5 compile=2.1 name=A finite bath relaxes to the pressure of the plasma
+[testset] depth=2 seconds=1.7 compile=1.7 name=Position rates are rounded once in Float32 with NamedTuple()
+[testset] depth=2 seconds=2.2 compile=2.2 name=Exact annulus observables on Float32 sections NamedTuple()
+[testset] depth=1 seconds=48.3 compile=46.1 name=models/toroidal_annulus_hybrid.jl
+[testset] depth=2 seconds=10.1 compile=9.7 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.5 compile=1.0 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=2.7 compile=2.1 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.6 compile=1.4 name=A damaged state is refused
+[testset] depth=2 seconds=2.1 compile=1.7 name=A state fits only an equal model
+[testset] depth=2 seconds=2.8 compile=2.8 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=21.8 compile=19.1 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=5.6 compile=4.3 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=1.0 compile=1.0 name=Every split gives the same contacts, draws, receipts and stored particles
+[testset] depth=2 seconds=2.8 compile=2.6 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=8.1 compile=7.3 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=3.8 compile=2.8 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=22.1 compile=18.1 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=1.5 compile=1.1 name=Each choice of walls has a configuration of its own
+[testset] depth=2 seconds=1.1 compile=0.6 name=An archive describes its walls
+[testset] depth=1 seconds=5.9 compile=4.2 name=models/toroidal_annulus_hybrid_walls.jl
+[testset] depth=2 seconds=1.6 compile=1.6 name=Ions near one node take its energy, Float32
+[testset] depth=2 seconds=3.2 compile=3.1 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=1.8 compile=1.6 name=Pending ion heat cannot move between sites before release
+[testset] depth=2 seconds=5.3 compile=2.1 name=Pending ion heat can only survive whole releases
+[testset] depth=2 seconds=2.7 compile=0.4 name=A restart keeps the waiting energy
+[testset] depth=2 seconds=2.5 compile=2.4 name=Both RF sources share one clock
+[testset] depth=2 seconds=5.3 compile=3.1 name=The ion exposure also uses two halves at material walls
+[testset] depth=1 seconds=25.3 compile=16.0 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=2.7 compile=2.6 name=Contacts with closed forms are exact in Float32
+[testset] depth=2 seconds=1.4 compile=1.4 name=Contacts with closed forms are exact in Float64
+[testset] depth=2 seconds=2.9 compile=2.2 name=Every wall law holds in shaped sections
+[testset] depth=2 seconds=1.6 compile=1.5 name=Thermal walls emit the flux of a Maxwellian
+[testset] depth=2 seconds=1.2 compile=1.1 name=Flights without a defined contact are refused
+[testset] depth=1 seconds=12.1 compile=10.8 name=models/toroidal_annulus_walls.jl
+[testset] depth=2 seconds=2.1 compile=2.0 name=A sample is the average over the volume of a flux surface
+[testset] depth=2 seconds=11.1 compile=10.8 name=The earlier launch search is confined to complete historical maps
+[testset] depth=2 seconds=2.3 compile=1.6 name=A saved transmission uses the launch and damping rules of its own solver
+[testset] depth=2 seconds=13.8 compile=1.2 name=Saved 3 by 3 conversions retain an entire power partition
+[testset] depth=2 seconds=1.3 compile=0.2 name=Replay a split with the previous polarization convention
+[testset] depth=2 seconds=10.8 compile=0.1 name=Replay of the earlier equatorial conversion monitor
+[testset] depth=2 seconds=1.2 compile=0.8 name=Feedback across a deuterium resonance
+[testset] depth=2 seconds=1.2 compile=0.3 name=Both maps can replay a receipt from the original inverse phase
+[testset] depth=2 seconds=1.6 compile=1.4 name=Unchanged profiles repeat the prescribed source
+[testset] depth=2 seconds=7.7 compile=5.0 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=2.2 compile=2.1 name=Empty feedback reservoirs reproduce the unheated trajectory
+[testset] depth=2 seconds=1.9 compile=1.6 name=Live ramp pressure gives the correct ion impulse
+[testset] depth=2 seconds=31.7 compile=30.3 name=Proposed Raycon steps resolve knots and finite exposure
+[testset] depth=2 seconds=4.5 compile=4.0 name=Two receivers see one opening pressure and density
+[testset] depth=2 seconds=5.8 compile=4.4 name=Opening samples cannot consume more than the entire plasma
+[testset] depth=2 seconds=5.9 compile=2.8 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=9.3 compile=3.1 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=3.0 compile=1.2 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=3.5 compile=1.6 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=15.1 compile=2.2 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=2.4 compile=1.0 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=2 seconds=2.9 compile=1.4 name=Resolved launch policies, release and continuation
+[testset] depth=2 seconds=1.2 compile=1.1 name=Refused sources
+[testset] depth=1 seconds=145.0 compile=81.8 name=raycon/annulus_feedback.jl
+[testset] depth=0 seconds=280.9 compile=196.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2891   2891  4m40.9s
+exit = 0

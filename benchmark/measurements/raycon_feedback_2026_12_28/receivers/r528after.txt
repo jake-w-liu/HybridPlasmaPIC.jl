@@ -1,0 +1,47 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r515-src\\src\\HybridPlasmaPIC.jl"
+phase.opening_pending[2, 2, :] = Rational{BigInt}[0, 1//16384, 1//16384]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[1//49152, 1//49152, 1//49152]
+phase.last_work.ideal = 0//1
+phase.opening_pending[2, 2, :] = Rational{BigInt}[1//16384, 1//16384, 1//16384]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[0, 0, 0]
+(extra = false, material = false, altered = false, read = HybridPlasmaPIC.load_checkpoint!, accepted = true)
+(extra = false, material = false, altered = false, read = HybridPlasmaPIC.load_archive!, accepted = true)
+(extra = false, material = false, altered = true, read = HybridPlasmaPIC.load_checkpoint!, accepted = false)
+(extra = false, material = false, altered = true, read = HybridPlasmaPIC.load_archive!, accepted = false)
+Test Summary:                     | Pass  Total     Time
+Marker pairs and partial exposure |    6      6  1m04.2s
+phase.opening_pending[2, 2, :] = Rational{BigInt}[0, 1//16384, 1//16384]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[1//49152, 1//49152, 1//49152]
+phase.last_work.ideal = 0//1
+phase.opening_pending[2, 2, :] = Rational{BigInt}[1//16384, 1//16384, 1//16384]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[0, 0, 0]
+(extra = false, material = true, altered = false, read = HybridPlasmaPIC.load_checkpoint!, accepted = true)
+(extra = false, material = true, altered = false, read = HybridPlasmaPIC.load_archive!, accepted = true)
+(extra = false, material = true, altered = true, read = HybridPlasmaPIC.load_checkpoint!, accepted = false)
+(extra = false, material = true, altered = true, read = HybridPlasmaPIC.load_archive!, accepted = false)
+Test Summary:                     | Pass  Total     Time
+Marker pairs and partial exposure |    6      6  1m48.5s
+phase.opening_pending[2, 2, :] = Rational{BigInt}[1//32768, 3//32768, 3//32768]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[1//32768, 1//32768, 1//32768]
+phase.last_work.ideal = 0//1
+phase.opening_pending[2, 2, :] = Rational{BigInt}[3//32768, 3//32768, 3//32768]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[1//98304, 1//98304, 1//98304]
+(extra = true, material = false, altered = false, read = HybridPlasmaPIC.load_checkpoint!, accepted = true)
+(extra = true, material = false, altered = false, read = HybridPlasmaPIC.load_archive!, accepted = true)
+(extra = true, material = false, altered = true, read = HybridPlasmaPIC.load_checkpoint!, accepted = false)
+(extra = true, material = false, altered = true, read = HybridPlasmaPIC.load_archive!, accepted = false)
+Test Summary:                     | Pass  Total  Time
+Marker pairs and partial exposure |    6      6  0.5s
+phase.opening_pending[2, 2, :] = Rational{BigInt}[1//32768, 3//32768, 3//32768]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[1//32768, 1//32768, 1//32768]
+phase.last_work.ideal = 0//1
+phase.opening_pending[2, 2, :] = Rational{BigInt}[3//32768, 3//32768, 3//32768]
+phase.opening_pending[1, 1, :] = Rational{BigInt}[1//98304, 1//98304, 1//98304]
+(extra = true, material = true, altered = false, read = HybridPlasmaPIC.load_checkpoint!, accepted = true)
+(extra = true, material = true, altered = false, read = HybridPlasmaPIC.load_archive!, accepted = true)
+(extra = true, material = true, altered = true, read = HybridPlasmaPIC.load_checkpoint!, accepted = false)
+(extra = true, material = true, altered = true, read = HybridPlasmaPIC.load_archive!, accepted = false)
+Test Summary:                     | Pass  Total  Time
+Marker pairs and partial exposure |    6      6  3.2s
+exit = 0

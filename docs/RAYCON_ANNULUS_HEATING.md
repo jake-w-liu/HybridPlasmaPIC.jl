@@ -675,6 +675,16 @@ This check also applies to live receivers, which lack the earlier
 maps. For each receiver, the largest balance across toroidal sectors
 at each radial and poloidal node gives a lower bound on the common dose.
 Their sum cannot exceed the cumulative mapped energy per sector.
+Each site that released energy required two distinct positive-weight
+markers in that interval. Restore counts sites below the prescribed
+dose or, for a live map, below their ring's largest pending balance.
+If the total mapped energy exceeds the lower bound from these maxima,
+at least one whole ring must have released energy. These counts must
+fit the available marker pairs across the earlier intervals.
+For a prescribed source, equal delivered exposures identify simultaneous
+releases unless the launch had already run out or its gain stayed at
+zero. Each group of simultaneous releases must fit one step. Releases
+at different exposures must fit distinct steps.
 Since each kick takes either the full balance or zero, the remaining
 energy at a node must be a sum of consecutive doses ending at the
 latest delivery. With one previous step every positive balance on
@@ -685,7 +695,11 @@ by the local power also identifies how much exposure followed the
 last release. For scheduled power the corresponding gain integral
 must occur at a representable clock value. If a zero-gain plateau
 gives the same integral at several times, any of those times can
-qualify. With exactly two previous steps, a partial balance identifies
+qualify. At material walls each release time must lie on the grid
+of two represented half steps. When the balances identify all prior
+step boundaries, the duration bounds also respect this split, even
+when both rounded clocks already lie on that grid.
+With exactly two previous steps, a partial balance identifies
 a release after step one. Both durations must then fit the mesh
 precision and their exact sum must agree with the saved elapsed
 time. If every interior step boundary is identified by a different

@@ -2314,6 +2314,14 @@ moments and checking the equality case passed 508 independent and
 7,246 registered assertions. Positive spread, exhaust and resource
 checks are tracked separately.
 
+### A226 continued, December 29, 2026. Ion RF site counts
+
+[Physical release bounds](../benchmark/measurements/raycon_feedback_2026_12_28/receivers/README.md)
+eliminated eight false admissions with unchanged total dose.
+The checks cover ordered exposure, zero-power plateaus, depletion
+and split material steps. Both readers restored all eight controls.
+Full dose and multiphysics acceptance remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -283,6 +283,43 @@ end
         (st, species) -> step!(st, species, STEP);
         refused = [message => split_dose],
     )
+    # Replace one first-step release by three others of the same
+    # combined energy. Four markers can serve at most two sites.
+    power = zeros(Q, 3, 5)
+    power[2, 2], power[1, 1] = RATE, RATE / 3
+    heat = H._TAHIonRFHeating{Float64}(
+        H._tah_rf_geometry(ring()),
+        3,
+        2,
+        3.0,
+        5.0,
+        power,
+        Q(1),
+        4RATE,
+        Q(1 // 64),
+        Q(1),
+        nothing,
+        LIMIT,
+    )
+    early = first_kick(heat)
+    step!(early..., STEP)
+    function three_sites(saved)
+        changed = deepcopy(saved)
+        phase = changed.ion_rf_phase
+        @test iszero(phase.last_work.ideal)
+        for grid in (phase.opening_pending, phase.pending)
+            total = sum(grid)
+            grid[2, 2, 1] += RATE * Q(STEP)
+            grid[1, 1, :] .-= (RATE / 3) * Q(STEP)
+            @test minimum(grid) >= 0 && sum(grid) == total
+        end
+        return changed
+    end
+    check_damage(early, "more pairs of weighted markers" => three_sites)
+    # With two previous steps there are four pairs in total. The
+    # three partial doses still force all three releases into step one.
+    step!(early..., STEP / 8)
+    check_damage(early, "more pairs of weighted markers" => three_sites)
     run = first_kick()
     step!(run..., STEP)
     step!(run..., STEP)
@@ -363,6 +400,52 @@ end
     @test prescribed(3) === nothing
     grid[2, 2, 1] /= 3
     @test_throws "off the timestep grid" prescribed(3)
+end
+
+@testset "Each live ion release requires its own marker pair" begin
+    sites = H._tah_ion_rf_site_limit
+    population = (; weight = [1.0, 0.0, 1.0, 1.0, 1.0, 0.0])
+    @test sites(population, typemax(Int)) == 2big(typemax(Int))
+    message = "more pairs of weighted markers"
+    waiting = zeros(Q, 1, 1, 3)
+    check(limit) = H._tah_ion_rf_pending_bounds(waiting, Q(3), 1; site_limit = limit)
+    # With no waiting heat, the entire ring released.
+    @test_throws message check(sites(population, 1))
+    @test check(3) === nothing
+    # Two sectors still hold their share, so only one pair is needed.
+    waiting[1, 1, 2:3] .= 1
+    @test_throws message check(0)
+    @test check(1) === nothing
+end
+
+@testset "A plateau can spread one release dose over several steps" begin
+    message = "more pairs of weighted markers"
+    waiting = zeros(Q, 3, 5, 3)
+    function check(profile, steps, elapsed, dose)
+        heat = source(H._tah_rf_envelope(profile, Float64))
+        return H._tah_ion_rf_pending_bounds(
+            waiting,
+            heat,
+            Q(dose),
+            steps,
+            Q(elapsed),
+            elapsed;
+            pairs = 1,
+        )
+    end
+    # Every sector released the final dose. A single pair must have
+    # received that same dose at three different boundaries.
+    constant = (times = (0, 4STEP), gains = (1, 1))
+    for profile in (nothing, constant)
+        @test_throws message check(profile, 3, STEP, STEP)
+        @test check(profile, 3, 4STEP, LIMIT) === nothing
+    end
+    # The first three steps can end at STEP, 3STEP/2 and 2STEP.
+    # All sectors must then take the final half dose in step four.
+    plateau = (times = (0, STEP, 2STEP, 3STEP), gains = (1, 0, 0, 1))
+    waiting[2, 2, :] .= RATE * Q(STEP) / 2
+    @test_throws message check(plateau, 3, 3STEP, STEP)
+    @test check(plateau, 4, 3STEP, STEP) === nothing
 end
 
 @testset "A release can fall anywhere on a zero-gain plateau, $T" for T in (Float32, Float64)
@@ -465,6 +548,61 @@ end
     foreach(_ -> step!(run..., STEP), 1:3)
     change = put(x -> x + Q(nextfloat(0.0)), :ion_rf_phase, :elapsed)
     check_damage(run, "material half steps" => change)
+
+    # The pair releases the middle sector's dose. Claim a further
+    # release of one clock tick in sector one. Both maps, the opening
+    # ideal work and the endpoint kick still balance, but such a first
+    # step could not split into two represented halves.
+    function odd_release(saved)
+        dose = RATE * Q(nextfloat(0.0))
+        changed = put(x -> x + dose, :ion_rf_phase, :opening_work, :ideal)(deepcopy(saved))
+        phase = changed.ion_rf_phase
+        for grid in (phase.opening_pending, phase.pending)
+            grid[2, 2, 1] -= dose
+        end
+        return changed
+    end
+    flat = H._tah_rf_envelope((times = (0, 4STEP), gains = (1, 1)), Float64)
+    scheduled =
+        annulus(; others = [pair()], ion_rf_heating = source(flat), particle_boundary = :specular)
+    for trial in (run, scheduled)
+        while first(trial).step < 5
+            step!(trial..., STEP)
+        end
+        check_damage(trial, "release differs from the material half steps" => odd_release)
+    end
+
+    # The plateau's endpoints cannot split, but a release at its
+    # midpoint follows two represented half steps of two ticks each.
+    tick = nextfloat(0.0)
+    pulse = (times = (0, 3tick, 5tick, 8tick), gains = (2, 0, 0, 2))
+    heat = source(H._tah_rf_envelope(pulse, Float64))
+    waiting = zeros(Q, 3, 5, 3)
+    waiting[2, 2, 1] = RATE * Q(3tick)
+    @test H._tah_ion_rf_pending_bounds(
+        waiting,
+        heat,
+        Q(6tick),
+        2,
+        Q(8tick),
+        8tick;
+        material = true,
+    ) === nothing
+end
+
+@testset "Scheduled release intervals must split at a material wall, $T" for T in (Float32, Float64)
+    # Near twice the smallest normal, the spacing is two ticks.
+    # Two successive additions of three ticks round up to four ticks
+    # each. Both projected clocks and the total are even, but neither
+    # individual three-tick step can split at a material wall.
+    tick = Q(nextfloat(zero(T)))
+    first = Q(2floatmin(T))
+    times = [(t, t) for t in (first, first + 4tick)]
+    total, opening = first + 6tick, T(first + 8tick)
+    clock = H._tah_ion_rf_release_clock
+    @test clock(T, times, total, opening, true)
+    @test !clock(T, times, total, opening, true; material = true)
+    @test clock(T, times, Q(opening), opening, true; material = true)
 end
 
 @testset "The receiver must be the population of the ray" begin

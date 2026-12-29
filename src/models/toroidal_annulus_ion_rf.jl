@@ -689,7 +689,14 @@ end
 # If every interior boundary is required by a different balance, no
 # additional steps can be hidden between releases. For unscheduled power
 # these are the exact elapsed sums, even when the launch is now spent.
-function _tah_ion_rf_release_clock(::Type{T}, ranges, elapsed, opening, scheduled) where {T}
+function _tah_ion_rf_release_clock(
+    ::Type{T},
+    ranges,
+    elapsed,
+    opening,
+    scheduled;
+    material = false,
+) where {T}
     Q = _exact_rational
     times = sort!(collect(ranges))
     if !scheduled
@@ -698,6 +705,7 @@ function _tah_ion_rf_release_clock(::Type{T}, ranges, elapsed, opening, schedule
         for (stop, _) in push!(times, (elapsed, elapsed))
             h = _from_exact(T, stop - previous)
             isfinite(h) && Q(h) == stop - previous && clock + h > clock || return false
+            material && !_tah_even_ticks(h) && return false
             clock += h
             previous = stop
         end
@@ -717,17 +725,65 @@ function _tah_ion_rf_release_clock(::Type{T}, ranges, elapsed, opening, schedule
         late + hmin < a && (hmin = nextfloat(hmin))
         hmax = _from_exact(T, high + Q(eps(b)) / 2 - Q(early))
         early + hmax > b && (hmax = prevfloat(hmax))
+        # Projected clocks can both be even while the duration that
+        # rounds between them requires an odd number of subnormal ticks.
+        if material
+            _tah_even_ticks(hmin) || (hmin = nextfloat(hmin))
+            _tah_even_ticks(hmax) || (hmax = prevfloat(hmax))
+        end
         hmin <= hmax || return false
         lower += Q(hmin)
         upper += Q(hmax)
         if hmin < hmax
             # Any increase over the minimum is a multiple of its spacing.
             spacing = Q(eps(hmin))
+            material && (spacing = max(spacing, 2Q(nextfloat(zero(T)))))
             quantum = iszero(quantum) ? spacing : min(quantum, spacing)
         end
         early, late = a, b
     end
     return lower <= elapsed <= upper && (iszero(quantum) || isinteger((elapsed - lower) / quantum))
+end
+
+# Each step assigns a weighted marker to at most one site. Each site
+# that took any of its dose needed at least two markers on that step.
+_tah_ion_rf_pairs(population) = count(!iszero, population.weight) ÷ 2
+_tah_ion_rf_site_limit(population, steps) = widemul(_tah_ion_rf_pairs(population), steps)
+
+function _tah_ion_rf_check_sites(sites, limit)
+    sites <= limit ||
+        throw(ArgumentError("annular ion RF releases need more pairs of weighted markers"))
+    return nothing
+end
+
+# For a prescribed map, sites with the same partial dose identify
+# the same release boundary unless the gain had a flat interval.
+# Distinct doses cannot spend the marker pairs from the same step.
+function _tah_ion_rf_release_pairs(releases, sites, pairs, steps, heat, exposure, elapsed, opening)
+    sites <= pairs && return nothing
+    _tah_ion_rf_check_sites(sites, widemul(pairs, steps))
+    terminal = sites
+    prior = 0
+    for ((low, high), count) in values(releases)
+        low == high && _tah_ion_rf_check_sites(count, pairs)
+        prior += cld(count, pairs)
+        terminal -= count
+    end
+    # Zero balances require the final delivered exposure. It can
+    # repeat after depletion or during a plateau. Otherwise all those
+    # sites had to release at the very last boundary.
+    if terminal > pairs
+        unique_end = if heat.envelope === nothing
+            exposure == elapsed
+        else
+            opening !== nothing &&
+                _tah_rf_delivered_exposure(heat, prevfloat(opening), elapsed) < exposure
+        end
+        unique_end && _tah_ion_rf_check_sites(terminal, pairs)
+    end
+    # At least one interval follows every partial release, including
+    # when no site released its final dose.
+    return _tah_ion_rf_check_sites(prior, steps - max(1, cld(terminal, pairs)))
 end
 
 # A release can only remove energy from a site. Each toroidal sector
@@ -740,23 +796,31 @@ function _tah_ion_rf_pending_bounds(
     exposure,
     steps,
     elapsed,
-    opening = nothing,
+    opening = nothing;
+    material = false,
+    pairs = typemax(Int),
 ) where {T}
     # A kick empties a site or leaves the entire dose. A strict partial
     # balance must start after one of the earlier step boundaries. For
     # a fixed map the exposure at that boundary is common to all sites.
-    releases = Dict{_CompositeQ,NTuple{2,_CompositeQ}}()
-    track = steps - 1 <= length(pending)
+    releases = Dict{_CompositeQ,Tuple{NTuple{2,_CompositeQ},Int}}()
+    track = steps - 1 <= length(pending) || pairs < length(pending)
     limit = _step_time_denominator(T)
+    sites = 0
     for I in CartesianIndices(heat.node_power)
         balances = view(pending, I, :)
-        all(iszero, balances) && continue
         power = heat.node_power[I]
+        if all(iszero, balances)
+            !iszero(exposure) && !iszero(power) && (sites += length(balances))
+            continue
+        end
         supply = exposure * power
         for waiting in balances
-            (iszero(waiting) || waiting == supply) && continue
+            waiting == supply && continue
             waiting <= supply ||
                 throw(ArgumentError("annular ion RF pending heat exceeds the site's supply"))
+            sites += 1
+            iszero(waiting) && continue
             released = exposure - waiting / power
             # A positive balance after release rules out an already
             # depleted launch, even if the final exposure hit its cap.
@@ -765,37 +829,79 @@ function _tah_ion_rf_pending_bounds(
                     throw(ArgumentError("annular ion RF pending heat is off the timestep grid"))
             end
             if track
-                haskey(releases, released) && continue
+                previous = get(releases, released, nothing)
+                if previous !== nothing
+                    releases[released] = (first(previous), last(previous) + 1)
+                    continue
+                end
                 length(releases) < steps - 1 ||
                     throw(ArgumentError("annular ion RF pending heat needs more release intervals"))
             end
             low, high =
                 heat.envelope === nothing ? (released, released) :
                 _tah_ion_rf_release_times(T, heat.envelope, released)
-            track && (releases[released] = (low, high))
+            if material
+                # Both elapsed sums and scheduled clock values lie on
+                # the grid of two half steps. A zero-gain plateau may
+                # still contain a valid release between odd endpoints.
+                _step_time_on_grid(low, limit >> 1) || (low += 1 // limit)
+                _step_time_on_grid(high, limit >> 1) || (high -= 1 // limit)
+                low <= high || throw(
+                    ArgumentError("annular ion RF release differs from the material half steps"),
+                )
+            end
+            track && (releases[released] = ((low, high), 1))
             if steps == 2
                 _tah_ion_rf_release_pair(T, elapsed, low, high) ||
                     throw(ArgumentError("annular ion RF pending heat cannot fit two durations"))
             end
         end
     end
+    _tah_ion_rf_release_pairs(releases, sites, pairs, steps, heat, exposure, elapsed, opening)
     if steps > 2 && length(releases) == steps - 1
-        times = values(releases)
-        _tah_ion_rf_release_clock(T, times, elapsed, opening, heat.envelope !== nothing) ||
-            throw(ArgumentError("annular ion RF releases cannot fit the saved clock"))
+        times = (first(group) for group in values(releases))
+        _tah_ion_rf_release_clock(
+            T,
+            times,
+            elapsed,
+            opening,
+            heat.envelope !== nothing;
+            material,
+        ) || throw(ArgumentError("annular ion RF releases cannot fit the saved clock"))
     end
     return nothing
 end
 
-function _tah_ion_rf_pending_bounds(pending, mapped)
-    required = sum(maximum, eachslice(pending; dims = (1, 2)))
-    size(pending, 3) * required <= mapped ||
+function _tah_ion_rf_pending_bounds(pending, mapped; site_limit = typemax(Int))
+    sectors = size(pending, 3)
+    rings = eachslice(pending; dims = (1, 2))
+    sites = 0
+    if site_limit >= length(pending)
+        required = sum(maximum, rings)
+        extra = 0
+    else
+        required = zero(mapped)
+        extra = sectors
+        for ring in rings
+            peak = maximum(ring)
+            required += peak
+            # Every sector below the peak must have released heat.
+            at_peak = count(==(peak), ring)
+            sites += sectors - at_peak
+            extra = min(extra, at_peak)
+        end
+    end
+    minimum_mapped = sectors * required
+    minimum_mapped <= mapped ||
         throw(ArgumentError("annular ion RF pending heat exceeds the toroidal sector supply"))
-    return nothing
+    # If the total dose exceeds this lower bound, at least one ring
+    # released heat at every sector, including those at its peak.
+    minimum_mapped < mapped && (sites += extra)
+    return _tah_ion_rf_check_sites(sites, site_limit)
 end
 
-function _tah_ion_rf_pending_bounds(pending, mapped, steps)
-    _tah_ion_rf_pending_bounds(pending, mapped)
+function _tah_ion_rf_pending_bounds(pending, mapped, steps; site_limit = typemax(Int))
+    _tah_ion_rf_pending_bounds(pending, mapped; site_limit)
     steps >= size(pending, 3) && return nothing
     # A live map changes between steps. Within one ring the positive
     # balances must still be suffix sums of the same sequence of doses.
@@ -829,6 +935,8 @@ function _tah_ion_rf_replay(st, history, time, count, h, species)
     end
     phase = _tah_ion_rf_receiver(history)
     exposure = _tah_rf_interval_exposure(heat, time, h, phase.elapsed, phase.opening)
+    steps = max(0, count - 1)
+    population = species[heat.population]
     if heat isa _TAHIonRFHeating
         elapsed = phase.elapsed - _exact_rational(h)
         prior = _tah_rf_delivered_exposure(heat, phase.opening, elapsed)
@@ -836,21 +944,18 @@ function _tah_ion_rf_replay(st, history, time, count, h, species)
             phase.opening_pending,
             heat,
             prior,
-            max(0, count - 1),
+            steps,
             elapsed,
-            phase.opening,
+            phase.opening;
+            material = st.material !== nothing,
+            pairs = _tah_ion_rf_pairs(population),
         )
     else
-        _tah_ion_rf_pending_bounds(phase.opening_pending, history.opening[1], max(0, count - 1))
+        site_limit = _tah_ion_rf_site_limit(population, steps)
+        _tah_ion_rf_pending_bounds(phase.opening_pending, history.opening[1], steps; site_limit)
     end
     node_power = _tah_ion_rf_replay_power(st.mesh, heat, history)
-    return _tah_ion_rf_replay_receiver(
-        st.mesh,
-        species[heat.population],
-        phase,
-        exposure,
-        node_power,
-    )
+    return _tah_ion_rf_replay_receiver(st.mesh, population, phase, exposure, node_power)
 end
 
 # Earlier releases have no saved velocities. If g divides every marker

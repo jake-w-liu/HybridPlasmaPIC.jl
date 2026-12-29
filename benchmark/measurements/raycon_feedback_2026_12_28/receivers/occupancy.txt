@@ -1,0 +1,3 @@
+sites 1 reachable histories 16383
+sites 2 reachable histories 124879
+sites 3 reachable histories 177963
