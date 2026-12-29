@@ -42,15 +42,18 @@ end
 
 # The physical x, L and dx are represented at particle precision. Widen only
 # the local chart and charge scaling, as in CUDA Yee. Round each contribution
-# to the slab precision before its atomic accumulation. Native global Float32
-# atomic addition can flush a small signed difference to zero. The CAS loop
-# retains it so the usual normal-or-zero check can reject a subnormal result.
+# to the slab precision before its atomic accumulation. Global binary32
+# atomic addition flushes subnormals. For |term| >= 2^-101 the gaps on
+# either side are at least 2^-125, even at a binade boundary. A subnormal
+# prior sum is strictly less than half that gap, and cancellation with
+# another normal gives zero or at least that gap. Below this cutoff keep
+# gradual underflow through the final normal-or-zero check.
 @inline function _dcp_accumulate!(rho, i, value)
     term, represented = _cye_store(value, eltype(rho))
     represented || return false
     _ch_zero(term) && return true
     ptr = pointer(rho, i)
-    if term isa Float64
+    if term isa Float64 || abs(term) >= Float32(0x1p-101)
         CUDA.atomic_add!(ptr, term)
     else
         old = 0.0f0

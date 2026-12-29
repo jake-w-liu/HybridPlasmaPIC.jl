@@ -2688,6 +2688,18 @@ reproduced four heat, fourteen proper-velocity and six CIC misses.
 A second CPU run repeated the 52 trajectory and 68 decomposition checks.
 The original convergence failures remain open.
 
+#### Float32 atomic addition in the slab solver
+
+[Direct device comparisons](../benchmark/measurements/cuda_slab_float32_2026_12_29/atomic/README.md) found 1,896 deviations
+from 384-bit reference sums with unconditional native atomic addition.
+Using it only where the smallest adjacent gap is at least twice the
+normal threshold preserved all 40,636 cases on both CUDA releases.
+The four long CIC and TSC comparisons used 62 alternating pairs each.
+Device timing including halo clear fell to 2.3–4.6% of the original
+paired cost. The branch for tiny terms and the Float64 control each
+remained within 5% of the original median paired device time. This
+measurement excludes MPI and whole-step costs.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

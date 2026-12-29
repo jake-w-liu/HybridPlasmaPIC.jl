@@ -481,6 +481,72 @@ end
     @test download - exchange == sizeof(UInt64) * packed.sent
 end
 
+# One writer per slot isolates the addition from the choice of atomic order.
+function add_to_slots!(status, rho, terms, shared, count)
+    i = K._ch_index()
+    if i <= count
+        @inbounds value = Float64(terms[i])
+        K._dcp_accumulate!(rho, shared ? 1 : i, value) || K._ch_flag!(status, 5, i, 1)
+    end
+    return nothing
+end
+
+@testset "Float32 slab accumulation through gradual underflow" begin
+    tiny = floatmin(Float32)
+    terms = Float32[]
+    previous = Float32[]
+    for e = -126:127, s in (-1, 1)
+        a = ldexp(1.0f0, e)
+        for z in (a, nextfloat(a), 1.5f0 * a, prevfloat(2.0f0 * a))
+            t = s * z
+            for x in (
+                0.0f0,
+                tiny,
+                -tiny,
+                prevfloat(tiny),
+                -prevfloat(tiny),
+                nextfloat(0.0f0),
+                -nextfloat(0.0f0),
+                t,
+                -t,
+                -prevfloat(t),
+                -nextfloat(t),
+            )
+                isfinite(x) || continue
+                push!(terms, t)
+                push!(previous, x)
+            end
+        end
+    end
+    # At 2^-102 a negative subnormal can still change the rounded result.
+    edge = Float32(0x1p-102)
+    @test Float32(Float64(edge) - prevfloat(tiny)) == prevfloat(edge)
+    state = (status = K._CHStatus(undef, 3), stream = CUDA.stream())
+    function add!(rho, increments, shared)
+        K._ch_launch!(
+            state,
+            "slab atomic additions",
+            add_to_slots!,
+            length(increments),
+            rho,
+            dev(increments),
+            shared,
+        )
+        return Array(rho)
+    end
+    reference = Float32.(Float64.(previous) .+ Float64.(terms))
+    @test isequal(add!(dev(previous), terms, false), reference)
+
+    # One ordinary add and many small compare-and-swap updates contend for
+    # the same word. Every partial sum is exact under every serialization.
+    for s in (-1, 1), sign_tail in (-1, 1)
+        increments = fill(sign_tail * Float32(0x1p-123), 4096)
+        increments[2049] = s * Float32(0x1p-101)
+        expected = Float32(sum(Float64, increments))
+        @test only(add!(dev(zeros(Float32, 1)), increments, true)) == expected
+    end
+end
+
 @testset "Float32 slab chart, atomic cancellation and endpoint range" begin
     for shape in (CIC(), TSC())
         geom = (1.0f0, 1.0f0 / 6, 6, 1, 3, shape)

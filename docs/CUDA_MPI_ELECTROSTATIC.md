@@ -71,9 +71,12 @@ spacing is just below three, so cell three owns that position.
 
 CIC and TSC evaluate weights and charge scaling in binary64. Each
 contribution rounds to the field precision before accumulation, and
-the gathered face field rounds before the kick. Float32 uses atomic
-compare-and-swap with round-to-nearest addition to retain tiny differences
-until the normal-or-zero check. The wider quantities include the winding
+the gathered face field rounds before the kick. For Float32 terms of
+magnitude at least 2⁻¹⁰¹, a [spacing bound](../benchmark/measurements/cuda_slab_float32_2026_12_29/atomic/README.md)
+permits native atomic addition without losing a subnormal operand
+or result that affects rounding. Smaller terms use compare-and-swap
+with round-to-nearest addition to retain tiny differences until the
+normal-or-zero check. The wider quantities include the winding
 and work ledgers, optical lifetimes, Philox draws and diagnostics.
 
 Both birth mechanisms classify and replay the rounded positions. A

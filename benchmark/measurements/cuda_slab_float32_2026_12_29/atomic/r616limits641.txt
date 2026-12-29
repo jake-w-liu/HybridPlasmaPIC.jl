@@ -1,0 +1,4 @@
+(julia = v"1.13.6", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(count = 40636, guarded_errors = 0, native_errors = 1896, peak_bad_term = 1.9721523f-31)
+(term = 1.9721523f-31, prior = -1.1754942f-38, exact_round = 1.9721521f-31, native = 1.9721523f-31, guarded = 1.9721521f-31)
+exit = 0

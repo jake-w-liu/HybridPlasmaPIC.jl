@@ -100,7 +100,9 @@ The local CUDA.jl 6.6.0 results below use Julia 1.13.6. The machine
 was shared during these runs. The synchronized medians varied markedly
 with background load and were higher for Float32 deposition in the
 larger case. These samples do not establish a speedup or an isolated
-regression. A quiet, replicated whole-step comparison remains open.
+regression. A later [paired device study](atomic/README.md) measures the
+change to Float32 accumulation and checks both instruction paths against
+exact sums. A quiet, replicated whole-step comparison remains open.
 
 | 131,072 markers | CIC μs | TSC μs | Direct pack μs |
 | --- | ---: | ---: | ---: |
