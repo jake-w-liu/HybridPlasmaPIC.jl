@@ -17,7 +17,8 @@ node on short axes. The scalar `Electrostatic1D` and integer-count
 
 ```julia
 es = ElectrostaticPIC(g, species; background_charge=0,
-                      neutrality=:require, charge_rtol=64eps(T), shape=CIC())
+                      neutrality=:require, charge_rtol=64eps(T), shape=CIC(),
+                      particle_coordinates=nothing)
 init_espic!(es, species)
 step_espic!(es, species, dt)
 poisson_E!(es)                         # refresh the field, keep the phase
@@ -49,6 +50,30 @@ constructor's collection element type (build a new state to change storage
 types). Added particles must come with velocities at the current half level.
 After changing positions, weights or charges by hand, call `poisson_E!`.
 
+## Small drifts on Float32 grids
+
+A displacement smaller than half a spacing between successive Float32
+positions can disappear on every step. For a CPU species collection, pass
+`particle_coordinates=:compensated` to carry the rounding remainder of
+each accepted drift into the next. Each component uses a Float64 product
+of the stored Float32 velocity and interval. Long flights reduce the product
+modulo the box length before adding the starting position. A marker just
+below the upper boundary may round to zero with a negative remainder.
+Deposition and gather both use the public Float32 positions.
+
+The default keeps the original arithmetic. Compensation requires nearest
+rounding and gradual underflow. It applies only to the standalone Float32
+collection. Scalar and collisional solvers keep their existing drift. The
+same unwrapped position and velocity range checks apply.
+
+`init_espic!` clears the remainders. A zero step and a failed step preserve
+them. On field refresh, a slot retains its remainder when the marker ID and
+all coordinates match. Added slots and changed rows start at zero. Keep
+markers in their slots when IDs and positions can coincide. Reinitialize
+with full-time velocities to replace an indistinguishable marker.
+The [D1–3 comparison](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/cpu/README.md)
+reports the accuracy, added storage, step times and file compatibility.
+
 ## Storage and failure behaviour
 
 Particle arrays must be ordinary writable, injective CPU strided storage with
@@ -66,12 +91,18 @@ net and deposited charge, plus momentum, kinetic, field (counted once) and
 total energy. Energies use the stored half-time velocities and full-time `E`;
 `velocity_time_offset` is `-last_dt/2` after stepping.
 
-`save_checkpoint` and `archive_run` write `integrator = :espic_collection`,
+With the default drift, `save_checkpoint` and `archive_run` write `integrator = :espic_collection`,
 with `schema_version = 1` for CIC. Scalar CIC payloads retain the unversioned
 `:espic` or `:espic1d` layout. The other shapes use schema 2 and store the
 selected shape. Restore requires a matching solver, layout and shape. It checks
 the whole payload and the storage of the destination first. Then it copies the
 saved fields and particles without a new Poisson solve.
+
+Compensated collections use schema 3 for every shape. The record stores
+the shape, `particle_coordinates=:compensated` and the accepted Float64
+`offsets` in population and marker order. Each offset must keep the marker
+in its rounding interval and must be zero before the first step. Both raw
+and archived restarts require the same coordinate policy.
 
 ## Physics and limits
 
@@ -89,6 +120,10 @@ particle, and allocated 9 kB (`benchmark/model_steps.jl electrostatic_species`).
 Tests: `test/models/electrostatic.jl` compares the field with sums of exact waves
 and the scalar and collection models with a second leapfrog, for steps of
 different length. It also checks charge, momentum and energy, pushes with numbers
-of every size, restarts, and that a refused step changes nothing. Case
+of every size, restarts, and that a refused step changes nothing.
+`test/models/electrostatic_coordinates.jl` checks small displacements,
+periodic crossings, marker edits, restart and the two Float32
+[sheet cases](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/README.md)
+against a direct Fourier sum. Case
 [37](../validation/37_production_electrostatic_kinetic_damping/README.md) measures the
 damping of Langmuir and ion-acoustic waves with this model.

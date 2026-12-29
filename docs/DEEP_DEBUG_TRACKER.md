@@ -1992,6 +1992,15 @@ histories passed 34/34 pooled screens. The larger grids passed
 67/68. The eight-cell electron diagnostic missed both pair screens
 and the pooled time screen. Peak resident size grew 11.2–21.1%.
 
+**A199 · CPU collection drifts.** A Float32 displacement of 2⁻²⁴
+repeated at 4 never moves the native marker. The optional compensated
+policy keeps accepted remainders and writes schema 3. The
+[CPU comparison](../benchmark/measurements/cuda_cic_crossings_2026_12_28/sheets/cpu/README.md) reproduced the two native misses
+and passed 120/120 with compensation. All 2,650 nearby checks passed,
+with zero JET package reports. The archive and raw readers crossed
+four shapes in both directions. Warm alternating steps used about 48
+extra resident bytes per marker and took 4.964 versus 4.011 ms.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

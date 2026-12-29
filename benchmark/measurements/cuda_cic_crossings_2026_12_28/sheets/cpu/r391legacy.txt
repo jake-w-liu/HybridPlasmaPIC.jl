@@ -1,0 +1,19 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r391-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary:    | Pass  Total  Time
+pre-change files |   24     24  8.8s
+(batch = 1, duration = 0.1181723, bytes = 15141384, gctime = 0.0)
+(batch = 2, duration = 0.119181, bytes = 7766616, gctime = 0.0)
+(batch = 3, duration = 0.1041598, bytes = 6336776, gctime = 0.0)
+(batch = 4, duration = 0.100141, bytes = 5666152, gctime = 0.0)
+(batch = 5, duration = 0.0925341, bytes = 5296576, gctime = 0.0)
+(N = 32768, median_ms = 5.20799, allocation = 264828, payload_bytes = 2426617)
+(batch = 1, duration = 0.0914479, bytes = 12256672, gctime = 0.0)
+(batch = 2, duration = 0.0925543, bytes = 7109648, gctime = 0.0)
+(batch = 3, duration = 0.0891165, bytes = 5864288, gctime = 0.0)
+(batch = 4, duration = 0.1036759, bytes = 5733288, gctime = 0.0)
+(batch = 5, duration = 0.1030194, bytes = 5572840, gctime = 0.0)
+(N = 32768, median_ms = 4.627715, allocation = 278642, payload_bytes = 3999793)
+Sys.maxrss() = 0x00000000240fa000
+exit = 0

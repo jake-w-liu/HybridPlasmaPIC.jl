@@ -10,6 +10,7 @@ The schema numbers below belong to the model state inside the file.
 
 | Reader | Earlier state | What changes on restore |
 |---|---|---|
+| [CPU electrostatic collections](ELECTROSTATIC_SPECIES_IMPLEMENTATION.md#small-drifts-on-float32-grids) | CIC schema 1 or another shape in schema 2 | The default drift reads and writes the original format. Compensated Float32 drifts require schema 3 with the accepted coordinate remainders. |
 | [EMPIC collections](EMPIC_SPECIES_IMPLEMENTATION.md) | Schema 1, generic or planar | A dividing schedule of the same kind writes schema 2. Each mobile species gets stride one and its saved fast interval after a step. Fixed species get zero stride and zero history. Persistent and error-controlled schedules require their own records. |
 | [Periodic implicit Yee](IMPLICIT_YEE_EM.md) | Schema 1, 1D nonrelativistic short paths, or matching periodic records with the earlier linear target | Schema 1 continues in schema 2. Other schema numbers stay the same. Identity and vacuum Maxwell GMRES require their corresponding current preconditioner. |
 | [Implicit hybrid](IMPLICIT_HYBRID.md) | Earlier linear target with identity or Boris-chain GMRES | Only the target changes. The preconditioner, subcycles and heat policy must match. The old solver tag is ambiguous for resistive multi-ion runs, which the reader refuses. |

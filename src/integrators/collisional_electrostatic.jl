@@ -84,6 +84,8 @@ function _validate_collisional_espic_model(inner::ElectrostaticPIC{D,T}) where {
     T in (Float32, Float64) ||
         throw(ArgumentError("CollisionalElectrostaticPIC requires Float32 or Float64"))
     work = _espic_collection(inner)
+    work.coordinates === nothing ||
+        throw(ArgumentError("CollisionalElectrostaticPIC requires native particle coordinates"))
     _particle_stored_zero(inner.n0) ||
         throw(ArgumentError("CollisionalElectrostaticPIC requires zero background charge"))
     work.neutrality === :require ||

@@ -1,0 +1,7 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r391-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary:                          | Pass  Total  Time
+bidirectional pre-change compatibility |   12     12  8.7s
+Sys.maxrss() = 0x0000000022d30000
+exit = 0

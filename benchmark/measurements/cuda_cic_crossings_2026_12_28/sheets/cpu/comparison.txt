@@ -1,0 +1,10 @@
+All 24 native trajectories reproduce the recorded errors.
+(D = 1, T = Float32, m = 128, shape = CIC(), pair = false, wraps = 1 max before 6.687047502396126e-05 max after 3.823778715050796e-06
+(D = 1, T = Float32, m = 128, shape = TSC(), pair = true, wraps = 2 max before 6.229631906384814e-05 max after 4.049657779559013e-06
+Float32 12 maxima (4.26253997409809e-06, 1.2004401763188177e-06, 0.0) limit 6e-05
+Float64 12 maxima (1.3855583347321954e-13, 3.6637359812630166e-14, 0.0) limit 1e-09
+native median ms 5.20799 median allocated bytes 316838.8 collection bytes 2426617
+compensated median ms 4.627715 median allocated bytes 293214.4 collection bytes 3999793
+additional bytes per marker 48.009521484375
+alternating native median ms 4.011405 median allocated bytes 254395.8
+alternating compensated median ms 4.9639025 median allocated bytes 264784.0

@@ -1,0 +1,7 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r391-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary: | Pass  Total   Time
+drift stress  |   42     42  15.7s
+Sys.maxrss() = 0x0000000028fbc000
+exit = 0

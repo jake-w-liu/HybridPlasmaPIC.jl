@@ -50,11 +50,13 @@ function Electrostatic1D(
     )
 end
 
+include("electrostatic_coordinates.jl")
+
 # Collection work owns proposed particles and fields. Public particles/fields are
 # published only after the complete collection step succeeds; scratch may change.
 const _ElectrostaticHostParticle{D,T} =
     ParticleSet{D,T,Vector{T},Vector{T},Vector{T},Vector{UInt64},Vector{UInt32}}
-struct _ElectrostaticCollectionWork{D,T,P<:ParticleSet{D,T}}
+struct _ElectrostaticCollectionWork{D,T,P<:ParticleSet{D,T},C<:Union{Nothing,_ESPICCoordinates{D}}}
     neutrality::Symbol
     charge_rtol::T
     owners::Vector{P}
@@ -63,6 +65,7 @@ struct _ElectrostaticCollectionWork{D,T,P<:ParticleSet{D,T}}
     ne::Array{T,D}
     density::Array{T,D}
     initialized::Base.RefValue{Bool}
+    coordinates::C
 end
 
 """
@@ -388,6 +391,7 @@ function poisson_E!(es::ElectrostaticPIC)
     )
     _espic_validate_species(es, work.owners)
     _espic_collection_fields!(es, work.owners)
+    _espic_refresh_coordinates!(work.coordinates, work.owners)
     _espic_publish_fields!(es, work)
     return es.E
 end
@@ -647,7 +651,8 @@ _espic_require_scalar(es::ElectrostaticPIC) =
 
 """
     ElectrostaticPIC(g, species::AbstractVector; background_charge=0,
-                     neutrality=:require, charge_rtol=64eps(T), shape=CIC())
+                     neutrality=:require, charge_rtol=64eps(T), shape=CIC(),
+                     particle_coordinates=nothing)
 
 Periodic CPU electrostatic PIC for ordered `ParticleSet{D,T}` populations, with
 finite arbitrary charges, positive masses and independent writable strided storage.
@@ -658,6 +663,14 @@ Use the same periodic `NGP()`, `CIC()`, `TSC()` or `PCS()` shape for charge
 and force on every population. The default is `CIC()`.
 `T` is Float32 or Float64. All populations share one electric field and one
 leapfrog time level; call `init_espic!(es, species)` before stepping.
+
+For Float32 collections, `particle_coordinates=:compensated` carries the Float64
+rounding remainder of each accepted drift into the next one. Positions, gather,
+deposition and fields remain Float32. The default preserves the original drift.
+Initialization clears this history. After editing particles, call `poisson_E!`.
+An added particle or a row with changed ID or position starts with zero remainder.
+Keep particle slots stable when IDs and positions can coincide. Compensation
+requires nearest rounding and gradual underflow.
 
 `background_charge` is a fixed uniform charge density (`ε0=1`). `:require`
 rejects total physical charge larger than `charge_rtol` times the sum of absolute
@@ -693,6 +706,7 @@ function ElectrostaticPIC(
     neutrality::Symbol = :require,
     charge_rtol = 64eps(T),
     shape = CIC(),
+    particle_coordinates = nothing,
 ) where {D,T}
     _espic_require_shape(shape)
     1 <= D <= 3 || throw(ArgumentError("ElectrostaticPIC supports D = 1, 2, or 3"))
@@ -702,7 +716,8 @@ function ElectrostaticPIC(
     rtol = _require_finite_nonnegative_real("charge_rtol", charge_rtol, T)
     _espic_validate_collection_type(species, g)
     P = eltype(species)
-    work = _ElectrostaticCollectionWork{D,T,P}(
+    coordinates = _espic_coordinates(Val(D), T, particle_coordinates)
+    work = _ElectrostaticCollectionWork{D,T,P,typeof(coordinates)}(
         neutrality,
         rtol,
         P[],
@@ -711,6 +726,7 @@ function ElectrostaticPIC(
         zeros(T, g.n),
         zeros(T, g.n),
         Ref(false),
+        coordinates,
     )
     es = ElectrostaticPIC{D,T,typeof(g),typeof(work),typeof(shape)}(
         g,
@@ -790,6 +806,7 @@ function _espic_validate_storage(es::ElectrostaticPIC{D,T}, species) where {D,T}
         g.kvec...,
         g.ik...,
     )
+    _espic_validate_coordinates(work.coordinates, species, work.staged, buffers)
     # A trial resizes and writes these rows before the field solve or a composed
     # source can reject it. Check even empty arrays before the first resize.
     for (i, ps) in enumerate(work.staged)
@@ -911,6 +928,10 @@ function _espic_publish_initialized!(es::ElectrostaticPIC{D,T}, work, species) w
     _espic_publish_fields!(es, work)
     empty!(work.owners)
     append!(work.owners, species)
+    if work.coordinates !== nothing
+        empty!(work.coordinates.accepted)
+        empty!(work.coordinates.proposed)
+    end
     work.initialized[] = true
     es.primed[] = false
     es.last_dt[] = zero(T)
@@ -919,10 +940,15 @@ end
 
 function _espic_collection_advance_candidate!(es, species, work, dtT)
     _espic_prepare_stages!(es, species)
-    for ps in work.staged
+    for (i, ps) in enumerate(work.staged)
         _resize_espic_particle_workspaces!(es, nparticles(ps))
         gather_vector!(es.Ep, es.E, ps, es.g, es.shape)
         _espic_push!(ps, es.Ep, es.g, dtT, es.primed[], es.last_dt[])
+        # Keep the usual velocity and unwrapped range checks. Only replace
+        # the staged position, using the still unmodified public origin.
+        if work.coordinates !== nothing
+            _espic_stage_coordinates!(work.coordinates, i, species[i], ps, dtT, es.g.L)
+        end
     end
     _espic_collection_fields!(es, work.staged)
     return work
@@ -934,6 +960,10 @@ function _espic_collection_publish!(es, species, work, dtT; primed::Bool = true)
         foreach(copyto!, ps.v, stage.v)
     end
     _espic_publish_fields!(es, work)
+    history = work.coordinates
+    if history !== nothing
+        history.accepted, history.proposed = history.proposed, history.accepted
+    end
     es.primed[] = primed
     es.last_dt[] = dtT
     return es

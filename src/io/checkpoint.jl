@@ -1059,9 +1059,11 @@ _espic_checkpoint_integrator(::Electrostatic1D) = :espic1d
 _espic_checkpoint_integrator(st::ElectrostaticPIC) =
     st.collection === nothing ? :espic : :espic_collection
 
-# A record with CIC names no shape, and that of a scalar model has no schema number either.
-# Every other shape is part of the solver identity, including in wrappers.
-_espic_collection_schema(st) = st.shape isa CIC ? 1 : 2
+# Native CIC records omit the shape and native scalar CIC omits the schema.
+# Compensated collections always name their shape and carry accepted offsets.
+_espic_compensated(st) =
+    st isa ElectrostaticPIC && st.collection !== nothing && st.collection.coordinates !== nothing
+_espic_collection_schema(st) = _espic_compensated(st) ? 3 : st.shape isa CIC ? 1 : 2
 _espic_shape_fields(::CIC) = (;)
 _espic_shape_fields(shape::_PeriodicESShape) = (schema_version = 2, shape = shape)
 
@@ -1070,6 +1072,13 @@ function _validate_espic_checkpoint_shape(@nospecialize(s), st)
         throw(ArgumentError("electrostatic checkpoint shape differs from its destination"))
     get(s, :schema_version, 1) === _espic_collection_schema(st) ||
         throw(ArgumentError("unsupported electrostatic checkpoint schema"))
+    if _espic_compensated(st)
+        _validate_checkpoint_container(s, (:shape, :particle_coordinates, :offsets))
+        s.particle_coordinates === :compensated ||
+            throw(ArgumentError("electrostatic checkpoint coordinate policy differs"))
+    elseif haskey(s, :particle_coordinates) || haskey(s, :offsets)
+        throw(ArgumentError("unexpected electrostatic checkpoint coordinate history"))
+    end
     return nothing
 end
 
@@ -2004,6 +2013,42 @@ const _ESPIC_COLLECTION_CHECKPOINT_FIELDS = (
     :initialized,
 )
 
+function _validate_espic_offsets(s, L::NTuple{D}) where {D}
+    offsets = s.offsets
+    offsets isa Vector{Vector{NTuple{D,Float64}}} && axes(offsets) == axes(s.species) ||
+        throw(ArgumentError("invalid electrostatic checkpoint offset populations"))
+    for (i, ps) in enumerate(s.species)
+        isassigned(offsets, i) && axes(offsets[i]) == axes(ps.id) ||
+            throw(ArgumentError("invalid electrostatic checkpoint offset count"))
+        for p in eachindex(ps.id), d = 1:D
+            δ = offsets[i][p][d]
+            iszero(δ) && continue
+            x = ps.x[d][p]
+            origin = iszero(x) && δ < 0 ? L[d] : x
+            neighbor = δ < 0 ? prevfloat(origin) : nextfloat(origin)
+            gap = abs(Float64(neighbor) - Float64(origin))
+            inside = 2abs(δ) < gap || (2abs(δ) == gap && iseven(reinterpret(UInt32, origin)))
+            s.primed && isfinite(δ) && 0 <= x < L[d] && inside ||
+                throw(ArgumentError("invalid electrostatic checkpoint rounding remainder"))
+        end
+    end
+    return nothing
+end
+
+function _espic_checkpoint_offsets(history::_ESPICCoordinates{D}, species) where {D}
+    return Vector{NTuple{D,Float64}}[
+        [_espic_offset(history, i, ps, p) for p in eachindex(ps.id)] for
+        (i, ps) in enumerate(species)
+    ]
+end
+
+function _espic_load_offsets(::_ESPICCoordinates{D}, s) where {D}
+    return Vector{_ESPICDriftPoint{D}}[
+        [_ESPICDriftPoint(ps.id[p], map(x -> x[p], ps.x), row[p]) for p in eachindex(row)] for
+        (ps, row) in zip(s.species, s.offsets)
+    ]
+end
+
 function _validate_espic_collection_checkpoint(
     @nospecialize(s),
     st::ElectrostaticPIC{D,T},
@@ -2024,6 +2069,7 @@ function _validate_espic_collection_checkpoint(
     s.initialized isa Bool || throw(ArgumentError("checkpoint initialized must be a Bool"))
     s.primed && !s.initialized && throw(ArgumentError("primed checkpoint must be initialized"))
     _espic_validate_species(st, _checkpoint_populations(s.species, Val(D), T))
+    work.coordinates === nothing || _validate_espic_offsets(s, st.g.L)
     _validate_checkpoint_array(:ne, s.ne, st.ne)
     _validate_checkpoint_field_components(:E, s.E, st.E)
     all(a -> all(isfinite, a), (s.ne, s.E...)) ||
@@ -2045,7 +2091,7 @@ function _checkpoint_state(
         L = st.g.L,
         n0 = st.n0,
         particle_layout = :collection,
-        schema_version = 1,
+        schema_version = _espic_collection_schema(st),
         neutrality = work.neutrality,
         charge_rtol = work.charge_rtol,
         species = [_checkpoint_particle_state(ps) for ps in species],
@@ -2055,6 +2101,10 @@ function _checkpoint_state(
         last_dt = st.last_dt[],
         initialized = work.initialized[],
     )
+    if work.coordinates !== nothing
+        offsets = _espic_checkpoint_offsets(work.coordinates, species)
+        return (; record..., shape = st.shape, particle_coordinates = :compensated, offsets)
+    end
     return merge(record, _espic_shape_fields(st.shape))
 end
 
@@ -2072,6 +2122,8 @@ function _restore_checkpoint_state!(
     # The record replaces the particles, so only their storage must be valid.
     _espic_validate_owner_types(work, species)
     _espic_validate_storage(st, species)
+    history = work.coordinates
+    offsets = history === nothing ? nothing : _espic_load_offsets(history, s)
     for (ps, record) in zip(species, s.species)
         _require_particle_resize_support(ps, length(record.weight), "checkpoint")
     end
@@ -2082,6 +2134,10 @@ function _restore_checkpoint_state!(
     foreach(copyto!, st.E, s.E)
     empty!(work.owners)
     append!(work.owners, species)
+    if history !== nothing
+        history.accepted = offsets
+        empty!(history.proposed)
+    end
     work.initialized[] = s.initialized
     st.primed[] = s.primed
     st.last_dt[] = s.last_dt

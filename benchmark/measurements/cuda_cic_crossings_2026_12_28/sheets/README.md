@@ -66,7 +66,10 @@ failed at the same Float32 threshold in D1. The classical CIC single
 and TSC pair errors were 6.68705 × 10⁻⁵ and 6.22963 × 10⁻⁵. Carrying the
 [drift rounding error](cpu_drift.jl) between steps in the experiment
 reduced them to 3.82378 × 10⁻⁶ and 4.04966 × 10⁻⁶. These latter values
-describe the experimental update.
+describe the experimental update. The [public compensated CPU
+policy](cpu/README.md) subsequently reproduced them and passed
+120/120 checks at the original limits. The native drift still
+reproduces both misses.
 
 ## Reproduction
 
