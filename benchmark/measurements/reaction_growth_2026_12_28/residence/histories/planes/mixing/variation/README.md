@@ -27,7 +27,7 @@ passed 7,378 assertions on 1.13.6. [verify.py](verify.py) checks the
 Cartesian product and regenerates the [summary](summary.txt).
 
 This is a necessary condition. Translating one periodic row can
-preserve its variation. Review 242 also reproduced an accepted shift
+preserve its variation. The [later clock check](clock/README.md) caught a shift
 of that kind. Earlier individual translations are absent from the file.
 Full history qualification stays open.
 

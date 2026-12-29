@@ -2522,6 +2522,10 @@ The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_
 
 [Both updated readers](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted/README.md#historical-neutral-marker-continuations) continued all earlier cases from both releases. The initial driver exposed a fixed interval refusal and a cross-version metadata mismatch. The final driver retains both controls and verifies the two expected version strings explicitly. The complete local states and histories then agreed.
 
+#### Review 242, cold translation and the elapsed clock
+
+The independent [rotation experiment](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/README.md) confirmed a false birth despite correct variation. Comparing the squared mass loss to the distance from a whole-cell shift detected the change. Both formats retained the destination and recovered valid state. The fresh review itself was interrupted. The reruns establish this finding only.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

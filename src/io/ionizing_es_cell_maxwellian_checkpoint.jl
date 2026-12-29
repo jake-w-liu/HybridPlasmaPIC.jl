@@ -128,6 +128,12 @@ function _ionizing_es_replay_cell_maxwell_transport(
             coherent(row) =
                 iszero(row.inventory) || (iszero(row.thermal_energy) && row.velocity == velocity)
             if all(coherent, bath.rows)
+                # The first addition is exact. Every later rounding error
+                # is at most the final clock's predecessor gap.
+                time = _exact_rational(s.time)
+                elapsed = time - _exact_rational(s.inner.last_dt)
+                uncertainty = (s.step - 1) * (time - _exact_rational(prevfloat(s.time)))
+                shift = _ionizing_es_cold_shift(st.inner.g, velocity, elapsed, uncertainty)
                 _ionizing_es_check_cold_mixing(
                     st.inner.g.n,
                     velocity,
@@ -135,6 +141,7 @@ function _ionizing_es_replay_cell_maxwell_transport(
                     map(row -> row.mass, bath.initial),
                     map(row -> row.mass, before);
                     moments = true,
+                    shift,
                 )
             end
         end

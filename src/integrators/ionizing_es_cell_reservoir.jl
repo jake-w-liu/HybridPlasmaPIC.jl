@@ -265,14 +265,76 @@ function _ionizing_es_transport_region(velocity, index::NTuple{D,Int}) where {D}
     return ntuple(d -> iszero(velocity[d]) ? index[d] : 1, Val(D))
 end
 
-function _ionizing_es_cell_variation(weights, axis)
-    variation = zero(_IonizingESQ)
+# The accumulated displacement is known from the exact stock clock.
+# A moment bath only has a rounded clock. If that leaves a cell shift
+# uncertain by more than 2/3, only check the loss of squared norm.
+function _ionizing_es_cold_shift(g::FourierGrid{D}, velocity, elapsed, uncertainty) where {D}
+    offsets = ntuple(Val(D)) do d
+        (g.n[d] == 1 || iszero(velocity[d])) && return (0, true)
+        rate = _exact_rational(velocity[d]) * g.n[d] / _exact_rational(g.L[d])
+        mean = rate * elapsed
+        whole = round(BigInt, mean)
+        certain = 3 * (abs(mean - whole) + abs(rate) * uncertainty) <= 2
+        return Int(mod(whole, g.n[d])), certain
+    end
+    return all(last, offsets) ? map(first, offsets) : nothing
+end
+
+# The initial masses and all rounded transfers are dyadic. In a coherent
+# cold bath the carrier holds the conserved total less the other rounded
+# masses, so it too is dyadic. Use a common quantum within each region
+# and reusable integers for the jumps and squares. No ledger is mutated.
+function _ionizing_es_cold_power(weights)
+    power = 0
+    for w in weights
+        d = denominator(w)
+        d > 0 && count_ones(d) == 1 ||
+            throw(ArgumentError("unforced cold cell masses must be dyadic"))
+        power = max(power, trailing_zeros(d))
+    end
+    return power
+end
+
+function _ionizing_es_cold_integer!(integer, w, power)
+    return Base.GMP.MPZ.mul_2exp!(integer, numerator(w), power - trailing_zeros(denominator(w)))
+end
+
+function _ionizing_es_cell_variation(weights, axis, power)
+    mpz = Base.GMP.MPZ
+    variation, x, y = BigInt(0), BigInt(0), BigInt(0)
     for cell in CartesianIndices(weights)
         next = cell[axis] == size(weights, axis) ? 1 : cell[axis] + 1
         neighbor = Base.setindex(Tuple(cell), next, axis)
-        variation += abs(weights[cell] - weights[neighbor...])
+        _ionizing_es_cold_integer!(x, weights[cell], power)
+        _ionizing_es_cold_integer!(y, weights[neighbor...], power)
+        mpz.sub!(y, x, y)
+        y < 0 && mpz.neg!(y)
+        mpz.add!(variation, y)
     end
-    return variation
+    return _exact_rational(_DyadicSum(variation, -power))
+end
+
+function _ionizing_es_cold_squares(start::AbstractArray{Q,D}, values, shift, power) where {Q,D}
+    mpz = Base.GMP.MPZ
+    loss, distance = BigInt(0), BigInt(0)
+    x, y, delta = BigInt(0), BigInt(0), BigInt(0)
+    for cell in CartesianIndices(start)
+        destination = ntuple(Val(D)) do d
+            return shift === nothing ? cell[d] : mod1(cell[d] + shift[d], size(start, d))
+        end
+        _ionizing_es_cold_integer!(x, start[cell], power)
+        _ionizing_es_cold_integer!(y, values[destination...], power)
+        mpz.sub!(delta, x, y)
+        mpz.add!(x, y)
+        mpz.mul!(x, delta)
+        mpz.add!(loss, x)
+        if shift !== nothing
+            mpz.mul!(delta, delta)
+            mpz.add!(distance, delta)
+        end
+    end
+    square(n) = _exact_rational(_DyadicSum(n, -2power))
+    return square(loss), square(distance)
 end
 
 # An unforced cold gas with one velocity cannot acquire a new extremum
@@ -288,6 +350,7 @@ function _ionizing_es_check_cold_mixing(
     initial,
     opening;
     moments = false,
+    shift = nothing,
 ) where {D}
     regions = _ionizing_es_transport_region(velocity, shape)
     axes_moved = count(d -> regions[d] != shape[d], 1:D)
@@ -309,16 +372,34 @@ function _ionizing_es_check_cold_mixing(
         low, high = extrema(values)
         lo - margin <= low && high <= hi + margin ||
             throw(ArgumentError("periodic transport cannot concentrate or dilute this cold gas"))
+        power = max(_ionizing_es_cold_power(start), _ionizing_es_cold_power(values))
         lo == hi && continue
         # Each overlap is a convex average of periodic shifts, so it cannot
         # increase the sum of absolute jumps along any axis. Each rounding
         # remainder changes two cell masses and each cell borders two jumps.
         for d = 1:D
             size(start, d) > 1 || continue
-            _ionizing_es_cell_variation(values, d) <=
-            _ionizing_es_cell_variation(start, d) + 4 * margin ||
+            _ionizing_es_cell_variation(values, d, power) <=
+            _ionizing_es_cell_variation(start, d, power) + 4 * margin ||
                 throw(ArgumentError("periodic transport cannot increase cold cell variation"))
         end
+        # Without rounding, write Y = E[S^K X] for the random integer
+        # translation of the seeds X. The loss B = ||X||² - ||Y||² is
+        # E||S^K X - Y||². Each fractional sweep f dissipates f(1-f)
+        # times its incoming squared gradient. Later sweeps contract
+        # gradients, so sum_d Var(K_d) ||grad_d Y||² <= B.
+        #
+        # For m within 2/3 of E[K_d], integrality gives E[(K_d-m)²]
+        # <= 3 Var(K_d). Telescoping along the moving axes and applying
+        # Cauchy bounds E||S^(m-K) Y - Y||² by 3 axes_moved B. Therefore
+        # ||S^m X - Y||² <= (1 + sqrt(3 axes_moved))² B <= 4(1+axes_moved) B.
+        # The positive and negative rounding remainders each sum to at
+        # most margin. They can add at most error to ||Y||², twice that
+        # to the distance from the expected shift.
+        loss, distance = _ionizing_es_cold_squares(start, values, shift, power)
+        error = (2hi + margin) * margin
+        loss + error >= 0 && distance <= 4 * (1 + axes_moved) * (loss + error) + 2error ||
+            throw(ArgumentError("cold cell mixing disagrees with the transport clock"))
     end
     return nothing
 end
@@ -404,12 +485,14 @@ function _ionizing_es_validate_cell_reservoir(
                phase.total == phase.last &&
                reservoir.supply === nothing
             initial = [_exact_rational(row.inventory) for row in stock.rows]
+            shift = _ionizing_es_cold_shift(g, transport.velocity, phase.opening_elapsed, 0)
             _ionizing_es_check_cold_mixing(
                 g.n,
                 transport.velocity,
                 step - 1,
                 initial,
-                transport_opening,
+                transport_opening;
+                shift,
             )
         end
         displacement = _ionizing_es_cell_displacement(g, transport.velocity, dt)

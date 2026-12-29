@@ -1306,8 +1306,15 @@ absolute jumps along each moving axis. Overlap averages are convex
 combinations of cyclic shifts, so neither the range nor these sums can
 grow beyond the rounding allowance. A rounding remainder can change two
 cell masses, each of which enters two adjacent jumps. The bound allows
-four times the total rounding error. Earlier individual translations
-are absent from the file.
+four times the total rounding error.
+
+The [clock check](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/README.md) also compares
+the lost sum of squared masses with the squared distance to the nearest
+whole-cell translation. A mixture of translations cannot keep all the
+contrast while moving a plateau to the wrong cell. For moment baths,
+the rounded clock may leave the cell index ambiguous. In that case the
+squared mass bound still applies. Earlier individual translations are
+absent from the file.
 
 ## Scope
 

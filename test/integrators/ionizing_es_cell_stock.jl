@@ -435,7 +435,7 @@ end
     end
 end
 
-@testset "A periodic translation cannot turn a plateau into alternating peaks" begin
+@testset "Cold mixing respects periodic jumps and the transport clock" begin
     wind = (1, 0, 0)
     weights = [1, 1, 2, 2]
     for moments in (false, true)
@@ -462,9 +462,7 @@ end
         )
         foreach(_ -> step!(run..., 1 / 4), 1:3)
         @test iszero(first(run).total.events)
-        # Swapping two cells keeps the range and every moment of the
-        # histogram, but doubles the sum of absolute jumps from 2 to 4.
-        function alternate(saved)
+        function rearrange(saved, permutation)
             bad = deepcopy(saved)
             if moments
                 before = bad.cell_bath_transport_opening
@@ -473,13 +471,51 @@ end
                 before = bad.cell_transport_opening
                 after = bad.cell_reservoir_phase.opening
             end
-            before[1], before[4] = before[4], before[1]
+            before .= before[permutation]
             after .= deepcopy(circshift(before, 1))
             return bad
         end
-        check_damage(run, "cold cell variation" => alternate)
+        # Swapping the end cells doubles the sum of absolute jumps. A
+        # one-cell rotation also preserves every jump, but the plateau
+        # cannot arrive there without mixing in the two elapsed intervals.
+        check_damage(
+            run,
+            "cold cell variation" => (s -> rearrange(s, [4, 2, 3, 1])),
+            "transport clock" => (s -> rearrange(s, [2, 3, 4, 1])),
+        )
         # The fourth draw is 0.3626, between 1-exp(-0.3) and 1-exp(-0.6).
         step!(run..., 1 / 4)
         @test (first(run).last.events, first(run).nextid) == (0, 3)
+    end
+end
+
+@testset "A cold projection can lose contrast without following a whole-cell shift" begin
+    g = FourierGrid((4, 3), (1.0, 1.5))
+    wind = (-0.3, 1.0, 0.0)
+    weights = [j / 16 for j = 1:12]
+    function fresh(moments)
+        gas = if moments
+            (
+                neutral_cell_baths = [
+                    (inventory = w, velocity = wind, thermal_energy = 0) for w in weights
+                ],
+                neutral_cell_bath_transport = :ballistic_moments,
+            )
+        else
+            (
+                neutral_cells = stock(weights, fill(wind, 12)),
+                neutral_cell_transport = :ballistic_periodic,
+            )
+        end
+        return started(g, together(g, [(0.0, 0.0)]); gas..., cross_section = 0, E_iz = 0)
+    end
+    for moments in (false, true)
+        run = fresh(moments)
+        for dt in (0.125, 0.75, 0.02, 1.0, 1 / 3)
+            step!(run..., dt)
+            restored = fresh(moments)
+            H._restore_checkpoint_state!(restored..., H._checkpoint_state(run...))
+            @test electrostatic_diagnostics(restored...) == electrostatic_diagnostics(run...)
+        end
     end
 end
