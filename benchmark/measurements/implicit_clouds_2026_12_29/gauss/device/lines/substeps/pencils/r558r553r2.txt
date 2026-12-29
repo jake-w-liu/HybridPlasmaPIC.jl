@@ -1,0 +1,82 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 2
+Testing ../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/direct
+ENV["HPIC_CURL_STAGE"] = "before"
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r553-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+pkgversion(MPI) = v"0.20.29"
+RANKS = 2
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 1, Paxis = 2, magnetic = false, good = 13, bad = 0, rejected = 31, correct = 31, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 4)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 1, Paxis = 2, magnetic = true, good = 13, bad = 0, rejected = 26, correct = 26, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 1, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 32, correct = 32, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 4)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 1, Paxis = 3, magnetic = true, good = 12, bad = 0, rejected = 27, correct = 27, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 2, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 2, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 2, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 36, correct = 36, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+BAD DIRECT (T = Float64, D = 3, parallel = true, Laxis = 2, Paxis = 3, magnetic = true, pos = 1, factor = 8, line = 1, status = :accepted, val = 6.873509112722085e-14, tol = 1.4210854715202004e-14)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 2, Paxis = 3, magnetic = true, good = 13, bad = 1, rejected = 29, correct = 29, peak = 4.8368020435598265, weakest = 1.2091995761561452, limit = 6)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 3, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 3, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 3, Paxis = 2, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = true, Laxis = 3, Paxis = 2, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 1, Paxis = 2, magnetic = false, good = 13, bad = 0, rejected = 31, correct = 31, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 4)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 1, Paxis = 2, magnetic = true, good = 13, bad = 0, rejected = 26, correct = 26, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 1, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 32, correct = 32, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 4)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 1, Paxis = 3, magnetic = true, good = 12, bad = 0, rejected = 27, correct = 27, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 2, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 2, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 2, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 36, correct = 36, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+BAD DIRECT (T = Float64, D = 3, parallel = false, Laxis = 2, Paxis = 3, magnetic = true, pos = 1, factor = 8, line = 1, status = :accepted, val = 6.873509112722085e-14, tol = 1.4210854715202004e-14)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 2, Paxis = 3, magnetic = true, good = 13, bad = 1, rejected = 29, correct = 29, peak = 4.8368020435598265, weakest = 1.2091995761561452, limit = 6)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 3, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 3, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 3, Paxis = 2, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 3, parallel = false, Laxis = 3, Paxis = 2, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 2, parallel = false, Laxis = 1, Paxis = 2, magnetic = false, good = 13, bad = 0, rejected = 31, correct = 31, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 4)
+DIRECT (T = Float64, D = 2, parallel = false, Laxis = 1, Paxis = 2, magnetic = true, good = 13, bad = 0, rejected = 26, correct = 26, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float64, D = 2, parallel = false, Laxis = 2, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float64, D = 2, parallel = false, Laxis = 2, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 1, Paxis = 2, magnetic = false, good = 13, bad = 0, rejected = 35, correct = 35, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 1, Paxis = 2, magnetic = true, good = 13, bad = 0, rejected = 26, correct = 26, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 1, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 36, correct = 36, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 1, Paxis = 3, magnetic = true, good = 12, bad = 0, rejected = 29, correct = 29, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 7)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 2, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 2, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 2, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 36, correct = 36, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+BAD DIRECT (T = Float32, D = 3, parallel = true, Laxis = 2, Paxis = 3, magnetic = true, pos = 1, factor = 8, line = 1, status = :accepted, val = 3.690187105375213e-5, tol = 7.62939453125e-6)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 2, Paxis = 3, magnetic = true, good = 13, bad = 1, rejected = 29, correct = 29, peak = 4.836802042757399, weakest = 1.2091995761561452, limit = 6)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 3, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 3, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 3, Paxis = 2, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = true, Laxis = 3, Paxis = 2, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 1, Paxis = 2, magnetic = false, good = 13, bad = 0, rejected = 35, correct = 35, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 1, Paxis = 2, magnetic = true, good = 13, bad = 0, rejected = 26, correct = 26, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 1, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 36, correct = 36, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 1, Paxis = 3, magnetic = true, good = 12, bad = 0, rejected = 29, correct = 29, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 7)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 2, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 2, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 2, Paxis = 3, magnetic = false, good = 12, bad = 0, rejected = 36, correct = 36, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+BAD DIRECT (T = Float32, D = 3, parallel = false, Laxis = 2, Paxis = 3, magnetic = true, pos = 1, factor = 8, line = 1, status = :accepted, val = 3.690187105375213e-5, tol = 7.62939453125e-6)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 2, Paxis = 3, magnetic = true, good = 13, bad = 1, rejected = 29, correct = 29, peak = 4.836802042757399, weakest = 1.2091995761561452, limit = 6)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 3, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 3, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 3, Paxis = 2, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 3, parallel = false, Laxis = 3, Paxis = 2, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 2, parallel = false, Laxis = 1, Paxis = 2, magnetic = false, good = 13, bad = 0, rejected = 35, correct = 35, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 0)
+DIRECT (T = Float32, D = 2, parallel = false, Laxis = 1, Paxis = 2, magnetic = true, good = 13, bad = 0, rejected = 26, correct = 26, peak = 0.6045997880780726, weakest = 1.2091995761561452, limit = 9)
+DIRECT (T = Float32, D = 2, parallel = false, Laxis = 2, Paxis = 1, magnetic = false, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+DIRECT (T = Float32, D = 2, parallel = false, Laxis = 2, Paxis = 1, magnetic = true, good = 48, bad = 0, rejected = 0, correct = 0, peak = 0.6045997880780726, weakest = Inf, limit = 0)
+total = 4
+Sys.maxrss() = 0x0000000046b9c000
+Test Summary:                                                                                   | Pass  Total     Time
+../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/direct |    2      2  1m07.4s
+peak=1196683264
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 2
+Testing ../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/direct
+ENV["HPIC_CURL_STAGE"] = "before"
+total = 4
+Sys.maxrss() = 0x00000000485da000
+Test Summary:                                                                                   | Pass  Total     Time
+../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/direct |    2      2  1m08.0s
+peak=1214095360
+exit = 0

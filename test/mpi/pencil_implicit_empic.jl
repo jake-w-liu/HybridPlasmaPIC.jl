@@ -1163,6 +1163,15 @@ end
     end
 end
 
+@testset "A transverse offset cannot hide a Maxwell pulse in $T" for T in (Float32, Float64)
+    function build(n, L, ps; options...)
+        grid = distributed_fourier_grid(n, L; process_grid = (2, RANKS ÷ 2))
+        return distributed_implicit_empic(grid, ps; options...)
+    end
+    check_transverse_curls(T, (3, 3, 5), build, (a, x) -> fill_cells!(x, a))
+    check_midpoint_curls(T, (3, 3, 5), build)
+end
+
 @testset "A constant axial field stays stationary in vacuum in $T" for T in (Float32, Float64)
     n = (7, 11, 3)
     layout = RANKS > 4 ? (RANKS ÷ 2, 2) : (RANKS, 1)

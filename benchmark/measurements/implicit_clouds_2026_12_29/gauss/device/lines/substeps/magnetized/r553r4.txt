@@ -1,0 +1,58 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing ../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r553-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+pkgversion(MPI) = v"0.20.29"
+RANKS = 4
+CPUWAVE (T = Float64, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 3.7392595796129147e-14, maxen = 3.1086244689504383e-15, maxwork = 1.724540213537535e-14, maxtol = 1.2762143772326873e-14)
+CPUWAVE (T = Float64, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 5.746717083043703e-12, maxen = 5.617728504603292e-14, maxwork = 1.1609141737427717e-13, maxtol = 8.419732022877059e-13)
+CPUWAVE (T = Float64, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 8.308997330826457e-14, maxen = 4.6629367034256575e-15, maxwork = 7.330927907260147e-14, maxtol = 5.399999024324753e-14)
+CPUWAVE (T = Float64, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 1.2687055663906896e-13, maxen = 1.9984014443252818e-15, maxwork = 1.188216783991643e-14, maxtol = 8.429660114340989e-14)
+CPUWAVE (T = Float64, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 3.789896590394214e-14, maxen = 1.4432899320127035e-15, maxwork = 8.296227752168336e-15, maxtol = 1.4559534133873342e-14)
+CPUWAVE (T = Float64, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 7.56727880483867e-12, maxen = 1.1057821325266559e-13, maxwork = 1.2213118077712003e-12, maxtol = 8.118879606870114e-13)
+CPUWAVE (T = Float32, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 5.369302585786163e-6, maxen = 4.239704853858939e-7, maxwork = 4.0586730756355395e-6, maxtol = 3.0351802706718445e-6)
+CPUWAVE (T = Float32, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 5.509379042876105e-7, maxen = 2.6755119453270026e-8, maxwork = 6.373818516481844e-8, maxtol = 9.342974038872853e-8)
+CPUWAVE (T = Float32, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 3.152268708889513e-6, maxen = 9.325765026879651e-8, maxwork = 1.0479998800582724e-6, maxtol = 3.2782554626464844e-6)
+CPUWAVE (T = Float32, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 8.115165843216484e-7, maxen = 7.888825115376363e-8, maxwork = 1.6354031684481703e-7, maxtol = 6.588525138795376e-7)
+CPUWAVE (T = Float32, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 4.098671466757209e-6, maxen = 6.701178130175123e-7, maxwork = 1.081308879056287e-5, maxtol = 2.8014183044433594e-6)
+CPUWAVE (T = Float32, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 5.574801006142287e-7, maxen = 3.5310605994709476e-8, maxwork = 9.495947710254146e-8, maxtol = 1.2665987014770508e-7)
+Sys.maxrss() = 0x00000000490a8000
+Test Summary:                                                                                       | Pass  Total   Time
+../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi |  168    168  60.0s
+peak=1225424896
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2394   2394  1m41.6s
+peak=1404084224
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing ../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi
+Sys.maxrss() = 0x00000000495a5000
+Test Summary:                                                                                       | Pass  Total   Time
+../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi |  168    168  59.9s
+peak=1230655488
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2044   2044  1m41.6s
+peak=1418076160
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing ../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi
+Sys.maxrss() = 0x0000000048d4c000
+Test Summary:                                                                                       | Pass  Total   Time
+../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi |  168    168  60.0s
+peak=1221902336
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 1916   1916  1m41.6s
+peak=1390993408
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing ../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi
+Sys.maxrss() = 0x0000000049987000
+Test Summary:                                                                                       | Pass  Total   Time
+../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/wavempi |  168    168  60.0s
+peak=1234726912
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 1968   1968  1m41.6s
+peak=1412509696
+exit = 0

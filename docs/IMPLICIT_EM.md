@@ -163,6 +163,21 @@ use the full field. The
 [FFT plan sweep](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/planes/README.md)
 checks the signed response and the original constraint bounds.
 
+On a plane or volume, a strong offset can vary along one transverse
+axis while remaining constant along the other. It can hide a small
+derivative on a different line. Before publication the solver checks
+both curls again wherever a nearly constant line permits the same
+exact subtraction used for divergence. Each derivative can discard
+its own line offset. In all dimensions, a one-spacing endpoint change
+can disappear from a rounded midpoint. After shifting a line, the
+solver restores the discarded part of the endpoint sum before
+differentiation. A signed divergence then gives the corresponding
+curl component. Both the raw and projected Maxwell rows must pass the
+original tolerance. The original residual report remains when both
+checks pass. No particle gather or current deposit is repeated.
+The [three-point reference](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/README.md)
+uses the two physical endpoints at 256-bit precision.
+
 Newton and GMRES use signed Maxwell rows for the raw trial fields. The
 midpoint curls and the current already use the projected endpoint. For
 the final check evaluate these same rows twice, once at the raw unknown

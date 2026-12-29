@@ -245,6 +245,18 @@ preserving transverse jumps across ranks. The force and work use the
 full midpoint. [Uniform fields and a transverse step](../benchmark/measurements/implicit_clouds_2026_12_29/curl/README.md)
 test both cases against direct trigonometric derivatives.
 
+Before publication the solver also [checks the two derivatives of
+each curl component separately](IMPLICIT_EM.md#actual-coupled-map).
+A level on a single transverse line can disappear from one derivative
+and remain in the other. The two terms use separate line offsets.
+Ranks sharing a split axis exchange both pairs of extrema in one
+maximum reduction per vector field, reusing the idle directional probe
+buffers. If any rank shifts a line, all ranks recompute the corresponding
+curl component as a signed divergence. The original residual and the
+additional Maxwell check must both pass. See the
+[rotating pair tests](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/README.md)
+for independent field, current, work and restart checks.
+
 For each [divergence check](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/README.md)
 the solver computes extrema along each derivative line of E, B and, on
 positive intervals, J. Levels may differ between transverse lines.

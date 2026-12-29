@@ -3,6 +3,78 @@
 const ROW_CELLS = (5, 5, 5)
 const ROW_LENGTHS = (5, 5, 2.5)
 
+# A one-spacing pulse in a stored endpoint disappears from a rounded
+# mean at one. Its half-amplitude derivative still enters the actual
+# Maxwell row. With x unsplit on CPU pencils, every third entry starts
+# an x line on either a local or a distributed grid.
+function check_midpoint_curls(T, n, build)
+    D = length(n)
+    dx = 0x1p-10
+    L = ntuple(d -> T(n[d] * (d == 1 ? dx : 1)), D)
+    ps = ParticleSet{D,T}[]
+    tol = 64eps(T)
+    st = build(n, L, ps; c = 1, nonlinear_atol = tol, nonlinear_rtol = 0)
+    d = D == 1 ? 3 : 2
+    for magnetic in (false, true)
+        for f in (st.fields.E..., st.fields.B...)
+            fill!(parent(f), zero(T))
+        end
+        target = parent((magnetic ? st.fields.B : st.fields.E)[d])
+        fill!(target, one(T))
+        init!(st, ps)
+        step!(st, ps, one(T))
+        w = st.work
+        cells = length(target)
+        start = (d - 1 + (magnetic ? 3 : 0)) * cells
+        for pulse in (prevfloat(one(T)), nextfloat(one(T)))
+            w.z[(start+1):3:(start+cells)] .= pulse
+            rows = if D == 1
+                # The one-dimensional projection transforms even transverse
+                # samples. Prescribe the stored endpoint after that transform.
+                endpoint = (magnetic ? w.endpoint.B : w.endpoint.E)[d]
+                endpoint[1] = pulse
+                HybridPlasmaPIC._implicit_em_midpoint!(w)
+                HybridPlasmaPIC._implicit_em_line_check!(st, w.z)
+            else
+                HybridPlasmaPIC._implicit_pic_final_residual!(w.residual, st, w.z)
+            end
+            exact = abs(pulse - one(T)) * pi / (6dx * sinpi(1 / 3))
+            @test exact > tol
+            @test rows[magnetic ? 2 : 3] ≈ exact rtol = 32eps(T)
+            @test all(==(one(T)), (magnetic ? w.midpoint.B : w.midpoint.E)[d])
+        end
+    end
+end
+
+# On the three-point y line, a pulse has derivative ±π/(3dy sin(π/3))
+# times its amplitude. A much stronger signal depending only on x has
+# zero y derivative. It must not conceal a failed Maxwell equation.
+function check_transverse_curls(T, n, build, paint!)
+    D = length(n)
+    dy = 0x1p-10
+    L = ntuple(d -> T(n[d] * (d == 1 ? 0x1p52 : d == 2 ? dy : 1)), D)
+    ps = ParticleSet{D,T}[]
+    tol = 64eps(T)
+    st = build(n, L, ps; c = 1, nonlinear_atol = tol, nonlinear_rtol = 0, max_newton = 0)
+    for f in (st.fields.E[3], st.fields.B[3]), line in (1, 2), sign in (-1, 1)
+        for field in (st.fields.E..., st.fields.B...)
+            fill!(parent(field), zero(T))
+        end
+        pulse = sign * eps(T) / 16
+        data = [I[1] == line ? one(T) : I[2] == 1 ? pulse : zero(T) for I in CartesianIndices(n)]
+        paint!(f, data)
+        init!(st, ps)
+        before = copy(parent(f))
+        peak = abs(pulse) * pi / (3dy * sinpi(1 / 3))
+        @test peak / 2 < tol < peak
+        @test_throws ImplicitEMConvergenceError step!(st, ps, one(T))
+        @test st.step[] == 0 && iszero(st.time[]) && st.last_report === nothing
+        @test parent(f) == before && !st.busy
+        @test step!(st, ps, T(1 / 2)) === st
+        @test iszero(st.last_report.newton_iterations)
+    end
+end
+
 # An exactly transverse electric field, magnetic field and raw current.
 # Over this short positive step, even the fastest marker at offset 1/4
 # stays at the same represented position. The zero-update trial meets

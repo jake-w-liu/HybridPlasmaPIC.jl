@@ -289,6 +289,27 @@ function _implicit_pencil_curl!(out, fields, scratch, bounds, owned, g, start)
     return SpectralOperators.curl!(out, reduced, g)
 end
 
+# A line crossing pencils must use the same offset on each of them.
+# Group the two transverse inputs by derivative axis. The probe scratch
+# is free by this point and can be reused for the second vector field.
+function HPIC._implicit_em_line_check!(st::DistributedImplicitEMPIC{T}, z) where {T}
+    w = st.work
+    pencil = PencilArrays.pencil(st.g.physical)
+    wrap(a) = PencilArrays.PencilArray(pencil, a)
+    function check!(out, field, before, after)
+        vectors = ((field[2], field[3], field[1]), (field[3], field[1], field[2]))
+        bounds = ntuple(d -> _implicit_line_bounds(w, vectors, 2, pencil, Val(d)), Val(3))
+        return HPIC._implicit_em_line_curl!(st, out, field, before, after, bounds, wrap)
+    end
+    e = check!(w.curlE, w.midpoint.E, w.old.E, w.endpoint.E)
+    b = check!(w.curlB, w.midpoint.B, w.old.B, w.endpoint.B)
+    e || b || return nothing
+    metrics = _implicit_trial(st, "line-centered Maxwell rows") do
+        HPIC._implicit_em_field_rows!(nothing, st, z, true, 3length(w.Ep[1]), zero(T))
+    end
+    return _implicit_pencil_maxima(st, metrics)
+end
+
 function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, final::Bool) where {T}
     w, g, context = st.work, st.g, _PENCIL_IMPLICIT_CONTEXT
     endpoint, midpoint, moving, nearby = _implicit_trial(st, "trial orbits") do

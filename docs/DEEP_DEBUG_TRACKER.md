@@ -2426,6 +2426,10 @@ The [archived comparison](../validation/41_open_hall_shock/run_51974675496/READM
 
 [Checking each chord](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md) prevents moving a deposit to an undamped or weakly damped location. The first trial rejected 20 legitimate native switches. Accounting for subtraction of cumulative doses, conditional on earlier loss closure, retained all 144 switches and correctly classified the independent 4,674-case sweep. Six measured temporal orders and 276 fresh RF restart assertions passed. The separate exact cooled radiation history continues growing.
 
+#### Review 232, serial and pencil Maxwell publication
+
+The [independent endpoint test](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/README.md) found 866 incorrect acceptances. Shifting each rounded midpoint line removed 862. Restoring its discarded sum remainder resolved the other four. The final check left 130 earlier nonlinear exits outside that comparison. [Two rotating branches](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/README.md) tested unequal substeps, moving charged species, energy, work and continuation separately on both CUDA versions and CPU pencils. These runs cover a single node.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

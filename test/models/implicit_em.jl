@@ -5,6 +5,16 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/implicit_em.jl")
 
+@testset "A transverse offset cannot hide a Maxwell pulse in $T" for T in (Float32, Float64)
+    build(n, L, ps; options...) = ImplicitEMPICStepper(FourierGrid(n, L), CIC(), ps; options...)
+    for n in ((3,), (3, 3), (3, 3, 5))
+        check_midpoint_curls(T, n, build)
+    end
+    for n in ((3, 3), (3, 3, 5))
+        check_transverse_curls(T, n, build, copyto!)
+    end
+end
+
 @testset "Gauss detects an axial perturbation on a uniform field in $T" for T in (Float32, Float64)
     ps = ParticleSet{1,T}[]
     st = ImplicitEMPICStepper(FourierGrid((7,), (T(7),)), CIC(), ps)

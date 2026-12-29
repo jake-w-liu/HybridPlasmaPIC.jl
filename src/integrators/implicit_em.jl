@@ -636,8 +636,19 @@ function _implicit_em_failure(st, reason, cause = nothing)
     )
 end
 _implicit_pic_residual!(out, st::_AbstractImplicitEM, z) = _implicit_em_residual!(out, st, z, false)
-_implicit_pic_final_residual!(out, st::_AbstractImplicitEM, z) =
-    _implicit_em_residual!(out, st, z, true)
+function _implicit_pic_final_residual!(out, st::_AbstractImplicitEM, z)
+    metrics = _implicit_em_residual!(out, st, z, true)
+    # Only the publication check can reuse the directional probe buffers.
+    # Keep the signed Newton rows and the first report when both tests pass.
+    w = st.work
+    if out === w.residual && maximum(metrics) <= w.tolerance
+        check = _implicit_em_line_check!(st, z)
+        if check !== nothing && maximum(check) > w.tolerance
+            return map(max, metrics, check)
+        end
+    end
+    return metrics
+end
 _implicit_pic_failure(st::_AbstractImplicitEM, reason, cause = nothing) =
     _implicit_em_failure(st, reason, cause)
 _implicit_pic_trial(::_AbstractImplicitEM, reason) = _ImplicitEMTrialError(reason)
@@ -1128,6 +1139,78 @@ function _implicit_em_curl!(out, fields, g::FourierGrid{D}, scratch) where {D}
     return curl!(out, reduced, g)
 end
 
+# A one-spacing change in either endpoint can round away at the
+# midpoint. After the exact line shift, restore the discarded part of
+# that sum before differentiation. Only shifted samples need the repair.
+function _implicit_em_curl_line!(scratch, mid, before, after, axis, bounds, j)
+    input = _implicit_em_divergence_lines!(scratch, mid, axis, bounds, j)
+    input === mid && return input
+    T = eltype(input)
+    @inbounds for i in eachindex(input)
+        input[i] == mid[i] && continue
+        a, b = before[i], after[i]
+        a == b && continue
+        if 4floatmin(T) <= abs(a + b) <= floatmax(T)
+            _, tail = _eft_two_sum(a, b)
+            input[i] = fma(T(0.5), tail, input[i])
+        else
+            # An overflowing sum or a rounded half needs its exact mean.
+            Q = _exact_rational
+            input[i] = _from_exact(T, Q(input[i]) + (Q(a) + Q(b)) / 2 - Q(mid[i]))
+        end
+    end
+    return input
+end
+
+# A level varying between parallel lines may be constant along just one
+# of two transverse axes. Center the two partial derivatives separately
+# and take their signed sum as a divergence. Keep the gather midpoint intact.
+function _implicit_em_line_curl!(
+    st::_AbstractImplicitEM{D},
+    out,
+    fields,
+    before,
+    after,
+    bounds,
+    wrap,
+) where {D}
+    scratch = st.work.divergence
+    function centered(d, m, term)
+        d > D && return nothing
+        return _implicit_em_curl_line!(
+            scratch[d],
+            fields[m],
+            before[m],
+            after[m],
+            Val(d),
+            bounds[d],
+            term,
+        )
+    end
+    changed = false
+    for c = 1:3
+        j, k = mod1(c + 1, 3), mod1(c + 2, 3)
+        plus, minus = centered(j, k, 1), centered(k, j, 2)
+        shifted = (j <= D && plus !== fields[k]) || (k <= D && minus !== fields[j])
+        _implicit_pic_any(st, shifted) || continue
+        changed = true
+        c <= D && fill!(scratch[c], zero(eltype(scratch[c])))
+        k <= D && (scratch[k] .= .-minus)
+        inputs = ntuple(i -> wrap(i == j ? plus : scratch[i]), Val(D))
+        divergence!(wrap(out[c]), inputs, st.g)
+    end
+    return changed
+end
+
+function _implicit_em_line_check!(st::ImplicitEMPICStepper{D,T}, z) where {D,T}
+    w = st.work
+    bounds = ntuple(_ -> nothing, Val(D))
+    e = _implicit_em_line_curl!(st, w.curlE, w.midpoint.E, w.old.E, w.endpoint.E, bounds, identity)
+    b = _implicit_em_line_curl!(st, w.curlB, w.midpoint.B, w.old.B, w.endpoint.B, bounds, identity)
+    e || b || return nothing
+    return _implicit_em_field_rows!(nothing, st, z, true, 3length(w.Ep[1]), zero(T))
+end
+
 function _implicit_em_residual!(
     out::Vector{T},
     st::ImplicitEMPICStepper{D,T},
@@ -1320,6 +1403,12 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
         i += 3n
         offset += n
     end
+    return _implicit_em_field_rows!(out, st, z, final, i, vmax)
+end
+
+function _implicit_em_field_rows!(out, st::_AbstractImplicitEM{D,T}, z, final, i, vmax) where {D,T}
+    w = st.work
+    nearest = _boris_accuracy_mode()
     # Keep the signed Newton rows in raw coordinates. A line trial that
     # would stop Newton must also meet the tolerance after projection.
     # The endpoint is the only term that changes. Probes and the opening
@@ -1342,7 +1431,7 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
         )
         value = _implicit_em_ampere_defect(z[i], args...)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
-        out[i] = value
+        out === nothing || (out[i] = value)
         emax = max(emax, abs(value))
         if (final || (trial && emax <= w.tolerance)) && w.endpoint.E[c][I] != z[i]
             physical = _implicit_em_ampere_defect(w.endpoint.E[c][I], args...)
@@ -1355,7 +1444,7 @@ function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z, fi
         args = (w.old.B[c][I], w.h, -w.curlE[c][I], w.magnetic_scale, nearest, final, w.tolerance)
         value = _implicit_em_faraday_defect(z[i], args...)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
-        out[i] = value
+        out === nothing || (out[i] = value)
         bmax = max(bmax, abs(value))
         if (final || (trial && max(emax, bmax) <= w.tolerance)) && w.endpoint.B[c][I] != z[i]
             physical = _implicit_em_faraday_defect(w.endpoint.B[c][I], args...)

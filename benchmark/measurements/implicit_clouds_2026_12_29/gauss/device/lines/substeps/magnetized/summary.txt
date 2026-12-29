@@ -1,0 +1,18 @@
+r552wave6 registered 6461
+  32 18 max error, energy, work, residual 2.38601e-05 4.68743e-07 1.78849e-06 6.21518e-06
+  64 18 max error, energy, work, residual 1.06351e-14 2.88658e-15 2.87174e-16 2.45575e-15
+r552wave641 registered 6461
+  32 18 max error, energy, work, residual 2.38601e-05 4.68743e-07 1.78849e-06 6.21518e-06
+  64 18 max error, energy, work, residual 1.06351e-14 2.88658e-15 2.87174e-16 2.45575e-15
+r553r2 registered 4720
+  32 6 max error, energy, work, residual 2.03314e-05 3.81126e-07 1.90585e-06 6.36764e-06
+  64 6 max error, energy, work, residual 7.56375e-12 5.55112e-14 1.48992e-13 6.26657e-13
+r553r4 registered 8322
+  32 6 max error, energy, work, residual 5.3693e-06 6.70118e-07 1.08131e-05 3.27826e-06
+  64 6 max error, energy, work, residual 7.56728e-12 1.10578e-13 1.22131e-12 8.41973e-13
+r558r2 registered 4768
+  32 6 max error, energy, work, residual 2.03314e-05 3.81126e-07 1.90585e-06 6.36764e-06
+  64 6 max error, energy, work, residual 7.56375e-12 5.55112e-14 1.48992e-13 6.26657e-13
+r558r4 registered 8418
+  32 6 max error, energy, work, residual 5.3693e-06 6.70118e-07 1.08131e-05 3.27826e-06
+  64 6 max error, energy, work, residual 7.56728e-12 1.10578e-13 1.22131e-12 8.41973e-13

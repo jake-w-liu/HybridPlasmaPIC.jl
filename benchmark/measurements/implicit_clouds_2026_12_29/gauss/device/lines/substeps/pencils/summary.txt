@@ -1,0 +1,15 @@
+baseline
+D2 serial accepted 362 incorrect 118 final refusals 0 incorrect 0 other 22 highest accepted 11.602111 lowest refused inf
+D3 serial accepted 1098 incorrect 374 final refusals 0 incorrect 0 other 54 highest accepted 15.469483 lowest refused inf
+D3 pencils accepted 1098 incorrect 374 final refusals 0 incorrect 0 other 54 highest accepted 15.469483 lowest refused inf
+all accepted 2558 incorrect 866 final refusals 0 incorrect 0 other 130 highest accepted 15.469483 lowest refused inf
+line shift
+D2 serial accepted 244 incorrect 0 final refusals 118 incorrect 0 other 22 highest accepted 0.60459979 lowest refused 1.2091996
+D3 serial accepted 726 incorrect 2 final refusals 372 incorrect 0 other 54 highest accepted 4.836802 lowest refused 1.2091996
+D3 pencils accepted 726 incorrect 2 final refusals 372 incorrect 0 other 54 highest accepted 4.836802 lowest refused 1.2091996
+all accepted 1696 incorrect 4 final refusals 862 incorrect 0 other 130 highest accepted 4.836802 lowest refused 1.2091996
+sum remainder
+D2 serial accepted 244 incorrect 0 final refusals 118 incorrect 0 other 22 highest accepted 0.60459979 lowest refused 1.2091996
+D3 serial accepted 724 incorrect 0 final refusals 374 incorrect 0 other 54 highest accepted 0.60459979 lowest refused 1.2091996
+D3 pencils accepted 724 incorrect 0 final refusals 374 incorrect 0 other 54 highest accepted 0.60459979 lowest refused 1.2091996
+all accepted 1692 incorrect 0 final refusals 866 incorrect 0 other 130 highest accepted 0.60459979 lowest refused 1.2091996

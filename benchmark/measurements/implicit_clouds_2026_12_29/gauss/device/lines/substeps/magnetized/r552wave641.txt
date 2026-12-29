@@ -1,0 +1,96 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r549-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+pkgversion(CUDA) = v"6.4.1"
+CUDA.device() = CUDACore.CuDevice(0)
+NVIDIA RTX PRO 4000 Blackwell
+GPUWAVE (T = Float64, D = 1, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 2.0206364052201327e-15, maxen = 4.440892098500626e-16, maxwork = 1.4250789354049729e-16, maxtol = 3.642919299551295e-16)
+GPUWAVE (T = Float64, D = 1, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 1.0417499057911505e-14, maxen = 2.220446049250313e-16, maxwork = 4.1186977060240354e-17, maxtol = 2.3245294578089215e-15)
+GPUWAVE (T = Float64, D = 1, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 3.128387061314213e-15, maxen = 2.220446049250313e-16, maxwork = 1.175715612106859e-16, maxtol = 1.1975764037687282e-15)
+GPUWAVE (T = Float64, D = 1, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 8.520953944467565e-15, maxen = 6.661338147750939e-16, maxwork = 9.321936397712477e-17, maxtol = 2.4514104740044122e-15)
+GPUWAVE (T = Float64, D = 1, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 1.5393713663616246e-15, maxen = 2.220446049250313e-16, maxwork = 9.012896426906745e-17, maxtol = 3.666773378061175e-16)
+GPUWAVE (T = Float64, D = 1, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 1.0629543543043936e-14, maxen = 4.440892098500626e-16, maxwork = 4.1884085175830643e-17, maxtol = 2.3956531203239706e-15)
+GPUWAVE (T = Float64, D = 2, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 1.7772239894833365e-15, maxen = 1.4432899320127035e-15, maxwork = 2.0298750181233242e-16, maxtol = 3.9063665128927663e-16)
+GPUWAVE (T = Float64, D = 2, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 1.041077496651636e-14, maxen = 0.0, maxwork = 6.202928151861648e-17, maxtol = 2.3271315430228867e-15)
+GPUWAVE (T = Float64, D = 2, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 3.1705810094876326e-15, maxen = 6.661338147750939e-16, maxwork = 1.8109437357354853e-16, maxtol = 1.216490250539269e-15)
+GPUWAVE (T = Float64, D = 2, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 8.514538131889092e-15, maxen = 2.220446049250313e-15, maxwork = 1.3915311367377822e-16, maxtol = 2.45054818889637e-15)
+GPUWAVE (T = Float64, D = 2, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 1.5151595604785607e-15, maxen = 1.1102230246251565e-15, maxwork = 1.3521525750199298e-16, maxtol = 3.6666922732147756e-16)
+GPUWAVE (T = Float64, D = 2, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 1.0635133711250988e-14, maxen = 1.1102230246251565e-15, maxwork = 6.29265011679956e-17, maxtol = 2.3956531203239706e-15)
+GPUWAVE (T = Float64, D = 3, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 1.8906416838689214e-15, maxen = 1.7763568394002505e-15, maxwork = 2.4983505447528546e-16, maxtol = 3.7071400301120344e-16)
+GPUWAVE (T = Float64, D = 3, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 1.0413976169691832e-14, maxen = 2.886579864025407e-15, maxwork = 9.182355955916809e-17, maxtol = 2.3271315430228867e-15)
+GPUWAVE (T = Float64, D = 3, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 3.144597701847062e-15, maxen = 1.9984014443252818e-15, maxwork = 2.8717445054707216e-16, maxtol = 1.2088851908847157e-15)
+GPUWAVE (T = Float64, D = 3, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 8.507678890068365e-15, maxen = 1.3322676295501878e-15, maxwork = 2.0812298316219642e-16, maxtol = 2.455746778753511e-15)
+GPUWAVE (T = Float64, D = 3, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 1.5905664321074656e-15, maxen = 1.9984014443252818e-15, maxwork = 2.052756289704419e-16, maxtol = 3.7044527290728435e-16)
+GPUWAVE (T = Float64, D = 3, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 1.0624745316468278e-14, maxen = 2.1094237467877974e-15, maxwork = 9.344890990583068e-17, maxtol = 2.3956531203239706e-15)
+GPUWAVE (T = Float32, D = 1, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 2.122731623083712e-6, maxen = 5.787292889358753e-8, maxwork = 6.826424355893636e-8, maxtol = 6.007030606269836e-7)
+GPUWAVE (T = Float32, D = 1, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 2.3860107713676447e-5, maxen = 3.027389072762787e-8, maxwork = 2.0288947637789252e-7, maxtol = 6.215181201696396e-6)
+GPUWAVE (T = Float32, D = 1, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 8.8750743908421e-6, maxen = 4.6874304771016284e-7, maxwork = 7.948840454274759e-7, maxtol = 3.8011930882930756e-6)
+GPUWAVE (T = Float32, D = 1, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 8.660527040828385e-7, maxen = 4.4858682324289134e-9, maxwork = 1.3056460244726437e-8, maxtol = 3.809109330177307e-7)
+GPUWAVE (T = Float32, D = 1, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 1.917168693940957e-6, maxen = 6.787029738219985e-8, maxwork = 6.237040810232917e-8, maxtol = 5.415640771389008e-7)
+GPUWAVE (T = Float32, D = 1, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 2.244980032630887e-5, maxen = 3.368501766409793e-8, maxwork = 1.9283922524327664e-7, maxtol = 5.88269904255867e-6)
+GPUWAVE (T = Float32, D = 2, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 2.122731623083712e-6, maxen = 5.787292856052062e-8, maxwork = 1.0239636533840454e-7, maxtol = 6.007030606269836e-7)
+GPUWAVE (T = Float32, D = 2, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 2.3860107713676447e-5, maxen = 3.0273891282739385e-8, maxwork = 3.0433421456683875e-7, maxtol = 6.215181201696396e-6)
+GPUWAVE (T = Float32, D = 2, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 8.8750743908421e-6, maxen = 4.6874304904243047e-7, maxwork = 1.1923260681412139e-6, maxtol = 3.8011930882930756e-6)
+GPUWAVE (T = Float32, D = 2, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 8.660527040828385e-7, maxen = 4.485867566295099e-9, maxwork = 1.9584690367089657e-8, maxtol = 3.809109330177307e-7)
+GPUWAVE (T = Float32, D = 2, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 1.917168693940957e-6, maxen = 6.787029749322215e-8, maxwork = 9.355561215349375e-8, maxtol = 5.415640771389008e-7)
+GPUWAVE (T = Float32, D = 2, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 2.244980032630887e-5, maxen = 3.368501777512023e-8, maxwork = 2.892588378649149e-7, maxtol = 5.88269904255867e-6)
+GPUWAVE (T = Float32, D = 3, shape = PCS(), sgn = -1, nsub = 3, ω = 0.6874280569287186, maxerr = 2.122731623083712e-6, maxen = 5.787293044789976e-8, maxwork = 1.535945480076068e-7, maxtol = 6.007030606269836e-7)
+GPUWAVE (T = Float32, D = 3, shape = PCS(), sgn = 1, nsub = 3, ω = 2.056530395968402, maxerr = 2.3860107713676447e-5, maxen = 3.0273893059096224e-8, maxwork = 4.5650132185025815e-7, maxtol = 6.215181201696396e-6)
+GPUWAVE (T = Float32, D = 3, shape = CIC(), sgn = -1, nsub = 2, ω = 0.673774097474425, maxerr = 8.8750743908421e-6, maxen = 4.6874304715505133e-7, maxwork = 1.7884891022118291e-6, maxtol = 3.8011930882930756e-6)
+GPUWAVE (T = Float32, D = 3, shape = CIC(), sgn = 1, nsub = 2, ω = 2.098205762754287, maxerr = 8.660527040828385e-7, maxen = 4.485870452874963e-9, maxwork = 2.9377035550634457e-8, maxtol = 3.809109330177307e-7)
+GPUWAVE (T = Float32, D = 3, shape = TSC(), sgn = -1, nsub = 3, ω = 0.6798035844228262, maxerr = 1.917168693940957e-6, maxen = 6.787029738219985e-8, maxwork = 1.4033341823024063e-7, maxtol = 5.415640771389008e-7)
+GPUWAVE (T = Float32, D = 3, shape = TSC(), sgn = 1, nsub = 3, ω = 2.079595822248709, maxerr = 2.244980032630887e-5, maxen = 3.3685017553075625e-8, maxwork = 4.338882567973724e-7, maxtol = 5.88269904255867e-6)
+Test Summary:                                   | Pass  Total     Time
+Magnetized mobile pair, two rotating eigenmodes |  396    396  2m41.1s
+Sys.maxrss() = 0x0000000098866000
+[testset] depth=2 seconds=2.2 compile=2.0 name=Initial Gauss and magnetic divergence across a uniform offset
+[testset] depth=2 seconds=1.0 compile=0.8 name=Oblique vacuum modes on a uniform electric field
+[testset] depth=3 seconds=5.5 compile=5.2 name=Float32 (5,) CIC()
+[testset] depth=3 seconds=4.6 compile=4.3 name=Float32 (5, 3) TSC()
+[testset] depth=3 seconds=4.8 compile=4.3 name=Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=4.2 compile=3.9 name=Float64 (5,) CIC()
+[testset] depth=3 seconds=4.9 compile=4.4 name=Float64 (5, 3) TSC()
+[testset] depth=3 seconds=4.9 compile=4.3 name=Float64 (5, 3, 3) PCS()
+[testset] depth=2 seconds=34.6 compile=32.1 name=Prescribed spectral intervals
+[testset] depth=3 seconds=1.6 compile=1.6 name=Oscillator Float32 (5,) TSC()
+[testset] depth=3 seconds=1.4 compile=1.4 name=Oscillator Float32 (5,) PCS()
+[testset] depth=3 seconds=1.8 compile=1.7 name=Oscillator Float32 (5, 3) CIC()
+[testset] depth=3 seconds=1.5 compile=1.5 name=Oscillator Float32 (5, 3) TSC()
+[testset] depth=3 seconds=1.6 compile=1.6 name=Oscillator Float32 (5, 3) PCS()
+[testset] depth=3 seconds=1.8 compile=1.8 name=Oscillator Float32 (5, 3, 3) TSC()
+[testset] depth=3 seconds=1.5 compile=1.5 name=Oscillator Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=2.0 compile=0.9 name=Replay Float32 (5,)
+[testset] depth=3 seconds=2.9 compile=2.1 name=Replay Float32 (5, 3)
+[testset] depth=3 seconds=2.9 compile=2.1 name=Replay Float32 (5, 3, 3)
+[testset] depth=3 seconds=1.1 compile=1.0 name=Represented endpoint defects Float32
+[testset] depth=3 seconds=9.3 compile=8.0 name=Signed constant mode Float32
+[testset] depth=3 seconds=2.5 compile=1.8 name=Atomic rejection Float32
+[testset] depth=3 seconds=1.5 compile=1.5 name=Oscillator Float64 (5,) TSC()
+[testset] depth=3 seconds=1.5 compile=1.5 name=Oscillator Float64 (5,) PCS()
+[testset] depth=3 seconds=1.8 compile=1.7 name=Oscillator Float64 (5, 3) CIC()
+[testset] depth=3 seconds=1.6 compile=1.6 name=Oscillator Float64 (5, 3) TSC()
+[testset] depth=3 seconds=1.6 compile=1.5 name=Oscillator Float64 (5, 3) PCS()
+[testset] depth=3 seconds=2.0 compile=2.0 name=Oscillator Float64 (5, 3, 3) TSC()
+[testset] depth=3 seconds=1.5 compile=1.5 name=Oscillator Float64 (5, 3, 3) PCS()
+[testset] depth=3 seconds=1.4 compile=0.9 name=Replay Float64 (5,)
+[testset] depth=3 seconds=3.3 compile=2.4 name=Replay Float64 (5, 3)
+[testset] depth=3 seconds=3.9 compile=2.7 name=Replay Float64 (5, 3, 3)
+[testset] depth=3 seconds=1.0 compile=0.9 name=Represented endpoint defects Float64
+[testset] depth=3 seconds=7.6 compile=7.4 name=Signed constant mode Float64
+[testset] depth=3 seconds=1.8 compile=1.6 name=Atomic rejection Float64
+[testset] depth=2 seconds=73.2 compile=62.0 name=Coupled CUDA spectral midpoint PIC
+[testset] depth=2 seconds=5.3 compile=4.2 name=Integrated continuity beside a uniform stream
+[testset] depth=1 seconds=117.4 compile=101.8 name=device/cuda_implicit_em.jl
+[testset] depth=2 seconds=2.1 compile=1.5 name=Both Maxwell curls resolve a small signal on another line
+[testset] depth=1 seconds=2.3 compile=1.7 name=device/cuda_implicit_em_curls.jl
+[testset] depth=2 seconds=4.0 compile=2.4 name=Longitudinal derivatives on different transverse levels
+[testset] depth=2 seconds=2.2 compile=1.2 name=A large transverse offset next to a weak longitudinal signal
+[testset] depth=1 seconds=6.4 compile=3.7 name=device/cuda_implicit_em_lines.jl
+[testset] depth=1 seconds=1.6 compile=0.9 name=device/cuda_implicit_em_publication.jl
+[testset] depth=2 seconds=56.5 compile=49.0 name=Common implicit particle and Maxwell substeps
+[testset] depth=1 seconds=57.7 compile=50.1 name=device/cuda_implicit_em_substeps.jl
+[testset] depth=1 seconds=8.4 compile=8.2 name=device/cuda_spectral_maxwell.jl
+[testset] depth=0 seconds=194.1 compile=166.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6461   6461  3m14.1s
+exit = 0
