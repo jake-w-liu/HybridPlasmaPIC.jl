@@ -960,7 +960,7 @@ function _tah_ion_rf_replay(st, history, time, count, h, species)
         _tah_ion_rf_pending_bounds(phase.opening_pending, history.opening[1], steps; site_limit)
     end
     node_power = _tah_ion_rf_replay_power(st.mesh, heat, history)
-    return _tah_ion_rf_replay_receiver(st.mesh, population, phase, exposure, node_power)
+    return _tah_ion_rf_replay_receiver(st.mesh, population, phase, exposure, node_power, steps)
 end
 
 # Earlier releases have no saved velocities. If g divides every marker
@@ -968,7 +968,7 @@ end
 # integer multiples of m*g*δ to the impulse and m*g*δ²/2 to kinetic work.
 # Since n² and n have the same parity, the total kinetic count must also
 # have the parity of the sum of all three impulse counts.
-function _tah_ion_rf_opening_work(population::ParticleSet{3,T}, work) where {T}
+function _tah_ion_rf_opening_work(population::ParticleSet{3,T}, work, steps) where {T}
     iszero(work.ideal) && return nothing
     common = zero(_CompositeQ)
     markers = 0
@@ -979,11 +979,23 @@ function _tah_ion_rf_opening_work(population::ParticleSet{3,T}, work) where {T}
     end
     markers >= 2 || throw(ArgumentError("annular ion RF release requires two weighted markers"))
     scale = _step_time_denominator(T)
-    unit = _exact_rational(population.m) * common / scale
+    mass = _exact_rational(population.m)
+    unit = mass * common / scale
     impulse = map(p -> p / unit, work.momentum)
     kinetic = 2 * work.stored * scale / unit
     all(isinteger, impulse) && isinteger(kinetic) && iseven(numerator(kinetic - sum(impulse))) ||
         throw(ArgumentError("annular ion RF work differs from the marker velocity grid"))
+    # In each thermal kick, ideal momentum is unchanged and the
+    # mass-weighted squared velocity change is at most twice the dose.
+    # Nearest rounding errs by no more than that change. Cauchy-Schwarz
+    # then bounds the squared impulse by twice the ideal work times
+    # the total mass participating over all steps. The common weight
+    # gives a cheap sufficient check before summing the exact weights.
+    square = sum(abs2, work.momentum)
+    budget = 2 * work.ideal * steps * mass
+    square <= budget * common * markers ||
+        square <= budget * sum(_exact_rational, population.weight) ||
+        throw(ArgumentError("annular ion RF momentum exceeds the available thermal work"))
     return nothing
 end
 
@@ -993,8 +1005,9 @@ function _tah_ion_rf_replay_receiver(
     phase,
     exposure,
     node_power,
+    steps = typemax(Int),
 ) where {T}
-    _tah_ion_rf_opening_work(population, phase.opening_work)
+    _tah_ion_rf_opening_work(population, phase.opening_work, steps)
     replica = only(_tah_clone_species([population], T))
     phase.before === nothing || foreach(copyto!, replica.v, phase.before)
     pending, before, work =

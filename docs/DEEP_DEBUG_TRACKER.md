@@ -2558,6 +2558,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [Six live receiver controls](../benchmark/measurements/raycon_feedback_2026_12_28/receivers/suffixes/README.md) account for the number of distinct positive balances that a ring can retain. If they exhaust the deposit history, its peak already includes every dose. Both file formats refused changes to the unspent heat and the work. The independent finite enumeration reproduced the limit on the number of marker pairs.
 
+#### Review 243, historical RF impulse
+
+[Six impulse changes](../benchmark/measurements/raycon_feedback_2026_12_28/receivers/suffixes/README.md#momentum-carried-by-an-earlier-ion-release) passed the previous parity check despite exceeding the squared momentum budget by a factor of 3.11 million. Both readers now reject all three directions. Independent cold-pair controls approach equality in both precisions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

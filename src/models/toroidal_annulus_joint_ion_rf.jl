@@ -193,6 +193,7 @@ function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, 
             history.receivers[i],
             exposure,
             node_power,
+            steps,
         )
     end
     return nothing

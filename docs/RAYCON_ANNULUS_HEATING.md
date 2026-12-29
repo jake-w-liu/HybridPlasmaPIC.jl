@@ -685,7 +685,19 @@ momentum must be possible on the marker velocity grid. With velocity
 spacing δ at zero, particle mass m and common weight divisor g, impulse
 components count units of mgδ and kinetic work counts units of mgδ²/2.
 The kinetic count and the sum of the impulse counts have the same parity.
-This check also applies to live receivers, which lack the earlier
+
+Let M be the total represented mass of the population, N the number
+of earlier steps and W the cumulative ideal kinetic work in them.
+The squared norm of the saved momentum change cannot exceed 2MNW.
+Each exact kick preserves momentum. For a warm group with thermal
+energy K and speed scale f ≥ 1, the mass-weighted squared change of
+velocities is 2K(f−1)², at most twice its dose K(f²−1). For a cold
+group the squared change equals twice its dose. Nearest rounding
+errs by no more than the change from the old representable velocity
+in each component. Cauchy–Schwarz gives the bound since each marker
+can participate at most once per step.
+
+These checks also apply to live receivers, which lack the earlier
 maps. For each receiver, the largest balance across toroidal sectors
 at each radial and poloidal node gives a lower bound on the common dose.
 Their sum cannot exceed the cumulative mapped energy per sector.

@@ -65,3 +65,29 @@ Use one BLAS thread from the project root and Julia 1.13.5. Pass
 ```sh
 julia --startup-file=no --threads=1,0 --check-bounds=yes -O1 --project=. benchmark/measurements/raycon_feedback_2026_12_28/receivers/suffixes/reload.jl after
 ```
+
+## Momentum carried by an earlier ion release
+
+Let M be the represented ion mass, N the number of completed
+intervals before the last one and W the ideal kinetic work received
+during those intervals. The [receiver equations](../../../../../docs/RAYCON_ANNULUS_HEATING.md)
+give ‖ΔP‖² ≤ 2MNW. The velocity spacing and parity checks alone
+admitted a change of five units in any component, about 3.11 million
+times the bound in squared norm.
+
+[The original reader](r599historyImpulse.txt) accepted the changed
+impulse in all six files. [The corrected receiver](r599filesImpulse.txt)
+refused all six and retained step zero. These are the impulse portions
+of the same runs as the receiver logs above. The two-species reader
+checks the work of each population against its own mass.
+[All 3,481 neighboring assertions](r599brf.txt) passed, including
+near-equality cases in Float32 and Float64. The first attempt named
+a nonexistent separate joint test file and stopped before exercising
+the solver. The selection below includes all annulus model files.
+
+```sh
+julia --startup-file=no --threads=1,0 --check-bounds=yes -O1 --project=. benchmark/measurements/raycon_feedback_2026_12_28/receivers/suffixes/impulse.jl after
+julia --startup-file=no --threads=1,0 --check-bounds=yes -O1 --project=. test/runtests.jl models/toroidal_annulus_ raycon/annulus_feedback raycon/annulus_heating
+```
+
+Use `before` with the earlier checkout.

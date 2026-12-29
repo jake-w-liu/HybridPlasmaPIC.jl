@@ -1,0 +1,14 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r592-src\\src\\HybridPlasmaPIC.jl"
+Float64(M) = 0.0146484375
+Float64(W) = 9.1552734375e-5
+Float64(limit) = 8.046627044677734e-6
+d = 1
+Float64(observed / limit) = 3.1068918518518517e6
+d = 2
+Float64(observed / limit) = 3.1068918518518517e6
+d = 3
+Float64(observed / limit) = 3.1068918518518517e6
+Test Summary:                  | Pass  Total   Time
+Ion momentum from thermal work |    9      9  32.9s
+exit = 0

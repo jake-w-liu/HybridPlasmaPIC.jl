@@ -542,6 +542,27 @@ end
     end
 end
 
+@testset "A cold pair can approach the ion impulse bound in $T" for T in (Float32, Float64)
+    ions = ParticleSet{3,T}(2; q = 1, m = 1)
+    ions.weight .= (nextfloat(one(T)), one(T))
+    fill!.(ions.v, zero(T))
+    fill!(ions.v[3], T(-1.5))
+    before = map(copy, ions.v)
+    # Split one velocity spacing between two almost equal weights.
+    # Only the lighter marker crosses its rounding midpoint.
+    gap = Q(eps(T(1.5)))
+    a = Q(ions.weight[1])
+    dose = a * gap^2 / (2(a + 1))
+    work = H._tah_ion_rf_deposit!(ions, [1, 2], dose, Q(1), before)
+    @test work.ideal == dose
+    @test work.momentum == (0, 0, -gap)
+    @test sum(abs2, work.momentum) * a == 2(a + 1) * work.ideal
+    twice = H._TAHIonRFWork(2dose, 2work.stored, map(x -> 2x, work.momentum))
+    @test H._tah_ion_rf_opening_work(ions, work, 1) === nothing
+    @test H._tah_ion_rf_opening_work(ions, twice, 2) === nothing
+    @test_throws "momentum exceeds" H._tah_ion_rf_opening_work(ions, twice, 1)
+end
+
 @testset "Earlier ion work must come from represented marker velocities" begin
     # Step three released the heat. The latest kick in step four is zero.
     run = stepped(4)
@@ -562,7 +583,13 @@ end
     for delta in (1, 1 // 3, kinetic / 2, kinetic)
         check_damage(run, message => shifted(delta))
     end
-    check_restart(() -> stepped(4), (st, species) -> step!(st, species, STEP))
+    # A change by five is an even integer number of momentum ticks.
+    # It passes the velocity lattice but exceeds the energy budget.
+    check_restart(
+        () -> stepped(4),
+        (st, species) -> step!(st, species, STEP);
+        refused = ["momentum exceeds" => prior(5, :momentum, 1)],
+    )
 end
 
 @testset "The ion exposure also uses two halves at material walls" begin
