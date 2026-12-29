@@ -1,0 +1,149 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\hpic-audit216\\src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, moving = false, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float32, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float32, moving = false, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = false, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = true)
+(T = Float32, moving = false, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = true, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float32, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float32, moving = true, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = true, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = true)
+(T = Float32, moving = true, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = false, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float64, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float64, moving = false, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = false, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = true)
+(T = Float64, moving = false, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = true, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float64, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float64, moving = true, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = true, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = true)
+(T = Float64, moving = true, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+physical accepted 48 / 48
+impossible accepted 24 / 48
+
+Cold scalar and table eligibility at multiple births: Test Failed at <scratch>\hpic-audit216\cold.jl:67
+  Expression: all((r->begin
+            #= <scratch>\hpic-audit216\cold.jl:67 =#
+            r.accepted == r.allowed
+        end), results)
+   Evaluated: all(var"#17#18"(), Any[(T = Float32, moving = false, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true), (T = Float32, moving = false, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true), (T = Float32, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true), (T = Float32, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true), (T = Float32, moving = false, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true), (T = Float32, moving = false, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true), (T = Float32, moving = false, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true), (T = Float32, moving = false, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true), (T = Float32, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false), (T = Float32, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)  …  (T = Float64, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = true), (T = Float64, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = true), (T = Float64, moving = true, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = true), (T = Float64, moving = true, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = true), (T = Float64, moving = true, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true), (T = Float64, moving = true, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true), (T = Float64, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false), (T = Float64, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false), (T = Float64, moving = true, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false), (T = Float64, moving = true, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\hpic-audit216\cold.jl:60
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\hpic-audit216\cold.jl:67 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                        | Pass  Fail  Total   Time
+Cold scalar and table eligibility at multiple births |  192     1    193  22.3s
+RNG of the outermost testset: Xoshiro(0x68db9c10d91154c0, 0x05f7aae48fe29230, 0xb8bd435075d60751, 0xc06bd3f6623d3741, 0x5967b90d8593b2ac)
+ERROR: LoadError: Some tests did not pass: 192 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\hpic-audit216\cold.jl:59

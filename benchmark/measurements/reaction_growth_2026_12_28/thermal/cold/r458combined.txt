@@ -1,0 +1,399 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r458-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, moving = false, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = false, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = false, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = false, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = false, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = false, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = true, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = true, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = true, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float32, moving = true, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, moving = true, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, moving = true, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = false, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = false, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = false, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = false, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = false, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = false, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = true, table = false, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = false, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = true, table = false, count = 2, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 2, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = false, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = true, table = false, count = 1, name = :too_fast, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = false, count = 1, name = :too_fast, archived = true, allowed = true, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = true, count = 2, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 2, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 2, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 2, name = :too_fast, archived = true, allowed = false, accepted = false)
+(T = Float64, moving = true, table = true, count = 1, name = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, moving = true, table = true, count = 1, name = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :zero_relative_speed, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :too_fast, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, moving = true, table = true, count = 1, name = :too_fast, archived = true, allowed = false, accepted = false)
+physical accepted 48 / 48
+impossible accepted 0 / 48
+Test Summary:                                        | Pass  Total   Time
+Cold scalar and table eligibility at multiple births |  241    241  21.5s
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+Test Summary:                | Pass  Total  Time
+Two untagged subnormal draws |  328    328  1.0s
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\r458-src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, drift = 0, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 1, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 1, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization loss or recoil differs from recombination survivors
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = false)
+ArgumentError: ionizing ES newborn lacks a matching ordered primary
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = false)
+physical accepted 32 / 32
+impossible accepted 0 / 64
+Test Summary:                   | Pass  Total   Time
+Known velocity, loss and recoil |  273    273  18.9s
+[testset] depth=2 seconds=1.8 compile=1.8 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.3 compile=1.3 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=2.8 compile=2.8 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.1 compile=2.1 name=Refused ionization changes nothing
+[testset] depth=1 seconds=16.4 compile=15.9 name=particles/collisions.jl
+[testset] depth=1 seconds=1.9 compile=1.7 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=2.5 compile=2.5 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.2 compile=1.2 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=5.1 compile=4.9 name=A selected cold stream must have a reachable draw
+[testset] depth=2 seconds=1.1 compile=1.0 name=Each of several cold births needs a positive probability
+[testset] depth=2 seconds=4.9 compile=4.8 name=A subnormal density times area can give an ordinary optical depth
+[testset] depth=2 seconds=1.2 compile=1.2 name=An oblique elastic encounter can leave a slow primary
+[testset] depth=2 seconds=1.1 compile=1.0 name=A moving target can match just two components after elastic scattering
+[testset] depth=2 seconds=1.2 compile=1.1 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=2.3 compile=1.3 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.4 compile=1.4 name=An untouched primary must have a chance to escape ionization
+[testset] depth=2 seconds=6.8 compile=4.5 name=A run continues from a file
+[testset] depth=2 seconds=1.8 compile=1.8 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.2 compile=1.0 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=41.2 compile=35.5 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=2.5 compile=2.4 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=2.9 compile=2.9 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.1 compile=1.1 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=8.9 compile=7.7 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid neutral cells are refused
+[testset] depth=1 seconds=20.2 compile=18.7 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.7 compile=1.6 name=A gas gives no more than it has
+[testset] depth=2 seconds=6.1 compile=5.9 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=3.0 compile=2.8 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.7 compile=1.6 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=1.1 compile=1.0 name=The gas of a cell spreads by drift and heat, warm
+[testset] depth=2 seconds=1.0 compile=0.8 name=An earlier exhaust must fit the elapsed exposure
+[testset] depth=2 seconds=11.0 compile=8.8 name=A run with a gas continues from a file
+[testset] depth=2 seconds=1.1 compile=1.1 name=Invalid gases are refused
+[testset] depth=1 seconds=34.0 compile=29.5 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.6 compile=1.6 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=5.3 compile=4.9 name=A recombination record must admit both the removals and the survivors
+[testset] depth=2 seconds=9.6 compile=9.3 name=A product birth needs a positive combined probability at its own step
+[testset] depth=2 seconds=1.2 compile=0.8 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=7.3 compile=5.9 name=A run with recombination continues from a file
+[testset] depth=2 seconds=2.0 compile=2.0 name=A recombination fixes the velocity before a single ionization
+[testset] depth=1 seconds=34.3 compile=29.4 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=1.0 compile=0.8 name=Recombination moments at Float32 with partial removal false
+[testset] depth=2 seconds=1.0 compile=0.8 name=Recombination moments at Float64 with partial removal false
+[testset] depth=1 seconds=2.6 compile=1.9 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=2 seconds=4.8 compile=4.8 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=5.6 compile=5.2 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=8.5 compile=8.5 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=1.4 compile=0.4 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=2.5 compile=1.0 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=24.3 compile=20.9 name=models/paired_empic.jl
+[testset] depth=0 seconds=175.3 compile=153.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6804   6804  2m55.3s
+Sys.maxrss() = 0x0000000042415000
+exit = 0

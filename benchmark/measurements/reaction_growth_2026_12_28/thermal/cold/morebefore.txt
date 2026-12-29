@@ -1,0 +1,129 @@
+VERSION = v"1.13.5"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+pathof(H) = "<scratch>\\hpic-audit216\\src\\src\\HybridPlasmaPIC.jl"
+(T = Float32, drift = 0, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization target work exceeds the recorded velocity spread
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization target work exceeds the recorded velocity spread
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float32, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = true, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = true, tag = :original, archived = true, allowed = true, accepted = true)
+ArgumentError: ionization target work exceeds the recorded velocity spread
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = false, allowed = false, accepted = false)
+ArgumentError: ionization target work exceeds the recorded velocity spread
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_recoil, archived = true, allowed = false, accepted = false)
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_loss, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = true, tag = :short_loss, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 0, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = false, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :original, archived = false, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :original, archived = true, allowed = true, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_ineligible, archived = true, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = false, allowed = false, accepted = true)
+(T = Float64, drift = 1, stream = true, partial = false, tag = :zero_loss_wrong_cooling, archived = true, allowed = false, accepted = true)
+physical accepted 32 / 32
+impossible accepted 60 / 64
+
+Known velocity, loss and recoil: Test Failed at <scratch>\hpic-audit216\extra.jl:98
+  Expression: count((r->begin
+                #= <scratch>\hpic-audit216\extra.jl:98 =#
+                r.accepted != r.allowed
+            end), results) == 0
+   Evaluated: 60 == 0
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\hpic-audit216\extra.jl:91
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\hpic-audit216\extra.jl:98 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                   | Pass  Fail  Total   Time
+Known velocity, loss and recoil |  152     1    153  39.1s
+RNG of the outermost testset: Xoshiro(0x8e59716fa26deed9, 0x3b431c02b116c356, 0x6e93f1da408a58a4, 0x9c6a77bc2b9c57ce, 0xafefc4e029ac5ab1)
+ERROR: LoadError: Some tests did not pass: 152 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\hpic-audit216\extra.jl:90

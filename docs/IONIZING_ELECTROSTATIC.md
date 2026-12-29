@@ -831,10 +831,16 @@ and weights. With exactly one birth the recorded recoil and the candidate's
 closing velocity determine its incoming velocity. At least one matching row
 must admit that velocity at grid precision, exceed the energy threshold at
 a positive cross section and reproduce the cooling and kinetic loss.
-For velocity streams the selected target must have a reachable scalar
-draw among the opening hazards. The same test applies to a larger batch
-where a surviving parent records its incident velocity or zero binding
-leaves the velocity unchanged.
+For several births, a partial removal can record the incident velocity.
+An exactly zero kinetic loss also fixes all incident velocities at their
+closing values. Every weight is positive and each component cools toward
+its target. This includes zero binding and positive binding that leaves
+the stored velocities unchanged. In either case the recorded collision
+needs a positive probability at the opening stock and saved interval.
+For velocity streams the selected target must also have a reachable
+scalar draw among the opening hazards. A scalar batch with several
+births has no rate or depth tag, so the reader allows either the
+historical or current rounding rule near underflow.
 Reused products record the cooled primary velocities individually.
 Identical rows cannot be distinguished further. Earlier batches have moved.
 For earlier finite-mass impacts, the momentum of the primaries must
@@ -899,6 +905,12 @@ can change velocity only by cooling at a compatible later ionization.
 These changes must match distinct births in order. For a single birth
 in a cold reservoir the inferred incoming velocity must also agree
 with any recorded removal, even if the saved velocity appears unchanged.
+If every primary survived a partial removal, or those with changed
+velocities account for the whole batch, the reader checks both the
+aggregate recoil and the lab-frame kinetic loss directly from the
+recorded velocities and surviving weights.
+[Cold batch controls](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/README.md)
+exercise both eligibility and aggregate recoil.
 The opening stock, target law and saved interval must give a positive
 represented event probability. Replay takes no new random draw.
 [The single-birth controls](../benchmark/measurements/recombination_replay_2026_12_28/README.md#checking-a-single-primary)

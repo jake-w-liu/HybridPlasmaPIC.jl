@@ -2164,6 +2164,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P14 implicit electrostatic sources, A214.** [Signed impulse controls](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/README.md#electrostatic-cancellation) reproduced cancellation across integer-node TSC populations. Residual buffers now carry the low word and its enclosure between species. The initial signed mean check also runs on first-opening replay. Three of 20 initial timings exceeded 1.5×. The 13-pair repeat stayed below 1.5× in every case, with the worst ratio 1.475 at initialization. A218 identified an additional error in the Gauss spacing product.
 
+**P36 cold ionization, A216.** [Cold multi-birth replay](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/README.md) exposed 24 and 60 invalid admissions in successive probes. The reader now verifies nonzero hazard when incident velocities are fixed, and survivor recoil and lab loss when all changes are known. The two signed populations each had 65,536 markers in the timing trials. The worst ratio of medians was 1.209 on the changed validator. The new A219 probes found an independent error in elastic scattering.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

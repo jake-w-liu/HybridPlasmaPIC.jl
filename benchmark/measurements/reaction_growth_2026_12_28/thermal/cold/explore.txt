@@ -1,0 +1,20 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\hpic-audit216\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+repeats = 1
+(name = :Float32fixedscalar, before = (ms = 1.4105999999999999, bytes = 245103, gc_ms = 0.0), after = (ms = 1.2906, bytes = 247535, gc_ms = 0.0))
+(name = :Float32movingscalar, before = (ms = 1.6032, bytes = 246295, gc_ms = 0.0), after = (ms = 1.6511, bytes = 248663, gc_ms = 0.0))
+(name = :Float32fixedtable, before = (ms = 1.6906, bytes = 245135, gc_ms = 0.0), after = (ms = 1.8355, bytes = 254383, gc_ms = 0.0))
+(name = :Float32movingtable, before = (ms = 1.6464999999999999, bytes = 247319, gc_ms = 0.0), after = (ms = 2.4463000000000004, bytes = 256447, gc_ms = 0.0))
+(name = :Float32fixedknot, before = (ms = 1.7402, bytes = 245199, gc_ms = 0.0), after = (ms = 26.744600000000002, bytes = 30138895, gc_ms = 0.0))
+(name = :Float32movingknot, before = (ms = 1.5162, bytes = 246183, gc_ms = 0.0), after = (ms = 23.5995, bytes = 30139839, gc_ms = 0.0))
+(name = :Float64fixedscalar, before = (ms = 1.3625, bytes = 342815, gc_ms = 0.0), after = (ms = 1.3172, bytes = 345231, gc_ms = 0.0))
+(name = :Float64movingscalar, before = (ms = 2.1232, bytes = 337593, gc_ms = 0.0), after = (ms = 2.0173, bytes = 340089, gc_ms = 0.0))
+(name = :Float64fixedtable, before = (ms = 1.9128, bytes = 338728, gc_ms = 0.0), after = (ms = 2.6806, bytes = 347864, gc_ms = 0.0))
+(name = :Float64movingtable, before = (ms = 1.3527, bytes = 337753, gc_ms = 0.0), after = (ms = 1.6707, bytes = 347009, gc_ms = 0.0))
+(name = :Float64fixedknot, before = (ms = 2.608, bytes = 339752, gc_ms = 0.0), after = (ms = 28.5742, bytes = 30364472, gc_ms = 0.0))
+(name = :Float64movingknot, before = (ms = 1.6167, bytes = 337705, gc_ms = 0.0), after = (ms = 91.5891, bytes = 30362513, gc_ms = 42.6291))
+results = Bool[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Sys.maxrss() = 0x00000000340e0000

@@ -866,6 +866,10 @@ function _ionizing_es_partial_survivors(st, phase, saved, e, i, last_e, history,
         end
     end
     isempty(records) && return nothing
+    # For a partially removed electron the event records the incident
+    # velocity. The surviving weight participates in any subsequent birth.
+    known = changed = 0
+    sums = uses === nothing && length(last_e) > 1 ? _IonizingESBinaryCooling() : nothing
     k = 0
     for (s, ps) in enumerate((e, i)), p in eachindex(ps.id)
         j = get(records, ps.id[p], 0)
@@ -879,8 +883,13 @@ function _ionizing_es_partial_survivors(st, phase, saved, e, i, last_e, history,
         end
         before = s == 1 ? event.electron_velocity : event.ion_velocity
         after = map(v -> v[p], ps.v)
+        s == 1 && (known += 1)
         isequal(before, after) && continue
         s == 1 || throw(ArgumentError("recombination ion survivor changed velocity"))
+        if sums !== nothing
+            _record_ionization_cooling!(sums, before, after, e.m, e.weight[p], nothing)
+            changed += 1
+        end
         while true
             k += 1
             k <= length(last_e) ||
@@ -903,6 +912,18 @@ function _ionizing_es_partial_survivors(st, phase, saved, e, i, last_e, history,
             end
             break
         end
+    end
+    # If every primary is known, or all births are already accounted
+    # for by these changes, the lab loss and recoil are determined even
+    # when several streams could have supplied the targets.
+    if sums !== nothing && (known == first(last_e) - 1 || changed == length(last_e))
+        lab = _ionizing_es_finish_cooling(sums, e.m)
+        work =
+            history === nothing ?
+            sum(map(*, map(_exact_rational, st.neutral_velocity), phase.last.recoil)) :
+            history.last_bath_work
+        lab.recoil == phase.last.recoil && lab.kinetic_loss == phase.last.kinetic_loss + work ||
+            throw(ArgumentError("ionization loss or recoil differs from recombination survivors"))
     end
     return (; records, events = saved.events)
 end
@@ -1028,16 +1049,44 @@ function _ionizing_es_cold_survivors(st, phase, e, history)
     return required
 end
 
+# A multi-birth scalar batch has no tag for its rate or depth rounding.
+# Known incident velocities already passed the threshold check, except
+# with zero binding where we must exclude zero relative speed here.
+function _ionizing_es_scalar_draw(rate, dt::T, velocity, drift) where {T}
+    speed = maximum(abs, map(-, velocity, drift))
+    iszero(speed) && return false
+    rounded = rate isa T ? rate : _from_exact(T, rate)
+    # A single component suffices to prove a positive ordinary depth.
+    # Near underflow test both current and historical rounding conventions.
+    isfinite(speed) && rounded * speed * dt >= floatmin(T) && return true
+    _collision_exact_probability(velocity, rate, dt, drift) > 0 && return true
+    if all(iszero, drift)
+        return _ionizing_es_depth_possible(rounded, hypot(velocity...), dt, velocity, false)
+    end
+    return rate isa _IonizingESQ && _collision_exact_probability(velocity, rounded, dt, drift) > 0
+end
+
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
 # still precede the newborns, which were appended in primary order. Matching
 # the first possible row leaves all later choices open, even at repeated
 # positions. Product reuse also records each cooled primary velocity.
 function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, phase, residuals)
     earlier = uses === nothing ? 0 : length(uses) - length(last_e)
-    streams =
-        if history !== nothing && length(last_e) > 1 && (residuals !== nothing || iszero(st.E_iz))
+    # Each component cools toward its target. With positive weights a
+    # zero total loss fixes every incoming velocity, even when positive
+    # binding is too small to change the stored values.
+    unchanged = iszero(phase.last.kinetic_loss)
+    batch = if uses === nothing && length(last_e) > 1 && (residuals !== nothing || unchanged)
+        if history === nothing && st.cross_section isa Real
+            remaining = phase.initial_neutral - phase.total.neutral + phase.last.neutral
+            first(_ionizing_es_target_rates(st, st.cross_section, remaining))
+        else
             _ionizing_es_cold_batch(st, phase, history)
         end
+    end
+    # The opening hazards stay fixed throughout this batch. Reuse one
+    # successful check for identical velocities, particularly on table knots.
+    previous = Ref((0, st.neutral_velocity, st.neutral_velocity))
     function matches(primary, k)
         birth = last_e[k]
         isequal(e.weight[primary], e.weight[birth]) || return false
@@ -1054,21 +1103,36 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
             isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || return false
         elseif length(last_e) == 1
             _ionizing_es_single_primary(st, e, primary, history, phase, before) || return false
-        elseif before !== nothing
+        elseif batch !== nothing && (before !== nothing || unchanged)
             after = map(v -> v[primary], e.v)
+            incoming = something(before, after)
+            unchanged && incoming != after && return false
             event = phase.total.events - length(last_e) + k
-            _ionizing_es_primary_transition(st, e.m, before, after, history, event, nothing) ||
-                return false
-            if streams !== nothing
-                target = history.targets[event]
-                _ionizing_es_stream_draw(streams, phase.inner.last_dt, before, target) ||
+            target = history === nothing ? 1 : history.targets[event]
+            previous[] === (target, incoming, after) && return true
+            if before !== nothing || !iszero(st.E_iz)
+                _ionizing_es_primary_transition(
+                    st,
+                    e.m,
+                    incoming,
+                    after,
+                    history,
+                    event,
+                    nothing,
+                ) || return false
+            end
+            if batch isa Real
+                _ionizing_es_scalar_draw(
+                    batch,
+                    phase.inner.last_dt,
+                    incoming,
+                    st.neutral_velocity,
+                ) || return false
+            else
+                _ionizing_es_stream_draw(batch, phase.inner.last_dt, incoming, target) ||
                     return false
             end
-        elseif streams !== nothing && iszero(st.E_iz)
-            # Zero binding leaves every primary velocity unchanged.
-            incoming = map(v -> v[primary], e.v)
-            target = history.targets[phase.total.events-length(last_e)+k]
-            _ionizing_es_stream_draw(streams, phase.inner.last_dt, incoming, target) || return false
+            previous[] = (target, incoming, after)
         end
         return true
     end

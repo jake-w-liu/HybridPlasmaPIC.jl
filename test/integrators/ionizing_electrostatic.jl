@@ -149,6 +149,75 @@ end
     end
 end
 
+@testset "Each of several cold births needs a positive probability" begin
+    for T in (Float32, Float64), moving in (false, true)
+        g = FourierGrid((4,), (one(T),))
+        drift = (zero(T), T(moving), zero(T))
+        function run(stock, speed, section)
+            ps = together(g, spread(2); speed = 0, weight = 1 / 4)
+            ps[1].v[2] .= T(speed) + drift[2]
+            rng = Xoshiro(0, 0, 1, 0)
+            model = started(
+                g,
+                ps;
+                neutral_inventory = stock,
+                cross_section = section,
+                E_iz = 0,
+                neutral_velocity = drift,
+                rng,
+            )
+            step!(model..., 1)
+            return model
+        end
+        # Zero binding preserves both incident velocities. A transverse
+        # edit leaves the charge, positions and work unchanged.
+        message = "matching ordered primary"
+        law = table((0, 1 / 2, 1), (64, 64, 0), :zero)
+        for section in (64, law)
+            model = run(1, 1, section)
+            @test model[1].last.events == 2
+            H._restore_checkpoint_state!(model..., H._checkpoint_state(model...))
+            edit(speed) = put(drift[2] + T(speed), :inner, :species, 1, :v, 2, 2)
+            check_damage(model, message => edit(0))
+            section === law && check_damage(model, message => edit(2))
+        end
+
+        # The first two draws are zero. In minimum subnormal units, the
+        # untagged older rate gives 5/8 instead of 15/32, the new one
+        # gives 35/64 instead of 7/16, and neither admits speed 3/8.
+        tiny = nextfloat(zero(T))
+        old = run(1, 5 / 8, tiny)
+        legacy = merge(H._checkpoint_state(old...), (initial_neutral = Q(3 // 4),))
+        fresh = run(3 / 4, 5 / 8, tiny)
+        @test (legacy.last.events, fresh[1].last.events) == (2, 0)
+        H._restore_checkpoint_state!(fresh..., legacy)
+        recent = run(5 / 4, 7 / 16, tiny)
+        @test recent[1].last.events == 2
+        H._restore_checkpoint_state!(recent..., H._checkpoint_state(recent...))
+        for model in (fresh, recent)
+            change = put(drift[2] + T(3 / 8), :inner, :species, 1, :v, 2, 2)
+            check_damage(model, message => change)
+        end
+    end
+end
+
+@testset "Zero total loss fixes every primary velocity" begin
+    for T in (Float32, Float64)
+        g = FourierGrid((4,), (one(T),))
+        ps = together(g, spread(2); speed = 0)
+        ps[1].v[2] .= T(2)^32
+        model = started(g, ps; neutral_inventory = 8, cross_section = 64, E_iz = 12)
+        step!(model..., 1)
+        @test model[1].last.events == 2 && iszero(model[1].last.kinetic_loss)
+        H._restore_checkpoint_state!(model..., H._checkpoint_state(model...))
+        # A resting electron cannot ionize. At speed 5 the electron must
+        # cool to speed 1, contradicting an exactly zero total loss.
+        edit(v) = put(T(v), :inner, :species, 1, :v, 2, 2)
+        message = "matching ordered primary"
+        check_damage(model, message => edit(0), message => edit(5))
+    end
+end
+
 @testset "Only an energy above the binding energy ionizes" begin
     # The energy in the frame of the target is 1/4 before the step.
     for (E_iz, events) in ((1 / 4, 0), (prevfloat(1 / 4), 2), (0, 2))

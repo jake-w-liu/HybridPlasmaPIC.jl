@@ -1138,6 +1138,38 @@ end
     check_damage(run, "matching ordered primary" => switch_speed)
 end
 
+@testset "Partial removals can determine the whole ionization receipt" begin
+    still = (0, 0, 0)
+    electrons = [((2j - 1) / 8, isodd(j) ? still : (0, 5, 0), isodd(j) ? 1 : 2) for j = 1:4]
+    ions = [((2j - 1) / 8, still, isodd(j) ? 2 : 1) for j = 1:4]
+    model = started(
+        UNIT,
+        rows(electrons, ions);
+        neutral_inventory = 8,
+        cross_section = CERTAIN,
+        E_iz = 12,
+        recombination = deepcopy(ALWAYS),
+    )
+    step!(model..., 1 / 16)
+    # Both remaining electrons have unit weight and cool from 5 to 1.
+    report = model[1].last
+    @test (report.events, report.kinetic_loss, report.recoil) == (2, 24, (0, 8, 0))
+    H._restore_checkpoint_state!(model..., H._checkpoint_state(model...))
+    function edit(change)
+        return function (record)
+            bad = merge(record.source.last, change)
+            source = merge(record.source, (last = bad, total = bad))
+            return merge(record, (; source))
+        end
+    end
+    message = "loss or recoil differs from recombination survivors"
+    check_damage(
+        model,
+        message => edit((kinetic_loss = Q(22),)),
+        message => edit((recoil = (Q(0), Q(6), Q(0)),)),
+    )
+end
+
 @testset "A partial removal retains the parents until a later birth" begin
     for birth in (false, true)
         electrons = [(1 / 8, (0, 1, 0), 1), (5 / 8, (0, 2, 0), 2)]
