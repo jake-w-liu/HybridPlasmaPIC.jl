@@ -251,9 +251,7 @@ function _dcp_verify_source_write(st, state)
     pair === nothing && return nothing
     latest = nothing
     if st.photo_stock !== nothing
-        _dcp_gpu(st, "optical checkpoint origin") do
-            _dcp_photo_native_stock(st)
-        end
+        # The ready check replayed native depths before the snapshot.
         _dcp_photo_history(st, state.phase, state.optical_stock)
         if pair.last_born > 0
             latest =

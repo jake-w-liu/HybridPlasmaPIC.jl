@@ -587,6 +587,7 @@ function _dcp_ready(st; marker_counts = nothing)
     )
     marker_counts === nothing || _dcp_leaf(marker_counts, _dcp_count(st.slab), st)
     _dcp_validate_particles(st, st.species; marker_counts)
+    st.photo_stock === nothing || return _dcp_photo_native_stock(st, st.fields)
     _ch_launch!(st, "slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(st.fields))
     return nothing
 end
@@ -1043,6 +1044,7 @@ function _CH.init!(st::_ResidentCUDAMPIES)
         bath = _dcp_gpu(st, "initial ready particles") do
             _dcp_check_source(st)
             _dcp_storage(st)
+            st.photo_stock === nothing || _dcp_photo_native_stock(st)
             (st.pair_supply === nothing || !st.initialized) ||
                 throw(ArgumentError("MPI/CUDA pair supply already has an accepted phase"))
             _dcp_validate_particles(st, st.species)

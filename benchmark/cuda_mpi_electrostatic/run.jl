@@ -203,6 +203,30 @@ function changed_bath(st)
     end
 end
 
+function changed_optical_depth(st)
+    original = cuda_mpi_electrostatic_host_snapshot(st).optical_stock
+    function replace_stock(edited)
+        checked() do
+            st.rank == 0 || return
+            records = copy(original)
+            depth, slot = first(records)
+            edited && (records[1] = (nextfloat(depth), slot))
+            CUDA.stream!(st.stream) do
+                copyto!(st.photo_stock.lifetimes, records)
+                CUDA.synchronize(st.stream)
+            end
+        end
+    end
+    unchanged(st, "native neutral optical depths") do
+        replace_stock(true)
+        try
+            step!(st)
+        finally
+            replace_stock(false)
+        end
+    end
+end
+
 function changed_origin(st)
     opening = st.pair_supply
     opening === nothing && return nothing
@@ -273,6 +297,7 @@ function write_case(case, directory, layout)
         old = uniform(st.size)
         observe(st, case, 0, old)
         changed_origin(st)
+        case.source == :photoionization && changed_optical_depth(st)
         unchanged(st, "fixed saved dt") do
             step!(st; dt = st.rank == 0 ? DT / 2 : DT)
         end

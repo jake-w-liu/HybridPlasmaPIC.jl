@@ -44,3 +44,18 @@ empty and occupied starting populations, including internally consistent
 work and momentum edits. The [multi-device driver](../../../cuda_mpi_electrostatic/run.jl)
 also checks that edits on all ranks leave the state unchanged. This
 collective check requires more than one physical device.
+
+## Optical stock before the first draw
+
+Changing a depth from 0.5607914498434297 to 0.5 leaves the shard sorted.
+[The earlier reader](prestock.jl) on the same revision as the bath
+witness accepted the change, so the next interval selected three
+neutrals in place of two. See the [6.4.1](r579prestock641.txt)
+and [6.6.0](r579prestock6.txt) runs for both shapes.
+
+Each ordinal must belong to this rank, regenerate its exact depth and
+satisfy strict sorted order. Given the checked shard length, these
+requirements also enforce uniqueness and completeness. The new checks
+run on device before use and share the field status download.
+Each release passed 38 tests for the first draw, including rollback
+after rejected edits.

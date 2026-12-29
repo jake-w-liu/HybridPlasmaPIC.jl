@@ -312,6 +312,10 @@ every rank admits its replacement.
 
 During ordinary steps, no neutral lifetime table transfers to the host.
 The optical shard stores 16 bytes per owned neutral plus two count words.
+Before a step the GPU checks each ordinal's owner, reproduces its optical
+depth and verifies strict order. This costs one pass over the local stock
+and shares the field status transfer. A change can otherwise advance a
+birth while leaving the opening prefix and sort order intact.
 Photoionization diagnostics report latest and cumulative neutral removal,
 photon absorption, binding and charged kinetic energy, and the exact
 represented recoil energy and momentum rounding. The diagnostic uses a

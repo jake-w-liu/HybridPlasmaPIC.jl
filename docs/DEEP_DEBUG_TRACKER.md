@@ -2486,6 +2486,10 @@ The [axial test](../benchmark/measurements/cuda_explicit_cic_2026_12_29/weighted
 
 The [epoch and transfer controls](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#accepted-bath-state) reproduced two accepted edits on each CUDA build. The solver now binds the accepted bath state at creation, initialization and commit, including restore. The 32 local controls passed on each release. Identical edits during distributed execution remain in the physical qualification driver.
 
+#### Review 241, slab optical clocks
+
+A [sorted optical edit](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#optical-stock-before-the-first-draw) advanced a birth. The solver checks ordinal, owner, depth and order on the GPU before the stock can affect another step. Both builds rejected the edits and recovered the original counts.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

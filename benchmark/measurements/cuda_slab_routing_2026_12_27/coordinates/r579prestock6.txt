@@ -1,0 +1,39 @@
+(VERSION = v"1.13.5", package = "<scratch>\\r570-src", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", mpi = false, blas = 1)
+Test Summary:                                | Pass  Total  Time
+Physical source kernels, CIC(), photon=false |  466    466  7.4s
+Test Summary:                               | Pass  Total  Time
+Physical source kernels, CIC(), photon=true |  610    610  1.8s
+Test Summary:                                | Pass  Total  Time
+Physical source kernels, TSC(), photon=false |  466    466  1.3s
+Test Summary:                               | Pass  Total  Time
+Physical source kernels, TSC(), photon=true |  610    610  0.6s
+Test Summary:                                 | Pass  Total  Time
+A moving marker keeps its 64-bit bath address |   74     74  1.6s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  1.8s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.4s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.3s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.5s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.2s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.3s
+Test Summary:                      | Pass  Total  Time
+Accepted origin before slab growth |    5      5  0.0s
+shape = CIC()
+before = (0, 2)
+initially = (0.5607914498434297, 0x0000000000000001)
+K._dcp_ready(st) = nothing
+K._ces_photo_counts(st, st.photo_stock, cfg, 0.0, 0.5) = (0, 3)
+shape = TSC()
+before = (0, 2)
+initially = (0.5607914498434297, 0x0000000000000001)
+K._dcp_ready(st) = nothing
+K._ces_photo_counts(st, st.photo_stock, cfg, 0.0, 0.5) = (0, 3)
+(mpi = false, rss = 0x0000000061172000)
+exit = 0

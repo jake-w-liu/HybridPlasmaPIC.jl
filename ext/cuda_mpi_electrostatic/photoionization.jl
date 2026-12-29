@@ -41,28 +41,46 @@ function _dcp_photo_stock(st, cfg)
     return _CESPhotoStock(records, _CHStatus(undef, 2))
 end
 
-# Replay by ordinal in the existing sorted order. A changed optical depth
-# can leave both prefix lengths and every ordering comparison unchanged.
-function _dcp_photo_native_depths!(status, records, key, count)
+# Every admissible ordinal has one reproducible depth. Strict order then
+# excludes duplicates, and the checked shard length proves completeness.
+function _dcp_photo_native_depths!(status, records, key, capacity, rank, ranks, count)
     p = _ch_index()
     if p <= count
-        @inbounds depth, slot = records[p]
-        isequal(depth, _ces_photo_optical_depth(slot, key)) || _ch_flag!(status, 4, p, 0)
+        @inbounds begin
+            record = records[p]
+            depth, slot = record
+            1 <= slot <= capacity &&
+                rem(slot - one(UInt64), UInt64(ranks)) == UInt64(rank) &&
+                isequal(depth, _ces_photo_optical_depth(slot, key)) &&
+                (p == 1 || _ces_photo_order(records[p-1], record)) || _ch_flag!(status, 4, p, 0)
+        end
     end
     return nothing
 end
 
-function _dcp_photo_native_stock(st)
+function _dcp_photo_native_stock(st, fields = nothing)
     records = st.photo_stock.lifetimes
-    _ch_launch!(
+    cfg = _ces_photo_config(st.configuration)
+    # Share the ready field status transfer. No optical rows leave the GPU.
+    label =
+        fields === nothing ? "native neutral optical depths" :
+        "slab fields and native neutral optical depths"
+    fill!(st.status, Int64(0))
+    if fields !== nothing
+        _ch_enqueue!(st, label, _ch_vector_values!, length(fields.Ex), _ces_arrays(fields))
+    end
+    _ch_enqueue!(
         st,
-        "native neutral optical depths",
+        label,
         _dcp_photo_native_depths!,
         length(records),
         records,
-        _ces_photo_key(_ces_photo_config(st.configuration)),
+        _ces_photo_key(cfg),
+        cfg.capacity,
+        st.rank,
+        st.size,
     )
-    return nothing
+    return _ch_status!(st.status, st.stream, label)
 end
 
 function _dcp_photo_prefixes(st, opening, closing)

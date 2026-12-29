@@ -482,6 +482,43 @@ end
     @test K._dcp_ready(advanced) === nothing
 end
 
+@testset "Slab optical records before the first draw" for shape in (CIC(), TSC())
+    st = source_slab(shape, true, 1)
+    cfg = st.configuration.photoionization
+    stock = st.photo_stock
+    original = Array(stock.lifetimes)
+    counts() = K._ces_photo_counts(st, stock, cfg, 0.0, 0.5)
+    before = counts()
+    @test K._dcp_ready(st) === nothing
+    # An ordered edit can introduce an early birth without changing the
+    # opening prefix. Other edits preserve the native depths themselves.
+    early = copy(original)
+    i = findfirst(r -> first(r) > 0.5, early)
+    early[i] = (0.5, last(early[i]))
+    @test issorted(early)
+    repeated = copy(original)
+    repeated[1] = repeated[2]
+    n = cfg.capacity + 2
+    all_slots = dev(fill((0.0, zero(UInt64)), n))
+    key = K._ces_photo_key(cfg)
+    @test all(iszero, launch!(K._dcp_photo_lifetimes!, n, all_slots, key, 0, 1))
+    function other(i)
+        changed = copy(original)
+        changed[1] = Array(all_slots)[i]
+        return sort!(changed)
+    end
+    for changed in (early, repeated, reverse(original), other(2), other(n))
+        copyto!(stock.lifetimes, changed)
+        if changed === early
+            @test counts() == (before[1], before[2] + 1)
+        end
+        @test_throws "native neutral optical depths" K._dcp_ready(st)
+        copyto!(stock.lifetimes, original)
+        @test K._dcp_ready(st) === nothing
+        @test counts() == before
+    end
+end
+
 @testset "Accepted origin before slab growth" for shape in (CIC(), TSC()),
     photo in (false, true),
     initial in (0, 1)
