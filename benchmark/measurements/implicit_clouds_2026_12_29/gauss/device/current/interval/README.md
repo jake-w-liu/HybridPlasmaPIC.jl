@@ -61,6 +61,17 @@ directed balance check with implicit Yee. The [6.6.0 run](verify.txt)
 also passed 61 electrostatic origin assertions and 1,928 implicit
 Yee work assertions.
 
+## Integrated implicit device checks
+
+On the RTX PRO 4000, the combined CUDA sources through `ca71292d`
+passed 8,032 implicit assertions each on [6.4.1](r466implicit641.txt)
+and [6.6.0](r466implicit6.txt). The independent [6.6.0 probe](r466stream6.txt)
+matched all 1,305 decisions. The [6.6.0 sweep](r466sweep6.txt) agreed with
+[6.4.1](r466sweep641.txt) on 1,134 successful steps, 1,626 constraint
+refusals and 120 Maxwell refusals. The largest accepted ratio was
+256 machine epsilons. The refusals are outcomes of the parameter scan,
+not assertion failures.
+
 ## Reproduction
 
 Use the [earlier CUDA procedure](../README.md) with this

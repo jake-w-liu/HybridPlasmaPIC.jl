@@ -2180,6 +2180,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P18 transverse vacuum fields, A218.** [Reduced curl](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/transverse/README.md) removed a false electric field of 0.000339505 in a uniform magnetic vacuum. The generic 11-cell implementation reached 1.88 times the previous cost. Direct selection of the two active components brought the maximum ratio down to 1.053 under Julia 1.13.5 and 1.260 under 1.13.6.
 
+**P18 and P14 integrated implicit CUDA checks.** The [repeat runs](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md) covered all 8,032 assertions under the implicit device prefix on each physical runtime through `ca71292d`. The 1,305 independent decisions agreed on both. Each 2,880-case scan retained all 1,746 refusals and admitted 1,134 steps. These checks leave distributed/device equivalence and release qualification open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
