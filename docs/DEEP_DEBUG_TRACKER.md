@@ -2166,6 +2166,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P36 cold ionization, A216.** [Cold multi-birth replay](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/README.md) exposed 24 and 60 invalid admissions in successive probes. The reader now verifies nonzero hazard when incident velocities are fixed, and survivor recoil and lab loss when all changes are known. The two signed populations each had 65,536 markers in the timing trials. The worst ratio of medians was 1.209 on the changed validator. The new A219 probes found an independent error in elastic scattering.
 
+**Q31 standalone NVIDIA regression at `536097f4`.** On the RTX PRO 4000 Blackwell with driver 596.36 and Julia 1.13.5, all 44 device files ran outside MPI. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/536097f4-6.4.1.txt) passed 95,600 assertions in 48m43.2s. [CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/536097f4-6.txt) passed 95,600 in 46m46.3s. Both processes overlapped and include compilation. These suites cover the centered E and B changes and precede the additional current check, signed TSC sums and explicit Float32 Yee extension. The 44 files are independent of the package count.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
