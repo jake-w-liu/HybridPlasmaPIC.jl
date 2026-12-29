@@ -2786,6 +2786,20 @@ pressure input also retains its three-dimensional array type.
 All 1,661 shear tests passed on Julia 1.13.6. The hosted JET test
 and its cap are unchanged.
 
+A254, P36. [Alternating cell mass](../benchmark/measurements/reaction_drift_2026_12_29/modes/README.md)
+changed in unforced cold transport even though the edited state
+retained its mass histogram, jumps, contrast and displacement checks.
+Julia 1.13.5 and 1.13.6 each reproduced 32 extra and 32 missing
+births. The readers now refuse those changes before publication.
+The new sums increased validator allocations by 0.24–0.54% across
+six cases. A separate problem remains when a schedule is inactive
+or the earlier input or drain occurred on a disconnected row.
+
+After the shear correction, [Tests 7/8](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52550155219/job/162590078907)
+reported 83 findings in other packages at `8daaab52`. The local
+Julia 1.13.6 run of the JET file reported 84. Both passed the
+unchanged cap of 86 with no reports from this package.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

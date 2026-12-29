@@ -644,3 +644,57 @@ end
         @test (first(run).last.events, first(run).nextid) == (direction > 0 ? (1, 5) : (0, 3))
     end
 end
+
+@testset "Periodic transport cannot create alternating mass" begin
+    g = FourierGrid((8,), (1.0,))
+    wind = (1, 0, 0)
+    weights = [1, 1, 1, 2, 1, 1, 4, 3]
+    for moments in (false, true), cell in (5, 6)
+        gas = if moments
+            (
+                neutral_cell_baths = [
+                    (inventory = w, velocity = wind, thermal_energy = 0) for w in weights
+                ],
+                neutral_cell_bath_transport = :ballistic_moments,
+            )
+        else
+            (
+                neutral_cells = stock(weights, fill(wind, 8)),
+                neutral_cell_transport = :ballistic_periodic,
+            )
+        end
+        run = started(
+            g,
+            together(g, [((2cell - 1) / 16,)]; speed = 0, weight = 1 / 32);
+            gas...,
+            rng = Xoshiro(17),
+            cross_section = 3 / 8,
+            E_iz = 1 / 8,
+        )
+        for dt in (1 / 16, 1 / 16, 1 / 8)
+            step!(run..., dt)
+        end
+        @test iszero(first(run).total.events)
+        # Two half-cell shifts give this opening. Swapping cells 3 and 4
+        # preserves the histogram, both jump norms and the distance to
+        # the shifted seeds, but raises the alternating sum from 0 to 1/2.
+        function swap(s)
+            bad = deepcopy(s)
+            row = Q[11, 6, 4, 5, 6, 5, 7, 12] ./ 4
+            if moments
+                before, after = bad.cell_bath_transport_opening, bad.cell_bath_remaining
+                @test map(x -> x.mass, before) == 5row
+            else
+                before, after = bad.cell_transport_opening, bad.cell_reservoir_phase.opening
+                @test before == row
+            end
+            before[3], before[4] = before[4], before[3]
+            after .= deepcopy(circshift(before, 1))
+            return bad
+        end
+        check_damage(run, "alternating cold cell mass" => swap)
+        # The fourth draw, 0.3626, lies between the hazards for 1 and 5/4.
+        step!(run..., 1 / 8)
+        @test (first(run).last.events, first(run).nextid) == (cell == 5 ? (0, 3) : (1, 5))
+    end
+end

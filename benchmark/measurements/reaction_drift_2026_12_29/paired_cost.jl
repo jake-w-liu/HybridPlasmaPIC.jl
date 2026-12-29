@@ -9,6 +9,7 @@ import HybridPlasmaPIC:
     _DyadicSum,
     _IonizingESQ,
     _IONIZING_ES_STOCK_BITS,
+    _ionizing_es_sum_weights,
     _ionizing_es_transport_region
 file = joinpath(only(ARGS), "src/integrators/ionizing_es_cell_reservoir.jl")
 code =

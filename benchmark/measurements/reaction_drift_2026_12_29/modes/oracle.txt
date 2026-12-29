@@ -1,0 +1,10 @@
+CONTROL 24 1 moments False summaries (Fraction(9, 2), Fraction(31, 8), Fraction(23, 4), Fraction(9, 4), Fraction(1, 1)) alternating 1/2 limit 7/21267647932558653966460912964485513216
+CONTROL 24 1 moments True summaries (Fraction(45, 2), Fraction(775, 8), Fraction(575, 4), Fraction(225, 4), Fraction(5, 1)) alternating 5/2 limit 35/21267647932558653966460912964485513216
+CONTROL 24 -1 moments False summaries (Fraction(9, 2), Fraction(31, 8), Fraction(23, 4), Fraction(9, 4), Fraction(1, 1)) alternating -1/2 limit 7/21267647932558653966460912964485513216
+CONTROL 24 -1 moments True summaries (Fraction(45, 2), Fraction(775, 8), Fraction(575, 4), Fraction(225, 4), Fraction(5, 1)) alternating -5/2 limit 35/21267647932558653966460912964485513216
+CONTROL 53 1 moments False summaries (Fraction(9, 2), Fraction(31, 8), Fraction(23, 4), Fraction(9, 4), Fraction(1, 1)) alternating 1/2 limit 7/21267647932558653966460912964485513216
+CONTROL 53 1 moments True summaries (Fraction(45, 2), Fraction(775, 8), Fraction(575, 4), Fraction(225, 4), Fraction(5, 1)) alternating 5/2 limit 35/21267647932558653966460912964485513216
+CONTROL 53 -1 moments False summaries (Fraction(9, 2), Fraction(31, 8), Fraction(23, 4), Fraction(9, 4), Fraction(1, 1)) alternating -1/2 limit 7/21267647932558653966460912964485513216
+CONTROL 53 -1 moments True summaries (Fraction(45, 2), Fraction(775, 8), Fraction(575, 4), Fraction(225, 4), Fraction(5, 1)) alternating -5/2 limit 35/21267647932558653966460912964485513216
+HAZARDS [0.3127107212090278, 0.37421599039540887]
+EXACT 588 states 1666 alternating components 527 states with nonzero rounding

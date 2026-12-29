@@ -361,17 +361,45 @@ end
 
 # Once the masses share a binary unit, compare and sum the integers
 # directly, including masses that came from different clock intervals.
-function _ionizing_es_cold_stats(weights, power)
+function _ionizing_es_cold_stats(weights::AbstractArray{Q,D}, power) where {Q,D}
     mpz = Base.GMP.MPZ
     lo = _ionizing_es_cold_integer!(BigInt(0), first(weights), power)
-    hi, total, x = deepcopy(lo), BigInt(0), BigInt(0)
-    for w in weights
-        _ionizing_es_cold_integer!(x, w, power)
+    hi, x = deepcopy(lo), BigInt(0)
+    # Even periods admit alternating signs. Sum the parity classes in the
+    # existing pass, then form all signed sums with at most eight bins.
+    shape = map(n -> iseven(n) ? 2 : 1, size(weights))
+    bins = [BigInt(0) for _ in CartesianIndices(shape)]
+    for cell in CartesianIndices(weights)
+        _ionizing_es_cold_integer!(x, weights[cell], power)
         x < lo && mpz.set!(lo, x)
         x > hi && mpz.set!(hi, x)
-        mpz.add!(total, x)
+        slot = ntuple(d -> isodd(cell[d]) ? 1 : shape[d], Val(D))
+        mpz.add!(bins[slot...], x)
     end
-    return map(n -> _exact_rational(_DyadicSum(n, -power)), (lo, hi, total))
+    for d = 1:D, b in CartesianIndices(bins)
+        b[d] == 2 || continue
+        a = CartesianIndex(Base.setindex(Tuple(b), 1, d))
+        # The conversion scratch is idle now. Keep both outputs in
+        # the original bins without allocating two new integers per pair.
+        mpz.set!(x, bins[a])
+        mpz.add!(bins[a], bins[b])
+        mpz.sub!(bins[b], x, bins[b])
+    end
+    stats = map(n -> _exact_rational(_DyadicSum(n, -power)), (lo, hi, first(bins)))
+    return stats..., bins
+end
+
+# A cyclic shift preserves or reverses each signed sum. A convex average
+# can only reduce its magnitude. A rounded transfer changes two cells, so
+# its contribution to the signed sum is at most twice its remainder.
+function _ionizing_es_check_cold_modes(initial, saved, power, margin)
+    length(initial) == 1 && return nothing
+    limit = floor(BigInt, _exact_binary_scale(margin, power + 1))
+    for k = 2:length(initial)
+        abs(saved[k]) <= abs(initial[k]) + limit ||
+            throw(ArgumentError("periodic transport cannot increase alternating cold cell mass"))
+    end
+    return nothing
 end
 
 function _ionizing_es_check_cold_drift(
@@ -475,8 +503,8 @@ function _ionizing_es_check_cold_mixing(
         start = view(seeds, cells...)
         values = view(saved, cells...)
         power = max(_ionizing_es_cold_power(start), _ionizing_es_cold_power(values))
-        lo, hi, initial_mass = _ionizing_es_cold_stats(start, power)
-        low, high, saved_mass = _ionizing_es_cold_stats(values, power)
+        lo, hi, initial_mass, initial_modes = _ionizing_es_cold_stats(start, power)
+        low, high, saved_mass, saved_modes = _ionizing_es_cold_stats(values, power)
         margin = moments || lo == hi ? global_error : factor * axes_moved * initial_mass
         if moments && prod(regions) > 1
             abs(saved_mass - initial_mass) <= global_error ||
@@ -484,7 +512,10 @@ function _ionizing_es_check_cold_mixing(
         end
         lo - margin <= low && high <= hi + margin ||
             throw(ArgumentError("periodic transport cannot concentrate or dilute this cold gas"))
-        lo == hi && continue
+        if lo == hi
+            moments && _ionizing_es_check_cold_modes(initial_modes, saved_modes, power, margin)
+            continue
+        end
         # Each overlap is a convex average of periodic shifts, so it cannot
         # increase the sum of absolute jumps along any axis. Each rounding
         # remainder changes two cell masses and each cell borders two jumps.
@@ -530,6 +561,7 @@ function _ionizing_es_check_cold_mixing(
         end
         drift === nothing ||
             _ionizing_es_check_cold_drift(start, values, drift, power, margin, hi - lo)
+        _ionizing_es_check_cold_modes(initial_modes, saved_modes, power, margin)
     end
     return nothing
 end

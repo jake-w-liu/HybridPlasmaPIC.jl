@@ -1317,6 +1317,14 @@ grow beyond the rounding allowance. A rounding remainder can change two
 cell masses, each of which enters two adjacent jumps. The bound allows
 four times the total rounding error.
 
+For each even period, subtract the total mass on even cells from that
+on odd cells. A whole-cell shift preserves this sum or reverses its sign,
+so a weighted average of shifts cannot increase its magnitude. The same
+argument applies when the signs alternate along several even axes at once.
+The reader checks every such sum in each independent region. It allows
+twice the total rounding error because each rounding remainder can move
+mass between cells of opposite signs.
+
 The [clock check](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/README.md) also compares
 the lost sum of squared masses with the squared distance to the nearest
 whole-cell translation. A mixture of translations cannot keep all the
