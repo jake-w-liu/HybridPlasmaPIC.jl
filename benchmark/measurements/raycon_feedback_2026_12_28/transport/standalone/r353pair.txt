@@ -1,0 +1,39 @@
+(v"1.13.5", 1, 1, "<scratch>\\jet351-src\\src\\HybridPlasmaPIC.jl")
+(:end_of_span, (0.02, 0.02), :end_of_span, [0.01091880557393443, 0.0, 0.0], 1.0)
+Accepted: 0.29974209295624055
+Accepted: 0.0
+(:end_of_span, (0.02, 0.006), :end_of_span, [0.0015168646927602154, 0.0, 0.0], 1.0)
+Rejected: ArgumentError("Raycon amplitude span differs from its geometric ray")
+Rejected: ArgumentError("Raycon amplitude span differs from its geometric ray")
+(v"1.13.5", 1, 1, "<scratch>\\jet351-src\\src\\HybridPlasmaPIC.jl")
+Test Summary:                             | Pass  Total  Time
+Each species takes its part of the launch |    7      7  0.4s
+Test Summary:                                        | Pass  Total  Time
+The nodes around a segment share its power, circular |    2      2  0.6s
+Test Summary:                                         | Pass  Total  Time
+The nodes around a segment share its power, elongated |    2      2  0.1s
+Test Summary:                                       | Pass  Total  Time
+The nodes around a segment share its power, shifted |    2      2  0.1s
+Test Summary:                                          | Pass  Total  Time
+The nodes around a segment share its power, triangular |    2      2  0.1s
+Test Summary:                                           | Pass  Total  Time
+Ray and mesh errors in the radial heat moments, Float32 |   30     30  1.2s
+Test Summary:                                           | Pass  Total  Time
+Ray and mesh errors in the radial heat moments, Float64 |   30     30  0.1s
+Test Summary:                                    | Pass  Total  Time
+Resolved chords integrate both sides of the hole |   27     27  0.4s
+Test Summary:                  | Pass  Total  Time
+Resolved absorption in Float32 |   11     11  0.3s
+Test Summary:                  | Pass  Total  Time
+Resolved absorption in Float64 |   11     11  0.1s
+Test Summary:                                 | Pass  Total  Time
+Check both sampling grids of a supplied trace |   35     35  0.4s
+Test Summary:                                                     | Pass  Total  Time
+A supplied split keeps the transmitted ray and its own absorption |   48     48  5.0s
+Test Summary:                                               | Pass  Total  Time
+The incident and converted waves meet at the same parameter |   22     22  1.2s
+Test Summary:                                               | Pass  Total  Time
+An extinct tube can neither recover nor deposit more energy |    9      9  0.2s
+Test Summary:                                                | Pass  Total  Time
+A supplied trace must be complete even on an unheated branch |   41     41  1.3s
+exit = 0

@@ -1,0 +1,20 @@
+(v"1.13.5", 1, 1, "<scratch>\\jet351-src\\src\\HybridPlasmaPIC.jl")
+(T = Float64, k = 3, seconds = 0.0568901, bytes = 8114314, peak = 0x00000000608a9000)
+(T = Float64, k = 4, seconds = 0.1216365, bytes = 6343487, peak = 0x00000000608a9000)
+(T = Float64, k = 5, seconds = 0.008661, bytes = 4528632, peak = 0x00000000608a9000)
+(T = Float64, k = 6, seconds = 0.0625149, bytes = 5283860, peak = 0x00000000608a9000)
+(T = Float64, k = 3, seconds = 0.0153763, bytes = 6484959, peak = 0x00000000608a9000)
+(T = Float64, k = 4, seconds = 0.0115257, bytes = 6343407, peak = 0x00000000608a9000)
+(T = Float64, k = 5, seconds = 0.0107655, bytes = 4528440, peak = 0x00000000608a9000)
+(T = Float64, k = 6, seconds = 0.008481, bytes = 4030409, peak = 0x00000000608a9000)
+(T = Float32, k = 3, seconds = 0.0544376, bytes = 6461898, peak = 0x00000000608a9000)
+(T = Float32, k = 4, seconds = 0.0080139, bytes = 4704679, peak = 0x00000000608a9000)
+(T = Float32, k = 5, seconds = 0.0051785, bytes = 2974968, peak = 0x00000000608a9000)
+(T = Float32, k = 6, seconds = 0.0430892, bytes = 3906244, peak = 0x00000000608a9000)
+(T = Float32, k = 3, seconds = 0.0080397, bytes = 4833295, peak = 0x00000000608a9000)
+(T = Float32, k = 4, seconds = 0.0079195, bytes = 4704599, peak = 0x00000000608a9000)
+(T = Float32, k = 5, seconds = 0.0059723, bytes = 2970689, peak = 0x00000000608a9000)
+(T = Float32, k = 6, seconds = 0.113555, bytes = 2653833, peak = 0x00000000608a9000)
+Test Summary:                                          | Pass  Total   Time
+Two prescribed budgets and their synchronous endpoints |  304    304  42.3s
+exit = 0

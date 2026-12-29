@@ -46,3 +46,8 @@ as a fresh scratch directory and run `dual.jl write` then
 `dual.jl read` in separate processes with that directory.
 The other numerical study uses [science.jl](../branches/science.jl).
 These results cover serial receiver behavior only.
+
+On the integrated CPU source at `b9aacc41`, [8,598 package
+assertions](jet351test.txt), [the paired solves](r353pair.txt)
+and a second [writer](r353dual.txt) and [reader](r353read.txt)
+passed. These runs predate the partial power history review.

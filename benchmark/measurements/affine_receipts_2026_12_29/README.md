@@ -88,3 +88,7 @@ radical now uses the caller's active rounding mode.
 [30 mode comparisons, 7,190 package arithmetic checks and
 independent physics checks](closeout.txt). These internal BigFloat
 results do not extend the particle models' advertised precisions.
+
+The [combined repeat](r353exact.txt) on the CPU source of
+`b9aacc41` used the published paths and passed the independent
+and package assertions again.

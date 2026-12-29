@@ -1818,6 +1818,26 @@ The [larger live cases](../benchmark/measurements/raycon_feedback_2026_12_28/ref
 allocation target in both formats for both receivers at both sizes.
 The eight-cell ion archive missed its time target. M063 remains open.
 
+**Physical CUDA regression at `2858d3e9`.** The full Julia 1.13.5
+commands ran outside MPI on the RTX PRO 4000 Blackwell with driver
+596.36. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/2858d3e9-6.4.1.txt)
+passed 94,647 checks in 46m05.5s and
+[CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/2858d3e9-6.txt)
+passed 94,647 in 45m16.4s. The processes shared one GPU and include
+compilation. [Hosted CI on that revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52338445612)
+failed the Julia static analysis check, corrected by `1feb9596`.
+All eight test groups and both extension jobs passed at
+[`b9aacc41`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52343320512).
+The independent formatting job failed there. `0572a5b8` applies its patch.
+
+**Combined CPU verification at `b9aacc41`.**
+[8,598 assertions](../benchmark/measurements/raycon_feedback_2026_12_28/transport/standalone/jet351test.txt), both
+[standalone receivers](../benchmark/measurements/raycon_feedback_2026_12_28/transport/standalone/README.md) and the
+[exact arithmetic drivers](../benchmark/measurements/affine_receipts_2026_12_29/r353exact.txt)
+passed. The [separate live study](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/both/README.md)
+passed all 34 long-history resource screens and 62 of 68 pooled
+larger-grid screens. All six remaining flags were times.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
