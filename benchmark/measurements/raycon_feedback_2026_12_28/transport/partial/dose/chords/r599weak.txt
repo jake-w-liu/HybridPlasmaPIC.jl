@@ -1,0 +1,8 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Test Summary:                                   | Pass  Total  Time
+Subnormal launches and rounded cumulative doses | 2700   2700  0.5s
+Test Summary:                                  | Pass  Total  Time
+Species switches across successive weak chords |  225    225  0.0s
+exit = 0

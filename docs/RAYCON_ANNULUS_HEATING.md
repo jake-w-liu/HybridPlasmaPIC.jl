@@ -44,8 +44,11 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   a conversion list. The [linked-history tests](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/spans/README.md)
   exercise both deposition policies. For a complete
   `trace_rays` result, each conversion must match its incident sample and
-  one transmitted ray in queue order. The amplitude restarts at the
-  converted point with the same cumulative absorption. When a parent
+  one transmitted ray in queue order. The converted wave restarts at
+  the incident phase-space point with the same cumulative absorption.
+  The saddle lies between the incident and transmitted samples in every
+  coordinate, allowing ties from rounding. Exact historical replay can
+  still use the former transmission policy. When a parent
   supplies log power, the converted sample must match the split even
   if the [child supplies only deposition](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/README.md).
   An extinguished branch cannot supply absorption or power to its
@@ -88,7 +91,11 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   increase on [each individual chord](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md) must fit the tube power lost over
   the corresponding span. An unobserved loss on one chord cannot supply
   a deposit on a later chord. A segment whose launch power rounds to
-  zero cannot supply a positive deposit. The checks account for rounding
+  zero cannot supply a positive deposit. For a subnormal launch the
+  checks use units of the smallest positive Float64. Each species'
+  fractional dose can round by half a unit when scaled to that launch.
+  Adding previously deposited energy can round again only on a coarser
+  grid. The checks account for rounding
   of absolute logs and each species' own cumulative dose. Raycon also
   computes each new deposit by subtracting previous doses from the
   rounded cumulative loss. If the dominant absorbing species changes,

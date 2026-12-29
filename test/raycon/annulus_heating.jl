@@ -104,6 +104,45 @@ joint(traced) = H._tah_joint_ion_ray_maps(MESH, PROBLEM, traced, JOINT)
     @test_throws "segment tube power loss" H._tah_ray_dose_limit(dark, 1, 2)
 end
 
+@testset "Weak launches cannot spend the tolerance as heat" begin
+    unit = nextfloat(0.0)
+    @test exp(-745.0) == unit
+    function weak(lnP, taken)
+        base = path(PLACES, [0.0 taken taken; 0.0 0.0 0.0; 0.0 0.0 0.0])
+        return (; base..., lnP)
+    end
+    zero_loss = weak(fill(-745.0, 3), unit)
+    overspent = weak([-745.0, -800.0, -800.0], 32unit)
+    spent = weak([-745.0, -800.0, -800.0], unit)
+    for wave in (zero_loss, overspent, spent)
+        rays = [(; wave.sigma, wave.y, wave.status, parent = 0)]
+        t = (; rays, amplitude = [wave], conversions = [])
+        for deposition in (:midpoint, :resolved)
+            for prepare in (
+                t -> electrons(MESH, t; deposition),
+                t -> ions(MESH, t; deposition),
+                t -> H._tah_joint_ion_ray_maps(MESH, PROBLEM, t, JOINT, deposition),
+            )
+                if wave === spent
+                    @test prepare(t) !== nothing
+                else
+                    @test_throws "segment tube power loss" prepare(t)
+                end
+            end
+        end
+    end
+    @test H._tah_ray_unlogged_remainder(spent, 1, 3, -745.0) < -745
+    @test_throws "inherited split power" H._tah_ray_unlogged_remainder(overspent, 1, 3, -745.0)
+    # The first chord loses a hundred ticks but omits the dose. A
+    # later chord cannot deposit those ticks without any further loss.
+    moved = (; lnP = [-739.0, -741.0, -741.0], dep = [0.0 0.0 8unit])
+    @test_throws "segment tube power loss" H._tah_ray_dose_limit(moved, 1, 3)
+    # One spacing of a preceding balance can exceed a new launch.
+    previous = (; lnP = [-80.0, -81.0], dep = [1.0 nextfloat(1.0)])
+    @test_throws "segment tube power loss" H._tah_ray_dose_limit(previous, 1, 2)
+    @test_throws "inherited split power" H._tah_ray_unlogged_remainder(previous, 1, 2, -80.0)
+end
+
 @testset "Each species takes its part of the launch" begin
     source = electrons(MESH)
     @test source.annulus_power == 3 * Q(0.1) / Q(0.15)
@@ -449,14 +488,14 @@ end
     first(boosted.amplitude).lnP[restart] += 2
     # Alter the conversion and the corresponding powers together. The local
     # checks of each segment and the solver's success flags still agree.
-    function changed_split(; eta2, tau, beta)
+    function changed_split(; eta2, tau, beta, converted = nothing, transmitted = nothing)
         e = only(data.conversions)
         c = e.conversion
         cv = H.Raycon.RayconConversion(
             c.saddle,
             c.incoming,
-            c.converted,
-            c.transmitted,
+            something(converted, c.converted),
+            something(transmitted, c.transmitted),
             eta2,
             tau,
             beta,
@@ -475,6 +514,19 @@ end
         return result
     end
     c = only(data.conversions).conversion
+    # Match each edited point in the transport and conversion record.
+    # The converted launch must still coincide with the incident point.
+    # The transmitted branch has to cross the saddle.
+    shifted = Base.setindex(c.converted, first(c.converted) + 10, 1)
+    moved = changed_split(; c.eta2, c.tau, c.beta, converted = shifted)
+    first(moved.amplitude).y[:, restart] .= shifted
+    duplicate = deepcopy(data)
+    row = searchsortedlast(first(data.rays).sigma, only(data.conversions).sigma)
+    @test row > event
+    first(duplicate.rays).y[1, row] += 10
+    same_side = changed_split(; c.eta2, c.tau, c.beta, transmitted = c.incoming)
+    same_side.rays[2].y[:, 1] .= c.incoming
+    same_side.amplitude[2].y[:, 1] .= c.incoming
     # A deposition-only child can transmit at most the power it
     # received. Use the same coefficients at a second split.
     function descendant(extra)
@@ -577,6 +629,9 @@ end
         @test_throws "parent index" prepare(orphan)
         @test_throws "transmitted ray differs" prepare(displaced)
         @test_throws "incident ray differs" prepare(changed)
+        @test_throws "incident point" prepare(moved)
+        @test_throws "incident point" prepare(duplicate)
+        @test_throws "before its saddle" prepare(same_side)
         @test_throws "amplitude span" prepare(short)
         @test_throws "end of span" prepare(both)
         @test_throws "end of span" prepare(independent(both))

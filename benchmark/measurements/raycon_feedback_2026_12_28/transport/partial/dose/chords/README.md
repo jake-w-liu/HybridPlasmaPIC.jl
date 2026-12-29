@@ -90,3 +90,30 @@ read processes with the same `RAYCON_STUDY` directory. The
 Run the [history driver](../../../../../radiation_history_2026_12_28/paired.jl)
 with `before` then `candidate` and a fresh second directory.
 These two labels denote producer and reader on the same corrected tree.
+
+## Subnormal launches
+
+The [weak launch control](weak.jl) covers log powers from −745 to
+−708.5, one to 64 species, three inherited balances and five log
+decrements. It computes the fraction with 320-bit arithmetic, scales
+by the represented launch power and rounds the increment before
+adding the inherited dose. It checks both the logged loss and the
+limit propagated into an unlogged segment. Multiples of the entire
+launch assigned to a single channel must fail. A separate control
+changes the absorbing species on consecutive weak chords.
+
+With the same Julia flags and one BLAS thread, run `weak.jl` from
+this directory with the package environment active. The
+[Julia 1.13.5 run](weak.txt) passed 2,700 dose tests and 225
+species switches. The tests constrain the absolute rounding error
+at the smallest representable powers. Relative errors can remain
+large when a whole launch occupies only a few Float64 quanta.
+
+[An independent repeat](r599weak.txt) also passed all 2,925 tests.
+The [joint CPU regression](../../../../../../implicit_clouds_2026_12_29/axial/r592tests.txt)
+includes the annulus map checks for an altered conversion point, a
+transmitted component that did not pass its saddle and a 32-unit dose
+from a launch worth one unit. Legacy transmission replay retains its
+original branch convention. The tests constrain the conversion
+geometry and available power. They do not establish experimental
+absorption accuracy.

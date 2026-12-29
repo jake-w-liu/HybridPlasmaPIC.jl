@@ -2550,6 +2550,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [The serial multidimensional experiment](../benchmark/measurements/implicit_clouds_2026_12_29/axial/planes/README.md) found changes in all ten weak guides. When every field component depends only on its own coordinate the solver now copies those rows exactly. A transverse control still excites the coupled component.
 
+#### Review 243, ray conversions and weak launches
+
+[The independent power calculation](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/chords/README.md#subnormal-launches) passed twice across nine subnormal launch levels. The reader now compares the absorbed power in units of the least positive Float64 and validates converted and transmitted geometry. The registered suite retains a valid single-unit deposit and a failing 32-unit control.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -125,6 +125,7 @@ function _tah_ray_dose_limit(wave, start, stop)
             throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
         return nothing
     end
+    issubnormal(launch) && return _tah_ray_small_dose(wave, start, stop, initial, launch)
     # The lost power and the sum of individually representable
     # deposits can both exceed floatmax. In that range compare
     # fractions, scaling each channel before summing.
@@ -145,6 +146,10 @@ function _tah_ray_dose_limit(wave, start, stop)
             # A species cannot spend another species' rounding allowance.
             final = dose[j, k]
             margin = allowance * eps(final)
+            # Even when adding to a large inherited balance, rounding
+            # cannot move a channel by more than twice the full launch.
+            final - dose[j, start] > 2launch &&
+                throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
             amount = final - dose[j, start] - margin
             gain = final - dose[j, k-1] - margin
             amount > 0 && (absorbed += scaled ? (amount * scale) * scale : amount)
@@ -163,6 +168,46 @@ function _tah_ray_dose_limit(wave, start, stop)
                 throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
         end
         opening = nextfloat(current)
+    end
+    return nothing
+end
+
+# A subnormal launch can contain only a few units of 2^-1074. An
+# allowance of several eps per species then exceeds the entire launch.
+# Convert to those units before subtracting half a unit for rounding
+# each cumulative fraction times the represented launch. Adding a large
+# inherited dose can round once more. On the unit grid addition is exact.
+function _tah_ray_small_gain(final, before, endpoints)
+    final <= before && return 0.0
+    gain = ldexp(final - before, 1074)
+    isfinite(gain) || return Inf
+    gap = ldexp(final - prevfloat(final), 1074)
+    error = gap == 1 ? 0.5 : (gap + 1) / 2
+    return max(0.0, gain - endpoints * error)
+end
+
+function _tah_ray_small_dose(wave, start, stop, initial, launch)
+    dose = wave.dep::Matrix{Float64}
+    units = ldexp(launch, 1074)
+    lower = prevfloat(Float64(wave.lnP[start]))
+    opening = initial
+    for k = (start+1):stop
+        closing = prevfloat(Float64(wave.lnP[k]))
+        loss = units * -expm1(min(0.0, prevfloat(closing - initial)))
+        power = units * exp(min(0.0, nextfloat(opening - lower)))
+        available = power * -expm1(min(0.0, prevfloat(closing - opening)))
+        absorbed = increment = 0.0
+        for j in axes(dose, 1)
+            final = dose[j, k]
+            absorbed += _tah_ray_small_gain(final, dose[j, start], 1)
+            increment += _tah_ray_small_gain(final, dose[j, k-1], 2)
+        end
+        # The native solver subtracts the preceding sum from cumulative
+        # loss. Bound subtraction error in the same units as that loss.
+        margin = 8size(dose, 1) * eps(loss)
+        absorbed <= loss + margin && increment <= available + margin ||
+            throw(ArgumentError("Raycon deposited energy exceeds segment tube power loss"))
+        opening = nextfloat(Float64(wave.lnP[k]))
     end
     return nothing
 end
@@ -200,15 +245,22 @@ function _tah_ray_unlogged_remainder(wave, start, stop, limit)
     initial = nextfloat(limit)
     scale = exp(-initial / 2)
     dose = wave.dep::Matrix{Float64}
-    if initial < log(floatmin()) && iszero(exp(initial))
+    launch = exp(initial)
+    if iszero(launch)
         view(dose, :, stop) == view(dose, :, start) ||
             throw(ArgumentError("Raycon deposition exceeds inherited split power"))
         return limit
     end
     fraction = 0.0
     for j in axes(dose, 1)
-        final = dose[j, stop]
-        amount = final - dose[j, start] - 8eps(final)
+        final, before = dose[j, stop], dose[j, start]
+        if issubnormal(launch)
+            fraction += _tah_ray_small_gain(final, before, 1) / ldexp(launch, 1074)
+            continue
+        end
+        final - before > 2launch &&
+            throw(ArgumentError("Raycon deposition exceeds inherited split power"))
+        amount = final - before - 8eps(final)
         amount > 0 && (fraction += (amount * scale) * scale)
     end
     # Round down the share already spent to allow for normalization
@@ -307,6 +359,22 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
             parent.sigma[incident] == t &&
             ntuple(d -> parent.y[d, incident], Val(4)) == split.incoming ||
             throw(ArgumentError("Raycon incident ray differs from its conversion"))
+        # The continuation stays at the incoming phase-space point.
+        # Editing both the split and the amplitude restart can otherwise
+        # move an absorbing chord. A geometric restart repeats that point.
+        continuation = searchsortedlast(parent.sigma, t)
+        split.converted == split.incoming &&
+            ntuple(d -> parent.y[d, continuation], Val(4)) == split.incoming ||
+            throw(ArgumentError("Raycon converted ray differs from its incident point"))
+        # The transmitted root lies along incoming + f (saddle - incoming)
+        # with f > 1. Normalization and rounding preserve coordinate order.
+        if !Raycon._legacy_transmission_replay[] && !Raycon._legacy_branches()
+            for d = 1:4
+                a, b, c = split.incoming[d], split.saddle[d], split.transmitted[d]
+                (a <= b <= c || a >= b >= c) ||
+                    throw(ArgumentError("Raycon transmitted ray lies before its saddle"))
+            end
+        end
         previous, time = p, t
         origin, wave = amplitude[p], amplitude[j+1]
         if wave.status === :parent_absorbed
