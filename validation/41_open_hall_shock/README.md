@@ -171,6 +171,16 @@ check the field against the negative weighted adjoint of the edge
 gradient. For a cosine with no flow or inflow penalty, 8, 16 and 32
 cells gave spatial orders 1.996 and 1.999 in Float64 at time 1/32.
 
+### Separating the two resistive faces
+
+A [four-seed comparison on 768 cells](../../benchmark/measurements/shock_controls_2026_12_29/README.md#which-resistive-boundary-changes-the-profile)
+changed each resistive face independently in the three-point reference.
+Matching only the wall flux removed 86.09% of the squared density
+difference and 90.01% of the magnetic difference. Matching only the
+inlet left both RMS gaps above 5%. The volume and energy balances
+were evaluated on all 512,000 field stages. The fine-grid limits and
+the original comparison remain in force.
+
 ## Running
 
 The case is `default=false`. It uses all threads of Julia, one for each run.

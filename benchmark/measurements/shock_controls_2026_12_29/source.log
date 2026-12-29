@@ -1,0 +1,17 @@
+M=4 X=2.5816027 V2=1.5494251 beta2=2.3917044 transit=14.1988149
+  page phi=0.7230 predicted alpha-prime=19.8535% table=22%
+  implied phi=0.7456223, rounding interval [0.7404418, 0.7507533]
+  overlap with digitization range=False
+M=6 X=3.1931472 V2=1.8790239 beta2=4.1442467 transit=11.7082066
+  page phi=0.7380 predicted alpha-prime=11.5880% table=12%
+  implied phi=0.7422279, rounding interval [0.7370847, 0.7472393]
+  overlap with digitization range=True
+M=8 X=3.4949998 V2=2.2889844 beta2=6.7262436 transit=9.6112495
+  page phi=0.7020 predicted alpha-prime=3.3292% table=3%
+  implied phi=0.6951553, rounding interval [0.6835354, 0.7053450]
+  overlap with digitization range=True
+M=10 X=3.6586704 V2=2.7332334 beta2=10.0814870 transit=8.0490748
+  page phi=0.6570 predicted alpha-prime=0.3690% table=0.4%
+  implied phi=0.6601081, rounding interval [0.6549735, 0.6647139]
+  overlap with digitization range=True
+Exact half-cell flux and energy checks 1404

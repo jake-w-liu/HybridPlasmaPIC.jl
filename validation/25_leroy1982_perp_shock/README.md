@@ -136,6 +136,19 @@ box (1.33889), zero heat diffusion (1.34573) and five times the diffusivity
 step give potentials of 0.63031 and 0.64078 with prescribed states. The
 matched Courant sweep below uses the default boundaries.
 
+### Holding the whole inlet stream fixed
+
+An [eight-seed replay](../../benchmark/measurements/shock_controls_2026_12_29/README.md#the-same-particles-admitted-at-a-steadier-rate)
+kept each recorded inlet position, velocity and weight. Spreading
+those arrivals more evenly over the run moved the historical Mach 10
+potential from 0.697464 to 0.686048. Reflection increased from
+0.263956 to 0.280643, above 0.277. The pressure contribution accounted
+for −0.008988 of the −0.011981 change in the independent potential
+integral. With the fixed boundary states, the Table 1 overshoot still
+exceeded 1.32. This experiment uses the total arrival count in advance.
+It isolates one source of variation and leaves both original comparisons
+unchanged.
+
 ## Historical comparison over 2–9.6
 
 [All runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51302417116) used this

@@ -2454,6 +2454,14 @@ The [cold transport comparison](../benchmark/measurements/reaction_growth_2026_1
 
 Both [integrated readers](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/controls/README.md) reproduced all 18 original model histories. On the stationary-axis revision, two, four and eight MS-MPI ranks passed 57,890 migration and batch assertions. Two one-call controls missed on that revision and four on the cold mixing revision. All 36 four-call comparisons passed. The timing gate remains open.
 
+#### Review 236, controlled shock comparisons
+
+The [Case 25 timing replay and Case 41 flux tests](../benchmark/measurements/shock_controls_2026_12_29/README.md) hold the input stream or the unaffected boundary fixed. The eight-seed timing comparison moved the Mach 10 potential and reflection in opposite directions. The four-seed reference matrix localized most of the squared difference to the wall. Independent reductions repeated the results from the exported histories and rejected 12 altered variants. Neither study changes an acceptance limit.
+
+#### Raycon type propagation
+
+[Tests 7/8](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52505384483/job/162442855964) detected a potential Boolean index in the final dose check. The final segment now takes its length from the validated Float64 amplitude vector. Julia 1.13.6 passed 521 annulus assertions and the complete JET test file at 15ead5f9's Raycon source. The targeted conversion report was empty.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
