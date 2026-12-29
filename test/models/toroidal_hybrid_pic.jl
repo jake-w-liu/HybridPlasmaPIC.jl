@@ -496,3 +496,36 @@ end
         end
     end
 end
+
+@testset "A contained ion with finite energy and large velocity in $T" for T in (Float32, Float64)
+    grid = ToroidalGrid(16, 8, 4, 4, 4; T)
+    m = floatmin(T)
+    h = 2m
+    for direction in (-1, 1)
+        v = T(direction) / m
+        ions = ParticleSet{3,T}(1; m)
+        ions.x[1][1] = 16
+        ions.v[3][1] = v
+        make() = ToroidalHybridPIC(grid, ions; background_charge_density = 1)
+        st = make()
+        @test report(st).ion_kinetic_energy == abs(v) / 2
+        # Force-free stage heights are 0, 1, 1, 2 (up to sign).
+        # Six times the speed overflows before the final RK division.
+        step!(st, h)
+        @test snapshot(st).ions.x[3] == T[2direction]
+        @test report(st).ion_kinetic_energy == abs(v) / 2
+        @test report(st).time == h
+        in_directory() do dir
+            raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+            save_checkpoint(raw, st)
+            archive_run(archive, st)
+            for other in (load_checkpoint!(make(), raw), load_archive!(make(), archive))
+                @test isequal(other.state, st.state)
+                check_rejected(() -> step!(other, 3h), "outer wall", other)
+                step!(other, 2h)
+                @test snapshot(other).ions.x[3] == T[6direction]
+                @test report(other).time == 3h
+            end
+        end
+    end
+end

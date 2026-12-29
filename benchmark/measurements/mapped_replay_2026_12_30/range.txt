@@ -1,0 +1,4 @@
+float32 mass 1.1754944e-38 speed 8.507059e+37 dt 2.3509887e-38 min volume 73.03299129117038 K 4.2535296e+37 z nodes [0.0, 1.0, 1.0, 2.0] wall 8 old endpoint inf exact endpoint 2
+float32 signed and mixed rates, cancellation, two resolved intervals passed
+float64 mass 2.2250738585072014e-308 speed 4.49423283715579e+307 dt 4.450147717014403e-308 min volume 73.03299129117038 K 2.247116418577895e+307 z nodes [0.0, 1.0, 1.0, 2.0] wall 8 old endpoint inf exact endpoint 2
+float64 signed and mixed rates, cancellation, two resolved intervals passed

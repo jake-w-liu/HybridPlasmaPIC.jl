@@ -324,8 +324,23 @@ function _tg_check_clock(s, ::Type{T}) where {T}
     return nothing
 end
 
-@inline _tg_advance(y, h, k) = y .+ h .* k
-@inline _tg_advance(y, h, a, b, c, d) = y .+ h .* ((a .+ d .+ 2 .* (b .+ c)) ./ 6)
+# Keep the represented order for all existing trajectories. A nonfinite
+# intermediate can still have a finite scaled value, e.g. six equal speeds
+# in a contained free flight. Recover each affected component independently.
+@inline function _tg_advance_component(y, h, k)
+    value = y + h * k
+    isfinite(value) && return value
+    return _rk4_affine_exact(_RK4Affine(h, 1), y, (k,), (1,))
+end
+
+@inline function _tg_advance_component(y, h, a, b, c, d)
+    value = y + h * ((a + d + 2 * (b + c)) / 6)
+    isfinite(value) && return value
+    return _rk4_affine_exact(_RK4Affine(h, 6), y, (a, b, c, d), (1, 2, 2, 1))
+end
+
+@inline _tg_advance(y, h, k) = _tg_advance_component.(y, h, k)
+@inline _tg_advance(y, h, a, b, c, d) = _tg_advance_component.(y, h, a, b, c, d)
 
 function _tg_stage(s, h, rates...)
     potential = ntuple(3) do d
