@@ -1,0 +1,75 @@
+VERSION = v"1.13.5"
+pkgdir(H) = "<audit>\\archive"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+all (2.0380858, 380111150, 0.1133097, 1.9594899, 0x000000003df42000)
+size((first(tr.rays)).y) = (4, 27)
+geometric (0.006894, 6031191, 0.0, 0.0, 0x000000003df42000)
+amplitude (0.2294894, 68607410, 0.0287532, 0.1305002, 0x000000003df42000)
+stix_1000 (0.0008447, 3280000, 0.0, 0.0, 0x000000003df42000)
+core_1000 (0.0304883, 33312000, 0.0, 0.0, 0x000000003df42000)
+core2_1000 (0.0909082, 51360000, 0.0204231, 0.0, 0x000000003df42000)
+stix_1000 (0.0034278, 3280000, 0.0, 0.0, 0x000000003df42000)
+core_1000 (0.0350062, 33312000, 0.0, 0.0, 0x000000003df42000)
+core2_1000 (0.0906513, 51360000, 0.0200942, 0.0, 0x000000003df42000)
+normalized (0.1042436, 58941687, 0.0264648, 0.0065943, 0x000000003df42000)
+all (0.0801809, 58367668, 0.0, 0.0, 0x000000003df42000)
+size((first(tr.rays)).y) = (4, 27)
+geometric (0.0068545, 6031159, 0.0, 0.0, 0x000000003df42000)
+amplitude (0.1045831, 51808376, 0.0351984, 0.0, 0x000000003df42000)
+stix_1000 (0.0014477, 3280000, 0.0, 0.0, 0x000000003df42000)
+core_1000 (0.0330883, 33312000, 0.0, 0.0, 0x000000003df42000)
+core2_1000 (0.1244985, 51360000, 0.0596767, 0.0, 0x000000003df42000)
+stix_1000 (0.0016276, 3280000, 0.0, 0.0, 0x000000003df42000)
+core_1000 (0.0389079, 33312000, 0.0, 0.0, 0x000000003df42000)
+core2_1000 (0.2664625, 51994350, 0.1895192, 0.0154149, 0x000000003df42000)
+normalized (0.0687743, 58391616, 0.0, 0.0, 0x000000003df42000)
+group (0.0140876, 14863820, 0.0, 0.0, 0x000000003df42000)
+group (0.0163666, 14863724, 0.0, 0.0, 0x000000003df42000)
+group (0.0177618, 14863756, 0.0, 0.0, 0x000000003df42000)
+length(stats.allocs) = 10676
+sum(values(totals)) = 265880
+#_disp_core#22 123928
+magnetic_geometry 77672
+_amp_rhs 22384
+_sym4 22248
+_stix_local 14464
+_circular_eigenvalue 1376
+plasma_profiles 1376
+_dp_step! 704
+_dp_error 608
+_damping_rates 352
+#integrate_ray_amplitude#63 304
+_solovev_flux_rz 288
+trajectory_rhs 96
+_normalize_W! 40
+map_flux 24
+#_brent#11 16
+(:_sym4, 684) 22248
+(Symbol("#_disp_core#22"), 429) 15264
+(Symbol("#_disp_core#22"), 415) 14656
+(Symbol("#_disp_core#22"), 0) 8880
+(Symbol("#_disp_core#22"), 850) 8480
+(Symbol("#_disp_core#22"), 588) 7112
+(:_amp_rhs, 197) 5056
+(:magnetic_geometry, 391) 4464
+(:_amp_rhs, 179) 3664
+(Symbol("#_disp_core#22"), 549) 3312
+(Symbol("#_disp_core#22"), 375) 3216
+(:_amp_rhs, 189) 3120
+(Symbol("#_disp_core#22"), 419) 2544
+(:magnetic_geometry, 285) 2152
+(:magnetic_geometry, 141) 1960
+(:magnetic_geometry, 357) 1912
+(:magnetic_geometry, 332) 1896
+(:magnetic_geometry, 297) 1896
+(:magnetic_geometry, 214) 1880
+(:magnetic_geometry, 379) 1856
+(:magnetic_geometry, 309) 1840
+(:magnetic_geometry, 251) 1800
+(:magnetic_geometry, 368) 1776
+(:magnetic_geometry, 262) 1776
+(:magnetic_geometry, 273) 1744
+(:magnetic_geometry, 226) 1736
+(Symbol("#_disp_core#22"), 481) 1728
+(:magnetic_geometry, 238) 1688

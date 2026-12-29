@@ -305,10 +305,8 @@ function _tah_ion_rf_group!(groups, population, mesh, available)
         logical = ntuple(d -> population.x[d][i], Val(3))
         # Boundary markers retain the material law's release velocity.
         0 < logical[1] < mesh.L[1] || continue
-        axes = _tah_material_cic(mesh, logical)
         node = ntuple(Val(3)) do d
-            a = axes[d]
-            return a.weights[1] >= a.weights[2] ? a.nodes[1] : a.nodes[2]
+            _tah_material_cic_axis(mesh.op.coordinates[d], logical[d], mesh.L[d], d != 1, Val(:nearest))
         end
         I = CartesianIndex(node)
         if available[I] > 0

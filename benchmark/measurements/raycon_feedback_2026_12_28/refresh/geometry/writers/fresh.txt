@@ -1,0 +1,34 @@
+VERSION = v"1.13.5"
+pkgdir(H) = "<audit>\\archive"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+T = Float32
+samples = 24012
+wrong_floor = 6159
+wrong_rounded = 41
+wrong_wrap = 6159
+T = Float64
+samples = 24012
+wrong_floor = 6015
+wrong_rounded = 6
+wrong_wrap = 6015
+Test Summary:           |  Pass  Total  Time
+A195 exact node choices | 96050  96050  1.5s
+ok both A1 raw
+ok both A1 arc
+ok both B2 raw
+ok both B2 arc
+ok ion8 A1 raw
+ok ion8 A1 arc
+ok ion8 B2 raw
+ok ion8 B2 arc
+ok small A1 raw
+ok small A1 arc
+ok small B2 raw
+ok small B2 arc
+ok ion16 A1 raw
+ok ion16 A1 arc
+ok ion16 B2 raw
+ok ion16 B2 arc
+Test Summary:                  | Pass  Total     Time
+A195 fresh records and refusal |  280    280  1m39.1s

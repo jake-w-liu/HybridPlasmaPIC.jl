@@ -45,6 +45,12 @@ end
 
 @testset "The flux surfaces of the equilibrium" begin
     eq = CMOD.eq
+    full = solovev_flux(eq, 0.18, -0.1; order = 3)
+    for (order, count) in ((false, 1), (0x01, 3), (big(2), 6))
+        lower = solovev_flux(eq, 0.18, -0.1; order)
+        @test keys(lower) == keys(full)[1:count]
+        @test values(lower) == values(full)[1:count]
+    end
     for k in points("solovev")
         flux = solovev_flux(eq, value("solovev/$k/rho"), value("solovev/$k/theta"); order = 3)
         found = values(flux)
@@ -91,7 +97,7 @@ end
     # The normal of a flux surface has no toroidal component.
     parts = setdiff(basis, [:enef])
     for k in points("magnetic")
-        field = magnetic_geometry(eq, value("solovev/$k/rho"), value("solovev/$k/theta"))
+        field = @inferred magnetic_geometry(eq, value("solovev/$k/rho"), value("solovev/$k/theta"))
         compare(names; options...) = agree(
             [getproperty(field, Symbol(name)) for name in names],
             [value("magnetic/$k/$name") for name in names];

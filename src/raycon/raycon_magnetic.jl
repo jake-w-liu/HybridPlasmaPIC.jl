@@ -58,7 +58,7 @@ function magnetic_geometry(eq::SolovevEquilibrium, rho::Real, theta::Real)
     sint = _field_sine(th)
     rho2 = rhov^2
     r = rhov * cost + eq.r0
-    s = _solovev_flux_rz(eq, r, -rhov * sint, 0.0, 3)
+    s = _solovev_flux_rz(eq, r, -rhov * sint, 0.0, Val(3))
     (; sflx, dsdr, dsdz, dsdr2, dsdrz, dsdz2, dsdr3, dsdr2z, dsdrz2, dsdz3) = s
     psin = eq.psin
     dpds = 2 * sflx * psin

@@ -1921,6 +1921,18 @@ and 2,004 zero kinetic changes in the original 4,255 rows. The
 parent repeated 8,069 focused and 112 physics checks, 4,618
 related serial tests and 1,440 unchanged 3D controls.
 
+**A195 · P38, Raycon geometry and ion grouping.**
+[Paired warm writers](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/geometry/writers/README.md)
+used concrete third derivatives and exact distance comparisons.
+Eight-cell ion raw and archive allocations fell by 42.8% and
+42.2%. Median times fell from 202.9/212.6 to 105.9/106.0 ms.
+Peak process memory rose about 10%. Independent checks passed
+96,050 choices, 460 writer assertions, 280 continuation and
+refusal checks and 2,672 package checks. The parent passed 4,139
+package and 1,620 science checks. A fresh review has also found
+inconsistent shared density and omitted-lineage cases. Their
+repair and G9 across longer histories remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

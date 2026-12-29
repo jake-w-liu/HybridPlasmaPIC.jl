@@ -154,17 +154,28 @@ function toroidal_annulus_material_phase(
     return _tah_material_phase(mesh, position)
 end
 
-function _tah_material_cic_axis(nodes, x, period, periodic)
+function _tah_material_cic_axis(nodes, x, period, periodic, mode = Val(:weights))
+    nearest = mode === Val(:nearest)
     Q = _exact_rational
     n = length(nodes)
     i = searchsortedlast(nodes, x)
     if i == n && !periodic
+        nearest && return n
         return (; nodes = (n - 1, n), weights = (zero(_CompositeQ), one(_CompositeQ)))
     end
     j, upper = i == n ? (1, period) : (i + 1, nodes[i+1])
+    # Grouping for an ion kick needs only the larger CIC weight. Compare
+    # the two distances with their exact residuals, keeping the lower
+    # node on a tie even when the upper node wraps across the seam.
+    if nearest && _boris_accuracy_mode() && 0 <= nodes[i] <= x < upper
+        left, a = _eft_fast_two_sum(x, -nodes[i])
+        right, b = _eft_fast_two_sum(upper, -x)
+        return left < right || (left == right && a <= b) ? i : j
+    end
     lo, hi = Q(nodes[i]), Q(upper)
     lo <= Q(x) < hi || throw(ArgumentError("annular material CIC axis is unresolved"))
     f = (Q(x) - lo) / (hi - lo)
+    nearest && return 1 - f >= f ? i : j
     return (; nodes = (i, j), weights = (1 - f, f))
 end
 

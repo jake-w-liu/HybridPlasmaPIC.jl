@@ -17,6 +17,25 @@ function warmed(velocities, weights, mass, work)
     return map((v, u) -> u .+ factor .* (v .- u), velocities, bulk)
 end
 
+@testset "Ion grouping uses the exact nearest CIC node in $T" for T in (Float32, Float64)
+    axis = H._tah_material_cic_axis
+    x, hi = T(1 / 2), prevfloat(one(T))
+    gap = one(T) - hi
+    for lo in (prevfloat(gap), gap, nextfloat(gap))
+        # The rounded distances agree in all three cases. The true
+        # midpoint moves from below x to above it as lo increases.
+        @test x - lo == hi - x
+        lower = 2Q(x) <= Q(lo) + Q(hi)
+        @test axis(T[0, lo, hi], x, hi, false, Val(:nearest)) == (lower ? 2 : 3)
+        @test axis(T[0, lo], x, hi, true, Val(:nearest)) == (lower ? 2 : 1)
+        without_subnormals() do
+            @test axis(T[0, lo], x, hi, true, Val(:nearest)) == (lower ? 2 : 1)
+        end
+    end
+    @test axis(T[0, x, 1], one(T), one(T), false, Val(:nearest)) == 3
+    @test_throws "axis is unresolved" axis(T[0, x], one(T), one(T), true, Val(:nearest))
+end
+
 @testset "Ions near one node take its energy, $T" for T in (Float32, Float64)
     mesh = ring(T)
     drift = (1 / 4, -1 / 8, 1 / 2)

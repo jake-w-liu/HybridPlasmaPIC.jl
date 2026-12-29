@@ -29,10 +29,12 @@ function solovev_flux(
     isfinite(theta) || throw(ArgumentError("theta must be finite"))
     0 <= order <= 3 || throw(ArgumentError("order must be 0, 1, 2 or 3"))
     r, z = _sol_coords(eq, Float64(rho), Float64(theta))
-    return _solovev_flux_rz(eq, r, z, sflxa, order)
+    return _solovev_flux_rz(eq, r, z, sflxa, Val(Int(order)))
 end
 
-function _solovev_flux_rz(eq, r, z, sflxa, order)
+# The four derivative orders return different named tuples. Specializing
+# on the order keeps every field concrete in the magnetic geometry.
+function _solovev_flux_rz(eq, r, z, sflxa, ::Val{order}) where {order}
     rsq = r^2
     zsq = z^2
     r0sq = eq.r0^2
