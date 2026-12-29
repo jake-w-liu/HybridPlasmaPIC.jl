@@ -1,0 +1,10 @@
+own[] = 0x0000000000000010
+system[] = 0x00000000000fffff
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(trial = 0, name = :raw, time = 16.9697094, bytes = 1192875613, gctime = 0.3401148, peak_bytes = 0x0000000065610000)
+(trial = 32, name = :continue, time = 1.3795341, bytes = 1042252206, gctime = 0.2230694, peak_bytes = 0x0000000065610000)
+(trial = 0, name = :archive, time = 0.1841947, bytes = 35954263, gctime = 0.0, peak_bytes = 0x0000000065610000)
+(trial = 32, name = :continue, time = 1.2582026, bytes = 1039151064, gctime = 0.2114233, peak_bytes = 0x0000000065610000)
+Test Summary:           | Pass  Total   Time
+Raycon feedback history |   30     30  25.3s
+exit = 0

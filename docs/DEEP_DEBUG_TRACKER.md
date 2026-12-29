@@ -1985,6 +1985,13 @@ digests, and the two focused suites passed 9,760 assertions each.
 Median step times were 1.86–40.63% lower. CUDA.jl 6.6.0 still
 allocated 8,400,896 device bytes per step on the longest line.
 
+**A195 · P38 · Geometry costs.** [24 fresh processes](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/geometry/README.md)
+passed all history and compatibility checks. All eight larger writer
+medians fell, with 36.70–58.77% fewer allocated bytes. The long
+histories passed 34/34 pooled screens. The larger grids passed
+67/68. The eight-cell electron diagnostic missed both pair screens
+and the pooled time screen. Peak resident size grew 11.2–21.1%.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
