@@ -1,0 +1,22 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r403-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(n = 32, ms = 2.496, bytes = 2979752, samples_ms = [2.4888000000000003, 2.6178, 3.2680000000000002, 2.496, 2.3066, 2.4061999999999997, 2.6121999999999996, 2.0377, 3.1423], gcs = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+(n = 64, ms = 9.1412, bytes = 11358367, samples_ms = [9.1412, 13.4435, 11.209800000000001, 111.5736, 8.0422, 7.2809, 7.595400000000001, 8.1387, 9.4716], gcs = [0.0, 0.0, 0.0, 74.1955, 0.0, 0.0, 0.0, 0.0, 0.0])
+(n = 128, ms = 35.0463, bytes = 44483261, samples_ms = [35.0463, 30.959699999999998, 32.0078, 132.4565, 34.2062, 38.9371, 30.2172, 124.2592, 38.3068], gcs = [0.0, 0.0, 0.0, 51.944900000000004, 0.0, 0.0, 0.0, 52.997, 0.0])
+Sys.maxrss() = 0x0000000046cfb000
+times[3] / times[1] = 14.040985576923077
+ERROR: LoadError: AssertionError: times[3] <= 6 * times[1]
+Stacktrace:
+ [1] top-level scope
+   @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\probability\survivors\forced\ordered\stock\retired.jl:82
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\reaction_growth_2026_12_28\probability\survivors\forced\ordered\stock\retired.jl:82
+exit = 1

@@ -1,0 +1,20 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r405-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float64, policy = :cell_local, tabulated = false, peak = 0x0000000052d74000)
+(T = Float64, policy = :cell_local, tabulated = true, peak = 0x0000000052d74000)
+(T = Float64, policy = true, tabulated = false, peak = 0x0000000052d74000)
+(T = Float64, policy = true, tabulated = true, peak = 0x0000000052d74000)
+(T = Float64, policy = :ballistic_residence, tabulated = false, peak = 0x0000000052d74000)
+(T = Float64, policy = :ballistic_residence, tabulated = true, peak = 0x0000000052d74000)
+(T = Float32, policy = :cell_local, tabulated = false, peak = 0x0000000052d74000)
+(T = Float32, policy = :cell_local, tabulated = true, peak = 0x0000000052d74000)
+(T = Float32, policy = true, tabulated = false, peak = 0x0000000052d74000)
+(T = Float32, policy = true, tabulated = true, peak = 0x0000000052d74000)
+(T = Float32, policy = :ballistic_residence, tabulated = false, peak = 0x0000000052d74000)
+(T = Float32, policy = :ballistic_residence, tabulated = true, peak = 0x0000000052d74000)
+Test Summary:                                                | Pass  Total     Time
+Earlier optional row skipped to fit a later changed residual |  936    936  1m10.8s
+exit = 0

@@ -1,0 +1,3 @@
+Test Summary:                                                  | Pass  Total   Time
+A hot donor spent on this step still rules out an earlier miss |   54     54  49.1s
+exit = 0

@@ -281,6 +281,38 @@ end
     end
 end
 
+@testset "A spent atom was available before its recorded use" begin
+    atom = (1 / 8, (0.0, 0.0, 0.0), 1)
+    remote = (7 / 8, (0.0, 0.0, 0.0), 1)
+    primary = (1 / 8, (0.0, 5 / 8, 0.0), 1)
+    idle = (3 / 16, (0.0, 0.0, 0.0), 1)
+    for policy in (true, :cell_local, :ballistic_residence), early in (true, false)
+        options = policy === :ballistic_residence ? (residence_budget = 16,) : (;)
+        order = early ? [atom, idle, primary] : [atom, primary, idle]
+        run = started(
+            UNIT,
+            rows(order, [atom, remote, remote]);
+            neutral_inventory = 0,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+            recombination = ALWAYS,
+            reuse_products = policy,
+            options...,
+        )
+        step!(run..., 1 / 16)
+        step!(run..., 1 / 16)
+        @test run[1].last.events == 1
+        @test iszero(electrostatic_diagnostics(run...).neutral_remaining)
+        change = put(1.0, :source, :inner, :species, 1, :v, 2, early ? 1 : 2)
+        if early
+            check_damage(run, "survivors require a chance to escape ionization" => change)
+        else
+            # The same speed is possible after the sole donor is gone.
+            H._restore_checkpoint_state!(run..., change(H._checkpoint_state(run...)))
+        end
+    end
+end
+
 @testset "One electron scatters before it recombines" begin
     run = started(
         UNIT,

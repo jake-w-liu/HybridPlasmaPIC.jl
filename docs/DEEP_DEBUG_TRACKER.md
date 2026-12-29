@@ -2105,6 +2105,17 @@ writers became faster and used less memory. The
 [repeat plan](../benchmark/measurements/raycon_feedback_2026_12_28/refresh/integrals/linked/plan.md) retains both thresholds
 on `b9ddb6db`.
 
+**P36 and M062, independent product inventory review.**
+[Replaying the stock on each turn](../benchmark/measurements/reaction_growth_2026_12_28/probability/survivors/forced/ordered/stock/README.md) excludes 28 more
+impossible records. A private cursor tracks the exact donor debits.
+A second change keeps spent atoms in the speed bound only for
+the step that used them. Both changes passed 1,726,012 graph
+comparisons, 936 lifecycle checks, 54 fast-donor checks, 7,104
+Julia 1.13.5 neighbor assertions and 2,705 on Julia 1.13.6.
+The two fourfold size increases now cost 4.62× and 4.25×.
+One double-work timing control failed. The four-call follow-up
+passed all six comparisons. Wider resource qualification remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

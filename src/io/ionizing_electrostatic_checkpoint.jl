@@ -863,7 +863,7 @@ end
 # ordered matching. Try the earliest match, reserving a birth for
 # every remaining mandatory primary. Ambiguous repeated sites can
 # require skipping an earlier optional match.
-function _ionizing_es_ordered_births(matches, required, births)
+function _ionizing_es_ordered_births(matches, required, births, forced = nothing)
     budget = births - count(required)
     budget < 0 && return false
     k = 0
@@ -871,8 +871,9 @@ function _ionizing_es_ordered_births(matches, required, births)
         if (required[p] || budget > 0) && matches(p, k + 1)
             k += 1
             required[p] || (budget -= 1)
-        elseif required[p]
-            return _ionizing_es_birth_prefixes(matches, required, births)
+        elseif required[p] || (forced !== nothing && forced(p, k))
+            iszero(k) && return false
+            return _ionizing_es_birth_prefixes(matches, required, births, forced)
         end
     end
     return k == births
@@ -882,7 +883,7 @@ end
 # can extend an interval by just one. A mandatory row advances every
 # matching prefix by one and discards all others, possibly splitting
 # the interval. Only two frontiers are needed.
-function _ionizing_es_birth_prefixes(matches, required, births)
+function _ionizing_es_birth_prefixes(matches, required, births, forced = nothing)
     ranges = [0:0]
     next = UnitRange{Int}[]
     limit = births - count(required)
@@ -893,15 +894,17 @@ function _ionizing_es_birth_prefixes(matches, required, births)
         limit += must
         for interval in ranges
             a, b = first(interval), last(interval)
-            if !must
-                b < limit && matches(p, b + 1) && (b += 1)
-                a = max(a, minimum)
-                a <= b && _ionizing_es_extend_prefix!(next, a, b)
-            else
-                for k = max(a + 1, minimum):(b+1)
-                    matches(p, k) && _ionizing_es_extend_prefix!(next, k, k)
-                end
+            # Smaller prefixes have more stock. Once a miss is possible,
+            # every larger prefix in the interval may also skip this row.
+            a = max(a, minimum - 1)
+            while a <= b && (must || (forced !== nothing && forced(p, a)))
+                a < limit && matches(p, a + 1) && _ionizing_es_extend_prefix!(next, a + 1, a + 1)
+                a += 1
             end
+            a <= b || continue
+            b < limit && matches(p, b + 1) && (b += 1)
+            a = max(a, minimum)
+            a <= b && _ionizing_es_extend_prefix!(next, a, b)
         end
         isempty(next) && return false
         ranges, next = next, ranges
@@ -1018,10 +1021,13 @@ function _ionizing_es_validate_legacy_primaries(st, e, last_e, uses, history, ph
     return matches
 end
 
-function _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source)
+function _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source, forced)
+    n = first(last_e) - 1
+    if required === nothing
+        residuals === nothing && forced === nothing && return nothing
+        required = falses(n)
+    end
     if residuals !== nothing
-        n = first(last_e) - 1
-        required === nothing && (required = falses(n))
         for p = 1:n
             j = get(residuals.records, e.id[p], 0)
             iszero(j) && continue
@@ -1029,9 +1035,8 @@ function _ionizing_es_check_survivors(matches, e, last_e, required, residuals, s
             isequal(before, map(v -> v[p], e.v)) || (required[p] = true)
         end
     end
-    required === nothing && return nothing
-    any(required) || return nothing
-    matches !== nothing && _ionizing_es_ordered_births(matches, required, length(last_e)) || throw(
+    forced === nothing && !any(required) && return nothing
+    _ionizing_es_ordered_births(matches, required, length(last_e), forced) || throw(
         ArgumentError("$source survivors require a chance to escape ionization in birth order"),
     )
     return nothing
@@ -1477,10 +1482,17 @@ function _validate_ionizing_es_checkpoint(
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
     if impact === nothing && thermal_bath === nothing && !(cell_stock isa _IonizingESCellStock)
-        required =
-            feedback === nothing ? _ionizing_es_cold_survivors(st, s, e, history) : forced_products
+        required = feedback === nothing ? _ionizing_es_cold_survivors(st, s, e, history) : nothing
         source = feedback === nothing ? "cold target" : "neutral product"
-        _ionizing_es_check_survivors(matches, e, last_e, required, residuals, source)
+        _ionizing_es_check_survivors(
+            matches,
+            e,
+            last_e,
+            required,
+            residuals,
+            source,
+            forced_products,
+        )
     end
     _ionizing_es_check_earlier_births(
         s,

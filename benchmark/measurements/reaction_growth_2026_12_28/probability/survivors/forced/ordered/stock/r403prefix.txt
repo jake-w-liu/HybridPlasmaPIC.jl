@@ -1,0 +1,6 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r403-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary:                    |   Pass   Total  Time
+All small compatibility matrices | 159631  159631  1.0s
+exit = 0

@@ -946,12 +946,14 @@ the combined probability at the recorded step duration. If the chosen
 donor alone does not establish a positive probability, the reader sums
 the hazards of the eligible donors before rounding. Ballistic residence
 uses its own recorded clock and competing donor draws.
-Older product weight that remains at the end of the step was available
-on every turn. It gives a lower bound on the hazard for an electron that
-did not react. Each closing primary that would certainly react with that
-stock needs its own matching birth in storage order. This includes
-primaries whose largest possible residence clock would expire. New
-products become available on the following step.
+At each possible assignment of births to primaries, the reader subtracts
+only the product weights already used by earlier primaries. A surviving
+electron may skip its turn only if it could escape with that stock. An
+atom spent later still contributes to its hazard. For ballistic residence
+the reader tests the largest possible clock draw. Repeated positions and
+weights can admit several assignments, so the reader keeps every reachable
+birth count when the earliest assignment fails. Products formed during
+the step become available on the following step.
 
 For elastic scattering, the reader adds removed electron moments,
 cooling loss, recoil and target work back to the surviving primaries.

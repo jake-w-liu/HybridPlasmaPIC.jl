@@ -75,13 +75,15 @@ function _ionizing_es_product_probability(
     scale,
     law,
     threshold,
+    targets = nothing,
 ) where {D,T}
     v = map(_exact_rational, row.before)
     total = zero(_IonizingESQ)
-    for j in eachindex(available)
+    rows = targets === nothing ? eachindex(available) : targets
+    for j in rows
         record.events[j].step < step || break
         iszero(available[j]) && continue
-        if geometry !== nothing
+        if geometry !== nothing && targets === nothing
             cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
             donor = _ionizing_es_product_source_cell(
                 g,
@@ -103,10 +105,10 @@ function _ionizing_es_product_probability(
     return _ionization_hazard_probability(T, h, total)
 end
 
-# Older products left over at the end of this interval were available
-# throughout the batch. They give a lower bound on every primary's hazard.
-# Newborn electrons have no turn. Each forced reaction needs a separate
-# birth at the primary's position and weight, in primary order.
+# At a given prefix of ordered births, product debits determine the
+# exact stock for the next primary. A skip is possible only if its
+# unchanged velocity admits a miss. As the prefix grows, exposure
+# cannot increase. Products formed in this step have no turn yet.
 function _ionizing_es_product_survivors(
     st::IonizingElectrostaticPIC{D,T},
     phase,
@@ -119,7 +121,8 @@ function _ionizing_es_product_survivors(
     law,
     threshold,
 ) where {D,T}
-    remaining = record.total.neutral - record.last.neutral - phase.total.neutral
+    remaining =
+        record.total.neutral - record.last.neutral - phase.total.neutral + phase.last.neutral
     iszero(remaining) && return nothing
     e = phase.inner.species[1]
     births = phase.last.events
@@ -135,6 +138,13 @@ function _ionizing_es_product_survivors(
         event = record.events[j]
         u = max(u, maximum(abs, event.electron_velocity), maximum(abs, event.ion_velocity))
     end
+    # Include atoms spent on this step. Faster donors retired on earlier
+    # steps cannot contribute to any of the current hazards.
+    first = length(record.product_uses) - births
+    for k = (first+1):length(record.product_uses)
+        event = record.events[record.product_uses[k].product]
+        u = max(u, maximum(abs, event.electron_velocity), maximum(abs, event.ion_velocity))
+    end
     Q = _exact_rational
     area = law === nothing ? 1 : maximum(law.cross_section)
     upper = 4Q(u) * scale * area * remaining
@@ -146,12 +156,20 @@ function _ionizing_es_product_survivors(
         Q(h) * upper <= Q(-log1p(-latest)) && return nothing
     end
 
+    # Restore spent donors privately. Keep only the current prefix and
+    # roll its debits back or forward when multiple assignments fit.
     g = st.inner.g
     elapsed = record.transport.elapsed
+    opening = copy(available)
+    for k = (first+1):length(record.product_uses)
+        opening[record.product_uses[k].product] += Q(record.births[k].weight)
+    end
+    cells = Dict{Int,Vector{Int}}()
+    indices = Int[]
     batch = if residence_geometry !== nothing
-        _ionizing_es_residence_batch(
+        residence = _ionizing_es_residence_batch(
             st,
-            available,
+            opening,
             record.events,
             record.transport.origins,
             older,
@@ -162,34 +180,70 @@ function _ionizing_es_product_survivors(
             residence_geometry,
             st.product_stock.residence_budget,
         )
+        resize!(indices, older)
+        for (t, j) in enumerate(residence.products)
+            indices[j] = t
+        end
+        residence
+    elseif geometry !== nothing
+        # Bin each older donor once at the same endpoint as the sampler.
+        for j = 1:older
+            iszero(opening[j]) && continue
+            cell = _ionizing_es_product_source_cell(
+                g,
+                record.transport.origins[j],
+                elapsed,
+                frames[j],
+                geometry.masses,
+                geometry.periods,
+                geometry.strides,
+            )
+            push!(get!(Vector{Int}, cells, cell), j)
+        end
+        nothing
     end
-    required = falses(n)
-    for p = 1:n
+    cursor = Ref(0)
+    function forced(p, k)
+        while cursor[] != k
+            forward = cursor[] < k
+            i = first + cursor[] + forward
+            j = record.product_uses[i].product
+            debit = Q(record.births[i].weight)
+            opening[j] += forward ? -debit : debit
+            if batch !== nothing
+                # Exact residence replay reads the rates, never the sampler's bounds.
+                batch.rates[indices[j]] = scale * opening[j]
+            end
+            cursor[] += forward ? 1 : -1
+        end
         position = map(x -> x[p], e.x)
         before = map(v -> v[p], e.v)
-        if batch === nothing
-            probability = _ionizing_es_product_probability(
-                g,
-                geometry,
-                record,
-                available,
-                frames,
-                (; position, before),
-                phase.step,
-                elapsed,
-                h,
-                scale,
-                law,
-                threshold,
-            )
-            probability < 1 && continue
-        else
+        if batch !== nothing
             cell = _ionizing_es_residence_cell(g, residence_geometry, position)
-            _ionizing_es_residence_event(batch, before, cell, () -> latest) === nothing && continue
+            return _ionizing_es_residence_event(batch, before, cell, () -> latest) !== nothing
         end
-        required[p] = true
+        targets = if geometry !== nothing
+            cell = _ionizing_es_product_cell(g, position, geometry.strides)
+            haskey(cells, cell) || return false
+            cells[cell]
+        end
+        return _ionizing_es_product_probability(
+            g,
+            geometry,
+            record,
+            opening,
+            frames,
+            (; position, before),
+            phase.step,
+            elapsed,
+            h,
+            scale,
+            law,
+            threshold,
+            targets,
+        ) == 1
     end
-    return required
+    return forced
 end
 
 function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, record) where {D,T}

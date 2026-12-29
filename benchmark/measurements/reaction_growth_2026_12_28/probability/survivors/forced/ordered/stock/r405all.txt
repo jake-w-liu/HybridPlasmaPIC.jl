@@ -1,0 +1,196 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r405-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r405-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, family = :cold, flat = false, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :cold, flat = false, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :cold, flat = false, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :cold, flat = false, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :cold, flat = true, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :cold, flat = true, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :cold, flat = true, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :cold, flat = true, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = false, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = false, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = false, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = false, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = true, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = true, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = true, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :moving, flat = true, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = false, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = false, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = false, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = false, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = true, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = true, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = true, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, family = :streams, flat = true, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = false, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = false, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = false, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = false, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = true, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = true, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = true, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :cold, flat = true, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = false, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = false, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = false, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = false, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = true, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = true, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = true, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :moving, flat = true, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = false, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = false, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = false, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = false, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = true, failure = :none, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = true, failure = :none, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = true, failure = :one, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, family = :streams, flat = true, failure = :one, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: cold target survivors require a chance to escape ionization in birth order", unchanged = true)
+Test Summary:              | Pass  Total   Time
+Cold and tabulated targets |   96     96  37.9s
+Sys.maxrss() = 0x0000000052ede000
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r405-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+(T = Float32, policy = true, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, policy = true, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, policy = :cell_local, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, policy = :cell_local, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float32, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, policy = true, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, policy = true, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, policy = :cell_local, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, policy = :cell_local, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_checkpoint!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+(T = Float64, policy = :ballistic_residence, loader = HybridPlasmaPIC.load_archive!, result = "ArgumentError: neutral product survivors require a chance to escape ionization in birth order", unchanged = true)
+Test Summary:                 | Pass  Total   Time
+Orphaned forced product birth |   24     24  26.1s
+Sys.maxrss() = 0x0000000052ede000
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r405-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+FFTW.get_num_threads() = 1
+T = Float32
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float32
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float32
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+T = Float32
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+T = Float64
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float64
+mode = :exhaustion
+err = ArgumentError("ionize_mcc!: electron particle id counter is exhausted")
+T = Float64
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+T = Float64
+mode = :debit
+err = ArgumentError("ionization batch exceeds the remaining neutral inventory")
+Test Summary:                            | Pass  Total  Time
+A183 late exhaustion after recombination |   68     68  4.7s
+Sys.maxrss() = 0x0000000052ede000
+[testset] depth=2 seconds=1.7 compile=1.7 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=Neutral particles scatter in the centre of mass, Float32
+[testset] depth=2 seconds=3.2 compile=3.1 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.2 compile=2.2 name=Refused ionization changes nothing
+[testset] depth=1 seconds=17.0 compile=16.5 name=particles/collisions.jl
+[testset] depth=1 seconds=2.0 compile=1.8 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=2.3 compile=2.3 name=Every step follows the documented stages, lie
+[testset] depth=2 seconds=5.3 compile=5.3 name=Every step follows the documented stages, synchronous
+[testset] depth=2 seconds=4.9 compile=4.8 name=Every step follows the documented stages, accounted
+[testset] depth=2 seconds=1.1 compile=1.1 name=Without collisions the electrostatic model remains
+[testset] depth=2 seconds=5.4 compile=3.1 name=Restart
+[testset] depth=2 seconds=2.0 compile=2.0 name=Accounted Verlet replays the recorded weight policy
+[testset] depth=2 seconds=1.2 compile=1.2 name=Refused models
+[testset] depth=2 seconds=4.5 compile=4.4 name=Source interval before conversion, pairs
+[testset] depth=2 seconds=1.8 compile=1.7 name=Source interval before conversion, collisional_em
+[testset] depth=1 seconds=32.7 compile=29.2 name=integrators/collisional_electrostatic.jl
+[testset] depth=2 seconds=1.9 compile=1.9 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize by the density, the area and the relative speed, moving
+[testset] depth=2 seconds=1.1 compile=1.1 name=Electrons ionize by the density, the area and the relative speed, streams
+[testset] depth=2 seconds=5.3 compile=5.3 name=A subnormal density times area can give an ordinary optical depth
+[testset] depth=2 seconds=1.0 compile=1.0 name=An almost polar elastic collision leaves the primary below threshold
+[testset] depth=2 seconds=1.3 compile=1.3 name=An oblique elastic encounter can leave a slow primary
+[testset] depth=2 seconds=1.3 compile=1.2 name=A moving target can match just two components after elastic scattering
+[testset] depth=2 seconds=1.3 compile=1.2 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=2.5 compile=1.4 name=Older impact momenta must fit the kinetic energy
+[testset] depth=2 seconds=1.5 compile=1.0 name=Earlier ionization must account for the primary and both newborns
+[testset] depth=2 seconds=7.6 compile=4.9 name=A run continues from a file
+[testset] depth=2 seconds=2.1 compile=2.1 name=Invalid particles, targets and laws are refused
+[testset] depth=2 seconds=1.4 compile=1.1 name=A positive area can still yield a zero reaction probability
+[testset] depth=1 seconds=38.3 compile=32.1 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=3.0 compile=2.9 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=3.5 compile=3.4 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=1.3 compile=1.3 name=Neutral matter moves, grows and drains, all together
+[testset] depth=2 seconds=1.0 compile=0.9 name=A first half-cell shift and an exact exhaust receipt
+[testset] depth=2 seconds=11.4 compile=9.8 name=A run with neutral cells continues from a file
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid neutral cells are refused
+[testset] depth=1 seconds=25.0 compile=23.1 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.0 compile=1.0 name=Feed and exhaust change the gas between collisions, drifting
+[testset] depth=2 seconds=2.1 compile=1.9 name=A gas gives no more than it has
+[testset] depth=2 seconds=7.4 compile=7.2 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=3.5 compile=3.2 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.8 compile=1.8 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=1.0 compile=1.0 name=The gas of a cell spreads by drift and heat, warm
+[testset] depth=2 seconds=1.1 compile=0.8 name=An earlier exhaust must fit the elapsed exposure
+[testset] depth=2 seconds=13.9 compile=11.0 name=A run with a gas continues from a file
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid gases are refused
+[testset] depth=1 seconds=39.2 compile=34.4 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.9 compile=1.9 name=Pairs with a common weight recombine by rate and weight
+[testset] depth=2 seconds=4.0 compile=3.5 name=A recombination record must admit both the removals and the survivors
+[testset] depth=2 seconds=1.0 compile=0.7 name=A product birth needs a positive combined probability at its own step
+[testset] depth=2 seconds=1.0 compile=1.0 name=One electron scatters before it recombines
+[testset] depth=2 seconds=1.2 compile=0.7 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=8.2 compile=6.3 name=A run with recombination continues from a file
+[testset] depth=2 seconds=2.3 compile=2.3 name=A recombination fixes the velocity before a single ionization
+[testset] depth=1 seconds=27.0 compile=21.1 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=Recombination moments at Float32 with partial removal false
+[testset] depth=2 seconds=1.3 compile=1.0 name=Recombination moments at Float64 with partial removal false
+[testset] depth=1 seconds=3.2 compile=2.5 name=integrators/ionizing_es_removal_moments.jl
+[testset] depth=2 seconds=1.3 compile=1.2 name=The field of a charge is exact, Float64 on (3, 4) cells
+[testset] depth=2 seconds=1.6 compile=1.4 name=The field of a charge is exact, Float32 on (4, 3, 2) cells
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons in 1-D with PCS follow a second leapfrog
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons in 2-D with NGP follow a second leapfrog
+[testset] depth=2 seconds=3.1 compile=3.0 name=Populations in 2-D with TSC follow a second leapfrog
+[testset] depth=2 seconds=2.9 compile=2.6 name=Populations in 3-D with CIC follow a second leapfrog
+[testset] depth=2 seconds=7.0 compile=3.8 name=A restart continues the run and refuses the records of another one
+[testset] depth=2 seconds=1.8 compile=1.8 name=Invalid options and altered models are rejected
+[testset] depth=1 seconds=23.7 compile=18.5 name=models/electrostatic.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Compensated sheets agree with direct Fourier forces
+[testset] depth=2 seconds=1.1 compile=1.1 name=A restart can replace a different number of markers on several axes
+[testset] depth=2 seconds=1.7 compile=0.8 name=Both restart formats carry only accepted drift remainders
+[testset] depth=1 seconds=5.5 compile=4.4 name=models/electrostatic_coordinates.jl
+[testset] depth=2 seconds=4.7 compile=4.7 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=1.7 compile=1.3 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=8.7 compile=8.7 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=1.5 compile=0.4 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=2.6 compile=1.0 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=20.5 compile=17.0 name=models/paired_empic.jl
+[testset] depth=0 seconds=234.4 compile=201.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 7104   7104  3m54.4s
+Sys.maxrss() = 0x000000005d3cf000
+exit = 0
