@@ -27,6 +27,7 @@ mutable struct _CartesianES{T,P,G,C,S,F,W,A,H,B,R} <: _CH.CUDAElectrostaticStepp
     const device::CUDA.CuDevice
     const stream::CUDA.CuStream
     const busy::Threads.Atomic{Bool}
+    rounded_ngp::Bool
     initialized::Bool
     time::T
     step::Int
@@ -208,6 +209,7 @@ function _cex_stepper(
                 stream,
                 Threads.Atomic{Bool}(false),
                 false,
+                false,
                 zero(T),
                 0,
             )
@@ -386,7 +388,18 @@ function _cex_scatter!(st, f, rows, positions; replay = false, source = nothing)
         (iszero(ps.q) || isempty(ps.weight)) && continue
         fill!(st.raw, 0.0)
         np = length(ps.weight)
-        _ch_enqueue!(st, label, _cex_deposit!, np, st.raw, x, ps.weight, g.dx, g.n, st.shape)
+        _ch_enqueue!(
+            st,
+            label,
+            _cex_deposit!,
+            np,
+            st.raw,
+            x,
+            ps.weight,
+            g.dx,
+            g.n,
+            _cx_kernel_shape(st),
+        )
         if replay
             # Periodic folding can revisit the same cell on several axes.
             k = np * prod(m -> cld(_CH.width(st.shape), m), g.n)
@@ -534,7 +547,9 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
             stock = _ces_photo_new_stock(st, _ces_photo_config(cfg))
             bath_prior_weight =
                 phase !== nothing && _cex_bath_initial_weight(_ces_bath(cfg), rows, phase)
-            _cex_scatter!(st, st.candidate, rows, map(ps -> ps.x, rows))
+            _cx_ngp_scope(st, false) do
+                _cex_scatter!(st, st.candidate, rows, map(ps -> ps.x, rows))
+            end
             _cex_poisson_solve!(st, st.candidate)
             _cex_prepare(
                 st,
@@ -550,6 +565,7 @@ function _CH.init!(st::_CartesianES{T}, species::AbstractVector = st.species) wh
                 bath_prior_weight,
             )
         end
+        st.rounded_ngp = false
         return _cex_publish!(st, prepared)
     finally
         _ces_release(st)
@@ -575,7 +591,7 @@ function _cex_kick!(st, motion, f, opening)
             f.E,
             st.g.dx,
             st.g.n,
-            st.shape,
+            _cx_kernel_shape(st),
             st.configuration.half_kick[s],
         )
         opening &&

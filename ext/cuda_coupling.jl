@@ -42,6 +42,16 @@ end
         if value < 0 || value >= L[d]
             value = rem(value, L[d])
             if value < 0
+                if shape isa _CH.NGP
+                    # Compare L + rem(x,L) with (a + 1/2)dx before the
+                    # low part is rounded away. The threshold -tail is
+                    # representable, so downward rounding makes this exact.
+                    primary, tail = _cx_two_sum(Float64(L[d]), Float64(value))
+                    h = Float64(dx[d])
+                    a = floor(CUDA.div_rn(primary, h))
+                    up = CUDA.fma_rm(-(a + 0.5), h, primary) >= -tail
+                    return unsafe_trunc(Int, a) + Int(up), (1.0,)
+                end
                 # Adding a short negative image to L can create an NGP
                 # tie or erase an entire spline tail. Measure it from
                 # node n instead, including the rounding in the width.
@@ -81,6 +91,7 @@ end
             s = zero(s)
         end
         a = floor(s)
+        shape isa _CH.NGP && return _cx_ngp_node(value, dx[d], s, a), (1.0,)
         base, weights = _cx_weights(shape, s, unsafe_trunc(Int, a), CUDA.sub_rn(s, a))
         return base, map(Float64, weights)
     end

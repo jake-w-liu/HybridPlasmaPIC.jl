@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+pathof(HybridPlasmaPIC) = "<scratch>\\r665-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(T = Float32, model = :classical, mode = "write")
+(T = Float32, model = :signed, mode = "write")
+(T = Float32, model = :proper, mode = "write")
+(T = Float32, model = :hybrid, mode = "write")
+(T = Float32, model = :camcl, mode = "write")
+(T = Float64, model = :classical, mode = "write")
+(T = Float64, model = :signed, mode = "write")
+(T = Float64, model = :proper, mode = "write")
+(T = Float64, model = :hybrid, mode = "write")
+(T = Float64, model = :camcl, mode = "write")
+Test Summary:                                      | Pass  Total     Time
+NGP prior openings, both formats and continuations |   30     30  1m07.3s
+exit = 0

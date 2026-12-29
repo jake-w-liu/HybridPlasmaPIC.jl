@@ -162,7 +162,7 @@ function _cex_signed_scatter!(st, f, rows, positions, replay, source; reset_stat
             g.volume,
             g.dx,
             g.n,
-            st.shape,
+            _cx_kernel_shape(st),
             _cex_partner(positions, source, s),
         )
     end

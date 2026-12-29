@@ -2,6 +2,12 @@
 
 ## Model
 
+Native Cartesian NGP now resolves [physical midpoints](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/README.md)
+before assigning the nearest node. Older NGP records lacking the
+`ngp = :physical_midpoint` configuration entry keep their original
+rounded-quotient rule during restore and continuation. This change
+does not alter the compensated coordinate policy.
+
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
 isothermal, polytropic, algebraic CGL, adiabatic and conducting paths use three velocities and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select

@@ -22,7 +22,7 @@
     n = g.n
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     @inbounds for (p, wi) in enumerate(eachindex(weight))
-        st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
         val = weight[wi] * left[wi] * right[wi]
         for c in stamp
             o = Tuple(c)
@@ -62,7 +62,7 @@ end
     n = g.n
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     @inbounds for p in eachindex(ps.weight)
-        st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
         for c in stamp
             o = Tuple(c)
             cell_weight = ps.weight[p]
@@ -236,7 +236,7 @@ function _deposit_pressure_extended!(P, nbuf, mom, ps, g, shape, density_floor)
         D = ndims(weight_sum)
         stamp = CartesianIndices(ntuple(_ -> width(shape), D))
         @inbounds for p in eachindex(ps.weight)
-            st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+            st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
             velocity = ntuple(component -> BigFloat(ps.v[component][p]), 3)
             for c in stamp
                 o = Tuple(c)
@@ -415,7 +415,7 @@ function _foreach_exact_particle_contribution(
     D = length(g.n)
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     for p = 1:nparticles(ps)
-        st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
         weights = map(axis -> map(_exact_rational, axis[2]), st)
         value = one(Q)
         for values in factors
@@ -469,7 +469,7 @@ function _foreach_dyadic_deposit(
     # the live component terms that the visitor may mutate.
     multiplier = BigInt()
     for p = 1:nparticles(ps)
-        stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
+        stencil = ntuple(d -> _particle_stencil(shape, ps, g, d, p), Val(D))
         weights = map(axis -> map(_dyadic_parts, axis[2]), stencil)
         values = amplitudes(p)
         for c in stamp
@@ -557,7 +557,7 @@ function _foreach_certified_deposit(
             all(x -> _moment_factor_in_range(x, 0x1p-200, 0x1p150), factors) || return false
         signed = _eft_two_product(charge, weight)
         amplitudes = map(x -> _dd_mul(signed, x), factors)
-        stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
+        stencil = ntuple(d -> _particle_stencil(shape, ps, g, d, p), Val(D))
         for c in stamp
             o = Tuple(c)
             weights = ntuple(d -> Float64(stencil[d][2][o[d]]), Val(D))
@@ -785,7 +785,7 @@ function _add_cancelled_moment!(pending, bases, ps::ParticleSet{D}, g, shape, co
     term, scratch = BigInt(), BigInt()
     stamp = CartesianIndices(ntuple(_ -> width(shape), Val(D)))
     @inbounds for p = 1:nparticles(ps)
-        stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), Val(D))
+        stencil = ntuple(d -> _particle_stencil(shape, ps, g, d, p), Val(D))
         if bases !== nothing
             base = ntuple(d -> _wrapped_cell(stencil[d][1], g.n[d]), Val(D))
             bases[base...] || continue

@@ -140,7 +140,7 @@ function _cexr_advance!(st, rows, work; replay = false)
             field.E,
             g.dx,
             g.n,
-            st.shape,
+            _cx_kernel_shape(st),
             c.half_kick[i],
         )
         _ch_enqueue!(
@@ -174,7 +174,7 @@ function _cexr_advance!(st, rows, work; replay = false)
             f.E,
             g.dx,
             g.n,
-            st.shape,
+            _cx_kernel_shape(st),
             c.half_kick[i],
         )
         _ch_enqueue!(st, label, _cexr_store!, k, w.v, w.next, c.relativistic_c)

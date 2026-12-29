@@ -1,0 +1,563 @@
+backend (VERSION = v"1.13.5", threads = 1, blas = 1, source = "<scratch>\\r665-src\\src\\HybridPlasmaPIC.jl", cuda = v"6.4.1", driver = v"13.2.0", runtime = v"13.4.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+pair (T = Float32, proper = false, mode = :exact, rho = Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926028f0, x1 = 2.5008967f0, x2 = 2.499103f0, dx = 0.000896992933224474, expected = 0.4592603818109307)
+probe (T = Float32, proper = false, mode = :exact, x0 = 2.4999998f0, x = 2.4999998f0, v = 0.0f0, E2 = 0.0f0, E3 = 0.45926034f0)
+pair (T = Float32, proper = false, mode = :adjacent, rho = Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], E = 0.0f0, x1 = 2.5000002f0, x2 = 2.5000005f0, dx = 0.0008969930401543642, expected = 0.4592604365590345)
+
+Float32 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:37
+  Expression: a.fields.rho == g.rho
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:37
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:38
+  Expression: maximum(abs, a.fields.E[1] - g.E) <= 32 * eps(T)
+   Evaluated: 0.4592604365590345 <= 3.8146973f-6
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:38
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:39
+  Expression: abs((Float64(x1) - g.left) - dx) <= 8 * eps(T)
+   Evaluated: 0.0008969930401543642 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:39
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:40
+  Expression: abs((Float64(x2) - g.right) + dx) <= 8 * eps(T)
+   Evaluated: 0.0008969930401543642 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:40
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:41
+  Expression: b.fields.rho == -(g.rho)
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == Float32[-0.0, -0.0, -1.0, 1.0, -0.0, -0.0, -0.0, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:41
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+probe (T = Float32, proper = false, mode = :adjacent, x0 = 2.5000002f0, x = 2.5008972f0, v = 0.028703775f0, E2 = 0.0f0, E3 = 0.4592604f0)
+
+Float32 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:61
+  Expression: abs(x - g.left) <= 8 * eps(T)
+   Evaluated: 0.0008969307f0 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:61
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:62
+  Expression: abs(v) <= 8 * eps(T)
+   Evaluated: 0.028703775f0 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:62
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+pair (T = Float32, proper = true, mode = :exact, rho = Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926028f0, x1 = 2.5008967f0, x2 = 2.499103f0, dx = 0.0008969698391654919, expected = 0.4592603818109307)
+probe (T = Float32, proper = true, mode = :exact, x0 = 2.4999998f0, x = 2.4999998f0, v = 0.0f0, E2 = 0.0f0, E3 = 0.45926034f0)
+pair (T = Float32, proper = true, mode = :adjacent, rho = Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], E = 0.0f0, x1 = 2.5000002f0, x2 = 2.5000005f0, dx = 0.0008969699460871233, expected = 0.4592604365590345)
+
+Float32 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:37
+  Expression: a.fields.rho == g.rho
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:37
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:38
+  Expression: maximum(abs, a.fields.E[1] - g.E) <= 32 * eps(T)
+   Evaluated: 0.4592604365590345 <= 3.8146973f-6
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:38
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:39
+  Expression: abs((Float64(x1) - g.left) - dx) <= 8 * eps(T)
+   Evaluated: 0.0008969699460871233 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:39
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:40
+  Expression: abs((Float64(x2) - g.right) + dx) <= 8 * eps(T)
+   Evaluated: 0.0008969699460871233 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:40
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:41
+  Expression: b.fields.rho == -(g.rho)
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == Float32[-0.0, -0.0, -1.0, 1.0, -0.0, -0.0, -0.0, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:41
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+probe (T = Float32, proper = true, mode = :adjacent, x0 = 2.5000002f0, x = 2.5008972f0, v = 0.02870082f0, E2 = 0.0f0, E3 = 0.4592604f0)
+
+Float32 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:61
+  Expression: abs(x - g.left) <= 8 * eps(T)
+   Evaluated: 0.0008969307f0 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:61
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float32 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:62
+  Expression: abs(v) <= 8 * eps(T)
+   Evaluated: 0.02870082f0 <= 9.536743f-7
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float32, left::Float32, right::Float32, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float32}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:62
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+pair (T = Float64, proper = false, mode = :exact, rho = [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926038181093076, x1 = 2.500896992933224, x2 = 2.4991030070667755, dx = 0.000896992933224474, expected = 0.4592603818109307)
+probe (T = Float64, proper = false, mode = :exact, x0 = 2.4999999999999996, x = 2.4999999999999996, v = 0.0, E2 = 0.0, E3 = 0.45926038181093076)
+pair (T = Float64, proper = false, mode = :adjacent, rho = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], E = 0.0, x1 = 2.5000000000000004, x2 = 2.500000000000001, dx = 0.0008969929332244743, expected = 0.4592603818109308)
+
+Float64 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:37
+  Expression: a.fields.rho == g.rho
+   Evaluated: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:37
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:38
+  Expression: maximum(abs, a.fields.E[1] - g.E) <= 32 * eps(T)
+   Evaluated: 0.4592603818109308 <= 7.105427357601002e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:38
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:39
+  Expression: abs((Float64(x1) - g.left) - dx) <= 8 * eps(T)
+   Evaluated: 0.0008969929332244743 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:39
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:40
+  Expression: abs((Float64(x2) - g.right) + dx) <= 8 * eps(T)
+   Evaluated: 0.0008969929332244743 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:40
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:41
+  Expression: b.fields.rho == -(g.rho)
+   Evaluated: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == [-0.0, -0.0, -1.0, 1.0, -0.0, -0.0, -0.0, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:41
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+probe (T = Float64, proper = false, mode = :adjacent, x0 = 2.5000000000000004, x = 2.500896992933225, v = 0.02870377386318318, E2 = 0.0, E3 = 0.4592603818109309)
+
+Float64 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:61
+  Expression: abs(x - g.left) <= 8 * eps(T)
+   Evaluated: 0.0008969929332245385 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:61
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=false adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:62
+  Expression: abs(v) <= 8 * eps(T)
+   Evaluated: 0.02870377386318318 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:62
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+pair (T = Float64, proper = true, mode = :exact, rho = [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926038181093076, x1 = 2.500896969839165, x2 = 2.4991030301608346, dx = 0.0008969698391654919, expected = 0.4592603818109307)
+probe (T = Float64, proper = true, mode = :exact, x0 = 2.4999999999999996, x = 2.4999999999999996, v = 0.0, E2 = 0.0, E3 = 0.45926038181093076)
+pair (T = Float64, proper = true, mode = :adjacent, rho = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], E = 0.0, x1 = 2.5000000000000004, x2 = 2.500000000000001, dx = 0.0008969698391654922, expected = 0.4592603818109308)
+
+Float64 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:37
+  Expression: a.fields.rho == g.rho
+   Evaluated: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:37
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:38
+  Expression: maximum(abs, a.fields.E[1] - g.E) <= 32 * eps(T)
+   Evaluated: 0.4592603818109308 <= 7.105427357601002e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:38
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:39
+  Expression: abs((Float64(x1) - g.left) - dx) <= 8 * eps(T)
+   Evaluated: 0.0008969698391654922 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:39
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:40
+  Expression: abs((Float64(x2) - g.right) + dx) <= 8 * eps(T)
+   Evaluated: 0.0008969698391654922 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:40
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:41
+  Expression: b.fields.rho == -(g.rho)
+   Evaluated: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] == [-0.0, -0.0, -1.0, 1.0, -0.0, -0.0, -0.0, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_pair(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:41
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:68 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+probe (T = Float64, proper = true, mode = :adjacent, x0 = 2.5000000000000004, x = 2.500896969839166, v = 0.028700818166065508, E2 = 0.0, E3 = 0.4592603818109309)
+
+Float64 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:61
+  Expression: abs(x - g.left) <= 8 * eps(T)
+   Evaluated: 0.000896969839165429 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:61
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+
+Float64 proper=true adjacent: Test Failed at <scratch>\r673knot\device_knot.jl:62
+  Expression: abs(v) <= 8 * eps(T)
+   Evaluated: 0.028700818166065508 <= 1.7763568394002505e-15
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] test_probe(T::Type, g::@NamedTuple{h::Float64, left::Float64, right::Float64, mid::Rational{BigInt}, nodes::Tuple{Int64, Int64}, rho::Vector{Float64}, E::Vector{Float64}}, proper::Bool, mode::Symbol)
+     @ Main.KnotDevice <scratch>\r673knot\device_knot.jl:62
+   [3] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:69 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r673knot\device_knot.jl:67 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r673knot\device_knot.jl:65
+Test Summary:                           | Pass  Fail  Total   Time
+Two sides of a represented NGP midpoint |   60    28     88  38.6s
+  Float32 proper=false exact            |   11           11  17.9s
+  Float32 proper=false adjacent         |    4     7     11   1.0s
+  Float32 proper=true exact             |   11           11   6.9s
+  Float32 proper=true adjacent          |    4     7     11   0.1s
+  Float64 proper=false exact            |   11           11   7.3s
+  Float64 proper=false adjacent         |    4     7     11   0.1s
+  Float64 proper=true exact             |   11           11   5.3s
+  Float64 proper=true adjacent          |    4     7     11   0.1s
+RNG of the outermost testset: Random.Xoshiro(0x324f8a570b1ac637, 0x137280d27712079d, 0x1331d59617747343, 0x7bbb3bac822f13b7, 0x2ebeda7474e0a75e)
+ERROR: LoadError: Some tests did not pass: 60 passed, 28 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r673knot\device_knot.jl:1
+exit = 1

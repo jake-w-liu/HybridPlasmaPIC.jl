@@ -1,0 +1,35 @@
+[testset] depth=2 seconds=11.2 compile=7.2 name=Public periodic CUDA coupling Float32 (5,)
+[testset] depth=2 seconds=9.0 compile=5.0 name=Public periodic CUDA coupling Float32 (2, 5)
+[testset] depth=2 seconds=9.0 compile=5.0 name=Public periodic CUDA coupling Float32 (3, 2, 4)
+[testset] depth=2 seconds=8.6 compile=4.8 name=Public periodic CUDA coupling Float64 (5,)
+[testset] depth=2 seconds=9.0 compile=4.9 name=Public periodic CUDA coupling Float64 (2, 5)
+[testset] depth=2 seconds=9.0 compile=4.6 name=Public periodic CUDA coupling Float64 (3, 2, 4)
+[testset] depth=1 seconds=74.9 compile=38.5 name=device/cuda_coupling.jl
+[testset] depth=3 seconds=14.1 compile=11.1 name=Float32 proper=false exact
+[testset] depth=3 seconds=8.2 compile=4.7 name=Float32 proper=true exact
+[testset] depth=3 seconds=8.2 compile=5.4 name=Float64 proper=false exact
+[testset] depth=3 seconds=7.0 compile=3.7 name=Float64 proper=true exact
+[testset] depth=2 seconds=37.9 compile=24.9 name=Two sides of a represented NGP midpoint
+[testset] depth=1 seconds=38.1 compile=25.0 name=device/cuda_ngp_midpoints.jl
+[testset] depth=2 seconds=23.5 compile=16.5 name=Electrostatic whole and fractional turns
+[testset] depth=2 seconds=73.5 compile=54.0 name=Boris midpoint and endpoint over complete turns
+[testset] depth=2 seconds=2.8 compile=2.6 name=Short Float32 flights on either side of the seam
+[testset] depth=1 seconds=107.0 compile=80.1 name=device/cuda_periodic_drift.jl
+[testset] depth=2 seconds=1.6 compile=1.1 name=Spline support and work Float32 NGP()
+[testset] depth=2 seconds=2.1 compile=1.4 name=Spline support and work Float32 CIC()
+[testset] depth=2 seconds=1.7 compile=1.1 name=Spline support and work Float32 TSC()
+[testset] depth=2 seconds=1.6 compile=0.9 name=Spline support and work Float32 PCS()
+[testset] depth=2 seconds=2.0 compile=1.4 name=Spline support and work Float64 NGP()
+[testset] depth=2 seconds=1.6 compile=0.9 name=Spline support and work Float64 CIC()
+[testset] depth=2 seconds=1.6 compile=0.9 name=Spline support and work Float64 TSC()
+[testset] depth=2 seconds=1.7 compile=1.0 name=Spline support and work Float64 PCS()
+[testset] depth=2 seconds=4.0 compile=1.9 name=Last CUDA block and periodic spline anchors near the index limit
+[testset] depth=2 seconds=1.5 compile=0.9 name=D1 charge and particle work 2 CIC()
+[testset] depth=2 seconds=1.0 compile=1.0 name=Boris, winding and motion reductions 1 Float64
+[testset] depth=2 seconds=1.9 compile=1.5 name=Boris, winding and motion reductions 3 Float32
+[testset] depth=2 seconds=2.4 compile=1.6 name=Resident Float64 gathers preserve the range of weighted fields
+[testset] depth=1 seconds=30.8 compile=21.1 name=device/cuda_primitives.jl
+[testset] depth=0 seconds=251.2 compile=165.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4453   4453  4m11.2s
+exit = 0

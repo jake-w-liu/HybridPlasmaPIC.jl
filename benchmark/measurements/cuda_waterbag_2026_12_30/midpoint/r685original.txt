@@ -1,0 +1,40 @@
+Lines with failing expressions, summary and exit from the prior CPU run.
+  Expression: gather_scalar!(similar(expected), field, p, g, NGP()) == expected
+  Expression: all((==)(expected), gather_vector!(map(similar, p.v), (field, field, field), p, g, NGP()))
+  Expression: [HybridPlasmaPIC._electron_ion_node(p, g, i) for i = eachindex(points)] == nodes
+  Expression: [mod((only(t)).base, n) + 1 for t = HybridPlasmaPIC._ec_stencil_receipt(p, g, NGP())] == nodes
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: ≈(density, multiplicity ./ h, rtol = 2 * eps(T))
+  Expression: gather_scalar!(similar(expected), field, p, g, NGP()) == expected
+  Expression: all((==)(expected), gather_vector!(map(similar, p.v), (field, field, field), p, g, NGP()))
+  Expression: [HybridPlasmaPIC._electron_ion_node(p, g, i) for i = eachindex(points)] == nodes
+  Expression: [mod((only(t)).base, n) + 1 for t = HybridPlasmaPIC._ec_stencil_receipt(p, g, NGP())] == nodes
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: ≈(density, multiplicity ./ h, rtol = 2 * eps(T))
+  Expression: gather_scalar!(similar(expected), field, p, g, NGP()) == expected
+  Expression: all((==)(expected), gather_vector!(map(similar, p.v), (field, field, field), p, g, NGP()))
+  Expression: [HybridPlasmaPIC._electron_ion_node(p, g, i) for i = eachindex(points)] == nodes
+  Expression: [mod((only(t)).base, n) + 1 for t = HybridPlasmaPIC._ec_stencil_receipt(p, g, NGP())] == nodes
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: ≈(density, multiplicity ./ h, rtol = 2 * eps(T))
+  Expression: gather_scalar!(similar(expected), field, p, g, NGP()) == expected
+  Expression: all((==)(expected), gather_vector!(map(similar, p.v), (field, field, field), p, g, NGP()))
+  Expression: [HybridPlasmaPIC._electron_ion_node(p, g, i) for i = eachindex(points)] == nodes
+  Expression: [mod((only(t)).base, n) + 1 for t = HybridPlasmaPIC._ec_stencil_receipt(p, g, NGP())] == nodes
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: ≈(density, multiplicity ./ h, rtol = 2 * eps(T))
+  Expression: gather_scalar!(similar(expected), field, p, g, NGP()) == expected
+  Expression: all((==)(expected), gather_vector!(map(similar, p.v), (field, field, field), p, g, NGP()))
+  Expression: [HybridPlasmaPIC._electron_ion_node(p, g, i) for i = eachindex(points)] == nodes
+  Expression: [mod((only(t)).base, n) + 1 for t = HybridPlasmaPIC._ec_stencil_receipt(p, g, NGP())] == nodes
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: scatter(similar(field), p, p.weight, g, NGP()) == multiplicity
+  Expression: ≈(density, multiplicity ./ h, rtol = 2 * eps(T))
+Test Summary:                                                         | Pass  Fail  Total  Time
+Physical nearest nodes on both sides of periodic midpoints in Float32 |   10    35     45  3.0s
+ERROR: LoadError: Some tests did not pass: 10 passed, 35 failed, 0 errored, 0 broken.
+exit = 1

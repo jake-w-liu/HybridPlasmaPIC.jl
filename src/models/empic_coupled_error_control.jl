@@ -852,7 +852,7 @@ function _ec_stencil_receipt(ps, g, shape)
     return [
         ntuple(d -> begin
             coordinate = _particle_cell_position(ps, g, d, p)
-            base, weights = _stencil1d(shape, coordinate)
+            base, weights = _particle_stencil(shape, ps, g, d, p)
             (coordinate = coordinate, base = base, weights = weights)
         end, D) for p in eachindex(ps.weight)
     ]

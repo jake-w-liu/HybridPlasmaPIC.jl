@@ -4,6 +4,46 @@
 @inline _ch_zero(x::Float32) = _ch_bits(x) == 0
 @inline _ch_supported(x::Float32) = _ch_bits(x) == 0 || 0x00800000 <= _ch_bits(x) < 0x7f800000
 
+# Native NGP checkpoints written before physical midpoint comparisons
+# carry no chart tag. Preserve their arithmetic through replay and continuation.
+struct _CXKernelNGP
+    rounded::Bool
+end
+_cx_native_ngp(st) = st.shape isa _CH.NGP && !_cx_compensated(st.configuration)
+_cx_kernel_shape(st) = _cx_native_ngp(st) ? _CXKernelNGP(st.rounded_ngp) : st.shape
+_cx_ngp_configuration(st, c, rounded = st.rounded_ngp) =
+    _cx_native_ngp(st) && !rounded ? (; c..., ngp = :physical_midpoint) : c
+
+function _cx_saved_ngp(st, s)
+    s isa NamedTuple && haskey(s, :configuration) && s.configuration isa NamedTuple ||
+        throw(ArgumentError("missing CUDA Cartesian checkpoint configuration"))
+    return _cx_native_ngp(st) && !haskey(s.configuration, :ngp)
+end
+
+# The stepper is locked. Publish a new policy only after all checks have passed.
+function _cx_ngp_scope(f, st, rounded)
+    previous = st.rounded_ngp
+    st.rounded_ngp = rounded
+    try
+        return f()
+    finally
+        st.rounded_ngp = previous
+    end
+end
+
+# RN division can turn a position just below a midpoint into an
+# apparent tie. Compare in physical units. Rounding downward retains
+# the sign even for a negative gap smaller than one subnormal.
+@inline function _cx_ngp_node(x, dx, s, a, rounded = false)
+    r = CUDA.sub_rn(s, a)
+    up = if !rounded && r == oftype(r, 0.5)
+        CUDA.fma_rm(-(Float64(a) + 0.5), Float64(dx), Float64(x)) >= 0.0
+    else
+        r >= oftype(r, 0.5)
+    end
+    return unsafe_trunc(Int, a) + Int(up)
+end
+
 @inline _cx_weights(::_CH.NGP, s, a, r) = (a + Int(r >= oftype(r, 0.5)), (one(s),))
 @inline _cx_weights(::_CH.CIC, s, a, r) = (a, _CH._cic_weights(s, a, _CUDARNOps()))
 @inline function _cx_weights(::_CH.TSC, s, a, r)
@@ -114,6 +154,10 @@ end
         if !(isfinite(s) && 0 <= a <= n[d])
             _ch_flag!(status, 3, p, d)
             s = a = zero(s)
+        end
+        if shape isa _CXKernelNGP || (shape isa _CH.NGP && !(x[d] isa NamedTuple))
+            rounded = shape isa _CXKernelNGP && shape.rounded
+            return _cx_ngp_node(@inbounds(x[d][p]), dx[d], s, a, rounded), (one(s),)
         end
         _cx_weights(shape, s, unsafe_trunc(Int, a), CUDA.sub_rn(s, a))
     end

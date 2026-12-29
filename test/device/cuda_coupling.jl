@@ -94,6 +94,32 @@ end
     end
 end
 
+@testset "NGP resolves physical midpoints before quotient rounding in $T" for T in
+                                                                              (Float32, Float64)
+    Q = Rational{BigInt}
+    for (n, L) in ((8, 8nextfloat(one(T))), (8, T(8)), (7, one(T)), (11, T(0.1)), (13, T(1.5)))
+        g = FourierGrid((n,), (L,))
+        h = only(g.dx)
+        points = T[]
+        for j = -2n:2n, turn in (-1, 0, 1)
+            x = T((Q(j) + 1 // 2) * Q(h) + turn * Q(L))
+            append!(points, (prevfloat(x), x, nextfloat(x)))
+        end
+        push!(points, zero(T), -zero(T), L, -L, floatmax(T), -floatmax(T))
+        p = ParticleSet{1,T}(length(points))
+        p.x[1] .= points
+        nodes = [mod(floor(Int, mod(Q(x), Q(L)) / Q(h) + 1 // 2), n) + 1 for x in points]
+        ps = dev(p)
+        f = dev(T.(1:n))
+        grid = similar(f)
+        out = ntuple(_ -> dev(zeros(T, length(points))), 3)
+        @test Array(gather_scalar!(out[1], f, ps, g, NGP())) == T.(nodes)
+        @test all(a -> Array(a) == T.(nodes), gather_vector!(out, (f, f, f), ps, g, NGP()))
+        deposit_scalar!(grid, ps, dev(ones(T, length(points))), g, NGP())
+        @test Array(grid) == T[count(==(j), nodes) for j = 1:n]
+    end
+end
+
 @testset "CUDA coupling on the negative side of the seam $T $n" for T in (Float32, Float64),
     n in ((5,), (5, 3), (5, 3, 2))
 

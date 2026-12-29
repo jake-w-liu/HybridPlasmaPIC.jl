@@ -52,7 +52,7 @@ function gather_scalar!(
     n = g.n
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     @inbounds for (p, oi) in enumerate(eachindex(out))
-        st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
         acc = zero(T)
         for c in stamp
             o = Tuple(c)
@@ -267,7 +267,7 @@ function _gather_vector!(
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     output_indices = zip(eachindex(out[1]), eachindex(out[2]), eachindex(out[3]))
     @inbounds for (p, oi) in enumerate(output_indices)
-        st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
         ax, ay, az = _gather_vector_stencil(st, n, stamp, T, Val(:periodic), complete) do idx
             (field[1][idx...], field[2][idx...], field[3][idx...])
         end

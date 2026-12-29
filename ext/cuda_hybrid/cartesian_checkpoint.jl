@@ -12,7 +12,7 @@ function _ch_checkpoint_scatter!(st::_CartesianHybrid, label, ps, raw = st.work.
         ps.weight,
         st.g.dx,
         st.g.n,
-        st.shape,
+        _cx_kernel_shape(st),
     )
 end
 
@@ -113,7 +113,11 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T
     _cx_mixture(c) && (keys = _CH_FRICTION_SNAPSHOT_KEYS)
     _cx_compensated(c) && !_cx_cgl(c) && (keys = (keys..., :offsets))
     _ch_keys(s, keys)
-    configuration = _ch_fft_configuration(st, _ch_saved_fourier(s))
+    configuration = _cx_ngp_configuration(
+        st,
+        _ch_fft_configuration(st, _ch_saved_fourier(s)),
+        _cx_saved_ngp(st, s),
+    )
     s.integrator === (cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian) &&
         s.schema === _cx_schema(c) &&
         (
@@ -230,7 +234,7 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species; cyclic_B = nothing)
             integrator = cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian,
             schema = _cx_schema(st.configuration),
             policy = st.last_policy,
-            configuration = _ch_fft_configuration(st),
+            configuration = _cx_ngp_configuration(st, _ch_fft_configuration(st)),
             metadata = metadata,
             initialized = st.initialized,
             primed = st.primed,
@@ -315,8 +319,10 @@ function _cx_restore!(
         end
         _cx_field_values(st, st.candidate)
         populations = _cx_checkpoint_rows(st, rows, motion)
-        _cx_replay_charges!(st, populations, st.candidate)
-        s.primed || _ch_replay_initial_velocity!(st, populations, st.candidate, st.g.volume)
+        _cx_ngp_scope(st, _cx_saved_ngp(st, s)) do
+            _cx_replay_charges!(st, populations, st.candidate)
+            s.primed || _ch_replay_initial_velocity!(st, populations, st.candidate, st.g.volume)
+        end
         if _cx_live(st.configuration)
             foreach(copyto!, _cx_opening_arrays(st.candidate.opening), _cx_opening_arrays(s.opening))
         end
@@ -334,6 +340,7 @@ function _cx_restore!(
             s.policy,
         )
     end
+    st.rounded_ngp = _cx_saved_ngp(st, s)
     st.fourier.legacy[] = legacy
     return _cx_commit!(st, prepared...)
 end

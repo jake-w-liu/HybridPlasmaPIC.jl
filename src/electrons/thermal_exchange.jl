@@ -240,8 +240,7 @@ end
 # Match the canonical nearest-node stencil, including its ties-up and periodic
 # policies. The existing ion-ion floor-cell bins deliberately stay unchanged.
 function _electron_ion_node(ps::ParticleSet{D}, g, p) where {D}
-    index =
-        ntuple(d -> mod(_stencil1d(NGP(), _particle_cell_position(ps, g, d, p))[1], g.n[d]) + 1, D)
+    index = ntuple(d -> mod(_particle_stencil(NGP(), ps, g, d, p)[1], g.n[d]) + 1, D)
     return LinearIndices(g.n)[index...]
 end
 

@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.4.1"
+pathof(HybridPlasmaPIC) = "<scratch>\\r682-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(T = Float32, model = :classical, mode = "read")
+(T = Float32, model = :signed, mode = "read")
+(T = Float32, model = :proper, mode = "read")
+(T = Float32, model = :hybrid, mode = "read")
+(T = Float32, model = :camcl, mode = "read")
+(T = Float64, model = :classical, mode = "read")
+(T = Float64, model = :signed, mode = "read")
+(T = Float64, model = :proper, mode = "read")
+(T = Float64, model = :hybrid, mode = "read")
+(T = Float64, model = :camcl, mode = "read")
+Test Summary:                                      | Pass  Total     Time
+NGP prior openings, both formats and continuations |  196    196  1m16.9s
+exit = 0

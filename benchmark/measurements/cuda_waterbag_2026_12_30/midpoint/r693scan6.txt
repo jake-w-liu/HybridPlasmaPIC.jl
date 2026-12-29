@@ -1,0 +1,17 @@
+VERSION = v"1.13.6"
+pkgversion(CUDA) = v"6.6.0"
+pathof(HybridPlasmaPIC) = "<scratch>\\r693-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(T = Float32, total = 6072, ties = 368, negzero = 0, old = 649, large = 0, wrong = 0)
+(T = Float64, total = 7191, ties = 396, negzero = 4, old = 947, large = 414, wrong = 0)
+Test Summary:                                      | Pass  Total  Time
+NGP primary coordinate candidates versus rationals |    3      3  1.2s
+(T = Float32, total = 6072, ties = 368, negzero = 0, old = 649, large = 0, wrong = 0)
+(T = Float32, n = 6072, old = 649, new = 0)
+Test Summary:                                    | Pass  Total  Time
+Native NGP node and old tie policy on the device |    3      3  2.6s
+(T = Float64, total = 7191, ties = 396, negzero = 4, old = 947, large = 414, wrong = 0)
+(T = Float64, n = 7191, old = 947, new = 0)
+Test Summary:                                    | Pass  Total  Time
+Native NGP node and old tie policy on the device |    3      3  0.5s
+exit = 0

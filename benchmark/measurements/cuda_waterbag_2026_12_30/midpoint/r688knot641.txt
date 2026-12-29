@@ -1,0 +1,20 @@
+backend (VERSION = v"1.13.5", threads = 1, blas = 1, source = "<scratch>\\r682-src\\src\\HybridPlasmaPIC.jl", cuda = v"6.4.1", driver = v"13.2.0", runtime = v"13.4.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+pair (T = Float32, proper = false, mode = :exact, rho = Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926028f0, x1 = 2.5008967f0, x2 = 2.499103f0, dx = 0.000896992933224474, expected = 0.4592603818109307)
+probe (T = Float32, proper = false, mode = :exact, x0 = 2.4999998f0, x = 2.4999998f0, v = 0.0f0, E2 = 0.0f0, E3 = 0.45926034f0)
+pair (T = Float32, proper = false, mode = :adjacent, rho = Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926037f0, x1 = 2.5008972f0, x2 = 2.4991035f0, dx = 0.0008969930401543642, expected = 0.4592604365590345)
+probe (T = Float32, proper = false, mode = :adjacent, x0 = 2.5000002f0, x = 2.5000002f0, v = 0.0f0, E2 = 0.0f0, E3 = 0.4592604f0)
+pair (T = Float32, proper = true, mode = :exact, rho = Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926028f0, x1 = 2.5008967f0, x2 = 2.499103f0, dx = 0.0008969698391654919, expected = 0.4592603818109307)
+probe (T = Float32, proper = true, mode = :exact, x0 = 2.4999998f0, x = 2.4999998f0, v = 0.0f0, E2 = 0.0f0, E3 = 0.45926034f0)
+pair (T = Float32, proper = true, mode = :adjacent, rho = Float32[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926037f0, x1 = 2.5008972f0, x2 = 2.4991035f0, dx = 0.0008969699460871233, expected = 0.4592604365590345)
+probe (T = Float32, proper = true, mode = :adjacent, x0 = 2.5000002f0, x = 2.5000002f0, v = 0.0f0, E2 = 0.0f0, E3 = 0.4592604f0)
+pair (T = Float64, proper = false, mode = :exact, rho = [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926038181093076, x1 = 2.500896992933224, x2 = 2.4991030070667755, dx = 0.000896992933224474, expected = 0.4592603818109307)
+probe (T = Float64, proper = false, mode = :exact, x0 = 2.4999999999999996, x = 2.4999999999999996, v = 0.0, E2 = 0.0, E3 = 0.45926038181093076)
+pair (T = Float64, proper = false, mode = :adjacent, rho = [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.4592603818109309, x1 = 2.500896992933225, x2 = 2.4991030070667763, dx = 0.0008969929332244743, expected = 0.4592603818109308)
+probe (T = Float64, proper = false, mode = :adjacent, x0 = 2.5000000000000004, x = 2.5000000000000004, v = 0.0, E2 = 0.0, E3 = 0.4592603818109309)
+pair (T = Float64, proper = true, mode = :exact, rho = [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.45926038181093076, x1 = 2.500896969839165, x2 = 2.4991030301608346, dx = 0.0008969698391654919, expected = 0.4592603818109307)
+probe (T = Float64, proper = true, mode = :exact, x0 = 2.4999999999999996, x = 2.4999999999999996, v = 0.0, E2 = 0.0, E3 = 0.45926038181093076)
+pair (T = Float64, proper = true, mode = :adjacent, rho = [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0], E = 0.4592603818109309, x1 = 2.500896969839166, x2 = 2.4991030301608355, dx = 0.0008969698391654922, expected = 0.4592603818109308)
+probe (T = Float64, proper = true, mode = :adjacent, x0 = 2.5000000000000004, x = 2.5000000000000004, v = 0.0, E2 = 0.0, E3 = 0.4592603818109309)
+Test Summary:                           | Pass  Total   Time
+Two sides of a represented NGP midpoint |   88     88  31.8s
+exit = 0

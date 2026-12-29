@@ -44,6 +44,12 @@ transport. The example supplies no general stability or accuracy bound.
 
 ## Cartesian collisionless motion
 
+Native Cartesian NGP now resolves [physical midpoints](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/README.md)
+before assigning the nearest node. Older NGP records lacking the
+`ngp = :physical_midpoint` configuration entry keep their original
+rounded-quotient rule during restore and continuation. This change
+does not alter the compensated coordinate policy.
+
 A nonzero [CIC displacement](../benchmark/measurements/cuda_explicit_cic_2026_12_29/README.md) that vanishes
 in the cell coordinate can still carry ordinary charge. The solver
 rejects that stencil before publication. Finite pair replay also

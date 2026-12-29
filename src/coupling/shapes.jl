@@ -147,6 +147,58 @@ Base.@propagate_inbounds @inline function _particle_cell_position(
     return _periodic_cell_position(x, g.L[d], g.dx[d])
 end
 
+Base.@propagate_inbounds @inline _particle_stencil(shape, ps, g, d, p) =
+    _stencil1d(shape, _particle_cell_position(ps, g, d, p))
+
+# At a false half tie the exact gap may be smaller than the least
+# subnormal. With nearest rounding its negative sign still survives.
+@inline function _ngp_primary_node(x, h)
+    s = x / h
+    # Above 2^23 a Float32 quotient has no fractional bit, and
+    # above 2^24 even the nearest integer may be unrepresentable.
+    if s isa Float32 && s >= 0x1p23
+        return _ngp_primary_node(Float64(x), Float64(h))
+    elseif s >= 0x1p52
+        return floor(Int, _exact_rational(x) / _exact_rational(h) + 1 // 2)
+    end
+    a = floor(s)
+    r = s - a
+    up = if r == oftype(r, 0.5)
+        !signbit(fma(-(Float64(a) + 0.5), Float64(h), Float64(x)))
+    else
+        r > oftype(r, 0.5)
+    end
+    return Int(a) + Int(up)
+end
+
+@inline function _ngp_periodic_node(x, L, h)
+    z = 0 <= x < L ? x : rem(x, L)
+    z >= 0 && return _ngp_primary_node(z, h)
+    # L + rem(x,L) may itself round to the wrong side. Keep the
+    # remainder until comparison with the represented physical knot.
+    u, v = _eft_two_sum(Float64(L), Float64(z))
+    iszero(v) && return _ngp_primary_node(u, Float64(h))
+    a = floor(u / Float64(h))
+    gap = fma(-(a + 0.5), Float64(h), u)
+    if a >= 0x1p52 || gap == -v
+        Q = _exact_rational
+        return floor(Int, (Q(L) + Q(z)) / Q(h) + 1 // 2)
+    end
+    return Int(a) + Int(gap > -v)
+end
+
+Base.@propagate_inbounds @inline function _particle_stencil(
+    ::NGP,
+    ps::ParticleSet{D,T},
+    g::FourierGrid{D,T},
+    d::Int,
+    p::Int,
+) where {D,T<:Union{Float32,Float64}}
+    x = ps.x[d][p]
+    isfinite(x) || throw(ArgumentError("particle position x[$d][$p] must be finite"))
+    return _ngp_periodic_node(x, g.L[d], g.dx[d]), (one(T),)
+end
+
 function _validate_particle_positions(ps::ParticleSet{D}) where {D}
     _check_particle_storage_axes(ps)
     @inbounds for p in eachindex(ps.weight), d = 1:D

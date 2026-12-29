@@ -27,10 +27,11 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     supply === nothing || (inventory = (inventory..., :pair_source))
     photo === nothing || (inventory = (inventory..., :photo_source))
     _ch_keys(s, inventory)
+    configuration = _cx_ngp_configuration(st, c, _cx_saved_ngp(st, s))
     s.integrator === :cuda_electrostatic_cartesian &&
         s.schema === _cex_schema(c) &&
-        typeof(s.configuration) === typeof(c) &&
-        isequal(s.configuration, c) &&
+        typeof(s.configuration) === typeof(configuration) &&
+        isequal(s.configuration, configuration) &&
         s.phase === _cex_phase(c) &&
         s.initialized === true ||
         throw(ArgumentError("CUDA electrostatic checkpoint configuration, family or phase differs"))
@@ -117,7 +118,7 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
         saved = (
             integrator = :cuda_electrostatic_cartesian,
             schema = _cex_schema(st.configuration),
-            configuration = st.configuration,
+            configuration = _cx_ngp_configuration(st, st.configuration),
             phase = _cex_phase(st.configuration),
             initialized = st.initialized,
             time = st.time,
@@ -278,7 +279,9 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
             _cex_check_growth(st, rows, motion, phase, before, stock, s.time, s.step)
             before
         end
-        _cex_replay!(st, rows, motion, s)
+        _cx_ngp_scope(st, _cx_saved_ngp(st, s)) do
+            _cex_replay!(st, rows, motion, s)
+        end
         _cex_prepare(
             st,
             rows,
@@ -293,6 +296,7 @@ function _cex_restore!(st::_CartesianES{T,P}, species, s) where {T,P}
             bath_prior_weight,
         )
     end
+    st.rounded_ngp = _cx_saved_ngp(st, s)
     return _cex_publish!(st, prepared)
 end
 

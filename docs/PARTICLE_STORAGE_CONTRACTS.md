@@ -174,15 +174,21 @@ periodic images and the index arithmetic at the Int32 limit.
 
 ## Shape stencils: NGP nearest node
 
-NGP picks the nearest node with ties going to the larger index, deposits and
-gathers with unit weight, then wraps the periodic index. The shared helper is
-`_ngp_node(s) = round(s, RoundNearestTiesUp)` in `src/coupling/shapes.jl`. It
-rounds directly rather than computing `floor(s + 0.5)`, whose extra rounding can
-push a coordinate just below a tie onto the next node. CPU scalar and vector
-gather, deposition and moments share this stencil, and the Metal extension
-uses the same conversion. CIC and TSC keep their own weights and tie rules.
+NGP deposits and gathers with unit weight. At an exact midpoint
+it chooses the larger node index before periodic wrapping. On
+a Fourier grid the reference is the represented periodic image
+divided by the represented cell width, evaluated exactly for
+the nearest-node decision. Rounding the quotient first can
+erase which side of the midpoint the particle occupies.
 
-Tests: `test/coupling/shapes.jl`, `test/coupling/deposit.jl`, `test/device/metal_particles.jl`.
+CPU scalar and vector gathers, deposits, moments, and electron-ion
+collision assignments share the comparison. [Physical CUDA checks](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/README.md)
+cover standalone coupling and native Cartesian steppers. New native
+NGP records store `ngp = :physical_midpoint` in their configuration.
+Older records preserve the previous rounded-quotient policy through
+continuation and republication. For already normalized coordinates
+`_ngp_node(s)` uses nearest rounding with upward ties. The standalone
+Metal path still needs physical midpoint verification.
 
 ## Collision storage
 

@@ -2925,6 +2925,16 @@ Each release passed 58 checks on one GPU. The independent review
 also reproduced the recorded wave reduction. P15 has scoped
 single-device evidence. Multi-rank science and scaling remain open.
 
+P12 and P14, A260 and A266. [Native NGP](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/README.md)
+could put two opposite charges at one node, erasing the electric
+field. The physical comparison removed 28 pair failures per CUDA
+release. A second CPU review found a missing integer above 2²⁴.
+The CPU group passed 2,918 checks after widening large quotients.
+Both device suites for coupling, midpoints, drift and primitives
+passed 4,453 checks each. Historical native CUDA records passed
+196 replay checks per release. Standalone Metal and negative
+spline images require separate follow-up.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

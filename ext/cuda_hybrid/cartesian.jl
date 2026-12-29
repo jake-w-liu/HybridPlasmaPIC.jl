@@ -34,6 +34,7 @@ mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
     const device::CUDA.CuDevice
     const stream::CUDA.CuStream
     const busy::Threads.Atomic{Bool}
+    rounded_ngp::Bool
     initialized::Bool
     primed::Bool
     time::T
@@ -501,6 +502,7 @@ function _cx_stepper(
                 Threads.Atomic{Bool}(false),
                 false,
                 false,
+                false,
                 zero(T),
                 0,
                 zero(T),
@@ -642,7 +644,7 @@ function _cx_moments!(st, n, ui, drag, species, positions, velocities)
             ps.weight,
             st.g.dx,
             st.g.n,
-            st.shape,
+            _cx_kernel_shape(st),
         )
         accumulate! = eltype(n) === Float32 ? _cx_accumulate32! : _ch_accumulate!
         _ch_launch!(st, "moments", accumulate!, length(n), out, raw, ps.q, st.g.volume)
@@ -793,7 +795,7 @@ function _cx_gather!(st, w, x, f, ion_E)
             x,
             st.g.dx,
             st.g.n,
-            st.shape,
+            _cx_kernel_shape(st),
         )
     end
 end
@@ -891,7 +893,9 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             f = st.candidate
             f.opening === nothing || copyto!(f.pe, st.fields.pe)
             positions = map((ps, m) -> _cx_chart(st, ps.x, m, :accepted), rows, motion)
-            _cx_endpoint!(st, f, rows, positions, map(ps -> ps.v, rows))
+            _cx_ngp_scope(st, false) do
+                _cx_endpoint!(st, f, rows, positions, map(ps -> ps.v, rows))
+            end
             if f.opening !== nothing
                 foreach(copyto!, _cx_opening_arrays(f.opening), _cx_opening_arrays(f))
             elseif f.gyrotropic !== nothing
@@ -900,6 +904,7 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             CUDA.synchronize(st.stream)
             (rows, Tuple[_cx_binding(ps) for ps in rows], motion, zero(T), 0, zero(T))
         end
+        st.rounded_ngp = false
         st.fourier.legacy[] = false
         return _cx_commit!(st, prepared...)
     finally

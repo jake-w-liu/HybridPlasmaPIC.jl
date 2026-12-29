@@ -136,7 +136,7 @@ function _deposit_moments_kernel!(
     emask = (one(UInt64) << K) - one(UInt64)
     lmask = zero(UInt64)
     @inbounds for p in particles
-        st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
         # Tuple maps unroll over heterogeneous factor tuples; values share type T.
         vals = map(factors -> _moment_factor_product(factors, p), factorss)::NTuple{K,T}
         if checked
@@ -207,7 +207,7 @@ function _deposit_scalar_kernel!(
     eligible = true
     lost = false
     @inbounds for p in particles
-        st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        st = ntuple(d -> _particle_stencil(shape, ps, g, d, p), D)
         firstvals = first(factors)
         val = firstvals[firstindex(firstvals)+p-1]
         checked && (eligible &= _deposition_exact_operand(val))
