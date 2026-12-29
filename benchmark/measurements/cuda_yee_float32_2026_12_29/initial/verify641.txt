@@ -1,0 +1,150 @@
+(version = v"1.13.5", path = "<scratch>\\hpic-audit215\\src\\HybridPlasmaPIC.jl", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:                                    | Pass  Total   Time
+Float32 represented paths, 2 cells, CIC(), batch |   30     30  22.7s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 2 cells, CIC(), particle |   30     30  2.0s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 2 cells, TSC(), batch |   30     30  3.1s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 2 cells, TSC(), particle |   30     30  1.6s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 2 cells, PCS(), batch |   30     30  4.2s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 2 cells, PCS(), particle |   30     30  1.7s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 8 cells, CIC(), batch |   30     30  0.0s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 8 cells, CIC(), particle |   30     30  0.0s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 8 cells, TSC(), batch |   30     30  0.0s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 8 cells, TSC(), particle |   30     30  0.0s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 8 cells, PCS(), batch |   30     30  0.0s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 8 cells, PCS(), particle |   30     30  0.0s
+Test Summary:                                  | Pass  Total  Time
+Stored Float32 plasma frequency and refinement |   19     19  0.4s
+Test Summary:                                                | Pass  Total  Time
+Float32 staggered vacuum dispersion within the coupled state |    3      3  0.1s
+Test Summary:                     | Pass  Total  Time
+Float32 replay CIC() batch 1 none |   36     36  5.7s
+Test Summary:                             | Pass  Total  Time
+Float32 replay CIC() batch 1 longitudinal |   42     42  3.7s
+Test Summary:                     | Pass  Total  Time
+Float32 replay CIC() batch 2 none |   42     42  4.0s
+Test Summary:                             | Pass  Total  Time
+Float32 replay CIC() batch 2 longitudinal |   48     48  3.2s
+Test Summary:                        | Pass  Total  Time
+Float32 replay CIC() particle 1 none |   36     36  0.8s
+Test Summary:                                | Pass  Total  Time
+Float32 replay CIC() particle 1 longitudinal |   42     42  2.3s
+Test Summary:                        | Pass  Total  Time
+Float32 replay CIC() particle 2 none |   42     42  2.9s
+Test Summary:                                | Pass  Total  Time
+Float32 replay CIC() particle 2 longitudinal |   48     48  2.9s
+Test Summary:                     | Pass  Total  Time
+Float32 replay TSC() batch 1 none |   36     36  1.0s
+Test Summary:                             | Pass  Total  Time
+Float32 replay TSC() batch 1 longitudinal |   42     42  3.2s
+Test Summary:                     | Pass  Total  Time
+Float32 replay TSC() batch 2 none |   42     42  2.5s
+Test Summary:                             | Pass  Total  Time
+Float32 replay TSC() batch 2 longitudinal |   48     48  2.7s
+Test Summary:                        | Pass  Total  Time
+Float32 replay TSC() particle 1 none |   36     36  0.8s
+Test Summary:                                | Pass  Total  Time
+Float32 replay TSC() particle 1 longitudinal |   42     42  1.9s
+Test Summary:                        | Pass  Total  Time
+Float32 replay TSC() particle 2 none |   42     42  2.4s
+Test Summary:                                | Pass  Total  Time
+Float32 replay TSC() particle 2 longitudinal |   48     48  2.6s
+Test Summary:                     | Pass  Total  Time
+Float32 replay PCS() batch 1 none |   36     36  1.4s
+Test Summary:                             | Pass  Total  Time
+Float32 replay PCS() batch 1 longitudinal |   42     42  2.1s
+Test Summary:                     | Pass  Total  Time
+Float32 replay PCS() batch 2 none |   42     42  2.7s
+Test Summary:                             | Pass  Total  Time
+Float32 replay PCS() batch 2 longitudinal |   48     48  3.0s
+Test Summary:                        | Pass  Total  Time
+Float32 replay PCS() particle 1 none |   36     36  0.8s
+Test Summary:                                | Pass  Total  Time
+Float32 replay PCS() particle 1 longitudinal |   42     42  2.2s
+Test Summary:                        | Pass  Total  Time
+Float32 replay PCS() particle 2 none |   42     42  2.6s
+Test Summary:                                | Pass  Total  Time
+Float32 replay PCS() particle 2 longitudinal |   48     48  2.6s
+Test Summary:                                      | Pass  Total  Time
+Float32 sub-ulp transport and seam carry, 1 stages |   45     45  0.4s
+Test Summary:                                      | Pass  Total  Time
+Float32 sub-ulp transport and seam carry, 2 stages |   45     45  0.3s
+Test Summary:                                      | Pass  Total  Time
+Float32 sub-ulp transport and seam carry, 3 stages |   45     45  0.3s
+Test Summary:                                     | Pass  Total  Time
+Float32 phase, charge, offsets and file integrity |   38     38  1.1s
+Test Summary:                                         | Pass  Total  Time
+Float32 signed charge, native range and late rollback |   14     14  3.1s
+Test Summary:                                         | Pass  Total  Time
+Float32 overflow midpoint in the particle certificate |    4      4  0.2s
+Test Summary:                                         | Pass  Total  Time
+Float32 overflow midpoint in the particle certificate |    4      4  0.0s
+Test Summary:                                | Pass  Total  Time
+Four Float32 ulps against the exact rotation |  388    388  1.0s
+Test Summary:                                                       | Pass  Total  Time
+Float32 scalar conversion, scratch aliasing and hidden tiny charges |    8      8  0.3s
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+
+Float32 resident Yee transfers and allocations: Error During Test at <scratch>\hpic-audit215\benchmark\cuda_yee_float32.jl:96
+  Got exception outside of a @test
+  FieldError: type NamedTuple has no field `bytes`, available fields: `value`, `time`, `cpu_bytes`, `cpu_gctime`, `cpu_gcstats`, `gpu_bytes`, `gpu_memtime`, `gpu_memstats`
+  Stacktrace:
+    [1] getproperty
+      @ .\Base_compiler.jl:57 [inlined]
+    [2] (::var"#record##15#record##16")(s::@NamedTuple{value::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{Float32, HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1, Nothing}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1, Nothing}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, gain::Float64, dt::Float32, c::Float32, background_charge::Float32, mean_electric_x::Float32, factors::Tuple{Tuple{Float32, Float32, Float32}}, magnetic_factor::Float32, electric_factor::Float32, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, particle_coordinates::Symbol, subcycles::Int64, fine_dt::Float32, current_correction::Symbol, correction_rtol::Float32}, TSC, @NamedTuple{accepted::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, candidate::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, alternate::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}}, @NamedTuple{rho::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}}, time::Float64, cpu_bytes::Int64, cpu_gctime::Float64, cpu_gcstats::Base.GC_Diff, gpu_bytes::Int64, gpu_memtime::Float64, gpu_memstats::@NamedTuple{alloc_count::Int64, alloc_bytes::Int64, free_count::Int64, free_bytes::Int64, total_time::Float64}})
+      @ Main .\none:-1
+    [3] MappingRF
+      @ .\reduce.jl:98 [inlined]
+    [4] _foldl_impl
+      @ .\reduce.jl:56 [inlined]
+    [5] foldl_impl(op::Base.MappingRF{var"#record##15#record##16", Base.MappingRF{Base.ExtremaMap{typeof(identity)}, Base.BottomRF{typeof(Base._extrema_rf)}}}, nt::Base._InitialValue, itr::Vector{@NamedTuple{value::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{Float32, HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1, Nothing}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1, Nothing}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, gain::Float64, dt::Float32, c::Float32, background_charge::Float32, mean_electric_x::Float32, factors::Tuple{Tuple{Float32, Float32, Float32}}, magnetic_factor::Float32, electric_factor::Float32, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, particle_coordinates::Symbol, subcycles::Int64, fine_dt::Float32, current_correction::Symbol, correction_rtol::Float32}, TSC, @NamedTuple{accepted::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, candidate::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, alternate::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}}, @NamedTuple{rho::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}}, time::Float64, cpu_bytes::Int64, cpu_gctime::Float64, cpu_gcstats::Base.GC_Diff, gpu_bytes::Int64, gpu_memtime::Float64, gpu_memstats::@NamedTuple{alloc_count::Int64, alloc_bytes::Int64, free_count::Int64, free_bytes::Int64, total_time::Float64}}})
+      @ Base .\reduce.jl:46
+    [6] mapfoldl_impl(f::Base.ExtremaMap{typeof(identity)}, op::typeof(Base._extrema_rf), nt::Base._InitialValue, itr::Base.Generator{Vector{@NamedTuple{value::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{Float32, HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1, Nothing}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1, Nothing}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, gain::Float64, dt::Float32, c::Float32, background_charge::Float32, mean_electric_x::Float32, factors::Tuple{Tuple{Float32, Float32, Float32}}, magnetic_factor::Float32, electric_factor::Float32, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, particle_coordinates::Symbol, subcycles::Int64, fine_dt::Float32, current_correction::Symbol, correction_rtol::Float32}, TSC, @NamedTuple{accepted::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, candidate::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, alternate::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}}, @NamedTuple{rho::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}}, time::Float64, cpu_bytes::Int64, cpu_gctime::Float64, cpu_gcstats::Base.GC_Diff, gpu_bytes::Int64, gpu_memtime::Float64, gpu_memstats::@NamedTuple{alloc_count::Int64, alloc_bytes::Int64, free_count::Int64, free_bytes::Int64, total_time::Float64}}}, var"#record##15#record##16"})
+      @ Base .\reduce.jl:42
+    [7] mapfoldl(f::Function, op::Function, itr::Base.Generator{Vector{@NamedTuple{value::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{Float32, HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1, Nothing}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1, Nothing}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, gain::Float64, dt::Float32, c::Float32, background_charge::Float32, mean_electric_x::Float32, factors::Tuple{Tuple{Float32, Float32, Float32}}, magnetic_factor::Float32, electric_factor::Float32, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, particle_coordinates::Symbol, subcycles::Int64, fine_dt::Float32, current_correction::Symbol, correction_rtol::Float32}, TSC, @NamedTuple{accepted::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, candidate::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, alternate::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}}, @NamedTuple{rho::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}}, time::Float64, cpu_bytes::Int64, cpu_gctime::Float64, cpu_gcstats::Base.GC_Diff, gpu_bytes::Int64, gpu_memtime::Float64, gpu_memstats::@NamedTuple{alloc_count::Int64, alloc_bytes::Int64, free_count::Int64, free_bytes::Int64, total_time::Float64}}}, var"#record##15#record##16"}; init::Base._InitialValue)
+      @ Base .\reduce.jl:173
+    [8] mapreduce(f::Function, op::Function, itr::Base.Generator{Vector{@NamedTuple{value::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{Float32, HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1, Nothing}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1, Nothing}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, gain::Float64, dt::Float32, c::Float32, background_charge::Float32, mean_electric_x::Float32, factors::Tuple{Tuple{Float32, Float32, Float32}}, magnetic_factor::Float32, electric_factor::Float32, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, particle_coordinates::Symbol, subcycles::Int64, fine_dt::Float32, current_correction::Symbol, correction_rtol::Float32}, TSC, @NamedTuple{accepted::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, candidate::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, alternate::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}}, @NamedTuple{rho::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}}, time::Float64, cpu_bytes::Int64, cpu_gctime::Float64, cpu_gcstats::Base.GC_Diff, gpu_bytes::Int64, gpu_memtime::Float64, gpu_memstats::@NamedTuple{alloc_count::Int64, alloc_bytes::Int64, free_count::Int64, free_bytes::Int64, total_time::Float64}}}, var"#record##15#record##16"}; kw::@Kwargs{})
+      @ Base .\reduce.jl:306
+    [9] extrema(f::Function, itr::Base.Generator{Vector{@NamedTuple{value::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{Float32, HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1, Nothing}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1, Nothing}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, gain::Float64, dt::Float32, c::Float32, background_charge::Float32, mean_electric_x::Float32, factors::Tuple{Tuple{Float32, Float32, Float32}}, magnetic_factor::Float32, electric_factor::Float32, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, particle_coordinates::Symbol, subcycles::Int64, fine_dt::Float32, current_correction::Symbol, correction_rtol::Float32}, TSC, @NamedTuple{accepted::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, candidate::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, alternate::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}}, @NamedTuple{rho::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}}, time::Float64, cpu_bytes::Int64, cpu_gctime::Float64, cpu_gcstats::Base.GC_Diff, gpu_bytes::Int64, gpu_memtime::Float64, gpu_memstats::@NamedTuple{alloc_count::Int64, alloc_bytes::Int64, free_count::Int64, free_bytes::Int64, total_time::Float64}}}, var"#record##15#record##16"}; kw::@Kwargs{})
+      @ Base .\reduce.jl:798
+   [10] extrema(itr::Base.Generator{Vector{@NamedTuple{value::HybridPlasmaPICCUDAExt._ResidentCUDAYeeEM{Float32, HybridPlasmaPICCUDAExt._CUDAHybridFourier{cuFFT.CuFFTPlan{ComplexF64, ComplexF64, -1, true, 1, 1, Nothing}, cuFFT.CuFFTPlan{ComplexF64, ComplexF64, 1, true, 1, 1, Nothing}}, @NamedTuple{n::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, gain::Float64, dt::Float32, c::Float32, background_charge::Float32, mean_electric_x::Float32, factors::Tuple{Tuple{Float32, Float32, Float32}}, magnetic_factor::Float32, electric_factor::Float32, boundary::Symbol, shape::Symbol, source::Symbol, fields::Symbol, motion::Symbol, gauss_init::Symbol, particle_coordinates::Symbol, subcycles::Int64, fine_dt::Float32, current_correction::Symbol, correction_rtol::Float32}, TSC, @NamedTuple{accepted::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, candidate::@NamedTuple{fields::Vector{HybridPlasmaPICCUDAExt._CYEFields{Float32}}, impulses::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}, alternate::Vector{Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, Tuple{CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 1, CUDACore.DeviceMemory}}}}}, @NamedTuple{rho::CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, impulse::Tuple{CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 1, CUDACore.DeviceMemory}}}}, time::Float64, cpu_bytes::Int64, cpu_gctime::Float64, cpu_gcstats::Base.GC_Diff, gpu_bytes::Int64, gpu_memtime::Float64, gpu_memstats::@NamedTuple{alloc_count::Int64, alloc_bytes::Int64, free_count::Int64, free_bytes::Int64, total_time::Float64}}}, var"#record##15#record##16"}; kw::@Kwargs{})
+      @ Base .\reduce.jl:768
+   [11] record(n::Int64, ppc::Int64, proof::Symbol)
+      @ Main <scratch>\hpic-audit215\benchmark\cuda_yee_float32.jl:85
+   [12] top-level scope
+      @ <scratch>\hpic-audit215\benchmark\cuda_yee_float32.jl:97
+   [13] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [14] macro expansion
+      @ <scratch>\hpic-audit215\benchmark\cuda_yee_float32.jl:100 [inlined]
+   [15] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+   [16] top-level scope
+      @ <scratch>\hpic-audit215\verify.jl:3
+   [17] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+   [18] top-level scope
+      @ <scratch>\hpic-audit215\run.jl:11
+   [19] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [20] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [21] _start()
+      @ Base .\client.jl:577
+Test Summary:                                  | Pass  Error  Total  Time
+Float32 resident Yee transfers and allocations |    9      1     10  4.4s
+RNG of the outermost testset: Random.Xoshiro(0x3d756c712356a691, 0xa29ae397c666c3a6, 0x87f2416e66a54c89, 0x41a3906c615abd34, 0x987a515721409c9c)
+ERROR: LoadError: Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at <scratch>\hpic-audit215\benchmark\cuda_yee_float32.jl:96
+in expression starting at <scratch>\hpic-audit215\verify.jl:3
+in expression starting at <scratch>\hpic-audit215\run.jl:11

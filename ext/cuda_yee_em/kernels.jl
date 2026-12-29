@@ -30,13 +30,18 @@ end
     return center, f, valid && _ch_supported(f) && -0.5 <= f <= 0.5
 end
 
+# One binary64 chart for grid coupling, including charge and trajectory
+# replay. Widen the represented endpoint before taking any quotient.
+@inline _cye_grid_location(shape, x, L, dx, n) =
+    _cye_location(shape, Float64(x), Float64(L), Float64(dx), n)
+
 @inline _cye_tsc_node_weights(f) = _CH._tsc_weights(f, 0, _CUDARNOps())
 @inline _cye_tsc_face_weights(f) = (CUDA.sub_rn(0.5, f), CUDA.add_rn(0.5, f))
 
 @inline function _cye_node_gather(field, i, j, f)
     @inbounds begin
-        a, oka = _cye_product(field[i], CUDA.sub_rn(1.0, f))
-        b, okb = _cye_product(field[j], f)
+        a, oka = _cye_product(Float64(field[i]), CUDA.sub_rn(1.0, f))
+        b, okb = _cye_product(Float64(field[j]), f)
     end
     value = CUDA.add_rn(a, b)
     return value, oka && okb && _ch_supported(value)
@@ -52,9 +57,9 @@ end
 end
 
 @inline function _cye_weighted_gather(field, indices, weights)
-    @inbounds value, valid = _cye_product(field[indices[1]], weights[1])
+    @inbounds value, valid = _cye_product(Float64(field[indices[1]]), weights[1])
     @inbounds for k = 2:length(weights)
-        part, ok = _cye_product(field[indices[k]], weights[k])
+        part, ok = _cye_product(Float64(field[indices[k]]), weights[k])
         value = CUDA.add_rn(value, part)
         valid = valid && ok && _ch_supported(value)
     end
@@ -96,10 +101,20 @@ end
     resolved && okx && oky && okz && okby && okbz
 end
 
+@inline function _cye_forces(shape, E, B, cell, f, n)
+    e, b, resolved = _cye_gather_fields(shape, E, B, cell, f, n)
+    eltype(E[1]) === Float64 && return e, b, resolved
+    electric = map(a -> _cye_store(a, Float32), e)
+    magnetic = map(a -> _cye_store(a, Float32), b)
+    return map(first, electric),
+    map(first, magnetic),
+    resolved && all(last, electric) && all(last, magnetic)
+end
+
 function _cye_pcs_locations!(status, x, L, dx, n, count)
     p = _ch_index()
     if p <= count
-        @inbounds _, _, valid = _cye_location(_CH.PCS(), x[p], L, dx, n)
+        @inbounds _, _, valid = _cye_grid_location(_CH.PCS(), x[p], L, dx, n)
         valid || _ch_flag!(status, 3, p, 0)
     end
     return nothing
@@ -108,12 +123,12 @@ end
 function _cye_gather!(status, Ep, Bp, E, B, x, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
-        @inbounds cell, f, valid = _cye_location(shape, x[p], L, dx, n)
+        @inbounds cell, f, valid = _cye_grid_location(shape, x[p], L, dx, n)
         if !valid
             _ch_flag!(status, 3, p, 0)
             return nothing
         end
-        electric, magnetic, resolved = _cye_gather_fields(shape, E, B, cell, f, n)
+        electric, magnetic, resolved = _cye_forces(shape, E, B, cell, f, n)
         resolved || _ch_flag!(status, 3, p, 1)
         @inbounds for c = 1:3
             Ep[c][p] = electric[c]
@@ -139,6 +154,9 @@ function _cye_boris!(status, out, v, E, B, qm, half, count)
     end
     return nothing
 end
+
+@inline _cye_charge_density(q::Float32, weight, dx) =
+    _cye_charge_density(Float64(q), Float64(weight), Float64(dx))
 
 @inline function _cye_charge_density(q, weight, dx)
     amplitude, resolved = _cye_product(q, weight)
@@ -187,7 +205,7 @@ function _cye_deposit!(status, rho, x, weight, q, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            cell, f, valid = _cye_location(shape, x[p], L, dx, n)
+            cell, f, valid = _cye_grid_location(shape, x[p], L, dx, n)
             _, density, resolved = _cye_charge_density(q, weight[p], dx)
         end
         if !(valid && resolved && _cye_charge!(shape, rho, cell, f, density, n))
@@ -328,11 +346,12 @@ end
     return wrapped, winding, distance, failure
 end
 
-function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, shape, count)
+function _cye_drift_current!(status, xnew, I, x, v, offsets, weight, q, h, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            wrapped, winding, distance, failure = _cye_drift_endpoint(x[p], v[1][p], h, L, dx)
+            wrapped, winding, distance, failure =
+                _cye_drift_endpoint(x[p], v[1][p], h, L, dx, offsets, p)
             if !iszero(failure)
                 _ch_flag!(status, 4, p, failure)
                 return nothing
@@ -344,16 +363,16 @@ function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, shap
                 return nothing
             end
             _ch_zero(amplitude) && return nothing
-            c0, f0, valid0 = _cye_location(shape, x[p], L, dx, n)
-            c1, f1, valid1 = _cye_location(shape, wrapped, L, dx, n)
+            c0, f0, valid0 = _cye_grid_location(shape, x[p], L, dx, n)
+            c1, f1, valid1 = _cye_grid_location(shape, wrapped, L, dx, n)
             c1 += winding * n
             crossed = c1 - c0
             if !(valid0 && valid1 && _cye_crossing(shape, crossed, f0, f1, distance))
                 _ch_flag!(status, 5, p, 2)
                 return nothing
             end
-            vy, oky = _cye_product(v[2][p], h)
-            vz, okz = _cye_product(v[3][p], h)
+            vy, oky = _cye_product(Float64(v[2][p]), Float64(h))
+            vz, okz = _cye_product(Float64(v[3][p]), Float64(h))
             load_y, okl = _cye_product(density, vy)
             load_z, okr = _cye_product(density, vz)
             if !(oky && okz && okl && okr)

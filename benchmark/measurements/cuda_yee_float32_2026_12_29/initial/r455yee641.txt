@@ -1,0 +1,86 @@
+[testset] depth=2 seconds=16.4 compile=13.6 name=A Nyquist charge cannot erase a prescribed Ex
+[testset] depth=2 seconds=3.4 compile=2.9 name=Represented Maxwell stability with one or more intervals
+[testset] depth=2 seconds=4.6 compile=3.6 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, batch
+[testset] depth=2 seconds=3.1 compile=2.5 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true, batch
+[testset] depth=2 seconds=2.0 compile=1.6 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, particle
+[testset] depth=2 seconds=3.5 compile=2.5 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, batch
+[testset] depth=2 seconds=1.1 compile=1.1 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true, batch
+[testset] depth=2 seconds=1.7 compile=1.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, particle
+[testset] depth=2 seconds=4.4 compile=2.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, batch
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true, batch
+[testset] depth=2 seconds=1.7 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, particle
+[testset] depth=2 seconds=4.9 compile=4.1 name=Certified restart CIC() 1 none
+[testset] depth=2 seconds=5.6 compile=4.5 name=Certified restart CIC() 1 longitudinal
+[testset] depth=2 seconds=3.2 compile=3.0 name=Certified restart CIC() 2 none
+[testset] depth=2 seconds=3.7 compile=3.5 name=Certified restart CIC() 2 longitudinal
+[testset] depth=2 seconds=2.3 compile=2.1 name=Certified restart TSC() 1 longitudinal
+[testset] depth=2 seconds=2.9 compile=2.7 name=Certified restart TSC() 2 none
+[testset] depth=2 seconds=3.2 compile=3.0 name=Certified restart TSC() 2 longitudinal
+[testset] depth=2 seconds=1.5 compile=1.1 name=Certified restart PCS() 1 none
+[testset] depth=2 seconds=2.3 compile=2.1 name=Certified restart PCS() 1 longitudinal
+[testset] depth=2 seconds=3.3 compile=3.1 name=Certified restart PCS() 2 none
+[testset] depth=2 seconds=3.3 compile=3.1 name=Certified restart PCS() 2 longitudinal
+[testset] depth=2 seconds=1.0 compile=0.8 name=Yee charge on save and restore false batch 1
+[testset] depth=2 seconds=1.2 compile=1.0 name=Yee charge on save and restore false batch 2
+[testset] depth=2 seconds=1.6 compile=1.2 name=Yee charge on save and restore true batch 1
+[testset] depth=2 seconds=3.1 compile=2.5 name=Yee charge on save and restore true batch 2
+[testset] depth=2 seconds=1.5 compile=1.4 name=Yee charge cancellation in either atomic order
+[testset] depth=2 seconds=2.5 compile=2.3 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=8.2 compile=5.4 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=5.3 compile=3.9 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=4.9 compile=3.0 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=2.2 compile=1.9 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.6 compile=1.4 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.0 compile=1.9 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=1 seconds=135.6 compile=99.0 name=device/cuda_yee_em.jl
+[testset] depth=2 seconds=13.1 compile=10.1 name=Float32 represented paths, 2 cells, CIC(), batch
+[testset] depth=2 seconds=2.0 compile=1.7 name=Float32 represented paths, 2 cells, CIC(), particle
+[testset] depth=2 seconds=2.9 compile=2.0 name=Float32 represented paths, 2 cells, TSC(), batch
+[testset] depth=2 seconds=1.6 compile=1.2 name=Float32 represented paths, 2 cells, TSC(), particle
+[testset] depth=2 seconds=4.1 compile=2.1 name=Float32 represented paths, 2 cells, PCS(), batch
+[testset] depth=2 seconds=1.8 compile=1.2 name=Float32 represented paths, 2 cells, PCS(), particle
+[testset] depth=2 seconds=2.9 compile=1.8 name=Float32 replay CIC() batch 1 none
+[testset] depth=2 seconds=2.8 compile=2.4 name=Float32 replay CIC() batch 1 longitudinal
+[testset] depth=2 seconds=3.9 compile=3.4 name=Float32 replay CIC() batch 2 none
+[testset] depth=2 seconds=3.2 compile=2.9 name=Float32 replay CIC() batch 2 longitudinal
+[testset] depth=2 seconds=2.2 compile=1.9 name=Float32 replay CIC() particle 1 longitudinal
+[testset] depth=2 seconds=2.9 compile=2.6 name=Float32 replay CIC() particle 2 none
+[testset] depth=2 seconds=3.0 compile=2.7 name=Float32 replay CIC() particle 2 longitudinal
+[testset] depth=2 seconds=2.3 compile=1.8 name=Float32 replay TSC() batch 1 longitudinal
+[testset] depth=2 seconds=2.6 compile=2.3 name=Float32 replay TSC() batch 2 none
+[testset] depth=2 seconds=2.7 compile=2.4 name=Float32 replay TSC() batch 2 longitudinal
+[testset] depth=2 seconds=1.8 compile=1.6 name=Float32 replay TSC() particle 1 longitudinal
+[testset] depth=2 seconds=2.4 compile=2.1 name=Float32 replay TSC() particle 2 none
+[testset] depth=2 seconds=2.6 compile=2.2 name=Float32 replay TSC() particle 2 longitudinal
+[testset] depth=2 seconds=1.3 compile=0.8 name=Float32 replay PCS() batch 1 none
+[testset] depth=2 seconds=2.1 compile=1.8 name=Float32 replay PCS() batch 1 longitudinal
+[testset] depth=2 seconds=2.6 compile=2.2 name=Float32 replay PCS() batch 2 none
+[testset] depth=2 seconds=2.8 compile=2.3 name=Float32 replay PCS() batch 2 longitudinal
+[testset] depth=2 seconds=1.0 compile=0.7 name=Float32 replay PCS() particle 1 none
+[testset] depth=2 seconds=2.1 compile=1.8 name=Float32 replay PCS() particle 1 longitudinal
+[testset] depth=2 seconds=2.7 compile=2.3 name=Float32 replay PCS() particle 2 none
+[testset] depth=2 seconds=2.6 compile=2.2 name=Float32 replay PCS() particle 2 longitudinal
+[testset] depth=2 seconds=1.9 compile=1.7 name=Float32 signed charge, native range and late rollback
+[testset] depth=1 seconds=86.2 compile=68.3 name=device/cuda_yee_float32.jl
+[testset] depth=2 seconds=1.5 compile=1.1 name=Periodic Yee initial Gauss field, schema 5
+[testset] depth=2 seconds=1.6 compile=1.1 name=Periodic Yee initial Gauss field, schema 6
+[testset] depth=2 seconds=1.0 compile=0.6 name=Periodic Yee initial Gauss field, schema 9
+[testset] depth=2 seconds=2.3 compile=1.8 name=Periodic Yee initial Gauss field, schema 11
+[testset] depth=2 seconds=2.4 compile=2.0 name=Periodic Yee initial Gauss field, schema 12
+[testset] depth=2 seconds=1.3 compile=0.9 name=Periodic Yee initial Gauss field, schema 13
+[testset] depth=2 seconds=1.2 compile=0.7 name=Periodic Yee initial Gauss field, schema 14
+[testset] depth=2 seconds=1.3 compile=0.8 name=Periodic Yee initial Gauss field, schema 15
+[testset] depth=2 seconds=2.1 compile=1.4 name=Periodic Yee initial Gauss field, schema 16
+[testset] depth=2 seconds=1.6 compile=1.1 name=Periodic Yee initial Gauss field, schema 17
+[testset] depth=2 seconds=2.1 compile=1.2 name=Periodic Yee initial Gauss field, schema 18
+[testset] depth=2 seconds=2.1 compile=1.7 name=Periodic Yee initial Gauss field, schema 19
+[testset] depth=2 seconds=1.9 compile=1.5 name=Periodic Yee initial Gauss field, schema 20
+[testset] depth=2 seconds=1.9 compile=1.6 name=Periodic Yee initial Gauss field, schema 21
+[testset] depth=2 seconds=2.6 compile=2.3 name=Periodic Yee initial Gauss field, schema 22
+[testset] depth=2 seconds=2.4 compile=2.0 name=Periodic Yee initial Gauss field, schema 23
+[testset] depth=2 seconds=2.4 compile=1.4 name=Both writers verify the live orbit before publication
+[testset] depth=1 seconds=42.7 compile=26.8 name=device/cuda_yee_origin.jl
+[testset] depth=0 seconds=265.0 compile=194.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 4304   4304  4m25.0s
+exit = 0

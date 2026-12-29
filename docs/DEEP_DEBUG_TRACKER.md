@@ -2168,6 +2168,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **Q31 standalone NVIDIA regression at `536097f4`.** On the RTX PRO 4000 Blackwell with driver 596.36 and Julia 1.13.5, all 44 device files ran outside MPI. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/536097f4-6.4.1.txt) passed 95,600 assertions in 48m43.2s. [CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/536097f4-6.txt) passed 95,600 in 46m46.3s. Both processes overlapped and include compilation. These suites cover the centered E and B changes and precede the additional current check, signed TSC sums and explicit Float32 Yee extension. The 44 files are independent of the package count.
 
+**P14 classical single-precision Yee PIC, A215.** [Float32 Yee tests](../benchmark/measurements/cuda_yee_float32_2026_12_29/initial/README.md) include an independent path integral, the exact rotation, transverse dispersion and temporal refinement, file damage and late rejection. Each physical runtime passed 4,304 explicit, 1,787 implicit and 33 resource assertions. The earlier CUDA.jl 6.4.1 allocation report failed on the field name and was corrected. These runs precede the fix for replacing a bound particle object with one sharing its leaves.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

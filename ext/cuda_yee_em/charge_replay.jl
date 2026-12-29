@@ -61,7 +61,10 @@ end
 
 function _cye_charge_mismatch(s, st, positions, rho)
     n, L, dx = only(st.g.n), only(st.g.L), only(st.g.dx)
-    lo = fill(st.configuration.background_charge, n)
+    # Both policies sum binary64 increments. A Float32 field rounds once
+    # after all populations, so narrow the enclosing interval only then.
+    T = typeof(st.dt)
+    lo = fill(Float64(st.configuration.background_charge), n)
     hi = copy(lo)
     counts, touched = zeros(Int, n), Int[]
     first_term = Vector{Float64}(undef, n)
@@ -71,11 +74,11 @@ function _cye_charge_mismatch(s, st, positions, rho)
         _ch_zero(ps.q) && continue
         x = positions === nothing ? only(ps.x) : positions[j]
         for p in eachindex(x)
-            amplitude, ok = _cye_charge_product(ps.q, ps.weight[p])
-            density = amplitude / dx
+            amplitude, ok = _cye_charge_product(Float64(ps.q), Float64(ps.weight[p]))
+            density = amplitude / Float64(dx)
             ok && _ch_supported(density) && (_ch_zero(amplitude) || !_ch_zero(density)) ||
                 _cye_unresolved_charge()
-            u = _CH._periodic_cell_position(x[p], L, dx)
+            u = _CH._periodic_cell_position(Float64(x[p]), Float64(L), Float64(dx))
             0 <= u < n + 1 || _cye_unresolved_charge()
             base, weights = _cye_charge_stencil(st.shape, u, n, density)
             for r in eachindex(weights)
@@ -111,7 +114,13 @@ function _cye_charge_mismatch(s, st, positions, rho)
         empty!(touched)
     end
     for i in eachindex(rho)
-        lo[i] <= rho[i] <= hi[i] || return i
+        # A nonzero wide value rounded down to zero is rejected on the
+        # device. A saved zero therefore requires an actual zero in range.
+        if T === Float32 && iszero(rho[i])
+            lo[i] <= 0 <= hi[i] || return i
+        else
+            T(lo[i]) <= rho[i] <= T(hi[i]) || return i
+        end
     end
     return 0
 end

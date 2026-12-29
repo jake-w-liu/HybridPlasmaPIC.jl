@@ -1,14 +1,14 @@
 # Discrete Helmholtz projection on the periodic D1 face complex. Only the
 # harmonic (constant) part of the deposited longitudinal current is free.
-mutable struct _CYEProjection
-    accepted::Vector{_CHF}
-    trial::Vector{_CHF}
+mutable struct _CYEProjection{T}
+    accepted::Vector{_CXVector{T}}
+    trial::Vector{_CXVector{T}}
     defect::_CHF
     prefix::_CHF
 end
 
-function _cye_projection(n, subcycles)
-    bank() = [_ch_float(n) for _ = 1:subcycles]
+function _cye_projection(n, subcycles, T = Float64)
+    bank() = [_cx_array(T, (n,)) for _ = 1:subcycles]
     return _CYEProjection(bank(), bank(), _ch_float(n), _ch_float(n))
 end
 
@@ -26,9 +26,9 @@ function _cye_defect!(status, residual, before, after, current, dx, n)
     if i <= n
         j = _cye_previous(i, n)
         @inbounds begin
-            change, ok1 = _cye_sum(after[i], -before[i])
-            source, ok2 = _cye_product(change, dx)
-            divergence, ok3 = _cye_sum(current[i], -current[j])
+            change, ok1 = _cye_sum(Float64(after[i]), -Float64(before[i]))
+            source, ok2 = _cye_product(change, Float64(dx))
+            divergence, ok3 = _cye_sum(Float64(current[i]), -Float64(current[j]))
             value, ok4 = _cye_sum(source, divergence)
             ok1 && ok2 && ok3 && ok4 || _ch_flag!(status, 5, i, 1)
             residual[i] = value
@@ -52,9 +52,10 @@ function _cye_correct_faces!(status, out, change, raw, prefix, average, n)
     if i <= n
         @inbounds begin
             delta, ok1 = _cye_sum(average, -prefix[i])
-            face, ok2 = _cye_sum(raw[i], delta)
-            measured, ok3 = _cye_sum(face, -raw[i])
-            _ch_supported(prefix[i]) && ok1 && ok2 && ok3 || _ch_flag!(status, 5, i, 1)
+            wide, ok2 = _cye_sum(Float64(raw[i]), delta)
+            face, stored = _cye_store(wide, eltype(out))
+            measured, ok3 = _cye_sum(Float64(face), -Float64(raw[i]))
+            _ch_supported(prefix[i]) && ok1 && ok2 && stored && ok3 || _ch_flag!(status, 5, i, 1)
             out[i] = face
             change[i] = measured
         end
@@ -82,7 +83,10 @@ function _cye_project!(st, out, raw, before, after)
 
     # Work in impulse units. An unbalanced DC component has no periodic
     # inverse. Reject it separately and check all original rows after rounding.
-    scale = max(maximum(abs, raw), dx * max(maximum(abs, before), maximum(abs, after)))
+    scale = max(
+        Float64(maximum(abs, raw)),
+        Float64(dx) * max(maximum(abs, before), maximum(abs, after)),
+    )
     limit = st.configuration.correction_rtol * scale
     dc = _cye_current_mean(r)
     _ch_supported(scale) && _ch_supported(limit) && limit > 0 && abs(dc) <= limit ||
@@ -102,10 +106,11 @@ end
 function _cye_projection_history!(arrays, s, n)
     raw = s.raw_longitudinal
     stages = iszero(s.step) ? 0 : get(s.configuration, :subcycles, 1)
-    raw isa Vector{Vector{Float64}} && length(raw) == stages ||
+    T = typeof(s.configuration.dt)
+    raw isa Vector{Vector{T}} && length(raw) == stages ||
         throw(ArgumentError("CUDA Yee EM raw face history differs from its accepted phase"))
     for row in raw
-        _ch_host_vector(row, Float64, n)
+        _ch_host_vector(row, T, n)
         _ch_host_supported((row,))
         push!(arrays, row)
     end

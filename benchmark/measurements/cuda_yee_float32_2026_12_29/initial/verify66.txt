@@ -1,0 +1,218 @@
+(version = v"1.13.5", path = "<scratch>\\hpic-audit215\\src\\HybridPlasmaPIC.jl", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:                                    | Pass  Total   Time
+Float32 represented paths, 2 cells, CIC(), batch |   30     30  15.1s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 2 cells, CIC(), particle |   30     30  1.7s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 2 cells, TSC(), batch |   30     30  2.8s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 2 cells, TSC(), particle |   30     30  1.4s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 2 cells, PCS(), batch |   30     30  3.8s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 2 cells, PCS(), particle |   30     30  1.6s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 8 cells, CIC(), batch |   30     30  0.0s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 8 cells, CIC(), particle |   30     30  0.0s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 8 cells, TSC(), batch |   30     30  0.0s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 8 cells, TSC(), particle |   30     30  0.0s
+Test Summary:                                    | Pass  Total  Time
+Float32 represented paths, 8 cells, PCS(), batch |   30     30  0.0s
+Test Summary:                                       | Pass  Total  Time
+Float32 represented paths, 8 cells, PCS(), particle |   30     30  0.0s
+Test Summary:                                  | Pass  Total  Time
+Stored Float32 plasma frequency and refinement |   19     19  0.4s
+Test Summary:                                                | Pass  Total  Time
+Float32 staggered vacuum dispersion within the coupled state |    3      3  0.1s
+Test Summary:                     | Pass  Total  Time
+Float32 replay CIC() batch 1 none |   36     36  5.5s
+Test Summary:                             | Pass  Total  Time
+Float32 replay CIC() batch 1 longitudinal |   42     42  2.8s
+Test Summary:                     | Pass  Total  Time
+Float32 replay CIC() batch 2 none |   42     42  4.0s
+Test Summary:                             | Pass  Total  Time
+Float32 replay CIC() batch 2 longitudinal |   48     48  3.3s
+Test Summary:                        | Pass  Total  Time
+Float32 replay CIC() particle 1 none |   36     36  0.9s
+Test Summary:                                | Pass  Total  Time
+Float32 replay CIC() particle 1 longitudinal |   42     42  2.1s
+Test Summary:                        | Pass  Total  Time
+Float32 replay CIC() particle 2 none |   42     42  3.1s
+Test Summary:                                | Pass  Total  Time
+Float32 replay CIC() particle 2 longitudinal |   48     48  3.3s
+Test Summary:                     | Pass  Total  Time
+Float32 replay TSC() batch 1 none |   36     36  1.0s
+Test Summary:                             | Pass  Total  Time
+Float32 replay TSC() batch 1 longitudinal |   42     42  3.5s
+Test Summary:                     | Pass  Total  Time
+Float32 replay TSC() batch 2 none |   42     42  2.5s
+Test Summary:                             | Pass  Total  Time
+Float32 replay TSC() batch 2 longitudinal |   48     48  2.7s
+Test Summary:                        | Pass  Total  Time
+Float32 replay TSC() particle 1 none |   36     36  0.7s
+Test Summary:                                | Pass  Total  Time
+Float32 replay TSC() particle 1 longitudinal |   42     42  1.9s
+Test Summary:                        | Pass  Total  Time
+Float32 replay TSC() particle 2 none |   42     42  2.5s
+Test Summary:                                | Pass  Total  Time
+Float32 replay TSC() particle 2 longitudinal |   48     48  2.6s
+Test Summary:                     | Pass  Total  Time
+Float32 replay PCS() batch 1 none |   36     36  1.2s
+Test Summary:                             | Pass  Total  Time
+Float32 replay PCS() batch 1 longitudinal |   42     42  2.0s
+Test Summary:                     | Pass  Total  Time
+Float32 replay PCS() batch 2 none |   42     42  2.8s
+Test Summary:                             | Pass  Total  Time
+Float32 replay PCS() batch 2 longitudinal |   48     48  3.0s
+Test Summary:                        | Pass  Total  Time
+Float32 replay PCS() particle 1 none |   36     36  1.0s
+Test Summary:                                | Pass  Total  Time
+Float32 replay PCS() particle 1 longitudinal |   42     42  2.2s
+Test Summary:                        | Pass  Total  Time
+Float32 replay PCS() particle 2 none |   42     42  2.9s
+Test Summary:                                | Pass  Total  Time
+Float32 replay PCS() particle 2 longitudinal |   48     48  2.8s
+Test Summary:                                      | Pass  Total  Time
+Float32 sub-ulp transport and seam carry, 1 stages |   45     45  0.5s
+Test Summary:                                      | Pass  Total  Time
+Float32 sub-ulp transport and seam carry, 2 stages |   45     45  0.4s
+Test Summary:                                      | Pass  Total  Time
+Float32 sub-ulp transport and seam carry, 3 stages |   45     45  0.3s
+Test Summary:                                     | Pass  Total  Time
+Float32 phase, charge, offsets and file integrity |   38     38  1.1s
+Test Summary:                                         | Pass  Total  Time
+Float32 signed charge, native range and late rollback |   14     14  3.1s
+Test Summary:                                         | Pass  Total  Time
+Float32 overflow midpoint in the particle certificate |    4      4  0.1s
+Test Summary:                                         | Pass  Total  Time
+Float32 overflow midpoint in the particle certificate |    4      4  0.0s
+Test Summary:                                | Pass  Total  Time
+Four Float32 ulps against the exact rotation |  388    388  1.1s
+Test Summary:                                                       | Pass  Total  Time
+Float32 scalar conversion, scratch aliasing and hidden tiny charges |    8      8  0.3s
+Test Summary:                                 | Pass  Total  Time
+A Nyquist charge cannot erase a prescribed Ex |   10     10  4.7s
+Test Summary:                                            | Pass  Total  Time
+Represented Maxwell stability with one or more intervals |    8      8  3.0s
+Test Summary:                                                                 | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, batch |   20     20  2.6s
+Test Summary:                                                                | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, CIC(), relativistic=true, batch |   20     20  2.6s
+Test Summary:                                                                    | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, CIC(), relativistic=false, particle |   20     20  1.6s
+Test Summary:                                                                 | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, batch |   20     20  2.9s
+Test Summary:                                                                | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, TSC(), relativistic=true, batch |   20     20  1.2s
+Test Summary:                                                                    | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, TSC(), relativistic=false, particle |   20     20  1.5s
+Test Summary:                                                                 | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, batch |   20     20  3.9s
+Test Summary:                                                                | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, PCS(), relativistic=true, batch |   20     20  1.2s
+Test Summary:                                                                    | Pass  Total  Time
+Periodic trajectories and staggered Maxwell, PCS(), relativistic=false, particle |   20     20  1.6s
+Test Summary:                  | Pass  Total  Time
+Certified restart CIC() 1 none |   28     28  2.7s
+Test Summary:                          | Pass  Total  Time
+Certified restart CIC() 1 longitudinal |   28     28  3.1s
+Test Summary:                  | Pass  Total  Time
+Certified restart CIC() 2 none |   28     28  3.1s
+Test Summary:                          | Pass  Total  Time
+Certified restart CIC() 2 longitudinal |   28     28  3.8s
+Test Summary:                  | Pass  Total  Time
+Certified restart TSC() 1 none |   28     28  0.9s
+Test Summary:                          | Pass  Total  Time
+Certified restart TSC() 1 longitudinal |   28     28  2.3s
+Test Summary:                  | Pass  Total  Time
+Certified restart TSC() 2 none |   28     28  2.9s
+Test Summary:                          | Pass  Total  Time
+Certified restart TSC() 2 longitudinal |   28     28  3.0s
+Test Summary:                  | Pass  Total  Time
+Certified restart PCS() 1 none |   28     28  1.1s
+Test Summary:                          | Pass  Total  Time
+Certified restart PCS() 1 longitudinal |   28     28  2.3s
+Test Summary:                  | Pass  Total  Time
+Certified restart PCS() 2 none |   28     28  3.2s
+Test Summary:                          | Pass  Total  Time
+Certified restart PCS() 2 longitudinal |   28     28  3.3s
+Test Summary:                             | Pass  Total  Time
+Unsupported certificates and failed kicks |    5      5  0.1s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.2s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.0s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.1s
+Test Summary:                                           | Pass  Total  Time
+The overflow midpoint is outside the native Boris range |    6      6  0.0s
+Test Summary:                                | Pass  Total  Time
+Yee charge on save and restore false batch 1 |   14     14  0.9s
+Test Summary:                                | Pass  Total  Time
+Yee charge on save and restore false batch 2 |   14     14  1.2s
+Test Summary:                               | Pass  Total  Time
+Yee charge on save and restore true batch 1 |   18     18  1.5s
+Test Summary:                               | Pass  Total  Time
+Yee charge on save and restore true batch 2 |   22     22  2.7s
+Test Summary:                                   | Pass  Total  Time
+Yee charge on save and restore false particle 1 |   18     18  0.6s
+Test Summary:                                   | Pass  Total  Time
+Yee charge on save and restore false particle 2 |   22     22  0.8s
+Test Summary:                         | Pass  Total  Time
+Yee charge on a short ring with CIC() |    1      1  0.2s
+Test Summary:                         | Pass  Total  Time
+Yee charge on a short ring with TSC() |    1      1  0.5s
+Test Summary:                         | Pass  Total  Time
+Yee charge on a short ring with PCS() |    3      3  0.5s
+Test Summary:                                  | Pass  Total  Time
+Yee charge cancellation in either atomic order |    6      6  1.7s
+Test Summary:                                      | Pass  Total  Time
+Yee signed cancellation at the finite range limits |    4      4  0.3s
+Test Summary:                                      | Pass  Total  Time
+Yee signed cancellation at the finite range limits |    4      4  0.0s
+Test Summary:                                               | Pass  Total  Time
+Relativistic subcycles, longitudinal correction and restart |   24     24  2.6s
+Test Summary:                                                           | Pass  Total  Time
+Failed Boris admission and late fine drift leave the outer state intact |    5      5  0.2s
+Test Summary:                                               | Pass  Total  Time
+PEC charge at a round trip, immediate and terminal contacts |   17     17  7.7s
+Test Summary:                                         | Pass  Total  Time
+PEC layer, prescribed current and exact device ledger |    7      7  4.3s
+Test Summary:                                                          | Pass  Total  Time
+Relativistic stationary PEC impulse, path currents and proper velocity |   32     32  4.4s
+Test Summary:                                  | Pass  Total  Time
+Relativistic cavity slow and near-light limits |    3      3  1.0s
+Test Summary:                                  | Pass  Total  Time
+Relativistic cavity slow and near-light limits |    3      3  0.0s
+Test Summary:                                       | Pass  Total  Time
+Explicit resizing replays changed PEC marker counts |   30     30  0.6s
+Test Summary:                                       | Pass  Total  Time
+Explicit resizing replays changed PEC marker counts |   30     30  0.3s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  2.3s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  2.0s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                | Pass  Total  Time
+Synchronized PEC macro and all fine contacts |   49     49  0.2s
+Test Summary:                                                | Pass  Total  Time
+PEC multi-contact path, invalid schedules and late rejection |   15     15  2.0s
+Test Summary:                                                    | Pass  Total  Time
+PEC first error survives later populations and staged reductions |    9      9  0.3s
+Test Summary:                           | Pass  Total  Time
+Rational Yee vacuum step and wave speed |    4      4  0.9s
+(julia = v"1.13.5", cuda = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 257, ppc = 4, proof = :batch, owned_bytes = 243660, median_ms = 12.4001, cpu_bytes = (112983, 114535), gpu_bytes = (384, 384), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 40, (:download, 4) => 28))
+(n = 4096, ppc = 4, proof = :batch, owned_bytes = 3883032, median_ms = 10.405100000000001, cpu_bytes = (127751, 130855), gpu_bytes = (688, 688), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 40, (:download, 4) => 28))
+(n = 257, ppc = 4, proof = :particle, owned_bytes = 202540, median_ms = 5.8904, cpu_bytes = (84839, 170327), gpu_bytes = (256, 256), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 32, (:download, 4) => 12))
+(n = 4096, ppc = 4, proof = :particle, owned_bytes = 3227672, median_ms = 5.1819, cpu_bytes = (93175, 95591), gpu_bytes = (368, 368), init_copies = Dict((:download, 720) => 1, (:download, 8) => 1, (:download, 24) => 10, (:download, 4) => 2), step_copies = Dict((:download, 8) => 10, (:download, 24) => 32, (:download, 4) => 12))
+Test Summary:                                  | Pass  Total  Time
+Float32 resident Yee transfers and allocations |   33     33  6.6s

@@ -23,8 +23,11 @@ unchanged. An exactly zero represented defect bypasses the scan.
 The periodic inverse cannot remove a net charge change. The implementation
 checks the mean defect before correction, then checks the change of the mean
 current and every original continuity row, including the constant mode.
-The absolute limit in impulse units is `sqrt(eps(Float64))` times the largest
+For field type `T`, the absolute limit in impulse units is
+`sqrt(eps(T))` times the largest
 of the raw impulse norm and the two density norms multiplied by `dx`.
+The defect and prefix always use Float64. The corrected face rounds to `T`
+before the final continuity and mean checks.
 This is a numerical admission threshold. The diagnostics below measure the
 actual errors. Unsupported native arithmetic or a failed bound rejects the
 candidate before publication. The prefix and face arrays remain on the
@@ -37,7 +40,8 @@ steps of `dx * sum((I_corrected - I) * (Ex_old + Ex_new)) / 2`. The ordinary
 Maxwell work account already includes this term.
 
 Corrected raw and archived checkpoints add 12 to the corresponding original
-schema number. Schemas 13–18 use batch Boris, 19–24 use relativistic
+schema number. The [Float32 schemas](CUDA_YEE_ELECTROMAGNETIC.md#float32-particles-and-fields)
+are 61–66 and 85–90 with correction. Float64 schemas 13–18 use batch Boris, 19–24 use relativistic
 Boris and 37–42 use the [per-particle certificate](CUDA_YEE_ELECTROMAGNETIC.md#per-particle-boris-certificate).
 They retain the uncorrected longitudinal impulse for every accepted
 fine interval, with empty history at initialization. Restore recomputes the

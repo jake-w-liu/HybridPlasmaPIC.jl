@@ -1,0 +1,14 @@
+641 yee 4304 passed
+641 implicit 1787 passed
+641 transfer 33 passed
+641 257 batch bytes 243660 init 976 step 1152 ms 7.3272
+641 4096 batch bytes 3883032 init 976 step 1152 ms 7.4438
+641 257 particle bytes 202540 init 976 step 896 ms 5.0082
+641 4096 particle bytes 3227672 init 976 step 896 ms 5.4132
+6 yee 4304 passed
+6 implicit 1787 passed
+6 transfer 33 passed
+6 257 batch bytes 243660 init 976 step 1152 ms 6.9698
+6 4096 batch bytes 3883032 init 976 step 1152 ms 7.251
+6 257 particle bytes 202540 init 976 step 896 ms 4.487
+6 4096 particle bytes 3227672 init 976 step 896 ms 4.7411

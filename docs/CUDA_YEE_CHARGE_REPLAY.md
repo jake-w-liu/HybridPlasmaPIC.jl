@@ -7,7 +7,7 @@ be checked after a step. At initialization both field copies must agree.
 For these schemas the device also replays each fine orbit. At every
 intermediate stage the host checks its stored charge against the
 reconstructed positions, reusing one vector per population. Historical
-classical batch records omit opening positions, so after a step the
+Float64 classical batch records omit opening positions, so after a step the
 charge check for those records covers the closing deposit only.
 
 The host reconstructs each Float64 atomic increment with the same rounded
@@ -35,7 +35,16 @@ conversion preserves enclosure of any representable result by monotonicity.
 Discard infinite candidates. A single increment, or a pair added to zero,
 has a unique rounded result and requires no summation allowance.
 
+On [Float32 grids](CUDA_YEE_ELECTROMAGNETIC.md#float32-particles-and-fields),
+both the original device scatter and the host reconstruction widen the
+stored coordinates, spacing, weights, charge and background before the
+first operation. They keep the Float64 accumulation through the last
+population. Rounding both interval endpoints to Float32 encloses every
+stored result by monotonicity. A saved zero additionally requires zero
+inside the Float64 interval because the kernel rejects nonzero totals
+lost during narrowing.
+
 This check can reject a redistribution even when total charge is unchanged.
 Severe cancellation can leave several values inside the bound. Passing does
 not establish a particular atomic order, authenticate particles, or certify
-the trajectory current. No format, in-step work or device storage changes.
+the trajectory current.

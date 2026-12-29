@@ -2,10 +2,11 @@
 
 `cuda_yee_em_stepper` couples kinetic particles to self-consistent Maxwell
 fields on a single NVIDIA device. The default mover is nonrelativistic.
-Set `relativistic=true` for the relativistic Boris mover. For classical
+Set `relativistic=true` on Float64 grids for the relativistic Boris mover. For classical
 particles, `boris_certificate=:particle` replaces the default bound on
 a whole population with a forward error check on each particle. The solver supports
-periodic D1/3V Float64, signed mobile species, a fixed uniform background
+periodic D1/3V [Float32](#float32-particles-and-fields) and Float64,
+signed mobile species, a fixed uniform background
 charge, and nodal CIC, TSC or PCS with constant, linear or quadratic
 face weights, respectively. Electric and magnetic fields
 and all particle positions and velocities share integer time at completed
@@ -42,6 +43,66 @@ to project the deposited face current before each Ampère update. This
 option adds 12 to the uncorrected PIC schema numbers below and includes
 the signed correction work in diagnostics.
 
+## Float32 particles and fields
+
+Use a Float32 length and `ParticleSet{1,Float32}` with ordinary CUDA
+DeviceMemory leaves. Optional electric and magnetic seeds must have the
+same precision. A grid may have up to `2^24` cells. Both classical Boris
+certificates, all three shapes, synchronized subcycles and longitudinal
+current correction are available.
+
+```julia
+host = ParticleSet{1,Float32}(8; q = -1, m = 1)
+host.x[1] .= 0:7
+fill!(host.weight, 1)
+fill!(host.v[2], 0.125f0)
+electrons = ParticleSet{1,Float32}(map(dev, host.x), map(dev, host.v),
+    dev(host.weight), dev(host.id), dev(host.tag), host.q, host.m)
+st = cuda_yee_em_stepper((8,), (8.0f0,), electrons;
+    dt = 0.125f0, background_charge = 1, shape = TSC(),
+    boris_certificate = :particle, subcycles = 2)
+step!(init!(st))
+```
+
+The following precision choices apply to the Float32 state. Evolution
+and its wide scratch arrays stay on the device.
+
+| Stage | Arithmetic and storage |
+|---|---|
+| Grid and clock | The length, spacing, wave speed, fixed interval, fine interval, time and last duration are Float32. Both Yee factors round directly from exact rational expressions to Float32. |
+| Particle coupling | Positions, velocities, weights, charges and masses are Float32. The chart uses the stored endpoint and spacing widened to Float64. Gather products and sums use Float64 and the final forces round to Float32. |
+| Boris | The quotient, increments, rotation, intermediate velocities and particle error radii use Float32. The four-ulp bound uses the Float32 operation scale. The batch admission estimates errors in Float64 from Float32 reductions. |
+| Drift | The exact Float32 velocity times interval fits Float64. Each marker carries a Float64 remainder to the next drift. The published Float32 endpoint sets the winding and both ends of the current path. |
+| Charge and current | The device computes each trajectory piece in Float64, accumulates all species with Float64 atomics and rounds each completed component to Float32. The macro impulse sums stored fine impulses in Float32. |
+| Initial field | The staggered multiplier and cuFFT use ComplexF64. The mean is added in Float64 before rounding the field to Float32. The integer reduction checks the mean of the stored Float32 values. |
+| Current correction | The defect, prefix and reduction use Float64. The device checks the rounded Float32 face current against every original row and the mean. |
+| Field advance | Each curl product and field update uses Float32, with the original ordering of both magnetic half steps and the sourced electric step. |
+| Diagnostics | Explicit host snapshots preserve the stored precision. Kinetic, field, current-work and residual accounts use exact rationals of the stored operands. |
+
+A wide gather, deposit, field or correction that cannot be stored as
+normal Float32 or exact zero rejects the proposal. The requested initial
+mean and the correction bound use `sqrt(eps(Float32))`. The
+[charge replay bound](CUDA_YEE_CHARGE_REPLAY.md) still applies to the
+Float64 atomic order, followed by a single monotone conversion at each node.
+
+Float32 checkpoints add 48 to the corresponding classical numbers.
+Schemas 49–54 and 61–66 use batch admission, while 73–78 and 85–90 use
+per-particle certification. Every Float32 schema retains the opening
+positions and the opening and closing drift remainders. The writer and
+reader replay the trajectory and compare the final positions, velocities
+and remainders bitwise. The two private Float32 position banks support
+opening replay even for a batch. The extra Float64 storage is four grid
+vectors shared by bootstrap and deposition and three displacement vectors
+per population, or four with subcycling. Calling `init!` starts a fresh
+trajectory with zero remainders.
+
+[Float32 Yee tests](../benchmark/measurements/cuda_yee_float32_2026_12_29/initial/README.md)
+cover all 24 schemas in both CUDA projects. At 4,096 cells with four
+markers per cell, two subcycles and longitudinal correction, the
+per-particle proof used 655,360 fewer device bytes than batch
+admission. Its step downloaded 896 bytes through the instrumented
+array APIs, compared with 1,152 for the batch policy.
+
 ## Stagger and charge conservation
 
 Nodal arrays store `ρ, Ey, Ez, Bx` at `x_i`. Face arrays store
@@ -76,7 +137,8 @@ piece. Durations are proportional to absolute piece length in the
 represented logical drift. A stationary piece takes the whole step
 with unchanged endpoint weights. All three impulses are stored before
 Maxwell evolution. Finite Float64 products and CUDA atomic ordering
-introduce represented residuals measured from the actual stored arrays.
+and, on Float32 grids, final narrowing introduce represented residuals
+measured from the actual stored arrays.
 
 For TSC, a particle uses the CUDA nearest-even node center `i` and signed
 offset `δ ∈ [-1/2, 1/2]` from that node in cell units. The nodal charge
@@ -99,7 +161,7 @@ face weights after indices are wrapped. A zero-length leg at an exact
 tie contributes zero impulse. The same discrete continuity identity
 applies in exact arithmetic, including periodic seams and coincident
 wrapped stencil entries on a two-node grid. Native coordinate rounding,
-products and accumulation determine the measured Float64 residuals.
+products, accumulation and final storage determine the measured residuals.
 
 ### PCS trajectory coupling
 
@@ -140,7 +202,7 @@ background and the full charge deposit, and diagnostics expose its
 mean. `mean_electric_x` supplies the initial uniform field. When
 the prescribed mean is nonzero, the solver sums the stored longitudinal
 field in signed integer bins on the device. Initialization and replay
-of the initial field require relative error at most `sqrt(eps(Float64))`
+of the initial field require relative error at most `sqrt(eps(T))` for field type `T`
 in that mean. This catches loss of a small imposed field against a
 large alternating charge, which a local Gauss check cannot see.
 The reduction transfers 90 Int64 values on that boundary. A previous
@@ -204,7 +266,7 @@ electric increments at the largest finite speed.
 
 Cartesian coordinates at the opening of the last macro interval
 are retained to replay each synchronized substep on restore. The
-periodic D1 schemas are 25–27 for CIC, TSC and PCS, 28–30 with
+periodic D1 Float64 schemas are 25–27 for CIC, TSC and PCS, 28–30 with
 subcycles and 37–42 with longitudinal current correction. Choosing
 a different certificate on restore is an error. This policy does
 not apply to relativistic motion or conducting plates.
@@ -261,7 +323,7 @@ diagnostics keep their stated staggered definitions.
 
 Set `subcycles=4` to publish one macro step after four coupled Boris–Yee
 steps. `dt` is the macro interval. The fine interval must be positive,
-normal Float64, and divide the represented macro interval exactly. The
+normal at the clock precision, and divide the represented macro interval exactly. The
 Maxwell CFL and half-cell drift limit apply to each fine interval. All
 populations use the same cadence, and the second Boris kick closes each
 fine interval before another begins. Every fine Maxwell advance uses the
@@ -277,7 +339,7 @@ each fine stage. The additional memory scales with grid cells times
 subcycles for the double-buffered latest field and impulse history, plus
 one private alternate position and velocity per particle.
 
-For the default mover, raw and archive schemas 4, 5 and 6 bind
+For the default Float64 mover, raw and archive schemas 4, 5 and 6 bind
 subcycles for CIC, TSC and PCS. Macro and fine intervals must match on restore. The latest field and
 impulse history replays each fine Maxwell advance before restore. The
 particle state restores at the synchronized macro endpoint with no pending
@@ -310,7 +372,7 @@ total physical energy change are reported independently. The method
 uses explicit splitting and finite arithmetic and does not enforce
 discrete physical energy conservation.
 
-With the default mover, single-step raw checkpoints and checksummed
+With the default Float64 mover, single-step raw checkpoints and checksummed
 archives use schemas 1, 2 and 3 for CIC, TSC and PCS. A restore must target the shape bound in the immutable
 configuration. TSC and PCS diagnostics report `shape = :nodal_tsc_face_linear`
 and `shape = :nodal_pcs_face_quadratic`, respectively. Records store signed

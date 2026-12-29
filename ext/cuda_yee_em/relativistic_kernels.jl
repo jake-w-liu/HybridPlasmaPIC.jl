@@ -150,10 +150,10 @@ function _cye_rel_boris!(status, out, v, E, B, electric, magnetic, c, light, pow
     return nothing
 end
 
-function _cye_rel_replay_drift!(status, xnew, x, vx, h, L, dx, count)
+function _cye_replay_drift!(status, xnew, x, vx, h, L, dx, offsets, count)
     p = _ch_index()
     if p <= count
-        @inbounds wrapped, _, _, failure = _cye_drift_endpoint(x[p], vx[p], h, L, dx)
+        @inbounds wrapped, _, _, failure = _cye_drift_endpoint(x[p], vx[p], h, L, dx, offsets, p)
         if iszero(failure)
             @inbounds xnew[p] = wrapped
         else
