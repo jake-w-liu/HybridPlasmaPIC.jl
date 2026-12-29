@@ -179,6 +179,13 @@ end
 # conversions. A Maslov stop counts as absorption only once the
 # remaining power fraction of this segment is at most eps().
 function _tah_ray_segment_power(wave, start, stop, limit = nothing)
+    # Even a prescribed profile without tube powers must advance beyond
+    # the launch or latest conversion before it can stop on absorption.
+    absorbed = wave.status === :absorbed && stop == length(wave.sigma)
+    absorbed &&
+        start >= stop &&
+        !Raycon._legacy_branches() &&
+        throw(ArgumentError("Raycon absorbed branch must advance before stopping"))
     hasproperty(wave, :lnP) || return _tah_ray_unlogged_remainder(wave, start, stop, limit)
     powers = wave.lnP
     # Old feedback receipts can predate the rejection of increasing
@@ -190,8 +197,8 @@ function _tah_ray_segment_power(wave, start, stop, limit = nothing)
     end
     # A prescribed standalone profile has its own scale.
     limit === nothing || _tah_ray_dose_limit(wave, start, stop)
-    if wave.status === :absorbed && stop == length(powers)
-        start < stop && powers[stop] <= powers[start] + log(eps()) ||
+    if absorbed
+        powers[stop] <= powers[start] + log(eps()) ||
             throw(ArgumentError("Raycon absorbed branch retained power above the stop limit"))
     end
     return powers[stop]
@@ -487,7 +494,7 @@ function _tah_ray_absorption_paths(normalized_trace, species_count)
             _tah_ray_absorption_history(ray, transport, species_count)
             _tah_ray_powered_parent(rays, i, amplitude)
             limits === nothing || _tah_ray_inherited_power!(limits, ray, i, amplitude)
-            if standalone && hasproperty(transport, :lnP)
+            if standalone && (hasproperty(transport, :lnP) || transport.status === :absorbed)
                 # Standalone histories have no event list. A repeated σ
                 # separates two segments with independent power scales.
                 start = 1

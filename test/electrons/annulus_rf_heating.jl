@@ -139,6 +139,42 @@ end
     end
 end
 
+@testset "Material steps resolve RF events with two exact halves in $T" for T in (Float32, Float64)
+    tick = nextfloat(zero(T))
+    dt = T(STEP)
+    for (ticks, first_step) in ((1, 2), (3, 2), (4, 4))
+        stop = ticks * tick
+        envelope = (times = (zero(T), stop), gains = (1, 1))
+        rf_heating = heat(T; envelope)
+        plain = annulus(T; rf_heating)
+        @test raycon_annulus_timestep(first(plain), dt) == stop
+        run = annulus(T; rf_heating, particle_boundary = :specular)
+        st = first(run)
+        @test_throws "two material half steps" raycon_annulus_timestep(st, tick)
+        h = raycon_annulus_timestep(st, dt)
+        @test h == first_step * tick && iszero(st.time)
+        step!(run..., h)
+        if ticks == 3
+            h = raycon_annulus_timestep(st, dt)
+            @test h == 2tick
+            step!(run..., h)
+        end
+        @test report(run...).cumulative_exposure == Q(stop)
+    end
+    # The exact clock can keep two ticks that disappear from the displayed
+    # time, but a single tick would require an unrepresentable half.
+    fresh() = annulus(T; rf_heating = heat(T), particle_boundary = :specular)
+    run = fresh()
+    foreach(h -> step!(run..., h), (2tick, 2dt, dt))
+    saved = H._checkpoint_state(run...)
+    restored = fresh()
+    H._restore_checkpoint_state!(restored..., saved)
+    @test first(restored).time == 3dt
+    receipt = report(restored...)
+    @test receipt.cumulative_work == (3Q(dt) + 2Q(tick)) * receipt.annulus_power
+    check_damage(run, "material half steps" => put(x -> x - Q(tick), :rf_elapsed))
+end
+
 @testset "The last RF step can cross into coarser clock spacing" begin
     for T in (Float32, Float64)
         dt = T(STEP)

@@ -2194,6 +2194,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P38 radiation, audit 220.** Paired release edits changed stored energy from 13/16 to 37/48 of capacity and survived the last transfer. The [revised reader](../benchmark/measurements/radiation_receiver_2026_12_29/README.md) uses earlier durations, forced single deposits and kick calendars. All 4,731 related checks passed. Cooled history still grew from 4,616 to 127,632 bytes in the 16 to 512 step study.
 
+**P38 annulus, audit 220.** An unlogged child could claim absorption at launch and lower mapped power from 0.287349 to 0.272293. [The new checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/knots/replay/README.md) also require splittable material intervals, feasible total exposure and compatible earlier ion kinetic work and impulse. The 4,436-check selection passed. Conversion validator time ratios were 0.920–1.046 and allocations matched.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

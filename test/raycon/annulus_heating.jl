@@ -284,12 +284,23 @@ end
     )
     active = (rays = [ray], amplitude = [split])
     stopped = (rays = [ray], amplitude = [(; split..., status = :absorbed)])
+    function unlogged(n)
+        stub = (;
+            sigma = split.sigma[1:n],
+            y = split.y[:, 1:n],
+            dep = split.dep[:, 1:n],
+            status = :absorbed,
+        )
+        return (rays = [ray], amplitude = [stub])
+    end
     for prepare in (t -> electrons(MESH, t), t -> ions(MESH, t), joint)
         @test prepare(active) !== nothing
         @test_throws "amplitude launch" prepare(displaced)
         @test_throws "amplitude span" prepare(short)
         @test_throws "tube power increased" prepare(rising)
         @test_throws "absorbed branch" prepare(stopped)
+        @test prepare(unlogged(4)) !== nothing
+        @test_throws "absorbed branch" prepare(unlogged(3))
     end
     for key in (:sigma, :y, :phase, :W, :lnE2, :lnP)
         damaged = deepcopy(data)
@@ -358,6 +369,11 @@ end
     both.rays[2] = (; geometric..., sigma = geometric.sigma[1:1], y = geometric.y[:, 1:1])
     false_stop = deepcopy(short)
     false_stop.amplitude[2] = (; false_stop.amplitude[2]..., status = :absorbed)
+    # Removing the optional power history cannot turn the launch sample
+    # into a completed absorption and silently discard the child's dose.
+    root, stub = false_stop.amplitude
+    partial_stop = (; stub.sigma, stub.y, stub.dep, stub.status)
+    unlogged_stop = (; false_stop..., amplitude = Any[root, partial_stop])
     active = deepcopy(data)
     active.amplitude[2] = (; active.amplitude[2]..., status = :absorbed)
     rising = deepcopy(data)
@@ -521,6 +537,8 @@ end
             @test_throws "end of span" prepare(without_geometry(both, missing))
         end
         @test_throws "absorbed branch" prepare(false_stop)
+        @test_throws "absorbed branch" prepare(unlogged_stop)
+        @test_throws "absorbed branch" prepare(independent(unlogged_stop))
         @test_throws "absorbed branch" prepare(active)
         @test_throws "tube power increased" prepare(rising)
         @test_throws "unmatched amplitude restart" prepare(erased)

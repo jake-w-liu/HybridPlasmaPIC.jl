@@ -1,0 +1,54 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Base.find_package("HybridPlasmaPIC") = "<scratch>\\r481-src\\src\\HybridPlasmaPIC.jl"
+Base.active_project() = "<scratch>\\r481dep\\Project.toml"
+Sys.maxrss() = 0x000000000ae9d000
+m = Main.Control
+path = "<scratch>/r475-src\\src\\raycon\\annulus_heating.jl"
+m = Main.Revision
+path = "<scratch>\\r481-src\\src\\raycon\\annulus_heating.jl"
+Sys.maxrss() = 0x000000003a1e2000
+sample,logged,original,0,0.0974409,10776810,0.0,0.0903819,975052800
+sample,logged,candidate,0,0.1629265,10778650,0.0643892,0.1557949,975052800
+sample,logged,candidate,1,0.0069651,98304,0.0,0.0,975052800
+sample,logged,original,1,0.0069638,98304,0.0,0.0,975052800
+sample,logged,original,2,0.0069253,98304,0.0,0.0,975052800
+sample,logged,candidate,2,0.0071366,98304,0.0,0.0,975052800
+sample,logged,candidate,3,0.0070456,98304,0.0,0.0,975052800
+sample,logged,original,3,0.0070277,98304,0.0,0.0,975052800
+sample,logged,original,4,0.0072304,98304,0.0,0.0,975052800
+sample,logged,candidate,4,0.0071143,98304,0.0,0.0,975052800
+sample,logged,candidate,5,0.0063493,98304,0.0,0.0,975052800
+sample,logged,original,5,0.0069614,98304,0.0,0.0,975052800
+sample,logged,original,6,0.0065428,98304,0.0,0.0,975052800
+sample,logged,candidate,6,0.0064748,98304,0.0,0.0,975052800
+sample,partial,original,0,0.0283122,18285296,0.0,0.0048469,975052800
+sample,partial,candidate,0,0.0227465,18260032,0.0,0.0042292,975052800
+sample,partial,candidate,1,0.0238216,18087936,0.0,0.0,975052800
+sample,partial,original,1,0.0280344,18087936,0.0,0.0,975052800
+sample,partial,original,2,0.0286022,18087936,0.0,0.0,975052800
+sample,partial,candidate,2,0.0273813,18087936,0.0,0.0,975052800
+sample,partial,candidate,3,0.0695911,18087936,0.0451266,0.0,975052800
+sample,partial,original,3,0.0233027,18087936,0.0,0.0,975052800
+sample,partial,original,4,0.0234205,18087936,0.0,0.0,975052800
+sample,partial,candidate,4,0.0235277,18087936,0.0,0.0,975052800
+sample,partial,candidate,5,0.0227311,18087936,0.0,0.0,975052800
+sample,partial,original,5,0.0991569,18087936,0.0782903,0.0,975052800
+sample,partial,original,6,0.0154446,18087936,0.0,0.0,975052800
+sample,partial,candidate,6,0.0234182,18087936,0.0,0.0,975052800
+sample,nolog,original,0,0.0156544,6659237,0.0,0.0075465,975052800
+sample,nolog,candidate,0,0.0224945,6659173,0.0,0.0074347,975052800
+sample,nolog,candidate,1,0.0151679,5554176,0.0,0.0,975052800
+sample,nolog,original,1,0.0144758,5554176,0.0,0.0,975052800
+sample,nolog,original,2,0.0145465,5554176,0.0,0.0,975052800
+sample,nolog,candidate,2,0.0083799,5554176,0.0,0.0,975052800
+sample,nolog,candidate,3,0.0083577,5554176,0.0,0.0,975052800
+sample,nolog,original,3,0.0085821,5554176,0.0,0.0,975052800
+sample,nolog,original,4,0.0158667,5554176,0.0,0.0,975052800
+sample,nolog,candidate,4,0.0164087,5554176,0.0,0.0,975052800
+sample,nolog,candidate,5,0.0262279,5554176,0.0098775,0.0,975052800
+sample,nolog,original,5,0.0144158,5554176,0.0,0.0,975052800
+sample,nolog,original,6,0.0146016,5554176,0.0,0.0,975052800
+sample,nolog,candidate,6,0.0151737,5554176,0.0,0.0,975052800
+exit = 0

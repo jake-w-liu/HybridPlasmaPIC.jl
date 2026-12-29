@@ -853,6 +853,30 @@ function _tah_ion_rf_replay(st, history, time, count, h, species)
     )
 end
 
+# Earlier releases have no saved velocities. If g divides every marker
+# weight and δ is the velocity spacing at zero, each marker contributes
+# integer multiples of m*g*δ to the impulse and m*g*δ²/2 to kinetic work.
+# Since n² and n have the same parity, the total kinetic count must also
+# have the parity of the sum of all three impulse counts.
+function _tah_ion_rf_opening_work(population::ParticleSet{3,T}, work) where {T}
+    iszero(work.ideal) && return nothing
+    common = zero(_CompositeQ)
+    markers = 0
+    for weight in population.weight
+        iszero(weight) && continue
+        markers += 1
+        common = gcd(common, _exact_rational(weight))
+    end
+    markers >= 2 || throw(ArgumentError("annular ion RF release requires two weighted markers"))
+    scale = _step_time_denominator(T)
+    unit = _exact_rational(population.m) * common / scale
+    impulse = map(p -> p / unit, work.momentum)
+    kinetic = 2 * work.stored * scale / unit
+    all(isinteger, impulse) && isinteger(kinetic) && iseven(numerator(kinetic - sum(impulse))) ||
+        throw(ArgumentError("annular ion RF work differs from the marker velocity grid"))
+    return nothing
+end
+
 function _tah_ion_rf_replay_receiver(
     mesh::ToroidalAnnulusGrid{T},
     population,
@@ -860,6 +884,7 @@ function _tah_ion_rf_replay_receiver(
     exposure,
     node_power,
 ) where {T}
+    _tah_ion_rf_opening_work(population, phase.opening_work)
     replica = only(_tah_clone_species([population], T))
     phase.before === nothing || foreach(copyto!, replica.v, phase.before)
     pending, before, work =

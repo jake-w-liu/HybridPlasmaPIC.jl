@@ -1111,6 +1111,14 @@ function _tah_step_valid(
     return nothing
 end
 
+# A material step has two exactly representable halves. Below the
+# second normal binade this requires an even number of subnormal ticks.
+_tah_even_ticks(h::T) where {T} = h >= 2floatmin(T) || iseven(_fixed_clock_bits(h))
+
+_tah_ion_rf_clock(::Nothing) = nothing
+_tah_ion_rf_clock(phase::_TAHJointIonRFPhase) = first(phase.receivers)
+_tah_ion_rf_clock(phase) = _tah_ion_rf_receiver(phase)
+
 function _tah_phase(
     st,
     reservoirs,
@@ -1155,19 +1163,25 @@ function _tah_phase(
     energy - initial - controller - _tah_material_energy(material_history) -
     _tah_ion_rf_stored(ion_rf_phase) == defect + rk ||
         throw(ArgumentError("annular synchronous energy ledger is inconsistent"))
-    if st.rf_heating !== nothing && ion_rf_phase !== nothing
+    receiver = _tah_ion_rf_clock(ion_rf_phase)
+    if st.rf_heating !== nothing && receiver !== nothing
         # Both sources accumulate the same accepted intervals even when
         # their envelopes or launch reservoirs deliver different work.
-        receiver = if ion_rf_phase isa _TAHJointIonRFPhase
-            first(ion_rf_phase.receivers)
-        else
-            _tah_ion_rf_receiver(ion_rf_phase)
-        end
         isequal(rf_elapsed, receiver.elapsed) &&
             (_tah_rf_schedule(st) === nothing || isequal(rf_opening, receiver.opening)) ||
             throw(ArgumentError("annular electron and ion RF clocks differ"))
     end
     _tah_rf_phase(st, time, count, h, rf_elapsed, rf_opening)
+    if st.material !== nothing && count > 1 && (st.rf_heating !== nothing || receiver !== nothing)
+        elapsed = receiver === nothing ? rf_elapsed : receiver.elapsed
+        opening = receiver === nothing ? rf_opening : receiver.opening
+        limit = _step_time_denominator(T) >> 1
+        _tah_even_ticks(time) &&
+            _tah_even_ticks(opening) &&
+            _step_time_on_grid(elapsed, limit) &&
+            elapsed - _exact_rational(h) >= (count - 1) // limit ||
+            throw(ArgumentError("annular RF exposure differs from the material half steps"))
+    end
     _tah_rf_feedback_validate(st, rf_feedback, time, count, h, rf_elapsed, rf_opening)
     _tah_report_valid(endpoint)
     isequal(endpoint.dt, h) ||
@@ -1440,24 +1454,32 @@ Limit a proposed step to the next power knot or finite launch exhaustion
 of either annular heating source. Call again after each accepted step.
 The result uses the simulation precision. Between adjacent clock values,
 the first advancing step crosses the event and the work integral retains
-the exact delivered dose. The plasma and source clocks remain unchanged.
+the exact delivered dose. Material boundaries require two representable
+half steps. The plasma and source clocks remain unchanged.
 Choose `dt` to resolve the plasma dynamics and any smooth power ramps.
 """
 function raycon_annulus_timestep(st::ToroidalAnnulusHybridPIC{T}, dt::Real) where {T}
     _tah_acquire(st)
     try
         _tah_live_phase(st, st.owners)
-        h = _require_finite_real("annular dt", dt, T)
-        h > zero(T) || throw(ArgumentError("annular proposal must be positive in model precision"))
-        _validated_step_clock(st.time, st.step, h)
-        h = _tah_rf_step_bound(st.rf_heating, st.time, st.rf_elapsed, h)
-        source = st.ion_rf_heating
-        history = st.ion_rf_phase
-        history === nothing && return h
-        receiver =
-            history isa _TAHJointIonRFPhase ? first(history.receivers) :
-            _tah_ion_rf_receiver(history)
-        return _tah_rf_step_bound(source, st.time, receiver.elapsed, h)
+        proposal = _require_finite_real("annular dt", dt, T)
+        proposal > zero(T) ||
+            throw(ArgumentError("annular proposal must be positive in model precision"))
+        _validated_step_clock(st.time, st.step, proposal)
+        h = _tah_rf_step_bound(st.rf_heating, st.time, st.rf_elapsed, proposal)
+        receiver = _tah_ion_rf_clock(st.ion_rf_phase)
+        if receiver !== nothing
+            h = _tah_rf_step_bound(st.ion_rf_heating, st.time, receiver.elapsed, h)
+        end
+        (st.material === nothing || _tah_even_ticks(h)) && return h
+        # The two neighbours both split exactly. Stay before the event
+        # if possible, otherwise cross it on the first admissible step.
+        earlier = prevfloat(h)
+        st.time + earlier > st.time && return earlier
+        later = nextfloat(h)
+        later <= proposal ||
+            throw(ArgumentError("annular proposal cannot advance with two material half steps"))
+        return later
     finally
         _tah_release(st)
     end

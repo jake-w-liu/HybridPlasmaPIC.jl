@@ -437,6 +437,36 @@ end
     end
 end
 
+@testset "Earlier ion work must come from represented marker velocities" begin
+    # Step three released the heat. The latest kick in step four is zero.
+    run = stepped(4)
+    @test report(run).cumulative_work.ideal > 0 == report(run).last_work.ideal
+    tick = Q(nextfloat(0.0))
+    impulse = 5tick / 1024
+    kinetic = impulse * tick / 2
+    message = "differs from the marker velocity grid"
+    prior(delta, field...) = put(x -> x + delta, :ion_rf_phase, :opening_work, field...)
+    # Keep the full plasma energy ledger balanced after changing the work.
+    function shifted(delta)
+        compensate = put(x -> x - delta, :rk_defect)
+        return saved -> compensate(prior(delta, :stored)(saved))
+    end
+    for delta in (1, 1 // 3, impulse / 2, impulse)
+        check_damage(run, message => prior(delta, :momentum, 1))
+    end
+    for delta in (1, 1 // 3, kinetic / 2, kinetic)
+        check_damage(run, message => shifted(delta))
+    end
+    check_restart(() -> stepped(4), (st, species) -> step!(st, species, STEP))
+end
+
+@testset "The ion exposure also uses two halves at material walls" begin
+    run = annulus(; others = [pair()], ion_rf_heating = source(), particle_boundary = :specular)
+    foreach(_ -> step!(run..., STEP), 1:3)
+    change = put(x -> x + Q(nextfloat(0.0)), :ion_rf_phase, :elapsed)
+    check_damage(run, "material half steps" => change)
+end
+
 @testset "The receiver must be the population of the ray" begin
     heavier = pair()
     heavier.m = 6

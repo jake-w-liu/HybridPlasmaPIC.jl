@@ -75,8 +75,9 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   the amplitude solver's final step floor. Independent launches can
   have different spans. With recorded tube powers, each segment between
   conversions must have nonincreasing power. An `:absorbed` stop must
-  follow an advance and retain at most `eps()` of the segment's initial
-  power. These launch, span and power checks also apply to paired
+  follow an advance in the final segment, even if tube powers are
+  omitted. Recorded powers must show that at most `eps()` of the
+  segment's initial power remains. These checks also apply to paired
   standalone histories without parent indices or a conversion list.
   A repeated σ starts a new segment in those histories. Independent
   integrations can reach the plasma edge on different sampling grids.
@@ -403,7 +404,11 @@ larger than the represented proposal. Scheduled sources use the
 published time. Constant finite sources use the exact elapsed sum.
 The limiter locates exhaustion using the integrated power, including
 on a linear ramp. If no advancing duration fits before an event,
-the next clock tick crosses it and the usual dose limit applies.
+the next admissible clock advance crosses it and the usual dose limit
+applies. With material boundaries both halves must be representable.
+The limiter respects this even at subnormal durations and rejects a
+proposal too short for such an advance. The exact elapsed sum at
+restart must also lie on the grid of two half steps.
 Recompute after every accepted interval, including after restart.
 
 Each call to `step!` still commits one interval and resamples any
@@ -661,7 +666,12 @@ geometry, calibration, power map, envelope and capacity. The source phase
 stores the opening and closing pending fields, work, the exposure clock and
 the latest pre-kick velocities when a site released energy. Restore checks
 each site's opening balance against the cumulative prescribed dose and
-replays the latest kick before publishing. Live receivers lack the earlier
+replays the latest kick before publishing. Earlier stored work and
+momentum must be possible on the marker velocity grid. With velocity
+spacing δ at zero, particle mass m and common weight divisor g, impulse
+components count units of mgδ and kinetic work counts units of mgδ²/2.
+The kinetic count and the sum of the impulse counts have the same parity.
+This check also applies to live receivers, which lack the earlier
 maps. For each receiver, the largest balance across toroidal sectors
 at each radial and poloidal node gives a lower bound on the common dose.
 Their sum cannot exceed the cumulative mapped energy per sector.
