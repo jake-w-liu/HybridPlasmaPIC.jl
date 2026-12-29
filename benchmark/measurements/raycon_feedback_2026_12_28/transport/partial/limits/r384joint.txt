@@ -1,0 +1,152 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r384-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+event.sigma = 0.013969822258604884
+post.sigma[var"end"] = 0.013964612231788949
+leaf.dep[1, var"end"] = 0.00018979229911264648
+upper = -1.1693596570513487
+exp(first((last(inflated.amplitude)).lnP)) = 0.9316972385780771
+exp(root.lnP[k]) = 0.9925405928131835
+deposition = :midpoint
+Float64((e(onlyroot)).annulus_power) = 0.22353923969335224
+err = ArgumentError("Raycon ray carries power after parent absorption")
+deposition = :resolved
+Float64((e(onlyroot)).annulus_power) = 0.235723069877404
+err = ArgumentError("Raycon ray carries power after parent absorption")
+length(d.rays) = 3
+test.time = 0.0127738
+test.bytes = 22052864
+Sys.maxrss() = 0x00000000494c8000
+length(d.rays) = 2
+test.time = 0.0002212
+test.bytes = 98304
+Sys.maxrss() = 0x00000000494c8000
+Test Summary:                     | Pass  Total   Time
+Chronology and finite descendants |   38     38  18.6s
+incident = -0.007487367697273098
+exp(incident) = 0.9925405928131835
+exp(first((altered.amplitude[2]).lnP)) = 2.977621778439551
+first((earlier.amplitude[2]).sigma) = -1.0e-5
+name = :valid
+f = Main.CheckNoEvents.e
+result = "accepted"
+expect = true
+name = :valid
+f = Main.CheckNoEvents.i
+result = "accepted"
+expect = true
+name = :valid
+f = Main.CheckNoEvents.j
+result = "accepted"
+expect = true
+name = :earlier
+f = Main.CheckNoEvents.e
+result = "ArgumentError: Raycon child was born before its parent"
+expect = false
+name = :earlier
+f = Main.CheckNoEvents.i
+result = "ArgumentError: Raycon child was born before its parent"
+expect = false
+name = :earlier
+f = Main.CheckNoEvents.j
+result = "ArgumentError: Raycon child was born before its parent"
+expect = false
+name = :altered
+f = Main.CheckNoEvents.e
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :altered
+f = Main.CheckNoEvents.i
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :altered
+f = Main.CheckNoEvents.j
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :ok_nested
+f = Main.CheckNoEvents.e
+result = "accepted"
+expect = true
+name = :ok_nested
+f = Main.CheckNoEvents.i
+result = "accepted"
+expect = true
+name = :ok_nested
+f = Main.CheckNoEvents.j
+result = "accepted"
+expect = true
+name = :inflated_nested
+f = Main.CheckNoEvents.e
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :inflated_nested
+f = Main.CheckNoEvents.i
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+name = :inflated_nested
+f = Main.CheckNoEvents.j
+result = "ArgumentError: Raycon split power exceeds the available incident power"
+expect = false
+Test Summary: | Pass  Total  Time
+Parent only   |   15     15  0.8s
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r384-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+T = Float64
+count = 1
+d = 8.791583244896161e19
+Float64(base) = 8.791583244896161e19
+Float64(Q(d) / base - 1) = -2.9422234641780575e-18
+(T = Float64, count = 1, kind = :doubled_number, density_ratio = 0.5, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0179312, bytes = 8632762)
+(T = Float64, count = 1, kind = :same_pressure, density_ratio = 2.0, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0122697, bytes = 8542010)
+T = Float32
+count = 2
+d = 8.791582243770368e19
+Float64(base) = 8.791582179662012e19
+Float64(Q(d) / base - 1) = 7.29201575970158e-9
+(T = Float32, count = 2, kind = :doubled_number, density_ratio = 0.6666666715280105, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0173107, bytes = 8086204)
+(T = Float32, count = 2, kind = :same_pressure, density_ratio = 2.0000000145840313, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0109295, bytes = 8519786)
+T = Float64
+count = 3
+d = 8.791583244896161e19
+Float64(base) = 8.791583244896161e19
+Float64(Q(d) / base - 1) = -2.9422234641780575e-18
+(T = Float64, count = 3, kind = :doubled_number, density_ratio = 0.6666666666666666, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0152584, bytes = 11129490)
+(T = Float64, count = 3, kind = :same_pressure, density_ratio = 2.0, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0163189, bytes = 11129490)
+T = Float32
+count = 3
+d = 8.791582243770368e19
+Float64(base) = 8.791582179662012e19
+Float64(Q(d) / base - 1) = 7.29201575970158e-9
+(T = Float32, count = 3, kind = :doubled_number, density_ratio = 0.6666666715280105, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0164331, bytes = 9783114)
+(T = Float32, count = 3, kind = :same_pressure, density_ratio = 2.0000000145840313, value = "ArgumentError: annular Raycon receivers disagree on opening electron density", step_after = 2, time = 0.0155775, bytes = 9783018)
+Test Summary:  | Pass  Total   Time
+Common density |   64     64  48.8s
+Test Summary:                     | Pass  Total  Time
+Raw and archive, reversed mixture |   10     10  1.3s
+Test Summary:                                        | Pass  Total  Time
+Averaged charge, SI normalization and range extremes |  156    156  0.0s
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r384-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Float64(inferred) = 0.04425836595683279
+Float64(pressure(original)) = 0.04425836595683279
+Float64(pressure(changed)) = 0.048684202552516063
+Float64(inferred) = 0.04425836727023125
+Float64(pressure(original)) = 0.04425836727023125
+Float64(pressure(changed)) = 0.04868420399725437
+Test Summary:                               | Pass  Total  Time
+Different pressures at an identical opening |   14     14  0.9s
+Test Summary:                                       | Pass  Total  Time
+The matching pressure may occupy a different column |   19     19  3.5s
+Peak RSS bytes 1331191808
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+(species = :hevel, minimum_ratio = 7.643673564959286, minimum_order = 1.4671330835408274, observed_order = 1.8551831753175458, isolated_order = 0.9489339863087994)
+(species = :dvel, minimum_ratio = 15.76111207766093, minimum_order = 1.9891487137089627, observed_order = 2.0014246521795, isolated_order = 0.9489266774864652)
+Test Summary:              | Pass  Total  Time
+Fixed-grid triangle bounds |   10     10  0.1s
+exit = 0

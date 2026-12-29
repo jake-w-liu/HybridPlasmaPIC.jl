@@ -1,0 +1,271 @@
+Free physical memory KiB 15422872 at 2026-12-29T11:08:33.9431235+08:00
+VERSION = v"1.13.5"
+pathof(H) = "<audit>\\src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+event.sigma = 0.013969822258604884
+post.sigma[var"end"] = 0.013964612231788949
+leaf.dep[1, var"end"] = 0.00018979229911264648
+upper = -1.1693596570513487
+exp(first((last(inflated.amplitude)).lnP)) = 0.9316972385780771
+exp(root.lnP[k]) = 0.9925405928131835
+deposition = :midpoint
+Float64((e(onlyroot)).annulus_power) = 0.22353923969335224
+Float64((e(late)).annulus_power) = 0.24281801530785863
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:67
+  Expression: f(late)
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:67
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:68
+  Expression: f(inflated)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:68
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:67
+  Expression: f(late)
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:67
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:68
+  Expression: f(inflated)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:68
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:67
+  Expression: f(late)
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:67
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:68
+  Expression: f(inflated)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:68
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+deposition = :resolved
+Float64((e(onlyroot)).annulus_power) = 0.235723069877404
+Float64((e(late)).annulus_power) = 0.254699332679607
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:67
+  Expression: f(late)
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:67
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:68
+  Expression: f(inflated)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:68
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:67
+  Expression: f(late)
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:67
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:68
+  Expression: f(inflated)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:68
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:67
+  Expression: f(late)
+    Expected: after parent absorption
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:67
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+
+Chronology and finite descendants: Test Failed at <audit>\lineage.jl:68
+  Expression: f(inflated)
+    Expected: split power
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915 [inlined]
+   [2] experiment()
+     @ Main <audit>\lineage.jl:68
+   [3] top-level scope
+     @ <audit>\lineage.jl:1961
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] include(mod::Module, _path::String)
+     @ Base .\Base.jl:309
+   [6] exec_options(opts::Base.JLOptions)
+     @ Base .\client.jl:344
+   [7] _start()
+     @ Base .\client.jl:577
+length(d.rays) = 3
+test.time = 0.0164956
+test.bytes = 21626880
+Sys.maxrss() = 0x0000000035f33000
+length(d.rays) = 2
+test.time = 0.0002344
+test.bytes = 98304
+Sys.maxrss() = 0x0000000035f33000
+Test Summary:                     | Pass  Fail  Total   Time
+Chronology and finite descendants |   26    12     38  17.8s
+RNG of the outermost testset: Random.Xoshiro(0x0eceb5ece1a79152, 0x0eddf43925fef4a6, 0xc39212de6ebac519, 0xc7666ed8fbb79064, 0x810ff8df5f4f3b7d)
+ERROR: LoadError: Some tests did not pass: 26 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <audit>\lineage.jl:79
+Exit 1 at 2026-12-29T11:09:18.1138556+08:00

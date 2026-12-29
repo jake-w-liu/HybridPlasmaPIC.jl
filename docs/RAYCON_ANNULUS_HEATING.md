@@ -34,7 +34,9 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   no power. Its amplitude history must be empty. If a parent index
   is present it must name an earlier absorbed ray or one of its unpowered
   descendants. The launch ray cannot have that status. A powered child
-  must start before its parent has lost its power. For a complete
+  cannot predate its parent or start after the parent has lost its power.
+  The amplitude launch gives that time even when the geometric samples
+  are absent. For a complete
   `trace_rays` result, each conversion must match its incident sample and
   one transmitted ray in queue order. The amplitude restarts at the
   converted point with the same cumulative absorption. When a parent
@@ -43,8 +45,11 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   An extinguished branch cannot supply absorption or power to its
   descendants, including those without recorded tube powers. This also
   applies to parent indices supplied without a conversion list. At a
-  repeated parameter the first sample is the incident power.
+  repeated parameter the first sample is the incident power. Without
+  coefficients this incident power still bounds the transmitted power.
   If both supply power, the transmitted sample must also match.
+  If an intermediate history omits its log powers, a descendant can
+  carry at most the power left by the intervening splits with no damping.
   The conversion must have finite nonnegative coupling `eta2`,
   transmission `exp(−π eta2)` and converted power fraction
   `−expm1(−2π eta2)` within floating-point rounding. The two adaptive
@@ -719,11 +724,16 @@ Raw and archive restore validate the species bijection, replay the latest
 full trace from the exact opening surface moments, verify the calibrated
 partition and replay the selected receiver's endpoint kick before publishing.
 When a separate electron launch samples the same opening, both receivers
-must also agree on the pressure at each common quadrature row. Restore
+must also agree on the pressure and density at each common quadrature row. Restore
 compares the ion phase's exact pressure with the interval allowed by
-the rounded electron density and temperature. A [short ray outside the
+the rounded electron density and temperature. It compares the sum of
+charge-weighted ion densities with the electron density, allowing for
+rounding at each grid node and after conversion to SI units. A [short ray outside the
 profile blend](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/common/README.md) can give identical
-absorption for different opening pressures.
+absorption for different opening pressures or densities. The
+[coincident density checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/limits/README.md)
+include reversed D and He order and corrupt records that preserve
+the pressure product.
 
 Splitting one species into two equal halves reproduced the single-species shares in the
 same run. The tests also trace deuterium with helium-4 and compare the electron

@@ -1956,6 +1956,12 @@ passed 95,501 assertions in 51m25.1s and
 in 49m41.8s. The two processes overlapped and the totals include
 compilation. Multi-GPU and multi-node runs remain open.
 
+**P38, review 197.** The [shared-density and power checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/limits/README.md)
+rejected eight contradictory opening records and closed gaps in birth
+order and available power when optional ray histories were missing.
+The independent total-velocity bounds exceed the 1.3 ceiling on both
+ion species. The original study remains at 38/40.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

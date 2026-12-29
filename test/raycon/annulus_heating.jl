@@ -389,6 +389,32 @@ end
         return result
     end
     c = only(data.conversions).conversion
+    # A deposition-only child can transmit at most the power it
+    # received. Use the same coefficients at a second split.
+    function descendant(extra)
+        a, b = data.rays
+        first_split = only(data.conversions)
+        t = (first_split.sigma + last(b.sigma)) / 2
+        sigma = [first_split.sigma, t, t, last(b.sigma)]
+        y = hcat(collect(c.transmitted), collect(c.incoming), collect(c.converted), b.y[:, end])
+        mid = (; b..., sigma, y)
+        wave = (; sigma, y, dep = zeros(3, 4), status = :end_of_span)
+        later(x) = t .+ (x .- first_split.sigma) ./ 2
+        grandchild = (; b..., parent = 2, sigma = later(b.sigma))
+        launch = first(outgoing.lnP) - 2π * c.eta2 + extra
+        last_wave = (;
+            sigma = later(outgoing.sigma),
+            outgoing.y,
+            dep = zero(outgoing.dep),
+            lnP = fill(launch, length(outgoing.sigma)),
+            outgoing.status,
+        )
+        return (
+            rays = [a, mid, grandchild],
+            conversions = [first_split, (; first_split..., ray = 2, sigma = t)],
+            amplitude = Any[first(data.amplitude), wave, last_wave],
+        )
+    end
     doubled = changed_split(; c.eta2, c.tau, beta = 2c.beta)
     negative = changed_split(; eta2 = -c.eta2, c.tau, c.beta)
     nonfinite = changed_split(; c.eta2, tau = NaN, c.beta)
@@ -418,6 +444,11 @@ end
     target = (ion_species = 2, population = 1, ion_power = 1, deposition_scale = 1)
     receiver(t) = raycon_annulus_ion_heating(mesh, UNITS, problem, t; target...)
     pair(t) = H._tah_joint_ion_ray_maps(mesh, problem, t, JOINT)
+    independent(t) = (; t.rays, t.amplitude)
+    too_strong = deepcopy(data)
+    too_strong.amplitude[2].lnP[1] = first(data.amplitude).lnP[restart-1] + log(3.0)
+    premature = deepcopy(data)
+    premature.rays[2].sigma[1] = premature.amplitude[2].sigma[1] = -1e-5
     @test 0 < source(data).annulus_power < 1
     for prepare in (source, receiver, pair)
         @test prepare(data) !== nothing
@@ -439,6 +470,14 @@ end
         @test prepare(prescribed(300.0)) !== nothing
         @test_throws "split power" prepare(prescribed(floatmax(Float64)))
         @test prepare(partial) !== nothing
+        @test prepare(descendant(0.0)) !== nothing
+        @test prepare(descendant(-1.0)) !== nothing
+        @test_throws "split power" prepare(descendant(log(3.0)))
+        @test prepare(independent(data)) !== nothing
+        @test prepare(independent(descendant(0.0))) !== nothing
+        @test_throws "split power" prepare(independent(too_strong))
+        @test_throws "split power" prepare(independent(descendant(log(4.0))))
+        @test_throws "born before its parent" prepare(independent(premature))
         @test_throws "split power" prepare(boosted)
         @test_throws "split power" prepare(doubled)
         @test_throws "split power" prepare(negative)
@@ -546,6 +585,10 @@ end
         wave = (; history..., sigma = late.sigma)
         born_late = (rays = [ray, late], amplitude = [root, wave])
         @test_throws "after parent absorption" prepare(born_late)
+        bare = [(; ray.status), (; child.status, child.parent)]
+        @test_throws "after parent absorption" prepare((; born_late..., rays = bare))
+        early = (; history..., sigma = history.sigma ./ 2 .+ 0.5)
+        @test prepare((rays = bare, amplitude = [root, early])) !== nothing
         @test_throws "complete geometric ray" prepare(missing)
         @test_throws "parent that was not absorbed" prepare(pair(child, history))
         @test_throws "representation flags" prepare(trace((; history..., inkspace = [false])))

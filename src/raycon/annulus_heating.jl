@@ -162,7 +162,7 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
     Base.require_one_based_indexing(conversions)
     previous, time = 0, 0.0
     restarts = 0
-    segments = fill((start = 1, extinct = false), length(rays))
+    segments = fill((start = 1, limit = Inf), length(rays))
     for (j, event) in enumerate(conversions)
         child = rays[j+1]
         hasproperty(event, :ray) &&
@@ -214,31 +214,34 @@ function _tah_ray_conversion_tree(rays, conversions, amplitude)
         restarts += origin.sigma[restart-1] == t
         segment = segments[p]
         _tah_ray_segment_power(origin, segment.start, restart - 1)
-        # A deposition-only child leaves the parent power check intact.
-        # Transmission uses log power. Underflow of tau alone leaves
-        # that logarithm finite. An infinite decrement extinguishes it
-        # even if the incident record contains only deposition.
-        extinct = segment.extinct || isinf(2π * split.eta2)
-        if hasproperty(origin, :lnP)
-            incoming = origin.lnP[restart-1]
-            transmitted = incoming - 2π * split.eta2
-            origin.lnP[restart] == incoming + log(abs2(split.beta)) &&
+        # Without an incident log, the most that can reach this split
+        # is the segment's launch power. Carry this upper bound across
+        # omitted histories on both outgoing branches. The initial Inf
+        # means unknown. A zero fraction still extinguishes the branch.
+        recorded = hasproperty(origin, :lnP)
+        incoming = recorded ? origin.lnP[restart-1] : segment.limit
+        decrement, fraction = 2π * split.eta2, abs2(split.beta)
+        transmitted = isinf(decrement) ? -Inf : incoming - decrement
+        converted = iszero(fraction) ? -Inf : incoming + log(fraction)
+        if recorded
+            origin.lnP[restart] == converted &&
                 (!hasproperty(wave, :lnP) || first(wave.lnP) == transmitted) ||
                 throw(ArgumentError("Raycon split power differs from the incident wave"))
-            extinct = transmitted == -Inf
+        elseif hasproperty(wave, :lnP) && first(wave.lnP) > transmitted
+            throw(ArgumentError("Raycon split power exceeds the available incident power"))
         end
         # A child with zero launch power cannot absorb or transmit energy,
         # even when one or several generations omit their power histories.
-        if extinct
-            _tah_ray_zero_child(wave)
-            segments[j+1] = (start = 1, extinct = true)
-        end
-        converted_zero = segment.extinct || iszero(abs2(split.beta))
-        if converted_zero
+        transmitted == -Inf && _tah_ray_zero_child(wave)
+        if converted == -Inf
             view(dose, :, restart) == view(dose, :, size(dose, 2)) ||
                 throw(ArgumentError("Raycon split power cannot heat a zero converted branch"))
         end
-        segments[p] = (start = restart, extinct = converted_zero)
+        if !hasproperty(wave, :lnP)
+            segments[j+1] = (start = 1, limit = Float64(transmitted, RoundUp))
+        end
+        limit = recorded ? Inf : Float64(converted, RoundUp)
+        segments[p] = (start = restart, limit = limit)
     end
     if !isempty(conversions)
         # All geometric branches target one span. Its exact value is
@@ -273,35 +276,39 @@ function _tah_ray_powered_parent(ray, i, amplitude)
     origin = amplitude[parent]
     hasproperty(origin, :status) && origin.status !== :parent_absorbed ||
         throw(ArgumentError("Raycon ray carries power after parent absorption"))
-    # A parent may have spawned a powered child before being absorbed.
-    if origin.status === :absorbed && hasproperty(ray, :sigma)
-        hasproperty(origin, :sigma) &&
-            origin.sigma isa Vector{Float64} &&
-            !isempty(origin.sigma) &&
-            first(ray.sigma) <= last(origin.sigma) ||
-            throw(ArgumentError("Raycon ray carries power after parent absorption"))
-    end
+    # The amplitude launch gives the child's birth even when the
+    # optional geometric sampling grid is absent.
+    birth = first(amplitude[i].sigma)
+    birth >= first(origin.sigma) || throw(ArgumentError("Raycon child was born before its parent"))
+    origin.status === :absorbed &&
+        birth > last(origin.sigma) &&
+        throw(ArgumentError("Raycon ray carries power after parent absorption"))
     return nothing
 end
 
-# A parent index can survive without the conversion list. Only the
-# incoming sample at a repeated time determines the transmitted launch.
-function _tah_ray_inherited_zero!(extinct, ray, i, amplitude)
+# With parent indices alone the transmission fraction is unknown.
+# Use the last available power at or before birth as an upper bound,
+# taking the incident sample at a repeated time.
+function _tah_ray_inherited_power!(limits, ray, i, amplitude)
     i > 1 && hasproperty(ray, :parent) || return nothing
     p = Int(ray.parent)
     origin, wave = amplitude[p], amplitude[i]
-    if !extinct[p]
-        hasproperty(origin, :lnP) || return nothing
+    limit = limits[p]
+    if hasproperty(origin, :lnP)
         birth = first(wave.sigma::Vector{Float64})
         times = origin.sigma::Vector{Float64}
         k = searchsortedfirst(times, birth)
         if k > length(times) || times[k] > birth
             k -= 1
         end
-        k > 0 && origin.lnP[k] == -Inf || return nothing
+        limit = origin.lnP[k]
     end
-    _tah_ray_zero_child(wave)
-    extinct[i] = true
+    if limit == -Inf
+        _tah_ray_zero_child(wave)
+    elseif hasproperty(wave, :lnP) && first(wave.lnP) > limit
+        throw(ArgumentError("Raycon split power exceeds the available incident power"))
+    end
+    limits[i] = Float64(limit, RoundUp)
     return nothing
 end
 
@@ -317,7 +324,7 @@ function _tah_ray_absorption_paths(normalized_trace, species_count)
         throw(ArgumentError("RF heating requires one amplitude trajectory per ray"))
     Base.require_one_based_indexing(rays, amplitude)
     standalone = !hasproperty(normalized_trace, :conversions)
-    extinct = standalone && length(rays) > 1 ? falses(length(rays)) : nothing
+    limits = standalone && length(rays) > 1 ? fill(Inf, length(rays)) : nothing
     # A ray born after its parent was absorbed carries no power and no history.
     first_path = first(amplitude)
     hasproperty(first_path, :status) &&
@@ -338,9 +345,9 @@ function _tah_ray_absorption_paths(normalized_trace, species_count)
                 all(isfinite, ray.y) || throw(ArgumentError("invalid Raycon geometric samples"))
         end
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
-            _tah_ray_powered_parent(ray, i, amplitude)
             _tah_ray_absorption_history(ray, transport, species_count)
-            extinct === nothing || _tah_ray_inherited_zero!(extinct, ray, i, amplitude)
+            _tah_ray_powered_parent(ray, i, amplitude)
+            limits === nothing || _tah_ray_inherited_power!(limits, ray, i, amplitude)
             if standalone && hasproperty(transport, :lnP)
                 # Standalone histories have no event list. A repeated σ
                 # separates two segments with independent power scales.
