@@ -1,0 +1,21 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\r550-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+(T = Float32, D = 2, loader = HybridPlasmaPIC.load_checkpoint!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(T = Float32, D = 2, loader = HybridPlasmaPIC.load_archive!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(T = Float32, D = 3, loader = HybridPlasmaPIC.load_checkpoint!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(T = Float32, D = 3, loader = HybridPlasmaPIC.load_archive!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(T = Float64, D = 2, loader = HybridPlasmaPIC.load_checkpoint!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(T = Float64, D = 2, loader = HybridPlasmaPIC.load_archive!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(T = Float64, D = 3, loader = HybridPlasmaPIC.load_checkpoint!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(T = Float64, D = 3, loader = HybridPlasmaPIC.load_archive!, status = :refused, msg = "pre-translation stock disagrees with its net source budget")
+(n = 256, fed = false, times = [0.0037266, 0.0043759, 0.0039031, 0.0038241, 0.0035722, 0.0046373, 0.003965, 0.0034569, 0.0034836, 0.0034436, 0.0031833, 0.0034158, 0.0033477, 0.0069675, 0.0034573, 0.0034794, 0.0029773, 0.0030136, 0.0032078, 0.0033278, 0.0040542], allocations = [3501385, 3501417, 3501625, 3501401, 3501433, 3501385, 3501385, 3501481, 3501353, 3501545, 3501385, 3501561, 3501353, 3501209, 3501449, 3501385, 3501353, 3501385, 3501385, 3501449, 3501529])
+(n = 256, fed = false, validate = 0.0034794, bytes = 3.501385e6, rss = 0x000000004471b000)
+(n = 256, fed = true, times = [0.0052675, 0.0049114, 0.0063316, 0.005019, 0.0049449, 0.0053367, 0.0053113, 0.0053348, 0.0056529, 0.0055375, 0.0059449, 0.0072165, 0.0063484, 0.0060223, 0.0059827, 0.0057968, 0.006212, 0.0069304, 0.0063023, 0.0073351, 0.0065135], allocations = [4749949, 4749981, 4749789, 4749933, 4749949, 4749837, 4749965, 4749917, 4750013, 4749869, 4749965, 4749869, 4749901, 4749981, 4749869, 4750013, 4749917, 4749885, 4749901, 4749965, 4749997])
+(n = 256, fed = true, validate = 0.0059449, bytes = 4.749933e6, rss = 0x00000000450dc000)
+Test Summary:          | Pass  Total   Time
+Transported cold stock |   44     44  30.8s
+Test Summary:                                                                   | Pass  Total  Time
+Stationary line and plane totals with feed, removal, births and variable remaps |  750    750  6.5s
+exit = 0

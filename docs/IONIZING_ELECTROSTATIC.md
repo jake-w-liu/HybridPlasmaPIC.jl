@@ -1247,7 +1247,9 @@ mass and reaction debit. The individual earlier intervals are absent.
 For total earlier exposure `X` the cumulative drain from supply `S`
 cannot exceed `S (1 − exp(−X))`. The reader uses the conservative
 rational bound `(2 + X) R ≤ 2 X S` for drain `R` in the bath and
-each cold cell. For a transported cell, `S` includes the whole domain.
+each cold cell. For a transported cell, `S` includes the cells it can
+exchange stock with. A zero velocity component keeps the cell index
+fixed along that axis.
 When initial gas, feed and all earlier sampled targets share one
 velocity component, the exhaust must carry that component times its
 removed mass exactly.
@@ -1272,6 +1274,9 @@ They reconstruct the stock after the latest addition and use it to replay
 the reaction followed by any drain. Transport saves the stock before the
 latest translation, checks its total against the earlier source receipts
 and replays the exact overlaps before rebuilding the reaction batch.
+When only some velocity components are nonzero, each line or plane
+parallel to those moving axes balances independently. Moving stock
+between two such regions would change which primaries can react.
 Earlier spatial remaps enter the restart through that saved inventory.
 Independent Maxwellian cells instead retain the sampled cell and target
 velocity for each birth. Restore retallies each cell's latest and cumulative

@@ -356,3 +356,29 @@ end
     @test diagnostics(run).transport.before_weight == [0, 2, 0, 2]
     check_damage(run, "first cold cell reservoir interval" => put(reverse, :cell_transport_opening))
 end
+
+@testset "A periodic translation leaves stock on its own row" begin
+    g = FourierGrid((4, 2), (1.0, 1.0))
+    function fresh()
+        return started(
+            g,
+            together(g, [(1 / 8, 3 / 4)]; speed = 0);
+            neutral_cells = [cell(j == 1 ? 8 : 0, (1, 0, 0)) for j = 1:8],
+            neutral_cell_transport = :ballistic_periodic,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+        )
+    end
+    run = fresh()
+    foreach(_ -> step!(run..., 1 / 4), 1:3)
+    @test diagnostics(run).remaining_weight == [0, 0, 0, 8, 0, 0, 0, 0]
+    # Both changes agree with the last x translation and keep the total
+    # stock, but no translation could have put it on the second row.
+    swap(rows) = circshift(rows, 4)
+    damaged = put(swap, :cell_transport_opening) ∘ put(swap, :cell_reservoir_phase, :opening)
+    check_damage(run, "net source budget" => damaged)
+    # On the next turn the stock reaches the electron's x coordinate.
+    # Moving it to the electron's row would force a birth.
+    step!(run..., 1 / 4)
+    @test (run[1].last.events, run[1].nextid) == (0, 3)
+end

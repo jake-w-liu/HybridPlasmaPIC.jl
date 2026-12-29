@@ -258,6 +258,13 @@ function _ionizing_es_cell_elapsed_matches(elapsed, time::T, step) where {T}
     return step != 2 || _source_two_intervals(elapsed, time, minimum_step)
 end
 
+# A periodic remap never crosses a face normal to a zero component of
+# the common velocity. Keep each such coordinate fixed when summing
+# the inventory and source terms over a line, plane or the whole box.
+function _ionizing_es_transport_region(velocity, index::NTuple{D,Int}) where {D}
+    return ntuple(d -> iszero(velocity[d]) ? index[d] : 1, Val(D))
+end
+
 function _ionizing_es_validate_cell_reservoir(
     phase,
     reservoir::_IonizingESCellReservoir{T},
@@ -314,17 +321,20 @@ function _ionizing_es_validate_cell_reservoir(
             all(w -> isfinite(w) && w >= 0, transport_opening) &&
             all(array -> !_particle_arrays_mightalias(array, transport_opening), arrays) ||
             throw(ArgumentError("invalid pre-translation cold cell transport witness"))
-        supply_bound = sum(eachindex(transport_opening)) do j
+        regions = _ionizing_es_transport_region(transport.velocity, g.n)
+        supplied = fill(zero(_IonizingESQ), regions)
+        accounted = copy(supplied)
+        for (j, cell) in enumerate(CartesianIndices(g.n))
+            region = CartesianIndex(_ionizing_es_transport_region(transport.velocity, Tuple(cell)))
             rate = _ionizing_es_cell_rate(reservoir.supply, j)
-            return _exact_rational(stock[j].inventory) + _ionizing_es_cell_integral(
-                rate,
-                zero(_IonizingESQ),
-                phase.opening_elapsed,
-            )
+            supplied[region] +=
+                _exact_rational(stock[j].inventory) +
+                _ionizing_es_cell_integral(rate, zero(_IonizingESQ), phase.opening_elapsed)
+            old_reaction = history.used[j] - history.last_used[j]
+            old_exhaust = phase.total[j] - phase.last[j]
+            accounted[region] += transport_opening[j] + old_reaction + old_exhaust
         end
-        old_reaction = sum(history.used) - sum(history.last_used)
-        old_exhaust = sum(phase.total) - sum(phase.last)
-        sum(transport_opening) == supply_bound - old_reaction - old_exhaust ||
+        accounted == supplied ||
             throw(ArgumentError("pre-translation stock disagrees with its net source budget"))
         if step <= 1
             all(
@@ -333,7 +343,7 @@ function _ionizing_es_validate_cell_reservoir(
             ) || throw(ArgumentError("initial pre-translation stock differs from its seeds"))
         end
         displacement = _ionizing_es_cell_displacement(g, transport.velocity, dt)
-        _ionizing_es_translate_cells(transport_opening, g.n, displacement), supply_bound
+        _ionizing_es_translate_cells(transport_opening, g.n, displacement), supplied
     end
     # At the second step the entire first interval is still known. Replay
     # its translation from the initial cells before checking supply, all
@@ -362,7 +372,9 @@ function _ionizing_es_validate_cell_reservoir(
             bound = initial + prior_supply
             bound - opening_reaction - previous, bound
         else
-            transported[j], transport_supply_bound
+            cell = CartesianIndices(g.n)[j]
+            region = _ionizing_es_transport_region(transport.velocity, Tuple(cell))
+            transported[j], transport_supply_bound[region...]
         end
         if step == 2
             start = zero(phase.opening_elapsed)

@@ -1,0 +1,14 @@
+VERSION=1.13.6 BLAS=1 threads=1 active=<review>\deps\Project.toml module=<review>\src\src\HybridPlasmaPIC.jl
+(T = Float32, D = 2, loader = HybridPlasmaPIC.load_checkpoint!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(T = Float32, D = 2, loader = HybridPlasmaPIC.load_archive!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(T = Float32, D = 3, loader = HybridPlasmaPIC.load_checkpoint!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(T = Float32, D = 3, loader = HybridPlasmaPIC.load_archive!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(T = Float64, D = 2, loader = HybridPlasmaPIC.load_checkpoint!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(T = Float64, D = 2, loader = HybridPlasmaPIC.load_archive!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(T = Float64, D = 3, loader = HybridPlasmaPIC.load_checkpoint!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(T = Float64, D = 3, loader = HybridPlasmaPIC.load_archive!, status = :accepted, expected = 3, actual = 0x0000000000000005, events = 1)
+(n = 256, fed = false, validate = 0.0038513, bytes = 3.502554e6, rss = 0x000000004fcd7000)
+(n = 256, fed = true, validate = 0.0066035, bytes = 4.812172e6, rss = 0x000000004fcd7000)
+Test Summary:          | Pass  Total   Time
+Transported cold stock |   20     20  32.8s
+Exit=0 Elapsed=65.448623 FreeAtStart=19414512

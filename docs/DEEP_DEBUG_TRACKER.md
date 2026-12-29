@@ -2410,6 +2410,10 @@ The [independent line study](../benchmark/measurements/implicit_clouds_2026_12_2
 
 [Both physical GPU projects](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/transfers/README.md) measured one closing work download per accepted outer step. Four substeps saved 10,800 transfer bytes and 40,133–43,637 median host allocation bytes. All 720 warm samples reported zero GPU allocations. Elapsed times varied in both directions on the shared device. Raw and archive continuation matched the earlier writer on both opposite-release readers.
 
+#### Review 230, cold stock on stationary coordinates
+
+[Line and plane balances](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/README.md) reject eight wrong-row restarts that generated an extra pair on the next step. Both Julia patches reproduced the earlier failure and passed 750 valid controls after correction. The broader 1.13.5 run passed 7,354 registered assertions. This accounts for all feed, reaction and exhaust through the previous interval in each region. Earlier translations inside the same region remain only partly observable.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,8 @@
+1.13.5 before 8 accepted
+  fed false ms 3.7023 host bytes 3502586
+  fed true ms 5.7882 host bytes 4812156
+1.13.5 after 8 refused
+  fed false ms 3.4794 host bytes 3501385
+  fed true ms 5.9449 host bytes 4749933
+1.13.6 before 8 accepted
+1.13.6 after 8 refused
