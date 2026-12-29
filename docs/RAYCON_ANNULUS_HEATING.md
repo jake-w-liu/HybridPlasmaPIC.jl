@@ -892,7 +892,15 @@ of ion pressures bounded by two thirds of the opening kinetic energy
 times C. These bounds allow for the represented CIC weights, rounding
 of the grid density and the independent rounding of both electron
 samples. They apply even when a ray misses the profile blend or only
-one receiver traces. They cannot reconstruct the earlier nodal fields.
+one receiver traces.
+
+Several surfaces can each satisfy the bound while the sum of their
+samples would require more particles or energy than the plasma had.
+Restore also adds the rows at each node before taking the largest
+weight per ring volume. This bounds the sum of the sampled fields,
+including overlapping surfaces. The check covers each launch and
+the electron pressure and charge shared by launches with different
+quadratures. These bounds cannot reconstruct the earlier nodal fields.
 
 Splitting one species into two equal halves reproduced the single-species shares in the
 same run. The tests also trace deuterium with helium-4 and compare the electron

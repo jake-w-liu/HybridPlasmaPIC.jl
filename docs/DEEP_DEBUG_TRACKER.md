@@ -2907,6 +2907,16 @@ of the fundamental were strictly between 1.7 and 2.2. The D1
 proper speed noise exponents were 0.495 and 0.533. This study
 uses cubic clouds. A separate nearest-node failure remains open.
 
+P38, A253. [Several flux surfaces](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/inventory/shared/README.md)
+could each pass a separate opening check while requiring 149.95%
+of the particles together. Summing the weights before taking
+the maximum rejected 32 histories previously accepted by raw
+and archive readers. Both continued the original trajectories
+in the six configurations. The revised code passed 4,676
+registered, 324 sparse and 62 schedule checks on Julia 1.13.6.
+One raw restore missed the time limit. The sum does not test
+the signed differences between neighboring surfaces.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

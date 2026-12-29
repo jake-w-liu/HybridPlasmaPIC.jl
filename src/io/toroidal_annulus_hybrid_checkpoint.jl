@@ -238,6 +238,85 @@ function _tah_rf_sample_fits(sample, available)
     return least < available || (least == available && all(_tah_rf_cell_even, sample))
 end
 
+# All sampled surfaces draw from one opening plasma. The sum of the
+# samples is the projection through the sum of the rows. Accumulate the
+# weights before taking the maximum so overlapping supports count once
+# per observation, even for different electron and ion quadratures.
+function _tah_rf_summed_peak(rows, volumes, sectors)
+    weights = Dict{CartesianIndex{2},_CompositeQ}()
+    z = zero(_CompositeQ)
+    for row in rows, (node, w) in row
+        weights[node] = get(weights, node, z) + w
+    end
+    return maximum(pair -> pair.second / volumes[pair.first], weights) / sectors
+end
+
+function _tah_rf_surface_inventory(
+    st::ToroidalAnnulusHybridPIC{T},
+    volumes,
+    report,
+    feedback,
+    history,
+    counts,
+    pressure,
+    cic,
+    erows,
+    irows,
+) where {T}
+    Q = _exact_rational
+    peak(rows) = _tah_rf_summed_peak(rows, volumes, st.mesh.n[3])
+    charge = sum(i -> Q(st._qm[i][1]) * counts[i], eachindex(counts))
+    function shared(rows, number, pe)
+        factor = peak(rows)
+        number <= factor * charge * cic ||
+            throw(ArgumentError("annular Raycon opening density exceeds the total charge"))
+        pe <= factor * pressure ||
+            throw(ArgumentError("annular Raycon opening pressure exceeds the electron energy"))
+    end
+    ne = pe = zero(_CompositeQ)
+    if !isempty(erows)
+        heat = st.rf_heating
+        unit = Q(heat.ray.units[1])
+        # Undo both rounding steps conservatively. Each row has unit
+        # sum, so each adds at most half a subnormal tick of absolute
+        # grid error, in addition to the relative rounding allowance.
+        lower = sum(pair -> _tah_rf_cell_lower(first(pair)), feedback.samples) / unit
+        absolute = length(erows) * Q(nextfloat(zero(T))) / 2
+        ne = max(zero(_CompositeQ), (lower - absolute) / (1 + Q(eps(T)) / 2))
+        pe =
+            sum(pair -> prod(_tah_rf_cell_lower, pair), feedback.samples) /
+            (unit * Q(heat.ray.temperature))
+        length(erows) > 1 && shared(erows, ne, pe)
+    end
+    if !isempty(irows)
+        heat, moments = st.ion_rf_heating, history.moments
+        factor = peak(irows)
+        if moments isa Matrix
+            totals = vec(sum(moments; dims = 2))
+            ion_pe = first(totals)
+            ni = thermal = zero(_CompositeQ)
+            for (i, (_, population)) in enumerate(heat.ray.ion_populations)
+                totals[2i] <= factor * cic * counts[population] ||
+                    throw(ArgumentError("annular Raycon opening density exceeds its population"))
+                ni += Q(st._qm[population][1]) * totals[2i]
+                thermal += totals[2i+1]
+            end
+        else
+            ni, thermal, ion_pe = map(i -> sum(row -> row[i], moments), (1, 2, 3))
+            ni <= factor * cic * counts[heat.population] ||
+                throw(ArgumentError("annular Raycon opening density exceeds its population"))
+        end
+        ion_pe <= factor * pressure ||
+            throw(ArgumentError("annular Raycon opening pressure exceeds the electron energy"))
+        3thermal <= 2 * factor * cic * report.before[1] ||
+            throw(ArgumentError("annular Raycon opening ion pressure exceeds kinetic energy"))
+        if !isempty(erows) && erows != irows
+            shared(Iterators.flatten((erows, irows)), ne + ni, pe + ion_pe)
+        end
+    end
+    return nothing
+end
+
 # A nonnegative field of total integral S has surface average at most
 # S * max(w / (nt * V)). The opening fields are gone, but the previous
 # report retains their energies and each population has fixed weights.
@@ -300,6 +379,22 @@ function _tah_rf_opening_inventory(
             3thermal <= 2 * factor * cic * report.before[1] ||
                 throw(ArgumentError("annular Raycon opening ion pressure exceeds kinetic energy"))
         end
+    end
+    erows = electrons ? st.rf_heating.projection : ()
+    irows = ions ? st.ion_rf_heating.projection : ()
+    if length(erows) > 1 || length(irows) > 1 || (electrons && ions && erows != irows)
+        _tah_rf_surface_inventory(
+            st,
+            volumes,
+            report,
+            feedback,
+            history,
+            counts,
+            pressure,
+            cic,
+            erows,
+            irows,
+        )
     end
     return nothing
 end

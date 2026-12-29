@@ -761,6 +761,57 @@ end
     end
 end
 
+@testset "Distinct flux surfaces draw on the same opening plasma" begin
+    # Summing the two surface stencils before dividing by the ring
+    # volumes limits the sum of sampled densities to 2.7431 times the
+    # uniform density. The individual limits are 2.6759 and 2.4343.
+    # Doubling both samples passes those limits and needs 1.4995 times
+    # the available particles. The launch stays outside both blends.
+    case = (; PLAIN..., launch = (; PLAIN.launch..., s = 0.62, sigma_span = 1e-5))
+    rows(labels) = (; SURFACE..., flux_surfaces = labels, blend_span = (0.1, 0.57))
+    both = rows((0.35, 0.52))
+    for mode in (:electron, :ion, :separate)
+        e = electrons(case; feedback = mode === :separate ? rows((0.35,)) : both)
+        ion = ions(case; feedback = mode === :separate ? rows((0.52,)) : both)
+        pe = Float64(Q(case.base.T[1]) / ion.ray.temperature)
+        run = plasma(
+            case,
+            [beams(case, 1, 1, 1, pe)],
+            pe;
+            rf_heating = mode === :ion ? nothing : e,
+            ion_rf_heating = mode === :electron ? nothing : ion,
+        )
+        step!(run..., STEP)
+        function change(what)
+            return function (saved)
+                edited = deepcopy(saved)
+                if mode !== :ion
+                    samples = edited.rf_feedback.samples
+                    for (i, (n, t)) in enumerate(samples)
+                        samples[i] = what === :number ? (2n, t / 2) : (n, 2t)
+                    end
+                end
+                if mode !== :electron
+                    moments = edited.ion_rf_phase.moments
+                    k = what === :number ? 1 : what === :pressure ? 3 : 2
+                    for (i, row) in enumerate(moments)
+                        moments[i] = Base.setindex(row, 2row[k], k)
+                    end
+                end
+                return edited
+            end
+        end
+        check_damage(
+            run,
+            "opening density exceeds" => change(:number),
+            "opening pressure exceeds" => change(:pressure),
+        )
+        if mode === :ion
+            check_damage(run, "opening ion pressure exceeds" => change(:thermal))
+        end
+    end
+end
+
 @testset "An edited opening sample cannot replace a readable checkpoint" begin
     pe = Float64(Q(HEAT[1]) / KELVIN)
     run = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; rf_heating = electrons(PLAIN))
