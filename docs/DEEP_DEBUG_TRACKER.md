@@ -2296,6 +2296,16 @@ rose 5.4%. The earlier tree already includes the exact residence
 reader. This comparison isolates the mandatory-window selection
 rewrite. It does not close G9.
 
+### December 29, 2026. Q32 NVIDIA and four-rank regression
+
+At `89b9bb11` the [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/89b9bb11-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/89b9bb11-6.txt)
+standalone CUDA suites each passed 99,475 checks across 54 files.
+Both used Julia 1.13.5 on the RTX PRO 4000 Blackwell outside MPI.
+Later changes require another run. The [Julia 1.13.6 MPICH selection](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/lines/trial/README.md)
+passed 10,015 checks on four local ranks. GitHub [passed all 11 jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52491352799)
+on the implicit projection revision `58438b26`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

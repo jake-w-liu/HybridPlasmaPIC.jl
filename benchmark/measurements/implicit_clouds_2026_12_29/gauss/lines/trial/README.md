@@ -62,5 +62,14 @@ the first and corrected readers. Run [serial.jl](../serial.jl) with
 `check`. Select `integrators/implicit_clock models/implicit_em`
 without MPI and `mpi/pencil_implicit_empic` with the indicated ranks.
 Use the [substep reproduction procedure](../substeps/README.md)
-for the science, cost and two-generation comparison. These results
-cover a single Windows CPU host.
+for the science, cost and two-generation comparison. The primary runs used one Windows CPU host.
+
+The [four-rank Julia 1.13.6 repeat](r522r4.txt) used MPICH under
+Ubuntu on the same machine. Native Windows testing of the general
+checkpoint file required symbolic-link privileges that were unavailable.
+An initial two-rank launch used the wrong topology for that file.
+The Linux repeat ran the complete tests with four ranks and passed
+768 general checkpoint checks, 1,309 explicit EM checks and 7,938
+implicit EM checks. Set `JULIA_CPU_TARGET=haswell,-rdrnd` and use
+`mpi/pencil_checkpoint mpi/pencil_empic mpi/pencil_implicit_empic`
+with four ranks. No multi-node claim follows.
