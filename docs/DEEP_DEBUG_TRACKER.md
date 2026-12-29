@@ -2442,6 +2442,10 @@ The [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/a4704b93-6.4.1
 
 [Reusing the verified receiver increment](../benchmark/measurements/radiation_receiver_2026_12_29/tracers/totals/increments/README.md) saved 455 allocations for a ledger query at step 4,096. The median time fell from 4.603 to 1.715 ms in that comparison. Each step incurred one additional allocation. The exact history continued growing, and no integration speedup is claimed. Both readers and all nine continuations matched the original state. The initial test command referenced a nonexistent calendar selector. The corrected scheduling, radiation and restart selection passed 4,296 assertions.
 
+#### P18 eight-rank pulse and rotating-wave checks
+
+The first eight-rank development run exposed an invalid MPI test shape. A three-cell axis could not span the four partitions after transpose. Repeating the pulse at the same spacing retains its exact derivative and both threshold decisions. With the corrected fixture and endpoint sum remainder the [eight-rank run](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/magnetized/r558r8.txt) passed 17,062 assertions on one host.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

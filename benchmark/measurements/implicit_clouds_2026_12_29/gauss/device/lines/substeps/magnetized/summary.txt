@@ -16,3 +16,6 @@ r558r2 registered 4768
 r558r4 registered 8418
   32 6 max error, energy, work, residual 5.3693e-06 6.70118e-07 1.08131e-05 3.27826e-06
   64 6 max error, energy, work, residual 7.56728e-12 1.10578e-13 1.22131e-12 8.41973e-13
+r558r8 registered 15718
+  32 6 max error, energy, work, residual 5.26391e-06 4.23642e-07 3.99628e-06 2.80142e-06
+  64 6 max error, energy, work, residual 7.56672e-12 1.2812e-13 1.23163e-12 9.19719e-13

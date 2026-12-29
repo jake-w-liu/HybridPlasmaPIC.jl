@@ -1168,8 +1168,11 @@ end
         grid = distributed_fourier_grid(n, L; process_grid = (2, RANKS ÷ 2))
         return distributed_implicit_empic(grid, ps; options...)
     end
-    check_transverse_curls(T, (3, 3, 5), build, (a, x) -> fill_cells!(x, a))
-    check_midpoint_curls(T, (3, 3, 5), build)
+    # After the second transpose y must span all z partitions.
+    # Tile the same three-node wave over an odd number of periods.
+    n = (3, 3 * (cld(RANKS ÷ 2, 3) | 1), max(5, (RANKS ÷ 2) | 1))
+    check_transverse_curls(T, n, build, (a, x) -> fill_cells!(x, a))
+    check_midpoint_curls(T, n, build)
 end
 
 @testset "A constant axial field stays stationary in vacuum in $T" for T in (Float32, Float64)

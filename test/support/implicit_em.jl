@@ -61,7 +61,11 @@ function check_transverse_curls(T, n, build, paint!)
             fill!(parent(field), zero(T))
         end
         pulse = sign * eps(T) / 16
-        data = [I[1] == line ? one(T) : I[2] == 1 ? pulse : zero(T) for I in CartesianIndices(n)]
+        @assert iszero(n[2] % 3)
+        data = [
+            I[1] == line ? one(T) : mod1(I[2], 3) == 1 ? pulse : zero(T) for
+            I in CartesianIndices(n)
+        ]
         paint!(f, data)
         init!(st, ps)
         before = copy(parent(f))

@@ -33,13 +33,21 @@ energy includes the guide field. Work is checked separately.
   2.39e-5 in Float32 and 1.07e-14 in Float64. This build used the
   device changes through 0e16e53c before the formatting pass.
 * The [CPU pencils](wavempi.jl) ran in 3D on one host with both process
-  grid orientations. The [two](r558r2.txt) and [four](r558r4.txt)
-  rank runs passed 168 wave assertions per rank plus 13,186 registered
-  assertions in aggregate. They used the [corrected endpoint
+  grid orientations. The [two](r558r2.txt), [four](r558r4.txt) and
+  [eight](r558r8.txt) rank runs passed 168 wave assertions per rank plus
+  28,904 registered assertions in aggregate. They used the [corrected endpoint
   check](../pencils/README.md). The [two](r553r2.txt) and
   [four](r553r4.txt) rank development controls predate the sum
   remainder correction. The rotating modes alone did not distinguish
   those two checks.
+
+The eight-rank development control completed the wave tests but its
+registered pulse fixture gave an empty partition on the second FFT
+transpose. With 2 × 4 ranks the three-point y axis could only supply
+three slices. The fixture now tiles the original three-point period
+three times in y at the same spacing. This retains the wavelength,
+amplitude, derivative, pass and fail steps and tolerances. The eight-rank
+run above used the corrected fixture and the endpoint sum remainder.
 
 From the root, run Julia 1.13.5 with `--startup-file=no --threads=1,0`
 and the matching environment. Pass the absolute path of `integrated.jl`
