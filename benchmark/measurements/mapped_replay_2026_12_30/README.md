@@ -4,6 +4,8 @@
 cases gave 38 failed assertions and two errors. The two errors arose
 when a finite free flight produced an invalid ion phase. With the four
 corrections below [all 3,584 assertions passed](r727after.txt).
+The [four-rank MS-MPI test](r738solid.txt) also passed 123 assertions
+on every rank against the serial solid electrostatic solver.
 The comparison used Julia 1.13.6 on Windows with one Julia thread and
 one BLAS thread. The fixtures check both precisions where indicated.
 

@@ -37,6 +37,8 @@ passed all 11 as well.
 [All 11 jobs at `ac8a105a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52565445075) passed with the single-device slab study.
 [All 11 jobs at `fe27fc8b`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52567346635) passed with the transverse magnetic seed fix.
 [All 11 jobs at `fc39c019`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52569443776) passed with the mapped cost study.
+[All 11 jobs at `890be048`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52571549850) passed with the CUDA charge and curl bounds.
+[All 11 jobs at `82f41824`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52573446813) passed with the relativistic waterbag controls.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.
@@ -55,9 +57,9 @@ least one applicable G1–G10 gate from the handoff is missing.
 | Further implementation needed | 1 | 2.3% | P14 |
 | Final audit and release | 2 | 4.5% | P42, P43 |
 
-The full NVIDIA suites at `023ce48c` passed 102,690 assertions each
-on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/023ce48c-6.4.1.txt)
-and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/023ce48c-6.txt) on one physical GPU.
+The full NVIDIA suites at `c7240790` passed 105,945 assertions each
+on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/c7240790-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/c7240790-6.txt) on one physical GPU.
 The counts describe that revision. The rows classify the next work needed. The [one-solver M028 milestone](CUDA_HYBRID.md#m028-acceptance-on-one-nvidia-device)
 passed for D1 isothermal CIC. P13 has physical trajectory,
 gyro phase, transfer and restart evidence. P14 now covers [scaled polytropic pressure](CUDA_CARTESIAN_HYBRID.md#scaled-polytropic-pressure)
