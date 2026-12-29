@@ -1016,6 +1016,56 @@ end
     end
 end
 
+@testset "The line vacuum inverse keeps both axial inputs in $T" for T in (Float32, Float64)
+    n = 9
+    g = FourierGrid((n,), (T(8),))
+    # Neither axial component has a curl. Exercise both packing policies
+    # and both directions of interference with a nonzero particle prefix.
+    for c in (T(2), T(2)^(T === Float32 ? 28 : 57))
+        st = ImplicitEMPICStepper(g, CIC(), ParticleSet{1,T}[]; c)
+        st.work.h = T(1 / 4)
+        inverse = H._implicit_pic_right_preconditioner(st)
+        weak = T(2)^-(T === Float32 ? 50 : 100)
+        for offset in (0, 3n)
+            src = zeros(T, 3 + 6n)
+            src[1:3] .= (1, -2, 3)
+            for i = 1:n
+                src[3+offset+i] = T(sinpi(2i / n) + 0.5) / 2
+                src[3+3n-offset+i] = weak
+            end
+            @test mul!(similar(src), inverse, src) == src
+        end
+    end
+
+    # A nonlinear sheet deformation excites the axial electric field.
+    # A weak uniform guide field must retain its sign and amplitude.
+    p = 4n
+    rows = [ParticleSet{1,T}(p; q, m = 1) for q in (-1, 1)]
+    for (j, ps) in enumerate(rows), i = 1:p
+        ps.x[1][i] = 8 * (i - 0.5) / p
+        ps.weight[i] = 8 / p
+        ps.id[i] = (j - 1) * p + i
+    end
+    rows[1].v[1] .= 1 / 4 .+ (3 / 8) .* sinpi.(rows[1].x[1] ./ 4)
+    st = ImplicitEMPICStepper(
+        g,
+        CIC(),
+        rows;
+        mobile = [true, false],
+        c = 2,
+        nonlinear_rtol = 0,
+        nonlinear_atol = T === Float32 ? 64eps(T) : 1e-12,
+    )
+    seed = T(2)^-(T === Float32 ? 100 : 200)
+    fill!(st.fields.B[1], seed)
+    init!(st, rows)
+    @test all(==(seed), st.fields.B[1])
+    step!(st, rows, T(1 / 4))
+    @test maximum(abs, st.fields.E[1]) > 1 / 8
+    @test all(==(seed), st.fields.B[1])
+end
+
+
 @testset "The inverse of the vacuum equations is exact for every wave" begin
     st, species = plasma(; numbers = [0, 0, 0])
     step!(st, species, STEP)

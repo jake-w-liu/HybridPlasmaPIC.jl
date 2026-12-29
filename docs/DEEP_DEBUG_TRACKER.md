@@ -2530,6 +2530,10 @@ The independent [rotation experiment](../benchmark/measurements/reaction_growth_
 
 [Six model comparisons](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/clock/README.md#common-drift-and-binary-weights) reproduced the earlier state, diagnostics and continuation. Shared drift and integer sums cut moving-cell diagnostic allocations from 51.96 to 3.81 MB. The warm and stream controls include small allocation increases, and the sustained resource gate is still open.
 
+#### Review 244, decoupled axial fields
+
+[The one-dimensional control](../benchmark/measurements/implicit_clouds_2026_12_29/axial/README.md) reproduced guide errors up to 2.71e35 times the input. Both axial rows now bypass the transform. The candidate retained all eight guides exactly and the joint CPU selection passed 8,108 assertions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

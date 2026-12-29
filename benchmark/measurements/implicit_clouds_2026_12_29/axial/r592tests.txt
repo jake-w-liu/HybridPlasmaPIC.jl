@@ -1,0 +1,69 @@
+[testset] depth=2 seconds=1.1 compile=1.1 name=The momentum decays exponentially at a frozen rate
+[testset] depth=2 seconds=1.0 compile=0.9 name=Every tier gives the exact factor for a Float16 particle at any optical depth
+[testset] depth=1 seconds=4.1 compile=3.9 name=particles/radiation_reaction.jl
+[testset] depth=1 seconds=1.7 compile=1.6 name=fields/antenna.jl
+[testset] depth=2 seconds=5.8 compile=5.8 name=The antenna changes the field and its energy by its time integral
+[testset] depth=2 seconds=4.9 compile=4.7 name=An antenna and its power supply keep independent schedules
+[testset] depth=2 seconds=1.9 compile=1.8 name=The antenna must not remove the direction of field-aligned conduction
+[testset] depth=2 seconds=6.6 compile=3.7 name=A restart repeats the next step bit for bit
+[testset] depth=2 seconds=2.8 compile=0.7 name=Prescribed work replays the magnetic update before publication
+[testset] depth=1 seconds=26.2 compile=19.6 name=models/antenna_hybrid.jl
+[testset] depth=2 seconds=19.7 compile=19.7 name=A transverse offset cannot hide a Maxwell pulse in Float32
+[testset] depth=2 seconds=17.6 compile=17.6 name=A transverse offset cannot hide a Maxwell pulse in Float64
+[testset] depth=2 seconds=5.1 compile=5.1 name=A positive step preserves transverse trial data in Float32
+[testset] depth=2 seconds=3.8 compile=3.8 name=A positive step preserves transverse trial data in Float64
+[testset] depth=2 seconds=1.9 compile=1.7 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=1.1 compile=0.8 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=2.5 compile=2.5 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=2.1 compile=2.1 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=1.4 compile=1.2 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=5.3 compile=3.6 name=Counterstreaming markers need independent axial corrections
+[testset] depth=2 seconds=1.1 compile=0.1 name=A projected axial miss can require an earlier beam correction
+[testset] depth=2 seconds=2.3 compile=2.3 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=4.7 compile=4.5 name=Tied final residuals in Float32
+[testset] depth=2 seconds=4.1 compile=4.0 name=Tied final residuals in Float64
+[testset] depth=2 seconds=1.2 compile=1.0 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.0 compile=0.9 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=5.1 compile=5.0 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=8.7 compile=4.4 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=6.2 compile=6.0 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.5 compile=2.5 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=2.3 compile=2.3 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.1 compile=0.5 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.6 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=115.2 compile=99.4 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.5 compile=2.0 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=9.7 compile=9.0 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.8 compile=3.7 name=The closing field must account for the reported gain in relativistic
+[testset] depth=1 seconds=19.0 compile=15.1 name=models/implicit_em_moments.jl
+[testset] depth=3 seconds=13.7 compile=13.3 name=TSC() in Float32
+[testset] depth=3 seconds=12.5 compile=12.1 name=PCS() in Float32
+[testset] depth=3 seconds=11.3 compile=11.0 name=TSC() in Float64
+[testset] depth=3 seconds=10.3 compile=10.0 name=PCS() in Float64
+[testset] depth=2 seconds=49.2 compile=47.8 name=Higher-order periodic implicit shapes
+[testset] depth=2 seconds=4.0 compile=4.0 name=A uniform one-quantum electric field accelerates a tracer in Float32
+[testset] depth=2 seconds=3.9 compile=3.9 name=A uniform one-quantum electric field accelerates a tracer in Float64
+[testset] depth=1 seconds=57.3 compile=55.8 name=models/implicit_em_shapes.jl
+[testset] depth=2 seconds=26.2 compile=25.9 name=Only accepted intervals can charge or cool a receiver
+[testset] depth=3 seconds=1.0 compile=1.0 name=common, K = 0, true
+[testset] depth=3 seconds=1.1 compile=1.1 name=strides, K = 0.125, true
+[testset] depth=2 seconds=2.9 compile=2.8 name=The kicked and cooled electrons drive the field
+[testset] depth=1 seconds=29.8 compile=29.3 name=models/radiating_empic.jl
+[testset] depth=2 seconds=4.8 compile=4.4 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=7.0 compile=3.7 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=1.3 compile=0.2 name=The exact radiation clock agrees with earlier rounded field steps
+[testset] depth=2 seconds=1.7 compile=0.2 name=Changing both receiver totals cannot hide impossible transfers
+[testset] depth=2 seconds=3.7 compile=1.8 name=An empty species has no radiation work
+[testset] depth=2 seconds=1.9 compile=1.3 name=A zero-weight kick cannot deliver radiation or reset the cooling clock
+[testset] depth=2 seconds=2.6 compile=0.4 name=Cooling and collection respect the earlier kick calendar
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid input and altered models are rejected
+[testset] depth=1 seconds=27.7 compile=14.4 name=models/radiating_empic_restart.jl
+[testset] depth=2 seconds=26.9 compile=26.5 name=The plasma takes the power of the rays
+[testset] depth=2 seconds=1.2 compile=1.2 name=Ray and mesh errors in the radial heat moments, Float32
+[testset] depth=2 seconds=13.4 compile=13.3 name=A supplied split keeps the transmitted ray and its own absorption
+[testset] depth=2 seconds=2.4 compile=2.4 name=A supplied trace must be complete even on an unheated branch
+[testset] depth=1 seconds=52.3 compile=51.4 name=raycon/annulus_heating.jl
+[testset] depth=0 seconds=333.8 compile=290.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 8108   8108  5m33.8s
+exit = 0

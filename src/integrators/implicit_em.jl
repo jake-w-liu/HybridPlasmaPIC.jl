@@ -700,7 +700,15 @@ function LinearAlgebra.mul!(
     waves = packed ? electric_waves : (electric_waves..., N.magnetic...)
     electric(c) = length(src) - (7 - c) * cells
     copyto!(out, src)
+    # On a line the axial components have identically zero curl. Their
+    # inverse is the identity. Packing them into one complex transform
+    # can replace a weak guide field with roundoff from the electric row.
+    axial(c) = D == 1 && (c == 1 || c == 4)
     for (c, wave) in enumerate(waves)
+        if axial(c)
+            fill!(wave, zero(Complex{T}))
+            continue
+        end
         e = electric(c)
         for i in eachindex(wave)
             wave[i] = packed ? complex(src[e+i], ratio * src[e+3cells+i]) : complex(src[e+i])
@@ -716,6 +724,7 @@ function LinearAlgebra.mul!(
         end
     end
     for (c, wave) in enumerate(waves)
+        axial(c) && continue
         e = electric(c)
         g.iplan * wave
         for i in eachindex(wave)
