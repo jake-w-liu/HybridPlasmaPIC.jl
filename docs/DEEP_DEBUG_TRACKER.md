@@ -2494,6 +2494,10 @@ A [sorted optical edit](../benchmark/measurements/cuda_slab_routing_2026_12_27/c
 
 The [packet measurements](../benchmark/measurements/cuda_slab_routing_2026_12_27/coordinates/README.md#transfers-and-verification-cost) separate temporary destinations from wire records, preserving the old payload result. All 19,070 checks passed per release. For 1,048,576 optical clocks the new stock check added 121.3 and 131.8 microseconds to the respective median field checks. No multi-device result follows from these single-device kernels.
 
+#### Review 240, cold cell order
+
+The [plateau permutation](../benchmark/measurements/reaction_growth_2026_12_28/residence/histories/planes/mixing/variation/README.md) revealed an earlier cold history capable of changing the next reaction and ID despite matching the extrema. A periodic variation bound prevented all 48 affected reader cases per Julia release. Nonuniform stock validation cost rose to 1.85–4.38 MB per 1,024 cells. Review 242 reproduced a different, variation-preserving edit, so G7 remains open. An independent charged wave run at `-O1` also missed two strict output hashes. The documented default command passed all seven.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

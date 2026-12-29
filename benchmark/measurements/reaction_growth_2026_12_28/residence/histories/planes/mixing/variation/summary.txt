@@ -1,0 +1,5 @@
+1.13.5 original 48 reader cases 192 assertions
+1.13.5 corrected 48 reader cases 240 assertions
+1.13.6 original 48 reader cases 192 assertions
+1.13.6 corrected 48 reader cases 240 assertions
+1.13.6 registered 7378

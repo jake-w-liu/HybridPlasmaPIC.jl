@@ -265,6 +265,16 @@ function _ionizing_es_transport_region(velocity, index::NTuple{D,Int}) where {D}
     return ntuple(d -> iszero(velocity[d]) ? index[d] : 1, Val(D))
 end
 
+function _ionizing_es_cell_variation(weights, axis)
+    variation = zero(_IonizingESQ)
+    for cell in CartesianIndices(weights)
+        next = cell[axis] == size(weights, axis) ? 1 : cell[axis] + 1
+        neighbor = Base.setindex(Tuple(cell), next, axis)
+        variation += abs(weights[cell] - weights[neighbor...])
+    end
+    return variation
+end
+
 # An unforced cold gas with one velocity cannot acquire a new extremum
 # by translation. In a cold-stock sweep each cell differs from its
 # convex combination by the difference of two downward rounding errors.
@@ -299,6 +309,16 @@ function _ionizing_es_check_cold_mixing(
         low, high = extrema(values)
         lo - margin <= low && high <= hi + margin ||
             throw(ArgumentError("periodic transport cannot concentrate or dilute this cold gas"))
+        lo == hi && continue
+        # Each overlap is a convex average of periodic shifts, so it cannot
+        # increase the sum of absolute jumps along any axis. Each rounding
+        # remainder changes two cell masses and each cell borders two jumps.
+        for d = 1:D
+            size(start, d) > 1 || continue
+            _ionizing_es_cell_variation(values, d) <=
+            _ionizing_es_cell_variation(start, d) + 4 * margin ||
+                throw(ArgumentError("periodic transport cannot increase cold cell variation"))
+        end
     end
     return nothing
 end

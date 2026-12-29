@@ -434,3 +434,52 @@ end
         @test (first(run).last.events, first(run).nextid) == (0, 3)
     end
 end
+
+@testset "A periodic translation cannot turn a plateau into alternating peaks" begin
+    wind = (1, 0, 0)
+    weights = [1, 1, 2, 2]
+    for moments in (false, true)
+        gas = if moments
+            (
+                neutral_cell_baths = [
+                    (inventory = w, velocity = wind, thermal_energy = 0) for w in weights
+                ],
+                neutral_cell_bath_transport = :ballistic_moments,
+            )
+        else
+            (
+                neutral_cells = stock(weights, fill(wind, 4)),
+                neutral_cell_transport = :ballistic_periodic,
+            )
+        end
+        run = started(
+            UNIT,
+            together(UNIT, [(3 / 8,)]; speed = 0);
+            gas...,
+            rng = Xoshiro(17),
+            cross_section = 0.3,
+            E_iz = 1 / 8,
+        )
+        foreach(_ -> step!(run..., 1 / 4), 1:3)
+        @test iszero(first(run).total.events)
+        # Swapping two cells keeps the range and every moment of the
+        # histogram, but doubles the sum of absolute jumps from 2 to 4.
+        function alternate(saved)
+            bad = deepcopy(saved)
+            if moments
+                before = bad.cell_bath_transport_opening
+                after = bad.cell_bath_remaining
+            else
+                before = bad.cell_transport_opening
+                after = bad.cell_reservoir_phase.opening
+            end
+            before[1], before[4] = before[4], before[1]
+            after .= deepcopy(circshift(before, 1))
+            return bad
+        end
+        check_damage(run, "cold cell variation" => alternate)
+        # The fourth draw is 0.3626, between 1-exp(-0.3) and 1-exp(-0.6).
+        step!(run..., 1 / 4)
+        @test (first(run).last.events, first(run).nextid) == (0, 3)
+    end
+end

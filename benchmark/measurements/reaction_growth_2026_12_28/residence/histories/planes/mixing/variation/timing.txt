@@ -1,0 +1,13 @@
+Review 240 guard measurement rows on Julia 1.13.5 with -O1, one worker.
+guard costs (n = (1024,), uniform = false, moments = false, before_ms = 0.9363, after_ms = 2.4297, before_bytes = 591320.0, after_bytes = 1.849064e6)
+guard costs (n = (1024,), uniform = false, moments = true, before_ms = 0.8274, after_ms = 1.9746, before_bytes = 591024.0, after_bytes = 1.848768e6)
+guard costs (n = (1024,), uniform = true, moments = false, before_ms = 0.0168, after_ms = 0.017, before_bytes = 1072.0, after_bytes = 1072.0)
+guard costs (n = (1024,), uniform = true, moments = true, before_ms = 0.28919999999999996, after_ms = 0.308, before_bytes = 288984.0, after_bytes = 288984.0)
+guard costs (n = (32, 32), uniform = false, moments = false, before_ms = 0.5672999999999999, after_ms = 2.6771, before_bytes = 556456.0, after_bytes = 3.058608e6)
+guard costs (n = (32, 32), uniform = false, moments = true, before_ms = 0.6065, after_ms = 2.9143, before_bytes = 556128.0, after_bytes = 3.05828e6)
+guard costs (n = (32, 32), uniform = true, moments = false, before_ms = 0.0207, after_ms = 0.0209, before_bytes = 1216.0, after_bytes = 1216.0)
+guard costs (n = (32, 32), uniform = true, moments = true, before_ms = 0.2615, after_ms = 0.303, before_bytes = 289128.0, after_bytes = 289128.0)
+guard costs (n = (8, 8, 16), uniform = false, moments = false, before_ms = 0.6062, after_ms = 3.5527, before_bytes = 616592.0, after_bytes = 4.380152e6)
+guard costs (n = (8, 8, 16), uniform = false, moments = true, before_ms = 0.6476000000000001, after_ms = 4.0691, before_bytes = 616264.0, after_bytes = 4.379824e6)
+guard costs (n = (8, 8, 16), uniform = true, moments = false, before_ms = 0.0336, after_ms = 0.0333, before_bytes = 1216.0, after_bytes = 1216.0)
+guard costs (n = (8, 8, 16), uniform = true, moments = true, before_ms = 0.23029999999999998, after_ms = 0.2313, before_bytes = 289128.0, after_bytes = 289128.0)

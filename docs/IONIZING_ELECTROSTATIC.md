@@ -728,8 +728,9 @@ For variable weights use
 `recombination = (rate = 0.3, policy = :unequal_weight, rng = Xoshiro(27))`.
 The pair hazard is `rate*max(w_e, w_i)/cell_volume`; the electron's
 acceptance uses the summed hazards and the ion is chosen in proportion to its
-pair hazard. Each sign loses `W = min(w_e, w_i)`, so expected consumption is
-proportional to `rate*w_e*w_i/cell_volume`. A zero residual retires the id; a
+pair hazard. Each sign loses `W = min(w_e, w_i)`. For a particular pair, the
+expected consumption rate tends to `rate*w_e*w_i/cell_volume` as the step
+duration tends to zero. A zero residual retires the id; a
 positive residual keeps the id, position and velocity. An unrepresentable
 residual rejects the step.
 
@@ -750,8 +751,9 @@ center (in the image of their common cell) with velocity
 accepted step. Products then move freely and wrap periodically; their phase
 uses the exact sum of accepted step durations.
 `electrostatic_diagnostics(st, species).recombination.products.transport`
-returns the elapsed time and per-product rows (source ids, birth step, age,
-weight, position, velocity).
+returns the elapsed time and each product’s source IDs, birth step, birth
+time, weight, position and velocity. The exact age of a product is
+`transport.elapsed - product.birth_elapsed`.
 
 ### Reuse ballistic products for ionization
 
@@ -1298,7 +1300,14 @@ For stationary cold cells, a second step also checks the first transport
 and debit. With no earlier reactions, the same check applies later.
 The checkpoint stores independent copies of empty-cell moments so
 a shared zero in the live bath survives both serialization formats.
-Other earlier transport enters through the saved opening moments.
+For a cold gas with one common drift and no earlier sources or sinks,
+both transport models also check the range of the stock and the sum of
+absolute jumps along each moving axis. Overlap averages are convex
+combinations of cyclic shifts, so neither the range nor these sums can
+grow beyond the rounding allowance. A rounding remainder can change two
+cell masses, each of which enters two adjacent jumps. The bound allows
+four times the total rounding error. Earlier individual translations
+are absent from the file.
 
 ## Scope
 
