@@ -1,0 +1,24 @@
+Float64(K) = 0.008697456875755566
+Float64(W.ideal) = 6.103515625e-5
+Float64(W.stored) = 6.103515625000003e-5
+message = "stored work exceeds"
+read = HybridPlasmaPIC.load_checkpoint!
+fixed = false
+message = "stored work exceeds"
+read = HybridPlasmaPIC.load_archive!
+fixed = false
+message = "first work exceeds"
+read = HybridPlasmaPIC.load_checkpoint!
+fixed = false
+message = "first work exceeds"
+read = HybridPlasmaPIC.load_archive!
+fixed = false
+message = "first momentum exceeds"
+read = HybridPlasmaPIC.load_checkpoint!
+fixed = false
+message = "first momentum exceeds"
+read = HybridPlasmaPIC.load_archive!
+fixed = false
+Test Summary:                                    | Pass  Total     Time
+First stored work is limited by the next opening |   11     11  2m58.2s
+exit = 0

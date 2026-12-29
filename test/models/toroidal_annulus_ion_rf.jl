@@ -278,10 +278,26 @@ end
         return changed
     end
     message = "pending heat needs more release intervals"
+    # Each edit uses an even number of marker lattice ticks. Keep the
+    # global ledger and most recent kick intact. The first kick's
+    # post-rounding kinetic energy is still known at the next step.
+    function change_work(delta)
+        return function (saved)
+            changed = put(x -> x + delta, :ion_rf_phase, :opening_work, :stored)(saved)
+            return put(x -> x - delta, :rk_defect)(changed)
+        end
+    end
+    small = Q(5 // 2^27)
+    prior_momentum = put(x -> x + small, :ion_rf_phase, :opening_work, :momentum, 1)
     check_restart(
         first_kick,
         (st, species) -> step!(st, species, STEP);
-        refused = [message => split_dose],
+        refused = [
+            message => split_dose,
+            "stored work exceeds" => change_work(Q(5)),
+            "first work exceeds" => change_work(small),
+            "first momentum exceeds" => prior_momentum,
+        ],
     )
     # Replace one first-step release by three others of the same
     # combined energy. Four markers can serve at most two sites.

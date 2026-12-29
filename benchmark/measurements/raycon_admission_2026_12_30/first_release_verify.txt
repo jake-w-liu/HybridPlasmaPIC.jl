@@ -1,0 +1,9 @@
+IEEE 16 nonnegative bins including powers of two, zeros, subnormals and top 31744
+IEEE 32 nonnegative bins including powers of two, zeros, subnormals and top 4367
+IEEE 64 nonnegative bins including powers of two, zeros, subnormals and top 9743
+stored shift 3.725290298461914e-08 old lattice increment bit length 2133 compensated cumulative RK passes global energy
+stored shift 5.0 old lattice increment bit length 2160 compensated cumulative RK passes global energy
+momentum shift 3.725290298461914e-08 old upper bound squared 1.1324882507324219e-05 new bound at K=5 1.1435209044799213e-32
+unconditional gross shift 5*(1+floor(K)) always exceeds K, even for a huge rational K
+f successful cold two-group kicks checked 2008
+d successful cold two-group kicks checked 1694

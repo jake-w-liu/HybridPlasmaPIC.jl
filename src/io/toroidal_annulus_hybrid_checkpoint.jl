@@ -650,6 +650,40 @@ function _tah_rf_shared_opening(electron::_AnnulusRFFeedback{T}, phase, ion, his
     return nothing
 end
 
+# At step two the preceding endpoint energy is still known. The first
+# ion kick was the final velocity update, after both material halves if
+# present. Its stored gain cannot exceed that endpoint's kinetic energy.
+function _tah_ion_rf_first_work(::Type{T}, heat, history, species, kinetic) where {T}
+    Q = _exact_rational
+    joint = history isa _TAHJointIonRFPhase
+    phases = joint ? history.receivers : (_tah_ion_rf_receiver(history),)
+    stored = residual = impulse = mass = zero(_CompositeQ)
+    for (i, phase) in enumerate(phases)
+        work = phase.opening_work
+        iszero(work.ideal) && continue
+        row = joint ? heat.receivers[i].population : heat.population
+        pop = species[row]
+        mass += Q(pop.m) * _exact_float_sum(pop.weight)
+        stored += work.stored
+        residual += abs(work.stored - work.ideal)
+        impulse += sum(abs2, work.momentum)
+    end
+    iszero(stored) && return nothing
+    stored <= kinetic ||
+        throw(ArgumentError("annular ion RF stored work exceeds the opening kinetic energy"))
+    # Round each exact final component y to v. If v is normal,
+    # |y-v| <= u|v| and |y²-v²| <= (2u+u²)v². Otherwise both magnitudes
+    # are bounded by floatmin. Sum before allowing cancellation between
+    # receivers. Cauchy-Schwarz bounds the squared momentum error.
+    u = Q(eps(T)) / 2
+    absolute = 3 * mass * Q(floatmin(T))^2
+    residual <= (2u + u^2) * kinetic + absolute / 2 ||
+        throw(ArgumentError("annular ion RF first work exceeds the velocity rounding bound"))
+    impulse <= mass * (2 * u^2 * kinetic + absolute) ||
+        throw(ArgumentError("annular ion RF first momentum exceeds the velocity rounding bound"))
+    return nothing
+end
+
 function _tah_validate_checkpoint_locked(
     @nospecialize(saved),
     st::ToroidalAnnulusHybridPIC{T},
@@ -701,6 +735,15 @@ function _tah_validate_checkpoint_locked(
         )
     end
     _tah_ion_rf_replay(st, ion_rf_phase, saved.time, saved.step, saved.last_dt, populations)
+    if saved.step == 2 && ion_rf_phase !== nothing
+        _tah_ion_rf_first_work(
+            T,
+            st.ion_rf_heating,
+            ion_rf_phase,
+            populations,
+            saved.last_report.before[1],
+        )
+    end
     stage = _tah_make_stage(populations, saved.beta, saved.fields.pe, T)
     _tah_checkpoint_stage_graph(stage, saved, populations, st)
     refreshed = _tah_rhs!(
