@@ -1,0 +1,234 @@
+Julia 1.13.5, threads 1, ranks 2
+Case Float32 CIC()
+step_1 manifest SHA256 6473d16907b1b03514e1257f3b27fbf85b065a06e217bf5e1cf3ad1ba6ba68dc
+step_2 manifest SHA256 2e05f0a1c76a3574069bc0a8f2b4843e78f35e2fc40fcb07e04297bbb75d173d
+check-4 manifest SHA256 99d7b6505d3ef0bbea36614d91318d6009e24504912ddf6bdd4f5bb673d9a165
+setup seconds=4.1066228 bytes=253857024 peak=1166475264
+load-0 seconds=0.0191479 bytes=857930 peak=1169809408
+step-0 seconds=1.6719569 bytes=114943082 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-0 seconds=0.0637671 bytes=12195361 peak=1221988352
+save-0 seconds=0.7462848 bytes=68214166 peak=1221988352
+load-1 seconds=0.0059726 bytes=856378 peak=1221988352
+step-1 seconds=0.0110993 bytes=5033915 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-1 seconds=0.0023209 bytes=603305 peak=1221988352
+save-1 seconds=0.1409413 bytes=1855847 peak=1221988352
+load-2 seconds=0.0070475 bytes=856426 peak=1221988352
+step-2 seconds=0.0070288 bytes=5033755 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-2 seconds=0.0013966 bytes=603289 peak=1221988352
+save-2 seconds=0.0965264 bytes=908423 peak=1221988352
+load-3 seconds=0.0059925 bytes=856458 peak=1221988352
+step-3 seconds=0.086401 bytes=5033787 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-3 seconds=0.0194468 bytes=602313 peak=1221988352
+save-3 seconds=0.0978575 bytes=908375 peak=1221988352
+load-4 seconds=0.0048927 bytes=856426 peak=1221988352
+step-4 seconds=0.0063386 bytes=5033851 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-4 seconds=0.0064717 bytes=602249 peak=1221988352
+save-4 seconds=0.0628413 bytes=908519 peak=1221988352
+load-5 seconds=0.0054483 bytes=856506 peak=1221988352
+step-5 seconds=0.0055735 bytes=5033691 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-5 seconds=0.001599 bytes=603321 peak=1221988352
+save-5 seconds=0.0642823 bytes=908407 peak=1221988352
+new checkpoint max_field=0.0 max_particle=0.0
+four to two max_field=1.862645149230957e-9 max_particle=0.0
+four to two after 1/16 max_field=1.4901161193847656e-8 max_particle=7.275957614183426e-11
+Case Float32 TSC()
+step_1 manifest SHA256 5bad5cbe23462ffaec0be60e7bc65ab127b4ff8a16da3b531e85738fcc635a97
+step_2 manifest SHA256 d438774d4565da0b8be40725f412bfbb957230b4cddf5bd8f3938be526ffb190
+check-4 manifest SHA256 ed2db04018019e8635c06a45a9f2041925d4fad6c8c19bc43648c9f0bfca40a8
+setup seconds=0.0970725 bytes=4345718 peak=1221988352
+load-0 seconds=0.0061423 bytes=872538 peak=1221988352
+step-0 seconds=0.6337359 bytes=52440007 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-0 seconds=0.0027079 bytes=630769 peak=1221988352
+save-0 seconds=0.0658216 bytes=833523 peak=1221988352
+load-1 seconds=0.0050798 bytes=870970 peak=1221988352
+step-1 seconds=0.0053961 bytes=4792221 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-1 seconds=0.001217 bytes=630881 peak=1221988352
+save-1 seconds=0.0768652 bytes=923335 peak=1221988352
+load-2 seconds=0.0056992 bytes=871098 peak=1221988352
+step-2 seconds=0.0565571 bytes=4798509 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-2 seconds=0.0111555 bytes=631889 peak=1221988352
+save-2 seconds=0.0838626 bytes=923239 peak=1221988352
+load-3 seconds=0.0066523 bytes=871066 peak=1221988352
+step-3 seconds=0.005483 bytes=4792093 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-3 seconds=0.0013743 bytes=631953 peak=1221988352
+save-3 seconds=0.0708964 bytes=923287 peak=1221988352
+load-4 seconds=0.0090657 bytes=871018 peak=1221988352
+step-4 seconds=0.0058217 bytes=4792061 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-4 seconds=0.0011644 bytes=631905 peak=1221988352
+save-4 seconds=0.0809751 bytes=923255 peak=1221988352
+load-5 seconds=0.0059617 bytes=871034 peak=1221988352
+step-5 seconds=0.0056641 bytes=4792221 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-5 seconds=0.0011691 bytes=630753 peak=1221988352
+save-5 seconds=0.046692 bytes=923351 peak=1221988352
+new checkpoint max_field=0.0 max_particle=0.0
+four to two max_field=2.9802322387695312e-8 max_particle=1.4901161193847656e-8
+four to two after 1/16 max_field=3.725290298461914e-8 max_particle=1.4901161193847656e-8
+Case Float32 PCS()
+step_1 manifest SHA256 b1de001b86ce8ea8ffc1a325c44c9a6c5c04fd41b3e2726d53b6c2bad2db0829
+step_2 manifest SHA256 e03be0d557d34dc2995219235c4c4b1bf5a4b16db137fcc4b63557a8a71a1742
+check-4 manifest SHA256 dfe7d51f48474643de461fd72203d5be38a6fc512f3e74682194a9b5f2820b22
+setup seconds=0.1033182 bytes=4345734 peak=1221988352
+load-0 seconds=0.0152388 bytes=886629 peak=1221988352
+step-0 seconds=0.4942925 bytes=52841648 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-0 seconds=0.0013263 bytes=644845 peak=1221988352
+save-0 seconds=0.0622726 bytes=863094 peak=1221988352
+load-1 seconds=0.0152393 bytes=885173 peak=1221988352
+step-1 seconds=0.0070545 bytes=5175920 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-1 seconds=0.0012766 bytes=644717 peak=1221988352
+save-1 seconds=0.1021624 bytes=969433 peak=1221988352
+load-2 seconds=0.0046576 bytes=885157 peak=1221988352
+step-2 seconds=0.0459211 bytes=5175968 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-2 seconds=0.0160543 bytes=644620 peak=1221988352
+save-2 seconds=0.0817107 bytes=952882 peak=1221988352
+load-3 seconds=0.0048622 bytes=885189 peak=1221988352
+step-3 seconds=0.0056127 bytes=5176000 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-3 seconds=0.0012632 bytes=644524 peak=1221988352
+save-3 seconds=0.0628422 bytes=952898 peak=1221988352
+load-4 seconds=0.0042845 bytes=885189 peak=1221988352
+step-4 seconds=0.0052853 bytes=5175760 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-4 seconds=0.0016759 bytes=644861 peak=1221988352
+save-4 seconds=0.0884264 bytes=969305 peak=1221988352
+load-5 seconds=0.0043346 bytes=885205 peak=1221988352
+step-5 seconds=0.0054366 bytes=5175808 peak=1221988352
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-5 seconds=0.0011999 bytes=645516 peak=1221988352
+save-5 seconds=0.0666475 bytes=952898 peak=1221988352
+new checkpoint max_field=0.0 max_particle=0.0
+four to two max_field=2.9802322387695312e-8 max_particle=9.313225746154785e-10
+four to two after 1/16 max_field=4.470348358154297e-8 max_particle=9.313225746154785e-10
+Case Float64 CIC()
+step_1 manifest SHA256 3ed342d0b15fe0f2b5c52345e0ab678e203301f66b6cfee38ccb81d3229b5328
+step_2 manifest SHA256 557ce7006f3af532c04eb4c61671ab9c9fe7564b626dc9ae94f723b8c3e9dd04
+check-4 manifest SHA256 5d5028e98a46b54a5ca3ff0eb93ec38a9051b03ecadff4208fa897f25ef0ebdb
+setup seconds=2.0464953 bytes=149080703 peak=1221988352
+load-0 seconds=0.0262872 bytes=873342 peak=1221988352
+step-0 seconds=1.0845281 bytes=74005065 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-0 seconds=0.0093378 bytes=734301 peak=1225256960
+save-0 seconds=0.2421626 bytes=14257601 peak=1225256960
+load-1 seconds=0.0052771 bytes=870254 peak=1225256960
+step-1 seconds=0.0077343 bytes=6756869 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-1 seconds=0.0014951 bytes=603517 peak=1225256960
+save-1 seconds=0.0965429 bytes=1796699 peak=1225256960
+load-2 seconds=0.0047375 bytes=870222 peak=1225256960
+step-2 seconds=0.0685451 bytes=6756725 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-2 seconds=0.0050419 bytes=602429 peak=1225256960
+save-2 seconds=0.0784279 bytes=912779 peak=1225256960
+load-3 seconds=0.0042898 bytes=870270 peak=1225256960
+step-3 seconds=0.0677759 bytes=6756805 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-3 seconds=0.0028579 bytes=602413 peak=1225256960
+save-3 seconds=0.0886163 bytes=912651 peak=1225256960
+load-4 seconds=0.013825 bytes=870302 peak=1225256960
+step-4 seconds=0.0110127 bytes=6756901 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-4 seconds=0.0027486 bytes=602429 peak=1225256960
+save-4 seconds=0.0799698 bytes=912763 peak=1225256960
+load-5 seconds=0.0064409 bytes=870206 peak=1225256960
+step-5 seconds=0.0552955 bytes=6756837 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-5 seconds=0.0100429 bytes=602445 peak=1225256960
+save-5 seconds=0.1403701 bytes=912683 peak=1225256960
+new checkpoint max_field=0.0 max_particle=0.0
+four to two max_field=2.7755575615628914e-17 max_particle=2.710505431213761e-20
+four to two after 1/16 max_field=2.157996004115148e-14 max_particle=1.4432899320127035e-14
+Case Float64 TSC()
+step_1 manifest SHA256 fd44d4350980a5d5154aa9e60eb2236fbfc06b17e821058ac4991fc1e8f890aa
+step_2 manifest SHA256 552b546e1874050dd84d30c168dd56f678154fc97be4afc226ea8ae1308cce8e
+check-4 manifest SHA256 2226443a7fd59beec7542200a42a8d1937aa3d8791d887d96307e96dc786fa37
+setup seconds=0.1762132 bytes=4425958 peak=1225256960
+load-0 seconds=0.0267635 bytes=879846 peak=1225256960
+step-0 seconds=0.6018019 bytes=54108012 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-0 seconds=0.0024802 bytes=622813 peak=1225256960
+save-0 seconds=0.0929932 bytes=827935 peak=1225256960
+load-1 seconds=0.0631767 bytes=876758 peak=1225256960
+step-1 seconds=0.0718158 bytes=7141248 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-1 seconds=0.0014681 bytes=621645 peak=1225256960
+save-1 seconds=0.0654407 bytes=923347 peak=1225256960
+load-2 seconds=0.0089825 bytes=876806 peak=1225256960
+step-2 seconds=0.0075516 bytes=7140880 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-2 seconds=0.0012117 bytes=621725 peak=1225256960
+save-2 seconds=0.0705532 bytes=923299 peak=1225256960
+load-3 seconds=0.0067248 bytes=876854 peak=1225256960
+step-3 seconds=0.0073698 bytes=7141104 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-3 seconds=0.0011987 bytes=622781 peak=1225256960
+save-3 seconds=0.0676843 bytes=923347 peak=1225256960
+load-4 seconds=0.0050673 bytes=876902 peak=1225256960
+step-4 seconds=0.0080217 bytes=7141040 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-4 seconds=0.0013223 bytes=621725 peak=1225256960
+save-4 seconds=0.0586918 bytes=923331 peak=1225256960
+load-5 seconds=0.0044191 bytes=876742 peak=1225256960
+step-5 seconds=0.007432 bytes=7141008 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-5 seconds=0.0011422 bytes=621757 peak=1225256960
+save-5 seconds=0.0787992 bytes=923363 peak=1225256960
+new checkpoint max_field=0.0 max_particle=0.0
+four to two max_field=1.3877787807814457e-17 max_particle=6.776263578034403e-20
+four to two after 1/16 max_field=1.0009354456386177e-14 max_particle=9.547918011776346e-15
+Case Float64 PCS()
+step_1 manifest SHA256 e51e4c7cc68dd3a70f85eb95859e4880645742b61c05fc50f6784ef471234f02
+step_2 manifest SHA256 8f8090af7ce93bca99059d2e25d759d76aad53e6de878cf5f05d846ecc977947
+check-4 manifest SHA256 d820bcd4d79dda8b8b7020c799d454a66fbf48eaec2e27288dc8aaa971905834
+setup seconds=0.1270731 bytes=4427206 peak=1225256960
+load-0 seconds=0.0211176 bytes=897993 peak=1225256960
+step-0 seconds=0.6166713 bytes=55021816 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-0 seconds=0.0014884 bytes=645368 peak=1225256960
+save-0 seconds=0.0469982 bytes=861002 peak=1225256960
+load-1 seconds=0.0047154 bytes=894953 peak=1225256960
+step-1 seconds=0.0084046 bytes=7981998 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-1 seconds=0.0015594 bytes=644232 peak=1225256960
+save-1 seconds=0.1079142 bytes=956398 peak=1225256960
+load-2 seconds=0.0044811 bytes=895033 peak=1225256960
+step-2 seconds=0.0080456 bytes=7982430 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-2 seconds=0.0013255 bytes=644264 peak=1225256960
+save-2 seconds=0.0837901 bytes=956494 peak=1225256960
+load-3 seconds=0.0049384 bytes=894937 peak=1225256960
+step-3 seconds=0.0080259 bytes=7982366 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-3 seconds=0.0012133 bytes=645336 peak=1225256960
+save-3 seconds=0.0959285 bytes=956446 peak=1225256960
+load-4 seconds=0.0047751 bytes=894873 peak=1225256960
+step-4 seconds=0.0079887 bytes=7981950 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-4 seconds=0.0012708 bytes=644312 peak=1225256960
+save-4 seconds=0.0778349 bytes=956366 peak=1225256960
+load-5 seconds=0.0047788 bytes=894889 peak=1225256960
+step-5 seconds=0.0075646 bytes=7982126 peak=1225256960
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-5 seconds=0.0012237 bytes=644296 peak=1225256960
+save-5 seconds=0.0566672 bytes=956414 peak=1225256960
+new checkpoint max_field=0.0 max_particle=0.0
+four to two max_field=9.71445146547012e-17 max_particle=2.220446049250313e-16
+four to two after 1/16 max_field=5.745404152435185e-15 max_particle=5.773159728050814e-15
+Test Summary:              | Pass  Total   Time
+Implicit EM pencil history | 3246   3246  55.3s
+Test Summary:              | Pass  Total   Time
+Implicit EM pencil history | 3246   3246  55.3s
+exit = 0

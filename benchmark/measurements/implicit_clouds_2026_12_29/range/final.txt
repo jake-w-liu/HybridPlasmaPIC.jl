@@ -1,0 +1,51 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1)
+(T = Float32, shape = TSC(), n = (3, 3, 3), normal = true, h = 256.0f0, expected = 3.0517578f-5, got = 3.0517578f-5, raw = 1.0f-45, exact = 1.0f-45, report = 0.0f0)
+(T = Float32, shape = PCS(), n = (3, 3, 3), normal = true, h = 256.0f0, expected = 3.0517578f-5, got = 3.0517578f-5, raw = 1.0f-45, exact = 1.0f-45, report = 0.0f0)
+(T = Float32, shape = CIC(), n = (3, 3, 3), normal = true, h = 256.0f0, expected = 3.0517578f-5, got = 3.0517578f-5, raw = 1.0f-45, exact = 1.0f-45, report = 0.0f0)
+(T = Float64, shape = TSC(), n = (3, 3, 3), normal = true, h = 256.0, expected = 5.684341886080802e-14, got = 5.684341886080802e-14, raw = 5.0e-324, exact = 5.0e-324, report = 0.0)
+(T = Float64, shape = PCS(), n = (3, 3, 3), normal = true, h = 256.0, expected = 5.684341886080802e-14, got = 5.684341886080802e-14, raw = 5.0e-324, exact = 5.0e-324, report = 0.0)
+(T = Float64, shape = CIC(), n = (3, 3, 3), normal = true, h = 256.0, expected = 5.684341886080802e-14, got = 5.684341886080802e-14, raw = 5.0e-324, exact = 5.0e-324, report = 0.0)
+(T = Float32, shape = TSC(), n = (3, 3, 3), normal = false, h = 0.25f0, expected = 0.25f0, got = 0.25f0, raw = 1.0f-45, exact = 1.0f-45, report = 0.0f0)
+(T = Float32, shape = PCS(), n = (3, 3, 3), normal = false, h = 0.25f0, expected = 0.25f0, got = 0.25f0, raw = 1.0f-45, exact = 1.0f-45, report = 0.0f0)
+(T = Float32, shape = CIC(), n = (3, 3, 3), normal = false, h = 0.25f0, expected = 0.25f0, got = 0.25f0, raw = 1.0f-45, exact = 1.0f-45, report = 0.0f0)
+(T = Float64, shape = TSC(), n = (3, 3, 3), normal = false, h = 0.25, expected = 0.25, got = 0.25, raw = 5.0e-324, exact = 5.0e-324, report = 0.0)
+(T = Float64, shape = PCS(), n = (3, 3, 3), normal = false, h = 0.25, expected = 0.25, got = 0.25, raw = 5.0e-324, exact = 5.0e-324, report = 0.0)
+(T = Float64, shape = CIC(), n = (3, 3, 3), normal = false, h = 0.25, expected = 0.25, got = 0.25, raw = 5.0e-324, exact = 5.0e-324, report = 0.0)
+Test Summary:                         | Pass  Total   Time
+Higher-order periodic implicit shapes |  264    264  59.4s
+Test Summary:                                                        | Pass  Total  Time
+A uniform one-quantum electric field accelerates a tracer in Float32 |   15     15  0.1s
+Test Summary:                                                        | Pass  Total  Time
+A uniform one-quantum electric field accelerates a tracer in Float64 |   15     15  0.1s
+(VERSION = v"1.13.5", blas = 1, threads = 1, root = "<audit>\\src\\src\\HybridPlasmaPIC.jl")
+(shape = TSC(), h = 0.25, ω = 1.6905261893399846, exact = (1.2450304612623188e-12, 4.940277246278004e-13, 1.668759639144993e-12, 3.5666453298745073e-13, 2.9007890266618843e-15, 6.004086117172847e-13), continuous = (0.02450910356830891, 0.024509103568396647, 0.024509103569306794), drift = 7.460698725481052e-14, ms = 106.23065, bytes = 1.56647585e7)
+(shape = TSC(), h = 0.125, ω = 1.6905261893399846, exact = (8.854949814104361e-13, 2.6579208839832255e-13, 1.0450799474154198e-12, 7.435563816052802e-13, 2.8767566464562937e-15, 3.7125857943465235e-13), continuous = (0.00624896621477798, 0.006248966214847723, 0.006248966214820544), drift = 4.496403249731884e-14, ms = 58.0430375, bytes = 1.0337908e7)
+(shape = TSC(), h = 0.0625, ω = 1.6905261893399846, exact = (8.754926071628287e-12, 8.480295021647333e-12, 1.4178999294877072e-11, 7.221675231001952e-12, 5.325213534005648e-15, 5.624389842751043e-12), continuous = (0.0015700665026214611, 0.0015700665036808387, 0.001570066497701414), drift = 1.5418777365994174e-12, ms = 48.283225, bytes = 9.514008e6)
+(shape = TSC(), orders = [1.9716282726779588 1.9716282726670216 1.9716282727268708; 1.9927918721319278 1.9927918711745936 1.9927918766626633], memory = 0x00000000481d3000)
+(shape = PCS(), h = 0.25, ω = 1.649582204014777, exact = (1.548470261200341e-11, 1.0746493923250432e-11, 1.7607256068015288e-11, 6.984311486081533e-12, 1.1320144178474842e-14, 8.110845328701544e-12), continuous = (0.022799353021058656, 0.02279935302920715, 0.022799353024193857), drift = 1.1112444298078117e-11, ms = 109.365825, bytes = 1.2755083e7)
+(shape = PCS(), h = 0.125, ω = 1.649582204014777, exact = (6.713011897544978e-13, 4.931460678308661e-13, 8.609965410984369e-13, 4.955276961458977e-13, 2.513684329246739e-15, 3.090860900556436e-13), continuous = (0.005807676391892885, 0.005807676391964286, 0.005807676391806471), drift = 9.636735853746359e-14, ms = 96.2433875, bytes = 1.0772504e7)
+(shape = PCS(), h = 0.0625, ω = 1.649582204014777, exact = (8.757227311033883e-12, 4.340064513569885e-12, 1.0173807171731726e-11, 7.990629591914873e-12, 3.539466039411019e-15, 3.637978807091713e-12), continuous = (0.0014588443440135305, 0.0014588443446746516, 0.0014588443416866355), drift = 7.633893517322576e-13, ms = 85.73581874999999, bytes = 9.6803685e6)
+(shape = PCS(), orders = [1.9729599128755915 1.9729599133734739 1.9729599130954465; 1.9931351089362324 1.9931351083001667 1.9931351112159026], memory = 0x00000000481d3000)
+(shape = CIC(), h = 0.25, ω = 1.7163896250271151, exact = (1.7680733283424225e-10, 1.9348310476250994e-12, 2.177786927223091e-10, 1.614764890069544e-10, 9.219020853527745e-14, 8.096634473986342e-11), continuous = (0.02563082208430351, 0.025630822108021444, 0.025630822139904568), drift = 6.449840661559847e-11, ms = 47.91475, bytes = 1.1021219e7)
+(shape = CIC(), h = 0.125, ω = 1.7163896250271151, exact = (5.901025415813987e-13, 4.8608728669825836e-14, 7.079199466587716e-13, 5.624584944408692e-13, 4.033878637186219e-15, 2.7000623958883807e-13), continuous = (0.0065388471616972844, 0.006538847161763585, 0.006538847161815163), drift = 1.7918999617450027e-13, ms = 40.16435, bytes = 1.0694972e7)
+(shape = CIC(), h = 0.0625, ω = 1.7163896250271151, exact = (1.2020492488076423e-11, 1.1885882009428338e-11, 1.9563596961672816e-11, 1.0826166281606599e-11, 1.6628894308884664e-14, 7.369216348251939e-12), continuous = (0.0016431514930350755, 0.0016431514940634683, 0.0016431514859095008), drift = 2.289501921381998e-12, ms = 34.196231250000004, bytes = 9.6597745e6)
+(shape = CIC(), orders = [1.970771545052189 1.9707715463725843 1.970771548155826; 1.992570804236465 1.992570803348159 1.9925708105187623], memory = 0x00000000481d3000)
+Test Summary:                        | Pass  Total   Time
+Independent offset plasma dispersion |  417    417  11.9s
+(VERSION = v"1.13.5", blas = 1, threads = 1, root = "<audit>\\src\\src\\HybridPlasmaPIC.jl", ext = "<audit>\\src\\ext\\HybridPlasmaPICPencilFFTSExt.jl")
+(windows = 337824,)
+(T = Float32, shape = CIC(), bytes = [0, 0, 0])
+(T = Float32, shape = TSC(), bytes = [0, 0, 0])
+(T = Float32, shape = PCS(), bytes = [0, 0, 0])
+(T = Float64, shape = CIC(), bytes = [0, 0, 0])
+(T = Float64, shape = TSC(), bytes = [0, 0, 0])
+(T = Float64, shape = PCS(), bytes = [0, 0, 0])
+Test Summary:             | Pass  Total   Time
+A198 noncollective checks |  548    548  22.8s
+finish peak 1220677632
+(changed = 520,)
+Test Summary:                                           | Pass  Total  Time
+Retain ordinary gather bits and restore tiny components |  938    938  2.6s
+(native = Inf, replayed = 1.7976931348623155e308)
+Test Summary:                             | Pass  Total  Time
+Finite PCS gather near the upper boundary |    3      3  0.1s

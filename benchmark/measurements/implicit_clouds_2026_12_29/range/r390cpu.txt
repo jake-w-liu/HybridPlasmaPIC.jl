@@ -1,0 +1,44 @@
+[testset] depth=2 seconds=3.0 compile=3.0 name=Every node gets its share, NGP() in 1 dimensions
+[testset] depth=2 seconds=2.3 compile=2.3 name=Every node gets its share, NGP() in 2 dimensions
+[testset] depth=2 seconds=1.8 compile=1.8 name=Every node gets its share, NGP() in 3 dimensions
+[testset] depth=2 seconds=1.0 compile=1.0 name=Every node gets its share, CIC() in 1 dimensions
+[testset] depth=2 seconds=1.5 compile=1.5 name=Refused arrays stay as they are
+[testset] depth=1 seconds=18.6 compile=18.2 name=coupling/deposit.jl
+[testset] depth=1 seconds=1.0 compile=1.0 name=coupling/shapes.jl
+[testset] depth=2 seconds=11.2 compile=10.9 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=9.7 compile=9.4 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=5.5 compile=5.5 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=2.2 compile=2.1 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=4.3 compile=4.2 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=7.8 compile=6.2 name=Counterstreaming markers need independent axial corrections
+[testset] depth=2 seconds=5.7 compile=5.7 name=Transverse work on (3, 5) in Float32
+[testset] depth=2 seconds=1.9 compile=1.9 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=5.1 compile=5.1 name=Transverse work on (3, 5) in Float64
+[testset] depth=2 seconds=3.5 compile=3.4 name=Tied final residuals in Float32
+[testset] depth=2 seconds=3.3 compile=3.2 name=Tied final residuals in Float64
+[testset] depth=2 seconds=4.1 compile=4.0 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=8.1 compile=4.7 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=2.6 compile=2.6 name=Subunit magnetic amplitude can fix a nonzero opening energy
+[testset] depth=2 seconds=6.4 compile=6.2 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.4 compile=2.4 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=2.2 compile=2.2 name=A moving cold plasma completes 65536 periods in Float64
+[testset] depth=2 seconds=2.3 compile=0.6 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=1.5 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=102.1 compile=88.3 name=models/implicit_em.jl
+[testset] depth=2 seconds=2.4 compile=2.0 name=The closing field must account for the reported gain in spectral
+[testset] depth=2 seconds=9.9 compile=9.2 name=The closing field must account for the reported gain in nonrelativistic
+[testset] depth=2 seconds=4.3 compile=3.7 name=The closing field must account for the reported gain in relativistic
+[testset] depth=2 seconds=1.1 compile=0.1 name=An opening momentum must fit the available energy, relativistic
+[testset] depth=1 seconds=19.0 compile=15.4 name=models/implicit_em_moments.jl
+[testset] depth=3 seconds=11.2 compile=10.8 name=TSC() in Float32
+[testset] depth=3 seconds=10.5 compile=10.1 name=PCS() in Float32
+[testset] depth=3 seconds=9.9 compile=9.5 name=TSC() in Float64
+[testset] depth=3 seconds=10.1 compile=9.8 name=PCS() in Float64
+[testset] depth=2 seconds=42.7 compile=41.4 name=Higher-order periodic implicit shapes
+[testset] depth=2 seconds=3.5 compile=3.4 name=A uniform one-quantum electric field accelerates a tracer in Float32
+[testset] depth=2 seconds=3.1 compile=3.0 name=A uniform one-quantum electric field accelerates a tracer in Float64
+[testset] depth=1 seconds=49.4 compile=47.9 name=models/implicit_em_shapes.jl
+[testset] depth=0 seconds=190.5 compile=171.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3160   3160  3m10.5s
+exit = 0

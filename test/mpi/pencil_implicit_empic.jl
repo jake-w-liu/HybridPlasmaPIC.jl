@@ -972,3 +972,91 @@ end
         @test step!(failed, failed.owners, 0) === failed
     end
 end
+
+@testset "Out-of-range private pencil sources in $T" for T in (Float32, Float64)
+    grid = pencils(T)
+    for shape in (CIC(), TSC(), PCS())
+        # dx = 1/2. One coincident pair at the origin starts neutral.
+        # Moving by two cells separates the largest stencil weights, so the
+        # charge overflows on one pencil. Two whole turns overflow J instead.
+        for charge in (true, false)
+            ps = [ParticleSet{3,T}(Int(RANK == 0); q, m = 1) for q in (1, -1)]
+            for p in ps
+                fill!(p.weight, T(0.75) * floatmax(T))
+            end
+            fill!(ps[1].v[1], charge ? T(1 / 8) : one(T))
+            st = distributed_implicit_empic(grid, ps; shape, mobile = [true, false])
+            init!(st, ps)
+            before = state(st)
+            failure = try
+                step!(st, ps, charge ? T(8) : T(SIDE))
+            catch err
+                err isa ImplicitEMConvergenceError || rethrow()
+                err
+            end
+            @test failure.reason === :initial_domain
+            @test failure.cause.ex.reason === (charge ? :charge_range : :current_range)
+            @test failure.residual_evaluations == 1 && !st.busy
+            @test state(st) == before
+            fill!(ps[1].v[1], zero(T))
+            step!(st, ps, one(T))
+            @test st.step[] == 1 && iszero(st.last_report.energy_change)
+        end
+
+        # The current is constant along x, so Jx has no longitudinal part.
+        # The full directional derivative probe overflows at y=z=0. The
+        # first retry is finite and must be evaluated on every pencil.
+        ps = [ParticleSet{3,T}(RANK == 0 ? SIDE : 0; q, m = 1) for q in (1, -1)]
+        center = shape isa CIC ? 1 : shape isa TSC ? 3 / 4 : 2 / 3
+        epsilon = sqrt(eps(T)) / sqrt(T(SIDE))
+        for p in ps, i in eachindex(p.weight)
+            p.x[1][i] = T((i - 3 / 4) / 2)
+            p.weight[i] = floatmax(T) / 8 / T(center^2) * (1 - T(3 / 8) * epsilon)
+        end
+        fill!(ps[1].v[1], one(T))
+        st = distributed_implicit_empic(grid, ps; shape, mobile = [true, false], max_jv_shrink = 1)
+        init!(st, ps)
+        before = state(st)
+        HybridPlasmaPIC._implicit_em_stage!(st, ps, 2floatmin(T))
+        w = st.work
+        HybridPlasmaPIC._implicit_pic_residual!(w.residual, st, w.z)
+        A = HybridPlasmaPIC._ImplicitHybridJacobian(st)
+        fill!(A.scale, one(T))
+        direction = zero(w.z)
+        direction[1:length(ps[1].weight)] .= one(T)
+        HybridPlasmaPIC._implicit_pic_jv!(w.action, A, direction)
+        @test w.residual_evaluations == 3
+        @test all(isfinite, w.action)
+        @test state(st) == before
+    end
+end
+
+@testset "A uniform one-quantum pencil field accelerates a tracer in $T" for T in (Float32, Float64)
+    grid = pencils(T)
+    for shape in (CIC(), TSC(), PCS()), drift in (false, true)
+        tiny = nextfloat(zero(T))
+        p = ParticleSet{3,T}(Int(RANK == 0); q = 1, m = tiny)
+        fill!(p.weight, zero(T))
+        if drift
+            fill!(p.x[2], T(3 / 4))
+            fill!(p.v[2], T(7))
+        end
+        st = distributed_implicit_empic(
+            grid,
+            [p];
+            shape,
+            c = 1,
+            nonlinear_atol = 16eps(T),
+            nonlinear_rtol = 0,
+        )
+        fill!(parent(st.fields.E[1]), tiny)
+        init!(st, [p])
+        h = T(1 / 4)
+        step!(st, [p], h)
+        @test all(==(tiny), parent(st.fields.E[1]))
+        @test MPI.Allreduce(length(p.weight), +, COMM) == 1
+        @test all(x -> abs(x - h) <= 128eps(T), p.v[1])
+        @test all(x -> abs(x - h^2 / 2) <= 128eps(T), p.x[1])
+        @test st.last_report.initial_residual > 0
+    end
+end

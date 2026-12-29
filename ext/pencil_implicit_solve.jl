@@ -18,7 +18,7 @@ HPIC._implicit_pic_max(st::DistributedImplicitEMPIC, values::NTuple{3,T}) where 
 
 # The current, electric and magnetic projections retain the same zero
 # modes as the serial solve. Combine their sums in one reduction.
-function _implicit_pencil_projection(st, fields, densities = nothing)
+function _implicit_pencil_projection(st, fields, densities = nothing; overflow = 0)
     z = zero(Rational{BigInt})
     owned = st._layout.by_rank[st._layout.rank]
     bounds = HPIC._implicit_em_planes(fields, st.g.n, owned)
@@ -26,9 +26,15 @@ function _implicit_pencil_projection(st, fields, densities = nothing)
     # even when the increment is confined to a single pencil.
     if densities !== nothing
         before, after = densities
-        push!(bounds, _pencil_density_change(before, after))
+        # The two private deposits have finished their exchanges. Reject
+        # on every pencil before reading a partial source into the solve.
+        push!(bounds, overflow, _pencil_density_change(before, after))
     end
     MPI.Allreduce!(bounds, MPI.MAX, st.g.fft.comm)
+    if densities !== nothing && !iszero(bounds[end-1])
+        reason = bounds[end-1] == 2 ? :charge_range : :current_range
+        throw(HPIC._ImplicitEMTrialError(reason))
+    end
     dc = _pencil_exact_sum(
         st.g.fft.comm,
         _PENCIL_IMPLICIT_CONTEXT,
@@ -225,8 +231,8 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         closing = _pencil_migrate(w.endpoint_species, g, st._layout, context)
         mid = _pencil_migrate(moving, g, st._layout, context)
     end
-    _pencil_deposit_charge!(endpoint.rho_np1, st, closing, context)
-    _pencil_deposit_moments!(
+    charge = _pencil_deposit_charge!(endpoint.rho_np1, st, closing, context; trial = true)
+    current = _pencil_deposit_moments!(
         endpoint.Jraw,
         mid,
         g,
@@ -234,13 +240,15 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
         (zero(T), zero(T), zero(T)),
         (1, 2, 3),
         st.shape,
-        context,
+        context;
+        trial = true,
     )
     opening = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), w.old.rho_n)
     projection, density_change = _implicit_pencil_projection(
         st,
         (w.endpoint.Jraw..., w.endpoint.E..., w.endpoint.B...),
-        (w.old.rho_n, w.endpoint.rho_np1),
+        (w.old.rho_n, w.endpoint.rho_np1);
+        overflow = charge === :overflow ? 2 : current === :overflow ? 1 : 0,
     )
     _pencil_empic_constraint!(
         st,
@@ -274,21 +282,17 @@ function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, fi
     SpectralOperators.curl!(curlE, midpoint.E, g)
     SpectralOperators.curl!(curlB, midpoint.B, g)
     groups = (midpoint.E, midpoint.B)
-    if direct
-        _pencil_gather_fields(
-            groups,
-            mid,
-            g,
-            st._layout,
-            context,
-            st.shape,
-            Val(false);
-            destination = (w.Ep, w.Bp),
-        )
-    else
-        electric, magnetic = _pencil_gather(groups, st, mid, context)
-        _implicit_return_forces!(st, mid, electric, magnetic)
-    end
+    electric, magnetic = _pencil_gather_fields(
+        groups,
+        mid,
+        g,
+        st._layout,
+        context,
+        st.shape,
+        Val(:implicit);
+        destination = direct ? (w.Ep, w.Bp) : nothing,
+    )
+    direct || _implicit_return_forces!(st, mid, electric, magnetic)
     metrics = _implicit_trial(st, "coupled defects") do
         HPIC._implicit_em_defects!(Returns(nothing), out, st, z, final)
     end

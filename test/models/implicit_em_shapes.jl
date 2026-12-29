@@ -114,3 +114,30 @@ end
         @test r.configuration.shape === (:cic, :tsc, :pcs)[i]
     end
 end
+
+@testset "A uniform one-quantum electric field accelerates a tracer in $T" for T in
+                                                                               (Float32, Float64)
+    for shape in (CIC(), TSC(), PCS())
+        tiny = nextfloat(zero(T))
+        p = ParticleSet{3,T}(1; q = 1, m = tiny)
+        p.weight[1] = 0
+        g = FourierGrid((3, 3, 3), (T(3), T(3), T(3)))
+        st = ImplicitEMPICStepper(
+            g,
+            shape,
+            [p];
+            c = 1,
+            nonlinear_atol = 16eps(T),
+            nonlinear_rtol = 0,
+        )
+        fill!(st.fields.E[1], tiny)
+        init!(st, [p])
+        h = T(1 / 4)
+        step!(st, [p], h)
+        @test all(==(tiny), st.fields.E[1])
+        @test only(st.work.Ep[1]) == tiny
+        @test abs(only(p.v[1]) - h) <= 16eps(T)
+        @test abs(only(p.x[1]) - h^2 / 2) <= 16eps(T)
+        @test st.last_report.initial_residual == h
+    end
+end

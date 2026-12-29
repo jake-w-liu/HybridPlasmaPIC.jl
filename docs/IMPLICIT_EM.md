@@ -289,6 +289,14 @@ tries the once-rounded kick when the peak raw axial current exceeds
 move the next projected field outside the error budget. The sweep
 then completed all 16 Float64 histories and 426/480 Float32 histories.
 
+For extremely small fields, every stencil product can round to
+zero even when the full Lorentz kick is representable. The serial
+and pencil gathers [recompute affected components](../benchmark/measurements/implicit_clouds_2026_12_29/range/README.md)
+from the represented weights and fields. The check also covers a
+finite result after overflow in an intermediate sum. An independent
+circular wave with two offset mobile species gave TSC and PCS time
+orders of 1.9716–1.9932 on the serial grid and on 2, 4 and 8 ranks.
+
 A nonfinite charge or current deposited by a serial trial is a
 [trial range failure](../benchmark/measurements/implicit_dc_2026_12_28/finite/velocity/response/correction/README.md#charge-and-current-outside-the-representable-range).
 An initial failure rejects the solve without changing the accepted

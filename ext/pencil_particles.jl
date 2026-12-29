@@ -375,7 +375,7 @@ _pencil_gather(groups, model, species, context) =
     _pencil_gather_fields(groups, species, model.g, model._layout, context, model.shape, Val(false))
 
 # Deposit the charge of all species and add the uniform background.
-_pencil_deposit_charge!(rho, model, species, context) = _pencil_deposit_moments!(
+_pencil_deposit_charge!(rho, model, species, context; trial = false) = _pencil_deposit_moments!(
     (rho,),
     species,
     model.g,
@@ -383,7 +383,8 @@ _pencil_deposit_charge!(rho, model, species, context) = _pencil_deposit_moments!
     (model.background_charge,),
     (0,),
     model.shape,
-    context,
+    context;
+    trial,
 )
 
 # The lower cell belongs to this pencil after migration. CIC reaches one cell
@@ -482,9 +483,13 @@ function _pencil_gather_population!(
             ) do node
                 return values[_pencil_block_index(block, node)]
             end
-            all(isfinite, vector) || throw(
-                ArgumentError("distributed PIC gather exceeds the finite stored-field boundary"),
-            )
+            complete isa Val{:implicit} ||
+                all(isfinite, vector) ||
+                throw(
+                    ArgumentError(
+                        "distributed PIC gather exceeds the finite stored-field boundary",
+                    ),
+                )
             for c = 1:3
                 output[f][c][offset+p] = vector[c]
             end
@@ -797,6 +802,7 @@ function _pencil_deposit_moments!(
     shape,
     context;
     midpoints = nothing,
+    trial = false,
 ) where {F}
     Q = HybridPlasmaPIC._exact_rational
     out = first(outputs)
@@ -955,8 +961,12 @@ function _pencil_deposit_moments!(
                 else
                     HybridPlasmaPIC._from_exact(T, offsets[c] + Q(row[c]) / volume)
                 end
-                isfinite(value) ||
+                if !isfinite(value)
+                    # Only private Newton sources can be rejected and rebuilt.
+                    # Their caller agrees on the rejection before any transform.
+                    trial && return :overflow
                     throw(ArgumentError("complete distributed stencil moment is not finite"))
+                end
                 storage[c][I] = value
             end
         end

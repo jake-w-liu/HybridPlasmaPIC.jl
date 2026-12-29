@@ -1,0 +1,16 @@
+Julia 1.13.5, threads 1, ranks 4
+Case Float32 CIC()
+Case Float32 TSC()
+Case Float32 PCS()
+Case Float64 CIC()
+Case Float64 TSC()
+Case Float64 PCS()
+Test Summary:              | Total   Time
+Implicit EM pencil history |     0  46.1s
+Test Summary:              | Total   Time
+Implicit EM pencil history |     0  46.1s
+Test Summary:              | Total   Time
+Implicit EM pencil history |     0  46.1s
+Test Summary:              | Total   Time
+Implicit EM pencil history |     0  46.1s
+exit = 0

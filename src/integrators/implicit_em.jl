@@ -1135,8 +1135,8 @@ function _implicit_em_residual!(
     _implicit_em_curl!(w.curlE, w.midpoint.E, g, w.divergence)
     _implicit_em_curl!(w.curlB, w.midpoint.B, g, w.divergence)
     return _implicit_em_defects!(out, st, z, final) do mid, Ep, Bp
-        gather_vector!(Ep, w.midpoint.E, mid, g, st.shape)
-        gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
+        _gather_vector!(Ep, w.midpoint.E, mid, g, st.shape, Val(:implicit))
+        _gather_vector!(Bp, w.midpoint.B, mid, g, st.shape, Val(:implicit))
     end
 end
 

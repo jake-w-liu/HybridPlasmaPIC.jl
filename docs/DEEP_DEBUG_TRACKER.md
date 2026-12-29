@@ -1968,6 +1968,16 @@ on two, four and eight ranks. A separate reader passed 3,246 checks
 on each rank in a two-to-four-to-two restart. Review 198 identified
 subnormal gather and range-retry edge cases for separate verification.
 
+**A198 · P18 · Wide clouds at the floating-point limits.** Eight
+one-quantum electric impulses disappeared at a knot. A separate MPI
+deposit could throw on one pencil during a finite difference probe.
+[Regression and wave data](../benchmark/measurements/implicit_clouds_2026_12_29/range/README.md)
+cover the selective gather replay and collective rejection, half-length
+retry, 2→4→2 restart and independent shifted Fourier waves at 1–8
+ranks. Final CPU checks passed 3,160 and 2,200 assertions and JET
+reported zero package errors. The single-node evidence leaves
+distributed hardware scaling and the device solve open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

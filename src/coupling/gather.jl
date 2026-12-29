@@ -82,6 +82,7 @@ end
     complete isa Val{true} &&
         return _gather_vector_stencil_exact(field_at, st, n, stamp, T, boundary)
     ax = ay = az = zero(T)
+    rx = ry = rz = false
     for c in stamp
         o = Tuple(c)
         w = one(T)
@@ -90,9 +91,34 @@ end
         end
         idx = _stencil_node_index(st, n, o, boundary)
         values = field_at(idx)
-        ax = _scalar_add(ops, ax, _gather_product(values[1], w, st, o, ops))
-        ay = _scalar_add(ops, ay, _gather_product(values[2], w, st, o, ops))
-        az = _scalar_add(ops, az, _gather_product(values[3], w, st, o, ops))
+        x = _gather_product(values[1], w, st, o, ops)
+        y = _gather_product(values[2], w, st, o, ops)
+        z = _gather_product(values[3], w, st, o, ops)
+        ax = _scalar_add(ops, ax, x)
+        ay = _scalar_add(ops, ay, y)
+        az = _scalar_add(ops, az, z)
+        # Every term of a uniform field can round to zero. A large
+        # charge-to-mass ratio can still resolve the complete kick.
+        if complete isa Val{:implicit} &&
+           (!iszero(w) || all(d -> !iszero(st[d][2][o[d]]), 1:length(n)))
+            rx |= !iszero(values[1]) & (abs(x) < floatmin(T))
+            ry |= !iszero(values[2]) & (abs(y) < floatmin(T))
+            rz |= !iszero(values[3]) & (abs(z) < floatmin(T))
+        end
+    end
+    if complete isa Val{:implicit}
+        # N individually rounded subnormal products can lose up to N
+        # half quanta. Keep the native result once its spacing covers
+        # that scale, even for a cubic tail close to a periodic knot.
+        floor = T(length(stamp)) * floatmin(T)
+        rx = !isfinite(ax) | (rx & (abs(ax) < floor))
+        ry = !isfinite(ay) | (ry & (abs(ay) < floor))
+        rz = !isfinite(az) | (rz & (abs(az) < floor))
+        if rx | ry | rz
+            # The coupled trial checks representability after routing.
+            exact = _gather_vector_stencil_exact(field_at, st, n, stamp, T, boundary, false)
+            return rx ? exact[1] : ax, ry ? exact[2] : ay, rz ? exact[3] : az
+        end
     end
     return ax, ay, az
 end
@@ -166,6 +192,7 @@ function _gather_vector_stencil_exact(
     stamp,
     ::Type{T},
     boundary,
+    require_finite = true,
 ) where {D,T<:_IEEEFloat}
     if T !== Float16
         certified, resolved = _gather_vector_stencil_certified(field_at, st, n, stamp, T, boundary)
@@ -189,7 +216,8 @@ function _gather_vector_stencil_exact(
         end
     end
     out = map(x -> _from_exact(T, _exact_rational(x)), sums)
-    all(isfinite, out) ||
+    !require_finite ||
+        all(isfinite, out) ||
         throw(ArgumentError("complete vector gather exceeds its materialized field range"))
     return out
 end
@@ -206,6 +234,17 @@ function gather_vector!(
     g::FourierGrid{D,T},
     shape::ShapeFunction,
 ) where {D,T}
+    return _gather_vector!(out, field, ps, g, shape, Val(false))
+end
+
+function _gather_vector!(
+    out::NTuple{3,<:AbstractVector{T}},
+    field::NTuple{3,<:Array{T,D}},
+    ps::ParticleSet{D,T},
+    g::FourierGrid{D,T},
+    shape::ShapeFunction,
+    complete::Val,
+) where {D,T}
     for c = 1:3
         length(out[c]) == nparticles(ps) ||
             throw(DimensionMismatch("out[$c] length ≠ particle count"))
@@ -220,7 +259,7 @@ function gather_vector!(
     output_indices = zip(eachindex(out[1]), eachindex(out[2]), eachindex(out[3]))
     @inbounds for (p, oi) in enumerate(output_indices)
         st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
-        ax, ay, az = _gather_vector_stencil(st, n, stamp, T) do idx
+        ax, ay, az = _gather_vector_stencil(st, n, stamp, T, Val(:periodic), complete) do idx
             (field[1][idx...], field[2][idx...], field[3][idx...])
         end
         out[1][oi[1]] = ax

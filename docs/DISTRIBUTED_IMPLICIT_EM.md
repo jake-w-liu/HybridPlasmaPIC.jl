@@ -162,6 +162,9 @@ travels to the owner of its own cell. This keeps both density deposits
 and both field gathers within a local pencil and its stencil halo. The
 midpoint copies carry a temporary return rank and row for the interpolated
 fields. Public marker IDs and tags are independent of these addresses.
+A [range check](../benchmark/measurements/implicit_clouds_2026_12_29/range/README.md)
+replays tiny or overflowing gathered components on the interpolation
+rank. It applies equally to routed and local orbits.
 
 The raw current comes from the midpoint markers. A distributed spectral
 projection sets its divergence to match the actual endpoint charge change.
@@ -176,6 +179,10 @@ On the odd grid, a component along an axis that depends only on that
 coordinate contributes a gradient and a uniform term. The solver uses
 one additional maximum reduction of 6(nx + ny + nz) plane extrema per residual
 to detect [nearly planar inputs](../benchmark/measurements/implicit_dc_2026_12_28/planes/README.md).
+This reduction also carries the maximum density change and a
+deposit failure code. A private charge or current outside the
+working range rejects the trial on all ranks before the transform.
+The configured probe retry limit still applies.
 If the largest plane spread is at most √ε times the peak, it subtracts
 a plane value in transform scratch wherever the subtraction is exact
 by the factor-of-two criterion. The original sum determines the uniform

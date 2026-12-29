@@ -51,3 +51,7 @@ use a fresh directory DIR. Run the pencil driver with `write DIR`
 on two and then four ranks, followed by `check DIR` on two fresh
 ranks. All ranks ran on one CPU host. The writer logs record setup
 and advancement. The reader performs the assertions.
+
+The [range follow-up](range/README.md) repeats these histories
+after addressing tiny gathers and collective retry. It also checks
+the time orders of an independent circular wave on all four layouts.
