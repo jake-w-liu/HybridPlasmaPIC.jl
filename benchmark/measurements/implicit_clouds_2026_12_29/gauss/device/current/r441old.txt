@@ -1,0 +1,16 @@
+VERSION = v"1.13.5"
+pathof(HP) = "<scratch>\\hpic-audit214\\src\\src\\HybridPlasmaPIC.jl"
+pathof(EXT) = "<scratch>\\hpic-audit214\\src\\ext\\HybridPlasmaPICCUDAExt.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+sign = -1
+s.impulse = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+s.fields = (rho = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], Ex = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+d.latest = (iterations = 1, velocity_residual = 1.6543612251060553e-24, ampere_residual = 0.0, gauss = 0.0, continuity = 0.0, work = (kinetic = 0//1, particle = -1//1, path = -1//1, grid = 0//1, field = 0//1, particle_defect = 1//1, coordinate_defect = 0//1, assembly_defect = -1//1, field_defect = 0//1, energy_defect = 0//1))
+sign = 1
+s.impulse = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+s.fields = (rho = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], Ex = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+d.latest = (iterations = 1, velocity_residual = 1.6543612251060553e-24, ampere_residual = 0.0, gauss = 0.0, continuity = 0.0, work = (kinetic = 0//1, particle = 1//1, path = 1//1, grid = 0//1, field = 0//1, particle_defect = -1//1, coordinate_defect = 0//1, assembly_defect = 1//1, field_defect = 0//1, energy_defect = 0//1))
+exit = 0

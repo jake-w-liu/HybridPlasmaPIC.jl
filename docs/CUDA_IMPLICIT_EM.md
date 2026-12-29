@@ -140,11 +140,23 @@ transform. [Direct divergence checks](../benchmark/measurements/implicit_clouds_
 cover this case. At zero duration the solver reuses the six curl
 inputs to subtract the first value of each E and B component. It uses
 the result only when the largest absolute difference is at most
-√ε times the magnitude of the first value. The subtraction is exact. A positive step with such a component varying on its own
-axis also checks the centered endpoint. This requires another batched
-transform pair and a 72-byte status read. A violation rejects the
-step. If both checks pass, the original report survives for replay.
-Earlier files that violate the centered constraint can fail to load.
+√ε times the magnitude of the first value. The subtraction is exact.
+
+At positive duration, a nearly uniform E, B or J component that
+varies along its own axis triggers a second divergence check.
+[Strong uniform currents](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/README.md)
+can mask local charge errors in the transform. The second check
+subtracts each eligible constant before transforming the samples.
+It retains the original opening charge, closing charge and duration
+in the continuity equation. The device copies the eight-byte variation
+mask into the unused mean buffer. The extra transform pair and
+72-byte status read cover all three divergences together.
+
+Both continuity checks must pass. The centered Gauss and magnetic
+divergence results can recover an endpoint rejected only by those
+two uncentered residuals. When both checks agree on admission,
+the original report survives for replay. Earlier files that violate
+a centered constraint can fail to load.
 
 Directed rounding bounds residual arithmetic on the represented
 data. Transform error and uncertainty in the input data lie outside

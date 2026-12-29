@@ -1,0 +1,10 @@
+VERSION = v"1.13.5"
+pathof(HP) = "<scratch>\\hpic-audit214\\candidate\\src\\HybridPlasmaPIC.jl"
+pathof(EXT) = "<scratch>\\hpic-audit214\\candidate\\ext\\HybridPlasmaPICCUDAExt.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Test Summary:                   | Pass  Total   Time
+A214 targeted physical controls |   57     57  28.9s
+exit = 0

@@ -1097,3 +1097,72 @@ end
         @test iszero(a.fields.Jraw[1][5])
     end
 end
+
+# A uniform current changes the mean electric field but cancels
+# from div J. The only charge change is a small one-cell flight.
+@testset "Integrated continuity beside a uniform stream" begin
+    n, dx = 9, 1 / 32
+    function stream(sign, speed, variable_dt)
+        rows = [
+            ParticleSet{1,Float64}(count; q, m = 0x1p79) for
+            (count, q) in ((n, sign), (1, sign), (1, -sign))
+        ]
+        rows[1].x[1] .= (0:(n-1)) .* dx
+        rows[1].weight .= dx
+        rows[1].v[1] .= speed
+        for j = 2:3
+            rows[j].x[1][1] = dx
+            rows[j].weight[1] = 96256eps() * dx
+        end
+        rows[2].v[1][1] = dx
+        E = ntuple(d -> resident(fill(d == 1 ? sign * speed : 0.0, n)), 3)
+        return init!(
+            cuda_implicit_empic(
+                (n,),
+                (n * dx,),
+                resident.(rows);
+                dt = 1,
+                variable_dt,
+                mobile = (true, true, false),
+                background_charge = -sign,
+                E,
+            ),
+        )
+    end
+    # Independent odd-grid spectral differentiation of the stored
+    # current. Subtract a constant before forming each row sum.
+    function residual(J, change)
+        return maximum(1:n) do i
+            div = sum(1:n) do j
+                k = i - j
+                iszero(k) && return 0.0
+                (J[j] - J[i]) * pi * (-1)^abs(k) / (n * dx * sinpi(k / n))
+            end
+            abs(change[i] + div)
+        end
+    end
+    # At 128 whole turns these represented samples from the original
+    # solve fail the 256 epsilon bound despite its 194.14 epsilon report.
+    change = [0, -96256, 96256, 0, 0, 0, 0, 0, 0] .* eps()
+    J = 36 .+ [-448, 1760, 1760, -448, 256, -256, 192, -256, 256] .* eps()
+    @test 469eps() < residual(J, change) < 470eps()
+    for sign in (-1, 1), variable in (false, true)
+        st = stream(sign, 36.0, variable)
+        before = snapshot(st)
+        for _ = 1:2
+            @test_throws "constraint residual" step!(st)
+            @test isequal(before, snapshot(st))
+        end
+        # Two turns leave more resolution in the same current.
+        ok = stream(sign, 9 / 16, variable)
+        saved = snapshot(step!(ok))
+        @test saved.fields.rho == sign .* change
+        @test residual(saved.fields.J[1], saved.fields.rho) <= 256eps()
+        mktempdir() do dir
+            path = joinpath(dir, "stream")
+            save_checkpoint(path, ok)
+            load_checkpoint!(st, path)
+            @test isequal(snapshot(st), saved)
+        end
+    end
+end

@@ -431,12 +431,12 @@ function _cpem_constraints(s; trial = false, endpoint = nothing)
         throw(ArgumentError("CUDA implicit EM Maxwell residual exceeds tolerance"))
     atol = s.configuration.constraint_atol
     if endpoint !== nothing && signbit(velocity) && r <= atol
-        # The zero-duration check removes large offsets before taking
-        # the endpoint divergences. Require that check to pass, keeping
-        # the original report for exact replay when both checks pass.
-        # Maxwell and continuity have independent gates on this interval.
+        # Remove large offsets before taking the three divergences.
+        # Retain the original receipt for exact replay when both
+        # checks pass. The Maxwell rows were checked independently.
+        opening, f, h = endpoint
         fill!(s.status, 0)
-        _cpem_check!(s, s.fourier, endpoint, endpoint, 0.0, 0.0)
+        _cpem_check!(s, s.fourier, opening, f, h, nothing)
         _, _, gauss, divB, _ = _cpem_constraints(s)
         if max(g, d) > atol
             g, d = gauss, divB
@@ -764,7 +764,7 @@ end
 function _cpem_certificate!(s, opening, f, h, c2; trial = false)
     legacy = s.legacy && !iszero(h)
     _cpem_check!(s, s.fourier, opening, f, h, c2, legacy)
-    endpoint = iszero(h) ? nothing : f
+    endpoint = iszero(h) ? nothing : (opening, f, h)
     report = _cpem_constraints(s; trial, endpoint)
     if legacy && report !== nothing
         _cpem_check!(s, s.fourier, opening, f, h, c2)

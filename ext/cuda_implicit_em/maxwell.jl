@@ -60,7 +60,17 @@ end
 # Every input in a batch has the same element type and shape.
 # The upper bound leaves room for the unnormalized forward and
 # backward transforms, multiplication by c² and the mode operators.
-function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, initial, count) where {N}
+function _cpem_pack!(
+    status,
+    input,
+    varied,
+    dc,
+    fields::NTuple{N},
+    legacy,
+    initial,
+    previous,
+    count,
+) where {N}
     i = _ch_index()
     if i <= count
         field = first(fields)
@@ -110,7 +120,14 @@ function _cpem_pack!(status, input, varied, dc, fields::NTuple{N}, legacy, initi
                     end
                 end
             end
-            if N == 15 && (initial ? d <= 6 : 7 <= d <= 12)
+            if N == 15 && previous !== nothing && d >= 13
+                # The first transform established whether the entire
+                # current component is close to its first sample. Only
+                # subtract a constant if every difference is exact.
+                if iszero(previous[1] & (Int64(1) << (44 + d - 6)))
+                    x = CUDA.sub_rn(x, Float64(fields[d][1]))
+                end
+            elseif N == 15 && (initial ? d <= 6 : d >= 7)
                 # At zero duration the six curl lanes duplicate the
                 # endpoint. Use them for a second derivative input. A
                 # large uniform offset can bury a resolved Gauss defect.
@@ -254,7 +271,7 @@ function _cpem_constants!(
             # Recheck only a nearly flat component that varies on its
             # divergence axis. The velocity maximum is complete on this
             # stream. Its unused sign bit shares the existing status read.
-            @inbounds for d = 1:6
+            @inbounds for d = 1:9
                 iszero(changes & (Int64(1) << (44 + d))) || continue
                 axis = (d - 1) % 3
                 own = 3 * (d + 5) + axis
@@ -503,7 +520,7 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
             for d = 1:9
                 isfinite(out[i+(d-1)*count]) || _ch_flag!(status, 8, i, d)
             end
-            if !iszero(h)
+            if !iszero(h) && c2 !== nothing
                 de = db = 0.0
                 for d = 1:3
                     curlB = real(out[i+(d-1)*count]) / count
@@ -522,6 +539,8 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
                 end
                 _cpem_max!(status, 5, de, i)
                 _cpem_max!(status, 6, db, i)
+            end
+            if !iszero(h)
                 continuity = _ciy_compensated_add(
                     _cpem_delta(r1[i], r0[i]),
                     _ciy_scale(h, _ciy_exact(real(out[i+8count]) / count)),
@@ -537,7 +556,20 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
     return nothing
 end
 
-function _cpem_fft!(s, w, fields, count, dc, legacy, old = nothing; initial = false)
+function _cpem_fft!(
+    s,
+    w,
+    fields,
+    count,
+    dc,
+    legacy,
+    old = nothing;
+    initial = false,
+    recheck = false,
+)
+    # The signed mean bins are free during the residual checks. Keep
+    # the first pass's variation mask on the same device and stream.
+    recheck && copyto!(w.dc, 1, w.varied, 1, 1)
     fill!(w.varied, 0)
     dc === nothing || fill!(dc, 0)
     _ch_enqueue!(
@@ -551,6 +583,7 @@ function _cpem_fft!(s, w, fields, count, dc, legacy, old = nothing; initial = fa
         fields,
         legacy,
         initial,
+        recheck ? w.dc : nothing,
     )
     LinearAlgebra.mul!(w.input, w.forward, w.input)
     _ch_enqueue!(
@@ -605,11 +638,13 @@ function _cpem_solve!(s, w, opening, f, h, c2, legacy = false, rounded_sum = fal
 end
 function _cpem_check!(s, w, opening, f, h, c2, legacy = false)
     count = length(f.rho)
-    a = iszero(h) ? f : (legacy ? w.mid : opening)
-    # A zero-duration check uses only endpoint divergences. Avoid
-    # forming a potentially out-of-range difference for unused curls.
+    # A divergence-only recheck omits the Maxwell coefficients but
+    # still needs the accepted duration for integrated continuity.
+    recheck = c2 === nothing
+    initial = iszero(h) || recheck
+    a = initial ? f : (legacy ? w.mid : opening)
     fields = (a.E..., a.B..., f.E..., f.B..., f.J...)
-    _cpem_fft!(s, w, fields, count, nothing, legacy || iszero(h); initial = iszero(h))
+    _cpem_fft!(s, w, fields, count, nothing, legacy || initial; initial, recheck)
     _ch_enqueue!(s, "Maxwell constraints", _cpem_derivatives!, count, w.output, w.input, s.g.k)
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     _ch_enqueue!(

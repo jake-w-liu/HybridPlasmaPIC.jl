@@ -1,0 +1,40 @@
+RAM 19.5812873840332 GPU 23.3037109375 2026-12-29T14:21:59
+VERSION = v"1.13.5"
+pathof(HP) = "<scratch>\\hpic-audit214\\src\\src\\HybridPlasmaPIC.jl"
+pathof(EXT) = "<scratch>\\hpic-audit214\\src\\ext\\HybridPlasmaPICCUDAExt.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Test Summary:                                                 | Pass  Total   Time
+Initial Gauss and magnetic divergence across a uniform offset |   13     13  18.0s
+Test Summary:                                    | Pass  Total  Time
+Oblique vacuum modes on a uniform electric field |    6      6  1.8s
+Test Summary:                 | Pass  Total     Time
+Prescribed spectral intervals |  684    684  1m03.8s
+Test Summary:                      | Pass  Total     Time
+Coupled CUDA spectral midpoint PIC | 2350   2350  1m20.3s
+Test Summary:                                          | Pass  Total  Time
+Implicit spectral EM replays the rounded cell quotient |    5      5  0.1s
+mode = :background
+state.fields = (rho = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], Ex = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+Ex_mean = sum(Rational{BigInt}, state.fields.Ex) / n = 0//1
+cuda_implicit_electrostatic_host_diagnostics(st) = (time = 1.0, step = 1, phase = :synchronized_integer, latest = (iterations = 1, velocity_residual = 0.0, ampere_residual = 0.0, gauss = 0.0, continuity = 0.0, work = (kinetic = 0//1, particle = 0//1, path = 0//1, grid = 0//1, field = 0//1, particle_defect = 0//1, coordinate_defect = 0//1, assembly_defect = 0//1, field_defect = 0//1, energy_defect = 0//1)))
+(cuda_implicit_electrostatic_host_snapshot(st)).fields = (rho = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], Ex = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+mode = :bias
+state.fields = (rho = [1.8446744073709552e19, -1.8446744073709552e19, 1.8446744073709552e19, -1.8446744073709552e19, 1.8446744073709552e19, -1.8446744073709552e19, 1.8446744073709552e19, -1.8446744073709552e19], Ex = [9.223372036854776e18, -9.223372036854776e18, 9.223372036854776e18, -9.223372036854776e18, 9.223372036854776e18, -9.223372036854776e18, 9.223372036854776e18, -9.223372036854776e18])
+Ex_mean = sum(Rational{BigInt}, state.fields.Ex) / n = 0//1
+Searching for violations of the documented absolute spectral constraint at 256 eps with default controls.
+checked 100 passed 92 worst 220.67362756040256
+checked 300 passed 242 worst 220.67362756040256
+checked 600 passed 368 worst 256.0
+checked 800 passed 464 worst 256.0
+checked 1100 passed 536 worst 256.0
+checked 1300 passed 596 worst 256.0
+res = (n = 9, dx = 0.03125, scale = 64.0, small = 96256.0, shift = 2, base = 1.0, V = 36.0, rho = [0.0, -96256.0, 96256.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], J = [-448.0, 1760.0, 1760.0, -448.0, 256.0, -256.0, 192.0, -256.0, 256.0], E1 = [448.78235982400486, -1765.1873440439986, -1765.1873440439986, 448.78235982400486, -265.49400981578736, 241.48269514541096, -199.1674022192591, 241.48269514541073, -265.49400981578754], reported = 194.14231955956265, actual = 469.0463712174569, g = 4.494629097179343e-12, actual_g = 1.0913936421275139e-11, amp = 14.51730485458927)
+checked 1600 passed 632 worst 469.0463712174569
+checked = 2880
+passed = 692
+worst = 469.0463712174569
+failures = Dict("CUDA implicit EM constraint residual exceeds tolerance" => 2068, "CUDA implicit EM Maxwell residual exceeds tolerance" => 120)
+rc=0 2026-12-29T14:25:33

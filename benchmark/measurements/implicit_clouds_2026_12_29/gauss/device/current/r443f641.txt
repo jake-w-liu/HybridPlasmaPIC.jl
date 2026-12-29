@@ -1,0 +1,186 @@
+VERSION = v"1.13.5"
+pathof(HP) = "<scratch>\\hpic-audit214\\candidate\\src\\HybridPlasmaPIC.jl"
+pathof(EXT) = "<scratch>\\hpic-audit214\\candidate\\ext\\HybridPlasmaPICCUDAExt.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Test Summary:                                                 | Pass  Total   Time
+Initial Gauss and magnetic divergence across a uniform offset |   13     13  15.9s
+Test Summary:                                    | Pass  Total  Time
+Oblique vacuum modes on a uniform electric field |    6      6  2.8s
+Test Summary:                 | Pass  Total     Time
+Prescribed spectral intervals |  684    684  1m33.5s
+Test Summary:                      | Pass  Total     Time
+Coupled CUDA spectral midpoint PIC | 2350   2350  1m41.3s
+Test Summary:                                          | Pass  Total  Time
+Implicit spectral EM replays the rounded cell quotient |    5      5  0.1s
+Test Summary:                                 | Pass  Total  Time
+Integrated continuity beside a uniform stream |   29     29  5.1s
+Test Summary:                                                     | Pass  Total   Time
+The first implicit electrostatic opening retains its initial mean |   15     15  14.0s
+Test Summary:                                 | Pass  Total  Time
+Implicit electrostatic signed TSC source sums |   28     28  2.1s
+Test Summary:                        | Pass  Total  Time
+Nearly transverse current in Float32 |   15     15  0.9s
+Test Summary:                        | Pass  Total  Time
+Nearly transverse current in Float64 |   15     15  0.8s
+Test Summary:                                          | Pass  Total  Time
+Transverse current beside stationary charge in Float32 |    3      3  0.7s
+Test Summary:                                          | Pass  Total  Time
+Transverse current beside stationary charge in Float64 |    3      3  0.5s
+Test Summary:                        | Pass  Total  Time
+Stiff transverse response in Float32 |    3      3  0.4s
+Test Summary:                        | Pass  Total  Time
+Stiff transverse response in Float64 |    3      3  0.3s
+Test Summary:                             | Pass  Total  Time
+Directed endpoint bounds Float32, sign -1 |    1      1  0.2s
+Test Summary:                            | Pass  Total  Time
+Directed endpoint bounds Float32, sign 1 |    1      1  0.0s
+Test Summary:                             | Pass  Total  Time
+Directed endpoint bounds Float64, sign -1 |    1      1  0.1s
+Test Summary:                            | Pass  Total  Time
+Directed endpoint bounds Float64, sign 1 |    1      1  0.0s
+Test Summary:                                           | Pass  Total  Time
+Three-component implicit Maxwell block on (9,), Float32 |   21     21  0.8s
+Test Summary:                                           | Pass  Total  Time
+Three-component implicit Maxwell block on (9,), Float64 |   21     21  0.7s
+Test Summary:                                             | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7), Float32 |   21     21  0.8s
+Test Summary:                                             | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7), Float64 |   21     21  0.7s
+Test Summary:                                                | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7, 5), Float32 |   21     21  0.9s
+Test Summary:                                                | Pass  Total  Time
+Three-component implicit Maxwell block on (9, 7, 5), Float64 |   21     21  0.7s
+Test Summary:                                     | Pass  Total  Time
+Orthogonal charge increments on (3, 3) in Float32 |    3      3  0.2s
+Test Summary:                                     | Pass  Total  Time
+Orthogonal charge increments on (3, 3) in Float64 |    3      3  0.2s
+Test Summary:                                        | Pass  Total  Time
+Orthogonal charge increments on (3, 3, 3) in Float32 |    3      3  0.2s
+Test Summary:                                        | Pass  Total  Time
+Orthogonal charge increments on (3, 3, 3) in Float64 |    3      3  0.1s
+Test Summary:                                                    | Pass  Total  Time
+Resolve a changing charge beside a larger static pair in Float32 |    3      3  0.1s
+Test Summary:                                                    | Pass  Total  Time
+Resolve a changing charge beside a larger static pair in Float64 |    3      3  0.0s
+Test Summary:                                                   | Pass  Total   Time
+Implicit Yee, both vacuum polarizations beyond the explicit CFL |   28     28  11.1s
+Test Summary:                                               | Pass  Total  Time
+Self-consistent plasma oscillator, midpoint phase and order |   17     17  5.3s
+Test Summary:                                                                         | Pass  Total   Time
+CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false |   97     97  13.5s
+Test Summary:                                                                        | Pass  Total  Time
+CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true |  164    164  2.0s
+Test Summary:                                                             | Pass  Total  Time
+Changed-count reconstruction and rejected replay preserve the destination |   49     49  2.9s
+Test Summary:                                                     | Pass  Total  Time
+Admission, implicit iteration exhaustion and a late orbit failure |   18     18  0.5s
+Test Summary:                                                    | Pass  Total  Time
+A rejected transverse RHS stays rejected through both transforms |    4      4  0.3s
+Test Summary:                                   | Pass  Total  Time
+First-trial acceptance owns a separate endpoint |   24     24  0.8s
+Test Summary:                                | Pass  Total  Time
+The next species cannot erase a failed force |    8      8  0.1s
+Test Summary:                                 | Pass  Total  Time
+Alternating intervals use each midpoint phase |   33     33  2.0s
+Test Summary:                                   | Pass  Total  Time
+Opening clock and detached variable-step replay |  145    145  2.2s
+Test Summary:                                                      | Pass  Total  Time
+Multi-cell PCS impulses, both signs and both seams, variable=false |   98     98  5.9s
+Test Summary:                                                     | Pass  Total  Time
+Multi-cell PCS impulses, both signs and both seams, variable=true |   98     98  3.0s
+Test Summary:                                                  | Pass  Total  Time
+An entire winding leaves a nonzero integrated current, sign=-1 |    6      6  1.3s
+Test Summary:                                                 | Pass  Total  Time
+An entire winding leaves a nonzero integrated current, sign=1 |    6      6  0.0s
+Test Summary:                                          | Pass  Total  Time
+Crossing count and one-period bounds are transactional |    7      7  0.1s
+Test Summary:                                        | Pass  Total  Time
+Implicit proper momenta, sign, seam, work and replay |   83     83  7.7s
+Test Summary:                                        | Pass  Total  Time
+Implicit proper momenta, sign, seam, work and replay |   83     83  4.9s
+Test Summary:                                        | Pass  Total  Time
+Implicit proper momenta, sign, seam, work and replay |   83     83  2.5s
+Test Summary:                                        | Pass  Total  Time
+Implicit proper momenta, sign, seam, work and replay |   83     83  2.6s
+Test Summary:                                         | Pass  Total  Time
+Implicit relativistic discrete gradient and rejection |   23     23  1.6s
+Test Summary:                                             | Pass  Total  Time
+Frozen magnetic rotation and uniform cold plasma response |  156    156  2.5s
+Test Summary:                                               | Pass  Total  Time
+Magnetic rotation with oblique field and both velocity laws |   12     12  2.8s
+Test Summary:                                              | Pass  Total   Time
+Response policy, variable interval and retained trajectory |  208    208  11.3s
+Test Summary:                                    | Pass  Total  Time
+The opening of step two was an admitted duration |    4      4  2.0s
+Test Summary:                                              | Pass  Total  Time
+Large magnetic response preserves a stationary equilibrium |   24     24  0.3s
+Test Summary:                                                  | Pass  Total  Time
+Maxwell endpoint cancellation cannot hide a lost uniform field |   16     16  0.1s
+Test Summary:                                              | Pass  Total  Time
+Native product cancellation cannot hide a Lorentz residual |   16     16  0.2s
+Test Summary:                               | Pass  Total   Time
+Opposed streams preserve transverse impulse |   60     60  11.5s
+Test Summary:                                          | Pass  Total  Time
+Magnetic interpolation preserves a small central field |   12     12  0.2s
+Test Summary:                                    | Pass  Total  Time
+Coupled Lorentz products retain the gather error |   16     16  0.1s
+Test Summary:                                   | Pass  Total  Time
+Lorentz bounds retain the endpoint half-spacing |   18     18  1.4s
+Test Summary:                                                            | Pass  Total  Time
+A signed drift survives cancellation across empty and moving populations |   18     18  4.2s
+Test Summary:                                           | Pass  Total  Time
+Periodic Lorentz admission uses the unrounded tolerance |   10     10  0.1s
+Test Summary:                                       | Pass  Total  Time
+Signed work survives overflowing Float64 reductions |   17     17  0.6s
+Test Summary:                                                   | Pass  Total  Time
+Stationary nodal charge drives only the longitudinal constraint |   28     28  2.6s
+Test Summary:                               | Pass  Total  Time
+Two charged signs and fixed nodes, schema 9 |   26     26  1.7s
+Test Summary:                                | Pass  Total  Time
+Two charged signs and fixed nodes, schema 10 |   26     26  2.9s
+Test Summary:                                | Pass  Total  Time
+Two charged signs and fixed nodes, schema 11 |   26     26  2.9s
+Test Summary:                                | Pass  Total  Time
+Two charged signs and fixed nodes, schema 12 |   26     26  2.8s
+Test Summary:                                | Pass  Total  Time
+Two charged signs and fixed nodes, schema 13 |   26     26  2.7s
+Test Summary:                                | Pass  Total  Time
+Two charged signs and fixed nodes, schema 14 |   26     26  2.9s
+Test Summary:                                | Pass  Total  Time
+Two charged signs and fixed nodes, schema 15 |   26     26  2.9s
+Test Summary:                                | Pass  Total  Time
+Two charged signs and fixed nodes, schema 16 |   26     26  2.8s
+Test Summary:                                         | Pass  Total  Time
+Fixed charge survives cancellation across populations |   16     16  3.3s
+Test Summary:                                              | Pass  Total  Time
+Gauss admission agrees with the normalized restart receipt |    7      7  2.1s
+Test Summary:                                         | Pass  Total  Time
+Gauss admission includes the discarded charge product |   10     10  0.1s
+Test Summary:                                         | Pass  Total  Time
+Signed charge retry across scales and tile boundaries |   10     10  2.4s
+Test Summary:                                          | Pass  Total  Time
+Gauss alone cannot certify the prescribed initial mean |   34     34  0.8s
+Test Summary:                                               | Pass  Total  Time
+Implicit electrostatic midpoint evolution and seam crossing |   40     40  0.6s
+Test Summary:                                                      | Pass  Total  Time
+Implicit electrostatic face quadrature across TSC chart boundaries |   15     15  0.5s
+Test Summary:                                     | Pass  Total   Time
+CGL tensor divergence in a helical magnetic field |    9      9  21.2s
+Test Summary:                             | Pass  Total   Time
+CAM-CL cyclic pair and frozen ion current |    7      7  14.0s
+Test Summary:                                               | Pass  Total   Time
+Axial Hall absorption and cold emission at the closing time |   16     16  25.3s
+Test Summary:                                         | Pass  Total  Time
+Periodic vacuum wave in both transverse polarizations |   23     23  2.7s
+Test Summary:                                                      | Pass  Total   Time
+Slab gyrokinetics, cancelling rings and anisotropic susceptibility |   15     15  10.7s
+Test Summary:                                       | Pass  Total   Time
+Solid torus, contained flight and grounded reaction |   15     15  12.2s
+Test Summary:                                    | Pass  Total     Time
+Adaptive vacuum kicks on two levels and transfer |   28     28  2m25.7s
+Test Summary:                                      | Pass  Total  Time
+Guide-field Hall induction against the SBP adjoint |    5      5  3.4s
+exit = 0
