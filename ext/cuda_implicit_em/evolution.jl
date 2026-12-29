@@ -430,14 +430,15 @@ function _cpem_constraints(s; trial = false, endpoint = nothing)
     max(e, b) <= s.configuration.nonlinear_atol ||
         throw(ArgumentError("CUDA implicit EM Maxwell residual exceeds tolerance"))
     atol = s.configuration.constraint_atol
-    if endpoint !== nothing && signbit(velocity) && r <= atol
+    if endpoint !== nothing && signbit(velocity)
         # Remove large offsets before taking the three divergences.
         # Retain the original receipt for exact replay when both
         # checks pass. The Maxwell rows were checked independently.
         opening, f, h = endpoint
         fill!(s.status, 0)
         _cpem_check!(s, s.fourier, opening, f, h, nothing)
-        _, _, gauss, divB, _ = _cpem_constraints(s)
+        _, _, gauss, divB, continuity = _cpem_constraints(s)
+        r > atol && (r = continuity)
         if max(g, d) > atol
             g, d = gauss, divB
         end

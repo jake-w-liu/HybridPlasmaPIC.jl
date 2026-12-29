@@ -1102,7 +1102,7 @@ end
 # from div J. The only charge change is a small one-cell flight.
 @testset "Integrated continuity beside a uniform stream" begin
     n, dx = 9, 1 / 32
-    function stream(sign, speed, variable_dt)
+    function stream(sign, speed, variable_dt, amplitude = 96256)
         rows = [
             ParticleSet{1,Float64}(count; q, m = 0x1p79) for
             (count, q) in ((n, sign), (1, sign), (1, -sign))
@@ -1112,7 +1112,7 @@ end
         rows[1].v[1] .= speed
         for j = 2:3
             rows[j].x[1][1] = dx
-            rows[j].weight[1] = 96256eps() * dx
+            rows[j].weight[1] = amplitude * eps() * dx
         end
         rows[2].v[1][1] = dx
         E = ntuple(d -> resident(fill(d == 1 ? sign * speed : 0.0, n)), 3)
@@ -1152,6 +1152,20 @@ end
         for _ = 1:2
             @test_throws "constraint residual" step!(st)
             @test isequal(before, snapshot(st))
+        end
+        # At 64 turns the uncentered transform gives 311 epsilon
+        # for a smaller flight charge. The stored current passes the
+        # same bound under independent differentiation.
+        accurate = stream(sign, 18.0, variable, 6248)
+        resolved = snapshot(step!(accurate))
+        error = residual(resolved.fields.J[1], resolved.fields.rho)
+        @test 117eps() < error < 118eps()
+        @test resolved.latest.continuity <= 256eps()
+        mktempdir() do dir
+            path = joinpath(dir, "resolved")
+            save_checkpoint(path, accurate)
+            load_checkpoint!(st, path)
+            @test isequal(snapshot(st), resolved)
         end
         # Two turns leave more resolution in the same current.
         ok = stream(sign, 9 / 16, variable)

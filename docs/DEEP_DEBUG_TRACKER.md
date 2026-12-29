@@ -2172,6 +2172,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P36 migration after A216.** [Two, four and eight local ranks](../benchmark/measurements/reaction_growth_2026_12_28/thermal/cold/README.md#post-reaction-migration) passed 57,890 migration and population assertions with the cold reader. The largest process peak was 1,309,020,160 bytes. Reaction advancement in these tests is serial.
 
+**P18 constant current and valid continuations, A218.** [Independent divergence checks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md) gave 117.047 ε where the original uncentered transform exceeded 310 ε. Both physical CUDA versions now admit that step and still reject the 469 ε violation. The first comparison misclassified the reason for 120 rejections. All 120 failed the independent physical gate as well as the additional rounded Maxwell test.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

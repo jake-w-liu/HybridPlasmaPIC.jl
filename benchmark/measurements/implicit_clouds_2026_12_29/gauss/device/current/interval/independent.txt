@@ -1,0 +1,14 @@
+VERSION = v"1.13.5"
+precision(BigFloat) = 256
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pathof(HybridPlasmaPIC) = "<scratch>\\hpic-audit218\\src\\src\\HybridPlasmaPIC.jl"
+pathof(X) = "<scratch>\\hpic-audit218\\src\\ext\\HybridPlasmaPICCUDAExt.jl"
+pkgversion(CUDA) = v"6.6.0"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+(n = 3, count = 480, rescued = 32, worst = 225.99582346375863, worst_exact = 0.0, worst_rounded = 0.0, min_other = Inf, decisions = Dict((:passed, :passed) => 369, (:constraint, :constraint) => 111))
+(n = 5, count = 960, rescued = 87, worst = 256.0, worst_exact = 0.0, worst_rounded = 0.0, min_other = Inf, decisions = Dict((:passed, :passed) => 615, (:constraint, :constraint) => 345))
+(n = 7, count = 1440, rescued = 203, worst = 256.0, worst_exact = 0.0, worst_rounded = 0.0, min_other = Inf, decisions = Dict((:passed, :passed) => 831, (:constraint, :constraint) => 609))
+(n = 9, count = 1920, rescued = 280, worst = 256.0, worst_exact = 64.0, worst_rounded = 128.0, min_other = 1498.7957074554377, decisions = Dict((:passed, :passed) => 948, (:maxwell, :maxwell) => 39, (:constraint, :constraint) => 933))
+(n = 11, count = 2400, rescued = 368, worst = 256.0, worst_exact = 64.0, worst_rounded = 128.0, min_other = 1498.7957074554377, decisions = Dict((:passed, :passed) => 1050, (:maxwell, :maxwell) => 75, (:constraint, :constraint) => 1275))
+(n = 13, count = 2880, rescued = 446, worst = 256.0, worst_exact = 64.0, worst_rounded = 128.0, min_other = 1498.7957074554377, decisions = Dict((:passed, :passed) => 1134, (:maxwell, :maxwell) => 120, (:constraint, :constraint) => 1626))

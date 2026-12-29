@@ -1,0 +1,53 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\hpic-audit218\\src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+Test Summary: | Pass  Total   Time
+ES            |   61     61  16.7s
+Test Summary: | Pass  Total   Time
+Spectral      |   41     41  17.4s
+Test Summary: | Pass  Total   Time
+CPU           |   70     70  31.2s
+Test Summary: | Pass  Total   Time
+Yee work      | 1928   1928  13.9s
+results = Bool[1, 1, 1, 1]
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\hpic-audit218\\src\\src\\HybridPlasmaPIC.jl"
+pathof(X) = "<scratch>\\hpic-audit218\\src\\ext\\HybridPlasmaPICCUDAExt.jl"
+pkgversion(CUDA) = v"6.6.0"
+BLAS.get_num_threads() = 1
+Threads.nthreads() = 1
+ES tol=1.0e-20 rejected ArgumentError("CUDA hybrid implicit Gauss and charge continuity rejected category 6 at index 1, component 2")
+ES (tol = 1.0e-15, defect = 1.1102230246251565e-16, limit = 2.0625000000000023e-15, report = 0.0, fields = (rho = [-1.0000000000000018, 1.0000000000000018, -1.0000000000000018, 1.0000000000000018, -1.0000000000000018, 1.0000000000000018, -1.0000000000000018, 1.0000000000000018], Ex = [-0.5312500000000009, 0.5312500000000009, -0.5312500000000009, 0.5312500000000009, -0.5312500000000009, 0.5312500000000009, -0.5312500000000009, 0.5312500000000009]))
+ES restart passed
+(speed = 18.0, amp = 96256, accepted = false, r = 375.62110550287434, g = 1.0913936421275139e-11, e = 7.167402219259088, raw = [-0.0, 7.167402219259088, 0.0, 4.494629097179343e-12, 0.0, 375.62110550288105], centered_status = [0.0, 0.0, 0.0, 4.494629097179343e-12, 0.0, 375.62110550288105], J = [0.0, 2208.0, 2208.0, 0.0, 720.0, 208.0, 640.0, 208.0, 720.0])
+(speed = 9.0, amp = 96256, accepted = true, r = 150.6558408486053, g = 1.0913936421275139e-11, e = 2.8126559560014357, raw = [-0.0, 2.8126559560014357, 0.0, 4.494629097179343e-12, 0.0, 506.1385301849713], centered_status = [0.0, 0.0, 0.0, 4.494629097179343e-12, 0.0, 150.65584084859327], J = [0.0, 2216.0, 2216.0, 0.0, 712.0, 208.0, 648.0, 208.0, 712.0])
+(speed = 4.5, amp = 96256, accepted = true, r = 149.65441906632623, g = 1.0913936421275139e-11, e = 1.4940098157875354, raw = [-0.0, 1.4940098157875354, 0.0, 4.494629097179343e-12, 0.0, 99.62122695384248], centered_status = [0.0, 0.0, 0.0, 4.494629097179343e-12, 0.0, 149.65441906632623], J = [0.0, 2212.0, 2212.0, 0.0, 712.0, 208.0, 648.0, 208.0, 712.0])
+(speed = 36.0, amp = 96256, accepted = false, r = 469.0463712174569, g = 1.0913936421275139e-11, e = 14.51730485458927, raw = [-0.0, 14.51730485458927, 0.0, 4.494629097179343e-12, 0.0, 194.14231955956265], centered_status = [0.0, 0.0, 0.0, 4.494629097179343e-12, 0.0, 469.0463712174387], J = [0.0, 2208.0, 2208.0, 0.0, 704.0, 192.0, 640.0, 192.0, 704.0])
+(speed = 2.25, amp = 96256, accepted = true, r = 56.811865146719356, g = 1.0913936421275139e-11, e = 0.8325977807409117, raw = [-0.0, 0.8325977807409117, 0.0, 4.494629097179343e-12, 0.0, 50.49282316748577], centered_status = [0.0, 0.0, 0.0, 4.494629097179343e-12, 0.0, 56.81186514671485], J = [0.0, 2214.0, 2214.0, 0.0, 714.0, 206.0, 648.0, 206.0, 714.0])
+(cases = 1305, fails = 0)
+serial (T = Float32, n = (7,), level = 512.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7,), level = 4608.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7,), level = 6.871948f10, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (11,), level = 512.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (11,), level = 4608.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (11,), level = 6.871948f10, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (17,), level = 512.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (17,), level = 4608.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (17,), level = 6.871948f10, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7, 11), level = 512.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7, 11), level = 4608.0f0, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float32, n = (7, 11), level = 6.871948f10, changed = false, maxe = 0.0f0, reported = 0.0f0, allowed = 1.5258789f-5)
+serial (T = Float64, n = (7,), level = 512.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (7,), level = 4608.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (7,), level = 6.8719476736e10, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (11,), level = 512.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (11,), level = 4608.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (11,), level = 6.8719476736e10, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (17,), level = 512.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (17,), level = 4608.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (17,), level = 6.8719476736e10, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (7, 11), level = 512.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (7, 11), level = 4608.0, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)
+serial (T = Float64, n = (7, 11), level = 6.8719476736e10, changed = false, maxe = 0.0, reported = 0.0, allowed = 2.842170943040401e-14)

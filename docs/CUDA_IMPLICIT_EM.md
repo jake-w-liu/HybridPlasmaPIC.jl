@@ -152,9 +152,12 @@ in the continuity equation. The device copies the eight-byte variation
 mask into the unused mean buffer. The extra transform pair and
 72-byte status read cover all three divergences together.
 
-Both continuity checks must pass. The centered Gauss and magnetic
-divergence results can recover an endpoint rejected only by those
-two uncentered residuals. When both checks agree on admission,
+The centered Gauss, magnetic divergence and continuity results
+must pass the same absolute threshold. Removing a uniform offset
+can recover a valid endpoint whose uncentered transform exceeded
+that threshold. [Independent differentiation](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/current/interval/README.md)
+recovered 446 valid steps out of 2,880 trials on each CUDA version.
+When both checks agree on admission,
 the original report survives for replay. Earlier files that violate
 a centered constraint can fail to load.
 

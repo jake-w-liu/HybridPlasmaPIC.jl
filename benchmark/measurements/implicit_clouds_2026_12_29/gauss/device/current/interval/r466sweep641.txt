@@ -1,0 +1,30 @@
+VERSION = v"1.13.5"
+pathof(HP) = "<scratch>\\r466-src\\src\\HybridPlasmaPIC.jl"
+pathof(EXT) = "<scratch>\\r466-src\\ext\\HybridPlasmaPICCUDAExt.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+mode = :background
+ex = ArgumentError("CUDA implicit electrostatic periodic charge exceeds the neutrality tolerance")
+mode = :bias
+ex = ArgumentError("CUDA implicit electrostatic initial mean Ex exceeds tolerance")
+Searching for violations of the documented absolute spectral constraint at 256 eps with default controls.
+checked 100 passed 100 worst 220.67362756040256
+checked 200 passed 198 worst 220.67362756040256
+checked 300 passed 270 worst 220.67362756040256
+checked 500 passed 377 worst 227.90301350744676
+checked 600 passed 426 worst 256.0
+checked 800 passed 545 worst 256.0
+checked 1000 passed 623 worst 256.0
+checked 1100 passed 675 worst 256.0
+checked 1300 passed 784 worst 256.0
+checked 1600 passed 849 worst 256.0
+checked 1800 passed 926 worst 256.0
+checked 2100 passed 964 worst 256.0
+checked 2300 passed 1046 worst 256.0
+checked = 2880
+passed = 1134
+worst = 256.0
+failures = Dict("CUDA implicit EM constraint residual exceeds tolerance" => 1626, "CUDA implicit EM Maxwell residual exceeds tolerance" => 120)
+exit = 0

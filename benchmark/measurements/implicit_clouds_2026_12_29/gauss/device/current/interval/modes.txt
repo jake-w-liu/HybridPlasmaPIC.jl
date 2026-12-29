@@ -1,0 +1,1 @@
+1536 mode block maximum entry difference 8.024386044344144e-15 work balance 1.684763439868675e-14
