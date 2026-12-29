@@ -1,0 +1,6 @@
+[testset] depth=2 seconds=47.5 compile=28.3 name=Opening validation survives the charge and Fourier kernels
+[testset] depth=1 seconds=61.8 compile=32.8 name=device/cuda_implicit_em_publication.jl
+[testset] depth=0 seconds=62.2 compile=33.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  144    144  1m02.2s
+exit = 0

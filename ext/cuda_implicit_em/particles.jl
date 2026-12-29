@@ -210,6 +210,7 @@ end
 end
 function _cpem_particle_work!(
     status,
+    tolerance,
     digits,
     x,
     v,
@@ -226,7 +227,7 @@ function _cpem_particle_work!(
     count,
 )
     p = _ch_index()
-    if p <= count
+    if p <= count && reinterpret(Float64, @inbounds(status[4])) <= tolerance
         e = map(Float64, _cx_force_at(status, E, x, dx, n, shape, p))
         @inbounds for d = 1:3
             a = Float64(v[d][p])
@@ -239,9 +240,9 @@ function _cpem_particle_work!(
     return nothing
 end
 
-function _cpem_grid_work!(status, digits, e0, b0, E, B, em, raw, J, h, c2, volume, count)
+function _cpem_grid_work!(status, tolerance, digits, e0, b0, E, B, em, raw, J, h, c2, volume, count)
     i = _ch_index()
-    if i <= count
+    if i <= count && reinterpret(Float64, @inbounds(status[4])) <= tolerance
         @inbounds for d = 1:3
             e = Float64(em[d][i])
             _cpem_receipt!(status, digits, 3, i, (h, volume, e, Float64(raw[d][i])), 1.0)

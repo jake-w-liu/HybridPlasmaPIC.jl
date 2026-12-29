@@ -2209,6 +2209,15 @@ is exact under the proximity tests. Both CUDA versions agreed on
 rejected writes and state reuse. The curl calculation keeps its
 original inputs. The transfer budget is checked separately.
 
+#### P18 implicit work publication and synchronization
+
+[Measured transfers](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/transfers/README.md) on three binary64 grids exceeded the existing budget after
+the extra divergence checks. The opening and work kernels now share
+status reads with their respective certificates. The unchanged driver
+went from 87/90 to 90/90 on CUDA.jl 6.6.0. CUDA.jl 6.4.1 also passed
+90/90. Each version passed 144 focused rejection and reuse assertions
+and the inclusive 3,803-check spectral selection.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

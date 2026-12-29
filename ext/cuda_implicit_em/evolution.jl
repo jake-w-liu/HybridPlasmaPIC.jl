@@ -385,7 +385,7 @@ function _cpem_inventory!(status, live, bound, count)
     return nothing
 end
 
-function _cpem_particles(s, rows, motion, primed)
+function _cpem_particles(s, rows, motion, primed; synchronize = true)
     label = "implicit EM opening particles"
     fill!(s.status, 0)
     # Both the solve and its residual use k. Compare against the original
@@ -416,7 +416,7 @@ function _cpem_particles(s, rows, motion, primed)
             w.inventory,
         )
     end
-    _ch_status!(s.status, s.stream, label)
+    synchronize && _ch_status!(s.status, s.stream, label)
     return nothing
 end
 
@@ -472,11 +472,13 @@ function _cpem_opening_values!(status, rho, deposited, fields, initial, previous
 end
 
 function _cpem_opening!(s, rows, initial)
-    _cpem_particles(s, rows, s.motion, !initial)
+    # The scatter bounds its stencil before indexing and rejects unsupported
+    # factors. Keep the first particle error until the field certificate.
+    _cpem_particles(s, rows, s.motion, !initial; synchronize = false)
     positions = map((ps, m) -> _cx_chart(s, ps.x, m, :accepted), rows, s.motion)
     # Deposit into scratch so the comparison and the field constraints
     # share one status transfer. No accepted array is a kernel output.
-    _cex_signed_scatter!(s, s.candidate, rows, positions, false, nothing)
+    _cex_signed_scatter!(s, s.candidate, rows, positions, false, nothing; reset_status = false)
     f = s.fields
     # Rebuild the stored midpoint after any number of failed proposals.
     # A fresh checkpoint replay has no preceding interval to validate.
@@ -711,7 +713,10 @@ function _cpem_endpoint_forces!(s, first, midpoints, kicks)
     return nothing
 end
 
-function _cpem_work!(s, first, midpoints, h, c2)
+# The endpoint force kernel has completed on this stream when the
+# work kernels read its residual. They leave unconverged trials alone.
+function _cpem_enqueue_work!(s, first, midpoints, h, c2)
+    tolerance = Float64(s.configuration.nonlinear_atol)
     g, mid, f = s.g, s.fourier.mid, s.candidate
     digits = s.work_digits
     fill!(digits, 0)
@@ -722,6 +727,7 @@ function _cpem_work!(s, first, midpoints, h, c2)
             "implicit EM particle work",
             _cpem_particle_work!,
             length(ps.weight),
+            tolerance,
             digits,
             x,
             ps.v,
@@ -742,6 +748,7 @@ function _cpem_work!(s, first, midpoints, h, c2)
         "implicit EM field work",
         _cpem_grid_work!,
         length(f.rho),
+        tolerance,
         digits,
         s.fields.E,
         s.fields.B,
@@ -754,9 +761,7 @@ function _cpem_work!(s, first, midpoints, h, c2)
         c2,
         Float64(g.volume),
     )
-    _ch_status!(s.status, s.stream, "implicit EM work")
-    raw = Array(digits)
-    return ntuple(i -> _ciy_digit_sum(raw, i, 5), Val(5))
+    return nothing
 end
 
 # A schema 1 receipt records curls of the rounded midpoint fields. Preserve
@@ -794,10 +799,14 @@ function _cpem_propose!(s, dt)
         # Publish the velocity that generated the accepted sources. The
         # prediction serves only as the independent velocity residual.
         _cpem_endpoint_forces!(s, first, midpoints, kicks)
+        # The five signed work bins are disjoint from the FFT workspace.
+        # Reuse the certificate status read before copying any work back.
+        _cpem_enqueue_work!(s, first, midpoints, h, c2)
         residuals = _cpem_certificate!(s, s.fields, s.candidate, h, c2; trial = true)
         residuals === nothing && continue
         ampere, faraday, gauss, magnetic_divergence, continuity = residuals
-        work = _cpem_work!(s, first, midpoints, h, c2)
+        raw = Array(s.work_digits)
+        work = ntuple(k -> _ciy_digit_sum(raw, k, 5), Val(5))
         return (;
             iterations = i,
             velocity,
