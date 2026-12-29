@@ -63,8 +63,10 @@ still matter when an orbit turns too quickly for the cubic to resolve it.
 This comparison keeps the grid fixed.
 
 On a short periodic axis a spline can reach multiple images of one
-node. The reference first reduces the position modulo the period in
-cell units, then adds each image inside the spline. The widest shape,
+node. The reference first wraps each position in physical coordinates,
+then converts to cell units and adds each image inside the spline.
+[Large windings and tensor products](../../benchmark/measurements/coupled_empic_history_2026_12_28/orders/wrapping/README.md)
+include exact image sums and a check of the four original order misses. The widest shape,
 PCS, extends two cells in each direction. Halfway between two nodes of
 a three-cell axis, their weights are 23/48 each. The third node receives
 1/48 from each side. This same distribution determines charge, current

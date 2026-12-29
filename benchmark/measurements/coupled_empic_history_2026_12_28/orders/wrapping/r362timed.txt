@@ -1,0 +1,11 @@
+(VERSION = v"1.13.5", thread = 1, cores = 1, blas = 1, cycles = 0x0000000248516656)
+(name = "line_cic", median_cycles = 0.9600643026645224, cycles_wrap = 0.9842532428300297, median_time = 0.9573623546713018, time_wrap = 0.9840959569354224, fewer_cycles = 8, faster = 8)
+(name = "line_tsc", median_cycles = 0.9826578683028192, cycles_wrap = 0.9503795914802695, median_time = 0.9801142486665351, time_wrap = 0.9502967201024148, fewer_cycles = 8, faster = 8)
+(name = "line_pcs", median_cycles = 1.019477112014366, cycles_wrap = 0.9886306812411594, median_time = 1.0239657070689887, time_wrap = 0.9877184903797762, fewer_cycles = 5, faster = 5)
+(name = "plane_cic", median_cycles = 0.9244268856519816, cycles_wrap = 0.9213240309652733, median_time = 0.928310916174701, time_wrap = 0.9210346024098405, fewer_cycles = 11, faster = 11)
+(name = "plane_tsc", median_cycles = 0.7698094264156283, cycles_wrap = 0.7849247269305386, median_time = 0.771391964882645, time_wrap = 0.788857780938256, fewer_cycles = 12, faster = 12)
+(name = "plane_pcs", median_cycles = 0.7849428517222465, cycles_wrap = 0.8092229983481147, median_time = 0.7859610501441412, time_wrap = 0.8083812566713515, fewer_cycles = 12, faster = 12)
+(name = "box_pcs", median_cycles = 0.6748629453504442, cycles_wrap = 0.6691877017515276, median_time = 0.6734664307324466, time_wrap = 0.6659805084793713, fewer_cycles = 12, faster = 12)
+(name = "line_ngp", median_cycles = 0.9659088052690807, cycles_wrap = 0.9478391789334659, median_time = 0.9647074142169981, time_wrap = 0.947920048283714, fewer_cycles = 7, faster = 7)
+ 42.890947 seconds (224.43 M allocations: 46.108 GiB, 11.24% gc time, 37.39% compilation time)
+exit = 0

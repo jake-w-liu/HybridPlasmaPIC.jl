@@ -1847,6 +1847,14 @@ its split check independently of the child's record. The combined
 tree passed 1,037 receiver, 1,620 science and 120 continuation checks.
 This closes that input defect. M063 still needs the broader review.
 
+**P30 periodic reference.** The [independent audit and repeat](../benchmark/measurements/coupled_empic_history_2026_12_28/orders/wrapping/README.md)
+reproduced 306 inaccurate or nonfinite weight rows. Wrapping first
+reduced the maximum absolute error to 1.28 × 10⁻¹⁵. Reusing the
+one-dimensional weights reduced median thread cycles by 5–34% on
+the four multidimensional profiles in the first study. Line costs
+were mixed. All 113 bounds-checked tests passed. The four original
+order misses remain after reprocessing the production snapshots.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

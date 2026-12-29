@@ -1,0 +1,17 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1, fftw = 1, cmd = `'<home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\bin\julia.exe' -C native '-J<home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\lib\julia\sys.dll' --check-bounds=yes -O1 -g1 --startup-file=no`)
+part 1 took 15.5 s, peak bytes 1279668224
+part 2 took 8.7 s, peak bytes 1279668224
+part 3 took 6.5 s, peak bytes 1279668224
+part 4 took 7.8 s, peak bytes 1369985024
+part 5 took 3.1 s, peak bytes 1487839232
+(name = :line_cic, kind = "raw", arrays = true, identical_encoding = false, first_difference = nothing)
+(name = :line_cic, kind = "archive", arrays = true, identical_encoding = false, first_difference = nothing)
+(name = :plane_pcs, kind = "raw", arrays = true, identical_encoding = false, first_difference = nothing)
+(name = :plane_pcs, kind = "archive", arrays = true, identical_encoding = false, first_difference = nothing)
+(name = :line_ngp, kind = "raw", arrays = true, identical_encoding = true, first_difference = nothing)
+(name = :line_ngp, kind = "archive", arrays = true, identical_encoding = true, first_difference = nothing)
+part 6 took 98.5 s, peak bytes 1487839232
+Test Summary:                                                  | Pass  Total     Time
+Case 50 with periodic image correction and tensor weight reuse |  113    113  3m14.2s
+(peak = 0x0000000058aea000,)
+exit = 0

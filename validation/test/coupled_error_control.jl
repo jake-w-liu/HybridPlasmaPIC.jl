@@ -87,6 +87,39 @@ end
     @test _shares(plasma, [0.0 far -far], nothing) == _shares(plasma, [0.0 0.25 -0.25], nothing)
 end
 
+@testset "Wrap a finite position before dividing by the cell width" begin
+    # Each coordinate is an exact integer multiple of the physical period.
+    # The spacing 1/3 is rounded. Dividing first can select another node
+    # or overflow even though the wrapped coordinate is exactly zero.
+    tracer = [particles(1.0, 1.0, [0.0;;], zeros(1, 3), 0.0)]
+    for (shape, expected) in
+        ((CIC(), [1.0, 0.0, 0.0]), (TSC(), [3 / 4, 1 / 8, 1 / 8]), (PCS(), [2 / 3, 1 / 6, 1 / 6]))
+        plasma = _periodic_plasma(tracer, (3,), (1.0,), _spline(shape); relativistic = false)
+        at_zero = _shares(plasma, [0.0;;], nothing)
+        @test vec(at_zero) ≈ expected atol = 16eps()
+        for x in (2.0^53 + 2, -(2.0^53 + 2), floatmax(Float64), -floatmax(Float64))
+            @test _shares(plasma, [x;;], nothing) == at_zero
+        end
+    end
+end
+
+@testset "Periodic products preserve axis order and overlapping images" begin
+    # Halfway along a three-cell axis and on nodes of the short axes.
+    # The final axis also checks a large exactly representable winding.
+    a, b, c = [23, 23, 2] ./ 48, [1, 2] ./ 3, [2 / 3, 1 / 6, 1 / 6]
+    for n in ((3, 2), (3, 2, 3), (1, 2, 3))
+        L = ntuple(_ -> 1.0, length(n))
+        x = reshape([0.5 / n[1], -0.5, floatmax(Float64)][1:length(n)], 1, :)
+        tracer = [particles(1.0, 1.0, x, zeros(1, 3), 0.0)]
+        plasma = _periodic_plasma(tracer, n, L, _spline(PCS()); relativistic = false)
+        first = n[1] == 1 ? [1.0] : a
+        last = length(n) == 2 ? [1.0] : c
+        expected = [u * v * w for u in first, v in b, w in last]
+        @test vec(_shares(plasma, x, nothing)) ≈ vec(expected) atol = 16eps()
+        @test size(_shares(plasma, similar(x, 0, length(n)), nothing)) == (0, prod(n))
+    end
+end
+
 @testset "Markers change their node halfway" begin
     # Two charges with huge masses leave the node 0 of a grid with the spacing 1/4. They reach
     # x = ±1/8 at t = 1/8, and the field of the charge then follows from a central difference.

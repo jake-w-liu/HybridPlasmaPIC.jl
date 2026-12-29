@@ -53,16 +53,46 @@ end
 
 # The share of each marker that belongs to each node.
 function _shares(plasma, x, owners)
-    (; nodes, n, spacing, spline) = plasma
+    (; nodes, n) = plasma
     owners === nothing || return Float64.(mod.(owners, n[1]) .== nodes[:, 1]')
+    return _spline_shares(plasma, x, n)
+end
+
+# Wrap before division so large finite positions cannot overflow or lose
+# the cell index when the spacing is inexact.
+_cell_coordinate(x, period, spacing) = rem(x, period) / spacing
+
+function _spline_shares(plasma, x, n::Tuple{Integer})
+    (; nodes, L, spacing, spline) = plasma
     shares = ones(size(x, 1), size(nodes, 1))
-    for d in eachindex(n), i in axes(shares, 1)
-        # Reduce before subtracting the node so large winding counts
-        # cannot erase the node index.
-        cell = rem(x[i, d] / spacing[d], n[d])
+    for i in axes(shares, 1)
+        cell = _cell_coordinate(x[i, 1], L[1], spacing[1])
         for j in axes(shares, 2)
-            shares[i, j] *= _periodic_share(spline, cell - nodes[j, d], n[d])
+            shares[i, j] *= _periodic_share(spline, cell - nodes[j, 1], n[1])
         end
+    end
+    return shares
+end
+
+function _spline_shares(plasma, x, n)
+    (; nodes, L, spacing, spline) = plasma
+    shares = Matrix{Float64}(undef, size(x, 1), size(nodes, 1))
+    shares[:, 1] .= 1.0
+    # Build the tensor product one axis at a time. The first block holds
+    # the products from the preceding axes. Fill the other blocks before
+    # overwriting that one, so each axis weight is evaluated only once.
+    stride = 1
+    for d in eachindex(n)
+        for i in axes(shares, 1)
+            cell = _cell_coordinate(x[i, d], L[d], spacing[d])
+            for k = (n[d]-1):-1:0
+                weight = _periodic_share(spline, cell - k, n[d])
+                for j = 1:stride
+                    shares[i, k*stride+j] = shares[i, j] * weight
+                end
+            end
+        end
+        stride *= n[d]
     end
     return shares
 end
