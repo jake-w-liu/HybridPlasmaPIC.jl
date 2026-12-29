@@ -2088,6 +2088,14 @@ smooth temporal checks passed again. The preceding [physics
 repeat](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/r395science.txt)
 passed 1,620 checks of damping, feedback, heating and marker noise.
 
+**P36 and M061 on CPU ranks.** The [paired transport measurements](../benchmark/measurements/reaction_growth_2026_12_28/transport/README.md)
+compare `e3eb3195` with `037db446` after serial growth and deletion
+and under both pair ID policies. All 52 processes passed 4,135 checks
+each. Three four-rank time comparisons crossed 1.5, including two
+in the predeclared follow-up. The pooled maxima were 1.1782 and 1.0912.
+No allocation flag appeared. The migration code is unchanged.
+Distributed reaction evolution and exclusive scaling remain open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
