@@ -538,6 +538,61 @@ end
     @test clipped == steady
 end
 
+@testset "Proposed Raycon steps resolve knots and finite exposure" begin
+    for T in (Float32, Float64)
+        case = setup(HALVES...; T)
+        h = T(STEP)
+        profile = (times = (0, 3h / 4, h), gains = (0, 0, 2))
+        heat = electrons(case; power_envelope = profile)
+        ion = joint(case; launch_energy = POWER * h / 4)
+        pe = T(Q(case.base.T[1]) / ion.ray.temperature)
+        new() = plasma(
+            case,
+            [beams(case, 1, 1, 1 / 2, pe) for _ = 1:2],
+            pe;
+            rf_heating = heat,
+            ion_rf_heating = ion,
+        )
+        run = new()
+        st = first(run)
+        start = saved_state(run...)
+        for dt in (0, -1, Inf, NaN)
+            @test_throws ArgumentError raycon_annulus_timestep(st, dt)
+        end
+        @test raycon_annulus_timestep(st, h / 8) === h / 8
+        @test raycon_annulus_timestep(st, h) === h / 4
+        @test isempty(differences(start, saved_state(run...)))
+        step!(run..., h / 4)
+        @test raycon_annulus_timestep(st, h) === h / 2
+        mktempdir() do dir
+            for (save, read) in ((save_checkpoint, load_checkpoint!), (archive_run, load_archive!))
+                file = joinpath(dir, "knot")
+                save(file, run...)
+                copy = new()
+                read(copy..., file)
+                @test raycon_annulus_timestep(first(copy), h) === h / 2
+                step!(copy..., h / 2)
+                @test raycon_annulus_timestep(first(copy), h) === h / 4
+                @test iszero(toroidal_annulus_diagnostics(copy...).accounting_defect)
+            end
+        end
+        # For a linear ramp g = t/h, the budget h/4 runs out at
+        # h / sqrt(2). The last fully supplied step ends just below it.
+        ramp = (times = (0, h), gains = (0, 1))
+        finite = electrons(case; power_envelope = ramp, launch_energy = POWER * h / 4)
+        plasma0 = plasma(case, [beams(case, 1, 1, 1, pe)], pe; rf_heating = finite)
+        t = raycon_annulus_timestep(first(plasma0), h)
+        @test 2Q(t)^2 < Q(h)^2 < 2Q(nextfloat(t))^2
+        step!(plasma0..., t)
+        @test raycon_annulus_timestep(first(plasma0), h) == eps(t)
+        step!(plasma0..., eps(t))
+        @test raycon_annulus_timestep(first(plasma0), h) == h
+        report = toroidal_annulus_diagnostics(plasma0...)
+        @test iszero(report.rf_heating.launch_reservoir.remaining_energy)
+        @test iszero(report.accounting_defect)
+    end
+end
+
 @testset "Two receivers see one opening pressure and density" begin
     # Both positive samples are rounded independently. A power of two
     # has an asymmetric cell and the two halfway ties belong to it.

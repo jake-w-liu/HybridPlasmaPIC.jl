@@ -1,0 +1,6 @@
+VERSION = v"1.13.5"
+pathof(H) = "<scratch>\\r453-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+Test Summary:                  | Pass  Total  Time
+Independent duration selection | 2048   2048  1.4s
+exit = 0

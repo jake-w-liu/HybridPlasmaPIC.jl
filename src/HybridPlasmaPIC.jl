@@ -857,7 +857,7 @@ export RayMedium,
     hybrid_wavenumbers,
     wave_group_velocity,
     trace_ray
-export Raycon, raycon_annulus_heating, raycon_annulus_ion_heating
+export Raycon, raycon_annulus_heating, raycon_annulus_ion_heating, raycon_annulus_timestep
 export write_field, read_field, async_save
 export mach_sweep, convergence_study
 

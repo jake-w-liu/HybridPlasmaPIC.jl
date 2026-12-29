@@ -382,6 +382,40 @@ different velocities. The [multi-ion refinement](../benchmark/measurements/rayco
 measured full marker velocity orders of 0.949 for helium and 0.936
 for deuterium over a smooth part of both schedules.
 
+### Step at changes in launch power
+
+Use `raycon_annulus_timestep(simulation, dt)` before each step when
+an electron or ion power schedule can turn within the proposed
+interval. A finite launch can also run out between knots.
+
+```julia
+while simulation.time < stop
+    proposed = min(dt, stop - simulation.time)
+    h = raycon_annulus_timestep(simulation, proposed)
+    step!(simulation, ions, h)
+end
+```
+
+The proposal must be positive and advance the clock in the model
+precision. The function checks the accepted state without advancing
+the plasma. It considers both sources and returns a duration no
+larger than the represented proposal. Scheduled sources use the
+published time. Constant finite sources use the exact elapsed sum.
+The limiter locates exhaustion using the integrated power, including
+on a linear ramp. If no advancing duration fits before an event,
+the next clock tick crosses it and the usual dose limit applies.
+Recompute after every accepted interval, including after restart.
+
+Each call to `step!` still commits one interval and resamples any
+active live profiles. No new checkpoint fields are required. The
+[impulse comparison](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/knots/README.md)
+shows the cost of the extra step. A constant launch exhausted in the
+first quarter gave 1.75 times the steady impulse at equal energy.
+A late rising pulse gave 1/24. Both agree with the time integral of
+the pressure source. The limiter does not estimate plasma stability
+or resolve smooth ramps by itself. For material kicks, refine the
+step inside each linear piece as well.
+
 Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
 `gain_one_power_density`, and the recent and cumulative work, outside
 absorption and unabsorbed residual. A raw or archive checkpoint retains

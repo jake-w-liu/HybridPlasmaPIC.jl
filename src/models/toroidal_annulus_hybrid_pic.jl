@@ -1433,6 +1433,36 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
     end
 end
 
+"""
+    raycon_annulus_timestep(st::ToroidalAnnulusHybridPIC, dt)
+
+Limit a proposed step to the next power knot or finite launch exhaustion
+of either annular heating source. Call again after each accepted step.
+The result uses the simulation precision. Between adjacent clock values,
+the first advancing step crosses the event and the work integral retains
+the exact delivered dose. The plasma and source clocks remain unchanged.
+Choose `dt` to resolve the plasma dynamics and any smooth power ramps.
+"""
+function raycon_annulus_timestep(st::ToroidalAnnulusHybridPIC{T}, dt::Real) where {T}
+    _tah_acquire(st)
+    try
+        _tah_live_phase(st, st.owners)
+        h = _require_finite_real("annular dt", dt, T)
+        h > zero(T) || throw(ArgumentError("annular proposal must be positive in model precision"))
+        _validated_step_clock(st.time, st.step, h)
+        h = _tah_rf_step_bound(st.rf_heating, st.time, st.rf_elapsed, h)
+        source = st.ion_rf_heating
+        history = st.ion_rf_phase
+        history === nothing && return h
+        receiver =
+            history isa _TAHJointIonRFPhase ? first(history.receivers) :
+            _tah_ion_rf_receiver(history)
+        return _tah_rf_step_bound(source, st.time, receiver.elapsed, h)
+    finally
+        _tah_release(st)
+    end
+end
+
 function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Real) where {T}
     _tah_acquire(st)
     try

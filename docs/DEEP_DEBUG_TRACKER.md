@@ -2158,6 +2158,8 @@ absolute plane translate reproduced both archived D2 orders exactly.
 
 **P38 recorded ray losses, A217.** [Absolute ray losses](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/dose/splits/range/README.md) exceeded the recorded loss on two large launches and on a weak converted branch. Three physical tests failed on the earlier reader. Each case affected six preparation paths. All 18 extra overclaims are now rejected. The 320-bit controls, 951 neighboring assertions and 1,620 physical checks passed.
 
+**P38 power schedules, A209 and A212.** [Power knots and depletion](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/knots/README.md) showed that equal work can give an eightfold impulse error when a ramp occupies the last sixteenth of an interval. The optional step limiter preserves the original single-step policy. It reduced all eight wall-free velocity errors to less than 0.000009 of the steady response. Eight subdivisions per smooth segment kept the split-wall error below 0.00521.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

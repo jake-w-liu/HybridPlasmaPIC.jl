@@ -215,6 +215,49 @@ function _tah_rf_next_elapsed(st, h)
     return st.rf_heating === nothing ? st.rf_elapsed : st.rf_elapsed + _exact_rational(h)
 end
 
+# The envelope uses the published clock. An unscheduled reservoir
+# uses the exact sum of accepted durations. Test the same clock as
+# the source and also keep the nominal end on this side of the knot.
+function _tah_rf_step_bound(heat, time::T, elapsed, h) where {T}
+    heat === nothing && return h
+    envelope, limit = heat.envelope, heat.exposure_limit
+    envelope === nothing && limit === nothing && return h
+    Q = _exact_rational
+    start = Q(time)
+    if limit !== nothing && _tah_rf_delivered_exposure(heat, time, elapsed) == limit
+        return h
+    end
+    knot = if envelope !== nothing
+        i = searchsortedlast(envelope.times, start) + 1
+        i > length(envelope.times) && return h
+        envelope.times[i]
+    end
+    function within(dt)
+        if envelope === nothing
+            return elapsed + Q(dt) <= limit
+        end
+        stop = max(start + Q(dt), Q(time + dt))
+        return stop <= knot && (limit === nothing || _antenna_integral(envelope, stop) <= limit)
+    end
+    within(h) && return h
+    # Exposure is monotone. Search the ordered positive floats so an
+    # irrational depletion time never needs a rounded quadratic root.
+    hi = _fixed_clock_bits(h)
+    lo = zero(hi)
+    while hi - lo > 1
+        mid = lo + ((hi - lo) >> 1)
+        if within(reinterpret(T, mid))
+            lo = mid
+        else
+            hi = mid
+        end
+    end
+    cut = reinterpret(T, lo)
+    # No representable advance fits before this event. Cross on the
+    # next tick and let the existing exact work integral clip the dose.
+    return time + cut > time ? cut : min(h, nextfloat(time) - time)
+end
+
 # The accepted exposure difference over h is the gain at every RK stage.
 # Its exact work includes any partial depletion within the step and
 # telescopes across accepted steps.

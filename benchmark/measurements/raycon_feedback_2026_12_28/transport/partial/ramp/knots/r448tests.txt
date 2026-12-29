@@ -1,0 +1,28 @@
+[testset] depth=2 seconds=3.4 compile=3.4 name=A sample is the average over the volume of a flux surface
+[testset] depth=2 seconds=15.7 compile=15.5 name=The earlier launch search is confined to complete historical maps
+[testset] depth=2 seconds=1.8 compile=1.5 name=A saved transmission uses the launch and damping rules of its own solver
+[testset] depth=2 seconds=13.4 compile=1.3 name=Saved 3 by 3 conversions retain an entire power partition
+[testset] depth=2 seconds=1.2 compile=0.1 name=Replay a split with the previous polarization convention
+[testset] depth=2 seconds=10.1 compile=0.1 name=Replay of the earlier equatorial conversion monitor
+[testset] depth=2 seconds=1.2 compile=0.8 name=Feedback across a deuterium resonance
+[testset] depth=2 seconds=1.1 compile=0.3 name=Both maps can replay a receipt from the original inverse phase
+[testset] depth=2 seconds=2.0 compile=1.8 name=Unchanged profiles repeat the prescribed source
+[testset] depth=2 seconds=26.9 compile=26.7 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=2.2 compile=2.1 name=Empty feedback reservoirs reproduce the unheated trajectory
+[testset] depth=2 seconds=2.0 compile=1.7 name=Live ramp pressure gives the correct ion impulse
+[testset] depth=2 seconds=28.9 compile=28.0 name=Proposed Raycon steps resolve knots and finite exposure
+[testset] depth=2 seconds=3.9 compile=3.5 name=Two receivers see one opening pressure and density
+[testset] depth=2 seconds=5.2 compile=4.2 name=Opening samples cannot consume more than the entire plasma
+[testset] depth=2 seconds=8.2 compile=5.9 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=8.8 compile=4.0 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=2.5 compile=1.1 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=2.8 compile=1.2 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=11.7 compile=1.9 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=2.0 compile=1.0 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=2 seconds=2.4 compile=1.3 name=Resolved launch policies, release and continuation
+[testset] depth=2 seconds=1.0 compile=0.9 name=Refused sources
+[testset] depth=1 seconds=161.2 compile=109.9 name=raycon/annulus_feedback.jl
+[testset] depth=0 seconds=161.6 compile=110.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  465    465  2m41.6s
+exit = 0

@@ -1,0 +1,42 @@
+pathof(HybridPlasmaPIC) = "<scratch>\\r449-src\\src\\HybridPlasmaPIC.jl"
+VERSION = v"1.13.5"
+Base.pkgversion(JET) = v"0.13.7"
+conversion 0
+═════ 1 possible error found ═════
+┌ raycon_annulus_timestep(st::ToroidalAnnulusHybridPIC{T}, dt::Real) where T @ HybridPlasmaPIC <checkout>\src\models\toroidal_annulus_hybrid_pic.jl:1457
+│ no matching method found `_tah_ion_rf_receiver(::Nothing)` (1/4 union split): @_10 = HybridPlasmaPIC._tah_ion_rf_receiver(history::Union{…})
+└─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+The package has no reports of its own: Test Failed at <checkout>\test\quality\jet.jl:21
+  Expression: isempty(own)
+   Evaluated: isempty(JET.InferenceErrorReport[MethodErrorReport(no matching method found `_tah_ion_rf_receiver(::Nothing)` (1/4 union split): @_10 = HybridPlasmaPIC._tah_ion_rf_receiver(history::Union{…}))])
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\quality\jet.jl:14
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\quality\jet.jl:21 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+87 reports in Base and other packages
+[Expanded list of reports omitted]
+The package has no reports of its own: Test Failed at <checkout>\test\quality\jet.jl:28
+  Expression: length(reports) <= JET_TOTAL_BASELINE
+   Evaluated: 87 <= 86
+  Stacktrace:
+   [1] top-level scope
+     @ <checkout>\test\quality\jet.jl:14
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <checkout>\test\quality\jet.jl:28 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                         | Fail  Total     Time
+The package has no reports of its own |    2      2  4m32.0s
+RNG of the outermost testset: Random.Xoshiro(0x74170d87f5a46f2b, 0x7e0879dd886b42fb, 0x4a12259cb1dc1c6b, 0xe4efdf184bbcd890, 0xa31a50da1a5cb223)
+ERROR: LoadError: Some tests did not pass: 0 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <checkout>\test\quality\jet.jl:12
+in expression starting at <scratch>\jet351.jl:10
+exit = 1
