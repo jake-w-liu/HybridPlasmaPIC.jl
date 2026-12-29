@@ -527,6 +527,18 @@ end
         @test H._tah_rf_density_matches(T, 1.0, number, unit)
         @test !H._tah_rf_density_matches(T, 3.0, number, unit)
     end
+    # The density bound lies strictly below one. The pressure agrees
+    # with both rounded samples but requires a density of at least one.
+    for T in (Float32, Float64)
+        unit = Q(1)
+        cap = unit - Q(eps()) / 8
+        number = (cap - Q(nextfloat(zero(T))) / 2) / (1 + Q(eps(T)) / 2)
+        pressure = unit + Q(eps()) / 2
+        @test matches((1.0, 1.0), pressure)
+        @test H._tah_rf_density_matches(T, 1.0, number, unit)
+        @test H._tah_rf_density_matches(T, 1.0, number, unit, (1.0, unit))
+        @test !H._tah_rf_density_matches(T, 1.0, number, unit, (1.0, pressure))
+    end
     # A short ray outside the profile blend gives exactly the same
     # trace even after changing the opening pressure by ten percent.
     for (T, parts) in ((Float64, 1), (Float32, 2))

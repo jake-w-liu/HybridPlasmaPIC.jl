@@ -28,3 +28,31 @@ The baseline was the code of `c56fec97`. The excerpt comes
 from the independent A201 integration with all three changes
 applied. Its Raycon preparation file passed 409 assertions.
 The same driver also includes the common-density experiment.
+
+## One projected electron density
+
+At a shared quadrature row, let x denote the density before final
+rounding to Float64 in SI units. The ion charge moments bound x
+after nodal rounding. The electron sample places x inside the
+rounding cell of its density. The exact scaled pressure divided by
+x must round to its temperature. Checking the three intervals
+together is essential. A single point of contact is admissible
+only if both round-to-nearest, ties-to-even operations recover the
+recorded values.
+
+The same [adversarial driver](adversarial.jl) measures the following
+offsets from the recorded density in units of its Float64 spacing.
+
+| Grid | Ion populations | Upper bound from charge | Lower bound from pressure and temperature |
+| --- | ---: | ---: | ---: |
+| Float64 | 1 | −0.122066 | +0.255869 |
+| Float32 | 2 | −0.311169 | −0.122338 |
+
+In both rows the charge ceiling is below the thermal minimum.
+The [earlier loaders](r395adverse.txt) restored all four damaged
+raw and archive histories into a destination at step two, replacing
+it with step one. The [revised loaders](history.txt) rejected each
+one before publication and preserved the destination in 26 checks.
+These bounds are necessary for a shared opening. The checkpoint
+does not contain enough information to reconstruct every nodal
+density.

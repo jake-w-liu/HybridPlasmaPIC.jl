@@ -248,10 +248,24 @@ end
 # Averaging with positive weights of sum one preserves the relative
 # error bound plus half a subnormal spacing. Allow the final rounding
 # to Float64 in SI units as well.
-function _tah_rf_density_matches(::Type{T}, density, number, unit) where {T}
+function _tah_rf_density_matches(::Type{T}, density, number, unit, thermal = nothing) where {T}
     Q = _exact_rational
-    nodal = Q(eps(T)) * number + Q(nextfloat(zero(T)))
-    return 2abs(Q(density) - number * unit) <= nodal * unit + Q(eps(density))
+    lower(x) = (Q(prevfloat(x)) + Q(x)) / 2
+    upper(x) = Q(x) + Q(eps(x)) / 2
+    radius = (Q(eps(T)) * number + Q(nextfloat(zero(T)))) * unit / 2
+    lo = max(lower(density), number * unit - radius)
+    hi = min(upper(density), number * unit + radius)
+    # The same projected density x must also give the recorded temperature
+    # by rounding pressure / x. The two marginal checks can each admit a
+    # different part of the density cell while sharing no possible x.
+    if thermal !== nothing
+        temperature, pressure = thermal
+        lo = max(lo, pressure / upper(temperature))
+        hi = min(hi, pressure / lower(temperature))
+    end
+    lo < hi && return true
+    lo == hi && _from_exact(Float64, lo) == density || return false
+    return thermal === nothing || _from_exact(Float64, last(thermal) / lo) == first(thermal)
 end
 
 # Both live launches sample the same opening plasma. A ray can miss
@@ -269,10 +283,12 @@ function _tah_rf_shared_opening(electron::_AnnulusRFFeedback{T}, phase, ion, his
         i = index === nothing ? j : get(index, row, 0)
         iszero(i) && continue
         pressure = moments isa Matrix ? moments[1, j] : moments[j][3]
-        _tah_rf_pressure_matches(phase.samples[i], scale * pressure) ||
+        scaled = scale * pressure
+        _tah_rf_pressure_matches(phase.samples[i], scaled) ||
             throw(ArgumentError("annular Raycon receivers disagree on opening electron pressure"))
         number = moments isa Matrix ? _tah_ion_rf_charge_number(ion.ray, moments, j) : moments[j][1]
-        _tah_rf_density_matches(T, first(phase.samples[i]), number, unit) ||
+        density, temperature = phase.samples[i]
+        _tah_rf_density_matches(T, density, number, unit, (temperature, scaled)) ||
             throw(ArgumentError("annular Raycon receivers disagree on opening electron density"))
     end
     return nothing

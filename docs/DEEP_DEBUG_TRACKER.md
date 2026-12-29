@@ -2013,6 +2013,15 @@ limit. The [history challenges](../benchmark/measurements/raycon_feedback_2026_1
 launches on both deposition paths across all three preparations,
 including an amplitude ending before its geometric trajectory.
 
+**A201 · P38 · Common opening density.** The earlier two marginal
+tests admitted different densities for the pressure and charge
+constraints. Four impossible raw and archive histories overwrote
+the step-two destination in the baseline run. The reader now
+intersects all three intervals and verifies the rounding of singleton
+intersections. The [single and double precision probes](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/history.md#one-projected-electron-density)
+passed 26 checks on the integrated candidate. Full opening fields
+are unavailable for replay.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -730,7 +730,11 @@ must also agree on the pressure and density at each common quadrature row. Resto
 compares the ion phase's exact pressure with the interval allowed by
 the rounded electron density and temperature. It compares the sum of
 charge-weighted ion densities with the electron density, allowing for
-rounding at each grid node and after conversion to SI units. A [short ray outside the
+rounding at each grid node and after conversion to SI units. One
+[projected density](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/history.md#one-projected-electron-density)
+must simultaneously fit the charge bound, round to the recorded
+density and give the recorded temperature when dividing the scaled
+pressure by that same density. A [short ray outside the
 profile blend](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/common/README.md) can give identical
 absorption for different opening pressures or densities. The
 [coincident density checks](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/limits/README.md)
