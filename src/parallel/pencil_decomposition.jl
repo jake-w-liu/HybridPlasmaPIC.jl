@@ -18,6 +18,7 @@ struct PencilDecomposition3D
     periodic::NTuple{3,Bool}
 
     function PencilDecomposition3D(n::NTuple{3,Int}, ranks::NTuple{2,Int}, periodic::NTuple{3,Bool})
+        _check_pencil_layout(n, ranks, periodic)
         return new(n, ranks, periodic)
     end
 end
@@ -29,7 +30,7 @@ function PencilDecomposition3D(
 )
     nn = ntuple(d -> _require_positive_intlike("n[$d]", n[d]), 3)
     rr = ntuple(d -> _require_positive_intlike("ranks[$d]", ranks[d]), 2)
-    return _pencil_decomposition3d_checked(nn, rr, periodic)
+    return PencilDecomposition3D(nn, rr, periodic)
 end
 
 function PencilDecomposition3D(
@@ -43,7 +44,7 @@ function PencilDecomposition3D(
         throw(ArgumentError("PencilDecomposition3D rank dimensions must be integers, got $ranks"))
     nn = ntuple(d -> _require_positive_intlike("n[$d]", n[d]), 3)
     rr = ntuple(d -> _require_positive_intlike("ranks[$d]", ranks[d]), 2)
-    return _pencil_decomposition3d_checked(nn, rr, periodic)
+    return PencilDecomposition3D(nn, rr, periodic)
 end
 
 function PencilDecomposition3D(
@@ -62,7 +63,8 @@ function PencilDecomposition3D(
     )
 end
 
-function _pencil_decomposition3d_checked(nn::NTuple{3,Int}, rr::NTuple{2,Int}, pp::NTuple{3,Bool})
+function _check_pencil_layout(nn::NTuple{3,Int}, rr::NTuple{2,Int}, pp::NTuple{3,Bool})
+    _checked_rank_product(rr)
     all(pp) || throw(
         ArgumentError(
             "PencilDecomposition3D requires a fully periodic 3-D domain, got periodic=$pp",
@@ -78,7 +80,7 @@ function _pencil_decomposition3d_checked(nn::NTuple{3,Int}, rr::NTuple{2,Int}, p
             "second pencil rank dimension $(rr[2]) exceeds available y/z cells $(nn[2:3])",
         ),
     )
-    return PencilDecomposition3D(nn, rr, pp)
+    return nothing
 end
 
 pencil_decomposition(n, ranks; kwargs...) = PencilDecomposition3D(n, ranks; kwargs...)
@@ -151,16 +153,24 @@ function _pencil_val(orientation::Symbol)
 end
 _pencil_val(orientation::Val) = orientation
 
+# Both a cut and its inverse fit in Int. Their intermediate products may
+# need twice the width, even for three pencils on one long axis.
+@inline function _pencil_partition_floor(a::Int, b::Int, denominator::Int)
+    product, overflow = Base.mul_with_overflow(a, b)
+    return overflow ? Int(widemul(a, b) ÷ denominator) : product ÷ denominator
+end
+
 function _partition_range(n::Int, parts::Int, coord::Int)
     1 <= coord <= parts || throw(ArgumentError("partition coordinate $coord is outside 1:$parts"))
-    lo = fld((coord - 1) * n, parts) + 1
-    hi = fld(coord * n, parts)
+    lo = _pencil_partition_floor(coord - 1, n, parts) + 1
+    hi = _pencil_partition_floor(coord, n, parts)
     return lo:hi
 end
 
 function _partition_owner(index::Integer, n::Int, parts::Int)
     i = mod1(_rank_coordinate("index", index), n)
-    return cld(i * parts, n)
+    # ceil(i*parts/n) = parts - floor((n-i)*parts/n).
+    return parts - _pencil_partition_floor(n - i, parts, n)
 end
 
 """

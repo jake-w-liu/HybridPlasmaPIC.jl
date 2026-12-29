@@ -1,0 +1,10 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r573-src\\src\\HybridPlasmaPIC.jl"
+Threads.nthreads() = 1
+(bad = 8708, small = 0)
+(values[1]).value = 3454176
+median([x.time * 1.0e6 for x = values]) = 1540.9
+maximum((x.bytes for x = values)) = 0
+Test Summary:                     | Pass  Total  Time
+Near-limit and ordinary ownership |    3      3  1.0s
+exit = 0

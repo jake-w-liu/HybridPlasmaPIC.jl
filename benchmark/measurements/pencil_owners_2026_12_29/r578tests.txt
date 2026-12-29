@@ -1,0 +1,10 @@
+[testset] depth=2 seconds=1.5 compile=1.5 name=A position belongs to the rank whose bounds contain it
+[testset] depth=2 seconds=1.0 compile=1.0 name=Halos copy the neighboring interior cells
+[testset] depth=2 seconds=1.7 compile=1.7 name=Diagnostics combine leaf by leaf and count true flags
+[testset] depth=2 seconds=1.1 compile=1.1 name=Invalid layouts, slabs and diagnostics are rejected
+[testset] depth=1 seconds=5.9 compile=5.8 name=parallel/domain_decomposition.jl
+[testset] depth=1 seconds=0.8 compile=0.7 name=parallel/pencil_decomposition.jl
+[testset] depth=0 seconds=7.0 compile=6.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total  Time
+HybridPlasmaPIC |  317    317  7.0s
+exit = 0

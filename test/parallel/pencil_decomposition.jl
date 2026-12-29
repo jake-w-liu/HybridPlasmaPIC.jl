@@ -29,6 +29,29 @@ using HybridPlasmaPIC, Test, Main.TestSupport
     end
 end
 
+@testset "Pencil cuts and owners at the Int limit" begin
+    n = typemax(Int)
+    dec = PencilDecomposition3D((n, n, n), (3, 2))
+    for orientation in (:x, :y, :z), rank = 1:6
+        bounds = pencil_bounds(dec, rank, orientation)
+        axes = pencil_orientation_axes(orientation).split_axes
+        coords = (mod1(rank, 3), cld(rank, 3))
+        for (axis, k, parts) in zip(axes, coords, dec.ranks)
+            @test first(bounds[axis]) == fld(big(k - 1) * n, parts) + 1
+            @test last(bounds[axis]) == fld(big(k) * n, parts)
+        end
+        @test pencil_owner(dec, map(first, bounds), orientation) == rank
+        @test pencil_owner(dec, map(last, bounds), orientation) == rank
+    end
+    line = PencilDecomposition3D((n, n, 1), (n, 1))
+    @test pencil_bounds(line, n)[2] == n:n
+    @test pencil_owner(line, (1, 0, 1)) == n
+    m = 1 << (Sys.WORD_SIZE ÷ 2)
+    @test_throws "total rank count must fit" PencilDecomposition3D((m, m, m), (m, m))
+    @test_throws ArgumentError PencilDecomposition3D((4, 4, 4), (0, 1), (true, true, true))
+    @test_throws ArgumentError PencilDecomposition3D((4, 4, 4), (1, 1), (true, false, true))
+end
+
 @testset "Invalid pencil decompositions are rejected" begin
     dec = PencilDecomposition3D((4, 4, 4), (2, 2))
     check_inputs(

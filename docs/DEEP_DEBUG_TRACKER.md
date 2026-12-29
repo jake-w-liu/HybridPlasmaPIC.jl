@@ -2466,6 +2466,10 @@ The [Case 25 timing replay and Case 41 flux tests](../benchmark/measurements/sho
 
 A [second 256-bit comparison](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/amplified/README.md) confirmed the amplification of missing endpoint remainders and subnormal derivatives. The earlier CPU solver accepted 126 cases outside tolerance. Extending exact subtraction and scaling tiny terms before the FFT removed those misses. All 548 remaining published cases passed the independent rows tested. The review itself did not finish.
 
+#### Review 241, pencil planning
+
+A [large-axis sweep](../benchmark/measurements/pencil_owners_2026_12_29/README.md) reproduced 8,708 incorrect bounds and owner results. Checked rank counts and exact intermediate products eliminated them with zero heap bytes for the ordinary lookup loop. This comparison uses logical ranks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
