@@ -1,0 +1,103 @@
+A251 Julia 1.13.5 cpu_threads=1 blas=1 src=<review>\repo flags=0 opt=2
+holdout_shear	raw_save	1	0.0565803	19185436	682020864
+timer	holdout_shear	raw_save	1	0.0565803	0.0	19185436	682020864
+holdout_shear	archive_save	1	0.0679721	24108604	685363200
+timer	holdout_shear	archive_save	1	0.0679721	0.0	24108604	685363200
+holdout_shear	archive_save	2	0.0733823	24112723	700268544
+timer	holdout_shear	archive_save	2	0.0733823	0.0	24112723	700268544
+holdout_shear	raw_save	2	0.0595237	19185468	722518016
+timer	holdout_shear	raw_save	2	0.0595237	0.0	19185468	722522112
+holdout_shear	raw_save	3	0.2889545	19185420	742690816
+timer	holdout_shear	raw_save	3	0.2889545	0.200019	19185420	742690816
+holdout_shear	archive_save	3	0.0601958	24108668	742690816
+timer	holdout_shear	archive_save	3	0.0601958	0.0	24108668	742690816
+holdout_shear	archive_save	4	0.0560105	24108716	742690816
+timer	holdout_shear	archive_save	4	0.0560105	0.0	24108716	742690816
+holdout_shear	raw_save	4	0.0514201	19189651	742690816
+timer	holdout_shear	raw_save	4	0.0514201	0.0	19189651	742690816
+holdout_shear	raw_save	5	0.0639485	19185356	742690816
+timer	holdout_shear	raw_save	5	0.0639485	0.0	19185356	742690816
+holdout_shear	archive_save	5	0.0679982	24108620	742690816
+timer	holdout_shear	archive_save	5	0.0679982	0.0	24108620	742690816
+holdout_shear	archive_save	6	0.070015	24112707	742690816
+timer	holdout_shear	archive_save	6	0.070015	0.0	24112707	742690816
+holdout_shear	raw_save	6	0.1433556	19185420	763256832
+timer	holdout_shear	raw_save	6	0.1433556	0.0631573	19185420	763256832
+holdout_shear	raw_save	7	0.0613129	19185612	763256832
+timer	holdout_shear	raw_save	7	0.0613129	0.0	19185612	763256832
+holdout_shear	archive_save	7	0.0711385	24112675	763256832
+timer	holdout_shear	archive_save	7	0.0711385	0.0	24112675	763256832
+holdout_shear	archive_save	8	0.0636397	24108668	763256832
+timer	holdout_shear	archive_save	8	0.0636397	0.0	24108668	763256832
+holdout_shear	raw_save	8	0.0584691	19189491	763256832
+timer	holdout_shear	raw_save	8	0.0584691	0.0	19189491	763256832
+holdout_shear	raw_save	9	0.1329093	19185516	763256832
+timer	holdout_shear	raw_save	9	0.1329093	0.0472871	19185516	763256832
+holdout_shear	archive_save	9	0.1149863	24112931	763256832
+timer	holdout_shear	archive_save	9	0.1149863	0.0	24112931	763256832
+holdout_shear	archive_save	10	0.0814446	24112723	763256832
+timer	holdout_shear	archive_save	10	0.0814446	0.0	24112723	763256832
+holdout_shear	raw_save	10	0.0719304	19189619	763256832
+timer	holdout_shear	raw_save	10	0.0719304	0.0	19189619	763256832
+holdout_shear	raw_save	11	0.1036461	19185452	763256832
+timer	holdout_shear	raw_save	11	0.1036461	0.0300536	19185452	763256832
+holdout_shear	archive_save	11	0.0654634	24108732	763256832
+timer	holdout_shear	archive_save	11	0.0654634	0.0	24108732	763256832
+holdout_shear	archive_save	12	0.0528316	24112691	763256832
+timer	holdout_shear	archive_save	12	0.0528316	0.0	24112691	763256832
+holdout_shear	raw_save	12	0.0450257	19185596	763256832
+timer	holdout_shear	raw_save	12	0.0450257	0.0	19185596	763256832
+holdout_shear	raw_save	13	0.0838901	19189571	763256832
+timer	holdout_shear	raw_save	13	0.0838901	0.0248816	19189571	763256832
+holdout_shear	archive_save	13	0.0569195	24108780	763256832
+timer	holdout_shear	archive_save	13	0.0569195	0.0	24108780	763256832
+holdout_shear	archive_save	14	0.0602418	24112819	763256832
+timer	holdout_shear	archive_save	14	0.0602418	0.0	24112819	763256832
+holdout_shear	raw_save	14	0.0996102	19189491	763256832
+timer	holdout_shear	raw_save	14	0.0996102	0.0221218	19189491	763256832
+holdout_shear	raw_save	15	0.0528045	19185628	763256832
+timer	holdout_shear	raw_save	15	0.0528045	0.0	19185628	763256832
+holdout_shear	archive_save	15	0.0597546	24112739	763256832
+timer	holdout_shear	archive_save	15	0.0597546	0.0	24112739	763256832
+holdout_shear	archive_save	16	0.0909858	24108524	763256832
+timer	holdout_shear	archive_save	16	0.0909858	0.0217246	24108524	763256832
+holdout_shear	raw_save	16	0.0576671	19185660	763256832
+timer	holdout_shear	raw_save	16	0.0576671	0.0	19185660	763256832
+holdout_shear	raw_save	17	0.110893	19189651	763256832
+timer	holdout_shear	raw_save	17	0.110893	0.023713	19189651	763256832
+holdout_shear	archive_save	17	0.0759581	24108748	763256832
+timer	holdout_shear	archive_save	17	0.0759581	0.0	24108748	763256832
+holdout_shear	archive_save	18	0.1042667	24112707	763256832
+timer	holdout_shear	archive_save	18	0.1042667	0.0	24112707	763256832
+holdout_shear	raw_save	18	0.0953263	19185468	763256832
+timer	holdout_shear	raw_save	18	0.0953263	0.0184898	19185468	763256832
+holdout_shear	raw_save	19	0.1023944	19185420	763256832
+timer	holdout_shear	raw_save	19	0.1023944	0.0	19185420	763256832
+holdout_shear	archive_save	19	0.1200361	24112819	763256832
+timer	holdout_shear	archive_save	19	0.1200361	0.0266744	24112819	763256832
+holdout_shear	archive_save	20	0.065688	24112867	763256832
+timer	holdout_shear	archive_save	20	0.065688	0.0	24112867	763256832
+holdout_shear	raw_save	20	0.0552829	19189555	763256832
+timer	holdout_shear	raw_save	20	0.0552829	0.0	19189555	763256832
+holdout_shear	raw_save	21	0.0774614	19185516	763256832
+timer	holdout_shear	raw_save	21	0.0774614	0.0167785	19185516	763256832
+holdout_shear	archive_save	21	0.0559423	24108732	763256832
+timer	holdout_shear	archive_save	21	0.0559423	0.0	24108732	763256832
+holdout_shear	archive_save	22	0.0996565	24112867	763256832
+timer	holdout_shear	archive_save	22	0.0996565	0.0196156	24112867	763256832
+holdout_shear	raw_save	22	0.0581222	19185548	763256832
+timer	holdout_shear	raw_save	22	0.0581222	0.0	19185548	763256832
+holdout_shear	raw_save	23	0.0728664	19185484	763256832
+timer	holdout_shear	raw_save	23	0.0728664	0.0	19185484	763256832
+holdout_shear	archive_save	23	0.1162059	24108684	763256832
+timer	holdout_shear	archive_save	23	0.1162059	0.0213491	24108684	763256832
+holdout_shear	archive_save	24	0.0823755	24112915	763256832
+timer	holdout_shear	archive_save	24	0.0823755	0.0	24112915	763256832
+holdout_shear	raw_save	24	0.0701385	19189683	763256832
+timer	holdout_shear	raw_save	24	0.0701385	0.0	19189683	763256832
+holdout_shear	raw_save	25	0.097015	19185388	763256832
+timer	holdout_shear	raw_save	25	0.097015	0.0166301	19185388	763256832
+holdout_shear	archive_save	25	0.0728166	24108828	763256832
+timer	holdout_shear	archive_save	25	0.0728166	0.0	24108828	763256832
+holdout shear raw and archive complete with exact records, peak 763256832
+exit = 0

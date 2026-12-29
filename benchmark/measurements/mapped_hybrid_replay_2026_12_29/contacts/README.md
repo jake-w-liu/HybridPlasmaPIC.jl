@@ -81,8 +81,17 @@ restart and continuation. These steps took 28.40 and 27.47 seconds,
 compared with 31.46 and 34.88 seconds before the change.
 The [four-thread run](r653gas4.txt) took 25.053 and 25.055
 seconds and matched the serial reference exactly after four
-steps and after the continuation. Full statistical qualification
-of the rotating gas uses 320 steps.
+steps and after the continuation. A [four-thread baseline](r670gas4.txt)
+using the same unprofiled driver took 26.935 and 27.013 seconds
+on steps two and three. The revised four-thread run allocated
+11.318 and 11.211 GB on these steps, compared with 14.437 and
+14.281 GB before. Both wrote 35,336,038 bytes and agreed with
+the serial continuation. The comparison covers individual steps
+under shared load. The [earlier profiled attempt](r633gas4.txt)
+encountered a Windows access violation in RtlVirtualUnwind2.
+That process was stopped after the exception. Its partial times
+are excluded. Full statistical qualification of the rotating gas
+uses 320 steps.
 
 ## Reproduction
 

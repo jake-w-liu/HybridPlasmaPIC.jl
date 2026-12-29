@@ -1,0 +1,14 @@
+(VERSION = v"1.13.6", cpu = "arrowlake-s", threads = 4, BLAS = 1)
+(seed = 44, markers = 17280, threads = 4, setup = (time = 7.2055711, bytes = 2300982535, gctime = 0.4781495, peak_rss = 0x00000000cbbe9000))
+(step = 1, time = 27.190458, bytes = 14636332135, gctime = 6.0183289, peak_rss = 0x00000000fc336000, count = (3023, 4868), heat_denominator_bits = (1433485, 2293972))
+(step = 1, cumulative_wall_sum = (time = 0.0219546, bytes = 20033664, gctime = 0.0, peak_rss = 0x00000000fc336000))
+(step = 2, time = 26.5103891, bytes = 14436713480, gctime = 5.9955546, peak_rss = 0x00000001027a0000, count = (4861, 9793), heat_denominator_bits = (2287081, 4564711))
+(step = 2, cumulative_wall_sum = (time = 0.0433956, bytes = 37144400, gctime = 0.0, peak_rss = 0x00000001027a0000))
+(step = 3, time = 26.5449577, bytes = 14280736650, gctime = 5.3111547, peak_rss = 0x0000000107c45000, count = (6859, 14220), heat_denominator_bits = (3208076, 6589377))
+(step = 3, cumulative_wall_sum = (time = 0.0781601, bytes = 53333568, gctime = 0.0, peak_rss = 0x0000000107c45000))
+
+Please submit a bug report with steps to reproduce this fault, and any error messages that follow (in their entirety). Thanks.
+Exception: EXCEPTION_ACCESS_VIOLATION at 0x7ffd0dc0ff2a -- RtlVirtualUnwind2 at C:\WINDOWS\SYSTEM32\ntdll.dll (unknown line)
+in expression starting at <checkout>\benchmark\annulus_gas.jl:100
+Allocations: 618824612 (Pool: 618820643; Big: 3969); GC: 39
+exit = -1

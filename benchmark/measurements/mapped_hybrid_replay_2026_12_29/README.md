@@ -140,6 +140,11 @@ julia +1.13.6 --startup-file=no --threads=1,0 --compiled-modules=existing --proj
 
 ## Operation costs
 
+[Rotation checks, the measured costs and reproduction commands](cost/README.md)
+include a second comparison on Julia 1.13.6. The first run on that
+version missed the time limits for a shear archive save and a shaped
+step. The 25-pair measurements gave ratios of 0.936 and 0.868.
+
 The independent comparison used Julia 1.13.5, one thread, one BLAS
 thread and optimization level 2. It compared the mapped model sources
 at `930d6356` with the three changes. The shear and annular cases have

@@ -1,0 +1,9 @@
+A251 Julia 1.13.5 cpu_threads=1 blas=1 src=<review>\candidate\repo flags=1 opt=1
+Held out (Float32, 3, 4, 5, 2, 1.2) maximum normalized defect=2.0325036587109935e-7 eps=1.704987645149231
+Held out (Float32, 5, 11, 8, -3, 2.75) maximum normalized defect=7.222887234092923e-6 eps=60.589969635009766
+Held out (Float32, 8, 19, 13, 5, 3.5) maximum normalized defect=2.1072375602670945e-5 eps=176.7678985595703
+Held out (Float64, 3, 4, 5, 2, 1.2) maximum normalized defect=6.625167894840457e-16 eps=2.9837103662470454
+Held out (Float64, 5, 11, 8, -3, 2.75) maximum normalized defect=1.1356971749544585e-14 eps=51.147253739306244
+Held out (Float64, 8, 19, 13, 5, 3.5) maximum normalized defect=4.032560385550967e-14 eps=181.61037449716358
+Test Summary:                                                          | Pass  Total  Time
+Discrete toroidal rotation covariance and independent volume integrals |  504    504  7.0s
