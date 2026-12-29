@@ -243,14 +243,25 @@ function _tah_rf_pressure_matches(sample, scaled)
            iseven(reinterpret(UInt64, t))
 end
 
-# Both live launches sample the same opening pressure. A ray can miss
+# The ion sample uses exact charge moments. The electron source first
+# rounds the positive nodal charge densities to the grid precision.
+# Averaging with positive weights of sum one preserves the relative
+# error bound plus half a subnormal spacing. Allow the final rounding
+# to Float64 in SI units as well.
+function _tah_rf_density_matches(::Type{T}, density, number, unit) where {T}
+    Q = _exact_rational
+    nodal = Q(eps(T)) * number + Q(nextfloat(zero(T)))
+    return 2abs(Q(density) - number * unit) <= nodal * unit + Q(eps(density))
+end
+
+# Both live launches sample the same opening plasma. A ray can miss
 # the entire blend region, so separate exact trace replays alone can
 # accept conflicting data. Only compare identical quadrature rows.
-function _tah_rf_shared_pressure(electron, phase, ion, history)
-    electron isa _AnnulusRFFeedback && ion isa _TAHIonRFTraceSource || return nothing
+function _tah_rf_shared_opening(electron::_AnnulusRFFeedback{T}, phase, ion, history) where {T}
     moments = history.moments
     (isempty(phase.samples) || isempty(moments)) && return nothing
-    scale = _exact_rational(electron.ray.units[1]) * _exact_rational(electron.ray.temperature)
+    unit = _exact_rational(electron.ray.units[1])
+    scale = unit * _exact_rational(electron.ray.temperature)
     index =
         electron.projection == ion.projection ? nothing :
         Dict(row => i for (i, row) in enumerate(electron.projection))
@@ -260,6 +271,9 @@ function _tah_rf_shared_pressure(electron, phase, ion, history)
         pressure = moments isa Matrix ? moments[1, j] : moments[j][3]
         _tah_rf_pressure_matches(phase.samples[i], scale * pressure) ||
             throw(ArgumentError("annular Raycon receivers disagree on opening electron pressure"))
+        number = moments isa Matrix ? _tah_ion_rf_charge_number(ion.ray, moments, j) : moments[j][1]
+        _tah_rf_density_matches(T, first(phase.samples[i]), number, unit) ||
+            throw(ArgumentError("annular Raycon receivers disagree on opening electron density"))
     end
     return nothing
 end
@@ -295,7 +309,7 @@ function _tah_validate_checkpoint_locked(
         material_history = _tah_checkpoint_entry(saved, :material_history, nothing),
     )
     if _tah_rf_feedback(st) && st.ion_rf_heating isa _TAHIonRFTraceSource
-        _tah_rf_shared_pressure(st.rf_heating, saved.rf_feedback, st.ion_rf_heating, ion_rf_phase)
+        _tah_rf_shared_opening(st.rf_heating, saved.rf_feedback, st.ion_rf_heating, ion_rf_phase)
     end
     if st.material !== nothing && saved.last_report !== nothing
         _tah_material_replay(

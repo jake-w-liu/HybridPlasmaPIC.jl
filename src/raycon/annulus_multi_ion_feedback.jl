@@ -166,15 +166,20 @@ function _tah_ion_rf_check_samples(heat, moments::Matrix{_CompositeQ})
     return nothing
 end
 
+function _tah_ion_rf_charge_number(ray, moments, surface)
+    charges, mapping = ray.problem.species.acharge, ray.ion_populations
+    return sum(eachindex(mapping)) do i
+        _exact_rational(charges[first(mapping[i])]) * moments[2i, surface]
+    end
+end
+
 function _tah_ion_rf_si_samples(heat, moments::Matrix{_CompositeQ})
     Q = _exact_rational
     ray = heat.ray
     mapping = ray.ion_populations
     number_scale, temperature_scale = Q(ray.units[1]), ray.temperature
-    charges = ray.problem.species.acharge
     return map(axes(moments, 2)) do surface
-        charge_number =
-            sum(i -> Q(charges[first(mapping[i])]) * moments[2i, surface], eachindex(mapping))
+        charge_number = _tah_ion_rf_charge_number(ray, moments, surface)
         electrons = (
             number_density_m3 = _tah_round(
                 Float64,

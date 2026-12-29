@@ -505,7 +505,7 @@ const WALLS = (
     end
 end
 
-@testset "Two receivers see one opening pressure" begin
+@testset "Two receivers see one opening pressure and density" begin
     # Both positive samples are rounded independently. A power of two
     # has an asymmetric cell and the two halfway ties belong to it.
     matches = H._tah_rf_pressure_matches
@@ -518,6 +518,14 @@ end
         @test matches((x, x), hi^2) == even
         @test !matches((x, x), 3lo^2 / 4)
         @test !matches((x, x), 5hi^2 / 4)
+    end
+    # The ion moment need not be exactly equal to a rounded nodal
+    # density. Use a scale that maps each represented density to one.
+    for T in (Float32, Float64), x in (nextfloat(zero(T)), one(T), floatmax(T))
+        number = Q(x) + Q(eps(x)) / 3
+        unit = inv(Q(x))
+        @test H._tah_rf_density_matches(T, 1.0, number, unit)
+        @test !H._tah_rf_density_matches(T, 3.0, number, unit)
     end
     # A short ray outside the profile blend gives exactly the same
     # trace even after changing the opening pressure by ten percent.
@@ -539,11 +547,21 @@ end
         else
             put(x -> vcat(11 // 10 .* x[1:1, :], x[2:end, :]), :ion_rf_phase, :moments)
         end
+        # Halving temperature while doubling density preserves the
+        # pressure exactly. The ion moments still rule out that density.
+        wrong_number = if parts == 1
+            put(x -> 2x, :ion_rf_phase, :moments, 1, 1)
+        else
+            put(x -> vcat(x[1:1, :], 2 .* x[2:2, :], x[3:end, :]), :ion_rf_phase, :moments)
+        end
         check_damage(
             run,
             "disagree on opening electron pressure" => corrupt,
             "disagree on opening electron pressure" =>
                 put(x -> x * 1.1, :rf_feedback, :samples, 1, 2),
+            "disagree on opening electron density" => wrong_number,
+            "disagree on opening electron density" =>
+                put(x -> (2x[1], x[2] / 2), :rf_feedback, :samples, 1),
         )
     end
 end
