@@ -48,3 +48,26 @@ for file in sorted(root.glob("r572r*.txt")):
     pairs=re.findall(r"mpi/pencil_implicit_empic +\| +(\d+) +(\d+) ",text)
     assert len(pairs)==ranks and all(x==y for x,y in pairs)
     print("ranks",ranks,"waves",ranks*168,"registered",sum(int(x) for x,_ in pairs))
+
+assert {p.stem for p in root.glob("r572r*.txt")} == {"r572r2","r572r4","r572r8"}
+log=checked("r572directr2.txt")
+assert log.count("total = 0\n")==2 and log.count("rank 0 / 2")==log.count("rank 1 / 2")==1
+direct={}
+for line in log.splitlines():
+    if not line.startswith("DIRECT "):
+        continue
+    row=dict(re.findall(r"(\w+) = ([\w.+-]+)",line))
+    key=tuple(row[k] for k in ("T","D","parallel","Laxis","Paxis","magnetic"))
+    assert key not in direct
+    accepted,bad,rejected,right,earlier=[int(row[k]) for k in ("good","bad","rejected","correct","limit")]
+    assert accepted+rejected+earlier==48 and min(accepted,rejected,earlier)>=0
+    assert bad==0 and right==rejected and float(row["peak"])<=1<float(row["weakest"])
+    direct[key]=(accepted,rejected,earlier)
+expected={(t,str(d),p,str(i),str(j),b)
+          for (d,p) in ((3,"true"),(3,"false"),(2,"false"))
+          for t,i,j,b in product(("Float32","Float64"),range(1,d+1),range(1,d+1),("true","false"))
+          if i!=j}
+assert set(direct)==expected
+for route in ("true","false"):
+    kept,refused,other=map(sum,zip(*(v for k,v in direct.items() if k[2]==route)))
+    print("direct parallel",route,"accepted",kept,"correct final refusals",refused,"earlier",other)

@@ -8,3 +8,7 @@ r572waves WAVES 834 attempts 446 accepted 0 outside tolerance peak 0.98714376
 r572waves WEAK 288 attempts 102 accepted 0 outside tolerance peak 0.60459979
 serial 2715
 ranks 2 waves 336 registered 4816
+ranks 4 waves 672 registered 8514
+ranks 8 waves 1344 registered 15910
+direct parallel true accepted 724 correct final refusals 374 earlier 54
+direct parallel false accepted 968 correct final refusals 492 earlier 76

@@ -56,3 +56,20 @@ uses the source through 1b9345de with this correction. Use
 `test/runtests.jl models/implicit_em` and the MS-MPI pencil test
 harness for the registered tests. [verify.py](verify.py) checks the
 logs and regenerates the [summary](summary.txt).
+
+## Distributed repetition
+
+The same candidate passed the [four-rank](r572r4.txt) and
+[eight-rank](r572r8.txt) suites. Including the two-rank results, MS-MPI
+on one workstation passed 29,240 registered assertions and 2,352
+rotating-wave checks. The eight-rank case tiles the pulse as in the
+[preceding reference](../README.md).
+
+The [independent 256-bit probe](../direct.jl) also ran with
+`HPIC_CURL_STAGE=candidate` on two ranks. Of its [2,688 cases](r572directr2.txt),
+1,692 passed and 866 reached the final comparison and exceeded the
+limit. Every one of these 2,558 decisions agreed with the independent
+calculation. The other 130 stopped earlier and are excluded from the
+decision count. The parallel subset had 724 acceptances, 374 final
+refusals and 54 earlier stops. D2 and the serial D3 controls account
+for the rest. The counts include each scientific case once.

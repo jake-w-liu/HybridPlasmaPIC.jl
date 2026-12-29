@@ -2510,6 +2510,10 @@ The [weighted-sample tests](../benchmark/measurements/cuda_explicit_cic_2026_12_
 
 [Two four-seed treatments](../benchmark/measurements/shock_controls_2026_12_29/fine/README.md) repeated the reference experiment at 1,536 cells. With zero exterior resistive flux just at the wall the density and magnetic gaps fell to 2.152% and 1.662%. With only the inlet matched they remained 7.870% and 6.683%. Independent reduction recovered all 22 archived comparisons and rejected 20 malformed variants.
 
+#### Coupled implicit EM after 05f53841
+
+[MS-MPI on two, four and eight ranks](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/pencils/amplified/README.md#distributed-repetition) passed 29,240 registered and 2,352 rotating-wave assertions on the amplified-curl source. The separate reference agreed on 1,692 acceptances and 866 final refusals. The 130 earlier refusals remain outside this comparison.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
