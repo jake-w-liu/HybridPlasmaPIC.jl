@@ -287,10 +287,8 @@ function _round_inverse_root_sum(
         # x = |s ± sqrt(N/D)| / d, the sum of the four integer widths
         # bounds |log2(x)|. For cancellation use |s²D - N| >= 1 and
         # divide by D*d*(|s| + sqrt(N/D)). Exact zero was handled above.
-        bound = sum(
-            z -> ndigits(z; base = 2),
-            (signed, den, numerator(square), denominator(square)),
-        )
+        bound =
+            sum(z -> ndigits(z; base = 2), (signed, den, numerator(square), denominator(square)))
         function bounded_compare(n, e)
             iszero(n) && return 1
             width = ndigits(n; base = 2) + e
