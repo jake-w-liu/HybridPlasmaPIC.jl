@@ -1,0 +1,9 @@
+[testset] depth=2 seconds=4.2 compile=4.1 name=Compensated sheets agree with direct Fourier forces
+[testset] depth=2 seconds=2.8 compile=2.7 name=Edits and failed steps keep the correct drift history
+[testset] depth=2 seconds=2.6 compile=2.6 name=A restart can replace a different number of markers on several axes
+[testset] depth=2 seconds=2.9 compile=2.3 name=Both restart formats carry only accepted drift remainders
+[testset] depth=1 seconds=13.9 compile=13.1 name=models/electrostatic_coordinates.jl
+[testset] depth=0 seconds=14.3 compile=13.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |   63     63  14.3s
+exit = 0

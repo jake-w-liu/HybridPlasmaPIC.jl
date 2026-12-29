@@ -1,0 +1,36 @@
+VERSION = v"1.13.5"
+(test = :proper, D = 1, T = Float32, parallel = true, metric = :position, p = 1.6932071848100432, bound = 1.724781290207538)
+(test = :proper, D = 3, T = Float32, parallel = false, metric = :position, p = 1.6817238769730027, bound = 1.6900502202945296)
+(test = :proper, D = 3, T = Float32, parallel = false, metric = :velocity, p = 1.694103837430288, bound = 1.6969841239504637)
+(test = :proper, D = 3, T = Float32, parallel = false, metric = :proper, p = 1.6934209554735014, bound = 1.6960656190718273)
+(test = :proper, D = 3, T = Float32, parallel = true, metric = :position, p = 1.5935758997013885, bound = 1.604484512047829)
+(test = :proper, D = 3, T = Float32, parallel = true, metric = :velocity, p = 1.5991496418394346, bound = 1.6029130076888678)
+(test = :proper, D = 3, T = Float32, parallel = true, metric = :proper, p = 1.5984249749772812, bound = 1.6013476994895337)
+T = Float32
+fail = 6
+(test = :proper, D = 1, T = Float64, parallel = true, metric = :position, p = 1.6932071848100432, bound = 1.6932077080036665)
+(test = :proper, D = 3, T = Float64, parallel = false, metric = :position, p = 1.6817238769730027, bound = 1.6817240155351993)
+(test = :proper, D = 3, T = Float64, parallel = false, metric = :velocity, p = 1.694103837430288, bound = 1.6941038854097674)
+(test = :proper, D = 3, T = Float64, parallel = false, metric = :proper, p = 1.6934209554735014, bound = 1.6934209995299088)
+(test = :proper, D = 3, T = Float64, parallel = true, metric = :position, p = 1.5935758997013885, bound = 1.5935760811661754)
+(test = :proper, D = 3, T = Float64, parallel = true, metric = :velocity, p = 1.5991496418394346, bound = 1.599149704520986)
+(test = :proper, D = 3, T = Float64, parallel = true, metric = :proper, p = 1.5984249749772812, bound = 1.5984250236645094)
+T = Float64
+fail = 7
+(test = :sheet, D = 1, shape = :CIC, metric = :position, p = 0.9697409247267044, bound = 0.9697418155098054)
+(test = :sheet, D = 1, shape = :CIC, metric = :velocity, p = 0.832990418528209, bound = 0.8329906901004921)
+(test = :sheet, D = 1, shape = :TSC, metric = :position, p = 1.5256267635316232, bound = 1.5256789896911118)
+(test = :sheet, D = 1, shape = :TSC, metric = :velocity, p = 1.0295276641741355, bound = 1.0295435541201243)
+(test = :sheet, D = 2, shape = :CIC, metric = :position, p = 1.4634797621669628, bound = 1.4634803008837731)
+(test = :sheet, D = 2, shape = :CIC, metric = :velocity, p = 1.335059452085363, bound = 1.3350596254624414)
+(test = :sheet, D = 3, shape = :CIC, metric = :position, p = 1.6405984746776696, bound = 1.6405988596083987)
+(test = :sheet, D = 3, shape = :CIC, metric = :velocity, p = 1.5095283310289378, bound = 1.5095284573247707)
+(test = :faces, D = 2, T = Float32, p = 0.9820554622736635, bound = 1.1550394252680822)
+(test = :faces, D = 3, T = Float32, p = 1.7337365658438506, bound = 1.763514309843462)
+(test = :faces, D = 2, T = Float64, p = 0.9820554622736635, bound = 0.9820554625812079)
+(test = :faces, D = 3, T = Float64, p = 1.7337365658438506, bound = 1.7337365658988262)
+(test = :rk4, T = Float32, p = 3.6451514437863315, bound = 3.6503629305379026)
+(test = :rk4, T = Float64, p = 3.6451514437863315, bound = 3.6451514437960237)
+Test Summary:                                     | Pass  Total  Time
+Order ceilings under original discrete tolerances |   15     15  3.9s
+exit = 0

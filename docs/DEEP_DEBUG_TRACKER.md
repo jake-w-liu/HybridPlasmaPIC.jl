@@ -2126,6 +2126,14 @@ reversed in 132 continuations. Work agreed in sign throughout.
 The 256-bit references and discrete endpoint bounds explain the
 limitation. The package solver remains unchanged.
 
+**P14 and M029 numerical audit.** The [order bounds](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/knots/orders/README.md)
+use the unmodified particle, face and RK4 tolerances. Several
+original continuum checks cannot pass simultaneously with their
+discrete controls on the fixed inputs. All historical failures stay
+open. The 518 historical checks passed. Two additional comparisons
+missed the 10⁻⁹ threshold by about 1.16 × 10⁻¹⁰. Advancing each
+absolute plane translate reproduced both archived D2 orders exactly.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

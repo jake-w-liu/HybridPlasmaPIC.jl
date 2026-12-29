@@ -1,0 +1,7 @@
+(m = 128, nominal = 0.0001992952178950791, translated = 0.0001992952179523666, phasegap = 1.127986593019159e-13)
+(m = 256, nominal = 5.367961603286453e-5, translated = 5.367961608981897e-5, phasegap = 1.4088730182493236e-13)
+(runtime = "641", p = 1.892460835832859, p_abs = 1.892460834716853, logged = 1.892460834716853, nominal_gap = 1.116005954315824e-9, translated_gap = 0.0)
+(runtime = "6", p = 1.892460835832859, p_abs = 1.892460834716853, logged = 1.892460834716853, nominal_gap = 1.116005954315824e-9, translated_gap = 0.0)
+Test Summary:                                                                | Pass  Total  Time
+Absolute-coordinate rounding at the original D2 meshes and strict 1e-9 bound |    8      8  0.7s
+exit = 0
