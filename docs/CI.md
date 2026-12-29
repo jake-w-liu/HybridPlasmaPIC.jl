@@ -146,7 +146,12 @@ Its `cuda` input runs all `device/cuda` files on a self-hosted Linux x64
 runner labelled `cuda`. A missing device fails the hardware test.
 Check the individual job conclusions and the `cuda-device` artifacts.
 The [NVIDIA handoff](NVIDIA_HANDOFF.md) describes the same suite on
-a standalone PC.
+a standalone PC. Keep the default compiler options for the physical
+qualification commands. The [Julia 1.13.6 slab study](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md#integration-repeats)
+passed on both CUDA releases. An earlier CUDA-only compiler failure
+on 6.4.1 did not recur throughout a subsequent eight-way option sweep.
+Preserve the failing log and record compiler options and package versions
+when investigating this failure.
 
 The `CUDA extension load` jobs of the main workflow have no GPU. They check the
 parts of the extension that work on the host and execute no device code.

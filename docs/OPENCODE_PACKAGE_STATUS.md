@@ -23,6 +23,8 @@ passed all 11 as well.
 [All 11 jobs at `050456ea`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52521084541) passed after the Maxwellian type correction.
 [All 11 jobs at `75d8ca97`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52526556853) passed with the Raycon exponent correction.
 [All 11 jobs at `b0e364f9`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52528823907) passed with mixed Maxwell waves.
+[All 11 jobs at `3ddb71b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52530381954) passed with the compressible sheet study.
+[All 11 jobs at `91abc9bb`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52532317808) passed with Float32 MPI/CUDA slabs.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.

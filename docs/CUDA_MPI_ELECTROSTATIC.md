@@ -534,7 +534,9 @@ capabilities.
 The [two-precision comparison](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md)
 uses the same local CUDA kernels as the stepper. It checks charge and
 field values, two Verlet steps, migration records, winding and the source
-kernels on a single device. The changed-layout MPI reader checks run on
+kernels on a single device. The [integration selection](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md#integration-repeats)
+passed on Julia 1.13.5 and 1.13.6 with CUDA.jl 6.4.1 and 6.6.0.
+The changed-layout MPI reader checks run on
 the host. Neither experiment qualifies transport between GPUs.
 
 [CUDA slab kernel tests](../test/device/cuda_slab_kernels.jl) ran with

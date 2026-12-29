@@ -2646,8 +2646,11 @@ pack five Float32 values, the full tag and ID in 32 bytes, and keep
 all 20 Float64 reader schemas. Both CUDA versions passed 5,685 local
 checks and 736 oracle controls with Julia 1.13.5. With Julia 1.13.6,
 CUDA.jl 6.4.1 failed a CUDA-only floor kernel in several compilation
-modes. The same primitive passed with default compilation. MPI
-reader and duplicate-device refusal checks do not establish transport,
+modes. The [1.13.6 application repeats](../benchmark/measurements/cuda_slab_float32_2026_12_29/README.md#integration-repeats)
+passed the same checks with both CUDA releases and default compilation.
+All eight later compiler combinations passed both isolated floor and
+ownership kernels. The cause of the earlier errors remains open.
+MPI reader and duplicate-device refusal checks do not establish transport,
 failure recovery, restart or performance across physical devices.
 
 #### Physical-volume correction on ToroidalGrid

@@ -1,0 +1,68 @@
+(julia = v"1.13.6", cuda = v"6.4.1", name = "NVIDIA RTX PRO 4000 Blackwell", mods = 2, opt = 1, check = 1)
+Tuple{Symbol, VersionNumber}[(:CUDA, v"6.4.1"), (:CUDACore, v"6.4.1"), (:GPUCompiler, v"2.10.1"), (:LLVM, v"9.13.3")]
+(name = "CUDA primitive floor", T = Float64, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ <scratch>\r608compiler.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ <home>\.julia\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(name = "CUDA primitive floor", T = Float32, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for floor_kernel!(::CUDACore.CuDeviceVector{Float32, 1}, ::CUDACore.CuDeviceVector{Float32, 1}) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] floor_kernel!
+   @ <scratch>\r608compiler.jl:10
+Reason: unsupported dynamic function invocation (call to pointerref(ptr::Core.LLVMPtr{T, A}, i::Int64, ::Val{align}) where {T, A, align} @ LLVM.Interop none:0)
+Stacktrace:
+ [1] unsafe_load
+   @ <home>\.julia\packages\LLVM\mptPo\src\interop\pointer.jl:92
+ [2] arrayref_bits
+(project = "r606-src",)
+(name = "slab owner", T = Float64, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._dcp_owned!(::CUDACore.CuDeviceVector{Int64, 1}, ::CUDACore.CuDeviceVector{Float64, 1}, ::Float64, ::Float64, ::Int64, ::Int64, ::Int64, ::CIC, ::CUDACore.CuDeviceVector{Int64, 1}, ::Int64) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] _ch_stencil
+   @ <checkout>\ext\cuda_hybrid\kernels.jl:76
+ [3] _cye_location
+   @ <checkout>\ext\cuda_yee_em\kernels.jl:18
+ [4] _cye_location
+   @ <checkout>\ext\cuda_yee_em\kernels.jl:24
+ [5] _cye_grid_location
+(name = "slab owner", T = Float32, status = :fail, error = :InvalidIRError)
+InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._dcp_owned!(::CUDACore.CuDeviceVector{Int64, 1}, ::CUDACore.CuDeviceVector{Float32, 1}, ::Float32, ::Float32, ::Int64, ::Int64, ::Int64, ::CIC, ::CUDACore.CuDeviceVector{Int64, 1}, ::Int64) resulted in invalid LLVM IR
+Reason: unsupported dynamic function invocation (call to round)
+Stacktrace:
+ [1] floor
+   @ .\rounding.jl:479
+ [2] _ch_stencil
+   @ <checkout>\ext\cuda_hybrid\kernels.jl:76
+ [3] _cye_location
+   @ <checkout>\ext\cuda_yee_em\kernels.jl:18
+ [4] _cye_location
+   @ <checkout>\ext\cuda_yee_em\kernels.jl:24
+ [5] _cye_grid_location
+(passes = Bool[0, 0, 0, 0],)
+ERROR: LoadError: AssertionError: all(passes)
+Stacktrace:
+ [1] top-level scope
+   @ <scratch>\r608compiler.jl:51
+ [2] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [3] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [4] _start()
+   @ Base .\client.jl:577
+in expression starting at <scratch>\r608compiler.jl:51
+exit = 1

@@ -138,8 +138,8 @@ end
 
 On Julia 1.13.5 the same primitive passed with the same manifest
 and the default optimization level. On Julia 1.13.6 a separate
-`-O1 --check-bounds=yes` run failed for both types. A successful run
-on Julia 1.13.5 leaves the Julia 1.13.6 and CUDA.jl 6.4.1 pairing open.
+`-O1 --check-bounds=yes` run failed for both types. The integration
+repeats below exercise the same package versions on Julia 1.13.6.
 
 ## Integration repeats
 
@@ -156,10 +156,23 @@ input and a subsequent reduction. They cannot exercise a multi-GPU step.
 
 The [bounds-enabled 1.13.6 rerun](r608bounds.txt) reproduced the
 6.4.1 compiler failure with `--compiled-modules=existing -O1 --check-bounds=yes`.
-With the same package versions, [default compilation](r610floor641.txt)
-passed the isolated CUDA floor kernel for both precisions. The compiler
-failure therefore depends on the run configuration. A floor kernel
-alone cannot qualify the application.
+The [cached rerun](r611cached641.txt) also failed. With the default
+compiler options the isolated floor kernel passed for both types on
+[6.4.1](r610floor641.txt) and [6.6.0](r610floor6.txt). The subsequent
+[6.4.1 application run](r611gpu641.txt) and [6.6.0 application run](r611gpu6.txt)
+on Julia 1.13.6 each passed 5,685 local assertions and 736 controls.
+The paired projects used the same checkout as the Julia 1.13.5 integration
+runs. The slab sources match `91abc9bb`. Both runs checked the active
+package directory and that MPI remained uninitialized.
+
+An [eight-process compiler study](compiler_matrix.txt) followed on Julia
+1.13.6 and CUDA.jl 6.4.1. Separate launches crossed default and existing
+compiled modules, optimization levels one and two and automatic and forced
+bounds checking. In every launch both floor kernels passed before the
+application loaded and both ownership kernels passed afterwards. This
+includes the exact combination that had failed twice. The compiler flags
+alone do not reproduce that failure. The state of the compilation cache
+was not held constant across runs. The mechanism remains unresolved.
 
 ## Reproduction
 
@@ -174,6 +187,18 @@ and resource probe in one process with scalar indexing disabled.
 julia --project="$CUDA_PROJECT" --startup-file=no --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing test/runtests.jl device/cuda_host_slab_precision device/cuda_slab
 julia --project="$CUDA_PROJECT" --startup-file=no --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing benchmark/measurements/cuda_slab_float32_2026_12_29/profile.jl
 julia --project="$CUDA_PROJECT" --startup-file=no --threads=1,0 --heap-size-hint=1250M --compiled-modules=existing benchmark/measurements/cuda_slab_float32_2026_12_29/controls.jl
+```
+
+To repeat the Julia 1.13.6 integration selection, use the same commands
+below with each CUDA project. The [combined driver](slabs.jl) and
+[compiler probe](compiler.jl) are formatted copies of the scratch drivers.
+For the eight-way study insert each set of additional options from
+`compiler_matrix.txt` before the compiler script path.
+
+```sh
+d=benchmark/measurements/cuda_slab_float32_2026_12_29
+julia --project="$CUDA_PROJECT" --startup-file=no --threads=1,0 --heap-size-hint=1550M "$d/slabs.jl"
+julia --project="$CUDA_PROJECT" --startup-file=no --threads=1,0 --heap-size-hint=1350M "$d/compiler.jl"
 ```
 
 The original probe used the same functions from `profile.jl` with

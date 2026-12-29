@@ -1,0 +1,69 @@
+(julia = v"1.13.6", cuda = v"6.6.0", mpi = v"0.20.29", gpu = "NVIDIA RTX PRO 4000 Blackwell", blas = "1")
+[testset] depth=2 seconds=1.9 compile=1.9 name=Slab configuration and source precision (Float32)
+[testset] depth=2 seconds=1.2 compile=1.2 name=Slab configuration and source precision (Float64)
+[testset] depth=1 seconds=5.1 compile=5.1 name=device/cuda_host_slab_precision.jl
+[testset] depth=2 seconds=6.3 compile=4.9 name=Two-cell CUDA slab with CIC() in Float64
+[testset] depth=2 seconds=2.3 compile=1.4 name=Two-cell CUDA slab with TSC() in Float64
+[testset] depth=2 seconds=2.2 compile=1.0 name=Two-cell CUDA slab with CIC() in Float32
+[testset] depth=2 seconds=1.4 compile=0.4 name=Two-cell CUDA slab with TSC() in Float32
+[testset] depth=2 seconds=1.4 compile=0.5 name=A lost slab coordinate can carry charge and current
+[testset] depth=2 seconds=1.1 compile=0.6 name=Device prefix sum and periodic Gauss residual in Float32
+[testset] depth=2 seconds=1.5 compile=0.8 name=Device prefix sum and periodic Gauss residual in Float64
+[testset] depth=2 seconds=1.6 compile=1.2 name=Signed winding and direct migrant records with CIC() in Float32
+[testset] depth=1 seconds=21.6 compile=13.5 name=device/cuda_slab_kernels.jl
+(schema = 5, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 5, step = 1, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 5, step = 2, max_scaled_error = 1.3877787807814457e-17, gauss = 1.734723475976807e-17)
+[testset] depth=2 seconds=2.1 compile=1.7 name=Periodic slab compared with direct convolution, schema 5
+(schema = 6, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 6, step = 1, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 6, step = 2, max_scaled_error = 1.0408340855860843e-17, gauss = 2.0816681711721685e-17)
+(schema = 7, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 7, step = 1, max_scaled_error = 2.7755575615628914e-17, gauss = 2.168404344971009e-17)
+(schema = 7, step = 2, max_scaled_error = 2.7755575615628914e-17, gauss = 3.5561831257524545e-17)
+(schema = 8, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 8, step = 1, max_scaled_error = 2.7755575615628914e-17, gauss = 2.8189256484623115e-17)
+(schema = 8, step = 2, max_scaled_error = 2.42861286636753e-17, gauss = 3.599551212651875e-17)
+(schema = 21, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 21, step = 1, max_scaled_error = 7.894950580126154e-8, gauss = 1.4959368854761124e-8)
+(schema = 21, step = 2, max_scaled_error = 1.5225501197850032e-7, gauss = 1.4842953532934189e-8)
+[testset] depth=2 seconds=1.0 compile=0.9 name=Periodic slab compared with direct convolution, schema 21
+(schema = 22, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 22, step = 1, max_scaled_error = 1.16072469162235e-7, gauss = 7.508788257837296e-9)
+(schema = 22, step = 2, max_scaled_error = 3.2646853716332984e-7, gauss = 7.508788257837296e-9)
+(schema = 23, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 23, step = 1, max_scaled_error = 5.647845175754625e-8, gauss = 1.1379597708582878e-8)
+(schema = 23, step = 2, max_scaled_error = 9.493955212780165e-8, gauss = 7.479684427380562e-9)
+(schema = 24, step = 0, max_scaled_error = 0.0, gauss = 0.0)
+(schema = 24, step = 1, max_scaled_error = 1.1840151185247764e-7, gauss = 1.100124791264534e-8)
+(schema = 24, step = 2, max_scaled_error = 3.107356091055575e-7, gauss = 1.4959368854761124e-8)
+[testset] depth=1 seconds=5.3 compile=4.4 name=device/cuda_slab_physics.jl
+[testset] depth=2 seconds=5.9 compile=4.2 name=Physical source kernels, CIC(), photon=false, Float64
+[testset] depth=2 seconds=2.2 compile=0.6 name=Physical source kernels, CIC(), photon=true, Float64
+[testset] depth=2 seconds=1.6 compile=0.9 name=Physical source kernels, TSC(), photon=false, Float64
+[testset] depth=2 seconds=3.2 compile=2.3 name=Physical source kernels, CIC(), photon=false, Float32
+[testset] depth=2 seconds=1.6 compile=0.9 name=Physical source kernels, TSC(), photon=false, Float32
+[testset] depth=2 seconds=1.6 compile=1.1 name=A moving marker keeps its 64-bit bath address (Float32)
+[testset] depth=2 seconds=1.0 compile=0.6 name=A moving marker keeps its 64-bit bath address (Float64)
+[testset] depth=2 seconds=1.7 compile=1.6 name=A slab keeps its accepted bath epoch and transfers (Float64)
+[testset] depth=1 seconds=30.0 compile=20.9 name=device/cuda_slab_source_kernels.jl
+[testset] depth=0 seconds=62.5 compile=44.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 5685   5685  1m02.5s
+(julia = v"1.13.6", cuda = v"6.6.0", name = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float64, shape = :CIC, cells = 512, markers = 16384, runs = 31, device_input_bytes = 262144, charge_bytes = 4104, median_host_bytes = 688, median_us = 57.9)
+(T = Float64, shape = :TSC, cells = 512, markers = 16384, runs = 31, device_input_bytes = 262144, charge_bytes = 4120, median_host_bytes = 688, median_us = 57.800000000000004)
+(T = Float64, markers = 16384, downloaded_packet_bytes = 1048576, payload_bytes = 917504, median_pack_us = 75.5)
+(T = Float64, shape = :CIC, cells = 512, markers = 131072, runs = 31, device_input_bytes = 2097152, charge_bytes = 4104, median_host_bytes = 688, median_us = 73.39999999999999)
+(T = Float64, shape = :TSC, cells = 512, markers = 131072, runs = 31, device_input_bytes = 2097152, charge_bytes = 4120, median_host_bytes = 688, median_us = 106.60000000000001)
+(T = Float64, markers = 131072, downloaded_packet_bytes = 8388608, payload_bytes = 7340032, median_pack_us = 63.0)
+(T = Float32, shape = :CIC, cells = 512, markers = 16384, runs = 31, device_input_bytes = 131072, charge_bytes = 2052, median_host_bytes = 608, median_us = 52.9)
+(T = Float32, shape = :TSC, cells = 512, markers = 16384, runs = 31, device_input_bytes = 131072, charge_bytes = 2060, median_host_bytes = 608, median_us = 90.2)
+(T = Float32, markers = 16384, downloaded_packet_bytes = 655360, payload_bytes = 524288, median_pack_us = 34.199999999999996)
+(T = Float32, shape = :CIC, cells = 512, markers = 131072, runs = 31, device_input_bytes = 1048576, charge_bytes = 2052, median_host_bytes = 1008, median_us = 930.5)
+(T = Float32, shape = :TSC, cells = 512, markers = 131072, runs = 31, device_input_bytes = 1048576, charge_bytes = 2060, median_host_bytes = 1008, median_us = 1705.2)
+(T = Float32, markers = 131072, downloaded_packet_bytes = 5242880, payload_bytes = 4194304, median_pack_us = 65.0)
+(mpi_started = false, rss = 0x0000000066317000)
+Test Summary:                   | Pass  Total  Time
+Slab oracle and layout controls |  736    736  4.4s
+exit = 0
