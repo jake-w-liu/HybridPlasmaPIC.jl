@@ -246,7 +246,10 @@ The kernel requires finite native coefficients, signed normal or
 zero charge and strictly less than half a cell
 of physical displacement along each accepted drift. A represented path
 can cross at most one checked cell interface for CIC or PCS or one checked
-nearest-node chart interface for TSC. Represented TSC and PCS paths must
+nearest-node chart interface for TSC. When a grid coordinate is required,
+a positive position whose quotient by `dx` rounds to zero is unresolved.
+Its weighted charge at the adjacent node can still be normal, including
+on a PEC grid. Represented TSC and PCS paths must
 follow the drift direction. These conditions limit the supported native
 integrator. Unsupported range or native Boris certification rejects
 the transaction. The implementation keeps

@@ -72,6 +72,57 @@ end
     end
 end
 
+@testset "A lost positive cell coordinate can erase normal charge" begin
+    x, dx, weight = 0x1p-1000, 0x1p100, 0x1p970
+    n, L, dt = (8,), (8dx,), 1 / 8
+    Q = Rational{BigInt}
+    @test x > 0 && iszero(x / dx)
+    @test Q(weight) * Q(x) / Q(dx) == 0x1p-130
+    @test Q(weight) * Q(x) / Q(dx)^2 == 0x1p-230
+    at(y) = marker(y, 0, 0; weight)
+    for shape in (CIC(), TSC(), PCS())
+        trial = cuda_yee_em_stepper(n, L, at(x); dt, shape)
+        @test_throws "Yee EM charge" init!(trial)
+        @test !trial.initialized
+        st = init!(cuda_yee_em_stepper(n, L, at(0.0); dt, shape))
+        before = snap(st)
+        mktempdir() do dir
+            raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+            save_checkpoint(raw, st)
+            archive_run(arc, st; rng_seed = 7)
+            original = read(raw), read(arc)
+            position = only(st.species).x[1]
+            fill!(position, x)
+            bad = snap(st)
+            message = shape isa PCS ? "PCS chart" : "unresolved deposit"
+            @test_throws message save_checkpoint(raw, st)
+            @test_throws message archive_run(arc, st; rng_seed = 7)
+            @test (read(raw), read(arc)) == original
+            fill!(position, 0.0)
+            serialize(raw, bad)
+            save_run(arc, bad, load_run(arc).meta)
+            for (load!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+                @test_throws message load!(st, path)
+                @test isequal(snap(st), before)
+            end
+        end
+    end
+    neutral = marker(0.0, 8x, 0; q = 0)
+    st = init!(cuda_yee_em_stepper(n, L, neutral; dt, shape = PCS()))
+    before = snap(st)
+    @test_throws "PCS chart" step!(st)
+    @test isequal(snap(st), before)
+    @test_throws "opening particles" cuda_yee_pec_em_stepper(n, L, at(x); dt)
+
+    # Keep the smallest normal quotient, including its neighboring node.
+    resolved = dx * floatmin(Float64)
+    periodic = init!(cuda_yee_em_stepper(n, L, at(resolved); dt))
+    @test snap(periodic).fields.rho[2] == 0x1p-152
+    pec = cuda_yee_pec_em_stepper(n, L, at(resolved); dt)
+    @test snap(pec).fields.Q[2] == 0x1p-52
+    @test snap(pec).fields.E[1][2] == 0x1p-52
+end
+
 @testset "Neutral PCS opening and fine positions on replay" for rel in (false, true)
     function orbit(x, v)
         p = marker(x, v, 0; q = 0)

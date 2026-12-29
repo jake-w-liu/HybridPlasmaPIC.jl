@@ -32,8 +32,12 @@ end
 
 # One binary64 chart for grid coupling, including charge and trajectory
 # replay. Widen the represented endpoint before taking any quotient.
-@inline _cye_grid_location(shape, x, L, dx, n) =
-    _cye_location(shape, Float64(x), Float64(L), Float64(dx), n)
+@inline function _cye_grid_location(shape, x, L, dx, n)
+    cell, f, valid = _cye_location(shape, Float64(x), Float64(L), Float64(dx), n)
+    # Even a normal x can lose its whole quotient on a very wide grid.
+    # Its weighted contribution to the neighboring node can still be normal.
+    return cell, f, valid && (cell != 0 || !_ch_zero(f) || _ch_zero(x))
+end
 
 @inline function _cye_force_location(shape, x, L, dx, n)
     cell, f, valid = _cye_grid_location(shape, x, L, dx, n)

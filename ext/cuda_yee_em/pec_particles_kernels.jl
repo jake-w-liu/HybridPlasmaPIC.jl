@@ -102,7 +102,7 @@ end
     # to its right cell. Division can round a point on the left onto the
     # plane, where using the other face field gives a different force.
     s = x == L ? Float64(n) : CUDA.div_rn(x, dx)
-    valid = _ch_supported(s) && 0 <= s <= n
+    valid = _ch_supported(s) && 0 <= s <= n && (!_ch_zero(s) || _ch_zero(x))
     cell = valid ? min(unsafe_trunc(Int, s) + 1, n) : 1
     # The difference of x and an integer multiple of dx lies on the
     # subnormal lattice, so a single rounded FMA preserves its sign.

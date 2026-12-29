@@ -2218,6 +2218,15 @@ went from 87/90 to 90/90 on CUDA.jl 6.6.0. CUDA.jl 6.4.1 also passed
 90/90. Each version passed 144 focused rejection and reuse assertions
 and the inclusive 3,803-check spectral selection.
 
+#### P14 loss of a positive coordinate before deposition
+
+[Unresolved Yee coordinates](../benchmark/measurements/cuda_yee_float32_2026_12_29/geometry/range/README.md) caused the neighboring CIC charge to vanish even when the
+result was a normal binary64 value. The periodic device and replay
+paths and the plate chart now reject a positive position that becomes
+zero on division. The exact origin and minimum normal quotient remain
+valid. Independent plate rollback, wave, work and cross-version
+restart checks passed on both runtimes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

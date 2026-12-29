@@ -1,0 +1,35 @@
+[testset] depth=2 seconds=29.9 compile=18.7 name=A rounded coordinate preserves the side of a PEC cell plane
+[testset] depth=1 seconds=41.3 compile=20.4 name=device/cuda_pec_boris.jl
+[testset] depth=2 seconds=12.0 compile=11.5 name=Maxwell and reflected Lorentz equations, relativistic=false
+[testset] depth=2 seconds=6.6 compile=6.2 name=Maxwell and reflected Lorentz equations, relativistic=true
+[testset] depth=2 seconds=3.2 compile=3.0 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=false
+[testset] depth=2 seconds=5.5 compile=5.0 name=Variable synchronized PEC intervals, rel=false, s=1, implicit=true
+[testset] depth=2 seconds=3.9 compile=3.6 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=false
+[testset] depth=2 seconds=3.1 compile=2.7 name=Variable synchronized PEC intervals, rel=false, s=2, implicit=true
+[testset] depth=2 seconds=2.7 compile=2.5 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=false
+[testset] depth=2 seconds=5.7 compile=5.2 name=Variable synchronized PEC intervals, rel=true, s=1, implicit=true
+[testset] depth=2 seconds=4.1 compile=3.8 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=false
+[testset] depth=2 seconds=4.0 compile=3.4 name=Variable synchronized PEC intervals, rel=true, s=2, implicit=true
+[testset] depth=2 seconds=6.3 compile=6.0 name=Variable PEC half duration before rounding
+[testset] depth=1 seconds=60.5 compile=55.1 name=device/cuda_pec_midpoint.jl
+[testset] depth=2 seconds=2.5 compile=2.3 name=The initial PEC trace binds the first opening, schema 3
+[testset] depth=2 seconds=1.9 compile=1.8 name=The initial PEC trace binds the first opening, schema 4
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial PEC trace binds the first opening, schema 7
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial PEC trace binds the first opening, schema 8
+[testset] depth=1 seconds=11.7 compile=10.4 name=device/cuda_pec_origin.jl
+[testset] depth=2 seconds=32.5 compile=27.5 name=Bounds after a physical deposit with narrow and wide nodes
+[testset] depth=1 seconds=33.1 compile=28.1 name=device/cuda_yee_charge_bounds.jl
+[testset] depth=2 seconds=9.5 compile=6.6 name=Periodic Yee DC projection on 17 cells, Float32
+[testset] depth=2 seconds=5.9 compile=4.0 name=Periodic Yee DC projection on 17 cells, Float64
+[testset] depth=1 seconds=16.0 compile=10.6 name=device/cuda_yee_dc.jl
+[testset] depth=2 seconds=18.9 compile=11.7 name=Float32 signed populations, near block boundaries
+[testset] depth=1 seconds=19.0 compile=11.7 name=device/cuda_yee_float32_work.jl
+[testset] depth=2 seconds=7.9 compile=5.9 name=CIC fields on opposite sides of a rounded plane
+[testset] depth=2 seconds=3.1 compile=1.0 name=A lost positive cell coordinate can erase normal charge
+[testset] depth=2 seconds=4.1 compile=3.6 name=Neutral PCS opening and fine positions on replay
+[testset] depth=2 seconds=3.5 compile=3.1 name=Neutral PCS opening and fine positions on replay
+[testset] depth=1 seconds=18.9 compile=13.8 name=device/cuda_yee_geometry.jl
+[testset] depth=0 seconds=200.9 compile=150.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2130   2130  3m20.9s
+exit = 0

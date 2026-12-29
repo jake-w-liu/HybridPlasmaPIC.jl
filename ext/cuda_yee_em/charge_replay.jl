@@ -140,7 +140,7 @@ function _cye_charge_mismatch(s, st, positions, rho)
             ok && _ch_supported(density) && (_ch_zero(amplitude) || !_ch_zero(density)) ||
                 _cye_unresolved_charge()
             u = _CH._periodic_cell_position(Float64(x[p]), Float64(L), Float64(dx))
-            0 <= u < n + 1 || _cye_unresolved_charge()
+            0 <= u < n + 1 && (!_ch_zero(u) || _ch_zero(x[p])) || _cye_unresolved_charge()
             base, weights = _cye_charge_stencil(st.shape, u, n, density)
             for r in eachindex(weights)
                 value, valid = _cye_charge_product(density, weights[r])

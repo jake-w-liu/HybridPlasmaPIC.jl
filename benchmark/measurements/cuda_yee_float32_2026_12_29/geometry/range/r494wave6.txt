@@ -1,0 +1,25 @@
+(v"1.13.5", v"6.6.0", "NVIDIA RTX PRO 4000 Blackwell", true, true)
+T = Float64
+receipts = Dict("[copy device to pageable memory]" => (33, 664, 24), "[copy pageable to device memory]" => (1, 8, 8), "[copy device to device memory]" => (8, 1088, 136))
+resident (T = Float64, storage = 11516, time = 0.003607, cpu = 59287, gpu = 128)
+T = Float64
+errors = [0.002208738973608515, 0.0005489127745046396, 0.00013702555205508116]
+errors[1:var"end" - 1] ./ errors[2:var"end"] = [4.023843270183988, 4.005915438924772]
+T = Float32
+receipts = Dict("[copy device to pageable memory]" => (34, 664, 24), "[copy pageable to device memory]" => (1, 8, 8), "[copy device to device memory]" => (8, 544, 68))
+resident (T = Float32, storage = 7504, time = 0.003522, cpu = 63207, gpu = 80)
+T = Float32
+errors = [0.002208738973608515, 0.0005489284305482123, 0.00013700073050548767]
+errors[1:var"end" - 1] ./ errors[2:var"end"] = [4.023728505741008, 4.006755500666652]
+Test Summary:                                                                      | Pass  Total   Time
+Fresh route. Spectral-initialized plasma oscillator with a static uniform residual |  116    116  31.1s
+Test Summary:                                | Pass  Total  Time
+PEC-free standing wave and fixed-step energy |   12     12  0.9s
+(v"1.13.5", v"6.6.0", "NVIDIA RTX PRO 4000 Blackwell", true, true)
+Test Summary:                                   | Pass  Total   Time
+PEC cell-coordinate loss at the end of a flight |   16     16  21.1s
+Test Summary:                       | Pass  Total  Time
+PEC range replay on raw and archive |    7      7  3.9s
+Test Summary:                                | Pass  Total  Time
+Discontinuous face next to the periodic seam |   12     12  6.8s
+exit = 0
