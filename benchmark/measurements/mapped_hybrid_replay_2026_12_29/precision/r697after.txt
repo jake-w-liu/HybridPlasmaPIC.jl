@@ -1,0 +1,74 @@
+(VERSION = v"1.13.6", source = "<scratch>\\r697-src\\src\\HybridPlasmaPIC.jl", stage = "after", threads = 1, blas = 1)
+verified authentic schema 3 replay, immediate save and schema 4 continuation for Float32
+verified authentic schema 3 replay, immediate save and schema 4 continuation for Float64
+Test Summary:    | Pass  Total  Time
+Genuine schema 3 |   10     10  9.5s
+Julia 1.13.6 threads 1 BLAS 1
+<checkout>\src\HybridPlasmaPIC.jl
+(T = Float32, got = Float32[7.8231096f-7, 4.6938658f-7, 3.3527613f-7, 2.6077032f-7], exact = Float32[7.8231096f-7, 4.6938658f-7, 3.3527613f-7, 2.6077032f-7], ratio = Float32[1.0, 1.0, 1.0, 1.0])
+(T = Float32, turns = 1, tracer = true, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float32, turns = 1, tracer = false, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float32, turns = -1, tracer = true, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float32, turns = -1, tracer = false, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float32, turns = 1.6777216f7, tracer = true, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float32, turns = 1.6777216f7, tracer = false, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float32, turns = -1.6777216f7, tracer = true, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float32, turns = -1.6777216f7, tracer = false, motion = 0.0f0, ddensity = 0.0f0)
+(T = Float64, got = [1.457167719820518e-15, 8.743006318923108e-16, 6.245004513516506e-16, 4.85722573273506e-16], exact = [1.457167719820518e-15, 8.743006318923108e-16, 6.245004513516506e-16, 4.85722573273506e-16], ratio = [1.0, 1.0, 1.0, 1.0])
+(T = Float64, turns = 1, tracer = true, motion = 0.0, ddensity = 0.0)
+(T = Float64, turns = 1, tracer = false, motion = 0.0, ddensity = 0.0)
+(T = Float64, turns = -1, tracer = true, motion = 0.0, ddensity = 0.0)
+(T = Float64, turns = -1, tracer = false, motion = 0.0, ddensity = 0.0)
+(T = Float64, turns = 9.007199254740992e15, tracer = true, motion = 0.0, ddensity = 0.0)
+(T = Float64, turns = 9.007199254740992e15, tracer = false, motion = 0.0, ddensity = 0.0)
+(T = Float64, turns = -9.007199254740992e15, tracer = true, motion = 0.0, ddensity = 0.0)
+(T = Float64, turns = -9.007199254740992e15, tracer = false, motion = 0.0, ddensity = 0.0)
+ArgumentError: annular last interval cannot advance the recorded clock
+(T = Float32, n = 2, t = 3, admitted = false)
+ArgumentError: annular last interval cannot advance the recorded clock
+(T = Float32, n = 2, t = 5, admitted = false)
+ArgumentError: annular last interval cannot advance the recorded clock
+(T = Float32, n = 3, t = 4, admitted = false)
+ArgumentError: annular last interval cannot advance the recorded clock
+(T = Float64, n = 2, t = 3, admitted = false)
+ArgumentError: annular last interval cannot advance the recorded clock
+(T = Float64, n = 2, t = 5, admitted = false)
+ArgumentError: annular last interval cannot advance the recorded clock
+(T = Float64, n = 3, t = 4, admitted = false)
+(label = "metric", micros = 54.3, bytes = 25095, peak = 0x000000005c416000)
+(label = "shear.init", micros = 254.3, bytes = 247231, peak = 0x000000005c416000)
+(label = "shear.step", micros = 426.3, bytes = 266155, peak = 0x000000005c416000)
+(label = "shear.diag", micros = 227.6, bytes = 191615, peak = 0x000000005c416000)
+(label = "shear.save", micros = 17899.9, bytes = 215876, peak = 0x000000005c416000)
+(label = "shear.restore", micros = 1917.3, bytes = 163085, peak = 0x000000005c416000)
+(label = "wall.init", micros = 3187.9, bytes = 2399084, peak = 0x000000005c416000)
+(label = "wall.step", micros = 5982.0, bytes = 5028416, peak = 0x000000005c416000)
+(label = "wall.diag", micros = 2469.9, bytes = 2004647, peak = 0x000000005c416000)
+(label = "wall.save", micros = 24947.4, bytes = 5447373, peak = 0x000000005c416000)
+(label = "wall.restore", micros = 26098.4, bytes = 7989365, peak = 0x000000005c416000)
+(VERSION = v"1.13.6", threads = 1, blas = 1, source = "<scratch>\\r697-src\\src\\HybridPlasmaPIC.jl")
+(name = "shear.step.1", n = 25, micros = 597.6, bytes = 266139, peak = 1547788288)
+(name = "shear.step.2", n = 25, micros = 3049.6, bytes = 891395, peak = 1547788288)
+(name = "wall.restore", n = 25, micros = 17775.3, bytes = 7989333, peak = 1547788288)
+Test Summary:                           | Pass  Total  Time
+Independent P19 phase and clock oracles | 1182   1182  7.0s
+Test Summary:                                         | Pass  Total  Time
+Independent annulus inverse, signs and contact budget |   72     72  1.3s
+Test Summary:                                | Pass  Total  Time
+Independent solid torus work and persistence |  494    494  1.3s
+VERSION = v"1.13.6"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+Test Summary:                   | Pass  Total  Time
+Rings and angular seams Float32 |   20     20  0.4s
+Test Summary:                               | Pass  Total  Time
+Cartesian offset at a resolved axis Float32 |  720    720  0.0s
+Test Summary:                                        | Pass  Total  Time
+Annulus admission from exact Cartesian owner Float32 |  108    108  0.0s
+Test Summary:                   | Pass  Total  Time
+Rings and angular seams Float64 |   20     20  0.3s
+Test Summary:                               | Pass  Total  Time
+Cartesian offset at a resolved axis Float64 |  720    720  0.0s
+Test Summary:                                        | Pass  Total  Time
+Annulus admission from exact Cartesian owner Float64 |  108    108  0.0s
+exit = 0

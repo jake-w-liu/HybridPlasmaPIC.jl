@@ -111,6 +111,30 @@ end
     end
 end
 
+@testset "Whole periods of free drift preserve a sheared lattice in $T" for T in (Float32, Float64)
+    mesh = PeriodicShearGrid(FourierGrid((3, 3, 3), T.((1, 3, 2))); amplitude = 1 / 4)
+    many = ldexp(one(T), precision(T))
+    for turns in (-many, -one(T), one(T), many)
+        p = ParticleSet{3,T}(27)
+        velocity = (turns, zero(T), -2turns)
+        load_sheared_uniform!(p, mesh; number_density = 1, velocity)
+        st = init!(ShearedPeriodicHybridPIC(mesh, [p]; Te = 0, B0 = (0, 0, 0)))
+        # No forces and fixed y. The final trial and accepted endpoint
+        # coincide with the starting lattice for either sign of drift.
+        start, density = map(copy, p.x), copy(st.fields.n)
+        step!(st, st.owners, one(T))
+        @test p.x == start
+        @test only(st.work.trial.species).x == start
+        @test st.fields.n == density
+        @test all(field -> all(iszero, field), st.fields.E)
+    end
+    # The represented sum of one large positive and negative rate pair
+    # plus the two small rates is five. Rounding the first sum loses four.
+    op = H._ShearedPositionAffine(H._RK4Affine(T(6), 6), T(3.5))
+    u = 4many
+    @test op(T(0.25), u, T(2), -(u - 8) / 2, T(-7)) == T(1.75)
+end
+
 # A circularly polarized wave exp(i*(k*z + w*t)) along a unit guide field, with magnetic
 # amplitude b and ion velocity u. Each plane of constant z moves as a whole, so the
 # transverse sums of the particle shape stay one. Along z, a deposition or a gather

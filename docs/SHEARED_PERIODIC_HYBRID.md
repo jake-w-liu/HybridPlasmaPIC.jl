@@ -96,6 +96,12 @@ Logical derivatives are spectral. Particles follow
 
 ## Time step
 
+If the maximum absolute stage rate times the step can reach half
+a period, the [particle update](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/precision/README.md) wraps the full RK displacement
+before rounding the coordinate. This preserves the initial position
+under large whole-period translations, including opposite signs
+and cancellation across stages.
+
 Each step is classical RK4. All four stages re-deposit every population and
 recompute the fields; a fifth endpoint refresh synchronizes `beta`, particles
 and every public field. Positions and velocities share the integer time (no

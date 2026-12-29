@@ -1,0 +1,45 @@
+[testset] depth=2 seconds=1.6 compile=1.6 name=Differences on a torus of size 1 in Float32 with 3 radii
+[testset] depth=2 seconds=1.2 compile=1.2 name=Differences on a torus of size 1 in Float64 with 3 radii
+[testset] depth=1 seconds=6.4 compile=6.1 name=meshes/curvilinear_mesh.jl
+[testset] depth=2 seconds=4.1 compile=4.0 name=The exact metric is the derivative of the documented map
+[testset] depth=2 seconds=1.8 compile=1.7 name=Points map to space and back in Float32
+[testset] depth=2 seconds=1.2 compile=1.2 name=Shapes without a smooth nested map are refused
+[testset] depth=2 seconds=1.2 compile=1.2 name=A mesh whose stored geometry was changed is refused
+[testset] depth=1 seconds=9.6 compile=9.2 name=meshes/toroidal_annulus_mesh.jl
+[testset] depth=2 seconds=4.8 compile=4.8 name=Sheared ions cannot overwrite the grid in Float32
+[testset] depth=2 seconds=3.5 compile=3.5 name=Sheared ions cannot overwrite the grid in Float64
+[testset] depth=2 seconds=1.7 compile=1.7 name=A density wave gives the pressure force and all sums
+[testset] depth=2 seconds=9.0 compile=5.1 name=A restart repeats the run, and a damaged file is refused
+[testset] depth=2 seconds=1.2 compile=0.6 name=A relative block tolerance cannot erase positive pressure
+[testset] depth=2 seconds=2.6 compile=1.7 name=Rejected steps change nothing, and invalid input is reported
+[testset] depth=1 seconds=29.1 compile=22.8 name=models/sheared_hybrid.jl
+[testset] depth=2 seconds=15.7 compile=15.6 name=Fields and powers follow from the ions, the flux and the pressure
+[testset] depth=2 seconds=12.1 compile=11.9 name=Tracers gyrate in a steady uniform field
+[testset] depth=2 seconds=2.8 compile=2.2 name=A finite bath relaxes to the pressure of the plasma
+[testset] depth=2 seconds=1.9 compile=1.9 name=Exact annulus observables on Float32 sections NamedTuple()
+[testset] depth=1 seconds=37.6 compile=35.1 name=models/toroidal_annulus_hybrid.jl
+[testset] depth=2 seconds=5.9 compile=5.1 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.9 compile=1.0 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=2.7 compile=1.9 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=2.0 compile=1.5 name=A damaged state is refused
+[testset] depth=2 seconds=1.8 compile=1.6 name=A state fits only an equal model
+[testset] depth=2 seconds=3.0 compile=3.0 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=18.3 compile=14.4 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=6.0 compile=4.5 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=1.0 compile=0.9 name=Every split gives the same contacts, draws, receipts and stored particles
+[testset] depth=2 seconds=29.8 compile=29.6 name=Every earlier wall step admits two exact source halves
+[testset] depth=2 seconds=7.1 compile=6.3 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=3.7 compile=2.8 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=49.2 compile=44.8 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=1.3 compile=1.0 name=Each choice of walls has a configuration of its own
+[testset] depth=2 seconds=1.1 compile=0.6 name=An archive describes its walls
+[testset] depth=1 seconds=5.2 compile=3.5 name=models/toroidal_annulus_hybrid_walls.jl
+[testset] depth=2 seconds=2.7 compile=2.6 name=A uniform physical population stays uniform up to the axis and wall
+[testset] depth=2 seconds=1.1 compile=1.1 name=Virtual work of Ampère, ion gather and the moving Hall plasma
+[testset] depth=2 seconds=1.1 compile=1.1 name=Wall exclusion, clock provenance and weighted range in Float32
+[testset] depth=2 seconds=1.8 compile=0.9 name=Rejection, recovery and latest-step replay
+[testset] depth=1 seconds=9.8 compile=7.8 name=models/toroidal_hybrid_pic.jl
+[testset] depth=0 seconds=165.7 compile=144.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6533   6533  2m45.7s
+exit = 0

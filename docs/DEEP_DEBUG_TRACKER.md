@@ -2956,6 +2956,14 @@ Replaying the product range and checking the drag numerator
 preserved the smallest normal and exact cancellation controls.
 The two drivers passed 174 assertions per release.
 
+P19 and P20, A255, A261 and A264. [Integrated geometry checks](../benchmark/measurements/mapped_hybrid_replay_2026_12_29/precision/README.md)
+passed 6,533 registered checks, 52 fresh reader assertions and
+1,296 unequal-rate RK stage comparisons. Force-free whole turns
+retained the initial phase. The original material reader admitted
+six unreachable clocks. Schema 4 resolves small major offsets and
+retains older cloud replay. Two restore medians exceeded the time
+screen in seven samples. Both passed on 25-sample repeats.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

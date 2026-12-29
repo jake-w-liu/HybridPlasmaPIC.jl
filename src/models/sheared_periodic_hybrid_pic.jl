@@ -400,18 +400,50 @@ function _sh_rhs!(out, st::ShearedPeriodicHybridPIC{T}, stage) where {T}
     end
     return nothing
 end
-function _sh_affine!(destination, original, rates, affine)
+
+# A whole-period translation can erase the initial coordinate, even
+# when every rate and the unwrapped sum are finite. Reduce the complete
+# RK displacement before rounding, including at both trial midpoints.
+@noinline function _sh_wrapped_stage(affine, initial, rates, period)
+    Q = _exact_rational
+    weights = length(rates) == 1 ? (1,) : (1, 2, 2, 1)
+    total = sum(i -> weights[i] * Q(rates[i]), eachindex(rates))
+    position = Q(initial) + Q(affine.h) * total / affine.divisor
+    return _periodic_represented_lift(position, period).wrapped
+end
+
+struct _ShearedPositionAffine{T}
+    affine::_RK4Affine{T}
+    period::T
+end
+
+@inline function (op::_ShearedPositionAffine{T})(initial::T, rates::Vararg{T,N}) where {T,N}
+    # The midpoint and endpoint displacements are bounded by h*max|rate|.
+    # Testing a rounded total instead could miss cancellation of large turns.
+    if op.affine.h * maximum(abs, rates) < op.period / 2
+        return op.affine(initial, rates...)
+    end
+    return _sh_wrapped_stage(op.affine, initial, rates, op.period)
+end
+
+function _sh_affine!(destination, original, rates, affine, lengths)
     for k in eachindex(destination.species), c = 1:3
-        for component in (:x, :v)
-            _rk4_affine_array!(
-                getproperty(destination.species[k], component)[c],
-                getproperty(original.species[k], component)[c],
-                map(r -> getproperty(r.particles[k], component)[c], rates),
-                affine,
-                isfinite,
-                "sheared RK particle stage is not representable",
-            )
-        end
+        _rk4_affine_array!(
+            destination.species[k].x[c],
+            original.species[k].x[c],
+            map(r -> r.particles[k].x[c], rates),
+            _ShearedPositionAffine(affine, lengths[c]),
+            isfinite,
+            "sheared RK particle stage is not representable",
+        )
+        _rk4_affine_array!(
+            destination.species[k].v[c],
+            original.species[k].v[c],
+            map(r -> r.particles[k].v[c], rates),
+            affine,
+            isfinite,
+            "sheared RK particle stage is not representable",
+        )
     end
     for c = 1:3
         _rk4_affine_array!(
@@ -481,13 +513,13 @@ function step!(st::ShearedPeriodicHybridPIC{T}, species::AbstractVector, dt::Rea
         w = st.work
         _sh_copy!(w.old, species, st.beta)
         _sh_rhs!(w.rates[1], st, w.old)
-        _sh_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2))
+        _sh_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), st.g.L)
         _sh_rhs!(w.rates[2], st, w.trial)
-        _sh_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2))
+        _sh_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), st.g.L)
         _sh_rhs!(w.rates[3], st, w.trial)
-        _sh_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1))
+        _sh_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1), st.g.L)
         _sh_rhs!(w.rates[4], st, w.trial)
-        _sh_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6))
+        _sh_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6), st.g.L)
         _sh_wrap!(w.endpoint, st.g)
         report = _sh_prepare!(st, w.endpoint)
         return _sh_publish!(st, w.endpoint, w.fields, time, count, h, report)
