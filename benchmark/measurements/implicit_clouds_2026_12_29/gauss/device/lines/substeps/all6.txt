@@ -1,0 +1,182 @@
+(VERSION = v"1.13.5", cuda = v"6.6.0", cufft = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+(T = Float64, variable_dt = false, accepted = 316, rejected = 116, storage = 0, bad_accept = 0, bad_reject = 0, worst = 51.59251524932886, gap = 6.476686475719191)
+(T = Float64, variable_dt = true, accepted = 316, rejected = 116, storage = 0, bad_accept = 0, bad_reject = 0, worst = 51.59251524932886, gap = 6.476686475719191)
+(T = Float32, variable_dt = false, accepted = 277, rejected = 113, storage = 42, bad_accept = 0, bad_reject = 0, worst = 51.59251501677403, gap = 6.4766845703125)
+(T = Float32, variable_dt = true, accepted = 277, rejected = 113, storage = 42, bad_accept = 0, bad_reject = 0, worst = 51.59251501677403, gap = 6.4766845703125)
+Test Summary:                    | Pass  Total   Time
+Transverse level and pulse sweep |   12     12  34.5s
+[testset] depth=2 seconds=12.1 compile=9.3 name=Initial Gauss and magnetic divergence across a uniform offset
+[testset] depth=2 seconds=4.0 compile=2.2 name=Oblique vacuum modes on a uniform electric field
+[testset] depth=3 seconds=12.0 compile=9.2 name=Float32 (5,) CIC()
+[testset] depth=3 seconds=11.6 compile=8.5 name=Float32 (5, 3) TSC()
+[testset] depth=3 seconds=16.8 compile=10.8 name=Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=8.8 compile=6.3 name=Float64 (5,) CIC()
+[testset] depth=3 seconds=10.0 compile=7.3 name=Float64 (5, 3) TSC()
+[testset] depth=3 seconds=10.1 compile=6.9 name=Float64 (5, 3, 3) PCS()
+[testset] depth=2 seconds=89.3 compile=62.9 name=Prescribed spectral intervals
+[testset] depth=3 seconds=4.1 compile=2.6 name=Oscillator Float32 (5,) TSC()
+[testset] depth=3 seconds=4.0 compile=2.4 name=Oscillator Float32 (5,) PCS()
+[testset] depth=3 seconds=2.9 compile=1.3 name=Oscillator Float32 (5, 3) CIC()
+[testset] depth=3 seconds=2.2 compile=2.1 name=Oscillator Float32 (5, 3) TSC()
+[testset] depth=3 seconds=4.2 compile=2.5 name=Oscillator Float32 (5, 3) PCS()
+[testset] depth=3 seconds=4.4 compile=2.5 name=Oscillator Float32 (5, 3, 3) TSC()
+[testset] depth=3 seconds=2.0 compile=2.0 name=Oscillator Float32 (5, 3, 3) PCS()
+[testset] depth=3 seconds=2.5 compile=1.5 name=Replay Float32 (5,)
+[testset] depth=3 seconds=4.5 compile=3.2 name=Replay Float32 (5, 3)
+[testset] depth=3 seconds=4.9 compile=3.3 name=Replay Float32 (5, 3, 3)
+[testset] depth=3 seconds=1.7 compile=1.6 name=Represented endpoint defects Float32
+[testset] depth=3 seconds=9.3 compile=8.3 name=Signed constant mode Float32
+[testset] depth=3 seconds=3.2 compile=2.4 name=Atomic rejection Float32
+[testset] depth=3 seconds=3.9 compile=2.3 name=Oscillator Float64 (5,) TSC()
+[testset] depth=3 seconds=3.8 compile=2.3 name=Oscillator Float64 (5,) PCS()
+[testset] depth=3 seconds=1.8 compile=1.8 name=Oscillator Float64 (5, 3) TSC()
+[testset] depth=3 seconds=4.1 compile=2.5 name=Oscillator Float64 (5, 3) PCS()
+[testset] depth=3 seconds=2.3 compile=0.6 name=Oscillator Float64 (5, 3, 3) CIC()
+[testset] depth=3 seconds=4.3 compile=2.6 name=Oscillator Float64 (5, 3, 3) TSC()
+[testset] depth=3 seconds=2.0 compile=1.9 name=Oscillator Float64 (5, 3, 3) PCS()
+[testset] depth=3 seconds=2.5 compile=1.3 name=Replay Float64 (5,)
+[testset] depth=3 seconds=5.1 compile=3.2 name=Replay Float64 (5, 3)
+[testset] depth=3 seconds=4.5 compile=3.2 name=Replay Float64 (5, 3, 3)
+[testset] depth=3 seconds=1.6 compile=1.4 name=Represented endpoint defects Float64
+[testset] depth=3 seconds=7.6 compile=7.3 name=Signed constant mode Float64
+[testset] depth=3 seconds=2.7 compile=2.2 name=Atomic rejection Float64
+[testset] depth=2 seconds=112.6 compile=79.4 name=Coupled CUDA spectral midpoint PIC
+[testset] depth=2 seconds=6.6 compile=5.5 name=Integrated continuity beside a uniform stream
+[testset] depth=1 seconds=228.1 compile=162.5 name=device/cuda_implicit_em.jl
+[testset] depth=2 seconds=2.6 compile=2.0 name=Both Maxwell curls resolve a small signal on another line
+[testset] depth=1 seconds=2.9 compile=2.3 name=device/cuda_implicit_em_curls.jl
+[testset] depth=2 seconds=6.3 compile=3.8 name=Longitudinal derivatives on different transverse levels
+[testset] depth=1 seconds=6.3 compile=3.8 name=device/cuda_implicit_em_lines.jl
+[testset] depth=1 seconds=1.9 compile=1.3 name=device/cuda_implicit_em_publication.jl
+[testset] depth=2 seconds=68.5 compile=61.0 name=Common implicit particle and Maxwell substeps
+[testset] depth=1 seconds=70.6 compile=63.0 name=device/cuda_implicit_em_substeps.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Directed endpoint bounds Float64, sign -1
+[testset] depth=2 seconds=1.5 compile=1.5 name=Three-component implicit Maxwell block on (9,), Float64
+[testset] depth=2 seconds=2.0 compile=2.0 name=Three-component implicit Maxwell block on (9, 7), Float64
+[testset] depth=2 seconds=1.9 compile=1.9 name=Three-component implicit Maxwell block on (9, 7, 5), Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=Orthogonal charge increments on (3, 3) in Float32
+[testset] depth=1 seconds=15.2 compile=15.0 name=device/cuda_spectral_maxwell.jl
+[testset] depth=0 seconds=325.6 compile=248.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6275   6275  5m25.6s
+(n = (5,), T = Float64, order = 1, variable = false, n_sub = 1, liminit = 0.09375, lims = [2.8125, 1.0, 0.2265625, 0.0625, 0.435546875, 0.177001953125, 0.07958602905273438])
+(n = (5,), T = Float64, order = 1, variable = true, n_sub = 1, liminit = 0.09375, lims = [13.03125, 2.0, 0.125, 0.046875, 1.953125, 0.160125732421875, 0.3627815246582031])
+(n = (5, 3), T = Float64, order = 2, variable = false, n_sub = 1, liminit = 0.125, lims = [0.5, 2.0, 0.07421875, 0.078125, 0.046875, 0.05413818359375, 0.034793853759765625])
+(n = (5, 3), T = Float64, order = 2, variable = true, n_sub = 1, liminit = 0.125, lims = [2.0625, 2.0, 0.0625, 0.0625, 0.14453125, 0.050201416015625, 0.028041839599609375])
+(n = (5, 3, 3), T = Float64, order = 3, variable = false, n_sub = 1, liminit = 0.2265625, lims = [0.1875, 4.0, 0.05078125, 0.125, 0.021484375, 0.0334930419921875, 0.09246826171875])
+(n = (5, 3, 3), T = Float64, order = 3, variable = true, n_sub = 1, liminit = 0.2265625, lims = [21.9755859375, 4.0, 0.078125, 0.125, 0.5322265625, 0.0601043701171875, 0.951416015625])
+(n = (5,), T = Float32, order = 1, variable = false, n_sub = 1, liminit = 0.02437134913634509, lims = [0.760317305335775, 0.024736478924751282, 0.02103980054380372, 0.008218660077545792, 0.10292741718149045, 0.009931402135180178, 0.025783325495261522])
+(n = (5,), T = Float32, order = 1, variable = true, n_sub = 1, liminit = 0.02437134913634509, lims = [1.451913629192859, 0.05671537667512894, 0.0312282657250762, 0.010745850042439997, 0.1969060963456286, 0.014748773545818494, 0.04774454655320426])
+(n = (5, 3), T = Float32, order = 2, variable = false, n_sub = 1, liminit = 0.012499999953433871, lims = [0.16548610455356538, 0.005171440767298918, 0.01911035884404555, 0.011180786328623071, 0.011422408033467946, 0.005153297561719228, 0.00220551151707582])
+(n = (5, 3), T = Float32, order = 2, variable = true, n_sub = 1, liminit = 0.012499999953433871, lims = [0.320286036352627, 0.01164570264518261, 0.02149803255451843, 0.011978787515545264, 0.02076202875286981, 0.0062549506668574395, 0.0007505722479663746])
+(n = (5, 3, 3), T = Float32, order = 3, variable = false, n_sub = 1, liminit = 0.014999903622083366, lims = [0.04361632512882352, 0.0029869619756937027, 0.011220771528314799, 0.01923041249392554, 0.003307819351903163, 0.0010351778583981286, 0.005934884139776386])
+(n = (5, 3, 3), T = Float32, order = 3, variable = true, n_sub = 1, liminit = 0.014999903622083366, lims = [0.05412449932191521, 0.004146036691963673, 0.009553502895869315, 0.02209916670108214, 0.002342770829272922, 0.0009170904583015727, 0.0025907826560001013])
+Test Summary:                                 | Pass  Total   Time
+Independent matrix solve and midpoint gathers |  372    372  25.3s
+(n = (5,), T = Float64, order = 1, variable = false, n_sub = 3, liminit = 0.09375, lims = [0.25, 1.0, 0.109375, 0.046875, 0.0546875, 0.086669921875, 0.024127483367919922])
+(n = (5,), T = Float64, order = 1, variable = true, n_sub = 3, liminit = 0.09375, lims = [27.84375, 2.0, 0.234375, 0.046875, 4.2890625, 0.26800537109375, 0.1268470287322998])
+(n = (5, 3), T = Float64, order = 2, variable = false, n_sub = 3, liminit = 0.125, lims = [9.125, 2.0, 0.15625, 0.0625, 0.6513671875, 0.140380859375, 0.15034866333007812])
+(n = (5, 3), T = Float64, order = 2, variable = true, n_sub = 3, liminit = 0.125, lims = [27.71875, 2.0, 0.15625, 0.0625, 1.9658203125, 0.140380859375, 0.4626960754394531])
+(n = (5, 3, 3), T = Float64, order = 3, variable = false, n_sub = 3, liminit = 0.2265625, lims = [1.28125, 4.0, 0.0625, 0.125, 0.03466796875, 0.0385284423828125, 0.07733917236328125])
+(n = (5, 3, 3), T = Float64, order = 3, variable = true, n_sub = 3, liminit = 0.2265625, lims = [1.3125, 4.0, 0.0625, 0.125, 0.0380859375, 0.0385284423828125, 0.07015228271484375])
+(n = (5,), T = Float32, order = 1, variable = false, n_sub = 3, liminit = 0.02437134913634509, lims = [0.06352678220719099, 0.0007377825677394867, 0.02025991666596383, 0.014476800803095102, 0.00837453338317573, 0.009819306302544966, 0.0034100207235061575])
+(n = (5,), T = Float32, order = 1, variable = true, n_sub = 3, liminit = 0.02437134913634509, lims = [0.061372722033411264, 0.00120602548122406, 0.021017848514020443, 0.014476800803095102, 0.011726895711035468, 0.010660740385819809, 0.0018834272357750592])
+(n = (5, 3), T = Float32, order = 2, variable = false, n_sub = 3, liminit = 0.012499999953433871, lims = [0.030237800907343626, 0.0009417653709533624, 0.015810862591024488, 0.012168360291980207, 0.004492428131925408, 0.005314926422133343, 0.0018833759949110629])
+(n = (5, 3), T = Float32, order = 2, variable = true, n_sub = 3, liminit = 0.012499999953433871, lims = [0.03288280847482383, 0.0010665282607078552, 0.023517189372796565, 0.01140043479972519, 0.004062627795065055, 0.005207769994931912, 0.002164323142967106])
+(n = (5, 3, 3), T = Float32, order = 3, variable = false, n_sub = 3, liminit = 0.014999903622083366, lims = [0.030831424053758383, 0.0009722039103507996, 0.009794480254640803, 0.020221496874000877, 0.002817638553096913, 0.0010119008310209162, 0.0031225605027955794])
+(n = (5, 3, 3), T = Float32, order = 3, variable = true, n_sub = 3, liminit = 0.014999903622083366, lims = [0.030050936387851834, 0.0011460743844509125, 0.010478341515408829, 0.024508882488589734, 0.002817638553096913, 0.0012915513015789263, 0.0036614793574543114])
+Test Summary:                                 | Pass  Total   Time
+Independent dense solve for the final substep |  372    372  41.7s
+(n = (9,), T = Float32, variable_dt = false, n_sub = 2, continuum = (0.09517067909120289, 0.09517057419968616, 0.09517089069902324), cayley = (8.123130143251497e-8, 1.4922051263272857e-7, 4.275545986819059e-7), drift = 5.465984442842853e-9)
+(n = (9,), T = Float32, variable_dt = false, n_sub = 4, continuum = (0.02567650397070346, 0.025676403622940682, 0.02567669271649932), cayley = (8.968768146787806e-8, 1.5638674078992908e-7, 3.6180418227507856e-7), drift = 1.3675257592993262e-9)
+(n = (9,), T = Float32, variable_dt = false, n_sub = 8, continuum = (0.0065506220990010945, 0.006550633585095947, 0.00655063132400201), cayley = (1.4808109687867835e-7, 1.3351509038312375e-7, 1.7221613813242186e-7), drift = 1.7528236084807247e-8)
+(n = (9,), T = Float32, variable = false, j = 1, orders = (1.8900683823288207, 1.970744955139619))
+(n = (9,), T = Float32, variable = false, j = 2, orders = (1.890072430561607, 1.970736787181644))
+(n = (9,), T = Float32, variable = false, j = 3, orders = (1.8900609850047358, 1.9707535285360291))
+(n = (9,), T = Float32, variable_dt = true, n_sub = 2, continuum = (0.043576268823094365, 0.043576271890458505, 0.04357631053044589), cayley = (8.845008355048085e-8, 1.2245269309632339e-7, 1.1771922525501604e-7), drift = 1.5810242559588517e-8)
+(n = (9,), T = Float32, variable_dt = true, n_sub = 4, continuum = (0.011372300431806703, 0.011372000096302211, 0.011372154879130602), cayley = (2.6852493664294405e-7, 3.4783122226965977e-7, 7.292432415110116e-7), drift = 2.351551253720885e-8)
+(n = (9,), T = Float32, variable_dt = true, n_sub = 8, continuum = (0.0028749356243010895, 0.002874948674600428, 0.002874903819402601), cayley = (2.4139104005339217e-7, 2.555450757837855e-7, 2.459707695669939e-7), drift = 4.097664696445236e-8)
+(n = (9,), T = Float32, variable = true, j = 1, orders = (1.9380185547974875, 1.9839225609093045))
+(n = (9,), T = Float32, variable = true, j = 2, orders = (1.938056757547278, 1.9838779108488724))
+(n = (9,), T = Float32, variable = true, j = 3, orders = (1.9380384006117117, 1.9839200562799744))
+(n = (9, 9), T = Float32, variable_dt = false, n_sub = 2, continuum = (0.09517067909120289, 0.09517057419968616, 0.09517089069902324), cayley = (8.123130143251497e-8, 1.4922051263272857e-7, 4.275545986819059e-7), drift = 5.465983998753643e-9)
+(n = (9, 9), T = Float32, variable_dt = false, n_sub = 4, continuum = (0.02567650397070346, 0.025676403622940682, 0.02567669271649932), cayley = (8.968768146787806e-8, 1.5638674078992908e-7, 3.6180418227507856e-7), drift = 1.3675253152101163e-9)
+(n = (9, 9), T = Float32, variable_dt = false, n_sub = 8, continuum = (0.0065506220990010945, 0.006550633585095947, 0.00655063132400201), cayley = (1.4808109687867835e-7, 1.3351509038312375e-7, 1.7221613813242186e-7), drift = 1.752823575174034e-8)
+(n = (9, 9), T = Float32, variable = false, j = 1, orders = (1.8900683823288207, 1.970744955139619))
+(n = (9, 9), T = Float32, variable = false, j = 2, orders = (1.890072430561607, 1.970736787181644))
+(n = (9, 9), T = Float32, variable = false, j = 3, orders = (1.8900609850047358, 1.9707535285360291))
+(n = (9, 9), T = Float32, variable_dt = true, n_sub = 2, continuum = (0.043576268823094365, 0.043576271890458505, 0.04357631053044589), cayley = (8.845008355048085e-8, 1.2245269309632339e-7, 1.1771922525501604e-7), drift = 1.5810242004477004e-8)
+(n = (9, 9), T = Float32, variable_dt = true, n_sub = 4, continuum = (0.011372300431806703, 0.011372000096302211, 0.011372154879130602), cayley = (2.6852493664294405e-7, 3.4783122226965977e-7, 7.292432415110116e-7), drift = 2.3515512204141942e-8)
+(n = (9, 9), T = Float32, variable_dt = true, n_sub = 8, continuum = (0.0028749356243010895, 0.002874948674600428, 0.002874903819402601), cayley = (2.4139104005339217e-7, 2.555450757837855e-7, 2.459707695669939e-7), drift = 4.097664718649696e-8)
+(n = (9, 9), T = Float32, variable = true, j = 1, orders = (1.9380185547974875, 1.9839225609093045))
+(n = (9, 9), T = Float32, variable = true, j = 2, orders = (1.938056757547278, 1.9838779108488724))
+(n = (9, 9), T = Float32, variable = true, j = 3, orders = (1.9380384006117117, 1.9839200562799744))
+(n = (9, 9, 9), T = Float32, variable_dt = false, n_sub = 2, continuum = (0.09517067909120289, 0.09517057419968616, 0.09517089069902324), cayley = (8.123130143251497e-8, 1.4922051263272857e-7, 4.275545986819059e-7), drift = 5.465980223995359e-9)
+(n = (9, 9, 9), T = Float32, variable_dt = false, n_sub = 4, continuum = (0.02567650397070346, 0.025676403622940682, 0.02567669271649932), cayley = (8.968768146787806e-8, 1.5638674078992908e-7, 3.6180418227507856e-7), drift = 1.3675242049870917e-9)
+(n = (9, 9, 9), T = Float32, variable_dt = false, n_sub = 8, continuum = (0.0065506220990010945, 0.006550633585095947, 0.00655063132400201), cayley = (1.4808109687867835e-7, 1.3351509038312375e-7, 1.7221613813242186e-7), drift = 1.7528233642316593e-8)
+(n = (9, 9, 9), T = Float32, variable = false, j = 1, orders = (1.8900683823288207, 1.970744955139619))
+(n = (9, 9, 9), T = Float32, variable = false, j = 2, orders = (1.890072430561607, 1.970736787181644))
+(n = (9, 9, 9), T = Float32, variable = false, j = 3, orders = (1.8900609850047358, 1.9707535285360291))
+(n = (9, 9, 9), T = Float32, variable_dt = true, n_sub = 2, continuum = (0.043576268823094365, 0.043576271890458505, 0.04357631053044589), cayley = (8.845008355048085e-8, 1.2245269309632339e-7, 1.1771922525501604e-7), drift = 1.581024500207917e-8)
+(n = (9, 9, 9), T = Float32, variable_dt = true, n_sub = 4, continuum = (0.011372300431806703, 0.011372000096302211, 0.011372154879130602), cayley = (2.6852493664294405e-7, 3.4783122226965977e-7, 7.292432415110116e-7), drift = 2.351551431356569e-8)
+(n = (9, 9, 9), T = Float32, variable_dt = true, n_sub = 8, continuum = (0.0028749356243010895, 0.002874948674600428, 0.002874903819402601), cayley = (2.4139104005339217e-7, 2.555450757837855e-7, 2.459707695669939e-7), drift = 4.0976650961255245e-8)
+(n = (9, 9, 9), T = Float32, variable = true, j = 1, orders = (1.9380185547974875, 1.9839225609093045))
+(n = (9, 9, 9), T = Float32, variable = true, j = 2, orders = (1.938056757547278, 1.9838779108488724))
+(n = (9, 9, 9), T = Float32, variable = true, j = 3, orders = (1.9380384006117117, 1.9839200562799744))
+(n = (9,), T = Float64, variable_dt = false, n_sub = 2, continuum = (0.09517062947577438, 0.09517062947574893, 0.0951706294758171), cayley = (2.2254364449677427e-14, 1.5287216611794306e-14, 8.977843830474049e-14), drift = 4.440892098500626e-16)
+(n = (9,), T = Float64, variable_dt = false, n_sub = 4, continuum = (0.025676443479471178, 0.025676443479454733, 0.02567644347949695), cayley = (1.5366966619510933e-14, 1.008251590611972e-14, 5.6078485251943096e-14), drift = 0.0)
+(n = (9,), T = Float64, variable_dt = false, n_sub = 8, continuum = (0.006550642915897159, 0.006550642915886134, 0.00655064291591264), cayley = (9.605995809674355e-15, 5.6255085247236325e-15, 3.3728579444978263e-14), drift = 1.3322676295501878e-15)
+(n = (9,), T = Float64, variable = false, j = 1, orders = (1.8900710290537384, 1.970736971631299))
+(n = (9,), T = Float64, variable = false, j = 2, orders = (1.8900710290542764, 1.9707369716328031))
+(n = (9,), T = Float64, variable = false, j = 3, orders = (1.890071029052938, 1.9707369716293377))
+(n = (9,), T = Float64, variable_dt = true, n_sub = 2, continuum = (0.04357627895009153, 0.04357627895007652, 0.043576278950125044), cayley = (1.3708557190803449e-14, 8.441300965036305e-15, 5.949473071666732e-14), drift = 4.440892098500626e-16)
+(n = (9,), T = Float64, variable_dt = true, n_sub = 4, continuum = (0.011372032796836599, 0.011372032796319898, 0.011372032796428296), cayley = (4.916014332333006e-13, 4.574663085872347e-13, 1.0078986966653258e-12), drift = 4.440892098500626e-16)
+(n = (9,), T = Float64, variable_dt = true, n_sub = 8, continuum = (0.0028748814108195664, 0.002874881410816272, 0.002874881410819181), cayley = (3.420135685938544e-15, 2.155948832596968e-15, 5.383124312293884e-15), drift = 1.5543122344752192e-15)
+(n = (9,), T = Float64, variable = true, j = 1, orders = (1.9380528427652375, 1.983915813788233))
+(n = (9,), T = Float64, variable = true, j = 2, orders = (1.9380528428302912, 1.9839158137243353))
+(n = (9,), T = Float64, variable = true, j = 3, orders = (1.938052842818146, 1.9839158137366273))
+(n = (9, 9), T = Float64, variable_dt = false, n_sub = 2, continuum = (0.09517062947577724, 0.09517062947574906, 0.09517062947581817), cayley = (2.547157468020676e-14, 1.5440381581282842e-14, 9.089928577801347e-14), drift = 2.220446049250313e-16)
+(n = (9, 9), T = Float64, variable_dt = false, n_sub = 4, continuum = (0.025676443479473596, 0.025676443479454854, 0.025676443479498674), cayley = (1.7594145321367067e-14, 1.0163571556610104e-14, 5.767492648663836e-14), drift = 0.0)
+(n = (9, 9), T = Float64, variable_dt = false, n_sub = 8, continuum = (0.006550642915898793, 0.006550642915887587, 0.00655064291591435), cayley = (1.063270421160412e-14, 5.1964307841667465e-15, 3.573788448741865e-14), drift = 3.552713678800501e-15)
+(n = (9, 9), T = Float64, variable = false, j = 1, orders = (1.8900710290536455, 1.970736971631075))
+(n = (9, 9), T = Float64, variable = false, j = 2, orders = (1.8900710290542715, 1.97073697163249))
+(n = (9, 9), T = Float64, variable = false, j = 3, orders = (1.890071029052857, 1.9707369716290577))
+(n = (9, 9), T = Float64, variable_dt = true, n_sub = 2, continuum = (0.04357627895009351, 0.04357627895007646, 0.043576278950125745), cayley = (1.5299969967960428e-14, 8.64215649095976e-15, 6.071334707361155e-14), drift = 3.3306690738754696e-16)
+(n = (9, 9), T = Float64, variable_dt = true, n_sub = 4, continuum = (0.011372032796839505, 0.011372032796320795, 0.01137203279642935), cayley = (4.943495137001218e-13, 4.577574073182016e-13, 1.0096304431711715e-12), drift = 2.220446049250313e-16)
+(n = (9, 9), T = Float64, variable_dt = true, n_sub = 8, continuum = (0.002874881410820222, 0.0028748814108176097, 0.0028748814108200643), cayley = (4.352584022962493e-15, 2.6072275738323163e-15, 6.5747485485166655e-15), drift = 2.7755575615628914e-15)
+(n = (9, 9), T = Float64, variable = true, j = 1, orders = (1.9380528427649344, 1.9839158137882724))
+(n = (9, 9), T = Float64, variable = true, j = 2, orders = (1.9380528428301753, 1.983915813723778))
+(n = (9, 9), T = Float64, variable = true, j = 3, orders = (1.9380528428180352, 1.983915813736318))
+(n = (9, 9, 9), T = Float64, variable_dt = false, n_sub = 2, continuum = (0.09517062947577841, 0.09517062947574939, 0.09517062947581897), cayley = (2.5592988695467385e-14, 1.5955897675622392e-14, 9.163985613268432e-14), drift = 4.551914400963142e-15)
+(n = (9, 9, 9), T = Float64, variable_dt = false, n_sub = 4, continuum = (0.025676443479474783, 0.025676443479455132, 0.025676443479499076), cayley = (1.9314131666846867e-14, 1.0264729093027479e-14, 5.82741239028993e-14), drift = 1.5543122344752192e-15)
+(n = (9, 9, 9), T = Float64, variable_dt = false, n_sub = 8, continuum = (0.006550642915899053, 0.006550642915887165, 0.006550642915914763), cayley = (1.132483819711665e-14, 5.1899502696770015e-15, 3.647086438650435e-14), drift = 3.4416913763379853e-15)
+(n = (9, 9, 9), T = Float64, variable = false, j = 1, orders = (1.8900710290535967, 1.9707369716310843))
+(n = (9, 9, 9), T = Float64, variable = false, j = 2, orders = (1.890071029054261, 1.9707369716325984))
+(n = (9, 9, 9), T = Float64, variable = false, j = 3, orders = (1.8900710290528466, 1.9707369716289895))
+(n = (9, 9, 9), T = Float64, variable_dt = true, n_sub = 2, continuum = (0.043576278950094034, 0.04357627895007692, 0.0435762789501274), cayley = (1.6345936919879677e-14, 8.487858890588914e-15, 6.217590772150919e-14), drift = 1.9984014443252818e-15)
+(n = (9, 9, 9), T = Float64, variable_dt = true, n_sub = 4, continuum = (0.01137203279683998, 0.011372032796320798, 0.011372032796429602), cayley = (4.949841826561085e-13, 4.578878379462764e-13, 1.0095572629834653e-12), drift = 8.881784197001252e-16)
+(n = (9, 9, 9), T = Float64, variable_dt = true, n_sub = 8, continuum = (0.0028748814108212994, 0.002874881410817922, 0.002874881410820794), cayley = (5.324561265766985e-15, 2.8514391662988455e-15, 8.11199189365513e-15), drift = 8.215650382226158e-15)
+(n = (9, 9, 9), T = Float64, variable = true, j = 1, orders = (1.9380528427648915, 1.9839158137877921))
+(n = (9, 9, 9), T = Float64, variable = true, j = 2, orders = (1.9380528428301904, 1.9839158137236217))
+(n = (9, 9, 9), T = Float64, variable = true, j = 3, orders = (1.9380528428180583, 1.9839158137359836))
+Test Summary:                               | Pass  Total   Time
+Coupled circular waves with common substeps |  432    432  25.9s
+(T = Float32, n = (9, 9, 9), n_sub = 1, trace = (kernels = 93, bytes = 3896, copies = [("[copy device to pageable memory]", 72) => 4, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0022875, 82703.0, 0.0, 2.0), data = [(0.0022317, 82719, 0, 2), (0.0020617, 82287, 0, 2), (0.0020898, 83375, 0, 2), (0.0028497, 82703, 0, 2), (0.0037561, 82335, 0, 2), (0.0030302, 82719, 0, 2), (0.0035403, 81935, 0, 2), (0.0028034, 82687, 0, 2), (0.0022875, 82703, 0, 2), (0.0022029, 81519, 0, 2), (0.0018866, 81919, 0, 2), (0.0023036, 83103, 0, 2), (0.0020035, 82735, 0, 2), (0.0040239, 83023, 0, 2), (0.0019752, 82687, 0, 2)])
+(T = Float32, n = (17, 17, 17), n_sub = 1, trace = (kernels = 93, bytes = 3896, copies = [("[copy device to pageable memory]", 72) => 4, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0031772, 83087.0, 0.0, 2.0), data = [(0.0088263, 83263, 0, 2), (0.0103464, 83119, 0, 2), (0.0080905, 83135, 0, 2), (0.0029924, 83135, 0, 2), (0.0029764, 83135, 0, 2), (0.0027518, 83087, 0, 2), (0.0030021, 83407, 0, 2), (0.0034017, 82719, 0, 2), (0.0029222, 83087, 0, 2), (0.00337, 82735, 0, 2), (0.0033372, 82687, 0, 2), (0.002991, 82735, 0, 2), (0.0031772, 83087, 0, 2), (0.0030117, 83407, 0, 2), (0.0033207, 82687, 0, 2)])
+(T = Float32, n = (9, 9, 9), n_sub = 2, trace = (kernels = 164, bytes = 7712, copies = [("[copy device to pageable memory]", 72) => 7, ("[copy device to pageable memory]", 3600) => 2, ("[copy pageable to device memory]", 8) => 1]), med = (0.0045092, 140139.0, 0.0, 2.0), data = [(0.005148, 139723, 0, 2), (0.0042222, 140171, 0, 2), (0.0044017, 140075, 0, 2), (0.0046058, 139739, 0, 2), (0.0047288, 140555, 0, 2), (0.0049298, 139739, 0, 2), (0.0041372, 140459, 0, 2), (0.0040917, 140539, 0, 2), (0.0039166, 139771, 0, 2), (0.0047341, 139739, 0, 2), (0.0045092, 140843, 0, 2), (0.0046338, 140139, 0, 2), (0.0039387, 139803, 0, 2), (0.0049399, 140155, 0, 2), (0.0041618, 140443, 0, 2)])
+(T = Float32, n = (17, 17, 17), n_sub = 2, trace = (kernels = 164, bytes = 7712, copies = [("[copy device to pageable memory]", 72) => 7, ("[copy device to pageable memory]", 3600) => 2, ("[copy pageable to device memory]", 8) => 1]), med = (0.0062785, 140587.0, 0.0, 2.0), data = [(0.0279262, 140571, 0, 2), (0.0292795, 140811, 0, 2), (0.020696, 140619, 0, 2), (0.0205471, 140587, 0, 2), (0.00693, 140171, 0, 2), (0.0060522, 140811, 0, 2), (0.0067399, 140123, 0, 2), (0.0063085, 140651, 0, 2), (0.0054816, 140827, 0, 2), (0.0052882, 140539, 0, 2), (0.004927, 140171, 0, 2), (0.0062134, 140571, 0, 2), (0.0060623, 140379, 0, 2), (0.0062785, 140587, 0, 2), (0.005832, 140619, 0, 2)])
+(T = Float32, n = (9, 9, 9), n_sub = 4, trace = (kernels = 306, bytes = 15344, copies = [("[copy device to pageable memory]", 72) => 13, ("[copy device to pageable memory]", 3600) => 4, ("[copy pageable to device memory]", 8) => 1]), med = (0.0083223, 232433.0, 0.0, 2.0), data = [(0.0074879, 231497, 0, 2), (0.0081162, 231289, 0, 2), (0.0069086, 231657, 0, 2), (0.0063625, 233577, 0, 2), (0.0068586, 232425, 0, 2), (0.0065489, 232489, 0, 2), (0.0083457, 233081, 0, 2), (0.0090136, 232433, 0, 2), (0.0094258, 234313, 0, 2), (0.0099972, 233673, 0, 2), (0.0090016, 234409, 0, 2), (0.0380906, 234089, 0, 2), (0.0084151, 232425, 0, 2), (0.0083223, 229593, 0, 2), (0.0080275, 232009, 0, 2)])
+(T = Float32, n = (17, 17, 17), n_sub = 4, trace = (kernels = 306, bytes = 15344, copies = [("[copy device to pageable memory]", 72) => 13, ("[copy device to pageable memory]", 3600) => 4, ("[copy pageable to device memory]", 8) => 1]), med = (0.0095708, 233929.0, 0.0, 2.0), data = [(0.0095708, 234073, 0, 2), (0.0089567, 233929, 0, 2), (0.0091615, 233225, 0, 2), (0.0093717, 234393, 0, 2), (0.0110971, 233625, 0, 2), (0.0089234, 233945, 0, 2), (0.0089591, 233609, 0, 2), (0.0092575, 232817, 0, 2), (0.0095891, 234057, 0, 2), (0.0096937, 233913, 0, 2), (0.0094232, 233289, 0, 2), (0.0100074, 234329, 0, 2), (0.0141597, 233625, 0, 2), (0.0343652, 234361, 0, 2), (0.0343402, 234073, 0, 2)])
+(T = Float64, n = (9, 9, 9), n_sub = 1, trace = (kernels = 117, bytes = 4040, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0029646, 87423.0, 0.0, 2.0), data = [(0.0189062, 88207, 0, 2), (0.0204245, 88239, 0, 2), (0.018328, 88543, 0, 2), (0.02042, 88239, 0, 2), (0.0064705, 87407, 0, 2), (0.0027396, 87423, 0, 2), (0.0027126, 87455, 0, 2), (0.0030513, 88791, 0, 2), (0.0035303, 88207, 0, 2), (0.0025744, 87407, 0, 2), (0.0027128, 87423, 0, 2), (0.002608, 87039, 0, 2), (0.0026159, 87039, 0, 2), (0.0029386, 87039, 0, 2), (0.0029646, 87295, 0, 2)])
+(T = Float64, n = (17, 17, 17), n_sub = 1, trace = (kernels = 117, bytes = 4040, copies = [("[copy device to pageable memory]", 72) => 6, ("[copy device to pageable memory]", 3600) => 1, ("[copy pageable to device memory]", 8) => 1]), med = (0.0049187, 87727.0, 0.0, 2.0), data = [(0.0055052, 87007, 0, 2), (0.0038232, 87727, 0, 2), (0.0043867, 87839, 0, 2), (0.005323, 87855, 0, 2), (0.0044064, 87423, 0, 2), (0.0043867, 87055, 0, 2), (0.0049014, 87823, 0, 2), (0.0041597, 89175, 0, 2), (0.0055304, 88207, 0, 2), (0.0043898, 87807, 0, 2), (0.0051154, 87023, 0, 2), (0.0052245, 87439, 0, 2), (0.0057473, 87407, 0, 2), (0.0069956, 87743, 0, 2), (0.0049187, 87439, 0, 2)])
+(T = Float64, n = (9, 9, 9), n_sub = 2, trace = (kernels = 200, bytes = 7928, copies = [("[copy device to pageable memory]", 72) => 10, ("[copy device to pageable memory]", 3600) => 2, ("[copy pageable to device memory]", 8) => 1]), med = (0.0063518, 146715.0, 0.0, 2.0), data = [(0.0053135, 146971, 0, 2), (0.0063518, 146715, 0, 2), (0.0055863, 146347, 0, 2), (0.0055015, 146235, 0, 2), (0.0068239, 146955, 0, 2), (0.0075047, 147803, 0, 2), (0.0052064, 147403, 0, 2), (0.0061869, 150411, 0, 2), (0.006652, 148459, 0, 2), (0.0066833, 147467, 0, 2), (0.0070202, 146699, 0, 2), (0.0056439, 146315, 0, 2), (0.0070566, 145147, 0, 2), (0.0070053, 146555, 0, 2), (0.0053761, 146667, 0, 2)])
+(T = Float64, n = (17, 17, 17), n_sub = 2, trace = (kernels = 200, bytes = 7928, copies = [("[copy device to pageable memory]", 72) => 10, ("[copy device to pageable memory]", 3600) => 2, ("[copy pageable to device memory]", 8) => 1]), med = (0.0062966, 147659.0, 0.0, 2.0), data = [(0.0061039, 147611, 0, 2), (0.0067267, 147115, 0, 2), (0.0058914, 147243, 0, 2), (0.0059116, 147611, 0, 2), (0.0066992, 147675, 0, 2), (0.0062331, 147819, 0, 2), (0.0060029, 149179, 0, 2), (0.006152, 150539, 0, 2), (0.0231986, 149531, 0, 2), (0.0312285, 149915, 0, 2), (0.0154219, 148043, 0, 2), (0.0065889, 147195, 0, 2), (0.0063301, 147515, 0, 2), (0.0062966, 147259, 0, 2), (0.0060741, 147659, 0, 2)])
+(T = Float64, n = (9, 9, 9), n_sub = 4, trace = (kernels = 366, bytes = 15704, copies = [("[copy device to pageable memory]", 72) => 18, ("[copy device to pageable memory]", 3600) => 4, ("[copy pageable to device memory]", 8) => 1]), med = (0.0113384, 249257.0, 0.0, 2.0), data = [(0.0108398, 249257, 0, 2), (0.0148962, 248473, 0, 2), (0.010408, 248153, 0, 2), (0.012931, 247737, 0, 2), (0.0109343, 248873, 0, 2), (0.0113384, 248585, 0, 2), (0.0104731, 250793, 0, 2), (0.0112172, 251041, 0, 2), (0.0109844, 250105, 0, 2), (0.0119851, 248585, 0, 2), (0.0113512, 249305, 0, 2), (0.0097764, 247385, 0, 2), (0.0114202, 250185, 0, 2), (0.0131455, 250809, 0, 2), (0.0169714, 249817, 0, 2)])
+(T = Float64, n = (17, 17, 17), n_sub = 4, trace = (kernels = 366, bytes = 15704, copies = [("[copy device to pageable memory]", 72) => 18, ("[copy device to pageable memory]", 3600) => 4, ("[copy pageable to device memory]", 8) => 1]), med = (0.0111978, 250505.0, 0.0, 2.0), data = [(0.0125075, 250473, 0, 2), (0.012162, 249385, 0, 2), (0.0119367, 250793, 0, 2), (0.0119308, 250569, 0, 2), (0.011862, 250009, 0, 2), (0.0132114, 250185, 0, 2), (0.0110995, 253161, 0, 2), (0.010637, 251905, 0, 2), (0.0106268, 253609, 0, 2), (0.0109546, 250089, 0, 2), (0.0111978, 250441, 0, 2), (0.0117708, 250281, 0, 2), (0.0104988, 250505, 0, 2), (0.0107773, 250585, 0, 2), (0.0109142, 250841, 0, 2)])
+Test Summary:                              | Pass  Total   Time
+Work, transfers and warm device allocation |  102    102  32.7s
+(VERSION = v"1.13.5", cuda = v"6.6.0", cufft = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+Test Summary:       | Pass  Total   Time
+Common substep read |  504    504  31.7s
+Test Summary:        | Pass  Total   Time
+Common substep write |  180    180  30.3s

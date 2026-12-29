@@ -71,6 +71,27 @@ unchanged inventory. Zero checks the live state and leaves its last
 interval intact. The caller selects the sequence. The solver does
 not estimate a local time error.
 
+## Common particle and field substeps
+
+Set `n_sub` to a positive integer to solve the full coupled midpoint
+system several times in each call. For example, `dt = 1/8, n_sub = 3`
+runs three solves of duration `T(1/8) / 3`. With `variable_dt=true`
+the same count applies to each prescribed interval. The duration and
+half-kick bounds apply to the represented substep, and the full interval
+must also lie in the admitted duration range. Each solve has its own
+iteration budget, deposits the charge and both currents, checks the
+residuals and computes the signed work. Every solve uses the same GPU.
+The default `n_sub=1` keeps the original schedule and file formats.
+
+The clock adds each substep in grid precision. The counter increases
+once per completed positive call. A failed solve, including the final
+one, preserves the last published state and its replay data. The
+diagnostics for `n_sub > 1` include the full `interval`, `n_sub` and
+`substep_dt`. The currents, `latest`, work defects and snapshot
+`opening` describe only the final substep. Its midpoint is half a
+substep before the closing time. To obtain work for every substep,
+advance one solve per call.
+
 ## Equations and stopping tests
 
 The accepted state holds synchronized positions, velocities and
@@ -83,7 +104,7 @@ as Cartesian electrostatic PIC at both drift points. In Float64 the
 drift includes the rounding error of the velocity product. The current uses the
 midpoint cloud and velocity. The new charge uses the endpoint cloud.
 Signed integer bins sum the represented contributions before rounding
-to the grid precision. For exact replay, schemas 1–4 round the compensated
+to the grid precision. For exact replay, all schemas round the compensated
 cell coordinate to Float64 before subtracting the shape origin. A
 displacement below that spacing can remain in the position remainder
 without affecting the cloud.
@@ -249,6 +270,16 @@ restore preserves its earlier state. Files from other solvers are
 incompatible. A different device or transform implementation may
 produce different last bits and fail replay.
 
+For `n_sub > 1`, schema 5 covers fixed intervals and schema 6 covers
+prescribed intervals. Both store the count, the full interval clock
+and an additional `interval_opening` with the particle and field
+state at its start. Save and restore repeat all substeps and compare
+the final substep's opening and closing states, currents, work and
+residuals exactly. The destination must match both the count and
+the interval policy. Two additional particle and field banks retain
+the interval opening and alternate trial outputs. This storage stays
+constant as the substep count increases above one.
+
 Schema 2 retains the earlier fixed-step mean calculation, which
 rounded the sum before dividing. Both earlier formats must still
 meet the current integrated mean-current bound.
@@ -259,3 +290,6 @@ checks also apply. Files that violate either bound fail before
 publication. Reinitializing starts a new run with the current method.
 
 See the [coupled checks and wave study](../benchmark/measurements/cuda_implicit_em_2026_12_28/README.md#coupled-spectral-midpoint-pic-on-one-nvidia-device).
+The [common substep study](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/README.md)
+covers independent curl checks, signed work, wave phase, restart
+and device transfers.

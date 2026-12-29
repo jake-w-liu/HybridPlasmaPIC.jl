@@ -22,20 +22,25 @@ function _cpem_host_state(s, st::_CPEM{T}) where {T}
         :runtime,
     )
     variable = _cpem_variable(cfg)
+    split = st.n_sub > 1
     expected =
+        split ? (keys..., :relaxation, :interval, :spectral_mean, :interval_opening) :
         variable ? (keys..., :relaxation, :interval) :
         current ? (keys..., :relaxation, :spectral_mean) : legacy ? keys : (keys..., :relaxation)
     _ch_keys(s, expected)
+    schema_ok =
+        split ? s.schema === (variable ? 6 : 5) :
+        variable ? s.schema === 3 : (legacy || s.schema === 2 || current)
     s.integrator === :cuda_implicit_empic &&
-        (variable ? s.schema === 3 : (legacy || s.schema === 2 || current)) &&
-        (!current || s.spectral_mean === :single_round) &&
+        schema_ok &&
+        (!(current || split) || s.spectral_mean === :single_round) &&
         (legacy || (s.relaxation isa Float64 && 0.5 <= s.relaxation <= 1.0)) &&
         s.phase === :synchronized_integer &&
         typeof(s.configuration) === typeof(cfg) &&
         isequal(s.configuration, cfg) &&
         s.initialized === true ||
         throw(ArgumentError("CUDA implicit EM checkpoint configuration or phase differs"))
-    _cpem_clock(st, s.time, s.step, variable ? s.interval : _cpem_origin(T))
+    _cpem_clock(st, s.time, s.step, _cpem_interval(st) ? s.interval : _cpem_origin(T))
     _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("invalid CUDA implicit EM provenance"))
@@ -59,16 +64,22 @@ function _cpem_host_state(s, st::_CPEM{T}) where {T}
     if iszero(s.step)
         s.latest === nothing &&
             s.opening === nothing &&
+            (!split || s.interval_opening === nothing) &&
             all(a -> all(iszero, a), (s.fields.J..., s.fields.Jraw...)) ||
             throw(ArgumentError("invalid CUDA implicit EM initialization state"))
     else
         s.latest isa _CPEMReport && 1 <= s.latest.iterations <= cfg.max_iterations ||
             throw(ArgumentError("invalid CUDA implicit EM solve report"))
-        _ch_keys(s.opening, (:species, :fields, :offsets))
-        append!(arrays, state_arrays(s.opening, s.step > 1, true))
-        for (a, b) in zip(s.opening.species, s.species)
-            all(k -> isequal(getproperty(a, k), getproperty(b, k)), (:weight, :id, :tag)) ||
-                throw(ArgumentError("CUDA implicit EM marker inventory changed across a step"))
+        # The final substep can start with nonzero remainders even on the
+        # first call. Only the opening of the complete first interval is cold.
+        history = split ? (s.interval_opening, s.opening) : (s.opening,)
+        for (i, before) in enumerate(history)
+            _ch_keys(before, (:species, :fields, :offsets))
+            append!(arrays, state_arrays(before, s.step > 1 || i > 1, true))
+            for (a, b) in zip(before.species, s.species)
+                all(k -> isequal(getproperty(a, k), getproperty(b, k)), (:weight, :id, :tag)) ||
+                    throw(ArgumentError("CUDA implicit EM marker inventory changed across a step"))
+            end
         end
     end
     _CH._particle_arrays_overlap(arrays) &&
@@ -86,16 +97,25 @@ function _cpem_snapshot(st, rows)
         Jraw = map(Array, st.fields.Jraw),
     )
     offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
-    opening = if st.step > 0
+    function history(full)
+        iszero(st.step) && return nothing
         previous = map(st.species, st.motion) do ps, w
-            _ch_host_particle((; w.opening.x, w.opening.v, w.inventory..., ps.q, ps.m))
+            bank = full ? w.extra.start : w.opening
+            _ch_host_particle((; bank.x, bank.v, w.inventory..., ps.q, ps.m))
         end
-        before = map(m -> map(Array, m.offsets.opening), st.motion)
-        (; species = previous, fields = _cpem_host_fields(st.opening), offsets = before)
+        before = map(st.motion) do m
+            map(Array, full ? m.extra.start.offsets : m.offsets.opening)
+        end
+        f = full ? st.interval_opening : st.opening
+        return (; species = previous, fields = _cpem_host_fields(f), offsets = before)
     end
+    opening = history(false)
+    variable = _cpem_variable(st.configuration)
+    schema =
+        st.n_sub > 1 ? (variable ? 6 : 5) : variable ? 3 : (st.legacy ? 1 : st.rounded_sum ? 2 : 4)
     state = (;
         integrator = :cuda_implicit_empic,
-        schema = _cpem_variable(st.configuration) ? 3 : (st.legacy ? 1 : st.rounded_sum ? 2 : 4),
+        schema,
         phase = :synchronized_integer,
         st.configuration,
         st.initialized,
@@ -109,8 +129,9 @@ function _cpem_snapshot(st, rows)
         runtime = _ch_runtime(st),
     )
     st.legacy || (state = (; state..., st.relaxation))
-    _cpem_variable(st.configuration) && (state = (; state..., st.interval))
-    state.schema == 4 && (state = (; state..., spectral_mean = :single_round))
+    _cpem_interval(st) && (state = (; state..., st.interval))
+    schema >= 4 && (state = (; state..., spectral_mean = :single_round))
+    st.n_sub > 1 && (state = (; state..., interval_opening = history(true)))
     _cpem_host_state(state, st)
     return state
 end
@@ -122,7 +143,7 @@ function _cpem_replay(st::_CPEM{T,P}, s) where {T,P}
     _cpem_host_state(s, st)
     cfg = st.configuration
     D = length(cfg.n)
-    opening = s.step > 0 ? s.opening : s
+    opening = iszero(s.step) ? s : st.n_sub > 1 ? s.interval_opening : s.opening
     rows = P[
         _CH.ParticleSet{D,T}(
             map(_ch_device_vector, r.x),
@@ -140,6 +161,7 @@ function _cpem_replay(st::_CPEM{T,P}, s) where {T,P}
         rows;
         dt = cfg.dt,
         variable_dt = _cpem_variable(cfg),
+        n_sub = st.n_sub,
         c = cfg.c,
         shape = st.shape,
         background_charge = cfg.background_charge,
@@ -174,14 +196,13 @@ function _cpem_replay(st::_CPEM{T,P}, s) where {T,P}
             throw(ArgumentError("CUDA implicit EM response differs from the marker inventory"))
         fresh.initialized = true
         if s.step > 0
-            h = _cpem_variable(cfg) ? s.interval.dt : cfg.dt
+            h = _cpem_interval(st) ? s.interval.dt : cfg.dt
             fresh.time =
-                _cpem_variable(cfg) ? s.interval.start :
+                _cpem_interval(st) ? s.interval.start :
                 _CH._fixed_step_replayed_time(cfg.dt, s.step - 1)
             fresh.step = s.step - 1
-            # The interval before the opening is not part of the file.
-            trial = _cpem_stage(fresh, _cpem_propose!(fresh, h))
-            _cpem_publish!(fresh, trial, _CH._validated_step_clock(fresh.time, fresh.step, h)..., h)
+            # Recompute all internal solves, including the penultimate state.
+            _cpem_publish!(fresh, _cpem_advance(fresh, h), h)
         end
         actual = _cpem_snapshot(fresh, rows)
         isequal(actual, (; s..., runtime = actual.runtime)) ||
@@ -212,6 +233,10 @@ function _CH.cuda_implicit_em_host_diagnostics(st::_CPEM, rows::AbstractVector =
             (k - p, p - u, u - j, j + f)
         end
         d = (; st.time, st.step, latest = report, defects)
+        if st.n_sub > 1
+            h = iszero(st.step) ? st.interval.dt : _cpem_fast(st.interval.dt, st.n_sub)
+            return (; d..., st.interval, st.n_sub, substep_dt = h)
+        end
         return _cpem_variable(st.configuration) ? (; d..., st.interval) : d
     end
 end
@@ -247,6 +272,7 @@ function _cpem_restore!(st, rows, read_state)
             ps.x, ps.v, ps.weight, ps.id, ps.tag = p.x, p.v, p.weight, p.id, p.tag
         end
         st.fields, st.opening, st.candidate = temp.fields, temp.opening, temp.candidate
+        st.interval_opening, st.alternate = temp.interval_opening, temp.alternate
         st.motion, st.bindings = temp.motion, temp.bindings
         st.legacy, st.relaxation = temp.legacy, temp.relaxation
         st.rounded_sum = temp.rounded_sum

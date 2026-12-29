@@ -2374,6 +2374,17 @@ replay. The 6,221 passing assertions per CUDA version include exact
 discrete replay of all 1,547 position and velocity pairs. Two initial
 unrounded displacement misses are recorded separately.
 
+### A228 continued, December 29, 2026. Coupled CUDA substeps
+
+[Three complete midpoint solves](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/README.md)
+reproduced separate calls exactly, including charged multi-turn
+paths. The last of three solves could fail without altering the
+prior publication. Both runtimes passed 6,275 registered checks,
+744 dense checks and 432 wave checks apiece. Each reported zero
+device allocation on 180 warm advances. The work record still
+crosses the host boundary once per solve. A232 separately found a
+longitudinal issue where lines at very different levels share an FFT.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

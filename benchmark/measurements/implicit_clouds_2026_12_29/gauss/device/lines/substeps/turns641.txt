@@ -1,0 +1,7 @@
+(VERSION = v"1.13.5", cuda = v"6.4.1", cufft = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+(T = Float32, variable = false, peak_errors = (0.025324210029793903, 0.009759290340298321, 0.025773217232199386, 0.03470414911862463, 0.011736717802705243, 7.049047484883715, 0.0034201256930828094, 0.04446179373189807))
+(T = Float32, variable = true, peak_errors = (0.025324210029793903, 0.008229900815422297, 0.03444444638444111, 0.03470414911862463, 0.008015842991881073, 7.677813017104199, 0.0034201256930828094, 0.04446179373189807))
+(T = Float64, variable = false, peak_errors = (0.0625, 0.037109375, 0.11083984375, 0.09375, 0.041015625, 16.03997802734375, 0.0, 0.125))
+(T = Float64, variable = true, peak_errors = (0.05859375, 0.03125, 0.1142578125, 0.0625, 0.03125, 15.922698974609375, 0.01953125, 0.21875))
+Test Summary:                                   | Pass  Total   Time
+Charged turns and represented endpoint balances |  248    248  46.3s

@@ -38,11 +38,11 @@ function controls(T, D, level_axis, pulse_axis)
     st = init!(cuda_implicit_empic(n, L, vacuum(T, D); dt = 1))
     component = 6 - level_axis - pulse_axis
     level = T(eps(T) / eps(Float64))
-    for field in (st.fields.E, st.fields.B), sign in (-1, 1), divisor in (32, 8)
+    for field in (st.fields.E, st.fields.B), sign in (-1, 1), divisor in (32, 8), line in (1, 2)
         pulse = sign * eps(T) / divisor
         a = zeros(T, n)
         for I in CartesianIndices(n)
-            a[I] = I[level_axis] == 1 ? level : I[pulse_axis] == 1 ? pulse : 0
+            a[I] = I[level_axis] == line ? level : I[pulse_axis] == 1 ? pulse : 0
         end
         copyto!(field[component], a)
         @test step!(st; dt = 0) === st

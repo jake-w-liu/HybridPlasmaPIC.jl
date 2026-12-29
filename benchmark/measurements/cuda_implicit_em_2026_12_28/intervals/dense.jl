@@ -37,7 +37,7 @@ function direct(n, L)
     return (; div, curl, L0, P)
 end
 vec64(fields) = Float64.(vcat(vec.(fields)...))
-function control(n, T, order, variable)
+function control(n, T, order, variable; n_sub = 1)
     D = length(n)
     N = prod(n)
     dx = ntuple(i -> T((3 + i) / 4), D)
@@ -68,6 +68,7 @@ function control(n, T, order, variable)
         [dev(p), dev(f)];
         dt = initdt,
         variable_dt = variable,
+        n_sub,
         c,
         E = map(dev, e),
         B = map(dev, b),
@@ -95,13 +96,19 @@ function control(n, T, order, variable)
     lims = zeros(7)
     clock = zero(T)
     for (j, hsmall) in enumerate(history)
-        h = Float64(hsmall)
-        clock += hsmall
+        h = Float64(hsmall / n_sub)
+        for _ = 1:n_sub
+            clock += hsmall / n_sub
+        end
         step!(st; dt = hsmall)
         a = snapshot(st)
         @test a.step == j && a.time === clock
         @test isequal(a.species[2], x0.species[2])
-        @test variable ? a.interval.dt === hsmall : a.schema === 4
+        if n_sub == 1
+            @test variable ? a.interval.dt === hsmall : a.schema === 4
+        else
+            @test a.interval.dt === hsmall && a.schema === (variable ? 6 : 5)
+        end
         # Use the physical opening as data for each independently solved step.
         u = reshape(vec64(a.opening.species[1].v), :, 3)
         X = Float64.(hcat(a.opening.species[1].x...)) + hcat(a.opening.offsets[1]...)
@@ -191,7 +198,7 @@ function control(n, T, order, variable)
         @test old == (st.busy[], CUDA.stream(), CUDA.context())
         @test isequal(snapshot(step!(st; dt = 0)), data)
     end
-    println((; n, T, order, variable, liminit, lims))
+    println((; n, T, order, variable, n_sub, liminit, lims))
     flush(stdout)
 end
 @testset "Independent matrix solve and midpoint gathers" begin

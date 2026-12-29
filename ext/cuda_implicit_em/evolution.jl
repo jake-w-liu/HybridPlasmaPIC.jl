@@ -1,6 +1,6 @@
-# Three field banks preserve the opening that produced the last accepted
-# endpoint through any number of rejected proposals. No accepted particle
-# leaf changes before publication.
+# Keep the accepted state and its opening intact through rejected proposals.
+# A subdivided interval also retains its start for replay and alternates
+# between two private outputs. Storage does not grow with the substep count.
 const _CPEMReport = @NamedTuple{
     iterations::Int,
     velocity::Float64,
@@ -15,6 +15,7 @@ mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
     const g::G
     const configuration::C
     const dt::T
+    const n_sub::Int
     const shape::S
     const species::Vector{P}
     const owners::Tuple{Vararg{P}}
@@ -22,6 +23,8 @@ mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
     fields::F
     candidate::F
     opening::F
+    interval_opening::Union{Nothing,F}
+    alternate::Union{Nothing,F}
     motion::Vector{W}
     const raw::_CHStatus
     const work_digits::_CHStatus
@@ -41,11 +44,13 @@ mutable struct _CPEM{T,P,G,C,S,F,W,H} <: _CH.CUDAImplicitEMPICStepper
     step::Int
     latest::Union{Nothing,_CPEMReport}
 end
-function _cpem_motion(::Val{D}, T, ps) where {D}
+function _cpem_motion(::Val{D}, T, ps, cycles) where {D}
     n = length(ps.weight)
     pos() = ntuple(_ -> _cx_array(T, (n,)), Val(D))
     vel() = _cx_vectors(T, (n,))
     pair = _cx_offset_buffers(Val(D), n)
+    bank() = (; x = pos(), v = vel(), offsets = map(similar, pair.accepted))
+    extra = cycles == 1 ? nothing : (; start = bank(), alternate = bank())
     offsets =
         (; pair..., middle = map(similar, pair.accepted), opening = map(similar, pair.accepted))
     return (;
@@ -57,6 +62,7 @@ function _cpem_motion(::Val{D}, T, ps) where {D}
         opening = (; x = pos(), v = vel()),
         inventory = (; weight = copy(ps.weight), id = copy(ps.id), tag = copy(ps.tag)),
         offsets,
+        extra,
     )
 end
 
@@ -79,6 +85,12 @@ function _cpem_storage(s, rows; rebind = false)
         m = s.motion[i]
         offsets = m.offsets
         tails = (offsets.accepted..., offsets.middle..., offsets.opening..., offsets.proposed...)
+        if s.n_sub > 1
+            for bank in values(m.extra), a in (bank.x..., bank.v..., bank.offsets...)
+                _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), ctx, dev)
+                push!(arrays, a)
+            end
+        end
         for a in (
             m.x...,
             m.v...,
@@ -98,6 +110,12 @@ function _cpem_storage(s, rows; rebind = false)
     sum(ps -> big(length(ps.weight)), rows) * 3 <= big(1) << 38 ||
         throw(ArgumentError("CUDA implicit EM work bin capacity exceeded"))
     w = s.fourier
+    if s.n_sub > 1
+        for bank in (s.interval_opening, s.alternate), a in _cpem_arrays(bank)
+            _cx_check_array(a, n, ctx, dev)
+            push!(arrays, a)
+        end
+    end
     for a in (
         _cpem_arrays(s.fields)...,
         _cpem_arrays(s.candidate)...,
@@ -149,6 +167,8 @@ end
 # A prescribed interval is rounded once to the storage precision.
 # The half kick rounds once in Float64, even for Float32 mesh data.
 _cpem_variable(cfg) = haskey(cfg, :variable_dt)
+_cpem_interval(s) = s.n_sub > 1 || _cpem_variable(s.configuration)
+_cpem_fast(h, cycles) = cycles == 1 ? h : _cpem_bounded(typeof(h), h / cycles, "substep")
 _cpem_origin(T) = (start = zero(T), prior = 0, dt = zero(T))
 function _cpem_kick(q, m, h)
     x = _ces_kick_factor(Float64(q), Float64(m), Float64(h))
@@ -174,15 +194,16 @@ function _cpem_duration_bounds(cfg)
     high = _CH._from_exact(T, hi)
     low = Q(low) < lo ? nextfloat(low) : low
     high = Q(high) > hi ? prevfloat(high) : high
-    low <= cfg.dt <= high || throw(ArgumentError("CUDA implicit EM duration range is empty"))
+    cycles = get(cfg, :n_sub, 1)
+    high = min(high, T(b) / cycles)
+    low <= _cpem_fast(cfg.dt, cycles) <= high ||
+        throw(ArgumentError("CUDA implicit EM duration range is empty"))
     return (low, high)
 end
 
 function _cpem_clock(s, time, step, interval)
     cfg = s.configuration
-    if !_cpem_variable(cfg)
-        return _cex_clock(s, time, step)
-    end
+    _cpem_interval(s) || return _cex_clock(s, time, step)
     T = typeof(s.dt)
     origin = _cpem_origin(T)
     step isa Int && step >= 0 && time isa T && interval isa typeof(origin) ||
@@ -193,18 +214,30 @@ function _cpem_clock(s, time, step, interval)
         return nothing
     end
     start, prior, h = interval
-    low, high = cfg.duration_bounds
+    cycles = s.n_sub
+    fast = _cpem_fast(h, cycles)
     prior == step - 1 &&
-        low <= h <= high &&
+        prior <= typemax(Int) ÷ cycles &&
+        0x1p-80 <= h <= 0x1p80 &&
         isfinite(time) &&
         zero(T) <= start < time &&
-        isequal(start + h, time) &&
-        _CH._step_clock_interval(time, step, h) ||
+        isequal(_CH._fixed_step_replayed_time(fast, cycles, start), time) ||
         throw(ArgumentError("invalid CUDA implicit EM interval"))
+    # Count actual clock additions. A positive finite IEEE time has fewer
+    # than typemax(Int) distinct predecessors, even in Float64.
+    count = prior * cycles
+    if !_cpem_variable(cfg)
+        h == s.dt && isequal(start, _CH._fixed_step_replayed_time(fast, count)) ||
+            throw(ArgumentError("invalid CUDA implicit EM fixed substep history"))
+        return nothing
+    end
+    low, high = cfg.duration_bounds
+    low <= fast <= high && (cycles > 1 || _CH._step_clock_interval(time, step, h)) ||
+        throw(ArgumentError("invalid CUDA implicit EM duration"))
     # Repeated extrema bound any previously accepted sequence. A
     # strictly advancing clock must still gain a spacing after a stall.
-    lower = _CH._fixed_step_replayed_time(low, prior, zero(T); saturate = true, lower_bound = true)
-    upper = _CH._fixed_step_replayed_time(high, prior, zero(T); saturate = true)
+    lower = _CH._fixed_step_replayed_time(low, count, zero(T); saturate = true, lower_bound = true)
+    upper = _CH._fixed_step_replayed_time(high, count, zero(T); saturate = true)
     lower <= start <= upper && (prior > 0 || isequal(start, zero(T))) ||
         throw(ArgumentError("impossible CUDA implicit EM opening time"))
     return nothing
@@ -212,7 +245,7 @@ end
 
 function _cpem_factors(s, h)
     cfg = s.configuration
-    h == s.dt && return cfg.half_kick, s.relaxation
+    h == _cpem_fast(s.dt, s.n_sub) && return cfg.half_kick, s.relaxation
     _cpem_variable(cfg) || throw(ArgumentError("CUDA implicit EM requires its fixed interval"))
     low, high = cfg.duration_bounds
     low <= h <= high || throw(ArgumentError("CUDA implicit EM interval outside the admitted range"))
@@ -226,6 +259,7 @@ function _CH.cuda_implicit_empic(
     species;
     dt,
     variable_dt::Bool = false,
+    n_sub = 1,
     c = 1,
     shape = _CH.CIC(),
     background_charge = 0,
@@ -252,7 +286,11 @@ function _CH.cuda_implicit_empic(
         throw(ArgumentError("CUDA implicit EM mesh exceeds the signed bin limit"))
     shape isa Union{_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("CUDA implicit EM requires CIC, TSC or PCS"))
+    n_sub isa Integer && !(n_sub isa Bool) && 1 <= n_sub <= typemax(Int) ||
+        throw(ArgumentError("CUDA implicit EM n_sub must be a positive Int"))
+    n_sub = Int(n_sub)
     h = _cpem_bounded(T, dt, "time step")
+    fast = _cpem_fast(h, n_sub)
     light = _cpem_bounded(T, c, "light speed")
     bg = _cex_scalar(T, background_charge, "fixed charge")
     tol = _cex_scalar(T, something(nonlinear_atol, 64eps(T)), "nonlinear tolerance")
@@ -298,7 +336,7 @@ function _CH.cuda_implicit_empic(
         iszero(k) || _cpem_bounded(T, abs(k), "wave number")
     end
     volume = _cx_normal(_cx_cell_volume(m.dx), "cell volume")
-    kicks = map(ps -> _cpem_kick(ps.q, ps.m, h), rows)
+    kicks = map(ps -> _cpem_kick(ps.q, ps.m, fast), rows)
     cfg = (;
         n,
         L,
@@ -316,6 +354,7 @@ function _CH.cuda_implicit_empic(
         constraint_atol = limits,
     )
     cfg = merge(cfg, (; particle_coordinates = :compensated))
+    n_sub > 1 && (cfg = (; cfg..., n_sub))
     if variable_dt
         cfg = (; cfg..., variable_dt, duration_bounds = _cpem_duration_bounds(cfg))
     end
@@ -333,11 +372,12 @@ function _CH.cuda_implicit_empic(
             foreach(a -> fill!(a, zero(T)), _cpem_arrays(f))
             E === nothing || foreach(copyto!, f.E, E)
             B === nothing || foreach(copyto!, f.B, B)
-            motion = [_cpem_motion(Val(D), T, p) for p in rows]
+            motion = [_cpem_motion(Val(D), T, p, n_sub) for p in rows]
             st = _CPEM(
                 g,
                 cfg,
                 h,
+                n_sub,
                 shape,
                 rows,
                 Tuple(rows),
@@ -345,6 +385,8 @@ function _CH.cuda_implicit_empic(
                 f,
                 _cpem_field_storage(T, n),
                 _cpem_field_storage(T, n),
+                n_sub == 1 ? nothing : _cpem_field_storage(T, n),
+                n_sub == 1 ? nothing : _cpem_field_storage(T, n),
                 motion,
                 _CHStatus(undef, _cex_bins(T) * prod(n)),
                 _CHStatus(undef, 5 * _CYP_BINS),
@@ -510,7 +552,8 @@ function _cpem_opening!(s, rows, initial)
         previous,
         (mid.E..., mid.B...),
     )
-    h = report === nothing ? 0.0 : Float64(_cpem_variable(s.configuration) ? s.interval.dt : s.dt)
+    duration = _cpem_interval(s) ? s.interval.dt : s.dt
+    h = report === nothing ? 0.0 : Float64(_cpem_fast(duration, s.n_sub))
     residuals = _cpem_certificate!(s, opening, f, h, Float64(s.configuration.c)^2)
     if report !== nothing
         (; ampere, faraday, gauss, magnetic_divergence, continuity) = report
@@ -535,7 +578,7 @@ function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
     try
         motion, bindings, relaxation, response = _ces_scope(s) do
             _cpem_storage(s, rows; rebind = true)
-            m = [_cpem_motion(Val(length(s.g.n)), T, ps) for ps in rows]
+            m = [_cpem_motion(Val(length(s.g.n)), T, ps, s.n_sub) for ps in rows]
             _cpem_particles(s, rows, m, false)
             positions = map((ps, w) -> _cx_chart(s, ps.x, w, :accepted), rows, m)
             f = s.candidate
@@ -566,10 +609,10 @@ function _CH.init!(s::_CPEM{T}, rows::AbstractVector = s.species) where {T}
 end
 
 _cpem_trial(w, first) = first ? w.v : w.next
-function _cpem_paths!(s, first, initial, dt)
+function _cpem_paths!(s, first, initial, dt, active)
     label = "implicit EM midpoint orbit"
     fill!(s.status, 0)
-    for (i, (ps, w)) in enumerate(zip(s.species, s.motion))
+    for (i, (ps, w)) in enumerate(zip(active.species, active.motion))
         trial = _cpem_trial(w, first)
         s.configuration.mobile[i] || continue
         r = w.offsets
@@ -595,13 +638,13 @@ function _cpem_paths!(s, first, initial, dt)
     return nothing
 end
 
-function _cpem_sources!(s, midpoints, positions)
-    f, g, c = s.candidate, s.g, s.configuration
-    _cex_signed_scatter!(s, f, s.species, positions, false, nothing; reset_status = false)
+function _cpem_sources!(s, midpoints, positions, active)
+    f, g, c = active.candidate, s.g, s.configuration
+    _cex_signed_scatter!(s, f, active.species, positions, false, nothing; reset_status = false)
     label = "implicit EM current"
     for d = 1:3
         fill!(s.raw, Int64(0))
-        for (i, (ps, w, x)) in enumerate(zip(s.species, s.motion, midpoints))
+        for (i, (ps, w, x)) in enumerate(zip(active.species, active.motion, midpoints))
             c.mobile[i] && !iszero(ps.q) || continue
             _ch_enqueue!(
                 s,
@@ -631,7 +674,7 @@ function _cpem_legacy_relaxation(cfg)
     return inv(1 + clamp(diagonal, 0.0, 1.0))
 end
 
-# For a uniform field the midpoint current has response (h/2) Σ n q²/m.
+# For a uniform field the midpoint current has response (h/2) 峉 n q簡/m.
 # Opposite charges add here, even when their equilibrium charge cancels.
 # Sum the validated weights once per inventory, reusing the work bins.
 function _cpem_weights!(status, digits, weight, slot, count)
@@ -659,7 +702,7 @@ function _cpem_relaxation(s, rows)
             response[i] = _ciy_digit_sum(digits, slot, 5) * Q(rows[i].q) / volume
         end
     end
-    return _cpem_gain(response, c.half_kick, c.dt), response
+    return _cpem_gain(response, c.half_kick, _cpem_fast(c.dt, s.n_sub)), response
 end
 
 # Only coefficients change between durations. The marker inventory is
@@ -670,9 +713,9 @@ function _cpem_gain(response, kicks, h)
     return _CH._from_exact(Float64, inv(1 + min(diagonal, one(diagonal))))
 end
 
-function _cpem_prediction!(s, first, midpoints, kicks, gain)
+function _cpem_prediction!(s, first, midpoints, kicks, gain, active)
     g, c, mid = s.g, s.configuration, s.fourier.mid
-    for (i, (ps, w, x)) in enumerate(zip(s.species, s.motion, midpoints))
+    for (i, (ps, w, x)) in enumerate(zip(active.species, active.motion, midpoints))
         c.mobile[i] || continue
         _ch_enqueue!(
             s,
@@ -700,11 +743,11 @@ end
 
 # Only a provisional fixed point needs a second gather. Share the field
 # status transfer and preserve the rounded prediction receipt on success.
-function _cpem_endpoint_forces!(s, first, midpoints, kicks)
+function _cpem_endpoint_forces!(s, first, midpoints, kicks, active)
     g, c = s.g, s.configuration
-    opening = (s.fields.E..., s.fields.B...)
-    closing = (s.candidate.E..., s.candidate.B...)
-    for (i, (ps, w, x)) in enumerate(zip(s.species, s.motion, midpoints))
+    opening = (active.fields.E..., active.fields.B...)
+    closing = (active.candidate.E..., active.candidate.B...)
+    for (i, (ps, w, x)) in enumerate(zip(active.species, active.motion, midpoints))
         c.mobile[i] && !iszero(kicks[i]) || continue
         _ch_enqueue!(
             s,
@@ -727,12 +770,12 @@ end
 
 # The endpoint force kernel has completed on this stream when the
 # work kernels read its residual. They leave unconverged trials alone.
-function _cpem_enqueue_work!(s, first, midpoints, h, c2)
+function _cpem_enqueue_work!(s, first, midpoints, h, c2, active = s)
     tolerance = Float64(s.configuration.nonlinear_atol)
-    g, mid, f = s.g, s.fourier.mid, s.candidate
+    g, mid, f = s.g, s.fourier.mid, active.candidate
     digits = s.work_digits
     fill!(digits, 0)
-    for (i, (ps, m, x)) in enumerate(zip(s.species, s.motion, midpoints))
+    for (i, (ps, m, x)) in enumerate(zip(active.species, active.motion, midpoints))
         s.configuration.mobile[i] || continue
         _ch_enqueue!(
             s,
@@ -762,8 +805,8 @@ function _cpem_enqueue_work!(s, first, midpoints, h, c2)
         length(f.rho),
         tolerance,
         digits,
-        s.fields.E,
-        s.fields.B,
+        active.fields.E,
+        active.fields.B,
         f.E,
         f.B,
         mid.E,
@@ -791,30 +834,30 @@ function _cpem_certificate!(s, opening, f, h, c2; trial = false)
     return report
 end
 
-function _cpem_propose!(s, dt)
+function _cpem_propose!(s, dt, active, kicks, gain)
     cfg = s.configuration
-    kicks, gain = _cpem_factors(s, dt)
-    midpoints = map(w -> _cx_chart(s, w.xmid, w, :middle), s.motion)
-    positions = map(eachindex(s.motion)) do i
-        m = s.motion[i]
-        cfg.mobile[i] ? _cx_chart(s, m.x, m, :proposed) : _cx_chart(s, s.species[i].x, m, :accepted)
+    midpoints = map(w -> _cx_chart(s, w.xmid, w, :middle), active.motion)
+    positions = map(eachindex(active.motion)) do i
+        m = active.motion[i]
+        cfg.mobile[i] ? _cx_chart(s, m.x, m, :proposed) :
+        _cx_chart(s, active.species[i].x, m, :accepted)
     end
     h = Float64(dt)
     c2 = Float64(cfg.c)^2
     for i = 1:cfg.max_iterations
         first = isodd(i)
-        _cpem_paths!(s, first, i == 1, dt)
-        _cpem_sources!(s, midpoints, positions)
-        _cpem_solve!(s, s.fourier, s.fields, s.candidate, h, c2, s.legacy, s.rounded_sum)
-        velocity = _cpem_prediction!(s, first, midpoints, kicks, gain)
+        _cpem_paths!(s, first, i == 1, dt, active)
+        _cpem_sources!(s, midpoints, positions, active)
+        _cpem_solve!(s, s.fourier, active.fields, active.candidate, h, c2, s.legacy, s.rounded_sum)
+        velocity = _cpem_prediction!(s, first, midpoints, kicks, gain, active)
         velocity <= cfg.nonlinear_atol || continue
         # Publish the velocity that generated the accepted sources. The
         # prediction serves only as the independent velocity residual.
-        _cpem_endpoint_forces!(s, first, midpoints, kicks)
+        _cpem_endpoint_forces!(s, first, midpoints, kicks, active)
         # The five signed work bins are disjoint from the FFT workspace.
         # Reuse the certificate status read before copying any work back.
-        _cpem_enqueue_work!(s, first, midpoints, h, c2)
-        residuals = _cpem_certificate!(s, s.fields, s.candidate, h, c2; trial = true)
+        _cpem_enqueue_work!(s, first, midpoints, h, c2, active)
+        residuals = _cpem_certificate!(s, active.fields, active.candidate, h, c2; trial = true)
         residuals === nothing && continue
         ampere, faraday, gauss, magnetic_divergence, continuity = residuals
         raw = Array(s.work_digits)
@@ -833,15 +876,15 @@ function _cpem_propose!(s, dt)
     throw(ArgumentError("CUDA implicit EM iteration limit"))
 end
 
-function _cpem_stage(s, latest)
+function _cpem_stage(s, active, latest, cycle)
     first = isodd(latest.iterations)
     rows = similar(s.species)
-    bindings = similar(s.bindings)
+    bindings = cycle == s.n_sub ? similar(s.bindings) : nothing
     motion = similar(s.motion)
     D, T = length(s.g.n), typeof(s.dt)
-    for (i, (ps, m)) in enumerate(zip(s.species, s.motion))
-        # Stationary charges used their opening coordinates throughout
-        # the iteration. Copy only the one endpoint needed for replay.
+    for (i, (ps, m)) in enumerate(zip(active.species, active.motion))
+        # Stationary charges use their opening coordinates throughout
+        # the iteration. Copy the accepted endpoint for the next solve.
         if !s.configuration.mobile[i]
             foreach(copyto!, m.x, ps.x)
             foreach(copyto!, _cpem_trial(m, first), ps.v)
@@ -849,33 +892,76 @@ function _cpem_stage(s, latest)
         end
         p = _CH.ParticleSet{D,T}(m.x, _cpem_trial(m, first), ps.weight, ps.id, ps.tag, ps.q, ps.m)
         rows[i] = p
-        bindings[i] = _cx_binding(p)
+        bindings === nothing || (bindings[i] = _cx_binding(p))
         off = m.offsets
-        offsets =
-            (; accepted = off.proposed, proposed = off.opening, off.middle, opening = off.accepted)
+        # On the first internal transition use the second output bank.
+        # Later transitions can overwrite the input just consumed. Only
+        # the final transition retires the preceding interval's opening arrays.
+        live = s.motion[i]
+        extra = live.extra
+        if cycle == s.n_sub
+            x, v, proposed = live.opening.x, live.opening.v, live.offsets.opening
+            if cycle > 1
+                owner = s.species[i]
+                start = (; owner.x, owner.v, offsets = live.offsets.accepted)
+                extra = (; start, alternate = live.extra.start)
+            end
+        elseif cycle == 1
+            spare = extra.alternate
+            x, v, proposed = spare.x, spare.v, spare.offsets
+        else
+            x, v, proposed = ps.x, ps.v, off.accepted
+        end
+        offsets = (; accepted = off.proposed, proposed, off.middle, opening = off.accepted)
         motion[i] = merge(
             m,
-            (;
-                x = m.opening.x,
-                v = m.opening.v,
-                next = _cpem_trial(m, !first),
-                opening = (; ps.x, ps.v),
-                offsets,
-            ),
+            (; x, v, next = _cpem_trial(m, !first), opening = (; ps.x, ps.v), offsets, extra),
         )
     end
-    CUDA.synchronize(s.stream)
-    return (; rows, bindings, motion, latest)
+    return (; species = rows, bindings, motion, latest)
 end
 
-function _cpem_publish!(s, trial, time, step, dt)
-    for (ps, p) in zip(s.species, trial.rows)
+function _cpem_advance(s, h)
+    0x1p-80 <= h <= 0x1p80 ||
+        throw(ArgumentError("CUDA implicit EM interval outside the admitted range"))
+    fast = _cpem_fast(h, s.n_sub)
+    kicks, gain = _cpem_factors(s, fast)
+    s.step < typemax(Int) || throw(ArgumentError("CUDA implicit EM step count exhausted"))
+    # Exact replay jumps over equal-spacing runs. Preflight every addition
+    # before the first particle trial, even if a large count would stall the clock.
+    time = _CH._fixed_step_replayed_time(fast, s.n_sub, s.time)
+    active = (; s.species, s.motion, s.fields, s.candidate)
+    for cycle = 1:s.n_sub
+        latest = _cpem_propose!(s, fast, active, kicks, gain)
+        stage = _cpem_stage(s, active, latest, cycle)
+        if cycle == s.n_sub
+            CUDA.synchronize(s.stream)
+            return (;
+                stage...,
+                opening = active.fields,
+                fields = active.candidate,
+                time,
+                step = s.step + 1,
+            )
+        end
+        # The accepted velocity generated this endpoint charge. The next
+        # solve starts from it and deposits new charge and current afresh.
+        candidate = cycle == 1 ? s.alternate : active.fields
+        active = (; stage.species, stage.motion, fields = active.candidate, candidate)
+    end
+end
+
+function _cpem_publish!(s, trial, dt)
+    for (ps, p) in zip(s.species, trial.species)
         ps.x, ps.v = p.x, p.v
     end
     s.motion, s.bindings = trial.motion, trial.bindings
-    s.opening, s.fields, s.candidate = s.fields, s.candidate, s.opening
-    _cpem_variable(s.configuration) && (s.interval = (start = s.time, prior = s.step, dt = dt))
-    s.latest, s.time, s.step = trial.latest, time, step
+    if s.n_sub > 1
+        s.interval_opening, s.alternate = s.fields, s.interval_opening
+    end
+    s.opening, s.fields, s.candidate = trial.opening, trial.fields, s.opening
+    _cpem_interval(s) && (s.interval = (start = s.time, prior = s.step, dt = dt))
+    s.latest, s.time, s.step = trial.latest, trial.time, trial.step
     return s
 end
 
@@ -890,12 +976,10 @@ function _CH.step!(s::_CPEM{T}, rows::AbstractVector = s.species; dt::Real = s.d
         prepared = _ces_scope(s) do
             _cpem_boundary(s, rows)
             iszero(h) && return nothing
-            time, step = _CH._validated_step_clock(s.time, s.step, h)
-            trial = _cpem_stage(s, _cpem_propose!(s, h))
-            return (; trial..., time, step)
+            return _cpem_advance(s, h)
         end
         prepared === nothing && return s
-        return _cpem_publish!(s, prepared, prepared.time, prepared.step, h)
+        return _cpem_publish!(s, prepared, h)
     finally
         _ces_release(s)
     end

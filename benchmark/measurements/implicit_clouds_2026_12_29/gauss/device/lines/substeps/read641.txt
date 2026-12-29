@@ -1,0 +1,5 @@
+(VERSION = v"1.13.5", cuda = v"6.4.1", cufft = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell", package = "src\\HybridPlasmaPIC.jl", threads = 1, blas = 1, mpi = false)
+Test Summary:       | Pass  Total     Time
+Common substep read |  504    504  1m55.1s
+Test Summary:                    | Pass  Total  Time
+Previous CUDA spectral histories |   20     20  3.9s

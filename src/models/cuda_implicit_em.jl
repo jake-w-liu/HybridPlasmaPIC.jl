@@ -7,9 +7,10 @@ See [`cuda_implicit_empic`](@ref).
 abstract type CUDAImplicitEMPICStepper <: AbstractIntegrator end
 
 """
-    cuda_implicit_empic(n, L, species; dt, variable_dt=false, c=1, shape=CIC(), background_charge=0,
-                        mobile=nothing, E=nothing, B=nothing, max_iterations=40,
-                        nonlinear_atol=64eps(T), constraint_atol=256eps(T))
+    cuda_implicit_empic(n, L, species; dt, variable_dt=false, n_sub=1, c=1, shape=CIC(),
+                        background_charge=0, mobile=nothing, E=nothing, B=nothing,
+                        max_iterations=40, nonlinear_atol=64eps(T),
+                        constraint_atol=256eps(T))
 
 Solve the spectral midpoint equations on an odd periodic grid of one
 to three dimensions with three velocity components. The length tuple
@@ -23,8 +24,16 @@ uses a prescribed positive interval in the mesh precision. Omitting the
 keyword uses the constructor interval. A zero interval checks the live
 state without advancing. Initialization and restore bind marker weights,
 IDs and tags until the next initialization or restore.
-Each iteration eliminates the Maxwell
-unknowns in Fourier space and updates the velocity trial with a Boris
+
+A positive integer `n_sub` selects equal coupled particle and field
+substeps. The default is one. Each solve uses the represented duration
+`dt / n_sub` and a fresh iteration budget. A positive call publishes
+only after all solves pass. The clock adds each substep separately
+and the counter advances once. The currents, work and solve report
+cover the final substep. Checkpoints replay the entire last call.
+
+Each iteration eliminates the Maxwell unknowns in Fourier space
+and updates the velocity trial with a Boris
 kick at the orbit midpoint. The fixed point requires a sufficiently
 small positive interval. A failed solve leaves the previous state
 available. Both absolute tolerances apply in the supplied units.
