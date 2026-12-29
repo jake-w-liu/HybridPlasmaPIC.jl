@@ -37,9 +37,9 @@ end
     return true
 end
 
-# Two normal Float32 factors (charge and weight), at most three spline
-# factors (including represented subnormals) and one normal cell volume
-# bound nonzero atoms below by 2^(-126*2-149*3-128) = 2^-827.
+# Two normal Float32 factors, a native tensor weight (including
+# a rescued PCS tail) and a normal volume give a lower bound of
+# 2^(-126*2-450-128) = 2^-830. Wider implicit charts check each atom.
 # Allow up to 2 per spline factor. The exponent is then below 387.
 # Leave room for roundoff and check the window before indexing. Bin 8
 # starts at bit -882, bin 63 ends at 461, including all possible carries.

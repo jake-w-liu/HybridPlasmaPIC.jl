@@ -261,6 +261,44 @@ end
     end
 end
 
+@testset "Cubic tail in stationary charge and in a neutral tracer" begin
+    x, weight = 0x1p-360, 0x1p970
+    target = Float64(Rational{BigInt}(x)^3 * Rational{BigInt}(weight) / 6)
+    @test iszero(x^3 / 6) && target > floatmin(Float64)
+    function build(z)
+        positive = ParticleSet{1,Float64}(1)
+        negative = ParticleSet{1,Float64}(1; q = -1)
+        neutral = ParticleSet{1,Float64}(1; q = 0)
+        positive.weight[1] = negative.weight[1] = weight
+        positive.x[1][1] = z
+        neutral.x[1][1] = x
+        neutral.v[2][1] = -0.0
+        cuda_implicit_empic(
+            (7,),
+            (7.0,),
+            map(device, [positive, negative, neutral]);
+            shape = PCS(),
+            dt = 1 / 8,
+            mobile = (false, false, true),
+        )
+    end
+    @test_throws ArgumentError init!(build(x))
+    st = init!(build(0.0))
+    saved = snapshot(st)
+    @test all(iszero, saved.fields.rho)
+    @test step!(st) === st
+    @test only(last(snapshot(st).species).x[1]) == x
+    mktempdir() do dir
+        file = joinpath(dir, "charge")
+        before = snapshot(st)
+        stale = deepcopy(saved)
+        first(stale.species).x[1][1] = x
+        serialize(file, stale)
+        @test_throws ArgumentError load_checkpoint!(st, file)
+        @test isequal(snapshot(st), before)
+    end
+end
+
 @testset "Implicit neutral velocity signs on a second trial" for T in (Float32, Float64)
     # The original axial predictor adds the signed zero impulse to
     # the opening velocity. Old files replay that same operation.

@@ -125,12 +125,20 @@ case the kernel measures the displacement from node `n`, including
 the difference `L - n*dx`, and reflects the stencil. A tie still
 selects the larger node before periodic wrapping.
 
-The chart and shape use grid precision. Both directions
-form the tensor products in Float64 and round the result to storage
-precision. Nonfinite contributions and a nonzero product or result
-lost to zero reject the call before publication. These checks operate
-on the represented stencil. They cannot certify an ideal tail that
-was already lost when forming a one-dimensional shape weight.
+The chart and shape use grid precision with one exception. A cubic
+outer weight that rounds to zero or to a subnormal in Float32 is
+recomputed in Float64. If it needs more range than Float64 supplies,
+the call rejects it before publication. On the standalone path a
+distance below 2⁻¹⁰⁶ cells in Float32 or 2⁻⁷¹³ cells in Float64 gives
+the same rounded spline as zero. Even summing its cubic tails over
+2³¹ markers and 64 visits per marker at maximum input magnitude
+cannot reach half a storage quantum. The other three weights retain
+their usual values.
+
+Both directions form tensor products in Float64 and round the result
+to storage precision. Nonfinite contributions and a nonzero product
+or result lost to zero reject the call before publication. These
+checks apply to the represented coordinates.
 
 The scatter uses Float64 atomic additions. For a node with k nonzero
 contributions, the usual order-dependent absolute error bound is

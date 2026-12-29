@@ -60,6 +60,18 @@ end
         if shape isa _CH.CIC && _ch_zero(s) && !_ch_zero(value)
             _ch_flag!(status, 3, p, d)
         end
+        if shape isa _CH.PCS
+            # No standalone deposit can collect more than 2^31 rows
+            # and 4^3 images per row. Below these distances even that
+            # many maximum inputs give less than half a subnormal.
+            cutoff = s isa Float32 ? 2.0f0^-106 : 0x1p-713
+            if abs(s) < cutoff
+                s < 0 && return _cx_reflected_weights(shape, zero(s), n[d])
+                s = zero(s)
+            elseif s isa Float64 && _cx_pcs_unresolved(s)
+                _ch_flag!(status, 3, p, d)
+            end
+        end
         if -n[d] <= s < 0
             base, weights = _cx_reflected_weights(shape, -s, n[d])
             return base, map(Float64, weights)

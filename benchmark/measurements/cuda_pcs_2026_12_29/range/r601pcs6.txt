@@ -1,0 +1,106 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r601-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.driver_version() = v"13.2.0"
+CUDA.runtime_version() = v"13.5.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", driver = v"13.2.0", runtime = v"13.5.0", BLAS = 1, mpi = false, source = "<scratch>\\r601-src\\src\\HybridPlasmaPIC.jl")
+public (T = Float32, n = (8,), x = 8.881784f-16, sign = -1, w = 1.2676506f30, coefficient = 0.0f0, target = 1.4802974f-16, sample = 1.4802974f-16, spread = 1.4802974f-16)
+public (T = Float32, n = (8,), x = 8.881784f-16, sign = 1, w = 1.2676506f30, coefficient = 0.0f0, target = 1.4802974f-16, sample = 1.4802974f-16, spread = 1.4802974f-16)
+public (T = Float32, n = (8,), x = 1.7763568f-15, sign = -1, w = 1.2676506f30, coefficient = 1.0f-45, target = 1.1842379f-15, sample = 1.1842379f-15, spread = 1.1842379f-15)
+public (T = Float32, n = (8,), x = 1.7763568f-15, sign = 1, w = 1.2676506f30, coefficient = 1.0f-45, target = 1.1842379f-15, sample = 1.1842379f-15, spread = 1.1842379f-15)
+public (T = Float32, n = (8, 3), x = 8.881784f-16, sign = -1, w = 1.2676506f30, coefficient = 0.0f0, target = 1.4802974f-16, sample = 1.4802974f-16, spread = 1.4802974f-16)
+public (T = Float32, n = (8, 3), x = 8.881784f-16, sign = 1, w = 1.2676506f30, coefficient = 0.0f0, target = 1.4802974f-16, sample = 1.4802974f-16, spread = 1.4802974f-16)
+public (T = Float32, n = (8, 3), x = 1.7763568f-15, sign = -1, w = 1.2676506f30, coefficient = 1.0f-45, target = 1.1842379f-15, sample = 1.1842379f-15, spread = 1.1842379f-15)
+public (T = Float32, n = (8, 3), x = 1.7763568f-15, sign = 1, w = 1.2676506f30, coefficient = 1.0f-45, target = 1.1842379f-15, sample = 1.1842379f-15, spread = 1.1842379f-15)
+public (T = Float32, n = (8, 3, 3), x = 8.881784f-16, sign = -1, w = 1.2676506f30, coefficient = 0.0f0, target = 1.4802974f-16, sample = 1.4802974f-16, spread = 1.4802974f-16)
+public (T = Float32, n = (8, 3, 3), x = 8.881784f-16, sign = 1, w = 1.2676506f30, coefficient = 0.0f0, target = 1.4802974f-16, sample = 1.4802974f-16, spread = 1.4802974f-16)
+public (T = Float32, n = (8, 3, 3), x = 1.7763568f-15, sign = -1, w = 1.2676506f30, coefficient = 1.0f-45, target = 1.1842379f-15, sample = 1.1842379f-15, spread = 1.1842379f-15)
+public (T = Float32, n = (8, 3, 3), x = 1.7763568f-15, sign = 1, w = 1.2676506f30, coefficient = 1.0f-45, target = 1.1842379f-15, sample = 1.1842379f-15, spread = 1.1842379f-15)
+resident (T = Float32, n = (8,), x = 8.881784f-16, w = 1.2676506f30, charge_sum = nothing, implicit = false, target = 1.4802974f-16, result = (total = 1.4802974f-16, peak = 1.4802974f-16, replayed = true))
+resident (T = Float32, n = (8,), x = 1.7763568f-15, w = 1.2676506f30, charge_sum = nothing, implicit = false, target = 1.1842379f-15, result = (total = 1.1842379f-15, peak = 1.1842379f-15, replayed = true))
+resident (T = Float32, n = (8,), x = 8.881784f-16, w = 1.2676506f30, charge_sum = :signed_bins, implicit = false, target = 1.4802974f-16, result = (total = 1.4802974f-16, peak = 1.4802974f-16, replayed = true))
+resident (T = Float32, n = (8,), x = 1.7763568f-15, w = 1.2676506f30, charge_sum = :signed_bins, implicit = false, target = 1.1842379f-15, result = (total = 1.1842379f-15, peak = 1.1842379f-15, replayed = true))
+resident (T = Float32, n = (8, 3, 3), x = 8.881784f-16, w = 1.2676506f30, charge_sum = nothing, implicit = false, target = 1.4802974f-16, result = (total = 1.4802974f-16, peak = 6.5791f-17, replayed = true))
+resident (T = Float32, n = (8, 3, 3), x = 1.7763568f-15, w = 1.2676506f30, charge_sum = nothing, implicit = false, target = 1.1842379f-15, result = (total = 1.1842379f-15, peak = 5.26328f-16, replayed = true))
+resident (T = Float32, n = (8, 3, 3), x = 8.881784f-16, w = 1.2676506f30, charge_sum = :signed_bins, implicit = false, target = 1.4802974f-16, result = (total = 1.4802974f-16, peak = 6.5791f-17, replayed = true))
+resident (T = Float32, n = (8, 3, 3), x = 1.7763568f-15, w = 1.2676506f30, charge_sum = :signed_bins, implicit = false, target = 1.1842379f-15, result = (total = 1.1842379f-15, peak = 5.26328f-16, replayed = true))
+public (T = Float64, n = (8,), x = 4.257959840008151e-109, sign = -1, w = 9.9792015476736e291, coefficient = 0.0, target = 1.2839532962581572e-34, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8,), x = 4.257959840008151e-109, sign = 1, w = 9.9792015476736e291, coefficient = 0.0, target = 1.2839532962581572e-34, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8,), x = 3.4063678720065206e-108, sign = -1, w = 9.9792015476736e291, coefficient = 5.0e-324, target = 6.573840876841765e-32, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8,), x = 3.4063678720065206e-108, sign = 1, w = 9.9792015476736e291, coefficient = 5.0e-324, target = 6.573840876841765e-32, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3), x = 4.257959840008151e-109, sign = -1, w = 9.9792015476736e291, coefficient = 0.0, target = 1.2839532962581572e-34, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3), x = 4.257959840008151e-109, sign = 1, w = 9.9792015476736e291, coefficient = 0.0, target = 1.2839532962581572e-34, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3), x = 3.4063678720065206e-108, sign = -1, w = 9.9792015476736e291, coefficient = 5.0e-324, target = 6.573840876841765e-32, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3), x = 3.4063678720065206e-108, sign = 1, w = 9.9792015476736e291, coefficient = 5.0e-324, target = 6.573840876841765e-32, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3, 3), x = 4.257959840008151e-109, sign = -1, w = 9.9792015476736e291, coefficient = 0.0, target = 1.2839532962581572e-34, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3, 3), x = 4.257959840008151e-109, sign = 1, w = 9.9792015476736e291, coefficient = 0.0, target = 1.2839532962581572e-34, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3, 3), x = 3.4063678720065206e-108, sign = -1, w = 9.9792015476736e291, coefficient = 5.0e-324, target = 6.573840876841765e-32, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+public (T = Float64, n = (8, 3, 3), x = 3.4063678720065206e-108, sign = 1, w = 9.9792015476736e291, coefficient = 5.0e-324, target = 6.573840876841765e-32, sample = "ArgumentError: CUDA hybrid standalone gather rejected category 3 at index 1, component 1", spread = "ArgumentError: CUDA hybrid standalone deposit rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8,), x = 4.257959840008151e-109, w = 9.9792015476736e291, charge_sum = nothing, implicit = false, target = 1.2839532962581572e-34, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8,), x = 3.4063678720065206e-108, w = 9.9792015476736e291, charge_sum = nothing, implicit = false, target = 6.573840876841765e-32, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8,), x = 4.257959840008151e-109, w = 9.9792015476736e291, charge_sum = :signed_bins, implicit = false, target = 1.2839532962581572e-34, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8,), x = 3.4063678720065206e-108, w = 9.9792015476736e291, charge_sum = :signed_bins, implicit = false, target = 6.573840876841765e-32, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8, 3, 3), x = 4.257959840008151e-109, w = 9.9792015476736e291, charge_sum = nothing, implicit = false, target = 1.2839532962581572e-34, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8, 3, 3), x = 3.4063678720065206e-108, w = 9.9792015476736e291, charge_sum = nothing, implicit = false, target = 6.573840876841765e-32, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8, 3, 3), x = 4.257959840008151e-109, w = 9.9792015476736e291, charge_sum = :signed_bins, implicit = false, target = 1.2839532962581572e-34, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (8, 3, 3), x = 3.4063678720065206e-108, w = 9.9792015476736e291, charge_sum = :signed_bins, implicit = false, target = 6.573840876841765e-32, result = "ArgumentError: CUDA hybrid electrostatic scatter and Poisson rejected category 3 at index 1, component 1")
+resident (T = Float64, n = (7,), x = 4.257959840008151e-109, w = 9.9792015476736e291, charge_sum = :signed_bins, implicit = true, target = 1.2839532962581572e-34, result = "ArgumentError: CUDA hybrid implicit EM field certificate rejected category 3 at index 1, component 1")
+[testset] depth=2 seconds=20.8 compile=14.2 name=A compensated coordinate decides a nearest-node tie
+[testset] depth=2 seconds=11.4 compile=6.9 name=A negative displacement approaches the seam from below
+[testset] depth=2 seconds=1.7 compile=1.2 name=A seam tail below the spacing of the Float64 width CIC()
+[testset] depth=2 seconds=3.1 compile=2.4 name=A seam tail below the spacing of the Float64 width PCS()
+[testset] depth=2 seconds=12.4 compile=7.1 name=Compensated tensor shapes and closure restart scaled
+[testset] depth=2 seconds=8.4 compile=4.9 name=Compensated tensor shapes and closure restart conducting
+[testset] depth=2 seconds=9.2 compile=6.2 name=Compensated tensor shapes and closure restart cgl
+[testset] depth=2 seconds=8.7 compile=4.9 name=Compensated tensor shapes and closure restart mixture
+[testset] depth=2 seconds=9.0 compile=7.2 name=An interior knot displaced by less than one Float64 ulp
+[testset] depth=1 seconds=85.5 compile=55.6 name=device/cuda_cartesian_coordinates.jl
+[testset] depth=2 seconds=4.8 compile=2.3 name=Public periodic CUDA coupling Float32 (5,)
+[testset] depth=2 seconds=5.7 compile=3.0 name=Public periodic CUDA coupling Float32 (2, 5)
+[testset] depth=2 seconds=5.5 compile=2.9 name=Public periodic CUDA coupling Float32 (3, 2, 4)
+[testset] depth=2 seconds=5.1 compile=2.6 name=Public periodic CUDA coupling Float64 (5,)
+[testset] depth=2 seconds=5.3 compile=2.7 name=Public periodic CUDA coupling Float64 (2, 5)
+[testset] depth=2 seconds=5.5 compile=2.7 name=Public periodic CUDA coupling Float64 (3, 2, 4)
+[testset] depth=1 seconds=34.6 compile=18.7 name=device/cuda_coupling.jl
+[testset] depth=2 seconds=2.7 compile=1.9 name=CIC coordinate lost before weighting, Float32 nothing nothing
+[testset] depth=2 seconds=1.7 compile=1.4 name=CIC coordinate lost before weighting, Float32 signed_bins nothing
+[testset] depth=2 seconds=5.0 compile=3.4 name=CIC coordinate lost before weighting, Float64 nothing nothing
+[testset] depth=2 seconds=2.8 compile=2.0 name=CIC coordinate lost before weighting, Float64 signed_bins nothing
+[testset] depth=2 seconds=4.5 compile=3.7 name=CIC coordinate lost before weighting, Float64 nothing (rate = 1, capacity = 1, weight = 0.125)
+[testset] depth=3 seconds=2.2 compile=1.9 name=product, 1 markers
+[testset] depth=2 seconds=4.0 compile=2.7 name=CUDA charge replay arithmetic, Float32, NGP()
+[testset] depth=3 seconds=1.6 compile=1.3 name=product, 1 markers
+[testset] depth=3 seconds=1.0 compile=0.9 name=sum, 1 markers
+[testset] depth=2 seconds=3.6 compile=2.2 name=CUDA charge replay arithmetic, Float64, NGP()
+[testset] depth=3 seconds=1.4 compile=1.2 name=product, 1 markers
+[testset] depth=2 seconds=2.6 compile=1.4 name=CUDA charge replay arithmetic, Float64, CIC()
+[testset] depth=2 seconds=1.1 compile=0.9 name=Lost electric sample nothing
+[testset] depth=2 seconds=1.0 compile=0.8 name=A positive cubic tail in resident charge Float64 nothing
+[testset] depth=1 seconds=32.8 compile=23.4 name=device/cuda_electrostatic_replay.jl
+[testset] depth=2 seconds=14.8 compile=8.8 name=Neutral tracer on a small spline tail
+[testset] depth=2 seconds=12.1 compile=6.2 name=Neutral tracer on a small spline tail
+[testset] depth=2 seconds=5.1 compile=3.8 name=Cubic tail in stationary charge and in a neutral tracer
+[testset] depth=2 seconds=8.4 compile=4.2 name=Implicit neutral velocity signs on a second trial
+[testset] depth=2 seconds=3.8 compile=2.2 name=Implicit neutral velocity signs on a second trial
+[testset] depth=2 seconds=89.3 compile=68.7 name=Common implicit particle and Maxwell substeps
+[testset] depth=1 seconds=137.6 compile=97.9 name=device/cuda_implicit_em_substeps.jl
+[testset] depth=2 seconds=1.3 compile=0.9 name=Spline support and work Float32 NGP()
+[testset] depth=2 seconds=1.4 compile=0.8 name=Spline support and work Float32 CIC()
+[testset] depth=2 seconds=1.2 compile=0.7 name=Spline support and work Float32 TSC()
+[testset] depth=2 seconds=1.2 compile=0.7 name=Spline support and work Float32 PCS()
+[testset] depth=2 seconds=1.6 compile=1.1 name=Spline support and work Float64 NGP()
+[testset] depth=2 seconds=1.2 compile=0.7 name=Spline support and work Float64 CIC()
+[testset] depth=2 seconds=1.3 compile=0.7 name=Spline support and work Float64 TSC()
+[testset] depth=2 seconds=1.3 compile=0.7 name=Spline support and work Float64 PCS()
+[testset] depth=2 seconds=3.0 compile=1.2 name=Last CUDA block and periodic spline anchors near the index limit
+[testset] depth=2 seconds=1.4 compile=0.6 name=D1 charge and particle work 2 CIC()
+[testset] depth=2 seconds=1.1 compile=0.6 name=D1 charge and particle work 2 TSC()
+[testset] depth=2 seconds=2.5 compile=1.6 name=Boris, winding and motion reductions 1 Float64
+[testset] depth=2 seconds=1.4 compile=1.2 name=Boris, winding and motion reductions 3 Float32
+[testset] depth=2 seconds=1.3 compile=0.8 name=Resident Float64 gathers preserve the range of weighted fields
+[testset] depth=1 seconds=24.8 compile=15.2 name=device/cuda_primitives.jl
+[testset] depth=0 seconds=315.8 compile=211.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 6373   6373  5m15.8s
+exit = 0

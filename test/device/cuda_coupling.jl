@@ -224,3 +224,37 @@ end
     deposit_scalar!(out[1], ps, good, g, NGP())
     @test Array(out[1]) == Array(good)
 end
+
+@testset "An isolated cubic tail across the periodic seam $T" for T in (Float32, Float64)
+    # A single nonzero field value must sample the same outer basis
+    # function as a particle depositing an equal source at that node.
+    g = FourierGrid((8,), (T(8),))
+    scale = T === Float32 ? 2.0f0^100 : 0x1p970
+    powers = T === Float32 ? (-50, -49, -41) : (-360, -357, -339)
+    for exponent in powers, sign in (-1, 1)
+        x = T(2)^exponent
+        target = T(Rational{BigInt}(x)^3 * Rational{BigInt}(scale) / 6)
+        @test floatmin(T) <= target < one(T)
+        p = ParticleSet{1,T}(1)
+        p.x[1][1] = sign * x
+        row = dev(p)
+        node = sign > 0 ? 3 : 7
+        grid = zeros(T, 8)
+        grid[node] = scale
+        f, a = dev(grid), dev(T[scale])
+        density = dev(fill(T(7), 8))
+        out = ntuple(_ -> dev(T[7]), 3)
+        if T === Float64 && exponent < -339
+            @test_throws ArgumentError deposit_scalar!(density, row, a, g, PCS())
+            @test_throws ArgumentError gather_scalar!(out[1], f, row, g, PCS())
+            @test_throws ArgumentError gather_vector!(out, (f, f, f), row, g, PCS())
+            @test all(==(7), Array(density)) && all(v -> only(Array(v)) == 7, out)
+        else
+            deposit_scalar!(density, row, a, g, PCS())
+            gather_scalar!(out[1], f, row, g, PCS())
+            @test Array(density)[node] == only(Array(out[1])) == target
+            gather_vector!(out, (f, f, f), row, g, PCS())
+            @test all(v -> only(Array(v)) == target, out)
+        end
+    end
+end

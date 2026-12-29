@@ -111,7 +111,9 @@ Signed integer bins sum the represented contributions before rounding
 to the grid precision. For exact replay, all schemas round the compensated
 cell coordinate to Float64 before subtracting the shape origin. A
 displacement below that spacing can remain in the position remainder
-without affecting the cloud.
+without affecting the cloud. A positive [cubic tail](CUDA_CARTESIAN_HYBRID.md#tensor-weights-close-to-underflow)
+outside the normal Float64 range rejects a charged row. Neutral
+tracers can still drift at these positions.
 
 For each nonzero wave vector k the longitudinal current is
 `i k (ρ₁ − ρ₀) / (h |k|²)`. The transverse raw current and the raw

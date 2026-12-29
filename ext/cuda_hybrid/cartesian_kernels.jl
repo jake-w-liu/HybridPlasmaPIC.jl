@@ -13,18 +13,37 @@
 end
 @inline function _cx_weights(::_CH.PCS, s::T, a, r) where {T}
     l = CUDA.sub_rn(one(T), r)
-    return (a - 1, (l^3 / T(6), _CH._pcs_inner(r), _CH._pcs_inner(l), r^3 / T(6)))
+    w = (l^3 / T(6), _CH._pcs_inner(r), _CH._pcs_inner(l), r^3 / T(6))
+    # Only the right tail can lose exponent range. A positive left
+    # distance is at least eps(T)/2. Preserve ordinary rounded weights.
+    if T === Float32
+        # Exact grid knots are common. Only a nonzero displacement
+        # needs another cube in the wide format.
+        tail = r > 0 && w[4] < floatmin(T) ? Float64(r)^3 / 6 : Float64(w[4])
+        return a - 1, (Float64(w[1]), Float64(w[2]), Float64(w[3]), tail)
+    end
+    return a - 1, w
 end
 
-@inline _cx_cell_coordinate(x, p, dx, n) = CUDA.div_rn(@inbounds(x[p]), dx)
+@inline _cx_cell_distance(x, p, dx, n) = @inbounds x[p]
+@inline _cx_cell_coordinate(x, p, dx, n) = CUDA.div_rn(_cx_cell_distance(x, p, dx, n), dx)
 
 # Center a negative seam remainder on node n before adding it to the
 # position. Adding it to the full width can erase a finite CIC or PCS
 # contribution even in Float64. Retain any difference between L and n*dx.
-@inline function _cx_cell_coordinate(x::NamedTuple, p, dx, n)
+@inline function _cx_cell_distance(x::NamedTuple, p, dx, n)
     @inbounds z, r = x.coordinate[p], x.residual[p]
     origin = iszero(z) && r < 0 ? fma(-Float64(n), Float64(dx), Float64(x.width)) : Float64(z)
-    return CUDA.div_rn(CUDA.add_rn(origin, r), Float64(dx))
+    return CUDA.add_rn(origin, r)
+end
+@inline _cx_cell_coordinate(x::NamedTuple, p, dx, n) =
+    CUDA.div_rn(_cx_cell_distance(x, p, dx, n), Float64(dx))
+
+# A positive cubic weight that rounds to zero or a subnormal can
+# multiply a large field or marker to a normal contribution.
+@inline function _cx_pcs_unresolved(s::Float64)
+    r = abs(s)
+    return 0 < r < 0x1p-339 && r^3 / 6 < floatmin(Float64)
 end
 
 # Reflect the local stencil about the periodic seam. In particular the
@@ -42,7 +61,7 @@ end
 # that knot in physical units before adding the displacement. A low part
 # smaller than a Float64 ulp of x can still change an NGP cell or the
 # entire contribution at the outside node of a spline.
-@inline function _cx_knot_weights(shape, x, p, dx, n, s)
+@inline function _cx_knot_weights(status, shape, x, p, d, dx, n, s, active)
     @inbounds z, low = x.coordinate[p], x.residual[p]
     seam = iszero(z) && low < 0
     a = floor(s)
@@ -60,20 +79,32 @@ end
         right = distance > 0 || (iszero(distance) && isodd(k))
         return right ? (k, reverse(weights)) : (k - 1, weights)
     end
+    if shape isa _CH.PCS && active
+        lost = _ch_zero(r) && !_ch_zero(distance)
+        (lost || _cx_pcs_unresolved(r)) && _ch_flag!(status, 3, p, d)
+    end
     base, weights = _cx_weights(shape, r, 0, r)
     distance < 0 && return k + 1 - base - length(weights), reverse(weights)
     return k + base, weights
 end
 
-@inline function _cx_stencil(status, shape, x::NTuple{D}, p, dx, n) where {D}
-    return ntuple(Val(D)) do d
+@inline _cx_native32(x) = all(a -> a isa AbstractVector{Float32}, x)
+
+@inline function _cx_stencil(status, shape, x::NTuple{D}, p, dx, n, active = true) where {D}
+    st = ntuple(Val(D)) do d
         # All public positions and new drift coordinates have passed [0,L).
         s = _cx_cell_coordinate(x[d], p, dx[d], n[d])
+        if shape isa _CH.PCS && active
+            lost = _ch_zero(s) && !_ch_zero(_cx_cell_distance(x[d], p, dx[d], n[d]))
+            if lost || (s isa Float64 && _cx_pcs_unresolved(s))
+                _ch_flag!(status, 3, p, d)
+            end
+        end
         if x[d] isa NamedTuple
             if haskey(x[d], :rounded_quotient)
                 -n[d] <= s < 0 && return _cx_reflected_weights(shape, -s, n[d])
             elseif -n[d] <= s < n[d] + 1
-                return _cx_knot_weights(shape, x[d], p, dx[d], n[d], s)
+                return _cx_knot_weights(status, shape, x[d], p, d, dx[d], n[d], s, active)
             end
         elseif shape isa _CH.CIC && _ch_zero(s) && !_ch_zero(@inbounds(x[d][p]))
             # Reject a lost right weight before either gather or scatter.
@@ -86,6 +117,17 @@ end
         end
         _cx_weights(shape, s, unsafe_trunc(Int, a), CUDA.sub_rn(s, a))
     end
+    if D > 1 && active && shape isa _CH.PCS && _cx_native32(x)
+        # The smallest nonzero cubic is at an outside node. Keep the
+        # tensor within the existing signed-bin exponent budget, also
+        # sufficient for the wide products in force and moment kernels.
+        smallest = 1.0
+        for (_, w) in st
+            smallest *= iszero(w[4]) ? w[1] : min(w[1], w[4])
+        end
+        smallest < 0x1p-450 && _ch_flag!(status, 3, p, 0)
+    end
+    return st
 end
 
 function _cx_particles!(status, x, v, weight, L, offsets, primed, count)
@@ -111,14 +153,11 @@ end
 @inline function _cx_force_at(status, field, x::NTuple{D}, dx, n, shape, p, active = true) where {D}
     # Use the same represented weights and wide products as scatter. A
     # tensor weight below Float32 range can still give a normal force.
-    raw = _cx_stencil(status, shape, x, p, dx, n)
-    # No product of at most four nonzero Float32 inputs can vanish
-    # in Float64. Residual coordinates can yield Float64 weights even
-    # on a Float32 grid. The final conversion still needs its own check.
-    narrow =
-        D <= 3 &&
-        all(a -> eltype(a) === Float32, field) &&
-        all(row -> eltype(row[2]) === Float32, raw)
+    raw = _cx_stencil(status, shape, x, p, dx, n, active)
+    # Native Float32 charts give nonzero tensor weights of at least
+    # 2^-450, including rescued cubic tails. Their products with Float32
+    # fields fit Float64. Residual coordinates need the general checks.
+    narrow = D <= 3 && all(a -> eltype(a) === Float32, field) && _cx_native32(x)
     st = map(raw) do (base, weights)
         (base, map(Float64, weights))
     end
@@ -159,9 +198,8 @@ function _cx_gather!(status, out, field, x::NTuple{D}, dx, n, shape, count) wher
 end
 
 # On Float32 grids even three perfectly ordinary seam coordinates can
-# produce a tensor-product PCS tail below the native atomic range. Every
-# product of up to five finite Float32 factors fits the exponent range of
-# Float64, including three smallest subnormals and weight times velocity.
+# produce a tensor-product PCS tail below the native atomic range.
+# Multiplying 2^-450 by two normal Float32 factors fits Float64.
 @inline function _cx_moments(status, st, p, weight, v, ::Type{Float32})
     @inbounds begin
         w = Float64(weight[p])

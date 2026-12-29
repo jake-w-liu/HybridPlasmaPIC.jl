@@ -879,6 +879,17 @@ displacement from the first node. A vanished weight in the ordinary
 chart causes rejection. Compensated Float32 coordinates can retain
 the same displacement through a wider quotient.
 
+For a PCS marker at distance r from the first node in cell units, the
+far node receives r³/6. At r = 2⁻⁵⁰ this rounds to zero in Float32.
+Multiplication by a field of 2¹⁰⁰ should give 2⁻⁵⁰/6. Ordinary Float32
+coordinates now evaluate subnormal or vanished cubic tails in Float64
+before applying the field or source. Native Float32 tensor factors
+must give a nonzero product of at least 2⁻⁴⁵⁰, preserving the range
+required by the signed charge bins. A zero distance still gives zero.
+The resident solvers reject a positive cubic weight that cannot be
+resolved as a normal Float64 number. Earlier records with lost charge
+can fail reconstruction on load.
+
 For a three-dimensional Float64 PCS stencil with offset 2⁻¹¹⁹ on
 each axis, the weight at the far corner rounds to zero if computed
 separately. A field of 2⁸⁹⁰ at that corner contributes

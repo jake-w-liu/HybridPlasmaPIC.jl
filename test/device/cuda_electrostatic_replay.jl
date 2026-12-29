@@ -183,3 +183,49 @@ end
         @test isequal(snapshot(st), before)
     end
 end
+
+@testset "A positive cubic tail in resident charge $T $charge_sum" for T in (Float32, Float64),
+    charge_sum in (nothing, :signed_bins)
+
+    x, weight = T === Float32 ? (2.0f0^-50, 2.0f0^100) : (0x1p-360, 0x1p970)
+    target = T(Rational{BigInt}(x)^3 * Rational{BigInt}(weight) / 6)
+    @test iszero(x^3 / 6) && target > floatmin(T)
+    function build(z, v)
+        rows = [ParticleSet{1,T}(1; q = T(q), m = one(T)) for q in (-1, 1)]
+        for (i, ps) in enumerate(rows)
+            ps.id[1], ps.weight[1] = i, weight
+        end
+        rows[2].x[1][1], rows[2].v[1][1] = z, v
+        cuda_electrostatic_stepper(
+            (8,),
+            (T(8),),
+            map(resident, rows);
+            dt = T(1 / 8),
+            shape = PCS(),
+            charge_sum,
+        )
+    end
+    st = init!(build(zero(T), 8x))
+    initial = snapshot(st)
+    @test all(iszero, initial.fields.rho)
+    if T === Float32
+        @test snapshot(init!(build(x, zero(T)))).fields.rho[3] == target
+        @test snapshot(step!(st)).fields.rho[3] == target
+    else
+        @test_throws ArgumentError init!(build(x, zero(T)))
+        @test_throws ArgumentError step!(st)
+        @test isequal(snapshot(st), initial)
+    end
+    before = snapshot(st)
+    mktempdir() do dir
+        file = joinpath(dir, "cubic")
+        save_checkpoint(file, st)
+        load_checkpoint!(st, file)
+        @test isequal(snapshot(st), before)
+        stale = deepcopy(initial)
+        stale.species[2].x[1][1] = x
+        serialize(file, stale)
+        @test_throws ArgumentError load_checkpoint!(st, file)
+        @test isequal(snapshot(st), before)
+    end
+end

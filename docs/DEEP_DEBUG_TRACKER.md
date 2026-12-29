@@ -2579,6 +2579,18 @@ took 51m40.6s and the [6.6.0 run](../benchmark/measurements/cuda_workstation_202
 took 50m12.6s. These qualify the device tests at this revision only. The
 later cubic weight changes require new runs on both CUDA.jl versions.
 
+#### Individual cubic weights at the CUDA seam
+
+[Reproduction, checks and timing](../benchmark/measurements/cuda_pcs_2026_12_29/range/README.md) show the same lost outer node in
+gather and scatter. At a Float32 offset of 2⁻⁵⁰ cells and input 2¹⁰⁰,
+the expected 1.4802974 × 10⁻¹⁶ became zero. At twice the distance it
+was 50% high. A lost Float64 charge survived restart. Widening the
+affected Float32 cubes restores the samples. Active unresolved Float64
+tails now reject publication, including in the compensated chart.
+The two versions passed 6,373 checks each on one physical GPU. A separate
+failure in the initial Landau study remains recorded. These tests do
+not establish kinetic convergence or multiple-device behavior.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

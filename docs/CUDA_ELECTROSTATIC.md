@@ -52,6 +52,10 @@ a nonzero weighted field sample lost to zero before the charge-to-mass
 factor can act. For example, with a CIC weight of 2⁻⁵⁴⁰, a field of
 2⁻⁵⁵⁰/π and q/m = 2⁵⁵⁰, the Float64 sample vanishes even though the
 acceleration is 2⁻⁵⁴⁰/π. A rejected kick leaves the accepted state intact.
+Both charge sums and the force use the same
+[PCS outer weights](CUDA_CARTESIAN_HYBRID.md#tensor-weights-close-to-underflow).
+A Float32 tail can be smaller than the smallest positive Float32
+number before multiplication and still contribute normal charge.
 Neutral markers skip the electric gather in both half kicks. They
 still drift and participate in any configured endpoint sources.
 

@@ -1,0 +1,9 @@
+6.6.0 first Float32 PCS 1 25.61250 to 31.39375 us, paired ratio 1.199727
+6.6.0 first Float32 PCS 3 456.57500 to 562.00000 us, paired ratio 1.060018
+6.6.0 first Float64 PCS 1 48.35625 to 43.76875 us, paired ratio 0.962142
+6.6.0 first Float64 PCS 3 608.98125 to 556.07500 us, paired ratio 0.996342
+6.4.1 final Float32 PCS 1 24.70625 to 25.53750 us, paired ratio 1.003142
+6.4.1 final Float32 PCS 3 428.21250 to 453.68125 us, paired ratio 1.063121
+6.4.1 final Float64 PCS 1 40.27500 to 42.51875 us, paired ratio 1.055711
+6.4.1 final Float64 PCS 3 678.43125 to 712.10625 us, paired ratio 1.007521
+528 pairs, zero device bytes in each timed block

@@ -569,3 +569,48 @@ end
         end
     end
 end
+
+@testset "Float32 cubic before multiplication by a field or flux" begin
+    n = (8, 3, 3)
+    dx = ntuple(_ -> 1.0f0, 3)
+    w = 2.0f0^100
+    field = zeros(Float32, n)
+    field[3, :, :] .= w
+    f = ntuple(_ -> dev(field), 3)
+    out = ntuple(_ -> dev(zeros(Float32, 1)), 3)
+    status = dev(zeros(Int64, 3))
+    for exponent in (-41, -49, -50, -68)
+        a = 2.0f0^exponent
+        target = Float64(Rational{BigInt}(a)^3 * Rational{BigInt}(w) / 6)
+        x = map(dev, ([a], [0.0f0], [0.0f0]))
+        raw = ntuple(_ -> dev(zeros(Float64, n)), 4)
+        v = ntuple(_ -> dev([1.0f0]), 3)
+        CUDA.@cuda fastmath = false threads = 32 K._cx_deposit!(
+            status,
+            raw,
+            x,
+            v,
+            dev([w]),
+            dx,
+            n,
+            PCS(),
+            1,
+        )
+        CUDA.@cuda fastmath = false threads = 32 K._cx_gather!(status, out, f, x, dx, n, PCS(), 1)
+        @test all(iszero, Array(status))
+        for moment in raw
+            total = sum(Array(moment)[3, :, :])
+            @test total ≈ target rtol = 4eps(Float32)
+        end
+        for component in out
+            @test only(Array(component)) ≈ target rtol = 4eps(Float32)
+        end
+    end
+
+    # The tensor weight must fit the fixed signed-bin range even if
+    # the three individual coefficients fit the wider format.
+    x = ntuple(_ -> dev([2.0f0^-50]), 3)
+    @test (big(2.0)^(-150) / 6)^3 < big(2.0)^(-450)
+    CUDA.@cuda fastmath = false threads = 32 K._cx_gather!(status, out, f, x, dx, n, PCS(), 1)
+    @test Array(status) == [3, 1, 0]
+end
