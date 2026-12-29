@@ -424,7 +424,7 @@ end
 # in the charge distribution that enters the nonuniform current.
 # Try the two signs of motion independently at the highest weight in
 # a population. A shift never exceeds one spacing of the velocity scale.
-function _implicit_em_axial_beams!(st, A, delta, nv, start, limit, nearest)
+function _implicit_em_axial_beams!(st::ImplicitEMPICStepper{1}, A, delta, nv, start, limit, nearest)
     w = st.work
     T = eltype(delta)
     T === Float32 && !_implicit_em_axial_binades(w) && return

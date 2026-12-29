@@ -937,8 +937,8 @@ end
 
 function _implicit_em_projection(fields, g)
     dc = _implicit_em_dc(fields)
-    length(g.n) == 1 && return map(x -> (dc = x, shift = ()), dc)
     owned = axes(first(fields))
+    length(owned) == 1 && return map(x -> (dc = x, shift = ()), dc)
     return _implicit_em_projection(dc, _implicit_em_planes(fields, g.n, owned), g.n, owned)
 end
 
