@@ -3219,6 +3219,13 @@ failed checks, then passed 92/92 and 132/132 resource and restart
 checks each. Reusing charge cut 11–20 kernel launches per measured
 step. Some shared-device timings regressed.
 
+A grounded single-vertex problem exposed [impossible iteration
+counts](../benchmark/measurements/transverse_cloud_2026_12_30/krylov/README.md#active-solution-at-the-checkpoint-boundary)
+in the active solve even with correct fields and residuals. Checking
+the cold solve restored 9/9, 472 historical checks and 2,048 adaptive
+checks. The extra checkpoint allocations were 3.2–3.4% on a 160-leaf
+mesh. Simulated reduction differences can affect the iteration count.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

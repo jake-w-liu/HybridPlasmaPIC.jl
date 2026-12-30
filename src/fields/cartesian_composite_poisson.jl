@@ -856,8 +856,8 @@ function _acq_report(data, phi, source, report, rtol::T, atol::T, maxiter) where
     limit = iszero(maxiter) ? Base.checked_mul(2, length(phi)) : maxiter
     report.solved &&
         0 <= report.iterations <= limit &&
-        # Both the current and historical CG start at zero.
-        (!iszero(report.iterations) || all(iszero, phi)) &&
+        # Both CG writers initialize every component with positive zero.
+        (!iszero(report.iterations) || all(x -> x === zero(T), phi)) &&
         (!iszero(norm) || iszero(report.iterations)) &&
         !isempty(report.status) &&
         all(

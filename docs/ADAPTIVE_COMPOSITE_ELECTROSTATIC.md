@@ -445,6 +445,20 @@ validates the recorded schema against the target, including the schema-specific
 checks for earlier supported payloads. Cross-Julia bitwise portability is not
 guaranteed.
 
+Each save and restore checks the active solution against a cold solve
+with the recorded tolerance and iteration limit. It reuses the assembled
+operator and charge, and skips a duplicate solve when the latest remesh
+or profile replay already proved that endpoint. A zero right hand side
+requires zero iterations and a zero correction. These checks add at most
+one solve to each checkpoint operation. Ordinary steps keep their usual
+solve count.
+
+Exact replay depends on the floating-point reduction order. A different
+CPU, BLAS library or BLAS thread count can change the result. The reader
+refuses a mismatch even if the field meets the residual tolerance.
+Earlier folded work totals and remesh summaries without the original
+particle distribution retain their ledger and residual checks.
+
 The package conjugate gradient solver and the earlier Krylov 0.10 solver
 share the same checkpoint format. Restore checks the saved status against
 the solver's stopping rule. For a Krylov receipt it reconstructs the

@@ -1,0 +1,83 @@
+A unit Jacobi solve cannot report two iterations: Test Failed at <scratch>\r855count.jl:35
+  Expression: load_checkpoint!(st, species, damaged)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r855count.jl:35
+   [3] mktempdir(fn::var"#2#3", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r855count.jl:22
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r855count.jl:22 [inlined]
+
+A unit Jacobi solve cannot report two iterations: Test Failed at <scratch>\r855count.jl:36
+  Expression: st.step == 1
+   Evaluated: 0 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r855count.jl:36
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#2#3", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r855count.jl:22
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r855count.jl:22 [inlined]
+
+A unit Jacobi solve cannot report two iterations: Test Failed at <scratch>\r855count.jl:35
+  Expression: load_checkpoint!(st, species, damaged)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r855count.jl:35
+   [3] mktempdir(fn::var"#2#3", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r855count.jl:22
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r855count.jl:22 [inlined]
+
+A unit Jacobi solve cannot report two iterations: Test Failed at <scratch>\r855count.jl:36
+  Expression: st.step == 1
+   Evaluated: 0 == 1
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r855count.jl:36
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#2#3", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r855count.jl:22
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r855count.jl:22 [inlined]
+Test Summary:                                    | Pass  Fail  Total   Time
+A unit Jacobi solve cannot report two iterations |    5     4      9  29.3s
+RNG of the outermost testset: Random.Xoshiro(0x55d2e88c5345ec02, 0xaf7b94d387c267c8, 0xdca8c63661e79a7b, 0xfd222746f439b512, 0x9f80990781a71b3f)
+ERROR: LoadError: Some tests did not pass: 5 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r855count.jl:21
+exit = 1

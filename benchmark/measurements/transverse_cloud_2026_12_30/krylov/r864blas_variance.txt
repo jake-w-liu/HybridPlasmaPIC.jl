@@ -1,0 +1,5 @@
+iterations 2 phi (0.09375000000000001, 0.3385416666666667) residual 13/324259173170675712 modes [(False, False, False), (False, True, False), (True, False, False), (True, True, False)]
+iterations 2 phi (0.09375, 0.33854166666666674) residual 1/5066549580791808 modes [(False, False, True), (False, True, True), (True, False, True)]
+iterations 2 phi (0.09374999999999999, 0.3385416666666667) residual 19/324259173170675712 modes [(True, True, True)]
+Num accepted distinct represented states 3
+exit = 0

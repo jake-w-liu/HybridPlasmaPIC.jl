@@ -236,6 +236,38 @@ end
     @test build((:grounded, :grounded), pair(); rtol = 0, atol = 1e-9).rtol == 0
 end
 
+@testset "The active solve count agrees with the cold start" begin
+    function charged(; options...)
+        p = ParticleSet{2,Float64}(1)
+        p.x[1][1], p.x[2][1], p.weight[1] = 0.5, 0.5, 1.0
+        return model(; species = [p], options...)
+    end
+    st, species = charged()
+    # K = 8/3 and b = 1/4. The scaled matrix and Jacobi operator are [1].
+    @test st.phi == [3 / 32] && st._state.solve_report.iterations == 1
+    change(k) = put(k, :current, :last_solve_report, :iterations)
+    cap = put("maximum number of iterations exceeded", :current, :last_solve_report, :status)
+    reason = "active field differs from its original solve"
+    # Both counts are in bounds. The second edit supplies the corresponding
+    # earlier solver message as well, leaving all field diagnostics intact.
+    check_damage((st, species), reason => change(2), reason => cap ∘ change(2))
+    regrid!(st, species, CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),)))
+    step!(st, species, 1 / 16)
+    # The remesh witness still describes the start of the epoch.
+    count = st._state.solve_report.iterations
+    @test count > 0 && length(st.phi) == 2
+    check_damage((st, species), reason => change(count == 1 ? 2 : 1))
+    loose, other = charged(; atol = 10.0)
+    @test iszero(loose._state.solve_report.iterations)
+    check_damage((loose, other), reason => change(1))
+    emptyfield = model(; species = [ParticleSet{2,Float64}(0)])
+    @test first(emptyfield).phi[1] === 0.0
+    check_damage(
+        emptyfield,
+        "does not match original represented field" => put(-0.0, :current, :phi, 1),
+    )
+end
+
 @testset "Replay preserves earlier CG exit statuses and all numerical evidence" begin
     exact = "x is a zero-residual solution"
     ordinary = "solution good enough given atol and rtol"

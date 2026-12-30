@@ -1,0 +1,3 @@
+Test Summary:                                    | Pass  Total   Time
+A unit Jacobi solve cannot report two iterations |    9      9  29.5s
+exit = 0

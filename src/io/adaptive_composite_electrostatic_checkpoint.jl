@@ -254,6 +254,7 @@ function _ace_prepare_payload(
     flux = st.neumann_flux;
     corners = st.electrode_corners,
     material = st._material,
+    with_source = false,
 ) where {D,T}
     _ace_independent(_ace_payload_arrays(record, st, flux; material, corners))
     all(a -> a isa Tuple{Int,NTuple{D,Int}}, record.refinements) ||
@@ -292,7 +293,7 @@ function _ace_prepare_payload(
     )
     _ace_independent(_ace_physical_arrays(state))
     _ace_physical_values(st, state, source; flux, corners)
-    return state
+    return with_source ? (state, source) : state
 end
 # A represented drift fixes the spatial velocity just before the final
 # kick. Its endpoint field and the prescribed interval determine the rest.
@@ -1054,7 +1055,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
             "adaptive composite incoming checkpoint aliases live/private/geometry/history storage",
         ),
     )
-    current = _ace_prepare_payload(st, saved.current; corners)
+    current, source = _ace_prepare_payload(st, saved.current; corners, with_source = true)
     phase = NamedTuple{phase_fields}(Tuple(getproperty(saved, name) for name in phase_fields))
     mode === :voltage && _ace_replay_electrode_transition(st, current, phase)
     mode === :material && _ace_replay_material_transition(st, current, phase)
@@ -1066,6 +1067,27 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     series_mode && _ace_replay_neumann_series(st, current, phase, saved.history)
     material_series && _ace_replay_material_series(st, current, phase, saved.history)
     _ace_checkpoint_chronology(phase, current, saved.history)
+    # A remesh, material change or scheduled voltage at this very clock
+    # already replayed the endpoint solve and matched both stored reports.
+    # Once a step has run on that mesh, its field needs its own replay.
+    matched =
+        current.step_report === nothing && (
+            mode in (:static_regrid, :material) ||
+            material_series ||
+            (series_mode && st.electrode_program !== nothing)
+        )
+    # A zero right hand side already forced zero iterations and potential.
+    # Reuse the checked source and operator only at the checkpoint boundary.
+    if !matched && !iszero(current.solve_report.source_norm)
+        _ace_material_check_original_solve(
+            st,
+            current.operator,
+            current.phi,
+            current.solve_report,
+            source;
+            label = "active",
+        )
+    end
     return current, phase
 end
 function _validate_checkpoint_state(saved, st::AdaptiveCompositeElectrostaticPIC)

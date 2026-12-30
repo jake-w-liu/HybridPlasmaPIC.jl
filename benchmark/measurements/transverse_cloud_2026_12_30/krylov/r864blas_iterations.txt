@@ -1,0 +1,2 @@
+rhs [0, Fraction(9, 64)] rtol 3.5e-17 divergent accepted iteration counts {3: ((False, False, False), (0.013183593749999998, 0.0560302734375), Fraction(17, 3458764513820540928)), 2: ((False, False, True), (0.01318359375, 0.0560302734375), Fraction(0, 1))}
+exit = 0

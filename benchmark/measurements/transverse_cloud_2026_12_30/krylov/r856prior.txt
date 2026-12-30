@@ -1,0 +1,49 @@
+VERSION = v"1.13.6"
+pathof(HybridPlasmaPIC) = "<scratch>\\r851-src\\src\\HybridPlasmaPIC.jl"
+Sys.CPU_NAME = "arrowlake-s"
+Threads.nthreads() = 1
+BLAS.get_num_threads() = 1
+BLAS.get_config() = LBTConfig([ILP64] libopenblas64_.dll)
+n = 8
+length(st.mesh.addresses) = 160
+length(st.phi) = 151
+model.solve_report.iterations = 52
+model.solve_report.max_residual = 328164578715979789295385501833304231192430823385275269592184735262137636557093//1759999083552995978535937074785702731148468692127368920549625348242185442995522914142455332864
+(trial = 0, label = :one_cold_replay, seconds = 0.0492396, bytes = 1691407, compile = 0.0445375)
+(trial = 1, label = :one_cold_replay, seconds = 0.0050047, bytes = 768383, compile = 0.0)
+(trial = 2, label = :one_cold_replay, seconds = 0.0067236, bytes = 768399, compile = 0.0)
+(trial = 3, label = :one_cold_replay, seconds = 0.005019, bytes = 768271, compile = 0.0)
+(trial = 4, label = :one_cold_replay, seconds = 0.0045698, bytes = 768367, compile = 0.0)
+(trial = 5, label = :one_cold_replay, seconds = 0.0036431, bytes = 768335, compile = 0.0)
+(trial = 6, label = :one_cold_replay, seconds = 0.0051817, bytes = 768271, compile = 0.0)
+(trial = 7, label = :one_cold_replay, seconds = 0.0042255, bytes = 768207, compile = 0.0)
+stats = (stage = :one_cold_replay, ms = 5.0047, alloc_B = 768335, peak_B = 0x0000000041968000)
+(trial = 0, label = :snapshot, seconds = 1.9486115, bytes = 239913517, compile = 1.9167666)
+(trial = 1, label = :snapshot, seconds = 0.0359158, bytes = 23795180, compile = 0.0)
+(trial = 2, label = :snapshot, seconds = 0.1583472, bytes = 23795532, compile = 0.0)
+(trial = 3, label = :snapshot, seconds = 0.0282296, bytes = 23795036, compile = 0.0)
+(trial = 4, label = :snapshot, seconds = 0.0342556, bytes = 23795052, compile = 0.0)
+(trial = 5, label = :snapshot, seconds = 0.0383391, bytes = 23795036, compile = 0.0)
+(trial = 6, label = :snapshot, seconds = 0.0348472, bytes = 23795276, compile = 0.0)
+(trial = 7, label = :snapshot, seconds = 0.0355405, bytes = 23795356, compile = 0.0)
+stats = (stage = :snapshot, ms = 35.5405, alloc_B = 23795180, peak_B = 0x0000000043535000)
+(trial = 0, label = :save, seconds = 1.0208565, bytes = 113342648, compile = 0.9529228)
+(trial = 1, label = :save, seconds = 0.0739378, bytes = 24091574, compile = 0.0)
+(trial = 2, label = :save, seconds = 0.0811858, bytes = 24089295, compile = 0.0)
+(trial = 3, label = :save, seconds = 0.1000062, bytes = 24091670, compile = 0.0)
+(trial = 4, label = :save, seconds = 0.0497703, bytes = 24091302, compile = 0.0)
+(trial = 5, label = :save, seconds = 0.0780787, bytes = 24092726, compile = 0.0)
+(trial = 6, label = :save, seconds = 0.2399823, bytes = 24091718, compile = 0.0)
+(trial = 7, label = :save, seconds = 0.0514776, bytes = 24092454, compile = 0.0)
+stats = (stage = :save, ms = 78.0787, alloc_B = 24091670, peak_B = 0x0000000048215000)
+(trial = 0, label = :load, seconds = 0.2909463, bytes = 45595572, compile = 0.2511552)
+(trial = 1, label = :load, seconds = 0.0329095, bytes = 22374309, compile = 0.0)
+(trial = 2, label = :load, seconds = 0.0331359, bytes = 22374165, compile = 0.0)
+(trial = 3, label = :load, seconds = 0.2907109, bytes = 22372254, compile = 0.0)
+(trial = 4, label = :load, seconds = 0.0312332, bytes = 22374117, compile = 0.0)
+(trial = 5, label = :load, seconds = 0.0311651, bytes = 22372110, compile = 0.0)
+(trial = 6, label = :load, seconds = 0.0342023, bytes = 22373701, compile = 0.0)
+(trial = 7, label = :load, seconds = 0.0401478, bytes = 22374229, compile = 0.0)
+stats = (stage = :load, ms = 33.1359, alloc_B = 22374117, peak_B = 0x0000000048215000)
+(n = 8, reference = (stage = :one_cold_replay, ms = 5.0047, alloc_B = 768335, peak_B = 0x0000000041968000), snapshot = (stage = :snapshot, ms = 35.5405, alloc_B = 23795180, peak_B = 0x0000000043535000), saved = (stage = :save, ms = 78.0787, alloc_B = 24091670, peak_B = 0x0000000048215000), restored = (stage = :load, ms = 33.1359, alloc_B = 22374117, peak_B = 0x0000000048215000))
+exit = 0

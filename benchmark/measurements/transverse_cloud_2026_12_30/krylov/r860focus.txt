@@ -1,0 +1,15 @@
+[testset] depth=2 seconds=30.3 compile=30.3 name=A cold solve and the first step constrain the work history
+[testset] depth=2 seconds=12.1 compile=11.8 name=Adaptation splits the cell of a charge and joins cells in a smooth field
+[testset] depth=2 seconds=1.5 compile=1.5 name=A zero-source coarsening constrains the solve and regrid receipts
+[testset] depth=2 seconds=1.3 compile=1.3 name=The first regrid accounts for all mesh work on a torus
+[testset] depth=2 seconds=1.1 compile=1.1 name=Equal-size meshes cannot replace the preceding physical tree
+[testset] depth=2 seconds=2.0 compile=1.9 name=Invalid options and particles are refused
+[testset] depth=2 seconds=1.8 compile=1.7 name=The active solve count agrees with the cold start
+[testset] depth=2 seconds=4.9 compile=4.9 name=Previous topology and dielectric checks survive a step and restore
+[testset] depth=2 seconds=11.9 compile=11.8 name=One field solve has one receipt even across a profile change
+[testset] depth=2 seconds=4.3 compile=3.4 name=A failed operation changes nothing, and changes from outside are noticed
+[testset] depth=1 seconds=72.3 compile=70.1 name=models/adaptive_composite_adaptation.jl
+[testset] depth=0 seconds=72.7 compile=70.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  263    263  1m12.7s
+exit = 0

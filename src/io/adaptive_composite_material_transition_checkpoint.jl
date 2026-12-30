@@ -251,14 +251,17 @@ function _ace_material_series_arrays(
     return arrays
 end
 
-function _ace_material_check_original_solve(st, operator, phi, report, source)
+function _ace_material_check_original_solve(
+    st,
+    operator,
+    phi,
+    report,
+    source;
+    label = "historical material",
+)
     expected, expected_report = _acq_solve(operator, source.total, st.rtol, st.atol, st.maxiter)
     isequal(phi, expected) && _ace_replayed_solve(st, operator, source, report, expected_report) ||
-        throw(
-            ArgumentError(
-                "adaptive composite historical material field differs from its original solve",
-            ),
-        )
+        throw(ArgumentError("adaptive composite $label field differs from its original solve"))
     return nothing
 end
 

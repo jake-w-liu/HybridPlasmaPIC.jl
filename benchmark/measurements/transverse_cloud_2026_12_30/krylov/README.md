@@ -44,3 +44,54 @@ The two iterations reproduce a maximum residual of
 13/324259173170675712. The Float32 calculation also shows how a
 nonzero represented charge can have a vanishing initial inner product.
 These runs do not establish cross-platform bitwise identity.
+
+## Active solution at the checkpoint boundary
+
+The one-free-vertex [control](active.jl) has K = 8/3, right hand
+side 1/4 and a unit scaled Jacobi operator. It converges in one
+iteration. Changing the count to two fits the iteration cap and
+can leave every field diagnostic intact. Both the ordinary and the
+historical last-iteration status were accepted. The earlier reader
+[failed four of nine checks](r855prior.txt). Replaying the active
+solution [passed all nine](r855after.txt). A transported state also
+needs this check after advancing beyond the last regrid. For a
+zero right hand side, checking every component against positive
+zero and the count against zero suffices.
+
+The [first](r855read.txt) and [signed-zero](r859read.txt) readers
+each passed 472 checks on the same seven historical files. Two
+intermediate runs ([first](r855adapt.txt), [second](r859adapt.txt))
+hit a parse error in the new test because its composition operator
+had been replaced by a question mark. Restoring that character
+gave [263/263](r860focus.txt) for adaptation and
+[2,048/2,048](r860adapt.txt) across all seven suites.
+
+### Cost of a cold solve
+
+Run [cost.jl](cost.jl) with arguments `8 7` and the Julia options
+above. This periodic example has 160 leaves, 151 free vertices and
+52 iterations. These medians over seven warm operations compare
+the [prior reader](r856prior.txt) with [active replay](r856after.txt).
+
+| Operation | Prior ms | Replay ms | Additional allocated bytes |
+| --- | ---: | ---: | ---: |
+| Snapshot | 35.541 | 39.608 | 768,607 |
+| Raw save | 78.079 | 56.326 | 768,463 |
+| Raw load | 33.136 | 55.129 | 769,743 |
+
+The isolated extra solve took 4.104 ms and allocated 768,287 bytes.
+The change adds about 3.2–3.4% to the allocated bytes for these
+operations. File timings varied in both directions. The stepper
+uses its previous solve schedule.
+
+### Dependence on the arithmetic
+
+Run `python -B blas_variance.py` and `python -B blas_iterations.py`.
+These model dot products in both orders and fused or separate
+multiply-adds. The [first experiment](r864blas_variance.txt)
+found three solutions meeting the residual test. The
+[second](r864blas_iterations.txt) found that a right hand side
+of (0, 9/64) with relative tolerance 3.5e−17 can take two or three
+iterations. These are simulated reduction choices. Physical
+cross-platform migration remains unverified. Exact checkpoint
+replay requires matching arithmetic.
