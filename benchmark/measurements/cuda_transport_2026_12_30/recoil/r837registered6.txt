@@ -1,0 +1,90 @@
+[testset] depth=2 seconds=54.5 compile=43.2 name=Ohmic helical decay, heat, force and restart (8,) Float32
+[testset] depth=2 seconds=30.3 compile=20.5 name=Ohmic helical decay, heat, force and restart (8, 2) Float32
+[testset] depth=2 seconds=37.4 compile=24.8 name=Ohmic helical decay, heat, force and restart (8, 2, 2) Float64
+[testset] depth=2 seconds=6.3 compile=5.9 name=Late pressure rejection and changed-count continuation Float32
+[testset] depth=2 seconds=18.1 compile=10.1 name=Late pressure rejection and changed-count continuation Float64
+[testset] depth=2 seconds=19.4 compile=10.9 name=Oblique advection and pressure history Float32
+[testset] depth=2 seconds=2.5 compile=1.8 name=Oblique advection and pressure history Float64
+[testset] depth=2 seconds=2.4 compile=2.2 name=Balanced pressure retains the Ohmic field Float32
+[testset] depth=2 seconds=11.2 compile=7.0 name=Balanced pressure retains the Ohmic field Float64
+[testset] depth=2 seconds=1.0 compile=0.1 name=Accumulated Joule work Float64
+[testset] depth=2 seconds=1.6 compile=1.0 name=Finite kick beneath the resistive field Float32
+[testset] depth=2 seconds=5.5 compile=1.7 name=Finite kick beneath the resistive field Float64
+[testset] depth=3 seconds=3.6 compile=3.3 name=Reinitialize a pre-recoil record Float32
+[testset] depth=3 seconds=4.5 compile=3.4 name=Reinitialize a pre-recoil record Float64
+[testset] depth=2 seconds=10.4 compile=7.6 name=Carry and force policy
+[testset] depth=3 seconds=1.1 compile=0.7 name=Transverse Hall balance Float32 0 true
+[testset] depth=3 seconds=1.3 compile=0.8 name=Transverse Hall balance Float64 0 true
+[testset] depth=2 seconds=3.3 compile=2.0 name=Hall balance
+[testset] depth=3 seconds=8.7 compile=6.9 name=Weak prescribed force Float32
+[testset] depth=3 seconds=10.1 compile=8.0 name=Weak prescribed force Float64
+[testset] depth=2 seconds=20.8 compile=16.2 name=Weak forces and constant transverse backgrounds
+[testset] depth=2 seconds=12.4 compile=8.2 name=Equal charges cannot drive induction Float32 NGP()
+[testset] depth=2 seconds=13.5 compile=7.6 name=Equal charges cannot drive induction Float64 NGP()
+[testset] depth=2 seconds=19.4 compile=15.1 name=Equal charges cannot drive induction Float64 CIC()
+[testset] depth=2 seconds=1.2 compile=1.0 name=An absent charge cannot drive a common current Float32 NGP()
+[testset] depth=2 seconds=1.6 compile=1.1 name=An absent charge cannot drive a common current Float64 NGP()
+[testset] depth=2 seconds=8.8 compile=7.8 name=Species recoil under a common current Float32 NGP() nothing
+[testset] depth=2 seconds=9.7 compile=7.2 name=Species recoil under a common current Float32 CIC() compensated
+[testset] depth=2 seconds=7.9 compile=7.0 name=Species recoil under a common current Float64 NGP() nothing
+[testset] depth=2 seconds=7.8 compile=7.2 name=Species recoil under a common current Float64 CIC() nothing
+[testset] depth=2 seconds=1.7 compile=0.4 name=Species recoil under a common current Float64 TSC() nothing
+[testset] depth=2 seconds=3.5 compile=3.5 name=Specialized D1 transverse Hall kick CIC()
+[testset] depth=2 seconds=5.7 compile=3.2 name=Pressure beneath opposing ion drag and bulk motion Float32
+[testset] depth=2 seconds=5.9 compile=3.3 name=Pressure beneath opposing ion drag and bulk motion Float64
+[testset] depth=2 seconds=2.3 compile=1.3 name=Frozen magnetic maxima Float32
+[testset] depth=2 seconds=2.1 compile=1.2 name=Frozen magnetic maxima Float64
+[testset] depth=1 seconds=400.7 compile=263.2 name=device/cuda_cartesian_transport.jl
+CUDA toolchain:
+- runtime 13.5.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.11.0
+- cuSPARSE: 12.9.8
+- cuSOLVER: 12.4.2
+- cuFFT: 12.5.0
+- cuRAND: 10.4.5
+- CUPTI: 2026.4.1 (API 13.5.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.6.0
+- GPUArrays: 12.5.0
+- GPUCompiler: 2.33.1
+- KernelInterface: 0.4.7
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.26.2+0
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+- KernelAbstractions: 0.10.9
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 20.071 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.5 (LLVM: sm_120a / PTX 9.2)
+[testset] depth=2 seconds=11.5 compile=11.2 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=4.0 compile=2.2 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=7.9 compile=6.3 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=2.1 compile=1.7 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=12.3 compile=9.0 name=Steps of the serial model, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=7.9 compile=6.1 name=Steps of the serial model, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+[testset] depth=2 seconds=6.0 compile=5.0 name=Hybrid charge follows endpoint positions and weights, CIC()
+[testset] depth=2 seconds=1.3 compile=0.0 name=Hybrid charge follows endpoint positions and weights, TSC()
+[testset] depth=2 seconds=2.1 compile=0.8 name=Fixed-interval files, CIC()
+[testset] depth=2 seconds=4.9 compile=4.0 name=A damaged force cannot be carried to the next kick
+[testset] depth=2 seconds=2.0 compile=1.7 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=1.4 compile=0.8 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=1.8 compile=1.1 name=CAM-CL writers check their saved phase
+[testset] depth=2 seconds=4.9 compile=4.5 name=D1 CGL principal pressure CIC()
+[testset] depth=2 seconds=4.2 compile=4.0 name=D1 latest stages survive save FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625)
+[testset] depth=2 seconds=2.3 compile=1.2 name=Conducting pressure at the Nyquist frequency
+[testset] depth=1 seconds=81.8 compile=62.1 name=device/cuda_hybrid.jl
+[testset] depth=0 seconds=482.9 compile=325.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1800   1800  8m02.9s
+exit = 0

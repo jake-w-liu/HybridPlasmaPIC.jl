@@ -1,0 +1,17 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.6.0"
+pathof(HybridPlasmaPIC) = "<scratch>\\r820-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(label = :line, T = Float64, action = :read, primed = false, direct = true, schema = 7, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :line, T = Float64, action = :read, primed = true, direct = true, schema = 7, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :line_mix, T = Float64, action = :read, primed = false, direct = true, schema = 8, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :line_mix, T = Float64, action = :read, primed = true, direct = true, schema = 8, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :cart, T = Float32, action = :read, primed = false, direct = true, schema = 5, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :cart, T = Float32, action = :read, primed = true, direct = true, schema = 5, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :offsets, T = Float32, action = :read, primed = false, direct = true, schema = 24, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :offsets, T = Float32, action = :read, primed = true, direct = true, schema = 24, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :volume, T = Float64, action = :read, primed = false, direct = true, schema = 5, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(label = :volume, T = Float64, action = :read, primed = true, direct = true, schema = 5, writer = (julia = "1.13.5", cuda = "6.4.1", cufft = "6.4.1", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+Test Summary:                       | Pass  Total     Time
+D1 and mixture recovery read direct |  280    280  2m01.2s
+exit = 0

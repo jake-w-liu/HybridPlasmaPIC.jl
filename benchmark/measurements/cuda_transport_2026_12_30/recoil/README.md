@@ -68,3 +68,17 @@ Run the four `verify_*.py` scripts and `helical291.py` with
 The share study includes negative controls where shifting the charge
 origin worsens a rounded result. The helical study preserves the
 coarse-mesh misses.
+
+## Final direct recoil reader
+
+After the equal-charge and pressure corrections the two registered
+device files, legacy recovery and new cross-version files were
+tested again. Each read used a file from the other CUDA.jl release.
+
+| CUDA.jl | Transport and hybrid | Legacy read | Direct write | Direct read |
+| --- | ---: | ---: | ---: | ---: |
+| 6.4.1 | [1,800](r837registered641.txt) | [220](r837readlegacy641.txt) | [120](r837writedirect641.txt) | [280](r837readdirect641.txt) |
+| 6.6.0 | [1,800](r837registered6.txt) | [220](r837readlegacy6.txt) | [120](r837writedirect6.txt) | [280](r837readdirect6.txt) |
+
+These files predate the separate arithmetic tag for centered
+charge contrast. Their direct recoil choice must survive migration.
