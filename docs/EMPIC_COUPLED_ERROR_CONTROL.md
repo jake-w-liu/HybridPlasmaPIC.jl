@@ -611,6 +611,13 @@ together. A failure leaves the previous phase intact. `dt = 0` only validates.
 Diagnostics report zero time offsets, owners, cumulative work and
 last-macro receipts.
 
+Before using an advanced live boundary, the stepper checks that the
+preceding owners and the last macro's ordered crossings give the current
+owners. This matters even for a zero-weight tracer at a tie. The two
+neighboring nodes can exert different forces with identical charge.
+For a nominal calendar the preceding deadlines and the last macro's
+decisions must also reproduce the current deadlines after retiming.
+
 With `species_dt` (one entry per population: positive for mobile, zero for
 fixed, each at least `h_min`) and `event_budget`, each population gets a
 nominal cadence on the shared clock. All mobile populations still advance

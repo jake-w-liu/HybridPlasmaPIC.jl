@@ -211,6 +211,60 @@ end
     end
 end
 
+@testset "A carried owner fixes the force at a stationary tie" for T in (Float32, Float64)
+    # The alternating Ey has zero spectral derivative. A zero-weight
+    # tracer remains on its cut with unit charge-to-mass ratio. The two
+    # neighbors give opposite accelerations with identical charge arrays.
+    for (cut, owner, other, sign) in ((1 / 2, 2, 1, -1), (7 / 2, 1, 4, 1))
+        ps = particles([cut], [0]; weight = 0, T)
+        st = stepper([ps]; cells = grid(4, T))
+        st.inner.Ey .= (1, -1, 1, -1)
+        h = T(1 / 8)
+        step!(init!(st), h)
+        @test st.state.current.owners == [[owner]]
+        @test ps.v[2] == [sign * h]
+        st.state.current.owners[1][1] = other
+        damaged = st.state
+        for action in (s -> step!(s, h), s -> step!(s, zero(T)), electromagnetic_diagnostics)
+            @test_throws "carried owners differ" action(st)
+            @test st.state === damaged && !st.busy[]
+            @test st.inner.step[] == 1 && ps.v[2] == [sign * h]
+        end
+        st.state.current.owners[1][1] = owner
+        step!(st, h)
+        @test ps.v[2] == [2 * sign * h]
+    end
+end
+
+@testset "A carried owner follows a leftward crossing at the seam" begin
+    ps = particles([0], [-1]; weight = 0)
+    st = step!(init!(stepper([ps])), 1 / 2)
+    @test electromagnetic_diagnostics(st).owners == [[4]]
+    @test ps.x[1] == [7 / 2]
+    st.state.current.owners[1][1] = 1
+    @test_throws "carried owners differ" step!(st, 1 / 8)
+    @test st.inner.step[] == 1 && !st.busy[]
+    st.state.current.owners[1][1] = 4
+    step!(st, 1 / 8)
+    @test ps.x[1] == [27 / 8]
+end
+
+@testset "Retiming cannot shift an already pending deadline" begin
+    st = step!(init!(calendar()), 1 / 8)
+    set_empic1d_schedule!(st; species_dt = [1 / 4, 1 / 4])
+    held = st.state.current.calendar
+    @test (held.last[1], held.next[1]) == (0, 1 // 2)
+    # Keep the interval length, lattice and ordering around source time.
+    held.last[1] += 1 // 16
+    held.next[1] += 1 // 16
+    @test_throws "carried calendar differs" step!(st, 1 / 2)
+    @test st.inner.step[] == 1 && !st.busy[]
+    held.last[1] -= 1 // 16
+    held.next[1] -= 1 // 16
+    step!(st, 1 / 2)
+    @test electromagnetic_diagnostics(st).last_deadline[1] == 1 // 2
+end
+
 @testset "A crossing can leave elapsed time below the requested duration" begin
     # The gap after the first crossing falls strictly between two Float64s.
     beams = [particles([0.2], [3 / 4]; q) for q in (1, -1)]

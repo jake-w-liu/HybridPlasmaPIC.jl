@@ -332,16 +332,81 @@ function _planar_ngp_add_work(previous, increment)
     )
 end
 
+# At a tie either neighboring node touches the position. A tracer carries
+# no charge, so the deposited density cannot identify which force to use.
+# Follow all transfers from the preceding boundary, including zero-time
+# jumps. Copy the owner rows only when a transfer actually occurs.
+function _planar_ngp_carried_owners(st, earlier, current, report)
+    expected = earlier.owners
+    actual = current.owners
+    expected isa Vector{Vector{Int}} &&
+        actual isa Vector{Vector{Int}} &&
+        length(expected) == length(actual) == length(st.bindings) || return false
+    for s in eachindex(expected)
+        length(expected[s]) == length(actual[s]) == st.bindings[s].count || return false
+    end
+    n = only(st.inner.g.n)
+    for flight in report.accepted
+        rows = flight.crossings
+        rows isa Vector{_EMPIC1DNGPCrossing} && length(rows) == length(flight.roots) || return false
+        isempty(rows) && continue
+        expected === earlier.owners && (expected = map(copy, expected))
+        previous = (0, 0)
+        for (row, root) in zip(rows, flight.roots)
+            s, p, d = row.population, row.particle, row.direction
+            (s, p) > previous &&
+                (s, p, d) == (root.population, root.particle, root.direction) &&
+                checkbounds(Bool, expected, s) &&
+                checkbounds(Bool, expected[s], p) &&
+                st.configuration.mobile[s] &&
+                st.species[s].id[p] == row.id &&
+                d in (-1, 1) &&
+                1 <= row.from <= n &&
+                row.from == expected[s][p] &&
+                row.to == mod1(row.from + d, n) || return false
+            expected[s][p] = row.to
+            previous = (s, p)
+        end
+    end
+    return isequal(expected, actual)
+end
+
+# An unchanged pending interval can be shifted bodily inside a
+# retimed calendar. The decisions determine its absolute endpoints.
+function _planar_ngp_carried_calendar(st, earlier, current, report)
+    haskey(st.configuration, :nominal) || return true
+    initial = earlier.calendar
+    isempty(report.decisions) && return _ec_identical(initial, current.calendar)
+    admitted = get(report, :nominal_admission, st.configuration.nominal)
+    last, next = copy(initial.last), copy(initial.next)
+    length(last) == length(next) == length(st.bindings) || return false
+    for decision in report.decisions
+        i = decision.species
+        checkbounds(Bool, next, i) &&
+            st.configuration.mobile[i] &&
+            next[i] == decision.time &&
+            report.source_start <= decision.time < report.source_finish &&
+            isequal(decision.interval, admitted.interval[i]) &&
+            decision.deadline == decision.time + _exact_rational(decision.interval) || return false
+        last[i], next[i] = decision.time, decision.deadline
+    end
+    return _ec_identical((; last, next), current.calendar)
+end
+
 # The current boundary becomes the next replay origin. Check the carried
 # totals and recommendation against the report before discarding it. This
 # requires no additional force, deposition or Fourier work.
-function _planar_ngp_carried(state, control)
+function _planar_ngp_carried(st, state, control)
     current, earlier, report = state.current, state.previous, state.report
     iszero(current.clock.step) && return nothing
     earlier isa NamedTuple ||
         throw(ArgumentError("persistent NGP continuity needs the preceding macro boundary"))
     report isa NamedTuple && !isempty(report.accepted) ||
         throw(ArgumentError("persistent NGP replay lacks the last macro report"))
+    _planar_ngp_carried_owners(st, earlier, current, report) ||
+        throw(ArgumentError("persistent NGP carried owners differ from the accepted crossings"))
+    _planar_ngp_carried_calendar(st, earlier, current, report) ||
+        throw(ArgumentError("persistent NGP carried calendar differs from the accepted decisions"))
     # A zero-time jump cannot reach the end of a positive request.
     last_row = last(report.accepted)
     last_row.smooth === nothing &&
@@ -404,7 +469,7 @@ function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
             zip(st.species, current.species),
         ) || throw(ArgumentError("persistent NGP published state changed outside its phase owner"))
     _planar_ngp_history(st, current)
-    _planar_ngp_carried(state, settings.control)
+    _planar_ngp_carried(st, state, settings.control)
     return charges, current
 end
 
