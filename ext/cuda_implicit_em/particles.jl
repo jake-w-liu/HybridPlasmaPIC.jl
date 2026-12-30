@@ -36,7 +36,12 @@ function _cpem_drift!(status, mid, out, x, v, trial, initial, h, L, count)
         @inbounds begin
             velocity = ntuple(Val(3)) do d
                 initial && (trial[d][p] = v[d][p])
-                u = (Float64(v[d][p]) + Float64(trial[d][p])) / 2
+                left, right = Float64(v[d][p]), Float64(trial[d][p])
+                total = CUDA.add_rn(left, right)
+                # Two finite velocities can have an unrepresentable sum.
+                # If the sum overflows, both halves are exact and finite.
+                u = isfinite(total) ? total / 2 : CUDA.add_rn(left / 2, right / 2)
+                iszero(u) && left != -right && _ch_flag!(status, 8, p, d)
                 a = _cpem_store(status, u, typeof(h), p, d)
                 mid.v[d][p] = a
                 a
@@ -243,7 +248,13 @@ function _cpem_particle_work!(
             a = Float64(v[d][p])
             b = Float64(trial[d][p])
             w = Float64(weight[p])
-            _cpem_receipt!(status, digits, 1, p, (w, m, b - a, b + a), 2.0)
+            if !iszero(w) && b != a
+                total = CUDA.add_rn(b, a)
+                # Preserve all finite historical factors. The exceptional
+                # branch occurs only for Float64 and uses the same mean as drift.
+                sum_v, divisor = isfinite(total) ? (total, 2.0) : (Float64(vmid[d][p]), 1.0)
+                _cpem_receipt!(status, digits, 1, p, (w, m, b - a, sum_v), divisor)
+            end
             _cpem_receipt!(status, digits, 2, p, (h, w, q, Float64(vmid[d][p]), e[d]), 1.0)
         end
     end

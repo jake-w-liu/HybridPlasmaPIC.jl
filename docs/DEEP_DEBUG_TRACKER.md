@@ -3185,6 +3185,12 @@ the original messages and numerical comparisons. Seven cases
 across five schemas passed 140 writer and 472 reader assertions,
 including resaves and continuation. Seven adaptive suites passed 2,035.
 
+A [large transverse velocity](../benchmark/measurements/cuda_implicit_precision_2026_12_30/README.md)
+could overflow its initial midpoint on CUDA. Halving first in that
+case preserves the finite velocity and also supports a finite
+nonzero kinetic change. Both physical CUDA versions went from
+six category 8 errors to 3,150 passes per release in the two files.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

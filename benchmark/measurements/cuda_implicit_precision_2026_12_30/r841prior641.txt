@@ -1,0 +1,30 @@
+Test and failure excerpts (stacks and large values omitted)
+populations ((0, 1.0),) count 1: Error During Test at <scratch>\r841overflow.jl:29
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid implicit EM particle and field trial rejected category 8 at index 1, component 2
+populations ((0, 1.0),) count 3: Error During Test at <scratch>\r841overflow.jl:29
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid implicit EM particle and field trial rejected category 8 at index 1, component 2
+populations ((1, 0.0),) count 1: Error During Test at <scratch>\r841overflow.jl:29
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid implicit EM particle and field trial rejected category 8 at index 1, component 2
+populations ((1, 0.0),) count 3: Error During Test at <scratch>\r841overflow.jl:29
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid implicit EM particle and field trial rejected category 8 at index 1, component 2
+populations ((1, 2.2250738585072014e-308), (-1, 2.2250738585072014e-308)) count 1: Error During Test at <scratch>\r841overflow.jl:29
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid implicit EM particle and field trial rejected category 8 at index 1, component 2
+populations ((1, 2.2250738585072014e-308), (-1, 2.2250738585072014e-308)) count 3: Error During Test at <scratch>\r841overflow.jl:29
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid implicit EM particle and field trial rejected category 8 at index 1, component 2
+Test Summary:                                                                       | Error  Total   Time
+Finite spectral velocity midpoints beyond half the Float64 range                    |     6      6  29.1s
+  populations ((0, 1.0),) count 1                                                   |     1      1  18.5s
+  populations ((0, 1.0),) count 3                                                   |     1      1   2.5s
+  populations ((1, 0.0),) count 1                                                   |     1      1   2.0s
+  populations ((1, 0.0),) count 3                                                   |     1      1   1.2s
+  populations ((1, 2.2250738585072014e-308), (-1, 2.2250738585072014e-308)) count 1 |     1      1   2.3s
+  populations ((1, 2.2250738585072014e-308), (-1, 2.2250738585072014e-308)) count 3 |     1      1   2.4s
+RNG of the outermost testset: Random.Xoshiro(0xdd6863d8fa4ac8aa, 0x5a3a6bc5756eea96, 0x8b04eeee9fc2610b, 0x7bdec44e65686131, 0x0647aff73f3e15fa)
+ERROR: LoadError: Some tests did not pass: 0 passed, 0 failed, 6 errored, 0 broken.
+exit = 1
