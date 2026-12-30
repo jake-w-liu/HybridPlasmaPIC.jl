@@ -202,6 +202,69 @@ function _open_hall_legacy_fields!(st, fields, policy)
     return nothing
 end
 
+# Totals alone allow equal counterstreaming beams to exchange their face
+# labels. A nonzero-weight ion crosses with a strictly signed normal speed.
+# A single ion or a wholly cold source has zero velocity variance.
+function _open_hall_checkpoint_stream(event, side, source)
+    iszero(event.mass) && return nothing
+    inward = side == 1 ? 1 : -1
+    direction = source === nothing ? -inward : inward
+    direction * event.momentum[1] > 0 ||
+        throw(ArgumentError("open Hall checkpoint ion momentum has the wrong face direction"))
+    cold = false
+    if source !== nothing
+        velocity = (inward * source.drift, source.tangent_drift...)
+        spreads = (source.spread, source.tangent_spread...)
+        for j = 1:3
+            if iszero(spreads[j])
+                event.momentum[j] == event.mass * _exact_rational(velocity[j]) ||
+                    throw(ArgumentError("open Hall checkpoint cold source momentum differs"))
+            end
+        end
+        cold = all(iszero, spreads)
+    end
+    if cold || isone(event.count)
+        sum(abs2, event.momentum) == 2 * event.mass * event.kinetic ||
+            throw(ArgumentError("open Hall checkpoint single-speed exchange has excess energy"))
+    end
+    return nothing
+end
+
+# The previous and latest intervals must each be possible. Their sum
+# inherits these linear face constraints. A partial removal changes the
+# retained mass and charge but only a whole-record exit changes the count.
+function _open_hall_checkpoint_inventory(st, source, retained)
+    history = get(source, :ion_wall, nothing)
+    wall = history === nothing ? nothing : history.cumulative
+    for s in eachindex(retained)
+        rows = (2s-1):(2s)
+        for side = 1:2
+            i = rows[side]
+            born, gone = source.last_births[i], source.last_exits[i]
+            earlier = _open_hall_exchange_add(source.births[i], born, -1)
+            escaped = _open_hall_exchange_add(source.exits[i], gone, -1)
+            record = st.sources[s][side]
+            _open_hall_checkpoint_stream(born, side, record)
+            _open_hall_checkpoint_stream(earlier, side, record)
+            _open_hall_checkpoint_stream(gone, side, nothing)
+            _open_hall_checkpoint_stream(escaped, side, nothing)
+        end
+        supplied = source.initial_totals[s]
+        exits = _OpenHallExchange()
+        for i in rows
+            supplied = _open_hall_exchange_add(supplied, source.births[i])
+            exits = _open_hall_exchange_add(exits, source.exits[i])
+        end
+        loss = _open_hall_wall_loss(exits, wall, rows)
+        now = retained[s]
+        supplied.count == now.count + loss.count &&
+            supplied.mass == now.mass + loss.mass &&
+            supplied.charge == now.charge + loss.charge ||
+            throw(ArgumentError("open Hall checkpoint species inventory does not balance"))
+    end
+    return nothing
+end
+
 function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     # Existing values/phase/counts/RNG metadata are replaceable; fixed ordinary
     # storage, object identities, policy and stock copy destinations are not.
@@ -285,7 +348,19 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         push!(populations, ps)
     end
     _open_hall_particles(st, populations)
-    totals = _open_hall_source_values(st, s.source, populations, s.step; report = s.last_report)
+    retained = map(populations) do ps
+        _open_hall_particle_totals((ps,), st.work.projection.exact_sums)
+    end
+    totals = foldl(_open_hall_exchange_add, retained)
+    _open_hall_source_values(
+        st,
+        s.source,
+        populations,
+        s.step;
+        report = s.last_report,
+        current = totals,
+    )
+    _open_hall_checkpoint_inventory(st, s.source, retained)
     _open_hall_validate_prescribed_heat(
         st,
         _open_hall_electron_bath(st),

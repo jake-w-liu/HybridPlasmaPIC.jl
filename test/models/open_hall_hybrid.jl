@@ -557,6 +557,58 @@ both(change, last, total, path...) =
     in_order(damage(change, :source, last, path...), damage(change, :source, total, path...))
 wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
 
+@testset "Counterstreaming Hall ions keep their source and species on restart" begin
+    opposite = OpenHallReservoir(5 / 4, 1 / 2, 0.0; tangent_drift = (-1 / 4, 1 / 4), weight = 1 / 4)
+    fresh() = ready(;
+        sources = [(BEAM, opposite), (CLOSED, CLOSED)],
+        ion_boundary = (:absorbing, :absorbing),
+        max_births = 6,
+    )
+    # Exactly two births at each face on step one. Both have the same
+    # mass and energy, and their momenta cancel component by component.
+    paired(change, axis) = in_order(
+        both(change, :last_births, :births, 1, :momentum, axis),
+        both(change, :last_births, :births, 2, :momentum, axis),
+    )
+    swap(x) = x[[2, 1, 3, 4]]
+    wrong_species = in_order(
+        damage(down, :source, :initial_totals, 1, :count),
+        damage(up, :source, :initial_totals, 2, :count),
+        both(up, :initial_next_index, :next_index, 2),
+    )
+    check_restart(
+        fresh,
+        (st, species) -> step!(st, species, STEP);
+        refused = [
+            "wrong face direction" => paired(-, 1),
+            "cold source momentum differs" => paired(x -> x / 2, 1),
+            "cold source momentum differs" => paired(-, 2),
+            "wrong face direction" =>
+                in_order(damage(swap, :source, :last_exits), damage(swap, :source, :exits)),
+            "species inventory does not balance" => wrong_species,
+        ],
+    )
+    # A change to just the old beam leaves both cumulative signs
+    # correct. The previous direction must still be checked separately.
+    check_restart(
+        fresh,
+        advance!;
+        refused = [
+            "wrong face direction" => in_order(
+                damage(x -> x / 5, :source, :births, 1, :momentum, 1),
+                damage(x -> x / 5, :source, :births, 2, :momentum, 1),
+            ),
+        ],
+    )
+    single = H._open_hall_event_exact(Q(1), Q(1), (Q(1), Q(0), Q(0)))
+    @test H._open_hall_checkpoint_stream(single, 1, VAPOR) === nothing
+    @test_throws "excess energy" H._open_hall_checkpoint_stream(
+        edit(up, single, :kinetic),
+        1,
+        VAPOR,
+    )
+end
+
 @testset "The first report accounts for every accumulated exchange" begin
     energy = "first step differs from cumulative energy or momentum"
     check_restart(

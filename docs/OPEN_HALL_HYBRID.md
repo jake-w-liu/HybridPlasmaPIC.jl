@@ -624,8 +624,14 @@ histories before preparing replacements. On a private copy it deposits the saved
 particles again. The density and velocity must exactly match this deposit, and
 the pressure, current and electric quantities must match a fresh completion.
 After a step the deposited charge and energy interval must agree with the
-saved report. The physical charge must balance the retained ions, births,
-exits and absorbed weight. Restore recovers the opening clock from the
+saved report. Each species must balance its retained marker count, mass and
+charge against its initial population, births, whole-record exits and
+absorbed weight.
+The latest and earlier face totals separately respect the direction of
+crossing and any prescribed cold velocity components. A single crossing
+or a fully cold birth stream has zero velocity variance.
+
+Restore recovers the opening clock from the
 reported rounding error and bounds its difference from the exact source time.
 It also checks the latest birth count against each face's flux and fractional
 carry. Each birth requires at least `D + 2` uniform requests for its age,
