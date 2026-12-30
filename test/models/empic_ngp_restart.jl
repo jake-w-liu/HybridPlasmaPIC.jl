@@ -252,6 +252,38 @@ end
     end
 end
 
+@testset "The preceding NGP flight constrains its clocks and stage counts" begin
+    for settings in (control(), RECOVERY)
+        st = init!(stepper([particles([0], [0]; weight = 0)]; error_control = settings))
+        step!(st, 1 / 8)
+        step!(st, 1 / 8)
+        saved = H._checkpoint_state(st, st.species)
+        prior = saved.state.previous
+        @test (prior.costs.trials, prior.costs.fft_calls) == (1, 60)
+        @test (prior.clock.last_sub_dt, prior.clock.next_h) == (1 / 8, 1 / 4)
+        # Each altered hint still allows the entire second request.
+        before(h, name) = put(h, :state, :previous, :clock, name)
+        short = before(1 / 16, :last_sub_dt) ∘ before(1 / 8, :next_h)
+        check_rejected(() -> restore(st, short(saved)), "clocks differ", st)
+        hint = before(3 / 16, :next_h)
+        check_rejected(() -> restore(st, hint(saved)), "prior recommendation differs", st)
+        fft = now(lower, :costs, :fft_calls) ∘ put(lower, :state, :previous, :costs, :fft_calls)
+        check_rejected(() -> restore(st, fft(saved)), "prior work counters differ", st)
+        @test restore(st, saved) === st
+    end
+    st = init!(stepper([particles([0, 1], [0, 0]; weight = 0)]))
+    step!(st, 1)
+    step!(st, 1 / 8)
+    saved = H._checkpoint_state(st, st.species)
+    prior = saved.state.previous.costs
+    @test (prior.trials, prior.force_evals, prior.deposits) == (2, 8, 20)
+    for name in (:force_evals, :deposits)
+        change = now(lower, :costs, name) ∘ put(lower, :state, :previous, :costs, name)
+        check_rejected(() -> restore(st, change(saved)), "prior work counters differ", st)
+    end
+    @test restore(st, saved) === st
+end
+
 @testset "A new macro cannot adopt a damaged boundary" begin
     # Both beams are neutral together, even with the wrong owner at a tie.
     st = init!(calendar())

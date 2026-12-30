@@ -303,16 +303,37 @@ function _planar_ngp_history(st, boundary)
             clock.elapsed,
             boundary.costs.trials,
         ) || throw(ArgumentError("persistent NGP clocks differ from represented interval history"))
-    # Every completed macro has a smooth flight with two force and current
-    # evaluations and a charge inventory. Four constraint checks (opening,
-    # both endpoints and publication) each use 7 + 6 native transforms.
+    # The final smooth flight uses one trial. Every other flight costs
+    # another trial and advances by a represented interval within the caps.
+    dt = clock.last_sub_dt
+    earlier_elapsed = clock.elapsed - Q(dt)
+    (iszero(earlier_elapsed) || earlier_elapsed >= Q(control.h_min)) &&
+        earlier_elapsed <= (boundary.costs.trials - 1) * Q(control.h_max) ||
+        throw(ArgumentError("persistent NGP clocks differ from represented interval history"))
+    # Only a localized crossing can replace the normal recommendation
+    # with a larger horizon, and that horizon fits in the macro request.
+    hint = clock.next_h
+    hint == dt ||
+        hint == _ec_recommend(dt, zero(_EMPIC1DNGPQ), control) ||
+        (
+            _ec_recover_horizon(control) &&
+            boundary.localization.root_candidates > 0 &&
+            dt < hint <= min(clock.last_dt, control.h_max)
+        ) ||
+        throw(ArgumentError("persistent NGP prior recommendation differs"))
+    # Each smooth trial reaches the first force and current evaluation.
+    # Reaching the second requires passing the low field constraint.
+    # Each stage pays four derivative transforms and one constraint check.
+    # A completed macro also checks the high branch and publication.
     steps, costs = clock.step, boundary.costs
     mobile = _ec_count_particles(st.species, settings.mobile)
     count = _ec_count_particles(st.species)
-    costs.force_evals ÷ steps >= 2mobile &&
-        costs.force_evals <= widemul(costs.trials, 2mobile) &&
-        costs.deposits >= widemul(count, costs.trials) + widemul(4mobile, steps) &&
-        costs.fft_calls >= 13 * (widen(costs.trials) + 3 * widen(steps)) &&
+    minimum_stages = widen(costs.trials) + steps
+    stages = iszero(mobile) ? minimum_stages : widen(costs.force_evals ÷ mobile)
+    minimum_stages <= stages <= 2 * widen(costs.trials) &&
+        costs.force_evals == stages * mobile &&
+        costs.deposits >= widemul(count, costs.trials) + 2 * widen(costs.force_evals) &&
+        costs.fft_calls >= 17 * stages + 26 * widen(steps) &&
         costs.report_cells >= costs.trials &&
         all(_EC_COST_KEYS) do name
             cap = getproperty(control, Symbol("max_", name))

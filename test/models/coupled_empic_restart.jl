@@ -436,6 +436,16 @@ end
     )
     step_empic!(run..., 1 / 16)
     previous = first(run).collection.schedule.phase.report.cost_before
+    # The first call took one trial and verified it. The second
+    # replays that trial. No extra trial fits the charge visits, and
+    # neither forces nor deposits can exceed the full two-stage count.
+    @test (previous.trials, previous.force_evals, previous.deposits) == (2, 5, 18)
+    for name in (:trials, :force_evals, :deposits)
+        change =
+            phase(raise, :costs, name) ∘ report(raise, :cost_after, name) ∘
+            report(raise, :cost_before, name)
+        check_damage(run, "prior work counters differ" => change)
+    end
     for name in keys(previous)
         trials = name === :trials
         remove(x) = x - getproperty(previous, name) + Int(trials)

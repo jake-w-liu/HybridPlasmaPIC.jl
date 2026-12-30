@@ -232,13 +232,22 @@ function _ec_prior_work(es, species, r)
             prior.fft_calls - admission.fft_calls >= 2 * 13 * (steps + remaining) ||
             throw(ArgumentError("coupled prior work counters differ"))
     end
+    # Each additional trial at least deposits the opening charge. At
+    # most it deposits all three densities and both currents. A nominal
+    # decision can visit each mobile marker once per accepted interval.
+    other_trials = prior.trials - admission.trials
+    endpoints = (2 * steps + 1) * count
+    minimum_visits = endpoints + remaining * deposits + (other_trials - remaining) * count
+    maximum_visits = endpoints + widemul(other_trials, deposits)
     2mobile <= admission.force_evals <= widemul(admission.trials, 2mobile) &&
         widemul(admission.trials, count) + deposits <=
         admission.deposits <=
         count + widemul(admission.trials, deposits) &&
         prior.fft_calls >= admission.fft_calls &&
-        prior.force_evals - admission.force_evals >= (2 * remaining + 1) * mobile &&
-        prior.deposits - admission.deposits >= (2 * steps + 1) * count + remaining * deposits &&
+        (2 * remaining + 1) * mobile <=
+        prior.force_evals - admission.force_evals <=
+        widemul(other_trials, 3mobile) &&
+        minimum_visits <= prior.deposits - admission.deposits <= maximum_visits &&
         prior.report_cells - admission.trials >= 6 * steps * length(species) + steps - 1 ||
         throw(ArgumentError("coupled prior work counters differ"))
     return nothing
