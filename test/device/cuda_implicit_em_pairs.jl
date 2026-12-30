@@ -100,4 +100,55 @@ end
     end
 end
 
+const h = 0x1p-62
+const c = 0x1.1a5e353f7ced9p+0
+const tol = 64eps()
+function transverse_seed(pulse)
+    B = ntuple(_ -> zeros(3, 3), 3)
+    B[3][1, :] .= pulse
+    vacuum = cu(ParticleSet{2,Float64}(0; q = 0, m = 1))
+    return init!(
+        cuda_implicit_empic(
+            (3, 3),
+            (3.0, 3 * 0x1p58),
+            vacuum;
+            B = map(cu, B),
+            dt = h,
+            c,
+            max_iterations = 1,
+        ),
+    )
+end
+# A single conjugate pair gives a real-space derivative of k/sqrt(3)
+# times the difference between neighboring Bz values. The first
+# vacuum trial leaves B unchanged, since the opening E vanishes.
+@testset "Ampère check uses both factors of light speed" begin
+    for pulse in (0x1p68, 0x1p70)
+        st = transverse_seed(pulse)
+        first = snap(st)
+        @test first.fields.B[3][1, 1] == pulse
+        k = BigFloat(Array(st.g.k[1])[2])
+        curl = k * pulse / sqrt(BigFloat(3))
+        proposed = h * (c * c) * Float64(curl)
+        historical = abs(h * BigFloat(c * c) * curl - proposed)
+        actual = abs(h * BigFloat(c)^2 * curl - proposed)
+        @test historical < tol
+        if pulse == 0x1p70
+            @test actual > 2tol
+            nearest = Float64(h * BigFloat(c)^2 * curl)
+            @test abs(h * BigFloat(c)^2 * curl - nearest) > tol
+            @test_throws "Maxwell residual" step!(st)
+            @test isequal(first, snap(st))
+            @test isequal(first, snap(step!(st; dt = 0)))
+        else
+            @test actual < tol
+            saved = snap(step!(st))
+            @test saved.fields.E[2][2, 1] == proposed
+            @test saved.fields.B == first.fields.B
+            @test saved.latest.ampere <= tol
+            @test isequal(saved, snap(step!(st; dt = 0)))
+        end
+    end
+end
+
 end

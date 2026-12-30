@@ -112,3 +112,37 @@ allocations, full work comparison and exact next-step replay.
 | Wave Float64 | 92 | 81 | 2.573 → 2.241 | 4.905 → 1.662 |
 
 The slow Float32 samples on 6.6.0 preclude a general speedup claim.
+
+## Squaring the represented light speed
+
+In a three-point periodic direction with a single conjugate pair,
+the derivative at a node is the difference of its neighbors times
+the represented wave number divided by √3. This gives an independent
+high-precision Ampère check for two fields with zero initial electric
+field. Both used the unchanged tolerance 64ε = 1.42108547 × 10⁻¹⁴.
+
+The [vacuum case](vacuum.jl) uses a 3 by 3 grid with different axis
+lengths and a transverse magnetic pulse. At amplitude 2⁷⁰ the defect
+using the rounded square was 1.09032 × 10⁻¹⁴. The defect using both
+represented speed factors was 4.01887 × 10⁻¹⁴. Even the nearest
+Float64 endpoint misses tolerance. At amplitude 2⁶⁸ the smaller
+defect passes both checks. The [charged case](probe.jl) balances a
+current against the same derivative on a line. For c = 1.108
+rounding the square first gave 4.20525 × 10⁻¹⁷, while retaining the
+product error gave 3.03778 × 10⁻¹⁴. The previous solver accepted
+both large defects. The revised solver refuses both and preserves
+the opening state.
+
+Run each driver with `before` on the old source and `after` on
+the revised source. A successful before run reproduces the false
+acceptance. The [Decimal scan](c2_oracle.py) independently
+[enumerates examples](r857c2_oracle.txt) for the charged case.
+The correction uses fused multiply-add to recover the tail of
+the speed square. It keeps the old residual receipt when both bounds
+pass, for exact replay. A separate five-point regression fixes the
+represented FFT derivative directly.
+
+| CUDA.jl | Vacuum before and after | Charged before and after | Pair, FFT and stationary files |
+| --- | --- | --- | ---: |
+| 6.4.1 | [accepted](r853c2_vacuum641.txt) → [14 checks](r854c2vac641.txt) | [accepted](r853c2_probe641.txt) → [rejected](r868probe641.txt) | [371](r854c2test641.txt) |
+| 6.6.0 | [accepted](r853c2_vacuum6.txt) → [14 checks](r854c2vac6.txt) | [accepted](r853c2_probe6.txt) → [rejected](r868probe6.txt) | [371](r854c2test6.txt) |

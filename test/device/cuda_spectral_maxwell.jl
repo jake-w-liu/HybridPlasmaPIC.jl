@@ -194,6 +194,46 @@ function endpoint_bounds(T, sign)
     expected = [abs(small), abs(small), nextfloat(1.0), 0.0, abs(small)]
     @test reinterpret(Float64, record[5:9]) == expected
 end
+# Fix the transformed derivative directly. With a power-of-two curl
+# the source cancels exactly against the rounded square in Float64.
+@testset "Ampère bound on a represented FFT derivative" begin
+    s, w, a, b = setup((5,), Float64)
+    for v in (a.E..., a.B..., a.rho, b.E..., b.B..., b.rho, b.J...)
+        fill!(v, 0.0)
+    end
+    h, c, curl = 0x1p-40, 1.108, 0x1p48
+    tol = 64eps()
+    fill!(b.J[2], (c * c) * curl)
+    data = zeros(ComplexF64, 5, 9)
+    data[:, 2] .= 5curl
+    copyto!(w.output, data)
+    square = X._cpem_speed_square(c, c * c, tol)
+    expected = abs(h * BigFloat(curl) * (BigFloat(c)^2 - BigFloat(c * c)))
+    @test expected > tol
+    fill!(s.status, 0)
+    X._ch_enqueue!(
+        s,
+        "spectral light speed",
+        X._cpem_defects!,
+        5,
+        a.E,
+        a.B,
+        a.rho,
+        b.E,
+        b.B,
+        b.J,
+        b.rho,
+        w.output,
+        h,
+        square,
+    )
+    CUDA.synchronize()
+    record = Array(s.status)
+    X._ch_check_status(record, "spectral light speed")
+    @test reinterpret(Float64, record[5]) == expected
+    @test all(iszero, record[6:9])
+end
+
 @testset "Directed endpoint bounds $T, sign $sign" for T in (Float32, Float64), sign in (-1, 1)
     endpoint_bounds(T, sign)
 end

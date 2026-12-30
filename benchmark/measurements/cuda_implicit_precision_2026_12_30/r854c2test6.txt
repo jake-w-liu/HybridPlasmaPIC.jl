@@ -1,0 +1,15 @@
+[testset] depth=2 seconds=38.9 compile=32.1 name=Gauss and continuity on one Fourier pair
+[testset] depth=2 seconds=19.5 compile=13.0 name=Maxwell bounds with and without a neutral tracer
+[testset] depth=1 seconds=121.9 compile=74.1 name=device/cuda_implicit_em_pairs.jl
+[testset] depth=2 seconds=21.4 compile=16.1 name=Only stationary charges and neutral motion
+[testset] depth=1 seconds=21.4 compile=16.1 name=device/cuda_implicit_em_static.jl
+[testset] depth=2 seconds=5.7 compile=3.7 name=Nearly transverse current in Float32
+[testset] depth=2 seconds=4.4 compile=2.1 name=Nearly transverse current in Float64
+[testset] depth=2 seconds=4.3 compile=2.3 name=Transverse current beside stationary charge in Float32
+[testset] depth=2 seconds=1.0 compile=0.9 name=Three-component implicit Maxwell block on (9, 7), Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=Three-component implicit Maxwell block on (9, 7, 5), Float32
+[testset] depth=1 seconds=23.3 compile=16.4 name=device/cuda_spectral_maxwell.jl
+[testset] depth=0 seconds=167.1 compile=107.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  371    371  2m47.1s
+exit = 0

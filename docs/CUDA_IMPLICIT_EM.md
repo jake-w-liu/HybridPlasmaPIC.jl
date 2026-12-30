@@ -220,7 +220,12 @@ the original report survives for replay. Earlier files that violate
 a centered constraint can fail to load.
 
 Directed rounding bounds residual arithmetic on the represented
-data. Transform error and uncertainty in the input data lie outside
+data. For Ampère's law, a fused multiply-add recovers the part lost
+when squaring the light speed. The check includes this term whenever
+the square is inexact. The report retains the earlier value if both
+bounds pass. An earlier file can fail replay if the full product
+violates the tolerance.
+Transform error and uncertainty in the input data lie outside
 these bounds. The absolute maxima of the velocity and the two
 integrated Maxwell residuals must each be at
 most `nonlinear_atol` (default 64ε). Gauss error, magnetic divergence

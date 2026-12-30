@@ -661,6 +661,27 @@ end
 @inline _cpem_delta(a, b) = _ciy_difference(_ciy_exact(Float64(a)), _ciy_exact(Float64(b)))
 @inline _cpem_defect(row) = max(abs(row[1]), _ciy_abs_bound(row))
 
+# The speed and the tolerance are fixed for this solve. With c between
+# 2^-80 and 2^80 the FMA recovers the rounding error of c*c exactly.
+function _cpem_speed_square(c, rounded, atol)
+    tail = fma(Float64(c), Float64(c), -rounded)
+    return iszero(tail) ? rounded : (; rounded, tail, atol = Float64(atol))
+end
+
+@inline function _cpem_ampere_bound(delta, curl, current, h, square, pair)
+    c2 = square isa NamedTuple ? square.rounded : square
+    rhs = _ciy_difference(_ciy_scale(c2, curl), _ciy_exact(Float64(current)))
+    row = _ciy_difference(delta, _ciy_scale(h, rhs))
+    if square isa NamedTuple
+        # Check the equation with both represented factors of c. Preserve
+        # the historical receipt only when this second bound also passes.
+        extra = _ciy_scale(h, _ciy_scale(square.tail, curl))
+        bound = _ciy_abs_bound(_ciy_difference(row, extra))
+        bound <= square.atol || return bound
+    end
+    return pair ? _ciy_abs_bound(row) : _cpem_defect(row)
+end
+
 function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count)
     i = _ch_index()
     if i <= count
@@ -673,16 +694,13 @@ function _cpem_defects!(status, openE, openB, r0, E, B, J, r1, out, h, c2, count
                 for d = 1:3
                     curlB = real(out[i+(d-1)*count]) / count
                     curlE = real(out[i+(d+2)*count]) / count
-                    rhs = _ciy_difference(
-                        _ciy_scale(c2, _ciy_exact(curlB)),
-                        _ciy_exact(Float64(J[d][i])),
-                    )
-                    re = _ciy_difference(_cpem_delta(E[d][i], openE[d][i]), _ciy_scale(h, rhs))
+                    delta = _cpem_delta(E[d][i], openE[d][i])
+                    re = _cpem_ampere_bound(delta, _ciy_exact(curlB), J[d][i], h, c2, false)
                     rb = _ciy_compensated_add(
                         _cpem_delta(B[d][i], openB[d][i]),
                         _ciy_scale(h, _ciy_exact(curlE)),
                     )
-                    de = max(de, _cpem_defect(re))
+                    de = max(de, re)
                     db = max(db, _cpem_defect(rb))
                 end
                 _cpem_max!(status, 5, de, i)
@@ -874,9 +892,8 @@ function _cpem_pair_defects!(status, fields, currents, r0, r1, wave, h, c2, coun
             curl = _cpem_pair_curl(fields, wave, d, i)
             delta = _cpem_delta(fields[d+6][i], fields[d][i])
             if d <= 3
-                rhs = _ciy_difference(_ciy_scale(c2, curl), _ciy_exact(Float64(currents[d][i])))
-                gap = _ciy_difference(delta, _ciy_scale(h, rhs))
-                _cpem_max!(status, 5, _ciy_abs_bound(gap), i)
+                bound = _cpem_ampere_bound(delta, curl, currents[d][i], h, c2, true)
+                _cpem_max!(status, 5, bound, i)
             else
                 gap = _ciy_compensated_add(delta, _ciy_scale(h, curl))
                 _cpem_max!(status, 6, _ciy_abs_bound(gap), i)

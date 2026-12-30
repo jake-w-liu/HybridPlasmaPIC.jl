@@ -1,0 +1,4 @@
+(pulse = 2.9514790517935283e20, proposed = 94.1518775774561, tol = 1.4210854715202004e-14, historical = 2.72579662723150192372590187971010000195954395476630083851582373783721026065632e-15, actual = 1.004717793417433887092145316806059614774968762798133453424753267792305604228014e-14, latest = (iterations = 1, velocity = 0.0, ampere = 1.1233668274052161e-15, faraday = 2.4686938791159973e-17, gauss = 0.0, magnetic_divergence = 0.0, continuity = 0.0, work = (0//1, 0//1, 0//1, 0//1, 7665120269127088865280//1)))
+Test Summary:                                 | Pass  Total   Time
+Ampère check uses both factors of light speed |   14     14  32.2s
+exit = 0

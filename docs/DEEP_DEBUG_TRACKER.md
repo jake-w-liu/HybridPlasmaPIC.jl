@@ -3226,6 +3226,13 @@ the cold solve restored 9/9, 472 historical checks and 2,048 adaptive
 checks. The extra checkpoint allocations were 3.2–3.4% on a 160-leaf
 mesh. Simulated reduction differences can affect the iteration count.
 
+The [Ampère residual](../benchmark/measurements/cuda_implicit_precision_2026_12_30/README.md#squaring-the-represented-light-speed)
+accepted a vacuum pulse at 2.83 times the tolerance and a current
+balance at 2.14 times the tolerance. Accounting for the product
+error in the squared speed rejected both on CUDA.jl 6.4.1 and 6.6.0.
+The smaller pulse passed and the three registered device files
+passed 371 assertions per release.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

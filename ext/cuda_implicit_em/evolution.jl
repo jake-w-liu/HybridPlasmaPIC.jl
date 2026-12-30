@@ -905,6 +905,7 @@ end
 # that exact replay comparison and independently require the endpoint
 # residuals to pass. Both passes must meet the same tolerances.
 function _cpem_certificate!(s, opening, f, h, c2; trial = false, retry = false)
+    c2 = _cpem_speed_square(s.configuration.c, c2, s.configuration.nonlinear_atol)
     pair = all(==(3), s.configuration.n)
     legacy = s.legacy && !iszero(h)
     digits = trial ? s.work_digits : nothing
