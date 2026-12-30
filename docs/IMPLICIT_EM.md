@@ -541,8 +541,11 @@ If the initial velocities pass without a Newton update and the weighted
 charges move only in the extra velocity components in 1D or 2D, the
 density stays unchanged and the corrected spatial current must vanish.
 
-If the initial Newton iterate passes and both endpoint field energies
-are zero, the midpoint curls vanish. The raw and projected Ampère rows
+When both field energies vanish, the electric field is zero at every
+node of both endpoints. All three electric work sums must then vanish,
+even with a nonzero current. If the initial Newton iterate passes, the
+velocity and Faraday residuals must also vanish because the raw trial
+equals the opening state. The raw and projected Ampère rows
 then coincide. The maximum absolute corrected current times the step
 duration, divided by the electric scale and rounded once, must equal
 the reported electric residual. This also allows a real current on a

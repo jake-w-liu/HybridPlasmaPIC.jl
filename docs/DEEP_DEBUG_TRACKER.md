@@ -3173,6 +3173,11 @@ and restart across migrating pencil owners. Each CUDA build passed
 409 assertions at the two coarser resolutions and 409 more at the
 two finer resolutions. The coarse field orders remain below 1.8.
 
+At zero field energy on both ends of an interval, a [work record](../benchmark/measurements/restart_boundaries_2026_12_30/ampere/README.md#electric-work-at-two-zero-energy-boundaries)
+with opposite unit defects still contradicts the vanishing midpoint.
+The new regression went from 12 failures to 21 passes. The serial
+and four-rank suites passed 2,676 and 9,032 checks respectively.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

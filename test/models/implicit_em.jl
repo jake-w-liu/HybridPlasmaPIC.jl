@@ -1432,12 +1432,34 @@ end
     @test st.step[] == 1 && st.time[] == eps() && !st.busy
     fill!(st.fields.J[1], 0)
     @test step!(st, ps, 0) === st
+    # Real current need not imply work. The exact field endpoints vanish,
+    # so a ledger with opposite unit defects is still impossible. The small
+    # grid edit fits the generic Cauchy bound for rounded midpoints.
+    z = zero(r.delta_kinetic)
+    u, w = one(z), Rational{BigInt}(eps())^2
+    badwork = "electric work on zero endpoint fields"
+    badrow = "velocity or Faraday defect on zero fields"
+    damaged = (
+        badwork => replaced(r; particle_work = u, defects = (-u, u, z, z)),
+        badwork => replaced(r; raw_work = w, current_work = w, defects = (z, -w, z, w)),
+        badrow => replaced(r; velocity_residual = eps()),
+        badrow => replaced(r; magnetic_residual = eps()),
+    )
+    for (error, report) in damaged
+        st.last_report = report
+        @test_throws error implicit_em_diagnostics(st)
+        @test_throws error step!(st, ps, 0)
+        @test_throws error step!(st, ps, 1 / 4)
+        @test st.step[] == 1 && st.time[] == eps() && !st.busy
+    end
+    st.last_report = r
     check_restart(
         () -> pair(0.5),
         (st, ps) -> step!(st, ps, eps());
         refused = [
             spatial => s -> (fill!(s.fields.J[1], 1); s),
             spatial => s -> (s.fields.rho_n[1] = eps(); s),
+            (msg => (s -> (; s..., last_report = bad)) for (msg, bad) in damaged)...,
         ],
     )
     function balanced()
@@ -1454,7 +1476,6 @@ end
         (st, ps) -> step!(st, ps, 1 / 4);
         refused = [ampere => s -> (s.fields.J[3][1] = s.fields.Jraw[3][1] = 1; s)],
     )
-    z = zero(r.delta_kinetic)
     p = (z, big(1) // 2, z)
     st.last_report = replaced(r; momentum_change = p)
     @test_throws "without a Newton update" implicit_em_diagnostics(st)

@@ -66,3 +66,24 @@ requires all ranks to refuse the save, keep the manifest unchanged,
 restore and continue. The existing bitwise OR reduction also carries
 the field and residual flags. Run `python -B spectral_flags.py` to
 [check the combined decisions](r827spectral_flags.txt) independently.
+
+## Electric work at two zero-energy boundaries
+
+A nonzero transverse current is possible when a short step accepts
+the opening iterate. With strictly positive energy weights and zero
+field energy at both endpoints, the electric midpoint and its
+particle gather vanish. Particle, raw and corrected electric work
+must each be zero. With no Newton update the velocity and Faraday
+residuals must be zero as well.
+
+Run [fieldwork.jl](fieldwork.jl) with `before` on `31d752de`
+and `after` on the revised tree using the serial options above.
+[Before](r849prior.txt), the previous behavior was reproduced with
+21 checks. A scratch archive lacked the guide needed to apply the
+patch. On that unchanged source, [12 assertions failed](r849after.txt)
+when the new behavior was required, while the [old suite](r849test.txt)
+passed. With the source and test changes applied, [21 passed](r850after.txt).
+These include a unit particle work edit with canceling defects
+and much smaller spurious grid work inside the generic rounding bound.
+The [serial implicit EM suite](r850test.txt) passed 2,676 assertions
+and [four ranks](r850four.txt) passed 9,032 in aggregate.

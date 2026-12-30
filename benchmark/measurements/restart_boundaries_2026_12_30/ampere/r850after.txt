@@ -1,0 +1,5 @@
+Test Summary:                 | Pass  Total   Time
+Field-free work and residuals |   21     21  15.7s
+Test Summary:                 | Pass  Total   Time
+Field-free work and residuals |   21     21  12.0s
+exit = 0

@@ -300,6 +300,20 @@ end
 function _implicit_em_check_field_history(st, report, totals)
     closing, projection, norm2, raw_projection, raw_norm2, overlap = totals
     opening2 = _implicit_em_check_opening_field(st, report, closing)
+    if iszero(opening2) && iszero(closing)
+        # The positive energy weights force both fields to be identically
+        # zero at both endpoints. No midpoint rounding or gather error
+        # can then contribute to any of the three electric work sums.
+        iszero(report.particle_work) && iszero(report.raw_work) && iszero(report.current_work) ||
+            throw(ArgumentError("implicit EM electric work on zero endpoint fields"))
+        if iszero(report.newton_iterations)
+            # The raw trial is the opening vector. Both the Boris kick
+            # and the Faraday row vanish, even with a nonzero current.
+            iszero(report.velocity_residual) && iszero(report.magnetic_residual) ||
+                throw(ArgumentError("implicit EM velocity or Faraday defect on zero fields"))
+        end
+        return closing
+    end
     # The spectral mean rounds once. Per component the resulting error
     # in 2Emid is at most eps(T) * max(1, |E0|, |E1|), also for underflow.
     # Use ||a+b||² <= 2(||a||² + ||b||²) for E0 plus that error.

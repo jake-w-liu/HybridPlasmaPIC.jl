@@ -1,0 +1,28 @@
+#### r850four-0
+Source <scratch>\r850-src\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2573   2573  3m23.2s
+peak=1329623040
+
+#### r850four-1
+Source <scratch>\r850-src\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2221   2221  3m23.3s
+peak=1404198912
+
+#### r850four-2
+Source <scratch>\r850-src\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2093   2093  3m23.5s
+peak=1385447424
+
+#### r850four-3
+Source <scratch>\r850-src\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2145   2145  3m23.4s
+peak=1351016448
+exit = 0

@@ -1,0 +1,32 @@
+[testset] depth=2 seconds=27.5 compile=27.1 name=Particle publication keeps the original population object
+[testset] depth=2 seconds=25.1 compile=25.0 name=A transverse offset cannot hide a Maxwell pulse in Float32
+[testset] depth=2 seconds=17.8 compile=17.7 name=A transverse offset cannot hide a Maxwell pulse in Float64
+[testset] depth=2 seconds=5.0 compile=5.0 name=A positive step preserves transverse trial data in Float32
+[testset] depth=2 seconds=4.7 compile=4.6 name=A positive step preserves transverse trial data in Float64
+[testset] depth=2 seconds=2.2 compile=2.1 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=1.4 compile=1.2 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=3.4 compile=3.4 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=2.9 compile=2.9 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=3.1 compile=2.7 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=1.8 compile=0.1 name=A resolved axial kick can need the opposite current correction
+[testset] depth=2 seconds=6.8 compile=3.1 name=Counterstreaming markers need independent axial corrections
+[testset] depth=2 seconds=1.9 compile=0.1 name=A projected axial miss can require an earlier beam correction
+[testset] depth=2 seconds=1.6 compile=0.0 name=A balanced pair can resolve the two-spacing axial kick
+[testset] depth=2 seconds=2.4 compile=2.4 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=4.9 compile=4.8 name=Tied final residuals in Float32
+[testset] depth=2 seconds=4.8 compile=4.7 name=Tied final residuals in Float64
+[testset] depth=2 seconds=1.2 compile=1.0 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.1 compile=0.9 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=4.4 compile=4.3 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=5.2 compile=3.0 name=Zero Newton updates preserve spectral particle moments and resting sources
+[testset] depth=2 seconds=11.6 compile=4.1 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.0 compile=0.3 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=6.9 compile=6.6 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=2.8 compile=2.8 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=5.3 compile=0.5 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=3.2 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=171.4 compile=139.1 name=models/implicit_em.jl
+[testset] depth=0 seconds=172.3 compile=139.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2652   2652  2m52.3s
+exit = 0

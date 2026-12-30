@@ -343,6 +343,22 @@ end
     shared_directory() do dir
         path = save_mpi_checkpoint(dir, pair)
         bytes = read(path)
+        # Give every rank the same balanced but physically impossible
+        # ledger. Even a pencil without particles must reject the work.
+        report = pair.last_report
+        z = zero(report.particle_work)
+        u = one(z)
+        record = EXT._implicit_report_record(report)
+        bad = (; record..., particle_work = u, defects = (-u, u, z, z))
+        pair.last_report = typeof(report)(values(bad)...)
+        work_error = "electric work on zero endpoint fields"
+        @test_throws work_error implicit_em_diagnostics(pair)
+        @test_throws work_error step!(pair, rows, 0)
+        @test_throws work_error step!(pair, rows, 1 / 4)
+        @test_throws work_error save_mpi_checkpoint(dir, pair)
+        @test read(path) == bytes && !pair.busy
+        pair.last_report = report
+        @test state(pair) == intact
         if RANK == 1
             fill!(parent(pair.fields.J[3]), 1)
             fill!(parent(pair.fields.Jraw[3]), 1)
