@@ -3144,6 +3144,12 @@ a directional pressure imbalance and false induction with equal
 occupied charges. Both CUDA releases passed 108 final equal-charge
 checks each. Unequal-charge mixtures require further work.
 
+On the [moving adaptive pair](../benchmark/measurements/transverse_cloud_2026_12_30/cost/README.md),
+corner reuse and logical leaf ordering reduced median step allocations
+from 167.56 to 65.36 MB. The registered geometry and adaptation run
+passed 1,658 assertions and the earlier checkpoint and diagnostic
+matched across all ten trials.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

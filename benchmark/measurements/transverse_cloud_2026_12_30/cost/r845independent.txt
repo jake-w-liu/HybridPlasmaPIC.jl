@@ -1,0 +1,29 @@
+DOP853 and KDK cutoff changes 5.2182566197047315e-12 1.410706039581783e-13
+n=4 moving, orbit, momentum, spatial: 0.0038597606325 0.00043071069243 0.0038338258204
+n=4 uniform, orbit, momentum, spatial: 0.0016649776137 0.00014185862097 0.0016391458495
+n=8 moving, orbit, momentum, spatial: 0.00099397981473 5.4533873331e-05 0.0009681282781
+n=8 uniform, orbit, momentum, spatial: 0.00043875639287 7.3652092225e-06 0.00041287401058
+n=16 moving, orbit, momentum, spatial: 0.00026664884342 2.1863029253e-05 0.00024071312812
+n=16 uniform, orbit, momentum, spatial: 0.00013011893717 5.2165325113e-07 0.0001041205255
+n=32 moving, orbit, momentum, spatial: 8.6102270522e-05 6.3118412526e-06 6.000797472e-05
+n=32 uniform, orbit, momentum, spatial: 5.2352398718e-05 5.378314149e-08 2.6080669289e-05
+runs/rows/fields 20 240 13208
+max one-step KDK, field energy, mesh work, defect, leaf field, mean field residual [2.48253415e-16 1.05471187e-15 2.45299047e-16 1.01828268e-15
+ 1.71259999e-14 8.04479294e-17]
+moving space orders [1.98551467 2.00788339 2.00408868]
+uniform space orders [1.98917072 1.98744711 1.9972017 ]
+time orders {('moving', 4): 2.029434, ('uniform', 4): 2.028156, ('moving', 8): 2.013454, ('uniform', 8): 2.007561, ('moving', 16): 2.003102, ('uniform', 16): 2.000245}
+4 step median east/south/west/uniform [MB,s] [[1.9129, 0.0038], [28.2008, 0.0249], [28.462, 0.0299], [2.6713, 0.0054]]
+4 diagnostics median east/south/west/uniform [MB,s] [[6.0909, 0.0078], [19.2602, 0.0156], [19.3822, 0.0175], [9.5034, 0.0093]]
+4 post allocation MB [42.394, 42.804]
+8 step median east/south/west/uniform [MB,s] [[6.0953, 0.0093], [111.5623, 0.3959], [112.1565, 0.1128], [9.8596, 0.0162]]
+8 diagnostics median east/south/west/uniform [MB,s] [[22.9015, 0.0169], [75.695, 0.0565], [75.935, 0.0651], [36.682, 0.0312]]
+8 post allocation MB [167.423, 168.345]
+16 step median east/south/west/uniform [MB,s] [[22.5399, 0.05], [452.1433, 0.7333], [452.0277, 0.6942], [42.147, 0.0848]]
+16 diagnostics median east/south/west/uniform [MB,s] [[88.8406, 0.0687], [304.1697, 0.6217], [303.7408, 0.6476], [140.2145, 0.1489]]
+16 post allocation MB [679.495, 676.767]
+32 step median east/south/west/uniform [MB,s] [[91.9458, 0.2892], [1828.2771, 3.6243], [1812.1864, 3.4446], [222.0043, 0.8963]]
+32 diagnostics median east/south/west/uniform [MB,s] [[351.3221, 0.5423], [1219.3762, 2.4123], [1211.4023, 2.1831], [559.8807, 0.87]]
+32 post allocation MB [2751.748, 2713.269]
+elapsed 0.707254899898544
+exit = 0

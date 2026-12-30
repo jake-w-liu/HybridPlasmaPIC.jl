@@ -1,0 +1,11 @@
+order pass (3, 4) depth 0 entries 24
+order pass (3, 4) depth 1 entries 48
+order pass (3, 4) depth 2 entries 72
+order pass (3, 4) depth 7 entries 192
+order pass (3, 4) depth 60 entries 1464
+order pass (3, 4, 5) depth 0 entries 28
+order pass (3, 4, 5) depth 1 entries 56
+order pass (3, 4, 5) depth 2 entries 84
+order pass (3, 4, 5) depth 7 entries 224
+order pass (3, 4, 5) depth 60 entries 1708
+exit = 0

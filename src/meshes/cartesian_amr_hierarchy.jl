@@ -370,6 +370,21 @@ function _camr_row(corners, rows, lower, upper, x)
     end
     return sort!([i => value for (i, value) in result if !iszero(value)]; by = first)
 end
+# Read only. The multiaffine basis is exactly a Kronecker delta at
+# a leaf corner. A hanging point in a coarse trace still needs the
+# interpolated row. Constraint construction always owns its result.
+function _camr_trace(corners, rows, lower, upper, x)
+    index = 1
+    for d in eachindex(lower)
+        if x[d] == upper[d]
+            index += 1 << (d - 1)
+        elseif x[d] != lower[d]
+            return _camr_row(corners, rows, lower, upper, x)
+        end
+    end
+    return rows[corners[index]]
+end
+
 function _camr_layout(
     n::NTuple{D,Int},
     L::NTuple{D,T},
@@ -393,7 +408,14 @@ function _camr_layout(
         end
     end
     Base.checked_add(total, 1)
-    sort!(addresses; by = a -> (_camr_bounds(a, L, denominators)[1], a[1]))
+    # In each axis the exact lower bound is a positive constant times
+    # the index on the finest lattice. Its denominator already fits Int.
+    depth = length(denominators) - 1
+    function leaf_order(a)
+        level, index = a
+        return map(i -> (i - 1) << (depth - level), index), level
+    end
+    sort!(addresses; by = leaf_order)
     leaf_index = Dict(a => k for (k, a) in enumerate(addresses))
     lower, upper = NTuple{D,_CompositeQ}[], NTuple{D,_CompositeQ}[]
     for a in addresses
@@ -565,27 +587,31 @@ function _camr_layout(
         end
         foreach(expand, eachindex(vertices))
         for (v, x) in enumerate(vertices), k in query(x, x)
-            isequal(rows[v], _camr_row(corners[k], rows, lower[k], upper[k], x)) ||
+            isequal(rows[v], _camr_trace(corners[k], rows, lower[k], upper[k], x)) ||
                 throw(ArgumentError("Cartesian edge/corner constraint trace mismatch"))
         end
     end
+    bits = _camr_bits(Val(D))
     for face in faces
         if face.left > 0 && face.right > 0
-            for bit in _camr_bits(Val(D))
+            for bit in bits
+                # Both normal coordinates coincide on this face.
+                iszero(bit[face.axis]) || continue
                 x = ntuple(d -> iszero(bit[d]) ? face.lower[d] : face.upper[d], D)
-                left = _camr_row(corners[face.left], rows, lower[face.left], upper[face.left], x)
+                left = _camr_trace(corners[face.left], rows, lower[face.left], upper[face.left], x)
                 right =
-                    _camr_row(corners[face.right], rows, lower[face.right], upper[face.right], x)
+                    _camr_trace(corners[face.right], rows, lower[face.right], upper[face.right], x)
                 isequal(left, right) ||
                     throw(ArgumentError("Cartesian coarse/fine face trace mismatch"))
             end
         end
     end
-    for seam in seams, bit in _camr_bits(Val(D))
+    for seam in seams, bit in bits
+        iszero(bit[seam.axis]) || continue
         x = ntuple(d -> iszero(bit[d]) ? seam.lower[d] : seam.upper[d], D)
         y = ntuple(d -> x[d] - seam.shift[d] * _exact_rational(L[d]), D)
-        left = _camr_row(corners[seam.left], rows, lower[seam.left], upper[seam.left], x)
-        right = _camr_row(corners[seam.right], rows, lower[seam.right], upper[seam.right], y)
+        left = _camr_trace(corners[seam.left], rows, lower[seam.left], upper[seam.left], x)
+        right = _camr_trace(corners[seam.right], rows, lower[seam.right], upper[seam.right], y)
         isequal(left, right) ||
             throw(ArgumentError("Cartesian translated periodic face trace mismatch"))
     end
@@ -1012,7 +1038,7 @@ function _camr_periodic_constraints(
     foreach(expand, eachindex(points))
     rawrows = [copy(rows[c]) for c in classes]
     for c in eachindex(points), (k, position) in incident[c]
-        isequal(rows[c], _camr_row(corners[k], rawrows, lower[k], upper[k], position)) ||
+        isequal(rows[c], _camr_trace(corners[k], rawrows, lower[k], upper[k], position)) ||
             throw(ArgumentError("periodic incident edge/corner trace mismatch"))
     end
     return rawrows, masters

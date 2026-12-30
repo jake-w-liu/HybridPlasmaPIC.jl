@@ -1,0 +1,10 @@
+[testset] depth=2 seconds=6.5 compile=6.4 name=Hanging vertices interpolate every multilinear function
+[testset] depth=2 seconds=1.0 compile=0.9 name=Corner and hanging traces agree with exact interpolation
+[testset] depth=2 seconds=1.3 compile=1.3 name=Searches in the tree find the same leaves as a search over all
+[testset] depth=2 seconds=1.0 compile=1.0 name=Ghost cells take exact shares of the leaves below them
+[testset] depth=1 seconds=11.7 compile=11.3 name=meshes/cartesian_amr_hierarchy.jl
+[testset] depth=1 seconds=0.9 compile=0.8 name=meshes/cartesian_composite_adaptation.jl
+[testset] depth=0 seconds=13.1 compile=12.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1493   1493  13.1s
+exit = 0

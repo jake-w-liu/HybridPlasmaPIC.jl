@@ -1,0 +1,13 @@
+[testset] depth=2 seconds=7.6 compile=7.5 name=Charge and force are means over the cloud: grounded, grounded sides
+[testset] depth=2 seconds=5.3 compile=5.1 name=Charge and force are means over the cloud: grounded, periodic, insulated sides
+[testset] depth=1 seconds=15.3 compile=14.9 name=coupling/cartesian_composite_cloud.jl
+[testset] depth=2 seconds=17.0 compile=16.2 name=The stiffness is the integral of the gradients times the permittivity
+[testset] depth=2 seconds=1.0 compile=1.0 name=The error of a smooth potential falls with the square of the cell size
+[testset] depth=2 seconds=3.6 compile=3.6 name=A layered capacitor has the same displacement in both layers
+[testset] depth=2 seconds=6.8 compile=6.6 name=Prescribed voltages, charge and flux give a multilinear potential
+[testset] depth=2 seconds=2.7 compile=2.7 name=A failed solve, a lost range and a changed operator are refused
+[testset] depth=1 seconds=32.5 compile=31.3 name=fields/cartesian_composite_poisson.jl
+[testset] depth=0 seconds=48.2 compile=46.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  139    139  48.2s
+exit = 0

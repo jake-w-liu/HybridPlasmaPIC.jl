@@ -190,5 +190,7 @@ function main(operation, dir)
     @assert Sys.maxrss() <= 4 * 2^30
 end
 
-main(ARGS...)
+if abspath(PROGRAM_FILE) == @__FILE__
+    main(ARGS...)
+end
 end

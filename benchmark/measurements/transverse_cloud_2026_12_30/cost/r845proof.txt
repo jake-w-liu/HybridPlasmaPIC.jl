@@ -1,0 +1,9 @@
+exact Q1 trace checks over all masks and 3 patterns 36
+moving n, leaves, masters, hanging, faces, old, new, uniform old/new 4 40 36 8 84 848 32 1280 0
+moving n, leaves, masters, hanging, faces, old, new, uniform old/new 8 160 152 16 328 3296 64 5120 0
+moving n, leaves, masters, hanging, faces, old, new, uniform old/new 16 640 624 32 1296 12992 128 20480 0
+moving n, leaves, masters, hanging, faces, old, new, uniform old/new 32 2560 2528 64 5152 51584 256 81920 0
+material round trips 2 39 leaves
+material round trips 3 188 leaves
+prefix restart clock checks 36
+exit = 0

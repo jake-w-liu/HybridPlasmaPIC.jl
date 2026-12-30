@@ -76,3 +76,6 @@ julia --startup-file=no --threads=1,0 --compiled-modules=existing --check-bounds
 julia --startup-file=no --threads=1,0 --compiled-modules=existing --check-bounds=yes -O1 transverse.jl fine new-tight
 python -B transverse.py new-study new-tight
 ```
+
+The [adaptive cost measurements](cost/README.md) use the same pair to
+compare exact corner traces, logical leaf ordering and regrid costs.

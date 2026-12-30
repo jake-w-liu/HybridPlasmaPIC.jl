@@ -1,0 +1,12 @@
+[testset] depth=2 seconds=39.0 compile=38.4 name=Exact motion between grounded and grounded walls
+[testset] depth=2 seconds=3.4 compile=3.0 name=Exact motion between grounded and periodic walls
+[testset] depth=2 seconds=1.5 compile=1.0 name=Exact motion between grounded and insulated walls
+[testset] depth=2 seconds=2.7 compile=2.4 name=Exact motion between periodic and periodic walls
+[testset] depth=2 seconds=2.0 compile=1.1 name=Exact motion between periodic and insulated walls
+[testset] depth=2 seconds=28.6 compile=28.1 name=Exact motion between insulated and insulated walls
+[testset] depth=2 seconds=4.7 compile=4.5 name=The walls and the material cannot change under a prescribed uniform field
+[testset] depth=1 seconds=82.6 compile=78.9 name=models/adaptive_composite_electrostatic.jl
+[testset] depth=0 seconds=83.1 compile=79.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  290    290  1m23.1s
+exit = 0

@@ -27,6 +27,37 @@ square(refinements; options...) = CartesianAMRHierarchy((3, 3), (3.0, 3.0), refi
     end
 end
 
+@testset "Corner and hanging traces agree with exact interpolation" begin
+    for D in (2, 3), periodic in (true, false)
+        n = ntuple(_ -> 3, D)
+        L = ntuple(d -> (5.0 + d) / 7, D)
+        mesh = CartesianAMRHierarchy(n, L, ((0, n),); periodic)
+        # The first and last leaves cover a coarse cell and a child.
+        for k in (1, length(mesh.corners))
+            lower, upper = mesh.lower[k], mesh.upper[k]
+            args = (mesh.corners[k], mesh.rows, lower, upper)
+            for offset in Iterators.product(ntuple(_ -> 0:2, D)...)
+                point = ntuple(d -> lower[d] + offset[d] * (upper[d] - lower[d]) / 2, D)
+                @test H._camr_trace(args..., point) == H._camr_row(args..., point)
+            end
+        end
+    end
+end
+
+@testset "Leaf order agrees with exact lower bounds on every level" begin
+    for (D, T) in ((2, Float64), (3, Float32))
+        n = ntuple(d -> d + 2, D)
+        L = ntuple(d -> T(d / 7), D)
+        first_cell = ntuple(_ -> 1, D)
+        mesh = CartesianAMRHierarchy(n, L, ((0, first_cell), (1, first_cell)))
+        @test issorted(mesh.lower)
+        @test all(eachindex(mesh.addresses)) do k
+            level, index = mesh.addresses[k]
+            mesh.lower[k] == ntuple(d -> Q(L[d]) * (index[d] - 1) / (n[d] << level), D)
+        end
+    end
+end
+
 @testset "Constraints cross a seam of a torus" begin
     # Places are relative to the upper corner of the refined cell and wrap at 3, so that its
     # center is at 5/2 and its sides are at 0 and 2. Each vertex maps to its masters.
