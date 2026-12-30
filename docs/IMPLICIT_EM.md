@@ -537,6 +537,9 @@ two charge densities must agree and the raw and corrected currents
 and all three work terms must vanish. More generally, a raw current
 component must vanish when no weighted charge moved along its axis.
 The longitudinal correction can mix the spatial components only.
+If the initial velocities pass without a Newton update and the weighted
+charges move only in the extra velocity components in 1D or 2D, the
+density stays unchanged and the corrected spatial current must vanish.
 These checks apply at live boundaries and on restore.
 
 The Maxwell endpoint check itself keeps the checkpoint schemas. Earlier reports

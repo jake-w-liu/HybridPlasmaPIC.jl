@@ -628,6 +628,14 @@ function _implicit_em_source_history(st, fields, report, flags)
     if !iszero(motion)
         iszero((flags >> 3) & ~motion) ||
             throw(ArgumentError("implicit EM current without motion along its axis"))
+        # In 1D or 2D, motion in the extra velocity components can
+        # carry transverse current without changing any charge position.
+        # Both inputs to the spatial current correction must then vanish.
+        D = ndims(fields.rho_n)
+        if iszero(motion & ((1 << D) - 1))
+            fields.rho_n == fields.rho_np1 && all(c -> all(iszero, fields.J[c]), 1:D) ||
+                throw(ArgumentError("implicit EM source changed without spatial motion"))
+        end
         return nothing
     end
     consistent =

@@ -1377,8 +1377,8 @@ end
     function pair(speed = 0.0)
         species = [ParticleSet{1,Float64}(1; q, m = 1) for q in (-1, 1)]
         species[1].v[2][1] = speed
-        st = ImplicitEMPICStepper(FourierGrid((5,), (5.0,)), CIC(), species)
-        return init!(st, species), species
+        solver = ImplicitEMPICStepper(FourierGrid((5,), (5.0,)), CIC(), species)
+        return init!(solver, species), species
     end
     message = "without mobile weight or charge motion"
     refused = [
@@ -1410,6 +1410,24 @@ end
         field[1] = 0
         @test step!(st, ps, 0) === st
     end
+    # Uniform axial current has zero divergence, even though no
+    # charged particle can have changed position on this interval.
+    spatial = "without spatial motion"
+    fill!(st.fields.J[1], 1)
+    @test_throws spatial implicit_em_diagnostics(st)
+    @test_throws spatial step!(st, ps, 0)
+    @test_throws spatial step!(st, ps, 1 / 4)
+    @test st.step[] == 1 && st.time[] == eps() && !st.busy
+    fill!(st.fields.J[1], 0)
+    @test step!(st, ps, 0) === st
+    check_restart(
+        () -> pair(0.5),
+        (st, ps) -> step!(st, ps, eps());
+        refused = [
+            spatial => s -> (fill!(s.fields.J[1], 1); s),
+            spatial => s -> (s.fields.rho_n[1] = eps(); s),
+        ],
+    )
     z = zero(r.delta_kinetic)
     p = (z, big(1) // 2, z)
     st.last_report = replaced(r; momentum_change = p)
