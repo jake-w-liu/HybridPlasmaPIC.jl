@@ -736,8 +736,14 @@ energy transfer to the midpoint phase increment `2 atan(ω dt/2)`. At fixed
 mesh and loading it requires order 1.9–2.1 against the continuous phase
 over 2, 4 and 8 steps. The 3D case adds two particle subcycles, the vacuum
 preconditioner, opposite seam crossings and fresh checkpoint continuation.
-Relativistic modes, general dispersion, transverse transport on nonuniform
-grids and resource costs remain open.
+
+The [relativistic two-species study](../benchmark/measurements/yee_proper_wave_2026_12_30/README.md)
+uses one electron leg and two positive-ion legs on this transverse mode.
+The proper-velocity errors in the combined field and particle norm gave
+orders 1.98678 and 1.99667 in 2D. The independent 3D check includes
+opposite seam crossings and continuation through both restart formats.
+General dispersion, transverse transport on nonuniform grids and
+production resource costs remain open.
 
 On [Julia 1.13.5 at `d05895b4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456527721/job/152242834684),
 both dimensions gave orders 1.946 and 1.986. Across all six integrations
