@@ -29,6 +29,12 @@ const _MYMPI = "distributed material Yee"
 _mym_stage(f, comm, label) = _mpi_collective_stage(f, comm, _MYMPI, label)
 maxwell_cfl(st::DistributedMaterialYeePIC) = st.configuration.cfl
 
+# Both collective solvers load the serial payload on rank zero. The path
+# passed through a collective can lose its inferred type. Keep the reader
+# restricted to file paths even in that case.
+_mpi_serial_payload(path::AbstractString, archive::Bool) =
+    archive ? load_run(path).state : deserialize(path)
+
 # Three exchanges of records, shared with the solid torus. `context` starts their messages.
 # Here rank zero computes a record for all ranks.
 function _mpi_root_record(f, comm, context)
@@ -422,7 +428,7 @@ end
 function _mym_load!(st, path, archive)
     return _mym_lock(st, (:restore, String(path), archive)) do
         saved = _mpi_root_record(st.comm, _MYMPI) do
-            archive ? load_run(path).state : deserialize(path)
+            _mpi_serial_payload(path, archive)
         end
         frame, receipt = _mym_stage(st.comm, "restore and repartition") do
             model = _mym_serial(st, st.frame, st.receipt)

@@ -169,8 +169,7 @@ function distributed_toroidal_solid_electrostatic_pic(
     _mpi_same_record(comm, _TSEM_LABEL, arguments)
     saved = _mpi_root_record(comm, _TSEM_LABEL) do
         arguments.path === nothing && return _checkpoint_state(model)
-        payload =
-            arguments.archive ? load_run(arguments.path).state : deserialize(arguments.path)
+        payload = _mpi_serial_payload(arguments.path, arguments.archive)
         _validate_checkpoint_state(payload, model)
         payload
     end
@@ -647,7 +646,7 @@ end
 function _tsem_load!(st, path, archive)
     return _tsem_lock(st, (:restore, String(path), archive)) do
         saved = _mpi_root_record(st.comm, _TSEM_LABEL) do
-            payload = archive ? load_run(path).state : deserialize(path)
+            payload = _mpi_serial_payload(path, archive)
             _validate_checkpoint_state(payload, _tsem_serial_validator(st))
             payload
         end

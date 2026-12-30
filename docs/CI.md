@@ -162,6 +162,21 @@ Accelerator acceptance needs a run on the target GPU.
 - Keep every numerical, resource, Aqua and JET gate. Do not raise budgets or
   swallow exit codes to get a green run. The JET report budget is
   `JET_TOTAL_BASELINE` in `test/quality/jet.jl`.
+  To reproduce the load order that exposed a path inference problem in
+  Tests 8/8, run the following in the resolved test environment from the
+  repository root, with normal compiled modules enabled.
+
+  ```
+  julia --startup-file=no --threads=1,0 -e 'import HDF5; using HybridPlasmaPIC, Test; include("test/quality/jet.jl")'
+  ```
+
+  With Julia 1.13.6, JET 0.13.7 and HDF5 0.17.5, analysis followed a
+  generic deserializer into HDF5 even though the MPI readers accept
+  paths. The two local reproductions gave 94 external reports. Typing
+  the shared serial file reader also covered the torus bootstrap and
+  reduced that count to 85 at the same limit of 86. All 27 JET checks
+  passed. Four MS-MPI ranks each passed 110 material Yee checks and
+  139 solid torus checks including both restart formats.
 - Review the source, update the tracker and push each completed change to
   `main`. GitHub starts the automatic workflow.
 - Qualify the final published `main` SHA against its full workflow. Read the
