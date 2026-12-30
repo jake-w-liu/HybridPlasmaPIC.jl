@@ -50,6 +50,25 @@ end
     @test run.energy == 0
 end
 
+@testset "Resolved shares of a rotating shaped gas" begin
+    gas = _ANNULUS_GAS
+    fine = _annulus_gas_shares(gas, gas.edges)
+    # Independent integration in the original (r,θ) variables splitting at each bin.
+    target = [
+        0.0562069034588992,
+        0.0573490317950214,
+        0.0612402264503794,
+        0.0805429229711692,
+        0.1267225144844172,
+        0.6179384008401135,
+    ]
+    @test fine ≈ target atol = 1e-12
+    @test _annulus_gas_shares(gas, gas.edges; panels = 1024) ≈ fine atol = 1e-12
+    @test _annulus_gas_shares((; gas..., angular_velocity = -0.5), gas.edges) == fine
+    @test_throws ErrorException _annulus_gas_shares(gas, (2.0, 3.0, 4.0))
+    @test_throws ArgumentError _annulus_gas_shares(gas, gas.edges; panels = 3)
+end
+
 @testset "The shares of a gas at rest are those of the volume" begin
     circle = (; _ANNULUS_GAS..., section = _ANNULUS_CIRCLE, angular_velocity = 0.0)
     (; R0, r_inner, r_outer) = circle

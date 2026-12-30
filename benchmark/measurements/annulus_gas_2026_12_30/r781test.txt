@@ -1,0 +1,158 @@
+Test Summary:                                 | Pass  Total  Time
+The polynomial interpolation of the reference |    4      4  0.9s
+Test Summary:                           | Pass  Total  Time
+The waves agree with a separate program |    6      6  5.1s
+Test Summary:                   | Pass  Total   Time
+The markers start with the wave |    2      2  20.6s
+Test Summary:                            | Pass  Total  Time
+Resolved shares of a rotating shaped gas |    5      5  0.2s
+(step = 1, count = (0, 0), bits = (1, 1), elapsed = 13.92799997329712, peak_rss = 0x000000005af9b000)
+Test Summary:                                       | Pass  Total   Time
+The shares of a gas at rest are those of the volume |    4      4  20.3s
+starting gas (3, 5, 3), markers per cell (2, 2, 2)
+(step = 1, count = (0, 0), bits = (1, 1), elapsed = 0.24600005149841309, peak_rss = 0x000000005af9b000)
+gas (3, 5, 3) (shares = [0.10930416469375136, 0.12811641156032139, 0.07415915040794181, 0.13906730650916696, 0.10473421859155661, 0.444618748237262], speeds = [-0.05018647762245262, -0.02803464403222926, 0.16090434196544623, 0.014943319196316019, -0.191841130814349, -0.12256788168829894], temperatures = [2.227875413676765, 2.2526905289798935, 2.63324009417596, 2.8348185904488576, 3.065718162656905, 3.9490447798166386], field = 0.0, cost = (markers = 240, steps = 1, seconds = 0.2456691)) peak RSS in bytes 1526312960
+starting circle (4, 5, 3), markers per cell (4, 4, 2)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 1, steps = 6, elapsed = 0.2630000114440918, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 2, steps = 6, elapsed = 0.38300013542175293, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 4, steps = 6, elapsed = 0.40400004386901855, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 6, steps = 6, elapsed = 0.4240000247955322, peak_rss = 0x000000005af9b000)
+circle (4, 5, 3) (velocity = 0.007328081505498567, field = 0.614420102594724, energy = 5.584510331021506e-9, cost = (markers = 1440, steps = 6, seconds = 0.4250939)) peak RSS in bytes 1526312960
+starting shaped (4, 5, 3), markers per cell (4, 4, 2)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 1, steps = 6, elapsed = 0.03099989891052246, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 2, steps = 6, elapsed = 0.05499982833862305, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 4, steps = 6, elapsed = 0.10199999809265137, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 6, steps = 6, elapsed = 0.14499998092651367, peak_rss = 0x000000005af9b000)
+shaped (4, 5, 3) (velocity = 0.006751584490672876, field = 0.6298959507135575, energy = -6.155026126849419e-9, cost = (markers = 1440, steps = 6, seconds = 0.1451176)) peak RSS in bytes 1526312960
+starting ring (4, 5, 3), markers per cell (4, 4, 1)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 1, steps = 6, elapsed = 0.0280001163482666, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 2, steps = 6, elapsed = 0.03800010681152344, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 4, steps = 6, elapsed = 0.05800008773803711, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 6, steps = 6, elapsed = 0.08000016212463379, peak_rss = 0x000000005af9b000)
+ring (4, 5, 3) (velocity = 0.003015867496539663, field = 0.5411950489212028, energy = 4.188383247333886e-9, cost = (markers = 720, steps = 6, seconds = 0.0789254)) peak RSS in bytes 1526312960
+starting circle (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 12, elapsed = 0.016000032424926758, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 12, elapsed = 0.02200007438659668, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 12, elapsed = 0.032000064849853516, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 8, steps = 12, elapsed = 0.05900001525878906, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 12, steps = 12, elapsed = 0.07999992370605469, peak_rss = 0x000000005af9b000)
+circle (4, 5, 3) (velocity = 0.007416306659468503, field = 0.6206821267691042, energy = -6.701413231690395e-9, cost = (markers = 360, steps = 12, seconds = 0.0799629)) peak RSS in bytes 1526312960
+starting shaped (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 12, elapsed = 0.015000104904174805, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 12, elapsed = 0.026000022888183594, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 12, elapsed = 0.04700016975402832, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 8, steps = 12, elapsed = 0.09000015258789062, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 12, steps = 12, elapsed = 0.13300013542175293, peak_rss = 0x000000005af9b000)
+shaped (4, 5, 3) (velocity = 0.006835185991942728, field = 0.6360282142310003, energy = 3.4194337048110437e-9, cost = (markers = 360, steps = 12, seconds = 0.1340773)) peak RSS in bytes 1526312960
+starting ring (4, 5, 3), markers per cell (2, 2, 1)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 1, steps = 12, elapsed = 0.009999990463256836, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 2, steps = 12, elapsed = 0.014999866485595703, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 4, steps = 12, elapsed = 0.026000022888183594, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 8, steps = 12, elapsed = 0.04699993133544922, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 12, steps = 12, elapsed = 0.0690000057220459, peak_rss = 0x000000005af9b000)
+ring (4, 5, 3) (velocity = 0.0031799496214416447, field = 0.5493456811349454, energy = 1.6753546868580397e-9, cost = (markers = 180, steps = 12, seconds = 0.0697776)) peak RSS in bytes 1526312960
+starting circle (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 6, elapsed = 0.01399993896484375, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 6, elapsed = 0.01900005340576172, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 6, elapsed = 0.03099989891052246, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 6, steps = 6, elapsed = 0.04200005531311035, peak_rss = 0x000000005af9b000)
+circle (4, 5, 3) (velocity = 0.007416306659468064, field = 0.6206821268244057, energy = -2.2338072424030096e-9, cost = (markers = 360, steps = 6, seconds = 0.0423204)) peak RSS in bytes 1526312960
+starting shaped (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 6, elapsed = 0.015000104904174805, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 6, elapsed = 0.026000022888183594, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 6, elapsed = 0.046000003814697266, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 6, steps = 6, elapsed = 0.06699991226196289, peak_rss = 0x000000005af9b000)
+shaped (4, 5, 3) (velocity = 0.0068351859919414315, field = 0.6360282142317296, energy = 2.7355452025137165e-9, cost = (markers = 360, steps = 6, seconds = 0.0664264)) peak RSS in bytes 1526312960
+starting ring (4, 5, 3), markers per cell (2, 2, 1)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 1, steps = 6, elapsed = 0.009999990463256836, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 2, steps = 6, elapsed = 0.016000032424926758, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 4, steps = 6, elapsed = 0.029999971389770508, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 6, steps = 6, elapsed = 0.2839999198913574, peak_rss = 0x000000005af9b000)
+ring (4, 5, 3) (velocity = 0.0031799496214413555, field = 0.5493456811626303, energy = 5.86373944076303e-9, cost = (markers = 180, steps = 6, seconds = 0.2862659)) peak RSS in bytes 1526312960
+starting circle (3, 5, 3), markers per cell (2, 2, 2)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 2, elapsed = 0.007999897003173828, peak_rss = 0x000000005af9b000)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 2, elapsed = 0.011999845504760742, peak_rss = 0x000000005af9b000)
+circle (3, 5, 3) (velocity = 0.007484158548273785, field = 0.6206553979551521, energy = 3.3507061208498685e-9, cost = (markers = 240, steps = 2, seconds = 0.0130726)) peak RSS in bytes 1526312960
+starting shaped (3, 5, 3), markers per cell (2, 2, 2)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 2, elapsed = 0.009999990463256836, peak_rss = 0x000000005af9b000)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 2, elapsed = 0.017999887466430664, peak_rss = 0x000000005af9b000)
+shaped (3, 5, 3) (velocity = 0.006888415551339584, field = 0.6341567212113992, energy = -5.128959045832995e-9, cost = (markers = 240, steps = 2, seconds = 0.0180675)) peak RSS in bytes 1526312960
+starting ring (3, 5, 3), markers per cell (2, 2, 1)
+(cells = (3, 5, 3), per_cell = (2, 2, 1), step = 1, steps = 2, elapsed = 0.007999897003173828, peak_rss = 0x000000005af9b000)
+(cells = (3, 5, 3), per_cell = (2, 2, 1), step = 2, steps = 2, elapsed = 0.012000083923339844, peak_rss = 0x000000005af9b000)
+ring (3, 5, 3) (velocity = 0.003324355612713566, field = 0.5397423273110189, energy = -5.026062677021306e-9, cost = (markers = 120, steps = 2, seconds = 0.0132737)) peak RSS in bytes 1526312960
+starting ring (4, 5, 3), markers per cell (4, 4, 1)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 1, steps = 6, elapsed = 0.03299999237060547, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 2, steps = 6, elapsed = 0.04900002479553223, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 4, steps = 6, elapsed = 0.0709998607635498, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 1), step = 6, steps = 6, elapsed = 0.09399986267089844, peak_rss = 0x000000005af9b000)
+ring (4, 5, 3) (velocity = 0.003015867496539663, field = 0.5411950489212028, energy = 4.188383247333886e-9, cost = (markers = 720, steps = 6, seconds = 0.09475)) peak RSS in bytes 1526312960
+starting ring (4, 5, 3), markers per cell (2, 2, 1)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 1, steps = 12, elapsed = 0.011999845504760742, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 2, steps = 12, elapsed = 0.017999887466430664, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 4, steps = 12, elapsed = 0.0279998779296875, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 8, steps = 12, elapsed = 0.04699993133544922, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 12, steps = 12, elapsed = 0.06499981880187988, peak_rss = 0x000000005af9b000)
+ring (4, 5, 3) (velocity = 0.0031799496214416447, field = 0.5493456811349454, energy = 1.6753546868580397e-9, cost = (markers = 180, steps = 12, seconds = 0.066114)) peak RSS in bytes 1526312960
+starting ring (4, 5, 3), markers per cell (2, 2, 1)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 1, steps = 6, elapsed = 0.007999897003173828, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 2, steps = 6, elapsed = 0.014999866485595703, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 4, steps = 6, elapsed = 0.02499985694885254, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 1), step = 6, steps = 6, elapsed = 0.034999847412109375, peak_rss = 0x000000005af9b000)
+ring (4, 5, 3) (velocity = 0.0031799496214413555, field = 0.5493456811626303, energy = 5.86373944076303e-9, cost = (markers = 180, steps = 6, seconds = 0.0365762)) peak RSS in bytes 1526312960
+starting ring (3, 5, 3), markers per cell (2, 2, 1)
+(cells = (3, 5, 3), per_cell = (2, 2, 1), step = 1, steps = 2, elapsed = 0.006000041961669922, peak_rss = 0x000000005af9b000)
+(cells = (3, 5, 3), per_cell = (2, 2, 1), step = 2, steps = 2, elapsed = 0.013000011444091797, peak_rss = 0x000000005af9b000)
+ring (3, 5, 3) (velocity = 0.003324355612713566, field = 0.5397423273110189, energy = -5.026062677021306e-9, cost = (markers = 120, steps = 2, seconds = 0.0137296)) peak RSS in bytes 1526312960
+starting circle (4, 5, 3), markers per cell (4, 4, 2)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 1, steps = 6, elapsed = 0.27699995040893555, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 2, steps = 6, elapsed = 0.2929999828338623, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 4, steps = 6, elapsed = 0.312999963760376, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 6, steps = 6, elapsed = 0.3340001106262207, peak_rss = 0x000000005af9b000)
+circle (4, 5, 3) (velocity = 0.007328081505498567, field = 0.614420102594724, energy = 5.584510331021506e-9, cost = (markers = 1440, steps = 6, seconds = 0.3336051)) peak RSS in bytes 1526312960
+starting circle (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 12, elapsed = 0.016000032424926758, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 12, elapsed = 0.023999929428100586, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 12, elapsed = 0.03399991989135742, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 8, steps = 12, elapsed = 0.053999900817871094, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 12, steps = 12, elapsed = 0.07599997520446777, peak_rss = 0x000000005af9b000)
+circle (4, 5, 3) (velocity = 0.007416306659468503, field = 0.6206821267691042, energy = -6.701413231690395e-9, cost = (markers = 360, steps = 12, seconds = 0.0751804)) peak RSS in bytes 1526312960
+starting circle (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 6, elapsed = 0.013000011444091797, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 6, elapsed = 0.01900005340576172, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 6, elapsed = 0.029999971389770508, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 6, steps = 6, elapsed = 0.0409998893737793, peak_rss = 0x000000005af9b000)
+circle (4, 5, 3) (velocity = 0.007416306659468064, field = 0.6206821268244057, energy = -2.2338072424030096e-9, cost = (markers = 360, steps = 6, seconds = 0.043484)) peak RSS in bytes 1526312960
+starting circle (3, 5, 3), markers per cell (2, 2, 2)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 2, elapsed = 0.00800013542175293, peak_rss = 0x000000005af9b000)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 2, elapsed = 0.014000177383422852, peak_rss = 0x000000005af9b000)
+circle (3, 5, 3) (velocity = 0.007484158548273785, field = 0.6206553979551521, energy = 3.3507061208498685e-9, cost = (markers = 240, steps = 2, seconds = 0.0141182)) peak RSS in bytes 1526312960
+starting shaped (4, 5, 3), markers per cell (4, 4, 2)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 1, steps = 6, elapsed = 0.04200005531311035, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 2, steps = 6, elapsed = 0.08100008964538574, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 4, steps = 6, elapsed = 0.13300013542175293, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (4, 4, 2), step = 6, steps = 6, elapsed = 0.1790001392364502, peak_rss = 0x000000005af9b000)
+shaped (4, 5, 3) (velocity = 0.006751584490672876, field = 0.6298959507135575, energy = -6.155026126849419e-9, cost = (markers = 1440, steps = 6, seconds = 0.1813812)) peak RSS in bytes 1526312960
+starting shaped (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 12, elapsed = 0.01900005340576172, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 12, elapsed = 0.03900003433227539, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 12, elapsed = 0.059999942779541016, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 8, steps = 12, elapsed = 0.3530001640319824, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 12, steps = 12, elapsed = 0.39499998092651367, peak_rss = 0x000000005af9b000)
+shaped (4, 5, 3) (velocity = 0.006835185991942728, field = 0.6360282142310003, energy = 3.4194337048110437e-9, cost = (markers = 360, steps = 12, seconds = 0.395211)) peak RSS in bytes 1526312960
+starting shaped (4, 5, 3), markers per cell (2, 2, 2)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 6, elapsed = 0.009999990463256836, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 6, elapsed = 0.02200007438659668, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 4, steps = 6, elapsed = 0.039999961853027344, peak_rss = 0x000000005af9b000)
+(cells = (4, 5, 3), per_cell = (2, 2, 2), step = 6, steps = 6, elapsed = 0.05900001525878906, peak_rss = 0x000000005af9b000)
+shaped (4, 5, 3) (velocity = 0.0068351859919414315, field = 0.6360282142317296, energy = 2.7355452025137165e-9, cost = (markers = 360, steps = 6, seconds = 0.060963)) peak RSS in bytes 1526312960
+starting shaped (3, 5, 3), markers per cell (2, 2, 2)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 1, steps = 2, elapsed = 0.012000083923339844, peak_rss = 0x000000005af9b000)
+(cells = (3, 5, 3), per_cell = (2, 2, 2), step = 2, steps = 2, elapsed = 0.020000219345092773, peak_rss = 0x000000005af9b000)
+shaped (3, 5, 3) (velocity = 0.006888415551339584, field = 0.6341567212113992, energy = -5.128959045832995e-9, cost = (markers = 240, steps = 2, seconds = 0.0192545)) peak RSS in bytes 1526312960
+starting gas (3, 5, 3), markers per cell (2, 2, 2)
+(step = 1, count = (0, 0), bits = (1, 1), elapsed = 0.1119999885559082, peak_rss = 0x000000005af9b000)
+gas (3, 5, 3) (shares = [0.10930416469375136, 0.12811641156032139, 0.07415915040794181, 0.13906730650916696, 0.10473421859155661, 0.444618748237262], speeds = [-0.05018647762245262, -0.02803464403222926, 0.16090434196544623, 0.014943319196316019, -0.191841130814349, -0.12256788168829894], temperatures = [2.227875413676765, 2.2526905289798935, 2.63324009417596, 2.8348185904488576, 3.065718162656905, 3.9490447798166386], field = 0.0, cost = (markers = 240, steps = 1, seconds = 0.1083396)) peak RSS in bytes 1526312960
+Test Summary:                                | Pass  Total  Time
+The four annulus jobs retain all comparisons |    8      8  7.1s
+exit = 0

@@ -3029,6 +3029,15 @@ operations exceeded the transform budget by 26 calls. The same three
 files went from 792 passes and 54 failures to 846 passes. Independent
 reductions retained the four original Case 50 order failures.
 
+### December 30. Reference for the rotating annulus
+
+The [locally repeated trajectory](../benchmark/measurements/annulus_gas_2026_12_30/README.md) matched the
+19 original gas rows. The original midpoint reference assigned a fraction of
+about 0.00026 to the wrong side of the central bin edge. Two independent
+integrations resolve that edge. The 29 annulus assertions and 98 comparisons
+passed with unchanged criteria. The new observations and the hosted rows
+come from the same seed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

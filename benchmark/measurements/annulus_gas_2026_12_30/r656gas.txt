@@ -1,0 +1,35 @@
+(VERSION = v"1.13.6", cpu = "arrowlake-s", threads = 4, BLAS = 1)
+running 44_toroidal_annulus_walls ... starting gas (7, 9, 5), markers per cell (4, 4, 4)
+(step = 1, count = (3023, 4868), bits = (1433485, 2293972), elapsed = 24.049000024795532, peak_rss = 0x00000000fef80000)
+(step = 2, count = (4861, 9793), bits = (2287081, 4564711), elapsed = 48.38499999046326, peak_rss = 0x0000000105626000)
+(step = 4, count = (8770, 18451), bits = (4084143, 8506893), elapsed = 100.95700001716614, peak_rss = 0x0000000117d24000)
+(step = 8, count = (15896, 35824), bits = (7339445, 16352451), elapsed = 203.4300000667572, peak_rss = 0x0000000117d24000)
+(step = 16, count = (28965, 70817), bits = (13251010, 31950327), elapsed = 413.9909999370575, peak_rss = 0x00000001202b1000)
+(step = 32, count = (54175, 141405), bits = (24540493, 63058306), elapsed = 845.6170001029968, peak_rss = 0x0000000123b34000)
+(step = 64, count = (104178, 282978), bits = (46700688, 124798339), elapsed = 1967.6879999637604, peak_rss = 0x000000012fb99000)
+(step = 80, count = (129328, 353905), bits = (57774484, 155509100), elapsed = 2578.7060000896454, peak_rss = 0x000000013591a000)
+(step = 128, count = (204038, 566599), bits = (90490541, 247021449), elapsed = 4705.6559998989105, peak_rss = 0x0000000138631000)
+(step = 256, count = (404637, 1132742), bits = (177522347, 488268057), elapsed = 13415.265000104904, peak_rss = 0x000000014911d000)
+gas (7, 9, 5) (shares = [0.05614656095903875, 0.05736601263225371, 0.06114987621946212, 0.08024642016838777, 0.12657606565280627, 0.6185150643680514], speeds = [0.9988235474830623, 0.9995985740060869, 0.997221232801206, 1.0007444650950184, 0.999023741769702, 1.001231396249282], temperatures = [0.995854742712926, 0.9962243101387325, 0.9975682352395273, 0.9969994895827584, 0.997812906276433, 0.9989986607405148], field = 0.0, cost = (markers = 17280, steps = 320, seconds = 18103.9770403)) peak RSS in bytes 5787467776
+pass (18147.95s)
+Summary written to <scratch>\r656gas\validation_summary.csv
+[PASS] 44_toroidal_annulus_walls / gas_share_1 error=0.0010783416961894798 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_speed_1 error=0.0011764525169376538 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_temperature_1 error=0.0041452572870740445 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_share_2 error=0.0003020674218573554 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_speed_2 error=0.0004014259939131293 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_temperature_2 error=0.0037756898612675283 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_share_3 error=0.002787626709626112 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_speed_3 error=0.0027787671987939966 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_temperature_3 error=0.0024317647604726877 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_share_4 error=0.006882395378004638 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_speed_4 error=0.000744465095018354 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_temperature_4 error=0.0030005104172415864 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_share_5 error=0.001201434636137766 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_speed_5 error=0.0009762582302980105 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_temperature_5 error=0.0021870937235669574 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_share_6 error=0.0009413134127745685 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_speed_6 error=0.0012313962492820352 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_temperature_6 error=0.001001339259485201 tolerance=0.02
+[PASS] 44_toroidal_annulus_walls / gas_field error=0.0 tolerance=0.0
+exit = 0

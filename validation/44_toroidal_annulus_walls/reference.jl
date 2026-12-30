@@ -156,16 +156,41 @@ function _annulus_wave_at((; wave, r, θ, values), radius, poloidal, toroidal)
 end
 
 # The shares of the ions between the radii `edges` in the rotating gas.
-function _annulus_gas_shares(gas, edges)
+# For a fixed R, each filled section extends from -Z to Z. Subtract the inner
+# section from the outer one. Each clipped integral has a smooth integrand in θ.
+function _annulus_gas_shares(gas, edges; panels = 2048)
     (; section, R0, r_inner, r_outer, temperature, angular_velocity) = gas
-    shares, points = zeros(length(edges) - 1), 2000
-    for i = 1:points, j = 1:points
-        r = r_inner + (r_outer - r_inner) * (i - 0.5) / points
-        p = _annulus_section(section, R0, r, 2π * (j - 0.5) / points)
-        bin = count(<=(p.R), edges)
-        1 <= bin <= length(shares) || error("the bins do not cover the radius $(p.R)")
-        density = exp((angular_velocity * p.R)^2 / 2temperature)
-        shares[bin] += density * p.R * (p.Rr * p.Zθ - p.Rθ * p.Zr)
+    (; shift, triangularity) = section
+    abs(triangularity) < 0.5 || error("the section must be monotone in cos(θ)")
+    panels > 0 && iseven(panels) || throw(ArgumentError("expected an even panel count"))
+    lo, hi = R0 + r_outer * (shift - 1), R0 + r_outer * (shift + 1)
+    first(edges) <= lo < hi <= last(edges) || error("the bins do not cover the section")
+    all(>(0), diff(collect(edges))) || error("expected increasing bin edges")
+
+    function angle(r, R)
+        y = (R - R0) / r - shift
+        y <= -1 && return Float64(π)
+        y >= 1 && return 0.0
+        # Invert y = c + δ (1 - c²) on -1 ≤ c ≤ 1, including δ = 0.
+        a = y - triangularity
+        c = 2a / (1 + sqrt(1 - 4triangularity * a))
+        return acos(clamp(c, -1, 1))
+    end
+    function mass(r, left, right)
+        iszero(r) && return 0.0
+        a, b = angle(r, right), angle(r, left)
+        a == b && return 0.0
+        h = (b - a) / panels
+        function integrand(θ)
+            p = _annulus_section(section, R0, r, θ)
+            return 2 * p.Z * (-p.Rθ) * p.R * exp((angular_velocity * p.R)^2 / (2temperature))
+        end
+        middle = sum(i -> (isodd(i) ? 4 : 2) * integrand(a + i * h), 1:(panels-1))
+        return h * (integrand(a) + middle + integrand(b)) / 3
+    end
+    shares = map(1:(length(edges)-1)) do i
+        left, right = edges[i], edges[i+1]
+        mass(r_outer, left, right) - mass(r_inner, left, right)
     end
     return shares ./ sum(shares)
 end
