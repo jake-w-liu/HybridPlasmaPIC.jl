@@ -106,6 +106,65 @@ space(; options...) = plasma(
     step!(st, species, eps())
     @test iszero(st.last_report.newton_iterations) && any(!iszero, st.J[2])
     @test step!(st, species, 0) === st
+    # A small z current fits under the y Ampère row. No particle
+    # moved along z, and the first iterate kept every velocity.
+    r = st.last_report
+    @test r.exact_residuals[2] >= eps() / 8
+    motion = "current has no motion along its axis"
+    moments = "particle moments changed without a Newton update"
+    st.J[3][1] = 1 / 8
+    @test_throws motion implicit_yee_em_diagnostics(st)
+    @test_throws motion step!(st, species, 0)
+    st.J[3][1] = 0
+    z = zero(r.delta_kinetic)
+    bad = replaced(r; momentum_change = (z, big(1) // 2, z))
+    st.last_report = bad
+    @test_throws moments step!(st, species, eps())
+    st.last_report = r
+    @test step!(st, species, 0) === st
+    function moving()
+        model, rows = resting()
+        rows[1].v[2][1] = 1 / 2
+        return model, rows
+    end
+    check_restart(
+        moving,
+        (st, ps) -> step!(st, ps, eps());
+        refused = [
+            motion => s -> (s.current[3][1] = 1 / 8; s),
+            moments => edit(; last_report = bad),
+        ],
+    )
+end
+
+@testset "Periodic line subcycles preserve the initial motion" for law in
+                                                                   (:nonrelativistic, :relativistic)
+    grid = YeeGrid((4,), (4.0,); boundaries = (:periodic,))
+    rows = [ParticleSet{1,Float64}(1; q, m = 1) for q in (-1, 1)]
+    for ps in rows
+        ps.x[1][1] = 1.5
+    end
+    rows[1].v[2][1] = 1 / 2
+    st = ImplicitYeeEMPICStepper(
+        grid,
+        rows;
+        shape = cloud(1 / 4),
+        kinematics = law,
+        subcycles = (2, 1),
+    )
+    init!(st, rows)
+    step!(st, rows, eps())
+    r = H._pyee_common_report(st.last_report)
+    @test iszero(r.newton_iterations) && r.exact_residuals[2] >= eps() / 8
+    @test step!(st, rows, 0) === st
+    st.J[3][1] = 1 / 8
+    @test_throws "current has no motion along its axis" implicit_yee_em_diagnostics(st)
+    @test_throws "current has no motion along its axis" step!(st, rows, 0)
+    st.J[3][1] = 1
+    @test_throws "current violates the recorded Ampère residual" step!(st, rows, eps())
+    @test st.step[] == 1 && st.time[] == eps()
+    st.J[3][1] = 0
+    @test step!(st, rows, eps()) === st
 end
 
 @testset "Periodic tensor currents require an admissible mean and motion" for D in (2, 3)

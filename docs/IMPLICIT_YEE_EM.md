@@ -335,6 +335,10 @@ field. The absolute value of each raw row
 by its block scale. The check applies to diagnostics, advances and
 restores, including earlier reports. Continuity alone cannot detect a
 changed transverse current on a line.
+On a periodic line, a single orbit or a subcycled orbit accepted at the
+initial iterate retains its opening kinetic energy and momentum. Each current component needs
+motion of a weighted charge in that direction, even if another component
+sets the maximum Ampère residual.
 
 On a periodic tensor grid magnetic conditioning can change the
 curl locally. Its sum still vanishes exactly in each component. If the

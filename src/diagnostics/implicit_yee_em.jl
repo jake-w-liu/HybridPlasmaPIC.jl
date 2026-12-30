@@ -159,6 +159,17 @@ function _pyee_resting_component(species, c)
     return true
 end
 
+function _pyee_check_initial_motion(species, current, report)
+    for c = 1:3
+        _pyee_resting_component(species, c) &&
+            any(!iszero, current[c]) &&
+            throw(ArgumentError("compatible Yee current has no motion along its axis"))
+    end
+    iszero(report.delta_kinetic) && all(iszero, report.momentum_change) ||
+        throw(ArgumentError("compatible Yee particle moments changed without a Newton update"))
+    return nothing
+end
+
 function _pyee_check_static_sources(species, opening, closing, current, report)
     if ndims(closing) > 1 && iszero(report.newton_iterations)
         # All tensor meshes are periodic. Magnetic conditioning can change
@@ -170,12 +181,8 @@ function _pyee_check_static_sources(species, opening, closing, current, report)
             a = current[c]
             h * abs(_exact_float_sum(a)) <= length(a) * limit ||
                 throw(ArgumentError("compatible Yee mean current violates the Ampère residual"))
-            _pyee_resting_component(species, c) &&
-                any(!iszero, a) &&
-                throw(ArgumentError("compatible Yee current has no motion along its axis"))
         end
-        iszero(report.delta_kinetic) && all(iszero, report.momentum_change) ||
-            throw(ArgumentError("compatible Yee particle moments changed without a Newton update"))
+        _pyee_check_initial_motion(species, current, report)
     end
     _implicit_em_no_mobile_charge(species) || return nothing
     # A neutral marker can exchange momentum with a reflecting wall. Only
@@ -216,6 +223,11 @@ function _pyee_check_opening_moments(st, species, report, fields, current)
         norm2,
         opening2,
     )
+    _pyee_check_initial_line(st, species, solve, fields, current)
+    return energy
+end
+
+function _pyee_check_initial_line(st, species, solve, fields, current)
     # A periodic line leaves B unchanged when the initial iterate passes.
     # The raw electric unknown also equals its opening value, even when
     # Gauss conditioning changes its longitudinal component afterwards.
@@ -228,8 +240,9 @@ function _pyee_check_opening_moments(st, species, report, fields, current)
             abs(h * (light2 * curl - Q(current[c][i]))) <= limit ||
                 throw(ArgumentError("compatible Yee current violates the recorded Ampère residual"))
         end
+        _pyee_check_initial_motion(species, current, solve)
     end
-    return energy
+    return nothing
 end
 
 function _pyee_ready!(st::ImplicitYeeEMPICStepper)
