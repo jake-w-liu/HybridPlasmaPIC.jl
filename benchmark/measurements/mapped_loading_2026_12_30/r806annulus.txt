@@ -1,0 +1,19 @@
+[testset] depth=2 seconds=14.9 compile=14.8 name=Fields and powers follow from the ions, the flux and the pressure
+[testset] depth=2 seconds=10.1 compile=10.0 name=Tracers gyrate in a steady uniform field
+[testset] depth=2 seconds=1.9 compile=1.6 name=A finite bath relaxes to the pressure of the plasma
+[testset] depth=2 seconds=1.4 compile=1.4 name=Position rates are rounded once in Float32 with NamedTuple()
+[testset] depth=2 seconds=1.6 compile=1.6 name=Exact annulus observables on Float32 sections NamedTuple()
+[testset] depth=1 seconds=33.4 compile=31.9 name=models/toroidal_annulus_hybrid.jl
+[testset] depth=2 seconds=7.5 compile=7.2 name=A run restarts bit for bit
+[testset] depth=2 seconds=2.7 compile=2.5 name=Finite pressure stores pay all thermal work without a prescribed face
+[testset] depth=2 seconds=2.6 compile=2.4 name=Intermediate wall rates and powers respect the pressure contacts
+[testset] depth=2 seconds=1.2 compile=0.7 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=1.8 compile=1.4 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.4 compile=1.2 name=A damaged state is refused
+[testset] depth=2 seconds=1.6 compile=1.3 name=A state fits only an equal model
+[testset] depth=2 seconds=2.3 compile=2.2 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=21.8 compile=19.2 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=0 seconds=55.5 compile=51.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  905    905  55.5s
+exit = 0

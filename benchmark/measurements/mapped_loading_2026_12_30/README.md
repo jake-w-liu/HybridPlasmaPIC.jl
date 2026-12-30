@@ -42,3 +42,36 @@ process RSS. Run with the package environment active.
 julia --startup-file=no --threads=1,0 --compiled-modules=existing --check-bounds=yes -O1 --heap-size-hint=1200M loading.jl
 python -B reduce.py
 ```
+
+## Intermediate pressure contacts
+
+For a radial face with nodal volumes V, inflow frequencies ν, targets
+p* and nonnegative stored pressures p, the supplied power is
+
+```
+P = Σ Vᵢ νᵢ (p*ᵢ − pᵢ)/(γ − 1).
+```
+
+A face without a receiver records zero frequency and power. Where
+a reservoir exists the maximum frequency bounds the positive work
+using the volume-weighted target. The magnitude of negative work is
+bounded by the largest representable finite pressure with the same
+volumes and frequency. For finite stores, each RK4 stage uses the
+corresponding provisional energy. Fixed profiles use their individual
+face values.
+
+[The probe](contacts.jl) changes the third stage while preserving
+total power. It tests a disabled receiver, a zero rate, zero target
+pressure and excessive positive power. Both Float32 and Float64 use
+a full step with rejecting walls and two half steps with a specular
+wall. On the [earlier model](r805old.txt) all 16 cases passed through
+both restore and save paths. That run requires the old behavior.
+The [updated model](r806contact.txt) passed 304 checks including
+refusal, preservation of the destination and previously written file,
+and an ordinary continuation. The [registered annulus tests](r806annulus.txt)
+passed 905 checks including fixed profiles and finite reservoirs. The
+current schema discards the detailed intermediate fields. These bounds
+can exclude some impossible histories without reconstructing all of them.
+
+Run `contacts.jl before` on the earlier model or `contacts.jl fixed`
+after the change with the Julia flags above.

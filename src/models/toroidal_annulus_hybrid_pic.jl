@@ -1139,6 +1139,7 @@ _tah_ion_rf_clock(phase) = _tah_ion_rf_receiver(phase)
 
 function _tah_phase(
     st,
+    metric,
     reservoirs,
     initialized,
     time,
@@ -1239,7 +1240,7 @@ function _tah_phase(
             throw(ArgumentError("annular last interval cannot advance the recorded clock"))
         end
     end
-    _tah_pressure_bath_validate(st, pressure_bath, count, h, report, controller)
+    _tah_pressure_bath_validate(st, metric, pressure_bath, count, h, report, controller)
     _tah_material_history_valid(st, material_history, report, count, h)
     return nothing
 end
@@ -1303,6 +1304,7 @@ function _tah_live_phase(st, species)
     reservoirs = _tah_reservoirs(st, species, st.beta, st.fields.pe, metric)
     _tah_phase(
         st,
+        metric,
         reservoirs,
         true,
         st.time,
@@ -1432,6 +1434,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
         initial = sum(reservoirs)
         _tah_phase(
             st,
+            metric,
             reservoirs,
             true,
             zero(T),
@@ -1570,6 +1573,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         defect, rk = st.stage_defect + report.stage_defect, st.rk_defect + report.rk_defect
         _tah_phase(
             st,
+            metric,
             after,
             true,
             time,

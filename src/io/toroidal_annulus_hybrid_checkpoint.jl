@@ -754,6 +754,7 @@ function _tah_validate_checkpoint_locked(
     ion_rf_phase = _tah_checkpoint_entry(saved, :ion_rf_phase, nothing)
     _tah_phase(
         st,
+        metric,
         reservoirs,
         saved.initialized,
         saved.time,

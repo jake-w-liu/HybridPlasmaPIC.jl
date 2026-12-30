@@ -714,6 +714,16 @@ energies. Restore recomputes the provisional and closing bath energies from
 the saved thermal stage work, including both material halves when present.
 It then checks the endpoint fields and work at the restored bath temperature.
 
+Every RK4 stage, including both halves of a material step, must obey
+the [face power bounds](../benchmark/measurements/mapped_loading_2026_12_30/README.md#intermediate-pressure-contacts).
+An insulated face has zero relaxation and zero power. With no inflow,
+the power vanishes even on a prescribed face. Positive input is at most
+the maximum recorded rate times the face nodes’ volume-weighted target
+pressure divided by γ − 1. The target of a finite bath uses that stage’s
+energy. The bound uses exact arithmetic. The full stage pressure fields
+are absent from the saved report, so the bound alone cannot identify
+every possible exchange.
+
 `toroidal_annulus_diagnostics(...).pressure_bath` reports per-face energy,
 temperature, and recent and cumulative work to the plasma. Its combined
 accounting includes the bath energy and removes reciprocal bath work from

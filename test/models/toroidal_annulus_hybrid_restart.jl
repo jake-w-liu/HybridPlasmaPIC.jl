@@ -104,6 +104,42 @@ end
     @test H._restore_checkpoint_state!(st, H._checkpoint_state(st, ions)) === st
 end
 
+@testset "Intermediate wall rates and powers respect the pressure contacts" begin
+    for (contact, nu, transfer) in (
+        ((nothing, nothing), (1, 0), 0),
+        ((0.25, 0.25), (0, 0), 1),
+        ((0, 0), (1, 1), 1),
+        ((0.25, PROFILE), (1, 1), 100),
+        ((PROFILE, 0.25), (1, 1), 100),
+    )
+        mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS..., SHAPE...)
+        ions = [ParticleSet{3,Float64}(30)]
+        load_toroidal_annulus_cold!(only(ions), mesh; number_density = 1)
+        beta0 = ntuple(_ -> zeros(mesh.n), 3)
+        st = ToroidalAnnulusHybridPIC(mesh, ions; beta0, pe0 = 0.25, pressure_reservoir = contact)
+        step!(init!(st, ions), ions, STEP)
+        saved = H._checkpoint_state(st, ions)
+        before = contents(saved)
+        report = saved.last_report
+        stage = report.stages[3]
+        @test all(iszero, stage.nu) && all(iszero, stage.thermal_controller)
+        # Equal and opposite wall exchanges preserve the total RK power.
+        changed = change(stage; nu, thermal_controller = (transfer, -transfer))
+        stages = Base.setindex(report.stages, changed, 3)
+        bad = change(report; stages)
+        msg = "annular pressure contact"
+        @test_throws msg H._restore_checkpoint_state!(st, (; saved..., last_report = bad))
+        @test isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+        st.last_report = bad
+        @test_throws msg toroidal_annulus_diagnostics(st)
+        @test_throws msg H._checkpoint_state(st, ions)
+        @test_throws msg step!(st, ions, STEP)
+        st.last_report = report
+        @test isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+        @test step!(st, ions, STEP) === st
+    end
+end
+
 @testset "Steps outside the scheme change nothing" begin
     st, ions = advanced()
     before, report = saved_state(st, ions), deepcopy(st.last_report)

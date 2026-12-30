@@ -3067,6 +3067,15 @@ streams (`f5fdf7d7`), paid controller trials and implied initial energy
 The last four-rank directional check passed 8,972 assertions across
 the four ranks. Each comparison records its own file and fixture scope.
 
+### December 30. Intermediate annulus pressure contacts
+
+A third-stage exchange could leave total power unchanged while an
+insulated face reported nonzero relaxation. The [16 controls](../benchmark/measurements/mapped_loading_2026_12_30/README.md#intermediate-pressure-contacts)
+also cover power with no inflow or no supply and an exchange larger
+than the volume-weighted capacity. The readers, writers, diagnostics
+and next step now check the retained wall rates and powers in each
+RK stage. The 304 focused checks and 905 registered checks passed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

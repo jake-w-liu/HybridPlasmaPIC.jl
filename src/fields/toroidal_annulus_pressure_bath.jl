@@ -116,44 +116,90 @@ function _tah_bath_rk_energy(st, opening::_TAHPressureBathEnergy, h, stages)
     return _tah_validate_bath_energy(st, energy)
 end
 
-function _tah_replay_bath_rk(st, opening, h, stages)
+# On one radial face P = sum(V_i * nu_i * (target_i - pe_i)) / (gamma - 1).
+# The stage retains the maximum nu_i but not the individual pressures.
+# Compute bounds from the same nodal volumes as the SBP contact. Only a
+# finite bath changes its target between stages.
+function _tah_face_limits(st, metric, face)
+    wall = st.pressure_reservoir[face]
+    wall === nothing && return nothing
+    i = face == 1 ? 1 : st.mesh.n[1]
+    q = _exact_rational
+    gamma = q(st.closure.γ)
+    volume = sum(@view metric.volumes[i, :]) * st.mesh.n[3]
+    scaled = volume / (gamma - 1)
+    loss = scaled * q(floatmax(eltype(st.beta[1])))
+    gain = if wall isa _TAHPressureBath
+        scaled * q(wall.number_density) / q(wall.heat_capacity)
+    elseif wall isa Matrix
+        sum(metric.volumes[i, j] * q(wall[j, k]) for j in axes(wall, 1), k in axes(wall, 2)) /
+        (gamma - 1)
+    else
+        scaled * q(wall)
+    end
+    return (; loss, gain, finite = wall isa _TAHPressureBath)
+end
+
+function _tah_stage_contact(limits, energy, report)
+    for face = 1:2
+        bound = limits[face]
+        rate, power = report.nu[face], report.thermal_controller[face]
+        if bound === nothing || iszero(rate)
+            iszero(rate) && iszero(power) ||
+                throw(ArgumentError("annular pressure contact requires an active face and inflow"))
+        elseif !iszero(power)
+            gain = bound.finite ? bound.gain * energy[face] : bound.gain
+            -rate * bound.loss <= power <= rate * gain ||
+                throw(ArgumentError("annular pressure contact exceeds the face power bound"))
+        end
+    end
+    return nothing
+end
+
+function _tah_replay_bath_rk(st, limits, opening, h, stages)
     stages isa NTuple{4,ToroidalAnnulusStageReport} ||
         throw(ArgumentError("annular pressure bath replay requires four stage reports"))
-    _tah_bath_stage_energy(st, opening, stages[1], h, 2)
-    _tah_bath_stage_energy(st, opening, stages[2], h, 2)
-    _tah_bath_stage_energy(st, opening, stages[3], h, 1)
+    _tah_stage_contact(limits, opening, stages[1])
+    for k = 2:4
+        energy = _tah_bath_stage_energy(st, opening, stages[k-1], h, k == 4 ? 1 : 2)
+        _tah_stage_contact(limits, energy, stages[k])
+    end
     return _tah_bath_rk_energy(st, opening, h, stages)
 end
 
-function _tah_pressure_bath_validate(st, phase, count, h, report, controller)
+function _tah_pressure_bath_validate(st, metric, phase, count, h, report, controller)
     if !_tah_has_pressure_bath(st)
         phase === nothing || throw(ArgumentError("unexpected annular pressure bath history"))
         all(isnothing, st.pressure_reservoir) &&
             !iszero(controller) &&
             throw(ArgumentError("annular thermal work requires a pressure reservoir"))
-        return nothing
-    end
-    phase isa _TAHPressureBathPhase ||
-        throw(ArgumentError("annular pressure bath history has invalid storage"))
-    _tah_validate_bath_energy(st, phase.opening)
-    _tah_validate_bath_energy(st, phase.energy)
-    initial = map(_tah_initial_face_energy, st.pressure_reservoir)
-    if count <= 1
-        phase.opening == initial || throw(
-            ArgumentError(
-                "annular pressure bath initial energy differs from its capacity and temperature",
-            ),
-        )
-    end
-    closing = if count == 0
-        phase.opening
-    elseif st.material === nothing
-        _tah_replay_bath_rk(st, phase.opening, h, report.stages)
     else
-        half = _tah_material_half_time(h)
-        middle = _tah_replay_bath_rk(st, phase.opening, half, report.stages[1])
-        _tah_replay_bath_rk(st, middle, half, report.stages[2])
+        phase isa _TAHPressureBathPhase ||
+            throw(ArgumentError("annular pressure bath history has invalid storage"))
+        _tah_validate_bath_energy(st, phase.opening)
+        _tah_validate_bath_energy(st, phase.energy)
+        initial = map(_tah_initial_face_energy, st.pressure_reservoir)
+        if count <= 1
+            phase.opening == initial || throw(
+                ArgumentError(
+                    "annular pressure bath initial energy differs from its capacity and temperature",
+                ),
+            )
+        end
     end
+    opening = phase === nothing ? nothing : phase.opening
+    closing = opening
+    if count > 0
+        limits = ntuple(face -> _tah_face_limits(st, metric, face), 2)
+        if st.material === nothing
+            closing = _tah_replay_bath_rk(st, limits, opening, h, report.stages)
+        else
+            half = _tah_material_half_time(h)
+            middle = _tah_replay_bath_rk(st, limits, opening, half, report.stages[1])
+            closing = _tah_replay_bath_rk(st, limits, middle, half, report.stages[2])
+        end
+    end
+    phase === nothing && return nothing
     phase.energy == closing || throw(
         ArgumentError("annular pressure bath energy differs from recorded thermal contact work"),
     )

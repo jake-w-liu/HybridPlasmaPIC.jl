@@ -1147,6 +1147,7 @@ function _tah_material_advance!(st, species, h, time, count, metric, before)
     rk = st.rk_defect + report.rk_defect
     _tah_phase(
         st,
+        metric,
         after,
         true,
         time,

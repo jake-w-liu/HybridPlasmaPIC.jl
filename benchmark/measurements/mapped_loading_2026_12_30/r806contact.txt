@@ -1,0 +1,20 @@
+(julia = v"1.13.6", threads = 1, fixed = true)
+(T = Float64, law = :reject, kind = :blocked, accepted = false)
+(T = Float64, law = :reject, kind = :dry, accepted = false)
+(T = Float64, law = :reject, kind = :empty, accepted = false)
+(T = Float64, law = :reject, kind = :large, accepted = false)
+(T = Float64, law = :specular, kind = :blocked, accepted = false)
+(T = Float64, law = :specular, kind = :dry, accepted = false)
+(T = Float64, law = :specular, kind = :empty, accepted = false)
+(T = Float64, law = :specular, kind = :large, accepted = false)
+(T = Float32, law = :reject, kind = :blocked, accepted = false)
+(T = Float32, law = :reject, kind = :dry, accepted = false)
+(T = Float32, law = :reject, kind = :empty, accepted = false)
+(T = Float32, law = :reject, kind = :large, accepted = false)
+(T = Float32, law = :specular, kind = :blocked, accepted = false)
+(T = Float32, law = :specular, kind = :dry, accepted = false)
+(T = Float32, law = :specular, kind = :empty, accepted = false)
+(T = Float32, law = :specular, kind = :large, accepted = false)
+Test Summary:  | Pass  Total     Time
+Face histories |  304    304  5m03.1s
+exit = 0
