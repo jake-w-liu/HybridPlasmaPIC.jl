@@ -341,6 +341,35 @@ end
             @test_throws ArgumentError build(invalid, 1)
         end
         @test_throws ArgumentError build(2, 0x1p-79)
+        # Even an exact replay of the last three substeps cannot reach
+        # a clock in a gap of the first interval's rounded image.
+        vacuum = init!(build(3, T(1.5)))
+        step!(vacuum)
+        step!(vacuum; dt = T(3 / 8))
+        record = snapshot(vacuum)
+        @test record.interval.start === T(1.5) && record.time === T(1.875)
+        interval = (; record.interval..., start = nextfloat(record.interval.start))
+        bad = (; record..., interval, time = nextfloat(record.time))
+        mktempdir() do dir
+            raw = joinpath(dir, "vacuum")
+            archive = joinpath(dir, "archive")
+            save_checkpoint(raw, vacuum)
+            archive_run(archive, vacuum; rng_seed = 17)
+            target = build(3, T(1.5))
+            load_checkpoint!(target, raw)
+            @test isequal(snapshot(target), record)
+            serialize(raw, bad)
+            @test_throws "impossible CUDA implicit EM first interval" load_checkpoint!(target, raw)
+            @test isequal(snapshot(target), record)
+            load_archive!(target, archive)
+            @test isequal(snapshot(target), record)
+            vacuum.time, vacuum.interval = bad.time, interval
+            @test_throws "impossible CUDA implicit EM first interval" step!(vacuum; dt = 0)
+            @test_throws "impossible CUDA implicit EM first interval" save_checkpoint(raw, vacuum)
+            @test_throws "impossible CUDA implicit EM first interval" archive_run(archive, vacuum)
+            @test load_archive!(vacuum, archive) === vacuum
+            @test isequal(snapshot(vacuum), record)
+        end
         huge = init!(build(typemax(Int), 1))
         @test_throws ArgumentError step!(huge)
         @test iszero(huge.step)

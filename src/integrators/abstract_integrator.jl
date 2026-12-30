@@ -157,6 +157,40 @@ function _fixed_step_replayed_time(
     return time
 end
 
+# A single subdivided interval from zero need not reach every clock in
+# its range. Search represented full durations, including the rounding
+# of the division. If only the second closing clock survives, replay the
+# second interval too. Subtracting its duration is only an initial guess.
+# Saturation preserves monotonicity even for a huge count. Existing
+# checks still require strict advance throughout the saved interval.
+function _substep_first_clock(time::T, count::Int, bounds, last_dt = zero(T)) where {T}
+    low, high = bounds
+    last = last_dt / count
+    function finish(h)
+        fast = h / count
+        fast < low && return zero(T)
+        fast > high && return T(Inf)
+        t = _fixed_step_replayed_time(fast, count, zero(T); saturate = true)
+        iszero(last) && return t
+        return _fixed_step_replayed_time(last, count, t; saturate = true)
+    end
+    lo, hi = _fixed_clock_bits(zero(T)), _fixed_clock_bits(floatmax(T))
+    h = max(zero(T), time - last_dt)
+    while true
+        closing = finish(h)
+        closing == time && return true
+        i = _fixed_clock_bits(h)
+        if closing < time
+            i < hi || return false
+            lo = i + one(i)
+        else
+            i > lo || return false
+            hi = i - one(i)
+        end
+        h = _ieee_from_bits(lo + ((hi - lo) >> 1))
+    end
+end
+
 # These phase checks validate stored history, not an exact cumulative-time sum.
 # A single positive addition to a nonnegative clock cannot finish below that
 # same represented duration. Explicit EM instead adds its fast interval.

@@ -123,6 +123,10 @@ function _pencil_empic_substep_clock(time::T, step, last_dt, fast, n_sub) where 
     earliest = HybridPlasmaPIC._resolved_clock_lower_bound(T, (step - 1) * n_sub)
     earliest < time || return false
     HybridPlasmaPIC._empic_dividing_clock(time, last_dt, fast, n_sub) || return false
+    if step == 2
+        bounds = (2floatmin(T), floatmax(T))
+        HybridPlasmaPIC._substep_first_clock(time, n_sub, bounds, last_dt) || return false
+    end
     return HybridPlasmaPIC._fixed_step_replayed_time(fast, n_sub, earliest) <= time
 end
 

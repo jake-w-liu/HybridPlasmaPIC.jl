@@ -241,6 +241,10 @@ function _cpem_clock(s, time, step, interval)
     upper = _CH._fixed_step_replayed_time(high, count, zero(T); saturate = true)
     lower <= start <= upper && (prior > 0 || isequal(start, zero(T))) ||
         throw(ArgumentError("impossible CUDA implicit EM opening time"))
+    if prior == 1 && cycles > 1
+        _CH._substep_first_clock(start, cycles, cfg.duration_bounds) ||
+            throw(ArgumentError("impossible CUDA implicit EM first interval"))
+    end
     return nothing
 end
 

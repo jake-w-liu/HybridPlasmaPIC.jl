@@ -1479,6 +1479,39 @@ end
         @test st.last_report.dt == one(T) / cycles && st.step[] == 1
         @test step!(st, ps, zero(T)) === st
     end
+    # A putative first interval cannot land one spacing above 1.5.
+    # The three exact final additions of 1/8 cannot hide this gap.
+    st = build(3)
+    init!(st, ps)
+    step!(st, ps, T(1.5))
+    step!(st, ps, T(3 / 8))
+    @test st.time[] == T(1.875)
+    before = state(st)
+    shared_directory() do dir
+        path = save_mpi_checkpoint(dir, st)
+        valid = RANK == 0 ? read(path) : nothing
+        time = nextfloat(st.time[])
+        report = st.last_report
+        values = map(k -> k === :time ? time : getfield(report, k), fieldnames(typeof(report)))
+        st.time[], st.last_report = time, typeof(report)(values...)
+        damaged = state(st)
+        @test_throws "substep history" implicit_em_diagnostics(st)
+        @test_throws "substep history" step!(st, ps, zero(T))
+        @test_throws "substep history" save_mpi_checkpoint(dir, st)
+        @test state(st) == damaged && !st.busy
+        @test load_mpi_checkpoint!(st, dir) === st
+        @test state(st) == before
+        MPI.Barrier(COMM)
+        if RANK == 0
+            @test read(path) == valid
+            change_manifest(path) do record
+                merge(record, (; time, last_report = merge(record.last_report, (; time))))
+            end
+        end
+        MPI.Barrier(COMM)
+        @test_throws "substep history" load_mpi_checkpoint!(st, dir)
+        @test state(st) == before && !st.busy
+    end
     # Starting one unit below a power of two, the first addition reaches
     # the power exactly. The next tie rounds back to the same clock.
     st = build(2)

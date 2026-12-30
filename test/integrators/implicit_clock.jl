@@ -26,6 +26,29 @@ using HybridPlasmaPIC, Serialization, Test
     @test step!(st, particles, 0) === st
 end
 
+@testset "Rounded equal substeps can skip a clock value" for T in (Float32, Float64)
+    bounds = (2floatmin(T), floatmax(T))
+    accepts(t, n, final = zero(T)) = HybridPlasmaPIC._substep_first_clock(t, n, bounds, final)
+    function replay(h, n, t = zero(T))
+        for _ = 1:n
+            t += h / n
+        end
+        return t
+    end
+    first, final = T(1.5), T(3 / 8)
+    # Adjacent full durations bracket an unattainable first clock.
+    @test replay(first, 3) == first
+    @test replay(nextfloat(first), 3) == nextfloat(first, 2)
+    @test !accepts(nextfloat(first), 3)
+    @test !accepts(nextfloat(first + final), 3, final)
+    @test !HybridPlasmaPIC._substep_first_clock(first, 3, (nextfloat(T(0.5)), one(T)))
+    for n in (2, 3, 5, 7, 11, 64), h in (2n * floatmin(T), T(1 / 10), first, nextfloat(first))
+        t = replay(h, n)
+        @test accepts(t, n)
+        @test accepts(replay(final, n, t), n, final)
+    end
+end
+
 # With zero fields and no particles, changing the duration leaves every
 # residual and work term unchanged. The clock is the only discriminator.
 function change_interval(saved, time, dt)
