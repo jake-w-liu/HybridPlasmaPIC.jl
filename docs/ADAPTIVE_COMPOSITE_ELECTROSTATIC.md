@@ -445,11 +445,21 @@ validates the recorded schema against the target, including the schema-specific
 checks for earlier supported payloads. Cross-Julia bitwise portability is not
 guaranteed.
 
+The package conjugate gradient solver and the earlier Krylov 0.10 solver
+share the same checkpoint format. Restore checks the saved status against
+the solver's stopping rule. For a Krylov receipt it reconstructs the
+initial Jacobi residual to distinguish an exactly zero inner product
+from convergence within tolerance. Krylov also recorded its iteration
+limit message when the last permitted iteration succeeded. Replayed
+solves must reproduce the potential and every numerical field exactly.
+Repeated copies of one solve must agree on the status as well. A resave
+preserves earlier messages. New solves use the package solver's message.
+
 The kind is chosen by `_ace_checkpoint_kind` in
 `src/io/adaptive_composite_electrostatic_checkpoint.jl`. Programmed electrodes
 use schema 22 at every phase. Completed-state histories (11–19) take
 precedence for other configurations. Otherwise the first match in the order
-20, 9, 8, 7, 6, 5, 4, 3, 2, then 1 applies.
+21, 20, 9, 8, 7, 6, 5, 4, 3, 2, then 1 applies.
 
 | Schema | Kind | State |
 |---|---|---|

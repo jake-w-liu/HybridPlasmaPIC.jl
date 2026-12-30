@@ -23,8 +23,9 @@ end
 
 _solver_arrays(s::_ConjugateGradients) = (s.x, s.r, s.p, s.Ap, s.z)
 
+const _CG_SOLVED_STATUS = "residual within tolerance"
 _solver_status(s::_ConjugateGradients) =
-    s.solved ? "residual within tolerance" :
+    s.solved ? _CG_SOLVED_STATUS :
     s.curvature_lost ? "direction without positive curvature" :
     "maximum number of iterations reached"
 

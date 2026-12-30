@@ -1,0 +1,39 @@
+[testset] depth=2 seconds=35.9 compile=35.9 name=A cold solve and the first step constrain the work history
+[testset] depth=2 seconds=12.6 compile=12.1 name=Adaptation splits the cell of a charge and joins cells in a smooth field
+[testset] depth=2 seconds=1.5 compile=1.5 name=A zero-source coarsening constrains the solve and regrid receipts
+[testset] depth=2 seconds=1.5 compile=1.4 name=The first regrid accounts for all mesh work on a torus
+[testset] depth=2 seconds=1.4 compile=1.3 name=Equal-size meshes cannot replace the preceding physical tree
+[testset] depth=2 seconds=2.5 compile=2.4 name=Invalid options and particles are refused
+[testset] depth=2 seconds=2.3 compile=2.2 name=Replay preserves earlier CG exit statuses and all numerical evidence
+[testset] depth=2 seconds=4.9 compile=4.7 name=Previous topology and dielectric checks survive a step and restore
+[testset] depth=2 seconds=12.6 compile=12.5 name=One field solve has one receipt even across a profile change
+[testset] depth=2 seconds=4.7 compile=3.7 name=A failed operation changes nothing, and changes from outside are noticed
+[testset] depth=1 seconds=80.4 compile=77.7 name=models/adaptive_composite_adaptation.jl
+[testset] depth=2 seconds=6.5 compile=6.2 name=Exact motion between grounded and grounded walls
+[testset] depth=2 seconds=2.5 compile=2.2 name=Exact motion between grounded and periodic walls
+[testset] depth=2 seconds=1.3 compile=1.1 name=Exact motion between grounded and insulated walls
+[testset] depth=2 seconds=2.0 compile=1.7 name=Exact motion between periodic and periodic walls
+[testset] depth=2 seconds=1.4 compile=1.1 name=Exact motion between periodic and insulated walls
+[testset] depth=2 seconds=23.9 compile=23.6 name=Exact motion between insulated and insulated walls
+[testset] depth=2 seconds=2.9 compile=2.7 name=The walls and the material cannot change under a prescribed uniform field
+[testset] depth=1 seconds=41.1 compile=38.9 name=models/adaptive_composite_electrostatic.jl
+[testset] depth=2 seconds=12.1 compile=11.7 name=Voltage and flux change alone and together between two plates
+[testset] depth=2 seconds=35.5 compile=35.0 name=The flux through insulated walls changes
+[testset] depth=1 seconds=47.8 compile=46.7 name=models/adaptive_composite_flux_transition.jl
+[testset] depth=2 seconds=2.5 compile=2.4 name=The charge takes the exact impulse and work of the field
+[testset] depth=2 seconds=4.0 compile=2.9 name=A restart is exact, and a damaged file is refused
+[testset] depth=1 seconds=7.4 compile=6.1 name=models/adaptive_composite_harmonic_profile.jl
+[testset] depth=2 seconds=11.0 compile=10.3 name=The material changes at fixed and at changing voltages
+[testset] depth=2 seconds=5.8 compile=5.4 name=A dielectric fills the box and leaves it, and then the voltage vanishes
+[testset] depth=2 seconds=2.7 compile=2.3 name=A change that the history cannot repeat is refused
+[testset] depth=1 seconds=20.4 compile=18.7 name=models/adaptive_composite_material_transition.jl
+[testset] depth=2 seconds=6.7 compile=6.4 name=A voltage appears after a regrid and changes
+[testset] depth=2 seconds=5.3 compile=5.0 name=Voltages change between steps
+[testset] depth=2 seconds=4.9 compile=4.3 name=A program changes the voltage after given steps
+[testset] depth=1 seconds=17.0 compile=15.7 name=models/adaptive_composite_profile_transition.jl
+[testset] depth=2 seconds=12.4 compile=11.8 name=A material with principal directions turns the field
+[testset] depth=1 seconds=12.6 compile=11.8 name=models/adaptive_composite_tensor_transition.jl
+[testset] depth=0 seconds=227.2 compile=216.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2035   2035  3m47.2s
+exit = 0

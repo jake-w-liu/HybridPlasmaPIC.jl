@@ -763,6 +763,37 @@ function _acq_charge_rhs(data, source)
 end
 _acq_charge_norm(data, rhs) = _acq_max(_camr_has_gauge(data.mesh) ? rhs : view(rhs, data.mesh.free))
 _acq_charge_target(norm, rtol, atol) = _exact_rational(atol) + _exact_rational(rtol) * norm
+function _acq_scaled_system(::Type{T}, data, charge_rhs, target) where {T}
+    divisor = data.scale * (_camr_has_gauge(data.mesh) ? length(data.diagonal) : 1)
+    scaled = _from_exact(T, target / divisor)
+    isfinite(scaled) ||
+        throw(ArgumentError("composite Q1 scaled tolerance exceeds represented range"))
+    _exact_rational(scaled) > target / divisor && (scaled = prevfloat(scaled))
+    rhs = [_from_exact(T, charge_rhs[master] / data.scale) for master in data.mesh.free]
+    all(isfinite, rhs) ||
+        throw(ArgumentError("composite Q1 scaled source exceeds represented range"))
+    return rhs, scaled
+end
+
+# Krylov 0.10 used the same cold start and Jacobi scaling. Its exact-zero
+# early return precedes the tolerance check. On an accepted last iteration
+# at the limit, the iteration-limit message overrode the convergence message.
+function _acq_krylov_status(
+    data,
+    charge_rhs,
+    report::AdaptiveCompositeESSolveReport{T},
+    limit,
+) where {T}
+    rhs, scaled = _acq_scaled_system(T, data, charge_rhs, report.tolerance)
+    z = mul!(similar(rhs), _AdaptiveQ1Jacobi(T, data), rhs)
+    square = BLAS.dot(rhs, z)
+    isfinite(square) && square >= 0 || return nothing
+    iszero(report.iterations) == (sqrt(square) <= scaled) || return nothing
+    iszero(square) && return "x is a zero-residual solution"
+    report.iterations == limit && return "maximum number of iterations exceeded"
+    return "solution good enough given atol and rtol"
+end
+
 function _acq_solve(
     data::_AdaptiveQ1Data{M},
     source::Vector{_CompositeQ},
@@ -781,14 +812,7 @@ function _acq_solve(
     iterations = iszero(maxiter) ? Base.checked_mul(2, n) : maxiter
     norm = _acq_charge_norm(data, charge_rhs)
     target = _acq_charge_target(norm, rtol, atol)
-    divisor = data.scale * (has_gauge ? n : 1)
-    scaled = _from_exact(T, target / divisor)
-    isfinite(scaled) ||
-        throw(ArgumentError("composite Q1 scaled tolerance exceeds represented range"))
-    _exact_rational(scaled) > target / divisor && (scaled = prevfloat(scaled))
-    rhs = [_from_exact(T, charge_rhs[master] / data.scale) for master in data.mesh.free]
-    all(isfinite, rhs) ||
-        throw(ArgumentError("composite Q1 scaled source exceeds represented range"))
+    rhs, scaled = _acq_scaled_system(T, data, charge_rhs, target)
     solver = _ConjugateGradients(T, n; preconditioned = true)
     operator, jacobi = _AdaptiveQ1Operator(T, data), _AdaptiveQ1Jacobi(T, data)
     phi =
@@ -843,7 +867,11 @@ function _acq_report(data, phi, source, report, rtol::T, atol::T, maxiter) where
         report.max_residual == _acq_max(residual) <= target &&
         report.source_norm == norm &&
         report.tolerance == target &&
-        report.scale == data.scale || throw(
+        report.scale == data.scale &&
+        (
+            report.status == _CG_SOLVED_STATUS ||
+            report.status == _acq_krylov_status(data, charge_rhs, report, limit)
+        ) || throw(
         ArgumentError("composite solve receipt does not match original represented field/source"),
     )
     return nothing

@@ -42,6 +42,35 @@ function _ace_material_same_solve(left, right)
     )
 end
 
+# A replay by the package CG must reproduce the whole report. Older
+# writers used Krylov 0.10 with the same cold start and Jacobi scaling.
+# Recover its precise exit message while keeping comparisons between two
+# saved receipts exact, including the spelling of their messages.
+function _ace_replayed_solve(
+    st,
+    operator,
+    source,
+    saved,
+    expected::AdaptiveCompositeESSolveReport{T},
+) where {T}
+    typeof(saved) === typeof(expected) || return false
+    saved.status == expected.status && return _ace_material_same_solve(saved, expected)
+    limit = iszero(st.maxiter) ? Base.checked_mul(2, length(operator.diagonal)) : st.maxiter
+    rhs = _acq_charge_rhs(operator, source.total)
+    status = _acq_krylov_status(operator, rhs, expected, limit)
+    status === nothing && return false
+    prior = AdaptiveCompositeESSolveReport{T}(
+        expected.iterations,
+        status,
+        expected.solved,
+        expected.max_residual,
+        expected.source_norm,
+        expected.tolerance,
+        expected.scale,
+    )
+    return _ace_material_same_solve(saved, prior)
+end
+
 function _ace_replay_material_transition(st, current, phase)
     transition = phase.material_transition
     before = transition.before
@@ -67,7 +96,13 @@ function _ace_replay_material_transition(st, current, phase)
     after, after_source = _ace_physical(st, old.mesh, old.species)
     after_source.total == source.total &&
         isequal(after.phi, transition.after_phi) &&
-        _ace_material_same_solve(after.solve_report, transition.after_solve_report) || throw(
+        _ace_replayed_solve(
+            st,
+            after.operator,
+            after_source,
+            transition.after_solve_report,
+            after.solve_report,
+        ) || throw(
         ArgumentError("adaptive composite ending dielectric field differs from the original solve"),
     )
     isequal(_ace_material_work(old, after, source), transition.report) || throw(
@@ -75,7 +110,7 @@ function _ace_replay_material_transition(st, current, phase)
     )
     if phase.step == before.global_step
         isequal(current.phi, after.phi) &&
-            _ace_material_same_solve(current.solve_report, after.solve_report) &&
+            _ace_material_same_solve(current.solve_report, transition.after_solve_report) &&
             _ace_species_equal(old.species, current.species) || throw(
             ArgumentError(
                 "adaptive composite current dielectric state differs from its transition",
@@ -218,11 +253,12 @@ end
 
 function _ace_material_check_original_solve(st, operator, phi, report, source)
     expected, expected_report = _acq_solve(operator, source.total, st.rtol, st.atol, st.maxiter)
-    isequal(phi, expected) && _ace_material_same_solve(report, expected_report) || throw(
-        ArgumentError(
-            "adaptive composite historical material field differs from its original solve",
-        ),
-    )
+    isequal(phi, expected) && _ace_replayed_solve(st, operator, source, report, expected_report) ||
+        throw(
+            ArgumentError(
+                "adaptive composite historical material field differs from its original solve",
+            ),
+        )
     return nothing
 end
 
@@ -261,7 +297,13 @@ function _ace_replay_material_series(st, current, phase, history)
     after, after_source = _ace_physical(st, mesh, old.species; flux = after_flux, operator)
     after_source.total == source.total &&
         isequal(after.phi, latest.after_phi) &&
-        _ace_material_same_solve(after.solve_report, latest.after_solve_report) &&
+        _ace_replayed_solve(
+            st,
+            operator,
+            after_source,
+            latest.after_solve_report,
+            after.solve_report,
+        ) &&
         isequal(_ace_material_work(old, after, source; composed), latest.report) ||
         throw(ArgumentError("adaptive composite latest material exchange differs from its replay"))
 
@@ -270,7 +312,7 @@ function _ace_replay_material_series(st, current, phase, history)
             throw(ArgumentError("adaptive composite material exchange changed its mesh"))
         if phase.step == latest.step
             isequal(current.phi, after.phi) &&
-                _ace_material_same_solve(current.solve_report, after.solve_report) || throw(
+                _ace_material_same_solve(current.solve_report, latest.after_solve_report) || throw(
                 ArgumentError(
                     "adaptive composite latest material field differs from the boundary field",
                 ),
@@ -286,7 +328,8 @@ function _ace_replay_material_series(st, current, phase, history)
        history.transition_count == series.count - 1 &&
        (latest.regrid_count == 0 || phase.last_regrid_report.step < latest.step)
         isequal(history.state.refinements, old.mesh.refinements) &&
-            isequal(history.state.phi, old.phi) ||
+            isequal(history.state.phi, old.phi) &&
+            _ace_material_same_solve(history.state.last_solve_report, old.solve_report) ||
             throw(ArgumentError("adaptive composite material and physical-step fields disagree"))
     end
     return _ace_replay_series_regrid(st, current, phase, series, old)

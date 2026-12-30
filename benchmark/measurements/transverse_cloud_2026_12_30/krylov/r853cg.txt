@@ -1,0 +1,9 @@
+Projected matrix and source [[Fraction(17, 6), Fraction(-2, 3)], [Fraction(-2, 3), Fraction(8, 3)]] [Fraction(23, 576), Fraction(121, 144)]
+PASS empty 0 0 x is a zero-residual solution
+PASS charged 2 13/324259173170675712 solution good enough given atol and rtol
+PASS capped 1 0 maximum number of iterations exceeded
+PASS loose 0 1/4 solution good enough given atol and rtol
+PASS dielectric 1 0 solution good enough given atol and rtol
+PASS repeated 1 0 solution good enough given atol and rtol
+PASS Float32 small represented right hand side with underflowed preconditioned square (0, Fraction(1, 19342813113834066795298816), 'x is a zero-residual solution')
+exit = 0

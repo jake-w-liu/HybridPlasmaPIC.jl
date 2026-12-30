@@ -1,0 +1,17 @@
+VERSION = v"1.13.6"
+pathof(HybridPlasmaPIC) = "<scratch>\\r838-src\\src\\HybridPlasmaPIC.jl"
+report.status = "x is a zero-residual solution"
+report.iterations = 0
+report.max_residual = 0//1
+witness.status = "x is a zero-residual solution"
+witness.iterations = 0
+witness.max_residual = 0//1
+report.status = "solution good enough given atol and rtol"
+report.iterations = 2
+report.max_residual = 13//324259173170675712
+witness.status = "solution good enough given atol and rtol"
+witness.iterations = 1
+witness.max_residual = 0//1
+Test Summary:                          | Pass  Total   Time
+Grounded regrid from an earlier writer |   14     14  17.7s
+exit = 0

@@ -499,7 +499,8 @@ function _ace_replay_boundary_transition(
         isequal(current.mesh.refinements, mesh.refinements) ||
             throw(ArgumentError("adaptive composite transition topology changed without a regrid"))
         if phase.step == n
-            isequal(current.phi, after_phi) ||
+            isequal(current.phi, after_phi) &&
+                _ace_material_same_solve(current.solve_report, transition.after_solve_report) ||
                 throw(ArgumentError("current boundary potential differs from replay"))
         end
     end
@@ -824,6 +825,7 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
            r.regrid - latest.regrid_count == 1
         isequal(before.mesh.refinements, latest_before.mesh.refinements) &&
             isequal(before.phi, latest.after_phi) &&
+            _ace_material_same_solve(before.solve_report, latest.after_solve_report) &&
             _ace_species_equal(before.species, latest_before.species) ||
             throw(ArgumentError("adaptive composite boundary transition and next regrid differ"))
     end
@@ -883,9 +885,11 @@ function _ace_replay_neumann_series(st, current, phase, history)
     if latest.regrid_count == phase.regrid_count
         isequal(mesh.refinements, current.mesh.refinements) ||
             throw(ArgumentError("adaptive composite Neumann series changed mesh without regrid"))
-        phase.step == latest.step &&
-            !isequal(phi, current.phi) &&
-            throw(ArgumentError("adaptive composite Neumann series changed its ending field"))
+        if phase.step == latest.step
+            isequal(phi, current.phi) &&
+                _ace_material_same_solve(current.solve_report, latest.after_solve_report) ||
+                throw(ArgumentError("adaptive composite Neumann series changed its ending field"))
+        end
     end
     if phase.step == latest.step
         _ace_species_equal(before.species, current.species) ||
@@ -897,7 +901,8 @@ function _ace_replay_neumann_series(st, current, phase, history)
        history.transition_count == series.count - 1 &&
        (latest.regrid_count == 0 || last_regrid.step < latest.step)
         isequal(history.state.refinements, mesh.refinements) &&
-            isequal(history.state.phi, before.phi) ||
+            isequal(history.state.phi, before.phi) &&
+            _ace_material_same_solve(history.state.last_solve_report, before.solve_report) ||
             throw(ArgumentError("adaptive composite physical and Neumann field receipts differ"))
     end
     _ace_replay_series_regrid(st, current, phase, series, before)
@@ -936,6 +941,23 @@ function _ace_checkpoint_chronology(phase, current, history)
         ) || throw(
             ArgumentError("adaptive composite retained epoch start differs from the fixed clock"),
         )
+        # The first regrid in the run is certainly adjacent to
+        # the last step, and only when no profile changed in between.
+        r = phase.last_regrid_report
+        if r !== nothing && r.regrid == 1 && r.step == phase.step
+            series = _ace_series(phase)
+            witness = series === nothing ? get(phase, :regrid_witness, nothing) : series.regrid
+            if witness !== nothing &&
+               witness.before !== nothing &&
+               witness.transition_count == get(history, :transition_count, 0)
+                old, prior = history.state, witness.before
+                isequal(old.phi, prior.phi) &&
+                    _ace_material_same_solve(old.last_solve_report, prior.last_solve_report) ||
+                    throw(
+                        ArgumentError("adaptive composite physical step and regrid source differ"),
+                    )
+            end
+        end
     end
     return nothing
 end

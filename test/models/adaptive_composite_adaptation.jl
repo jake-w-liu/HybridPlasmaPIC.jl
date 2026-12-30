@@ -236,6 +236,66 @@ end
     @test build((:grounded, :grounded), pair(); rtol = 0, atol = 1e-9).rtol == 0
 end
 
+@testset "Replay preserves earlier CG exit statuses and all numerical evidence" begin
+    exact = "x is a zero-residual solution"
+    ordinary = "solution good enough given atol and rtol"
+    limit = "maximum number of iterations exceeded"
+    for (charged, maxiter, atol, status, cycles) in (
+        (false, 0, 0.0, exact, 0),
+        (true, 0, 0.0, ordinary, 1),
+        (true, 1, 0.0, limit, 1),
+        (true, 0, 10.0, ordinary, 0),
+    )
+        ps = ParticleSet{2,Float64}(Int(charged))
+        if charged
+            ps.x[1][1], ps.x[2][1], ps.weight[1] = 0.5, 0.5, 1.0
+        end
+        st, species = model(; species = [ps], maxiter, atol)
+        state = st._state
+        source = H._ace_source(st, st.mesh, species)
+        @test state.solve_report.iterations == cycles
+        previous = put(status, :status)(state.solve_report)
+        replay(r) = H._ace_material_check_original_solve(st, state.operator, st.phi, r, source)
+        @test replay(previous) === nothing
+        @test_throws "original solve" replay(put(raise, :iterations)(previous))
+        wrong = status == ordinary ? exact : ordinary
+        @test_throws "original solve" replay(put(wrong, :status)(previous))
+        # A regular file without any retained transition also checks the status.
+        reason = "does not match original represented field"
+        damage(s) = put(s, :current, :last_solve_report, :status)
+        check_damage(
+            (st, species),
+            reason => damage(wrong),
+            reason => damage(""),
+            reason => damage("residual within tolerance "),
+            reason => damage("maximum number of iterations reached"),
+        )
+        saved = H._checkpoint_state(st, species)
+        H._restore_checkpoint_state!(st, species, damage(status)(saved))
+        @test H._checkpoint_state(st, species).current.last_solve_report.status == status
+    end
+    emptyrun() = model(; species = [ParticleSet{2,Float64}(0)])
+    st, species = emptyrun()
+    regrid!(st, species, CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),)))
+    saved = H._checkpoint_state(st, species)
+    @test saved.schema_version == 19
+    original = put(exact, :regrid_witness, :before, :last_solve_report, :status)(saved)
+    original = put(exact, :regrid_witness, :after_solve_report, :status)(original)
+    dest, others = emptyrun()
+    @test_throws "endpoint differs" H._restore_checkpoint_state!(dest, others, original)
+    @test iszero(dest.regrid_count)
+    original = put(exact, :current, :last_solve_report, :status)(original)
+    H._restore_checkpoint_state!(dest, others, original)
+    @test H._checkpoint_state(dest, others).current.last_solve_report.status == exact
+    step!(dest, others, 1 / 16)
+    mixed = H._checkpoint_state(dest, others)
+    @test mixed.current.last_solve_report.status == "residual within tolerance"
+    @test mixed.regrid_witness.after_solve_report.status == exact
+    H._restore_checkpoint_state!(st, species, mixed)
+    step!(st, species, 1 / 16)
+    @test st.step == 2
+end
+
 @testset "Previous topology and dielectric checks survive a step and restore" begin
     for D in (2, 3)
         n = ntuple(_ -> 3, D)
@@ -267,6 +327,47 @@ end
     )
     init!(twin, others)
     @test twin._previous_shape === nothing
+end
+
+@testset "One field solve has one receipt even across a profile change" begin
+    emptyrun(; options...) = model(; species = [ParticleSet{2,Float64}(0)], options...)
+    mesh = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),))
+    corners(v) = (0.0, 0.0, 0.0, v)
+    # The old spelling is legal for every one of these zero-source solves.
+    # Changing one copy alone cannot describe a single solve.
+    change(path...) = put("x is a zero-residual solution", path..., :status)
+    previous = change(:history, :state, :last_solve_report)
+    st, species = emptyrun(; electrode_corners = corners(0.25))
+    set_electrode_corners!(st, species, corners(0.5))
+    check_damage(
+        (st, species),
+        "current boundary potential differs" => change(:electrode_transition, :after_solve_report),
+    )
+    set_electrode_corners!(st, species, corners(0.75))
+    check_damage(
+        (st, species),
+        "Neumann series changed its ending field" =>
+            change(:neumann_series, :latest, :after_solve_report),
+    )
+    regrid!(st, species, mesh)
+    check_damage(
+        (st, species),
+        "boundary transition and next regrid differ" =>
+            change(:neumann_series, :regrid, :before, :last_solve_report),
+    )
+    st, species = emptyrun()
+    step!(st, species, 1 / 16)
+    regrid!(st, species, mesh)
+    check_damage((st, species), "physical step and regrid source differ" => previous)
+    program = (steps = (0, 1), corners = (corners(0.25), corners(0.5)))
+    st, species = emptyrun(; electrode_program = program)
+    step!(st, species, 1 / 16)
+    check_damage((st, species), "physical and Neumann field receipts differ" => previous)
+    st, species = emptyrun(; permittivity = 2.0)
+    set_dielectric_permittivity!(st, species, 3.0)
+    step!(st, species, 1 / 16)
+    set_dielectric_permittivity!(st, species, 4.0)
+    check_damage((st, species), "material and physical-step fields disagree" => previous)
 end
 
 @testset "A failed operation changes nothing, and changes from outside are noticed" begin

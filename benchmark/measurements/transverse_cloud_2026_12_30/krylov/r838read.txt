@@ -1,0 +1,168 @@
+VERSION = v"1.13.6"
+pathof(HybridPlasmaPIC) = "<scratch>\\r835-src\\src\\HybridPlasmaPIC.jl"
+report.status = "x is a zero-residual solution"
+report.iterations = 0
+report.max_residual = 0//1
+witness.status = "x is a zero-residual solution"
+witness.iterations = 0
+witness.max_residual = 0//1
+
+charged=false: Error During Test at <scratch>\r838krylov.jl:40
+  Test threw exception
+  Expression: load_checkpoint!(ref, others, path) === ref
+  ArgumentError: adaptive composite historical material field differs from its original solve
+  Stacktrace:
+    [1] _ace_material_check_original_solve(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, operator::HybridPlasmaPIC._AdaptiveQ1Data{CartesianAMRHierarchy{2, Float64}, Nothing}, phi::Vector{Float64}, report::AdaptiveCompositeESSolveReport{Float64}, source::HybridPlasmaPIC._AdaptiveCompositeSource)
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_material_transition_checkpoint.jl:221
+    [2] _ace_replay_regrid_fields(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, phase::@NamedTuple{time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}}, regrid::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}, r::AdaptiveCompositeESRegridReport{2, Float64}, flux::Nothing, corners::Nothing, material::Nothing; check_solve::Bool)
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:704
+    [3] _ace_replay_regrid_fields
+      @ <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:694 [inlined]
+    [4] _ace_replay_static_regrid(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, phase::@NamedTuple{time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}}, witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing})
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:754
+    [5] _ace_checkpoint_data(saved::@NamedTuple{integrator::Symbol, schema_version::Int64, configuration::@NamedTuple{D::Int64, T::DataType, nbase::Tuple{Int64, Int64}, lengths::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, ratio::Int64, ghosts::Int64, clouds::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, background::Tuple{DataType, UInt64}, factors::Tuple{Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}}, rtol::Tuple{DataType, UInt64}, atol::Tuple{DataType, UInt64}, maxiter::Int64, boundary::Symbol, field::Symbol, solve::Symbol, force::Symbol, phase::Symbol, adaptation::Symbol, arithmetic::Symbol, events::Symbol}, phase::Symbol, initialized::Bool, current::@NamedTuple{refinements::Tuple{Tuple{Int64, Tuple{Int64, Int64}}}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}, history::Nothing}, st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}})
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:1043
+    [6] _ace_restore_locked!(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, species::Vector{ParticleSet{2, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, saved::@NamedTuple{integrator::Symbol, schema_version::Int64, configuration::@NamedTuple{D::Int64, T::DataType, nbase::Tuple{Int64, Int64}, lengths::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, ratio::Int64, ghosts::Int64, clouds::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, background::Tuple{DataType, UInt64}, factors::Tuple{Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}}, rtol::Tuple{DataType, UInt64}, atol::Tuple{DataType, UInt64}, maxiter::Int64, boundary::Symbol, field::Symbol, solve::Symbol, force::Symbol, phase::Symbol, adaptation::Symbol, arithmetic::Symbol, events::Symbol}, phase::Symbol, initialized::Bool, current::@NamedTuple{refinements::Tuple{Tuple{Int64, Tuple{Int64, Int64}}}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}, history::Nothing})
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:1088
+    [7] load_checkpoint!(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, species::Vector{ParticleSet{2, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, path::String)
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:1154
+    [8] top-level scope
+      @ <scratch>\r838krylov.jl:24
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <scratch>\r838krylov.jl:26 [inlined]
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] macro expansion
+      @ <scratch>\r838krylov.jl:40 [inlined]
+   [13] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+charged=false: Test Failed at <scratch>\r838krylov.jl:41
+  Expression: st.mesh.refinements == ref.mesh.refinements && st.phi == ref.phi
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r838krylov.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r838krylov.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r838krylov.jl:41 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+charged=false: Test Failed at <scratch>\r838krylov.jl:44
+  Expression: st.phi == ref.phi
+   Evaluated: [0.0, 0.0] == [0.0]
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r838krylov.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r838krylov.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r838krylov.jl:44 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+report.status = "solution good enough given atol and rtol"
+report.iterations = 2
+report.max_residual = 13//324259173170675712
+witness.status = "solution good enough given atol and rtol"
+witness.iterations = 1
+witness.max_residual = 0//1
+
+charged=true: Error During Test at <scratch>\r838krylov.jl:40
+  Test threw exception
+  Expression: load_checkpoint!(ref, others, path) === ref
+  ArgumentError: adaptive composite historical material field differs from its original solve
+  Stacktrace:
+    [1] _ace_material_check_original_solve(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, operator::HybridPlasmaPIC._AdaptiveQ1Data{CartesianAMRHierarchy{2, Float64}, Nothing}, phi::Vector{Float64}, report::AdaptiveCompositeESSolveReport{Float64}, source::HybridPlasmaPIC._AdaptiveCompositeSource)
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_material_transition_checkpoint.jl:221
+    [2] _ace_replay_regrid_fields(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, phase::@NamedTuple{time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}}, regrid::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}, r::AdaptiveCompositeESRegridReport{2, Float64}, flux::Nothing, corners::Nothing, material::Nothing; check_solve::Bool)
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:704
+    [3] _ace_replay_regrid_fields
+      @ <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:694 [inlined]
+    [4] _ace_replay_static_regrid(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, phase::@NamedTuple{time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}}, witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing})
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:754
+    [5] _ace_checkpoint_data(saved::@NamedTuple{integrator::Symbol, schema_version::Int64, configuration::@NamedTuple{D::Int64, T::DataType, nbase::Tuple{Int64, Int64}, lengths::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, ratio::Int64, ghosts::Int64, clouds::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, background::Tuple{DataType, UInt64}, factors::Tuple{Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}}, rtol::Tuple{DataType, UInt64}, atol::Tuple{DataType, UInt64}, maxiter::Int64, boundary::Symbol, field::Symbol, solve::Symbol, force::Symbol, phase::Symbol, adaptation::Symbol, arithmetic::Symbol, events::Symbol}, phase::Symbol, initialized::Bool, current::@NamedTuple{refinements::Tuple{Tuple{Int64, Tuple{Int64, Int64}}}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}, history::Nothing}, st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}})
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:1043
+    [6] _ace_restore_locked!(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, species::Vector{ParticleSet{2, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, saved::@NamedTuple{integrator::Symbol, schema_version::Int64, configuration::@NamedTuple{D::Int64, T::DataType, nbase::Tuple{Int64, Int64}, lengths::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, ratio::Int64, ghosts::Int64, clouds::Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}, background::Tuple{DataType, UInt64}, factors::Tuple{Tuple{Tuple{DataType, UInt64}, Tuple{DataType, UInt64}}}, rtol::Tuple{DataType, UInt64}, atol::Tuple{DataType, UInt64}, maxiter::Int64, boundary::Symbol, field::Symbol, solve::Symbol, force::Symbol, phase::Symbol, adaptation::Symbol, arithmetic::Symbol, events::Symbol}, phase::Symbol, initialized::Bool, current::@NamedTuple{refinements::Tuple{Tuple{Int64, Tuple{Int64, Int64}}}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, time::Float64, step::Int64, last_dt::Float64, epoch_start_time::Float64, epoch_start_step::Int64, regrid_count::Int64, initial_energy::Rational{BigInt}, field_defect::Rational{BigInt}, kick_defect::Rational{BigInt}, trajectory_defect::Rational{BigInt}, physical_defect::Rational{BigInt}, mesh_work::Rational{BigInt}, last_regrid_report::AdaptiveCompositeESRegridReport{2, Float64}, regrid_witness::@NamedTuple{transition_count::Int64, flux::Nothing, before::@NamedTuple{refinements::Tuple{}, species::Vector{@NamedTuple{x::Tuple{Vector{Float64}, Vector{Float64}}, v::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}}, weight::Vector{Float64}, id::Vector{UInt64}, tag::Vector{UInt32}, q::Float64, m::Float64}}, phi::Vector{Float64}, last_solve_report::AdaptiveCompositeESSolveReport{Float64}, last_step_report::Nothing}, after_phi::Vector{Float64}, after_solve_report::AdaptiveCompositeESSolveReport{Float64}, material::Nothing, corners::Nothing}, history::Nothing})
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:1088
+    [7] load_checkpoint!(st::AdaptiveCompositeElectrostaticPIC{2, Float64, Tuple{YeeTriangularCloud{Float64}, YeeTriangularCloud{Float64}}, Float64, Tuple{Tuple{Float64, Float64}}}, species::Vector{ParticleSet{2, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, path::String)
+      @ HybridPlasmaPIC <scratch>\r835-src\src\io\adaptive_composite_electrostatic_checkpoint.jl:1154
+    [8] top-level scope
+      @ <scratch>\r838krylov.jl:24
+    [9] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [10] macro expansion
+      @ <scratch>\r838krylov.jl:26 [inlined]
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] macro expansion
+      @ <scratch>\r838krylov.jl:40 [inlined]
+   [13] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+charged=true: Test Failed at <scratch>\r838krylov.jl:41
+  Expression: st.mesh.refinements == ref.mesh.refinements && st.phi == ref.phi
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r838krylov.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r838krylov.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r838krylov.jl:41 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+charged=true: Test Failed at <scratch>\r838krylov.jl:44
+  Expression: st.phi == ref.phi
+   Evaluated: [0.3385329922052043, 0.09371567086782306] == [0.09371567086782306]
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r838krylov.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r838krylov.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r838krylov.jl:44 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+charged=true: Test Failed at <scratch>\r838krylov.jl:45
+  Expression: (species[1]).x == (others[1]).x && (species[1]).v == (others[1]).v
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r838krylov.jl:24
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r838krylov.jl:26 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r838krylov.jl:45 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                          | Pass  Fail  Error  Total   Time
+Grounded regrid from an earlier writer |    7     5      2     14  28.8s
+  charged=false                        |    4     2      1      7  28.5s
+  charged=true                         |    3     3      1      7   0.3s
+RNG of the outermost testset: Random.Xoshiro(0x62a5b1af6e0f95cf, 0x14a0b8d577571d41, 0x276650e86edc7f13, 0x1a8c0200c7d56b23, 0x1f5b7ebf753956e6)
+ERROR: LoadError: Some tests did not pass: 7 passed, 5 failed, 2 errored, 0 broken.
+in expression starting at <scratch>\r838krylov.jl:23
+exit = 1

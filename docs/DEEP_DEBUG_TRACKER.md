@@ -3178,6 +3178,13 @@ with opposite unit defects still contradicts the vanishing midpoint.
 The new regression went from 12 failures to 21 passes. The serial
 and four-rank suites passed 2,676 and 9,032 checks respectively.
 
+The [earlier adaptive CG writer](../benchmark/measurements/transverse_cloud_2026_12_30/krylov/README.md)
+produced two valid schema 19 files that the package solver could
+not read. Reconstructing the historical stopping reason preserves
+the original messages and numerical comparisons. Seven cases
+across five schemas passed 140 writer and 472 reader assertions,
+including resaves and continuation. Seven adaptive suites passed 2,035.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
