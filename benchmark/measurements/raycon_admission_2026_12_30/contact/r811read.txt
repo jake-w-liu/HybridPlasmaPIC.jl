@@ -1,0 +1,4 @@
+(VERSION = v"1.13.6", threads = 1, blas = 1, root = "<scratch>\\r806-src\\src\\HybridPlasmaPIC.jl", script = "21c81ab955cf1b6f286d6fd2d30ee51a20fd259004174cadb124313cbf50e189")
+Test Summary:                             | Pass  Total   Time
+RF ramp and one finite-weight wall strike |   92     92  42.1s
+exit = 0

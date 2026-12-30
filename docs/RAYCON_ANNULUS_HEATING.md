@@ -435,6 +435,15 @@ the pressure source. The limiter does not estimate plasma stability
 or resolve smooth ramps by itself. For material kicks, refine the
 step inside each linear piece as well.
 
+[One inner-wall strike](../benchmark/measurements/raycon_admission_2026_12_30/contact/README.md)
+tested this split with a moving ion during a rising electron pulse.
+The wall returned half the incident normal speed. With 4, 8 and 16
+steps, the error in the pressure-driven change in normal velocity
+fell from 14.43% to 7.78% to 3.70% of the leading short-time response.
+The resulting order was 0.98245. The four-step run continued exactly
+from both raw and archive saves before and after the strike. The
+comparison covers one impact time and a passive restitution law.
+
 Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
 `gain_one_power_density`, and the recent and cumulative work, outside
 absorption and unabsorbed residual. A raw or archive checkpoint retains
@@ -597,8 +606,10 @@ at the finest tolerance, despite a difference below 7 × 10⁻¹¹ in total
 absorption for that opening state. The two crossing segments carried
 0.00494 of the launch. A required accuracy in mapped work therefore
 needs a separate check of resolution near the wall. The spatial
-limit of a heated sheet of vanishing width and multi-ion time
-convergence remain open.
+limit of a heated sheet of vanishing width remains open. The
+[helium and deuterium time study](../benchmark/measurements/raycon_feedback_2026_12_28/transport/partial/ramp/README.md)
+covers a smooth interval before contact. Multi-ion convergence
+through a wall strike or reservoir depletion remains unmeasured.
 
 ## Prescribed ion heating
 

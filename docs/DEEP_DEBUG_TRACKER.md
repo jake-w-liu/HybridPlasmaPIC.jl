@@ -3098,6 +3098,14 @@ iteration count and live multirate material profiles escaping through
 diagnostics. All 17 focused checks and 918 checks across the four
 registered files passed after the changes.
 
+A [wall-contact experiment](../benchmark/measurements/raycon_admission_2026_12_30/contact/README.md) under a rising
+electron pulse agreed with an independent half-kick calculation
+within 2.89 × 10⁻⁷ for five normalized quantities. The 16-step
+velocity still differed from the leading continuous response by
+3.70%. A separate reader reproduced the full endpoint on either
+side of the strike. The original and repeated processes each passed
+765 writer and 92 reader checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
