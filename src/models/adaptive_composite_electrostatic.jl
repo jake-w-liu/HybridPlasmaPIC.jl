@@ -2561,6 +2561,12 @@ function _ace_regrid_report_check(
                 "adaptive composite regrid ending receipt differs from current physical state",
             ),
         )
+    elseif active && r.step == phase.step - 1
+        # The first kick on the new mesh starts at the remesh endpoint.
+        receipt = state.step_report
+        r.field_after == receipt.field_before && r.kinetic_after == receipt.kinetic_before || throw(
+            ArgumentError("adaptive composite remesh differs from the next step's starting energy"),
+        )
     end
     return nothing
 end

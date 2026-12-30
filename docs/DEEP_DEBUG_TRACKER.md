@@ -3106,6 +3106,12 @@ velocity still differed from the leading continuous response by
 side of the strike. The original and repeated processes each passed
 765 writer and 92 reader checks.
 
+After one physical step on a regridded mesh, changing both receipt
+energies by the same constant concealed two impossible histories.
+The [adaptive regression](../benchmark/measurements/restart_boundaries_2026_12_30/adaptive/README.md#first-advance-after-regridding)
+now compares the exact field and kinetic energies across that
+boundary. The registered geometry and adaptation run passed 1,658 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

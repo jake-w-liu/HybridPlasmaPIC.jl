@@ -114,6 +114,21 @@ end
     end
 end
 
+@testset "Remesh energies agree with the next physical step" begin
+    st, species = model((:periodic, :periodic))
+    mesh = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),); periodic = true)
+    regrid!(st, species, mesh)
+    step!(st, species, 1 / 16)
+    message = "remesh differs from the next step's starting energy"
+    # Shifting both endpoints equally preserves signed work.
+    shift(name) = put(raise, :last_regrid_report, name)
+    check_damage(
+        (st, species),
+        message => shift(:field_before) ∘ shift(:field_after),
+        message => shift(:kinetic_before) ∘ shift(:kinetic_after),
+    )
+end
+
 @testset "Invalid options and particles are refused" begin
     tube, torus = (:grounded, :periodic), (:periodic, :periodic)
     closed, tiny = (:insulated, :insulated), big(10.0)^-400

@@ -30,3 +30,21 @@ from the package root using the test environment and one BLAS thread.
 ```
 julia --startup-file=no --threads=1,0 -O1 --check-bounds=yes test/runtests.jl models/adaptive_composite_adaptation.jl models/adaptive_composite_electrostatic.jl models/adaptive_yee_empic.jl models/adaptive_yee_empic_restart.jl
 ```
+
+## First advance after regridding
+
+After a physical step on a new mesh, the old validator accepted
+adding a constant to both field energies or both kinetic energies of
+the regrid. Those edits preserved the mesh work. The [earlier
+probe](r821remesh.txt) saw both restores succeed and the destination
+change. The first step now requires the regrid endpoint energies to
+match its own opening energies exactly, while that regrid still
+defines the active epoch. A profile transition starts another epoch.
+
+The [registered run](r821adapt.txt) on `a303c45d` with this guard, the
+mesh optimizations and a separate periodic Yee validation change
+passed 1,658 assertions. Its files were
+`models/adaptive_composite_adaptation.jl`,
+`meshes/cartesian_amr_hierarchy.jl` and
+`meshes/cartesian_composite_adaptation.jl`. The command and Julia
+settings are as above.

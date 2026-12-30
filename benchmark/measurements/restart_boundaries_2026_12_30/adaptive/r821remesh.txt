@@ -1,0 +1,73 @@
+Remesh energies agree with the next physical step: Test Failed at <scratch>\r821-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: remesh differs from the next step's starting energy
+  No exception thrown
+  Stacktrace:
+    [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+      @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+    [2] top-level scope
+      @ <scratch>\r821-src\test\models\support\saved_states.jl:36
+    [3] top-level scope
+      @ <scratch>\r821-src\test\models\continuity.jl:15
+    [4] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [5] macro expansion
+      @ <scratch>\r821-src\test\models\continuity.jl:22 [inlined]
+    [6] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+    [7] top-level scope
+      @ <scratch>\r821remesh.jl:3
+    [8] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+    [9] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [10] _start()
+      @ Base .\client.jl:577
+
+Remesh energies agree with the next physical step: Test Failed at <scratch>\r821-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: remesh differs from the next step's starting energy
+  No exception thrown
+  Stacktrace:
+    [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+      @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+    [2] top-level scope
+      @ <scratch>\r821-src\test\models\support\saved_states.jl:36
+    [3] top-level scope
+      @ <scratch>\r821-src\test\models\continuity.jl:15
+    [4] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [5] macro expansion
+      @ <scratch>\r821-src\test\models\continuity.jl:22 [inlined]
+    [6] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+    [7] top-level scope
+      @ <scratch>\r821remesh.jl:3
+    [8] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+    [9] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [10] _start()
+      @ Base .\client.jl:577
+
+Remesh energies agree with the next physical step: Test Failed at <scratch>\r821-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.last_regrid_report.kinetic_before", "value.1.last_regrid_report.kinetic_after"])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r821-src\test\models\support\saved_states.jl:38
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] top-level scope
+     @ <scratch>\r821-src\test\models\continuity.jl:15
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ <scratch>\r821-src\test\models\continuity.jl:22 [inlined]
+Test Summary:                                     | Fail  Total   Time
+Remesh energies agree with the next physical step |    3      3  25.7s
+RNG of the outermost testset: Random.Xoshiro(0xbb566f489e4e6137, 0x6bec652fe4d00558, 0x57d0d7e3899cd8ba, 0xcf980fc4f6a7e12c, 0x635844acbb65d515)
+ERROR: LoadError: Some tests did not pass: 0 passed, 3 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r821-src\test\models\continuity.jl:14
+in expression starting at <scratch>\r821remesh.jl:3
+exit = 1
