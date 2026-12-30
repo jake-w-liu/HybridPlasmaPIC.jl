@@ -1,0 +1,86 @@
+iterations: Test Failed at <scratch>\r839receipts.jl:41
+  Expression: load_checkpoint!(dest, others, path)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r839receipts.jl:39
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <scratch>\r839receipts.jl:41 [inlined]
+
+iterations: Test Failed at <scratch>\r839receipts.jl:42
+  Expression: iszero(dest.step) && iszero(dest.regrid_count)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r839receipts.jl:39
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r839receipts.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+level: Test Failed at <scratch>\r839receipts.jl:41
+  Expression: load_checkpoint!(dest, others, path)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r839receipts.jl:39
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <scratch>\r839receipts.jl:41 [inlined]
+
+level: Test Failed at <scratch>\r839receipts.jl:42
+  Expression: iszero(dest.step) && iszero(dest.regrid_count)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r839receipts.jl:39
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r839receipts.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+gauge: Test Failed at <scratch>\r839receipts.jl:41
+  Expression: load_checkpoint!(dest, others, path)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r839receipts.jl:39
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <scratch>\r839receipts.jl:41 [inlined]
+
+gauge: Test Failed at <scratch>\r839receipts.jl:42
+  Expression: iszero(dest.step) && iszero(dest.regrid_count)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r839receipts.jl:39
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r839receipts.jl:42 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                              | Pass  Fail  Total   Time
+A zero-source coarsening on a periodic box |    3     6      9  33.2s
+  iterations                               |          2      2   1.3s
+  level                                    |          2      2   0.0s
+  gauge                                    |          2      2   0.0s
+RNG of the outermost testset: Random.Xoshiro(0xd80323d8c29183d2, 0x928c27036fd60273, 0xe2bc44276944d97b, 0xcdc0f743b4be118b, 0x9d9bb082119e455f)
+ERROR: LoadError: Some tests did not pass: 3 passed, 6 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r839receipts.jl:18
+exit = 1

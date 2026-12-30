@@ -97,3 +97,20 @@ on its own with the Julia options above. The sign probe found
 [four failures](r835prior.txt) across both precisions. The revised
 reader passed [all 14 checks](r835after.txt) and the
 [seven related suites](r835adapt.txt) passed 1,971.
+
+## Receipts after coarsening
+
+A cold solve with exactly zero charge takes zero iterations. A level
+limit must cover the incoming leaves even when the proposal removes
+them. The absolute gauge residual is bounded by the maximum residual
+of the gauged solve. The absolute sum over grounded free rows cannot
+exceed their count times their maximum. The [coarsening test](receipts.jl)
+changes one record at a time. The prior code had
+[six failures](r839prior.txt). The revised code passed
+[nine checks](r839after.txt) and the [seven suites](r839adapt.txt)
+passed 1,976.
+
+With the tree, kick and coarsening checks all present, the original
+[cost comparison](r846shape.txt) still passed 40 assertions. Warm
+median allocations were 24.592 MB on build, 50.611 MB on regrid,
+28.257 MB on step and 22.870 MB in diagnostics.

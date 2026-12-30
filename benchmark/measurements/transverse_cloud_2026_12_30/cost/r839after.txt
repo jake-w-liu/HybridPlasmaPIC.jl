@@ -1,0 +1,3 @@
+Test Summary:                              | Pass  Total   Time
+A zero-source coarsening on a periodic box |    9      9  30.5s
+exit = 0

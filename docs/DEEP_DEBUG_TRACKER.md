@@ -3161,6 +3161,12 @@ the next step without changing the energy. [Repeating the final
 electric kick](../benchmark/measurements/transverse_cloud_2026_12_30/cost/README.md#endpoint-velocity-after-a-remesh-or-physical-step)
 detects this in both precisions. Seven adaptive suites passed 1,971 checks.
 
+The [adaptive coarsening probe](../benchmark/measurements/transverse_cloud_2026_12_30/cost/README.md#receipts-after-coarsening)
+now refuses an impossible cold-solve count, a level limit excluding
+the opening tree and a gauge residual outside the recorded norm.
+The seven suites passed 1,976 assertions. The matched step still
+used 28.26 MB against the original 167.56 MB.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

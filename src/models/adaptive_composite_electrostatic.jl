@@ -2609,7 +2609,10 @@ function _ace_regrid_report_check(
     end
     _ace_selection_check(r.selection, T)
     if r.selection.kind === :multilevel_curvature
-        r.selection.max_level >= maximum(first, state.mesh.addresses) &&
+        # The proposal must admit the tree it started on, even if all
+        # its finest leaves have since been coarsened.
+        old_depth = isempty(r.before_refinements) ? 0 : first(last(r.before_refinements)) + 1
+        r.selection.max_level >= max(old_depth, maximum(first, state.mesh.addresses)) &&
             r.selection.refine_tags <= r.before_leaves &&
             r.selection.coarsened <= length(r.before_refinements) &&
             r.selection.balance_refined <= length(r.after_refinements) ||
@@ -2618,6 +2621,14 @@ function _ace_regrid_report_check(
     end
     _ace_inventory_check(r.before_inventory, st, regrid_flux)
     _ace_inventory_check(r.after_inventory, st, regrid_flux)
+    # The accepted norm covers every master in a gauged solve and
+    # every free master in a grounded solve.
+    bounded = if _camr_has_gauge(st.mesh)
+        abs(r.after_inventory.gauge_residual) <= r.max_residual
+    else
+        abs(r.after_inventory.free_residual_sum) <= r.after_dofs * r.max_residual
+    end
+    bounded || throw(ArgumentError("adaptive composite regrid residual exceeds its recorded bound"))
     preserved =
         _camr_has_gauge(st.mesh) ?
         (:particle, :declared_background, :neutralizing_charge, :background, :source_total) :

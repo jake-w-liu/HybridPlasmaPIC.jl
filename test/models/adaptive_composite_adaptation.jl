@@ -112,6 +112,22 @@ end
     check_rejected(operation, "below the existing deepest leaf", st, species)
 end
 
+@testset "A zero-source coarsening constrains the solve and regrid receipts" begin
+    st, species =
+        model((:periodic, :periodic); split = ((0, (1, 1)),), species = [ParticleSet{2,Float64}(0)])
+    adapt!(st, species; refine_threshold = 1.0, coarsen_threshold = 0.5, max_level = 1)
+    step!(st, species, 1 / 16)
+    @test isempty(st.mesh.refinements) && st.last_regrid_report.max_residual == 0
+    check_damage(
+        (st, species),
+        "does not match original represented field" =>
+            put(1, :current, :last_solve_report, :iterations),
+        "selection/topology bounds differ" => put(0, :last_regrid_report, :selection, :max_level),
+        "regrid residual exceeds its recorded bound" =>
+            put(raise, :last_regrid_report, :after_inventory, :gauge_residual),
+    )
+end
+
 @testset "The first regrid accounts for all mesh work on a torus" begin
     st, species = model((:periodic, :periodic))
     mesh = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),); periodic = true)
