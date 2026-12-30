@@ -45,7 +45,9 @@ apply, with these additions:
   self collisions. A scalar zero disables all channels. Both splits retain
   the original species ordinals for the random streams.
 - `dt` is the macro interval, or its upper bound under
-  `step_policy=:variable`. The represented fast interval `h/n_sub` must be
+  `step_policy=:variable`. Both the cap and each positive macro must reach
+  `2floatmin(T)` before and after conversion to the grid type `T`.
+  The represented fast interval `h/n_sub` must be
   resolved and strictly below the inner spectral Maxwell CFL limit. A
   positive macro must equal the exact sum of its represented fast intervals.
   For example, `h = 3/128` tiles into three substeps of `1/128`.
@@ -141,7 +143,11 @@ schema 1. Variable checkpoints retain exact elapsed source time
 and the preceding rounded macro boundary, which replays the latest native
 clock update. With two completed macros the first interval also replays
 exactly. Longer histories must admit a dyadic fast-interval sum and satisfy
-the elapsed-time, count and rounding bounds.
+the elapsed-time, count and rounding bounds. The largest possible fast
+interval also bounds the opening clock under sequential addition. If the
+earlier exact sum equals the number of earlier requests times the cap,
+each request used the cap. Restore then checks its exact tiling and
+replays every fast addition.
 
 Restore checks the closing carried work against the restored mechanical
 budget for the seeded two-sided split and for subcycled field-then-Coulomb.

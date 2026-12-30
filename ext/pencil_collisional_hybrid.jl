@@ -77,14 +77,12 @@ function _pencil_chy_interval_history(
     isequal(closing, time) && opening < closing ||
         throw(ArgumentError("distributed collisional hybrid interval differs from its clock"))
     if count > 1
-        # The first addition to zero is exact. Each later rounding error
-        # is at most half the spacing at the latest opening. A finite
-        # closing time above it guarantees that nextfloat(opening) is finite.
-        Q = HybridPlasmaPIC._exact_rational
+        # Rounded addition is monotone. A cumulative error budget alone
+        # can admit an opening above the result of taking every cap.
         earlier = count - 1
-        before = Q(opening)
-        error = (earlier - 1) * (Q(nextfloat(opening)) - before) / 2
-        earlier * Q(2floatmin(T)) - error <= before <= earlier * Q(st.dt) + error ||
+        low = HybridPlasmaPIC._resolved_clock_lower_bound(T, earlier)
+        high = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, earlier, zero(T); saturate = true)
+        low <= opening <= high ||
             throw(ArgumentError("distributed hybrid collision opening is outside interval bounds"))
     end
     return nothing
@@ -208,6 +206,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         h = HybridPlasmaPIC._require_resolved_dt(
             context,
             HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
+            dt,
         )
         step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
             ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"),

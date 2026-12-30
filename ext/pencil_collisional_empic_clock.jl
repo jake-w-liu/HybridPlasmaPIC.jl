@@ -93,6 +93,24 @@ function _pencil_cem_validate_fast_elapsed(
         return nothing
     end
 
+    if count > 2
+        # If the earlier requests exhausted their joint cap, every one
+        # of them is known. The cap itself must then tile exactly.
+        if before == (count - 1) * Q(st.dt)
+            cap = _pencil_cem_fast_interval(st.inner, st.dt)
+            latest = HybridPlasmaPIC._fixed_step_replayed_time(cap, earlier_steps)
+            isequal(opening, latest) ||
+                throw(ArgumentError("earlier EMPIC clocks differ from the exhausted cap"))
+            return nothing
+        end
+        cap = _pencil_empic_fast_dt(st.dt, st.inner.n_sub)
+        low = HybridPlasmaPIC._resolved_clock_lower_bound(T, earlier_steps)
+        high =
+            HybridPlasmaPIC._fixed_step_replayed_time(cap, earlier_steps, zero(T); saturate = true)
+        low <= opening <= high ||
+            throw(ArgumentError("earlier EMPIC clocks violate the fast-step bounds"))
+    end
+
     # The spacing immediately above the latest opening clock bounds the
     # rounding lattice spacing at all earlier nonnegative represented clocks.
     spacing = Q(nextfloat(opening)) - Q(opening)

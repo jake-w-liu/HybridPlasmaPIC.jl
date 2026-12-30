@@ -349,6 +349,11 @@ end
     # on a genuine fourth step, but reject an extra interval in both writers.
     advance!(advance!(model))
     @test Q(model.source_time_before) > 3 * Q(CAP)
+    # An extra ulp fits a half-ulp allowance for three rounded additions
+    # but exceeds the largest possible opening after four steps.
+    advance!(model)
+    @test model.source_time_before == 0.4
+    check_manifest(model, message => opening(nextfloat(0.4)))
     function extra_interval!(damaged)
         damaged.source_time_before += CAP
         damaged.inner.time[] = damaged.source_time = damaged.source_time_before + CAP
@@ -371,6 +376,7 @@ end
     check_inputs(
         "before advancing the inner model" => () -> wrap(advanced, mine),
         on_rank(1, "dt $positive") => () -> build(; dt = faulty(0, CAP)),
+        on_rank(1, "before conversion") => () -> build(; dt = short_interval()),
         on_rank(1, "must be :fixed or :variable") =>
             () -> build(; step_policy = faulty(:free, :fixed)),
         on_rank(1, "requires a supported Coulomb split") =>
@@ -395,6 +401,7 @@ end
     model = started()
     before = state(model)
     check_inputs(
+        on_rank(1, "before conversion") => () -> advance!(model, short_interval(model.dt)),
         on_rank(1, "requires its fixed dt") => () -> advance!(model, faulty(0.05, CAP)),
         "requires split=:coulomb_field_coulomb" => () -> work(model, model.species),
         "owners or factors changed" => () -> work(model, share(crowd())),

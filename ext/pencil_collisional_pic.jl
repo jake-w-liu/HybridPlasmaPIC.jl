@@ -353,11 +353,11 @@ function _pencil_collision_step_interval(st, dt, ::Type{T}, context) where {T}
     dt isa Real || throw(ArgumentError("$context dt must be real"))
     h = HybridPlasmaPIC._require_resolved_dt(
         context,
-        HybridPlasmaPIC._validated_nonnegative_dt(T, dt; name = context),
+        HybridPlasmaPIC._represented_nonnegative_dt(T, dt; name = context),
+        dt,
     )
-    if HybridPlasmaPIC._particle_stored_zero(h)
-        iszero(dt) || throw(ArgumentError("$context nonzero dt must survive conversion"))
-    elseif st.step_policy === :fixed
+    HybridPlasmaPIC._particle_stored_zero(h) && return h
+    if st.step_policy === :fixed
         isequal(h, st.dt) || throw(ArgumentError("$context requires its fixed dt"))
     else
         0 < h <= st.dt || throw(ArgumentError("$context interval exceeds its dt cap"))

@@ -1,0 +1,60 @@
+#### r831four-0
+Source <scratch>\r831-src\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_collisional_electrostatic
+Test Summary:                        | Pass  Total   Time
+mpi/pencil_collisional_electrostatic |  521    521  59.4s
+peak=984317952
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total     Time
+mpi/pencil_collisional_hybrid |  375    375  1m04.9s
+peak=1269100544
+Testing mpi/pencil_collisional_empic
+Test Summary:                | Pass  Total   Time
+mpi/pencil_collisional_empic |  336    336  50.5s
+peak=1269100544
+
+#### r831four-1
+Source <scratch>\r831-src\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_collisional_electrostatic
+Test Summary:                        | Pass  Total   Time
+mpi/pencil_collisional_electrostatic |  521    521  59.3s
+peak=1050574848
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total     Time
+mpi/pencil_collisional_hybrid |  375    375  1m04.9s
+peak=1305677824
+Testing mpi/pencil_collisional_empic
+Test Summary:                | Pass  Total   Time
+mpi/pencil_collisional_empic |  336    336  50.5s
+peak=1305677824
+
+#### r831four-2
+Source <scratch>\r831-src\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_collisional_electrostatic
+Test Summary:                        | Pass  Total   Time
+mpi/pencil_collisional_electrostatic |  499    499  59.3s
+peak=1026641920
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total     Time
+mpi/pencil_collisional_hybrid |  335    335  1m04.9s
+peak=1284939776
+Testing mpi/pencil_collisional_empic
+Test Summary:                | Pass  Total   Time
+mpi/pencil_collisional_empic |  316    316  50.5s
+peak=1284939776
+
+#### r831four-3
+Source <scratch>\r831-src\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_collisional_electrostatic
+Test Summary:                        | Pass  Total   Time
+mpi/pencil_collisional_electrostatic |  499    499  59.3s
+peak=951418880
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total     Time
+mpi/pencil_collisional_hybrid |  335    335  1m04.9s
+peak=1245470720
+Testing mpi/pencil_collisional_empic
+Test Summary:                | Pass  Total   Time
+mpi/pencil_collisional_empic |  316    316  50.5s
+peak=1245470720
+exit = 0

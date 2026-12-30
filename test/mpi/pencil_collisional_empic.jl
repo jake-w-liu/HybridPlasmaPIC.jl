@@ -355,6 +355,28 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
     idle = advance!(started(; options..., coulomb_log = 0))
     fabricated = changed_work(more(:previous) ∘ more(:cumulative))
     check_manifest(idle, "inactive collisional EMPIC cannot record collision work" => fabricated)
+
+    # Taking the full cap twice fixes the first six fast additions.
+    # Both adjacent opening times still reach the same final clock.
+    advance!(idle)
+    @test idle.source_previous_time == 3 / 8
+    @test idle.source_time == 9 / 16
+    exhausted = "clocks differ from the exhausted cap"
+    check_manifest(
+        idle,
+        exhausted => put(prevfloat, :source_previous_time),
+        exhausted => put(nextfloat, :source_previous_time),
+        "clocks violate the fast-step bounds" => merged(;
+            source_previous_time = nextfloat(3 / 8),
+            source_elapsed = Q(9 / 16) - 3 * Q(2.0^-56),
+        ),
+    )
+    idle.source_previous_time = prevfloat(idle.source_previous_time)
+    held = state(idle)
+    @test_throws exhausted electromagnetic_diagnostics(idle, idle.species)
+    @test_throws exhausted advance!(idle, 0)
+    @test_throws exhausted advance!(idle)
+    @test isempty(differences(state(idle), held))
     check_manifest(
         started(; thirds...),
         "only a carried closing impulse" => changed_work(more(:opening)),
@@ -397,6 +419,7 @@ end
         on_rank(1, "must be symmetric") =>
             () -> build(; coulomb_log = faulty([1 2; 3 1], LOGARITHMS)),
         on_rank(1, "dt $positive") => () -> build(; dt = faulty(0, CAP)),
+        on_rank(1, "before conversion") => () -> build(; dt = short_interval()),
         on_rank(1, "must be :fixed or :variable") =>
             () -> build(; step_policy = faulty(:free, :fixed)),
         on_rank(1, "strictly sub-CFL") => () -> build(; dt = faulty(0.25, CAP)),
@@ -423,6 +446,7 @@ end
     free = started(; field = (; n_sub = 3), dt = LONG, step_policy = :variable)
     before = state(model)
     check_inputs(
+        on_rank(1, "before conversion") => () -> advance!(model, short_interval(model.dt)),
         on_rank(1, "requires its fixed dt") => () -> advance!(model, faulty(LONG / 2, LONG)),
         "must tile exactly" => () -> advance!(free, 0.1),
         "particle sets and q/m are fixed" => () -> init!(model, share(plasma())),

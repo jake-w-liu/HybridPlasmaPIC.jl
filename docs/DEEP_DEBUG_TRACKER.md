@@ -3119,6 +3119,13 @@ uses the exact electric and magnetic defects. Both kinematic laws,
 two precisions and one or two subcycles passed 328 checks, with
 3,696 in the combined implicit suites.
 
+For [distributed collisions](../benchmark/measurements/restart_boundaries_2026_12_30/collisions/README.md),
+the input value must meet the duration floor before conversion. Hybrid
+and EMPIC clocks also obey bounds from rounded addition at the cap.
+A separate calculation checked 24,576 histories and the three Julia
+files passed 4,764 assertions on four ranks after correcting the new
+fixed-step fixture on unaffected ranks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

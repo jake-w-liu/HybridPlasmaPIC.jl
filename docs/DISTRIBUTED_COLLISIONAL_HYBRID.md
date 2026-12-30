@@ -32,6 +32,8 @@ Requirements:
   [Choice of the generator](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#choice-of-the-generator)
 - With `step_policy=:fixed`, every positive step uses exactly `dt`. Set
   `step_policy=:variable` to accept resolved positive intervals up to `dt`.
+  Both the cap and each positive interval must reach `2floatmin(T)`
+  before and after conversion to the grid type `T`.
   A zero step validates ownership and leaves the clock and stream unchanged.
 - `epsilon0` and `weight_to_number` must be positive and equal after
   conversion. `coulomb_log` is a scalar or a symmetric species matrix.
@@ -153,10 +155,11 @@ Using `6 * 0.1` would put both clocks one representable value ahead.
 Restore verifies the represented opening-to-closing advance and checks the
 opening against the antenna history when one is present. With variable
 intervals it also bounds the opening time using the number of earlier steps,
-the shortest resolved interval and the cap. The first addition to zero is
-exact. Each subsequent addition allows half a unit in the last place at
-the opening time for rounding. This checks the first interval exactly on
-step two. Earlier intervals are not stored individually.
+the shortest resolved interval and the cap. Rounded addition is monotone,
+so taking the cap at every earlier step gives an upper bound. For example,
+four additions of 0.1 cannot exceed 0.4 in Float64. The lower bound also
+requires a strict clock advance at every step. These checks do not recover
+the individual earlier intervals.
 With `repartition = true`, build the destination with the same physical grid
 and source configuration; fields and markers are routed onto the new pencils
 before publication, and the seed, epoch and next source count keep the same

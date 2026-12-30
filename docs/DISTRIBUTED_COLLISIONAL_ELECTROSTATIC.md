@@ -51,8 +51,9 @@ is a scalar or a symmetric species-by-species matrix.
 
 `step_policy=:fixed` requires every positive call to use exactly `dt`.
 `step_policy=:variable` accepts any positive resolved interval `h <= dt`.
-A zero interval only validates ownership; a nonzero interval that rounds to
-zero is rejected.
+Both the cap and each positive interval must reach `2floatmin(T)`
+before and after conversion to the grid type `T`. A zero interval
+only validates ownership.
 
 ## Carried half-step velocities
 

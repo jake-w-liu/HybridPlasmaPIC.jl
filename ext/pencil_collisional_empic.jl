@@ -175,6 +175,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
         h = HybridPlasmaPIC._require_resolved_dt(
             context,
             HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
+            dt,
         )
         step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
             ArgumentError("distributed collisional EMPIC step policy must be :fixed or :variable"),

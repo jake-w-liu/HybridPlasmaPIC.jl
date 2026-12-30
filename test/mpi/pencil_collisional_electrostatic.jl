@@ -338,6 +338,7 @@ end
     limit = EXT._pencil_collision_stream_policy
     check_inputs(
         on_rank(1, "dt $positive") => () -> build(; dt = faulty(0, CAP)),
+        on_rank(1, "before conversion") => () -> build(; dt = short_interval()),
         on_rank(1, "half steps are not resolved") => () -> build(; dt = faulty(1e-308, CAP)),
         on_rank(1, "must be :fixed or :variable") =>
             () -> build(; step_policy = faulty(:free, :fixed)),
@@ -382,6 +383,18 @@ end
     )
     @test limit(PHILOX, SEED, (; n = (2^12, 2^12, 2^8 - 1)), 65535) === PHILOX
     @test build(; coulomb_log = 2).coulomb_log === 2.0
+    first_dt = BigFloat(2floatmin())
+    edge = build(; dt = first_dt)
+    @test edge.dt == 2floatmin()
+    @test EXT._pencil_collision_step_interval(edge, first_dt, Float64, "ES") == edge.dt
+
+    # The converted interval would be a legal first step on every rank.
+    free = fresh(; step_policy = :variable, coulomb_log = 0)
+    held = state(free)
+    @test_throws on_rank(1, "before conversion") advance!(free, short_interval())
+    @test isempty(differences(state(free), held))
+    @test advance!(free, first_dt) === free
+    @test free.source_count == 1 && free.source_time == 2floatmin()
     seeds = (0, typemax(UInt64))
     @test all(seed -> build(; collision_seed = seed).collision_seed === UInt64(seed), seeds)
 end
@@ -396,6 +409,7 @@ end
         on_rank(1, "requires nonnegative dt") => () -> advance!(model, faulty(-CAP, CAP)),
         on_rank(1, "half steps are not resolved") => () -> advance!(model, faulty(1e-308, CAP)),
         on_rank(1, "nonzero dt must survive") => () -> advance!(model, faulty(big"1e-400", CAP)),
+        on_rank(1, "before conversion") => () -> advance!(model, short_interval(model.dt)),
         on_rank(1, "requires its fixed dt") => () -> advance!(model, faulty(0.05, CAP)),
         on_rank(1, "interval exceeds its dt cap") => () -> advance!(free, faulty(0.11, CAP)),
         on_rank(1, "configuration differs") => () -> advance!(free, faulty(0.05, CAP)),

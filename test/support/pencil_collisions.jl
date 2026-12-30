@@ -10,6 +10,9 @@ const SHA, PHILOX = :sha256_cell_channel_counter_v1, :philox4x32_10_cell_channel
 const LOGARITHMS = [1.0 0.6; 0.6 2.0]
 const RATES = (epsilon0 = 1 / 2, weight_to_number = 1 / 2, u_floor = 1e-2)
 const SEED, CAP = 20261202, 0.1 # No interval is longer than `CAP`.
+# At construction and on a variable step the converted values agree.
+# For a fixed step the other ranks must supply the configured duration.
+short_interval(valid = 2floatmin()) = faulty(prevfloat(BigFloat(2floatmin())), valid)
 const COULOMB = (; RATES..., coulomb_log = LOGARITHMS, collision_seed = SEED, dt = CAP)
 
 # The second exact sum is halfway between two floats and rounds down.

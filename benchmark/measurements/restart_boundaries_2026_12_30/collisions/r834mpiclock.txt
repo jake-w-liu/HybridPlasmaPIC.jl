@@ -1,0 +1,11 @@
+32-bit: exact BigFloat predecessor of 2floatmin converts to 2.35098870164457502e-38 (old admissible), original below limit.
+32-bit hybrid: four caps give 0.4000000059604645. Edited opening 0.40000003576278687, closing 0.5000000596046448, excess 1 ulp vs old budget 1.5.
+32-bit EMPIC: two caps imply 0.375. Edited opening 0.3749999701976776 reaches unchanged 0.5625.
+32-bit EMPIC: two caps imply 0.375. Edited opening 0.3750000298023224 reaches unchanged 0.5625.
+32-bit: 12288 genuine histories within new bounds.
+64-bit: exact BigFloat predecessor of 2floatmin converts to 4.45014771701440277e-308 (old admissible), original below limit.
+64-bit hybrid: four caps give 0.4. Edited opening 0.4000000000000001, closing 0.5000000000000001, excess 1 ulp vs old budget 1.5.
+64-bit EMPIC: two caps imply 0.375. Edited opening 0.37499999999999994 reaches unchanged 0.5625.
+64-bit EMPIC: two caps imply 0.375. Edited opening 0.37500000000000006 reaches unchanged 0.5625.
+64-bit: 12288 genuine histories within new bounds.
+exit = 0
