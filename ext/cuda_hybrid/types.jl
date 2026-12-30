@@ -49,6 +49,7 @@ struct _CUDAHybridFields
     gradp::Tuple{_CHF}
     ninv::_CHF
     friction::Union{Nothing,_CUDAHybridFriction} # only for several resistive species
+    Eforce::Union{Nothing,NTuple{3,_CHF}} # ideal field, before the species reaction
 end
 
 _ch_field_arrays(f) = (f.n, f.ui..., f.B..., f.E..., f.J..., f.pe, f.gradp..., f.ninv)
@@ -242,6 +243,7 @@ mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     context::CUDA.CuContext
     device::CUDA.CuDevice
     stream::CUDA.CuStream
+    legacy_recoil::Bool
     initialized::Bool
     primed::Bool
     time::Float64
@@ -357,7 +359,7 @@ function _ch_friction(n, count)
 end
 
 # `rubbing` is the number of species with friction between them.
-function _ch_fields(n, rubbing = 0)
+function _ch_fields(n, rubbing = 0, dissipative = false)
     return _CUDAHybridFields(
         _ch_float(n),
         _ch_vector3(n),
@@ -368,6 +370,7 @@ function _ch_fields(n, rubbing = 0)
         (_ch_float(n),),
         _ch_float(n),
         _ch_friction(n, rubbing),
+        dissipative ? _ch_vector3(n) : nothing,
     )
 end
 

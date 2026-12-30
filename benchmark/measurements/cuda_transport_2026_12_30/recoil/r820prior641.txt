@@ -1,0 +1,237 @@
+T = Float32
+shape = NGP()
+h = 9.313226f-10
+first.Eforce[3] = Float32[0.0, 0.0, 0.0, 0.0]
+first.fields.J[3] = Float32[0.0, -2.635359f7, 0.0, 2.635359f7]
+first.friction.parts = (Float32[1.0000001, 1.0000001, 1.0000001, 1.0000001], Float32[1.0000001, 1.0000001, 1.0000001, 1.0000001], Float32[3.0, 3.0, 3.0, 3.0])
+
+An absent charge cannot drive a common current Float32 NGP(): Test Failed at <scratch>\r820prior.jl:46
+  Expression: all(isone, first.friction.parts[1])
+   Evaluated: all(isone, Float32[1.0000001, 1.0000001, 1.0000001, 1.0000001])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:46 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+An absent charge cannot drive a common current Float32 NGP(): Test Failed at <scratch>\r820prior.jl:47
+  Expression: all(isone, first.friction.parts[2])
+   Evaluated: all(isone, Float32[1.0000001, 1.0000001, 1.0000001, 1.0000001])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:47 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(advanced.species[1]).v[3] = Float32[0.0, 0.024543693, 0.0, -0.024543693]
+(advanced.species[2]).v[3] = Float32[0.0, 0.024543693, 0.0, -0.024543693]
+
+An absent charge cannot drive a common current Float32 NGP(): Test Failed at <scratch>\r820prior.jl:50
+  Expression: all(iszero, (advanced.species[1]).v[3])
+   Evaluated: all(iszero, Float32[0.0, 0.024543693, 0.0, -0.024543693])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:50 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+An absent charge cannot drive a common current Float32 NGP(): Test Failed at <scratch>\r820prior.jl:51
+  Expression: all(iszero, (advanced.species[2]).v[3])
+   Evaluated: all(iszero, Float32[0.0, 0.024543693, 0.0, -0.024543693])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:51 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T = Float64
+shape = NGP()
+h = 1.734723475976807e-18
+first.Eforce[3] = [0.0, 0.0, 0.0, 0.0]
+first.fields.J[3] = [0.0, -1.414847550405688e16, 0.0, 1.414847550405688e16]
+first.friction.parts = ([0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998], [0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998], [3.0, 3.0, 3.0, 3.0])
+
+An absent charge cannot drive a common current Float64 NGP(): Test Failed at <scratch>\r820prior.jl:46
+  Expression: all(isone, first.friction.parts[1])
+   Evaluated: all(isone, [0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:46 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+An absent charge cannot drive a common current Float64 NGP(): Test Failed at <scratch>\r820prior.jl:47
+  Expression: all(isone, first.friction.parts[2])
+   Evaluated: all(isone, [0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:47 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(advanced.species[1]).v[3] = [0.0, -0.02454369260617026, 0.0, 0.02454369260617026]
+(advanced.species[2]).v[3] = [0.0, -0.02454369260617026, 0.0, 0.02454369260617026]
+
+An absent charge cannot drive a common current Float64 NGP(): Test Failed at <scratch>\r820prior.jl:50
+  Expression: all(iszero, (advanced.species[1]).v[3])
+   Evaluated: all(iszero, [0.0, -0.02454369260617026, 0.0, 0.02454369260617026])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:50 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+An absent charge cannot drive a common current Float64 NGP(): Test Failed at <scratch>\r820prior.jl:51
+  Expression: all(iszero, (advanced.species[2]).v[3])
+   Evaluated: all(iszero, [0.0, -0.02454369260617026, 0.0, 0.02454369260617026])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:51 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T = Float64
+shape = CIC()
+h = 1.734723475976807e-18
+first.Eforce[3] = [0.0, 0.0, 0.0, 0.0]
+first.fields.J[3] = [0.0, -1.414847550405688e16, 0.0, 1.414847550405688e16]
+first.friction.parts = [[0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998], [0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998], [3.0, 3.0, 3.0, 3.0]]
+
+An absent charge cannot drive a common current Float64 CIC(): Test Failed at <scratch>\r820prior.jl:46
+  Expression: all(isone, first.friction.parts[1])
+   Evaluated: all(isone, [0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:46 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+An absent charge cannot drive a common current Float64 CIC(): Test Failed at <scratch>\r820prior.jl:47
+  Expression: all(isone, first.friction.parts[2])
+   Evaluated: all(isone, [0.9999999999999998, 0.9999999999999998, 0.9999999999999998, 0.9999999999999998])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:47 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(advanced.species[1]).v[3] = [0.0, -0.02454369260617026, 0.0, 0.02454369260617026]
+(advanced.species[2]).v[3] = [0.0, -0.02454369260617026, 0.0, 0.02454369260617026]
+
+An absent charge cannot drive a common current Float64 CIC(): Test Failed at <scratch>\r820prior.jl:50
+  Expression: all(iszero, (advanced.species[1]).v[3])
+   Evaluated: all(iszero, [0.0, -0.02454369260617026, 0.0, 0.02454369260617026])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:50 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+An absent charge cannot drive a common current Float64 CIC(): Test Failed at <scratch>\r820prior.jl:51
+  Expression: all(iszero, (advanced.species[2]).v[3])
+   Evaluated: all(iszero, [0.0, -0.02454369260617026, 0.0, 0.02454369260617026])
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r820prior.jl:13
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r820prior.jl:13 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r820prior.jl:51 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                                  | Pass  Fail  Total     Time
+All precision and shape pairs                                  |    6    12     18  1m15.5s
+  An absent charge cannot drive a common current Float32 NGP() |    2     4      6    35.4s
+  An absent charge cannot drive a common current Float64 NGP() |    2     4      6    25.0s
+  An absent charge cannot drive a common current Float64 CIC() |    2     4      6    15.0s
+RNG of the outermost testset: Random.Xoshiro(0x077a6a2e2e87b56c, 0xb495ee37bd43e637, 0xd709002ede3e8ecc, 0x1de984ae6833ed6e, 0x29cbd68496f7b00f)
+ERROR: LoadError: Some tests did not pass: 6 passed, 12 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r820prior.jl:12
+exit = 1

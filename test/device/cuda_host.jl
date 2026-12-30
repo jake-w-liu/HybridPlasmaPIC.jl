@@ -370,6 +370,19 @@ end
     friction = (field = vector(), parts = [ones(4), fill(2.0, 4)], slips = [vector(), vector()])
     saved = (; start..., species, last_dissipation = nothing, friction)
     @test E._ch_host_state(saved, st) === nothing
+    config = (; configuration..., fourier = :derivative_null_v1, recoil = :direct_ideal)
+    current = (; saved..., configuration = config, Eforce = vector())
+    @test E._ch_host_state(current, st) === nothing
+    for bad in (
+        (; saved..., configuration = config),
+        (; current..., configuration),
+        (; current..., configuration = Base.structdiff(config, (; fourier = nothing))),
+        (; current..., configuration = (; config..., recoil = :unknown)),
+        (; current..., Eforce = saved.fields.E),
+        (; current..., Eforce = (zeros(3), zeros(4), zeros(4))),
+    )
+        @test_throws ArgumentError E._ch_host_state(bad, st)
+    end
     reads(changes) =
         () -> E._ch_host_state((; saved..., friction = (; friction..., changes...)), st)
     check_inputs(

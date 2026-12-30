@@ -366,6 +366,7 @@ function _aoh_upload_fields(f)
         map(_aoh_upload, f.gradp),
         _aoh_upload(f.ninv),
         nothing,
+        nothing,
     )
 end
 

@@ -1,0 +1,6 @@
+32 -1 before 0.0 after 5.714523906158453e-12 exact 5.714523906158453e-12
+32 1 before 0.0 after -5.714523906158453e-12 exact -5.714523906158453e-12
+64 -1 before 0.0 after 5.322064968885241e-21 exact 5.322064968885241e-21
+64 1 before 0.0 after -5.322064968885241e-21 exact -5.322064968885241e-21
+3000 cancellation trials. Prior relative error >1e-5: 2820 revised max ulps: 0
+exit = 0

@@ -1,0 +1,3 @@
+Test Summary:                                        | Pass  Total     Time
+CUDA Cartesian and specialized D1 numerical controls |  116    116  1m04.6s
+exit = 0

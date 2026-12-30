@@ -1,0 +1,13 @@
+T = Float32
+map(extrema, s.opening.ui) = ((1.0f0, 1.0f0), (9.313226f-10, 9.313226f-10), (-1.0f0, -1.0f0))
+map(extrema, s.fields.B) = ((0.0f0, 0.0f0), (0.0f0, 0.0f0), (0.0f0, 0.0f0))
+s.pressure_error[1] = -9.143241719300477e-11
+expected = -9.143241719300477e-11
+T = Float64
+map(extrema, s.opening.ui) = ((1.0, 1.0), (8.673617379884035e-19, 8.673617379884035e-19), (-1.0, -1.0))
+map(extrema, s.fields.B) = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+s.pressure_error[1] = -8.515303950216386e-20
+expected = -8.515303950216386e-20
+Test Summary:                | Pass  Total   Time
+Advection under cancellation |   18     18  47.6s
+exit = 0

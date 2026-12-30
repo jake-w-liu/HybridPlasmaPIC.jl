@@ -1,0 +1,13 @@
+Test Summary:                                      | Pass  Total   Time
+Equal charges cannot drive induction Float32 NGP() |   24     24  57.1s
+Test Summary:                                      | Pass  Total   Time
+Equal charges cannot drive induction Float64 NGP() |   24     24  29.5s
+Test Summary:                                      | Pass  Total   Time
+Equal charges cannot drive induction Float64 CIC() |   24     24  17.8s
+Test Summary:                                                | Pass  Total  Time
+An absent charge cannot drive a common current Float32 NGP() |   12     12  1.6s
+Test Summary:                                                | Pass  Total  Time
+An absent charge cannot drive a common current Float64 NGP() |   12     12  1.2s
+Test Summary:                                                | Pass  Total  Time
+An absent charge cannot drive a common current Float64 CIC() |   12     12  0.9s
+exit = 0

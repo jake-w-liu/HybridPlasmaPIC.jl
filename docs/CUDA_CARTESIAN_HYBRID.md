@@ -312,6 +312,13 @@ With η = 0 the update agrees with `EvolvingElectrons`.
 A positive η stores a Float64 pressure remainder on both sides of the
 step, including when the public arrays use Float32. Both words take part
 in the following update. The initial remainder must be positive zero.
+When the sum of advection, compression and heating has magnitude below
+one eighth of the largest contribution, policy 2 sums the signed
+directional products in a floating-point expansion. This retains the
+small rate before the RK4 combination. The reader replays the latest
+interval of a policy 1 file with the original arithmetic. The next
+accepted positive interval takes policy 2.
+
 The ion force retains the individual motional and Hall contributions
 when large opposing terms would hide a much smaller acceleration.
 A split prescribed-pressure record carries `recoil = :direct_ideal`,
@@ -631,10 +638,30 @@ case the device rejects the candidate before publishing it.
 
 Each magnetic RK4 stage computes the current from its own B. The
 Laplacian of that current uses the full squared wavenumber, even on a
-plane where one first derivative vanishes. The force on the ions
-subtracts R at the opening and predicted endpoints. This accounts for
-the reaction to electron drag. The prescribed closures do not evolve
-a reservoir for the lost magnetic energy.
+plane where one first derivative vanishes. The ion kick and the
+integer-time predictor use the ideal field I directly. For a mixture,
+let G be the friction field, aₛ the current share and wₛ the slip.
+The total electric field and the electric force per unit ion charge are
+
+```text
+E   = I + η (J + G) − ηH ∇²J
+Eₛ  = I + η (J − aₛ J + G − wₛ)
+```
+
+The common hyperresistive term cancels in Eₛ. The kernel retains the
+product residual of aₛ J and adds the terms as an expansion. This
+preserves a weak slip under a common current and a small current share
+when I cancels ηJ. The prescribed closures do not evolve a reservoir
+for the lost magnetic energy.
+
+New dissipative records store I in `Eforce` and set
+`configuration.recoil = :direct_ideal`. The reader replays this field
+from the predictor moments separately from E. The direct policy
+requires the Fourier tag and, for native NGP, the particle chart tag.
+Earlier records without a recoil tag keep the original subtraction at
+both particle stages until a successful `init!`. The
+[device tests](../test/device/cuda_cartesian_transport.jl) cover both
+policies, including the specialized D1 implementation.
 
 For a frozen mode let k be the vector of odd derivative symbols and
 q the full vector including Nyquist. The positive decay rate is
@@ -666,6 +693,14 @@ and set that slip to zero. The initial checkpoint replay accepts the
 old division rule or the exact identity consistently across the grid.
 [The device comparison](../benchmark/measurements/cuda_single_slip_2026_12_27/README.md)
 includes a historical payload and a rejected mixture of the two rules.
+
+If all populations carrying charge at a node have the same ion
+charge q, each of those species has a unit current share and G is
+zero. Individual drifts may still be nonzero. A third population
+with a different charge and zero density does not change either
+identity. The direct policy enforces both during the moment reduction.
+[Device controls](../benchmark/measurements/cuda_transport_2026_12_30/recoil/README.md) exercise both precisions
+with and without empty species and verify restart.
 
 ### Equal velocities across species
 

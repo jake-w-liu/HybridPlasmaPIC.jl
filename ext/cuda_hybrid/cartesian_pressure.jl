@@ -81,13 +81,28 @@ end
     return heat, _ch_supported(heat) && heat > 0
 end
 
+# A resolved RK sum cannot recover an advection or compression term
+# already lost in the individual rates. Use the same rounded products
+# as the ordinary path, keeping each direction separate until the sum.
+const _CX_OHMIC_RATE_POLICY = 2
+
+@inline function _cx_ohmic_balance(i, grad, ue, compression, heat)
+    terms = ntuple(Val(3)) do d
+        d <= length(grad) ? -Float64(@inbounds CUDA.mul_rn(ue[d][i], grad[d][i])) : 0.0
+    end
+    advection = _cx_expand(_cx_expand((terms[1],), terms[2]), terms[3])
+    total = _cx_expand(_cx_expand(advection, -Float64(compression)), Float64(heat))
+    return _cx_sum_terms(typeof(heat), total)
+end
+
 function _cx_pressure_rate!(status, rate, p, grad, ue, div, gamma, conducting, ohmic, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            advection = zero(gamma)
+            advection = peak = zero(gamma)
             for d in eachindex(grad)
                 term, ok = _cht_product(ue[d][i], grad[d][i])
+                peak = max(peak, abs(term))
                 updated = CUDA.add_rn(advection, term)
                 ok && _cht_add_ok(advection, term, updated) || _ch_flag!(status, 10, i, d)
                 advection = updated
@@ -102,6 +117,12 @@ function _cx_pressure_rate!(status, rate, p, grad, ue, div, gamma, conducting, o
                 combined = CUDA.add_rn(value, heat)
                 ok && _cht_add_ok(value, heat, combined) || _ch_flag!(status, 10, i, 7)
                 value = combined
+                peak = max(peak, abs(compression), abs(heat))
+                legacy = length(ohmic) == 3 && ohmic[3] == _CH_POLICY
+                if !legacy && abs(value) < CUDA.mul_rn(typeof(gamma)(0.125), peak)
+                    value = _cx_ohmic_balance(i, grad, ue, compression, heat)
+                    _ch_supported(value) || _ch_flag!(status, 10, i, 7)
+                end
             end
             if conducting
                 combined = CUDA.add_rn(value, rate[i])
@@ -200,11 +221,10 @@ function _cx_advance_pressure!(status, trial, p, wide, rates, op, count)
     return nothing
 end
 
-# When a curl component has a large derivative-null background, subtract
-# its reference from the individual terms before combining them. Forming
-# the total field first can round away a whole Hall or resistive mode.
-@inline function _cx_curl_terms(load, source, c)
-    u, B, J, gradp, inverse, eta, hyper, lap = source
+# Faraday and the species push both need the separate products when
+# a large ideal field cancels a resistive term.
+@inline function _cx_ideal_terms(load, source, c)
+    u, B, J, gradp, inverse = source
     j = c == 3 ? 1 : c + 1
     k = c == 1 ? 3 : c - 1
     b1, b2, q = load(B[j]), load(B[k]), load(inverse)
@@ -216,8 +236,23 @@ end
     hall = CUDA.mul_rn(cross, q)
     hall_tail = CUDA.mul_rn(cross_tail, q)
     pressure = c <= length(gradp) ? CUDA.mul_rn(load(gradp[c]), q) : zero(q)
-    hyperdrag = lap === nothing ? zero(q) : CUDA.mul_rn(hyper, load(lap[c]))
-    return (-m1, m2, hall, hall_tail, -pressure, CUDA.mul_rn(eta, load(J[c])), -hyperdrag)
+    return (-m1, m2, hall, hall_tail, -pressure)
+end
+
+# When a curl component has a large derivative-null background, subtract
+# its reference from the individual terms before combining them. Forming
+# the total field first can round away a whole Hall or resistive mode.
+@inline function _cx_curl_terms(load, source, c)
+    _, _, J, _, _, eta, hyper, lap = source
+    ideal = _cx_ideal_terms(load, source, c)
+    # The specialized D1 current Laplacian stores only y and z.
+    hyperdrag = if lap === nothing || (length(lap) == 2 && c == 1)
+        zero(eta)
+    else
+        CUDA.mul_rn(hyper, load(lap[length(lap) == 2 ? c - 1 : c]))
+    end
+    terms = (ideal..., CUDA.mul_rn(eta, load(J[c])), -hyperdrag)
+    return length(source) == 8 ? terms : (terms..., CUDA.mul_rn(eta, load(source[9][c])))
 end
 
 @inline function _cx_curl_difference(source, i, I, c)
@@ -286,7 +321,7 @@ function _cx_coupled_rhs!(st, phase, B, p, stage, hb, heat_policy)
         a.div,
         st.configuration.adiabatic.gamma,
         conductive,
-        _cx_diffusive(st.configuration) ? (w.J, st.configuration.eta) : nothing,
+        _cx_diffusive(st.configuration) ? (w.J, st.configuration.eta, heat_policy) : nothing,
     )
     return nothing
 end

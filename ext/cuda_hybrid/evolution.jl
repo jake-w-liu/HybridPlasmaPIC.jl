@@ -133,7 +133,8 @@ function _ch_stepper(
             )
             rubbing = _ch_friction_count(model, length(owners))
             iszero(rubbing) || _ch_charge_ratios(scalars)
-            fields, candidate = _ch_fields(count, rubbing), _ch_fields(count, rubbing)
+            fields = _ch_fields(count, rubbing, _ch_dissipative(model))
+            candidate = _ch_fields(count, rubbing, _ch_dissipative(model))
             for f in (fields, candidate),
                 a in (_ch_field_arrays(f)..., _ch_friction_storage(f.friction)...)
 
@@ -166,6 +167,7 @@ function _ch_stepper(
                 ctx,
                 dev,
                 stream,
+                false,
                 false,
                 false,
                 0.0,
@@ -242,7 +244,7 @@ function _ch_euler_stage!(st, w, out, v, factor, mode, h)
     return nothing
 end
 
-function _ch_moments!(st, n, u, friction, positions, velocities, species)
+function _ch_moments!(st, n, u, friction, positions, velocities, species, legacy = st.legacy_recoil)
     out = (n, u...)
     foreach(a -> fill!(a, 0.0), out)
     foreach(a -> fill!(a, 0.0), _ch_friction_storage(friction))
@@ -316,6 +318,8 @@ function _ch_moments!(st, n, u, friction, positions, velocities, species)
             _ch_friction_reference(st.work),
             friction.total,
             ratio,
+            legacy ? zero(ratio) : species[s].q,
+            !legacy && s == length(species),
         )
     end
     return nothing
@@ -350,11 +354,58 @@ function _ch_current_laplacian!(st, J)
     return lap
 end
 
-# The electric field that pushes the species s. The recoil of the friction on the electrons is
-# removed from it, as in the serial model. The trial field of the magnetic steps holds it. `lap`
-# is the Laplacian of the current, taken again because a refused step can have overwritten it.
-function _ch_ion_electric!(st, f, lap, s)
+# Bind the opening ideal force to the predictor moments before the first
+# species, even if that population is empty. The predictor itself just
+# produced both fields together and needs no second evaluation.
+function _ch_replay_ideal!(st, f)
+    z = zero(st.dt)
+    out = st.work.trial
+    _ch_launch!(
+        st,
+        "ideal ion force",
+        _ch_ohm!,
+        length(f.n),
+        st.work.E,
+        f.ui,
+        f.B,
+        f.J,
+        f.gradp,
+        f.ninv,
+        z,
+        z,
+        nothing,
+        nothing,
+        out,
+        Val(true),
+    )
+    _ch_launch!(st, "ideal force replay", _cye_replay_fields!, length(f.n), out, f.Eforce)
+end
+
+function _ch_direct_ion_field!(st, f, s, eta, opening)
+    opening && s == 1 && _ch_replay_ideal!(st, f)
+    drag = f.friction
+    drag === nothing && return f.Eforce
+    out = st.work.trial
+    _ch_launch!(
+        st,
+        "species ion force",
+        _ch_species_force!,
+        length(f.n),
+        out,
+        f.Eforce,
+        (f.ui, f.B, f.J, f.gradp, f.ninv),
+        eta,
+        drag.field,
+        drag.parts[s],
+        drag.slips[s],
+    )
+    return out
+end
+
+# Only older trajectories subtract the resistive field from rounded E.
+function _ch_ion_electric!(st, f, lap, s; opening = false)
     _ch_dissipative(st.model) || return f.E
+    st.legacy_recoil || return _ch_direct_ion_field!(st, f, s, st.model.η, opening)
     out, friction = st.work.trial, f.friction
     # Without friction between species the first field serves all of them.
     s > 1 && friction === nothing && return out
@@ -375,7 +426,18 @@ function _ch_ion_electric!(st, f, lap, s)
     return out
 end
 
-function _ch_constitutive!(st, E, J, B, u, gradp, ninv, friction = nothing)
+function _ch_constitutive!(
+    st,
+    E,
+    J,
+    B,
+    u,
+    gradp,
+    ninv,
+    friction = nothing,
+    force = nothing,
+    legacy = st.legacy_recoil,
+)
     _ch_curl!(st, J, B)
     lap = _ch_current_laplacian!(st, J)
     _ch_launch!(
@@ -393,18 +455,25 @@ function _ch_constitutive!(st, E, J, B, u, gradp, ninv, friction = nothing)
         st.model.ηH,
         lap,
         friction === nothing ? nothing : friction.field,
+        force,
+        Val(_ch_dissipative(st.model) && !legacy),
     )
     return nothing
 end
 
-function _ch_prepare_fields!(st, f)
+function _ch_prepare_fields!(st, f, legacy = st.legacy_recoil)
     if st.cgl !== nothing
         return _chg_prepare_fields!(st, f, st.cgl.candidate)
     end
     _ch_pressure_prepare!(st, f.pe, f.gradp, f.ninv, f.n)
-    _ch_constitutive!(st, f.E, f.J, f.B, f.ui, f.gradp, f.ninv, f.friction)
+    _ch_constitutive!(st, f.E, f.J, f.B, f.ui, f.gradp, f.ninv, f.friction, f.Eforce, legacy)
     st.thermal === nothing || _cht_check_direction!(st, f.B)
     return nothing
+end
+
+function _ch_curl_source(w, velocity, B, config, lap)
+    terms = (velocity, B, w.J, w.gradp, w.ninv, config.eta, config.etaH, lap)
+    return w.friction === nothing ? terms : (terms..., w.friction.field)
 end
 
 function _ch_rhs!(st, out, B, policy = _CH_CGL_FORCE_POLICY)
@@ -426,7 +495,10 @@ function _ch_rhs!(st, out, B, policy = _CH_CGL_FORCE_POLICY)
             policy,
         )
     end
-    _ch_curl!(st, out, w.E)
+    source =
+        _ch_dissipative(st.model) && !st.legacy_recoil ?
+        _ch_curl_source(w, w.frozen_ui, B, st.configuration, w.lapJ) : nothing
+    _ch_curl!(st, out, w.E, source)
     _ch_launch!(st, "Faraday sign", _ch_negate!, st.g.n[1], out)
     return nothing
 end
@@ -557,8 +629,9 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 [w.x for w in motion],
                 [w.v for w in motion],
                 species,
+                false,
             )
-            _ch_prepare_fields!(st, st.candidate)
+            _ch_prepare_fields!(st, st.candidate, false)
             _ch_fields_values(st, st.candidate)
             binding =
                 [(w.x[1], w.v..., ps.weight, ps.id, ps.tag) for (ps, w) in zip(species, motion)]
@@ -583,6 +656,7 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 cgl,
             )
         end
+        st.legacy_recoil = false
         st.fourier.legacy[] = false
         return _ch_commit!(st, prepared...)
     finally
@@ -609,9 +683,9 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             # live pressure are initial data for the field solve.
             foreach(copyto!, st.candidate.B, st.fields.B)
             st.thermal === nothing || copyto!(st.candidate.pe, st.fields.pe)
-            lap = _ch_current_laplacian!(st, st.fields.J)
+            lap = st.legacy_recoil ? _ch_current_laplacian!(st, st.fields.J) : nothing
             for (s, ps) in enumerate(species)
-                electric = _ch_ion_electric!(st, st.fields, lap, s)
+                electric = _ch_ion_electric!(st, st.fields, lap, s; opening = true)
                 w = st.motion[s]
                 isempty(ps.weight) && continue
                 _ch_gather_fields!(st, w, ps.x[1], electric, st.fields.B)
@@ -674,7 +748,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 species,
             )
             _ch_prepare_fields!(st, st.candidate)
-            lap = _ch_current_laplacian!(st, st.candidate.J)
+            lap = st.legacy_recoil ? _ch_current_laplacian!(st, st.candidate.J) : nothing
             for (s, m) in enumerate(st.motion)
                 electric = _ch_ion_electric!(st, st.candidate, lap, s)
                 _ch_gather_fields!(st, m, m.x[1], electric, st.candidate.B)

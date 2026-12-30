@@ -16,9 +16,9 @@ function _ch_checkpoint_scatter!(st::_CartesianHybrid, label, ps, raw = st.work.
     )
 end
 
-function _cx_replay_charges!(st, species, f)
+function _cx_replay_charges!(st, species, f, legacy = st.legacy_recoil)
     f.friction === nothing && return _ch_replay_density!(st, species, f, st.g.volume)
-    return _ch_replay_friction!(st, species, f, st.g.volume, st.configuration.charge_ratios)
+    return _ch_replay_friction!(st, species, f, st.g.volume, st.configuration.charge_ratios, legacy)
 end
 
 # Policy 2 scales the temperature cross products before cancellation.
@@ -38,6 +38,9 @@ end
 # Policy 4 also expands cancellation between the weaker isotropic
 # contribution and the projected contrast.
 function _cx_policy(st)
+    # Policy 1 remains readable for the last Ohmic interval. The next
+    # accepted interval uses the expanded pressure rate.
+    _cx_pressure_carry(st.configuration) && return _CX_OHMIC_RATE_POLICY
     _cx_cgl(st.configuration) && return 3
     if length(st.g.n) > 1 && st.g.heat !== nothing
         a = st.configuration.adiabatic
@@ -124,9 +127,9 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T
         s isa NamedTuple &&
         get(s, :configuration, nothing) isa NamedTuple &&
         haskey(s.configuration, :recoil)
-    direct && (keys = (keys..., :Eforce))
     _cx_cgl(c) && (keys = (_CH_SNAPSHOT_KEYS..., :gyrotropic))
     _cx_mixture(c) && (keys = _CH_FRICTION_SNAPSHOT_KEYS)
+    direct && (keys = (keys..., :Eforce))
     _cx_compensated(c) && !_cx_cgl(c) && (keys = (keys..., :offsets))
     _ch_keys(s, keys)
     # The direct recoil rule postdates both arithmetic tags.
@@ -317,9 +320,6 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species; cyclic_B = nothing)
         if _cx_diffusive(st.configuration)
             saved = (; saved..., last_dissipation = st.last_dissipation)
         end
-        if _cx_prescribed_recoil(st.configuration) && !st.legacy_recoil
-            saved = (; saved..., Eforce = map(Array, st.fields.Eforce))
-        end
         if _cx_mixture(st.configuration)
             r = st.fields.friction
             friction = (
@@ -328,6 +328,9 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species; cyclic_B = nothing)
                 slips = map(slip -> map(Array, slip), r.slips),
             )
             saved = (; saved..., friction)
+        end
+        if _cx_prescribed_recoil(st.configuration) && !st.legacy_recoil
+            saved = (; saved..., Eforce = map(Array, st.fields.Eforce))
         end
         if _cx_compensated(st.configuration) && !_cx_cgl(st.configuration)
             offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
@@ -380,8 +383,9 @@ function _cx_restore!(
         end
         _cx_field_values(st, st.candidate)
         populations = _cx_checkpoint_rows(st, rows, motion)
+        old = _cx_prescribed_recoil(st.configuration) && !haskey(s.configuration, :recoil)
         _cx_ngp_scope(st, _cx_saved_ngp(st, s)) do
-            _cx_replay_charges!(st, populations, st.candidate)
+            _cx_replay_charges!(st, populations, st.candidate, old)
             s.primed || _ch_replay_initial_velocity!(st, populations, st.candidate, st.g.volume)
         end
         if _cx_live(st.configuration)
@@ -390,7 +394,6 @@ function _cx_restore!(
                 copyto!(st.candidate.pressure_error, s.pressure_error)
             end
         end
-        old = _cx_prescribed_recoil(st.configuration) && !haskey(s.configuration, :recoil)
         haskey(s, :Eforce) && foreach(copyto!, st.candidate.Eforce, s.Eforce)
         fields = cyclic_B === nothing ? st.candidate : (; st.candidate..., B = cyclic_B)
         _cx_replay!(st, fields, s.last_dt, s.policy, get(s, :last_dissipation, nothing), old)

@@ -1,0 +1,186 @@
+T = Float32
+shape = NGP()
+o.fields.ui[3] = Float32[0.0, 0.33333334, 0.0, -0.33333334]
+o.friction.field[3] = Float32[0.0, -5.9604645f-8, 0.0, 5.9604645f-8]
+o.fields.E[3] = Float32[0.0, -1.0, 0.0, 1.0]
+(o.friction.slips[1])[3] = Float32[0.0, 1.9999999, 0.0, -1.9999999]
+(o.friction.slips[2])[3] = Float32[0.0, -1.0, 0.0, 1.0]
+
+Equal charges Float32 NGP(): Test Failed at <scratch>\r816equal.jl:23
+  Expression: all(iszero, o.friction.field[3])
+   Evaluated: all(iszero, Float32[0.0, -5.9604645f-8, 0.0, 5.9604645f-8])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:23 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+
+Equal charges Float32 NGP(): Test Failed at <scratch>\r816equal.jl:24
+  Expression: all(iszero, o.fields.E[3])
+   Evaluated: all(iszero, Float32[0.0, -1.0, 0.0, 1.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:24 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+s.fields.B[2] = Float32[-1.435077f-9, 0.0, 1.435077f-9, 0.0]
+
+Equal charges Float32 NGP(): Test Failed at <scratch>\r816equal.jl:27
+  Expression: all(iszero, s.fields.B[2])
+   Evaluated: all(iszero, Float32[-1.435077f-9, 0.0, 1.435077f-9, 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:27 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+T = Float64
+shape = NGP()
+o.fields.ui[3] = [0.0, 0.3333333333333333, 0.0, -0.3333333333333333]
+o.friction.field[3] = [0.0, 1.1102230246251565e-16, 0.0, -1.1102230246251565e-16]
+o.fields.E[3] = [0.0, 1.0, 0.0, -1.0]
+(o.friction.slips[1])[3] = [0.0, 2.0, 0.0, -2.0]
+(o.friction.slips[2])[3] = [0.0, -1.0, 0.0, 1.0]
+
+Equal charges Float64 NGP(): Test Failed at <scratch>\r816equal.jl:23
+  Expression: all(iszero, o.friction.field[3])
+   Evaluated: all(iszero, [0.0, 1.1102230246251565e-16, 0.0, -1.1102230246251565e-16])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:23 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+
+Equal charges Float64 NGP(): Test Failed at <scratch>\r816equal.jl:24
+  Expression: all(iszero, o.fields.E[3])
+   Evaluated: all(iszero, [0.0, 1.0, 0.0, -1.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:24 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+s.fields.B[2] = [2.6730391049677816e-18, 0.0, -2.6730391049677816e-18, 0.0]
+
+Equal charges Float64 NGP(): Test Failed at <scratch>\r816equal.jl:27
+  Expression: all(iszero, s.fields.B[2])
+   Evaluated: all(iszero, [2.6730391049677816e-18, 0.0, -2.6730391049677816e-18, 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:27 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+T = Float64
+shape = CIC()
+o.fields.ui[3] = [0.0, 3.0023997515803305e15, 0.0, -3.0023997515803305e15]
+o.friction.field[3] = [0.0, 1.0, 0.0, -1.0]
+o.fields.E[3] = [0.0, 1.0, 0.0, -1.0]
+(o.friction.slips[1])[3] = [0.0, 1.8014398509481984e16, 0.0, -1.8014398509481984e16]
+(o.friction.slips[2])[3] = [0.0, -9.007199254740992e15, 0.0, 9.007199254740992e15]
+
+Equal charges Float64 CIC(): Test Failed at <scratch>\r816equal.jl:23
+  Expression: all(iszero, o.friction.field[3])
+   Evaluated: all(iszero, [0.0, 1.0, 0.0, -1.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:23 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+
+Equal charges Float64 CIC(): Test Failed at <scratch>\r816equal.jl:24
+  Expression: all(iszero, o.fields.E[3])
+   Evaluated: all(iszero, [0.0, 1.0, 0.0, -1.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:24 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+s.fields.B[2] = [0.02407659583415933, 0.0, -0.02407659583415933, 0.0]
+
+Equal charges Float64 CIC(): Test Failed at <scratch>\r816equal.jl:27
+  Expression: all(iszero, s.fields.B[2])
+   Evaluated: all(iszero, [0.02407659583415933, 0.0, -0.02407659583415933, 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <scratch>\r816equal.jl:27 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <scratch>\r816equal.jl:10 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <scratch>\r816equal.jl:10
+Test Summary:                                                 | Fail  Total   Time
+Identical charges cannot generate a friction induction source |    9      9  58.0s
+  Equal charges Float32 NGP()                                 |    3      3  27.0s
+  Equal charges Float64 NGP()                                 |    3      3  19.1s
+  Equal charges Float64 CIC()                                 |    3      3  12.0s
+RNG of the outermost testset: Random.Xoshiro(0x79d74db8f652ef38, 0x3f69d9ab564a0dfa, 0xe42798e9745ec0a5, 0x1e6cc8d07b1c067f, 0x81d454fd9ccf09d8)
+ERROR: LoadError: Some tests did not pass: 0 passed, 9 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r816equal.jl:9
+exit = 1

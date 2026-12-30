@@ -334,6 +334,8 @@ function _ch_owned(st::_ResidentCUDAHybrid)
     arrays = Any[
         _ch_field_arrays(st.fields)...,
         _ch_field_arrays(st.candidate)...,
+        something(st.fields.Eforce, ())...,
+        something(st.candidate.Eforce, ())...,
         _ch_friction_storage(st.fields.friction)...,
         _ch_friction_storage(st.candidate.friction)...,
         _ch_work_arrays(st.work)...,
@@ -417,10 +419,16 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
             (friction === nothing || length(friction.slips) == rubbing) ||
             throw(ArgumentError("CUDA hybrid friction storage differs from its species"))
     end
-    for f in (st.fields, st.candidate),
-        a in (_ch_field_arrays(f)..., _ch_friction_storage(f.friction)...)
-
-        _ch_leaf(a, n, st.context, st.device)
+    for f in (st.fields, st.candidate)
+        (f.Eforce !== nothing) == _ch_dissipative(st.model) ||
+            throw(ArgumentError("CUDA hybrid ideal force storage differs from its model"))
+        for a in (
+            _ch_field_arrays(f)...,
+            _ch_friction_storage(f.friction)...,
+            something(f.Eforce, ())...,
+        )
+            _ch_leaf(a, n, st.context, st.device)
+        end
     end
     for a in (_ch_work_arrays(st.work)..., _cht_arrays(st.thermal)..., _chg_arrays(st.cgl)...)
         _ch_leaf(a, n, st.context, st.device)

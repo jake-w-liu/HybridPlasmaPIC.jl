@@ -97,7 +97,7 @@ function _ch_laplacian!(st, out, field, full::_CHF)
     return nothing
 end
 
-function _ch_curl!(st, out, field)
+function _ch_curl!(st, out, field, source = nothing)
     # Keep all three components in the common reduction.
     safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, st.g.n[1], st.g.gain)
     fill!(st.status, Int64(0))
@@ -117,6 +117,7 @@ function _ch_curl!(st, out, field)
                     field[term.input],
                     Val(:curl),
                     term.input,
+                    source,
                 )
                 _ch_enqueue!(
                     st,

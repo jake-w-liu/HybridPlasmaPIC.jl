@@ -110,6 +110,10 @@ pressure law stays independent of dissipation. As in the serial model, the
 ions are pushed without the resistive field `ηJ − ηH∇²J`. Several species with
 `η > 0` have the [friction of each species](EVOLVING_ELECTRONS.md#friction-with-several-ion-species),
 and their files also store its field and its part for each species.
+The opening kick and endpoint predictor use the ideal field directly.
+For a mixture the [species force](CUDA_CARTESIAN_HYBRID.md#resistive-induction-and-ion-recoil)
+also includes the weighted current and slips. Keeping these terms
+separate preserves a small force when a larger common current cancels.
 
 When `ηH>0`, the resident Laplacian transforms the two transverse current
 components separately with the full even wavenumber and the ordered
@@ -212,6 +216,11 @@ The `:cuda_hybrid_d1` family writes schemas 3 and 4 for isothermal CIC and TSC
 respectively, or 5 and 6 for quadratic polytropic CIC and TSC with ideal Ohm's
 law. With active dissipation the corresponding schemas are 7–10 and the
 payload also binds the fixed dissipative policy and latest frozen scales.
+New dissipative records include `configuration.recoil = :direct_ideal`,
+the Fourier policy and the three ideal field arrays in `Eforce`.
+Restore checks the ideal field separately from the rounded total field.
+Older records without the recoil tag and ideal field continue with
+subtraction until the next successful `init!`.
 All these schemas use `interval_policy=:variable_leapfrog_average_kick`. A payload
 stores all sixteen field arrays, every ordered x/v/weight/id/tag/q/m record,
 grid metadata, model, default interval, `NB`, shape and phase verbatim; the

@@ -616,22 +616,7 @@ function _cx_spectral!(
     fill!(st.status, Int64(0))
     scale = _ch_fft_decision!(st, first(inputs), field, safe, op)
     for j in eachindex(field)
-        if source === nothing
-            _ch_centered_forward!(st, inputs[j], field[j], op, j)
-        else
-            _ch_enqueue!(
-                st,
-                "transport curl",
-                _cx_curl_input!,
-                n,
-                inputs[j],
-                field[j],
-                scale,
-                j,
-                source,
-            )
-            LinearAlgebra.mul!(inputs[j], fft.forward, inputs[j])
-        end
+        _ch_centered_forward!(st, inputs[j], field[j], op, j, source)
     end
     _cx_derivatives!(st, out, inputs, scale, Val(Operation))
     _ch_status!(st.status, st.stream, "Cartesian derivative")
@@ -672,7 +657,7 @@ function _cx_derivatives!(
     return nothing
 end
 
-function _cx_moments!(st, n, ui, drag, species, positions, velocities)
+function _cx_moments!(st, n, ui, drag, species, positions, velocities, legacy = st.legacy_recoil)
     raw = st.work.raw
     out = (n, ui...)
     foreach(a -> fill!(a, zero(eltype(a))), out)
@@ -738,6 +723,8 @@ function _cx_moments!(st, n, ui, drag, species, positions, velocities)
             _ch_friction_reference(st.work),
             drag.total,
             st.configuration.charge_ratios[s],
+            legacy ? zero(species[s].q) : species[s].q,
+            !legacy && s == length(species),
         )
     end
     return nothing
@@ -814,14 +801,14 @@ function _cx_frozen_rhs!(st, out, B, velocity)
     _cx_ohm!(st, w, B, velocity)
     c = st.configuration
     source =
-        _cx_prescribed_recoil(c) && !st.legacy_recoil ?
-        (velocity, B, w.J, w.gradp, w.ninv, c.eta, c.etaH, w.lap) : nothing
+        _cx_prescribed_recoil(c) && !st.legacy_recoil ? _ch_curl_source(w, velocity, B, c, w.lap) :
+        nothing
     _cx_spectral!(st, out, w.E; source)
     _ch_launch!(st, "Faraday", _ch_negate!, length(w.pe), out)
 end
 
 function _cx_endpoint!(st, f, rows, positions, velocities, legacy = st.legacy_recoil)
-    _cx_moments!(st, f.n, f.ui, f.friction, rows, positions, velocities)
+    _cx_moments!(st, f.n, f.ui, f.friction, rows, positions, velocities, legacy)
     if f.gyrotropic === nothing
         _cx_pressure!(st, f, f.n)
     else

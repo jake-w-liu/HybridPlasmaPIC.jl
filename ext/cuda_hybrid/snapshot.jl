@@ -57,13 +57,15 @@ end
 function _ch_snapshot_locked(st, species; cyclic = false)
     return _ch_scope(st) do
         _ch_boundary(st, species; cyclic)
+        direct = _ch_dissipative(st.model) && !st.legacy_recoil
+        direct && _ch_replay_ideal!(st, st.fields)
         CUDA.synchronize(st.stream)
         metadata = _ch_device_metadata(st) # Explicit snapshot boundary permits full transfer.
         saved = (
             integrator = :cuda_hybrid_d1,
             schema = _ch_schema(st),
             policy = st.cgl === nothing ? _CH_POLICY : st.cgl.last_policy,
-            configuration = _ch_fft_configuration(st),
+            configuration = _ch_recoil_configuration(st, _ch_fft_configuration(st), direct),
             metadata = metadata,
             initialized = st.initialized,
             primed = st.primed,
@@ -94,6 +96,7 @@ function _ch_snapshot_locked(st, species; cyclic = false)
                     ),
                 )
             end
+            direct && (saved = (; saved..., Eforce = map(Array, st.fields.Eforce)))
         elseif st.thermal !== nothing
             saved = merge(saved, (latest_thermal = _cht_host_history(st),))
         elseif st.cgl !== nothing

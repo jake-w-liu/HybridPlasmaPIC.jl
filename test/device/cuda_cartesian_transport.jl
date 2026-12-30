@@ -260,6 +260,109 @@ end
     end
 end
 
+# In D1, equal advective loss and Joule heating can hide a much
+# smaller signed compression. Policy 1 must reproduce the old zero.
+@testset "Weak compression under heating $T" for T in (Float32, Float64)
+    d = ldexp(one(T), T === Float32 ? -30 : -60)
+    onefield() = device(ones(T, 2))
+    rates = onefield()
+    u, g = (onefield(),), (onefield(),)
+    p, div = device(fill(T(2), 2)), device(T[d, -d])
+    J = (device(zeros(T, 2)), device(fill(T(2), 2)), device(zeros(T, 2)))
+    status = device(zeros(Int64, 3))
+    for policy in (1, 2)
+        CUDA.@cuda fastmath = false threads = 2 K._cx_pressure_rate!(
+            status,
+            rates,
+            p,
+            g,
+            u,
+            div,
+            T(1.5),
+            false,
+            (J, T(1 / 2), policy),
+            2,
+        )
+        @test all(iszero, Array(status))
+        @test Array(rates) == (policy == 1 ? zeros(T, 2) : T[-3d, 3d])
+    end
+end
+
+# The three pressure gradients agree. With frozen velocity (1,d,-1)
+# their dot product is d times one gradient. Every stage rounds to the
+# same public pressure, so the change survives only in the accumulator.
+@testset "Oblique advection and pressure history $T" for T in (Float32, Float64)
+    n = (4, 4, 4)
+    k, h = T(pi / 4), T(1 / 8)
+    d = ldexp(one(T), T === Float32 ? -30 : -60)
+    p = ParticleSet{3,T}(prod(n))
+    pe = ones(T, n)
+    S, C = T[0, 1, 0, -1], T[1, 0, -1, 0]
+    for (j, I) in enumerate(CartesianIndices(n))
+        a = mod(sum(Tuple(I)) - 3, 4) + 1
+        pe[I] += S[a] / 2
+        for c = 1:3
+            p.x[c][j] = I[c] - 1
+        end
+        p.weight[j] = inv(d)
+        p.v[1][j] = one(T)
+        p.v[2][j] = d + h / 2 * k * d * C[a]
+        p.v[3][j] = -one(T)
+    end
+    st = init!(
+        cuda_hybrid_stepper(
+            n,
+            T.(n),
+            HybridModel(TransportElectrons(T(1.5)); η = 1 / 4),
+            device(p);
+            dt = h,
+            shape = NGP(),
+            pe = device(pe),
+        ),
+    )
+    snap = cuda_hybrid_host_snapshot
+    initial = snap(st)
+    @test initial.policy === 2
+    @test all(c -> initial.fields.gradp[c][1] == k, 1:3)
+    s = snap(step!(st))
+    @test s.policy === 2
+    @test all(isone, s.opening.ui[1])
+    @test all(==(d), s.opening.ui[2])
+    @test all(==(-one(T)), s.opening.ui[3])
+    @test all(a -> all(iszero, a), s.fields.B)
+    @test s.fields.pe == pe
+    change = -Float64(h) * Float64(k) * Float64(d)
+    expected = T === Float32 ? (1.0 + change) - 1.0 : change
+    @test s.pressure_error[1] ≈ expected rtol = 4eps(Float64)
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        archive_run(arc, st; rng_seed = 291)
+        meta = HybridPlasmaPIC.load_run(arc).meta
+        prior = (; s..., policy = 1, pressure_error = zeros(Float64, n))
+        write_both(record) = begin
+            serialize(raw, record)
+            HybridPlasmaPIC.save_run(arc, record, meta)
+        end
+        for bad in ((; s..., policy = 1), (; prior..., policy = 2), (; s..., policy = 3))
+            write_both(bad)
+            for (load, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+                @test_throws ArgumentError load(st, path)
+                @test isequal(snap(st), s)
+            end
+        end
+        write_both(prior)
+        for (load, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            load(st, path)
+            @test isequal(snap(step!(st; dt = zero(T))), prior)
+            @test_throws ArgumentError step!(st; dt = T(16))
+            @test isequal(snap(st), prior)
+            save_checkpoint(raw, st)
+            @test isequal(snap(load_checkpoint!(st, raw)), prior)
+            @test snap(step!(st; dt = h / 2)).policy === 2
+        end
+    end
+end
+
 function scaled_source!(out, valid, js, etas)
     i = Int(CUDA.threadIdx().x)
     if i <= length(out)
@@ -797,6 +900,349 @@ end
             @test speed == expected
         end
     end
+end
+
+# At each occupied node the two ions have equal q and charge densities
+# one and two. Their drifts produce recoil but no electric field.
+@testset "Equal charges cannot drive induction $T $shape" for (T, shape) in (
+    (Float32, NGP()),
+    (Float64, NGP()),
+    (Float64, CIC()),
+)
+    S = T[0, 1, 0, -1]
+    eta = shape isa NGP ? maxintfloat(T) : one(T)
+    h = inv(T(64) * eta)
+    V = maxintfloat(T) / eta
+    snap = cuda_hybrid_host_snapshot
+    function build(a, b)
+        rows = map(((a, 1, 1), (b, 2, 1), (zero(T), 0, 2))) do (v, w, q)
+            p = ParticleSet{1,T}(4; q, m = q)
+            p.x[1] .= 0:3
+            fill!(p.weight, T(w))
+            p.v[3] .= v .* S
+            device(p)
+        end
+        cuda_hybrid_stepper(
+            (4,),
+            (T(4),),
+            HybridModel(IsothermalElectrons(zero(T)); η = eta),
+            collect(rows);
+            shape,
+            dt = h,
+            species_drag = :charge_weighted,
+        )
+    end
+    st = init!(build(V, zero(T)))
+    first = snap(st)
+    @test all(iszero, first.friction.field[3])
+    @test all(iszero, first.fields.E[3])
+    @test first.friction.slips[1][3][2] ≈ 2V rtol = 2eps(T)
+    @test first.friction.slips[2][3][2] == -V
+    advanced = snap(step!(st))
+    @test all(iszero, advanced.fields.B[2])
+    @test advanced.species[1].v[3][2] < V
+    @test advanced.species[2].v[3][2] > 0
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        # A common background much larger than the drift makes the
+        # independently rounded, charge-weighted slips sum to a nonzero
+        # residual even outside one ulp of each stored slip.
+        near = init!(build(one(T) + T(1 / 1024), one(T)))
+        for phase in (0, 1)
+            iszero(phase) || step!(near)
+            ref = snap(near)
+            @test all(iszero, ref.friction.field[3])
+            save_checkpoint(raw, near)
+            archive_run(arc, near; rng_seed = 291)
+            @test isequal(snap(load_checkpoint!(st, raw)), ref)
+            @test isequal(snap(load_archive!(st, arc)), ref)
+            bad = deepcopy(ref)
+            bad.friction.slips[1][3][2] += T(1 / 16)
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snap(st), ref)
+        end
+        # The earlier writer summed the rounded drifts. Replay its
+        # untagged field and retain that same rule in the magnetic stages.
+        u = V * inv(T(3))
+        residual = (V - u) - 2u
+        @test abs(eta * residual) == 1
+        prior = deepcopy(first)
+        prior.friction.field[3][2] = residual
+        prior.friction.field[3][4] = -residual
+        prior.fields.E[3][2] = eta * residual
+        prior.fields.E[3][4] = -eta * residual
+        serialize(raw, prior)
+        @test_throws ArgumentError load_checkpoint!(st, raw)
+        config = Base.structdiff(prior.configuration, (; recoil = nothing))
+        old = (; Base.structdiff(prior, (; Eforce = nothing))..., configuration = config)
+        serialize(raw, old)
+        load_checkpoint!(st, raw)
+        @test isequal(snap(step!(st; dt = zero(T))), old)
+        archive_run(arc, st; rng_seed = 291)
+        @test isequal(snap(load_archive!(st, arc)), old)
+        @test any(!iszero, snap(step!(st)).fields.B[2])
+        load_checkpoint!(st, raw)
+        @test isequal(snap(init!(st)), first)
+        @test isequal(snap(step!(st)), advanced)
+    end
+end
+
+# At rest in a force-free magnetic helix, two populated species have
+# identical charges. A third, empty species changes the charge scale.
+# The two active shares are still exactly one.
+@testset "An absent charge cannot drive a common current $T $shape" for (T, shape) in (
+    (Float32, NGP()),
+    (Float64, NGP()),
+    (Float64, CIC()),
+)
+    scale = maxintfloat(T)
+    h = inv(T(64) * scale)
+    B = (zeros(T, 4), scale .* T[1, 0, -1, 0], scale .* T[0, 1, 0, -1])
+    rows = map(((1, 1), (6, 1), (0, 3))) do (w, q)
+        p = ParticleSet{1,T}(iszero(w) ? 0 : 4; q, m = q)
+        if !iszero(w)
+            p.x[1] .= 0:3
+            fill!(p.weight, T(w))
+        end
+        device(p)
+    end
+    st = init!(
+        cuda_hybrid_stepper(
+            (4,),
+            (T(4),),
+            HybridModel(IsothermalElectrons(zero(T)); η = scale),
+            collect(rows);
+            shape,
+            dt = h,
+            B = map(device, B),
+            species_drag = :charge_weighted,
+        ),
+    )
+    snap = cuda_hybrid_host_snapshot
+    first = snap(st)
+    @test all(iszero, first.Eforce[3])
+    @test first.fields.J[3][2] == -T(pi / 2) * scale
+    @test all(isone, first.friction.parts[1])
+    @test all(isone, first.friction.parts[2])
+    advanced = snap(step!(st))
+    @test all(iszero, advanced.species[1].v[3])
+    @test all(iszero, advanced.species[2].v[3])
+    mktempdir() do dir
+        raw = joinpath(dir, "raw")
+        save_checkpoint(raw, st)
+        @test isequal(snap(load_checkpoint!(st, raw)), advanced)
+        ratio = inv(T(3))
+        rounded = (7ratio) / (ratio + 6ratio)
+        @test !isone(rounded)
+        prior = deepcopy(first)
+        fill!(prior.friction.parts[1], rounded)
+        fill!(prior.friction.parts[2], rounded)
+        serialize(raw, prior)
+        @test_throws ArgumentError load_checkpoint!(st, raw)
+        @test isequal(snap(st), advanced)
+        config = Base.structdiff(prior.configuration, (; recoil = nothing))
+        old = (; Base.structdiff(prior, (; Eforce = nothing))..., configuration = config)
+        serialize(raw, old)
+        @test isequal(snap(load_checkpoint!(st, raw)), old)
+        @test isequal(snap(init!(st)), first)
+    end
+end
+
+# At x = 0 and 2, B_y vanishes and J_z is maximal. The species
+# recoil must retain a slip smaller than half an ulp of J_z.
+function recoil_wave(T, shape; mixed, chart = nothing)
+    d = ldexp(one(T), T === Float32 ? -26 : -55)
+    S, C = T[0, 1, 0, -1], T[1, 0, -1, 0]
+    function row(speed, weight)
+        p = ParticleSet{1,T}(4)
+        p.x[1] .= 0:3
+        fill!(p.weight, T(weight))
+        p.v[3] .= speed .* C
+        return device(p)
+    end
+    rows = mixed ? [row(d, 0.5), row(-d, 0.5)] : [row(zero(T), 1)]
+    B = mixed ? (zeros(T, 4), S, zeros(T, 4)) : (fill(d, 4), S, copy(S))
+    st = cuda_hybrid_stepper(
+        (4,),
+        (T(4),),
+        HybridModel(IsothermalElectrons(zero(T)); η = 1),
+        rows;
+        dt = T(1 / 2),
+        B = map(device, B),
+        shape,
+        species_drag = mixed ? :charge_weighted : nothing,
+        particle_coordinates = chart,
+    )
+    return init!(st), d
+end
+
+@testset "Species recoil under a common current $T $shape $chart" for (T, shape, chart) in (
+    (Float32, NGP(), nothing),
+    (Float32, CIC(), :compensated),
+    (Float64, NGP(), nothing),
+    (Float64, CIC(), nothing),
+    (Float64, TSC(), nothing),
+)
+    snap = cuda_hybrid_host_snapshot
+    st, d = recoil_wave(T, shape; mixed = true, chart)
+    first = snap(st)
+    @test all(isone, first.fields.n)
+    @test all(iszero, first.fields.ui[3])
+    @test all(iszero, first.friction.field[3])
+    @test first.fields.J[3][1] == T(pi / 2)
+    @test all(a -> all(isone, a), first.friction.parts)
+    # Every scatter and gather on the quarter-wave multiplies it by g.
+    g = T(shape isa TSC ? 3 / 4 : 1)
+    factor = one(T) - g^2 / 4
+    advanced = snap(step!(st))
+    for (i, v) in enumerate((d, -d))
+        @test first.friction.slips[i][3][1] == g * v
+        @test advanced.species[i].v[3][1] == factor * v
+        @test advanced.species[i].v[3][3] == -factor * v
+        @test advanced.friction.slips[i][3][1] == g * factor^2 * v
+    end
+    @test first.configuration.recoil === advanced.configuration.recoil === :direct_ideal
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 0)
+        again = snap(step!(st; dt = T(1 / 4)))
+        for (reader, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            reader(st, path)
+            @test isequal(snap(st), advanced)
+            @test isequal(snap(step!(st; dt = T(1 / 4))), again)
+        end
+        # A tagged payload cannot drop the force or either arithmetic policy.
+        bad = deepcopy(first)
+        bad.Eforce[3][1] = d
+        drop(name) = (; first..., configuration = Base.structdiff(first.configuration, name))
+        for wrong in (
+            bad,
+            Base.structdiff(first, (; Eforce = nothing)),
+            drop((; fourier = nothing)),
+            drop((; recoil = nothing)),
+            (; first..., configuration = (; first.configuration..., recoil = :unknown)),
+        )
+            serialize(raw, wrong)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snap(st), again)
+        end
+        if haskey(first.configuration, :ngp)
+            serialize(raw, drop((; ngp = nothing)))
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snap(st), again)
+        end
+        # Here the old and new full fields coincide. The earlier untagged
+        # rule erases the slip in part*J + slip. Preserve that trajectory.
+        old = Base.structdiff(drop((; recoil = nothing)), (; Eforce = nothing))
+        serialize(raw, old)
+        load_checkpoint!(st, raw)
+        @test isequal(snap(step!(st; dt = zero(T))), old)
+        save_checkpoint(raw, st)
+        @test isequal(snap(load_checkpoint!(st, raw)), old)
+        prior = snap(step!(st))
+        @test !haskey(prior, :Eforce)
+        @test !haskey(prior.configuration, :recoil)
+        @test prior.species[1].v[3][1] == d
+        @test snap(init!(st)).configuration.recoil === :direct_ideal
+        @test snap(step!(st)).species[1].v[3][1] == d * factor
+    end
+end
+
+@testset "Specialized D1 transverse Hall kick $shape" for shape in (CIC(), TSC())
+    st, d = recoil_wave(Float64, shape; mixed = false)
+    initial = cuda_hybrid_host_snapshot(st)
+    @test initial.configuration.recoil === :direct_ideal
+    @test initial.fields.J[2][1] == -pi / 2
+    @test initial.fields.J[3][1] == pi / 2
+    velocity = only(cuda_hybrid_host_snapshot(step!(st)).species).v
+    gain = shape isa TSC ? 3 / 4 : 1
+    for c = 2:3
+        @test initial.fields.E[c][1] == initial.fields.J[c][1]
+        @test initial.Eforce[c][1] == (pi / 2) * d
+        @test velocity[c][1] ≈ gain * (pi / 2) * d / 4 rtol = 4eps(Float64)
+    end
+end
+
+@testset "A tiny current share survives Hall cancellation $T $shape" for (T, shape) in (
+    (Float32, NGP()),
+    (Float64, NGP()),
+    (Float64, CIC()),
+)
+    # J_y = J_z = k at x=0. The Hall force cancels eta*J_z in E_z,
+    # leaving only the weak species reaction. All slips are zero.
+    a = ldexp(one(T), T === Float32 ? -30 : -60)
+    S = T[0, 1, 0, -1]
+    rows = map((one(T), a)) do charge
+        p = ParticleSet{1,T}(4; q = charge, m = charge)
+        p.x[1] .= 0:3
+        device(p)
+    end
+    st = init!(
+        cuda_hybrid_stepper(
+            (4,),
+            (T(4),),
+            HybridModel(IsothermalElectrons(zero(T)); η = 1),
+            collect(rows);
+            dt = T(1 / 8),
+            B = map(device, (ones(T, 4), S, -S)),
+            shape,
+            species_drag = :charge_weighted,
+        ),
+    )
+    opening = cuda_hybrid_host_snapshot(st)
+    @test opening.friction.parts[2][1] == a
+    @test iszero(opening.fields.E[3][1])
+    @test opening.Eforce[3][1] == -T(pi / 2)
+    @test cuda_hybrid_host_snapshot(step!(st)).species[2].v[3][1] == -a * T(pi / 2) / 16
+end
+
+# At the origin, n = 3 and the first species receives half the current.
+# Its drag correction +k/2 cancels -u_y B_z exactly. Although the saved
+# ideal field rounds to -k/2, the first stationary ion must feel -d*k/2.
+@testset "Pressure beneath opposing ion drag and bulk motion $T" for T in (Float32, Float64)
+    n = (4, 4)
+    k, h = T(pi / 2), T(1 / 64)
+    d = ldexp(one(T), T === Float32 ? -30 : -60)
+    S = T[0, 1, 0, -1]
+    B = ntuple(_ -> zeros(T, n), 3)
+    p = ParticleSet{2,T}(2 * prod(n))
+    q = ParticleSet{2,T}(prod(n); q = 4, m = 4)
+    for (j, I) in enumerate(CartesianIndices(n))
+        x, y = Tuple(I)
+        B[3][I] = 1 + S[y]
+        for c = 1:2
+            p.x[c][j] = p.x[c][j+prod(n)] = q.x[c][j] = I[c] - 1
+        end
+        z = 1 + S[x] / 2
+        p.weight[j] = p.weight[j+prod(n)] = z
+        q.weight[j] = z / 4
+        p.v[2][j+prod(n)] = k
+        q.v[2][j] = k / 2
+    end
+    st = init!(
+        cuda_hybrid_stepper(
+            n,
+            T.(n),
+            HybridModel(IsothermalElectrons(d); η = 1),
+            [device(p), device(q)];
+            dt = h,
+            shape = NGP(),
+            B = map(device, B),
+            species_drag = :charge_weighted,
+        ),
+    )
+    o = cuda_hybrid_host_snapshot(st)
+    @test o.fields.n[1] == 3
+    @test o.fields.J[1][1] == k
+    @test iszero(o.fields.J[2][1])
+    @test o.fields.ui[2][1] == k / 2
+    @test o.friction.parts[1][1] == 1 / 2
+    @test iszero(o.friction.slips[1][1][1]) && iszero(o.friction.field[1][1])
+    @test o.Eforce[1][1] == -k / 2
+    s = cuda_hybrid_host_snapshot(step!(st))
+    @test s.species[1].v[1][1] ≈ -h * d * k / 4 rtol = 4eps(T)
 end
 
 @testset "Frozen magnetic maxima $T" for T in (Float32, Float64)

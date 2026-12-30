@@ -3138,6 +3138,12 @@ and raw and archive continuations. The second Maxwell correction halved
 the number of intervals needed for the additional CIC and TSC screen.
 Both PCS policies used 16. All four original order misses remain.
 
+The [direct CUDA force and signed pressure checks](../benchmark/measurements/cuda_transport_2026_12_30/recoil/README.md)
+reproduced weak kicks lost in the specialized line and mixtures,
+a directional pressure imbalance and false induction with equal
+occupied charges. Both CUDA releases passed 108 final equal-charge
+checks each. Unequal-charge mixtures require further work.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

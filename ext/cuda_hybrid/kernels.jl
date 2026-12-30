@@ -336,7 +336,11 @@ end
 # While the magnetic and pressure arrays are scratch, keep the moments
 # of the largest species and a charge-weighted mean relative to it.
 _ch_friction_reference(w, shift = w.E) =
-    (density = w.ninv, flux = w.trial, weight = w.gradp[1], shift = shift)
+    (density = w.ninv, flux = w.trial, weight = w.gradp[1], shift = shift, common = w.J[1])
+
+# Positive for a single charge state, negative after the first mismatch.
+# A species absent from this node cannot break the local identity G = 0.
+@inline _ch_common_charge(previous, q) = previous == q ? q : -one(q)
 
 # A small physical drift may vanish when Γ and n are added separately.
 # For nearby velocities accumulate mean(u) - u_ref directly. If the new
@@ -406,6 +410,9 @@ function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, r
             charge = _CH._scalar_mul(ops, q, T(_CH._scalar_div(ops, raw[1][i], Float64(dx))))
             density[i] = charge
             previous = total[i]
+            if charge > 0
+                ref.common[i] = iszero(previous) ? q : _ch_common_charge(ref.common[i], q)
+            end
             for c = 1:3
                 moved = _CH._scalar_mul(ops, q, T(_CH._scalar_div(ops, raw[c+1][i], Float64(dx))))
                 _ch_supported(moved) || _ch_flag!(status, 5, i, c + 1)
@@ -491,6 +498,8 @@ function _ch_mix_friction!(
     reference,
     total,
     ratio,
+    direct_charge,
+    finish,
     count,
 )
     i = _ch_index()
@@ -501,6 +510,12 @@ function _ch_mix_friction!(
             mixed = total[i] < 0
             share, valid = _ch_friction_share(ratio, n[i], abs(total[i]), ops)
             valid || _ch_flag!(status, 5, i, 1)
+            # A different, absent species can set the charge scale.
+            # Rounding its ratio times each density separately can make
+            # a = q*n/P differ from one even when P = q*n exactly.
+            if mixed && reference.common[i] == direct_charge
+                share = one(share)
+            end
             part[i] = share
             for c = 1:3
                 value = zero(charge)
@@ -538,6 +553,11 @@ function _ch_mix_friction!(
                     field[c][i] = _CH._scalar_add(ops, field[c][i], added)
                 end
                 _ch_supported(value) && _ch_supported(field[c][i]) || _ch_flag!(status, 5, i, c + 1)
+                # For a common q, P = q*n and the two terms of G cancel
+                # exactly. Keep the individual drifts and range checks.
+                if finish && mixed && reference.common[i] > 0
+                    field[c][i] = zero(charge)
+                end
                 slip[c][i] = value
             end
         end
@@ -725,7 +745,7 @@ end
     return T(total)
 end
 
-@inline function _cx_ohm_sums(v::T, v1, v2, b1, b2, j1, j2, q, grad, ohmic, hyper) where {T}
+@inline function _cx_ohm_sums(v::T, v1, v2, b1, b2, j1, j2, q, grad, ohmic, hyper, extra) where {T}
     m1, m2 = CUDA.mul_rn(v1, b2), CUDA.mul_rn(v2, b1)
     h1, h2 = CUDA.mul_rn(j1, b2), CUDA.mul_rn(j2, b1)
     cross, cross_tail = _cx_two_sum(h1, -h2)
@@ -734,7 +754,12 @@ end
     e = CUDA.sub_rn(CUDA.add_rn(v, ohmic), hyper)
     peak = max(abs(m1), abs(m2), abs(hall), abs(pressure))
     force_lost = abs(v) < CUDA.mul_rn(T(0.125), peak)
-    total_lost = abs(e) < CUDA.mul_rn(T(0.125), max(peak, abs(ohmic), abs(hyper)))
+    full_peak = max(peak, abs(ohmic), abs(hyper))
+    if extra !== nothing
+        e = CUDA.add_rn(e, extra)
+        full_peak = max(full_peak, abs(extra))
+    end
+    total_lost = abs(e) < CUDA.mul_rn(T(0.125), full_peak)
     force_lost || total_lost || return v, e
     pair = _cx_expand((-Float64(m1),), Float64(m2))
     # Keep both products of J × B on the same footing as those of u × B.
@@ -743,7 +768,8 @@ end
     ideal = _cx_expand(hall_pair, -Float64(pressure))
     force = force_lost ? _cx_sum_terms(T, ideal) : v
     full = _cx_expand(_cx_expand(ideal, Float64(ohmic)), -Float64(hyper))
-    return force, _cx_sum_terms(T, full)
+    extra === nothing && return force, _cx_sum_terms(T, full)
+    return force, _cx_sum_terms(T, _cx_expand(full, Float64(extra)))
 end
 
 # The split field carries the full electric field for Faraday and a
@@ -774,7 +800,7 @@ function _ch_ohm!(
             v = (u[1][i], u[2][i], u[3][i])
             j = (J[1][i], J[2][i], J[3][i])
             drag =
-                friction === nothing ? j :
+                Split || friction === nothing ? j :
                 ntuple(c -> _CH._scalar_add(_CUDARNOps(), j[c], friction[c][i]), Val(3))
             inv = ninv[i]
             lap_x, lap_y, lap_z = _ch_lap_components(lap, eta, i)
@@ -831,6 +857,11 @@ function _ch_ohm!(
                     grad = c <= length(gp) ? gp[c][i] : zero(inv)
                     l = (lap_x, lap_y, lap_z)[c]
                     ohmic, hyper = CUDA.mul_rn(eta, j[c]), CUDA.mul_rn(etaH, l)
+                    extra = friction === nothing ? nothing : CUDA.mul_rn(eta, friction[c][i])
+                    if friction !== nothing &&
+                       _CH._ohm_product_needs_completion(eta, friction[c][i], extra)
+                        _ch_flag!(status, 6, i, c)
+                    end
                     ideal, value = _cx_ohm_sums(
                         value,
                         v[a],
@@ -843,6 +874,7 @@ function _ch_ohm!(
                         grad,
                         ohmic,
                         hyper,
+                        extra,
                     )
                     !_CH._ohm_product_needs_completion(eta, j[c], ohmic) &&
                         !_CH._ohm_product_needs_completion(etaH, l, hyper) &&
@@ -852,6 +884,69 @@ function _ch_ohm!(
                 _ch_supported(value) || _ch_flag!(status, 6, i, c)
                 E[c][i] = value
             end
+        end
+    end
+    return nothing
+end
+
+# A species can cancel nearly all of the ideal field. In that case even
+# one rounding of the ideal sum can erase the remaining pressure or Hall
+# force. Keep its five products and up to two words per drag term.
+@noinline function _ch_cancelled_species_force(source, i, c, eta, drag, base)
+    ideal = _cx_ideal_terms(x -> (@inbounds x[i]), source, c)
+    # The largest drag product alone could exceed the Float64 range
+    # even though the ordinary fused sum is finite.
+    scale = abs(base) > floatmax(Float64) / 2 ? 0.5 : 1.0
+    factor = CUDA.mul_rn(Float64(eta), scale)
+    words = ntuple(_ -> 0.0, Val(15))
+    n = 0
+    @inbounds for k = 1:5
+        product = CUDA.mul_rn(factor, drag[k])
+        tail = CUDA.fma_rn(factor, drag[k], -product)
+        for term in (CUDA.mul_rn(Float64(ideal[k]), scale), product, tail)
+            iszero(term) && continue
+            for j = 1:n
+                term, low = _cx_two_sum(words[j], term)
+                words = Base.setindex(words, low, j)
+            end
+            n += 1
+            words = Base.setindex(words, term, n)
+        end
+    end
+    return CUDA.div_rn(_cx_sum_terms(Float64, words), scale)
+end
+
+# Form J - a*J + G - w as an expansion. A near-unit share requires
+# the product residual. A tiny share matters if the ideal field cancels
+# eta*J. Apply eta to the largest word with the ideal field first.
+function _ch_species_force!(status, out, ideal, source, eta, field, part, slip, count)
+    i = _ch_index()
+    J = source[3]
+    if i <= count
+        @inbounds for c = 1:3
+            j, a = J[c][i], part[i]
+            g, w = field[c][i], slip[c][i]
+            weighted = CUDA.mul_rn(Float64(a), Float64(j))
+            tail = CUDA.fma_rn(-Float64(a), Float64(j), weighted)
+            pair = _cx_expand((Float64(j),), -weighted)
+            current = _cx_expand(pair, tail)
+            terms = _cx_expand(_cx_expand(current, Float64(g)), -Float64(w))
+            base = Float64(ideal[c][i])
+            total = base
+            for k = 5:-1:1
+                total = CUDA.fma_rn(Float64(eta), terms[k], total)
+            end
+            if abs(total) < CUDA.mul_rn(0.125, abs(base))
+                total = _ch_cancelled_species_force(source, i, c, eta, terms, base)
+            end
+            T = typeof(eta)
+            value, aj = T(total), T(weighted)
+            !_CH._ohm_product_needs_completion(a, j, aj) &&
+                !_CH._ohm_product_needs_completion(eta, aj, CUDA.mul_rn(eta, aj)) &&
+                !_CH._ohm_product_needs_completion(eta, w, CUDA.mul_rn(eta, w)) &&
+                (iszero(total) || !iszero(value)) &&
+                _ch_supported(value) || _ch_flag!(status, 6, i, c)
+            out[c][i] = value
         end
     end
     return nothing

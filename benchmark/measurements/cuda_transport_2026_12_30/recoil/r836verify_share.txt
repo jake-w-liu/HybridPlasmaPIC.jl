@@ -1,0 +1,7 @@
+24 absent charge [1.0000001192092896, 1.0000001192092896, 3.0] expected old kick 0.02454369328916073
+24 symmetric charges [0.5, 1.0, 1.5] old E -8.0 shifted E 0.0 expected 0.0
+24 1500 ordinary random cases [tie, shifted better, shifted worse] [207, 1020, 273]
+53 absent charge [0.9999999999999998, 0.9999999999999998, 3.0] expected old kick -0.02454369260617026
+53 symmetric charges [0.5, 1.0, 1.5] old E -32.0 shifted E 0.0 expected 0.0
+53 1500 ordinary random cases [tie, shifted better, shifted worse] [321, 968, 211]
+exit = 0

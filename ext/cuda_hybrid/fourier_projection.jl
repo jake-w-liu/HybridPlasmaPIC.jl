@@ -160,18 +160,32 @@ function _ch_centered_store!(status, out, transformed, normalization, decision, 
     return _ch_fft_store!(status, out, transformed, normalization, scale, count)
 end
 
-function _ch_centered_forward!(st, buf, field, op, j)
-    _ch_enqueue!(
-        st,
-        "Fourier input",
-        _ch_centered_copy!,
-        length(field),
-        buf,
-        field,
-        st.fourier.decision,
-        op,
-        j,
-    )
+function _ch_centered_forward!(st, buf, field, op, j, source = nothing)
+    if source === nothing
+        _ch_enqueue!(
+            st,
+            "Fourier input",
+            _ch_centered_copy!,
+            length(field),
+            buf,
+            field,
+            st.fourier.decision,
+            op,
+            j,
+        )
+    else
+        _ch_enqueue!(
+            st,
+            "transport curl",
+            _cx_curl_input!,
+            length(field),
+            buf,
+            field,
+            st.fourier.decision,
+            j,
+            source,
+        )
+    end
     LinearAlgebra.mul!(buf, st.fourier.forward, buf)
     return nothing
 end

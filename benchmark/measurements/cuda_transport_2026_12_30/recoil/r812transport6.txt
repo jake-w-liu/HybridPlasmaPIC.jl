@@ -1,0 +1,38 @@
+[testset] depth=2 seconds=49.3 compile=39.1 name=Ohmic helical decay, heat, force and restart (8,) Float32
+[testset] depth=2 seconds=29.1 compile=19.1 name=Ohmic helical decay, heat, force and restart (8, 2) Float32
+[testset] depth=2 seconds=36.6 compile=23.8 name=Ohmic helical decay, heat, force and restart (8, 2, 2) Float64
+[testset] depth=2 seconds=6.0 compile=5.6 name=Late pressure rejection and changed-count continuation Float32
+[testset] depth=2 seconds=17.3 compile=9.4 name=Late pressure rejection and changed-count continuation Float64
+[testset] depth=2 seconds=19.7 compile=11.7 name=Oblique advection and pressure history Float32
+[testset] depth=2 seconds=2.4 compile=1.8 name=Oblique advection and pressure history Float64
+[testset] depth=2 seconds=2.5 compile=2.3 name=Balanced pressure retains the Ohmic field Float32
+[testset] depth=2 seconds=10.7 compile=7.0 name=Balanced pressure retains the Ohmic field Float64
+[testset] depth=2 seconds=1.1 compile=0.1 name=Accumulated Joule work Float32
+[testset] depth=2 seconds=1.2 compile=0.1 name=Accumulated Joule work Float64
+[testset] depth=2 seconds=1.6 compile=1.1 name=Finite kick beneath the resistive field Float32
+[testset] depth=2 seconds=5.4 compile=1.7 name=Finite kick beneath the resistive field Float64
+[testset] depth=3 seconds=3.6 compile=3.4 name=Reinitialize a pre-recoil record Float32
+[testset] depth=3 seconds=5.5 compile=4.4 name=Reinitialize a pre-recoil record Float64
+[testset] depth=2 seconds=11.3 compile=8.6 name=Carry and force policy
+[testset] depth=3 seconds=1.1 compile=0.8 name=Transverse Hall balance Float32 0 true
+[testset] depth=3 seconds=1.2 compile=0.8 name=Transverse Hall balance Float64 0 true
+[testset] depth=2 seconds=3.6 compile=2.3 name=Hall balance
+[testset] depth=3 seconds=1.0 compile=0.9 name=Magnetic mode beneath uniform flow Float32
+[testset] depth=3 seconds=8.4 compile=6.7 name=Weak prescribed force Float32
+[testset] depth=3 seconds=9.9 compile=7.8 name=Weak prescribed force Float64
+[testset] depth=2 seconds=20.7 compile=16.3 name=Weak forces and constant transverse backgrounds
+[testset] depth=2 seconds=12.2 compile=7.9 name=Species recoil under a common current Float32 NGP() nothing
+[testset] depth=2 seconds=8.8 compile=7.3 name=Species recoil under a common current Float32 CIC() compensated
+[testset] depth=2 seconds=12.4 compile=8.0 name=Species recoil under a common current Float64 NGP() nothing
+[testset] depth=2 seconds=17.1 compile=13.5 name=Species recoil under a common current Float64 CIC() nothing
+[testset] depth=2 seconds=1.5 compile=0.4 name=Species recoil under a common current Float64 TSC() nothing
+[testset] depth=2 seconds=3.7 compile=3.7 name=Specialized D1 transverse Hall kick CIC()
+[testset] depth=2 seconds=6.1 compile=3.9 name=Pressure beneath opposing ion drag and bulk motion Float32
+[testset] depth=2 seconds=6.1 compile=3.9 name=Pressure beneath opposing ion drag and bulk motion Float64
+[testset] depth=2 seconds=1.8 compile=1.1 name=Frozen magnetic maxima Float32
+[testset] depth=2 seconds=2.0 compile=1.2 name=Frozen magnetic maxima Float64
+[testset] depth=1 seconds=355.7 compile=230.1 name=device/cuda_cartesian_transport.jl
+[testset] depth=0 seconds=356.0 compile=230.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  938    938  5m56.0s
+exit = 0

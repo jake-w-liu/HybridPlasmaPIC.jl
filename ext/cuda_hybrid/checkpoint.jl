@@ -77,6 +77,9 @@ function _ch_host_friction(f, st)
     return arrays
 end
 
+_ch_recoil_configuration(st, config, direct) =
+    direct && _ch_dissipative(st.model) ? (; config..., recoil = :direct_ideal) : config
+
 function _ch_host_state(s, st; cyclic = false)
     dissipative = _ch_dissipative(st.model)
     rubbing = !iszero(_ch_friction_count(st.model, length(st.scalars)))
@@ -94,7 +97,15 @@ function _ch_host_state(s, st; cyclic = false)
     else
         legacy ? _CH_LEGACY_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
     end
+    direct =
+        dissipative &&
+        s isa NamedTuple &&
+        get(s, :configuration, nothing) isa NamedTuple &&
+        haskey(s.configuration, :recoil)
+    direct && (expected = (expected..., :Eforce))
     _ch_keys(s, expected)
+    old_fft = _ch_saved_fourier(s)
+    direct && old_fft && throw(ArgumentError("CUDA hybrid direct recoil requires Fourier policy"))
     closure = st.model.closure
     polytropic = closure isa _CH.PolytropicElectrons{Float64}
     schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st)
@@ -106,7 +117,7 @@ function _ch_host_state(s, st; cyclic = false)
     legacy ||
         s.interval_policy === _CH_INTERVAL_POLICY ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint interval policy"))
-    configuration = _ch_fft_configuration(st, _ch_saved_fourier(s))
+    configuration = _ch_recoil_configuration(st, _ch_fft_configuration(st, old_fft), direct)
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("CUDA hybrid checkpoint fixed configuration must match"))
     metadata = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
@@ -203,6 +214,13 @@ function _ch_host_state(s, st; cyclic = false)
             throw(ArgumentError("CUDA hybrid checkpoint axial field differs from its frozen rates"))
     end
     append!(arrays, physical)
+    if direct
+        s.Eforce isa NTuple{3,Vector{Float64}} ||
+            throw(ArgumentError("invalid CUDA hybrid ideal force"))
+        foreach(a -> _ch_host_vector(a, Float64, n), s.Eforce)
+        _ch_host_supported(s.Eforce)
+        append!(arrays, s.Eforce)
+    end
     rubbing && append!(arrays, _ch_host_friction(s.friction, st))
     thermal && _cht_admit_history(s, st, arrays)
     cgl && _chg_admit_checkpoint(s, st, arrays)
@@ -355,7 +373,11 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
             a <= b || _ch_flag!(status, 5, i, 1)
             # Count occupied populations while the positive charge sums
             # are available. The unprimed velocity replay uses this grid.
-            b > 0 && (bounds.active[i] = min(2, bounds.active[i] + one(q)))
+            if b > 0
+                bounds.common[i] =
+                    iszero(bounds.active[i]) ? q : _ch_common_charge(bounds.common[i], q)
+                bounds.active[i] = min(2, bounds.active[i] + one(q))
+            end
             bounds.n[1][i] = CUDA.add_rn(bounds.n[1][i], a)
             bounds.n[2][i] = CUDA.add_rn(bounds.n[2][i], b)
             l, h = _ch_replay_product(status, i, 1, a, b, ratio)
@@ -367,6 +389,7 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
                     iszero(s) || _ch_flag!(status, 5, i, c + 1)
                     continue
                 end
+                bounds.spread[c][i] = max(bounds.spread[c][i], abs(s))
                 # _ch_mix_friction! saves round(n*v) but accumulates
                 # round(charge*v). Neighbors of the saved slip bracket
                 # n*v even when the product rounded to zero.
@@ -383,7 +406,7 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
     return nothing
 end
 
-function _ch_check_friction!(status, bounds, n, field, part, ratio, count)
+function _ch_check_friction!(status, bounds, n, field, part, ratio, charge, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -394,31 +417,61 @@ function _ch_check_friction!(status, bounds, n, field, part, ratio, count)
             _ch_supported(numerator) && numerator > 0 || _ch_flag!(status, 5, i, 2)
             lo = CUDA.div_rn(numerator, bounds.total[2][i])
             hi = CUDA.div_rn(numerator, bounds.total[1][i])
-            lo <= part[i] <= hi || _ch_flag!(status, 5, i, 2)
+            common = !bounds.legacy && bounds.active[i] == 2 && bounds.common[i] > 0
+            unit = common && bounds.common[i] == charge
+            (unit ? isone(part[i]) : lo <= part[i] <= hi) || _ch_flag!(status, 5, i, 2)
             for c = 1:3
-                bounds.field[1][c][i] <= field[c][i] <= bounds.field[2][c][i] ||
-                    _ch_flag!(status, 5, i, c + 2)
+                left, right = bounds.field[1][c][i], bounds.field[2][c][i]
+                valid = left <= field[c][i] <= right
+                if common
+                    # G is exactly zero, but the saved slips use rounded
+                    # species and bulk velocities. Their weighted residual
+                    # can be O(eps*n*|u|) even for a much smaller drift.
+                    bulk = CUDA.mul_rn(bounds.scale, Float64(n[i]))
+                    radius = CUDA.add_rn(
+                        CUDA.mul_rn(bulk, abs(Float64(bounds.ui[c][i]))),
+                        CUDA.mul_rn(bounds.scale, Float64(bounds.spread[c][i])),
+                    )
+                    valid = iszero(field[c][i]) && left <= radius && right >= -radius
+                end
+                valid || _ch_flag!(status, 5, i, c + 2)
             end
         end
     end
     return nothing
 end
 
-function _ch_replay_charges!(st, species, f)
+function _ch_replay_charges!(st, species, f, legacy = st.legacy_recoil)
     dx = only(st.g.dx)
     f.friction === nothing && return _ch_replay_density!(st, species, f, dx)
-    return _ch_replay_friction!(st, species, f, dx, _ch_charge_ratios(st.scalars))
+    return _ch_replay_friction!(st, species, f, dx, _ch_charge_ratios(st.scalars), legacy)
 end
 
-function _ch_replay_friction!(st, species, f, volume, ratios)
+function _ch_replay_friction!(st, species, f, volume, ratios, legacy)
     w, friction = st.work, f.friction
     bounds = (
         n = (w.frozen_n, w.frozen_ui[1]),
         total = (w.frozen_ui[2], w.frozen_ui[3]),
         field = (w.rates[1], w.rates[2]),
         active = w.pe,
+        common = w.ninv,
+        spread = w.rates[3],
+        ui = f.ui,
+        legacy = legacy,
+        # Summing k densities and fluxes costs O(k*eps) relative to
+        # their unsigned sums. For common q the absolute flux is bounded
+        # by n*|u| + max|w_s| before rounding. Include the divisions,
+        # share and slip products as in the initial velocity replay.
+        scale = 8.0 * (length(species) + 2) * eps(eltype(f.n)),
     )
-    for a in (bounds.n..., bounds.total..., bounds.field[1]..., bounds.field[2]..., bounds.active)
+    for a in (
+        bounds.n...,
+        bounds.total...,
+        bounds.field[1]...,
+        bounds.field[2]...,
+        bounds.active,
+        bounds.spread...,
+    )
         fill!(a, 0.0)
     end
     label = "checkpoint species friction replay"
@@ -443,16 +496,28 @@ function _ch_replay_friction!(st, species, f, volume, ratios)
             delta,
         )
     end
-    for (part, ratio) in zip(friction.parts, ratios)
-        _ch_enqueue!(st, label, _ch_check_friction!, nx, bounds, f.n, friction.field, part, ratio)
+    for (part, ratio, ps) in zip(friction.parts, ratios, species)
+        _ch_enqueue!(
+            st,
+            label,
+            _ch_check_friction!,
+            nx,
+            bounds,
+            f.n,
+            friction.field,
+            part,
+            ratio,
+            ps.q,
+        )
     end
     _ch_status!(st.status, st.stream, label)
 end
 
 # Check the carried force before writing a file, as well as before using
 # it on restore. All temporary fields belong to the private workspace.
-function _ch_replay_force!(st, f, B = f.B)
+function _ch_replay_force!(st, f, B = f.B, legacy = st.legacy_recoil)
     w, n = st.work, length(f.n)
+    force = legacy || f.Eforce === nothing ? nothing : w.trial
     if st.cgl !== nothing
         stage = st.cgl.stage
         _chg_density_inverse!(st, w.ninv, f.n)
@@ -473,7 +538,7 @@ function _ch_replay_force!(st, f, B = f.B)
             _cht_check_direction!(st, B)
             _cht_pressure_prepare!(st, w.pe, w.gradp, w.ninv, f.n)
         end
-        _ch_constitutive!(st, w.E, w.J, B, f.ui, w.gradp, w.ninv, f.friction)
+        _ch_constitutive!(st, w.E, w.J, B, f.ui, w.gradp, w.ninv, f.friction, force, legacy)
     end
     _ch_launch!(
         st,
@@ -493,6 +558,9 @@ function _ch_replay_force!(st, f, B = f.B)
         f.E,
         f.J,
     )
+    if force !== nothing
+        _ch_launch!(st, "ideal force replay", _cye_replay_fields!, n, force, f.Eforce)
+    end
 end
 
 function _CH._checkpoint_state(st::_ResidentCUDAHybrid, species::AbstractVector)
@@ -529,7 +597,7 @@ function _ch_restore_particles(records)
     ]
 end
 
-function _ch_restore_fields(f, saved = nothing)
+function _ch_restore_fields(f, saved, force)
     friction = if saved === nothing
         nothing
     else
@@ -550,6 +618,7 @@ function _ch_restore_fields(f, saved = nothing)
         map(_ch_device_vector, f.gradp),
         _ch_device_vector(f.ninv),
         friction,
+        force,
     )
 end
 
@@ -570,12 +639,20 @@ function _ch_restore_core!(st, species, s, cyclic_B)
         end
         _ch_device_metadata(st)
         particles = _ch_restore_particles(saved.species)
-        fields = _ch_restore_fields(saved.fields, get(saved, :friction, nothing))
+        force = if haskey(saved, :Eforce)
+            map(_ch_device_vector, saved.Eforce)
+        elseif _ch_dissipative(st.model)
+            # A later init! starts a direct trajectory with the same workspace.
+            ntuple(_ -> fill!(_ch_float(length(saved.fields.n)), 0.0), 3)
+        end
+        fields = _ch_restore_fields(saved.fields, get(saved, :friction, nothing), force)
+        old = _ch_dissipative(st.model) && !haskey(saved.configuration, :recoil)
         counts = Int[length(ps.weight) for ps in particles]
         motion = _CUDAHybridMotion[_ch_motion(n) for n in counts]
         arrays = Any[
             _ch_owned(st)...,
             _ch_field_arrays(fields)...,
+            something(fields.Eforce, ())...,
             _ch_friction_storage(fields.friction)...,
         ]
         for ps in particles
@@ -587,7 +664,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
         _ch_independent(arrays)
         _ch_values(st, particles)
         _ch_fields_values(st, fields)
-        _ch_replay_charges!(st, particles, fields)
+        _ch_replay_charges!(st, particles, fields, old)
         saved.primed || _ch_replay_initial_velocity!(st, particles, fields, only(st.g.dx))
         if st.thermal === nothing && st.cgl === nothing
             if cyclic_B !== nothing
@@ -596,7 +673,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
                     isequal(map(Array, fields.ui), saved.fields.ui) ||
                     throw(ArgumentError("CUDA CAM-CL restored predictor moments differ"))
             end
-            _ch_replay_force!(st, fields, something(cyclic_B, fields.B))
+            _ch_replay_force!(st, fields, something(cyclic_B, fields.B), old)
         end
         thermal_history = st.thermal === nothing ? nothing : _cht_replay!(st, saved, fields)
         cgl_update = st.cgl === nothing ? nothing : _chg_replay!(st, saved, fields)
@@ -617,6 +694,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
             cgl_update,
         )
     end
+    st.legacy_recoil = _ch_dissipative(st.model) && !haskey(s.configuration, :recoil)
     st.fourier.legacy[] = legacy
     return _ch_commit!(st, prepared...)
 end

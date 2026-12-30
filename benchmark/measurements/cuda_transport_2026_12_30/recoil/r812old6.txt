@@ -1,0 +1,87 @@
+Pressure rate Float32: Test Failed at <scratch>\r812probe.jl:22
+  Expression: only(Array(out)) == -k * d
+   Evaluated: 0.0f0 == -7.3145906f-10
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r812probe.jl:11
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r812probe.jl:11 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r812probe.jl:22 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+Pressure rate Float64: Test Failed at <scratch>\r812probe.jl:22
+  Expression: only(Array(out)) == -k * d
+   Evaluated: 0.0 == -6.812243160173109e-19
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r812probe.jl:11
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r812probe.jl:11 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r812probe.jl:22 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T = Float32
+map(extrema, s.opening.ui) = ((1.0f0, 1.0f0), (9.313226f-10, 9.313226f-10), (-1.0f0, -1.0f0))
+map(extrema, s.fields.B) = ((0.0f0, 0.0f0), (0.0f0, 0.0f0), (0.0f0, 0.0f0))
+s.pressure_error[1] = 0.0
+expected = -9.143241719300477e-11
+
+Oblique pressure Float32: Test Failed at <scratch>\r812probe.jl:58
+  Expression: ≈(s.pressure_error[1], expected, rtol = 4 * eps(Float64))
+   Evaluated: 0.0 ≈ -9.143241719300477e-11 (rtol=8.881784197001252e-16)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r812probe.jl:11
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r812probe.jl:24 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r812probe.jl:58 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+T = Float64
+map(extrema, s.opening.ui) = ((1.0, 1.0), (8.673617379884035e-19, 8.673617379884035e-19), (-1.0, -1.0))
+map(extrema, s.fields.B) = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+s.pressure_error[1] = 0.0
+expected = -8.515303950216386e-20
+
+Oblique pressure Float64: Test Failed at <scratch>\r812probe.jl:58
+  Expression: ≈(s.pressure_error[1], expected, rtol = 4 * eps(Float64))
+   Evaluated: 0.0 ≈ -8.515303950216386e-20 (rtol=8.881784197001252e-16)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r812probe.jl:11
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <scratch>\r812probe.jl:24 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r812probe.jl:58 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                | Pass  Fail  Total   Time
+Advection under cancellation |   14     4     18  54.8s
+  Pressure rate Float32      |    1     1      2  16.6s
+  Pressure rate Float64      |    1     1      2   0.4s
+  Oblique pressure Float32   |    6     1      7  21.2s
+  Oblique pressure Float64   |    6     1      7  16.5s
+RNG of the outermost testset: Random.Xoshiro(0xe2c0bf2bb1918f51, 0x54e004560520a130, 0xfd88918dbc07f6c1, 0x4390db05099d2cec, 0xae01a115b0677f1a)
+ERROR: LoadError: Some tests did not pass: 14 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r812probe.jl:10
+exit = 1

@@ -1,0 +1,31 @@
+T = Float32
+o.fields.n[1] = 3.0f0
+(o.fields.J[1])[1] = 1.5707964f0
+(o.fields.J[2])[1] = 0.0f0
+(o.fields.ui[2])[1] = 0.7853982f0
+(o.fields.gradp[1])[1] = 2.1943771f-9
+(o.friction.parts[1])[1] = 0.5f0
+((o.friction.slips[1])[1])[1] = 0.0f0
+(o.friction.field[1])[1] = 0.0f0
+(o.Eforce[1])[1] = -0.7853982f0
+expected = -5.714524f-12
+((s.species[1]).v[1])[1] = 0.0f0
+
+Weak pressure below cancellation of ion drag and bulk motion Float32: Test Failed at <scratch>\r808pressure.jl:45
+  Expression: ≈(((s.species[1]).v[1])[1], expected, rtol = 4 * eps(T))
+   Evaluated: 0.0f0 ≈ -5.714524f-12 (rtol=4.7683716e-7)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r808pressure.jl:2072
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [3] macro expansion
+     @ <scratch>\r808pressure.jl:45 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                                        | Pass  Fail  Total   Time
+Weak pressure below cancellation of ion drag and bulk motion Float32 |    7     1      8  25.9s
+RNG of the outermost testset: Random.Xoshiro(0xafeef686f5bf39be, 0x0f690a551d6daa46, 0x4116d4e759e84815, 0x5a2c00188f761aa1, 0x9ad03eb6fbcc5b60)
+ERROR: LoadError: Some tests did not pass: 7 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r808pressure.jl:10
+exit = 1

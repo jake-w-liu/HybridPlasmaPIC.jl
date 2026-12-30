@@ -118,6 +118,13 @@ uses schemas 20–38. Raw and archived D1 and D3 TSC free streams passed
 [bidirectional continuation](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/README.md#transport-and-restart)
 between CUDA.jl 6.4.1 and 6.6.0 with changed particle counts.
 
+For dissipative prescribed pressure, both CUDA hybrid families now
+store `configuration.recoil = :direct_ideal` and `Eforce`. The reader
+replays the ideal field, including for charge-weighted mixtures. Older
+records without these entries retain the historical ion subtraction
+through further steps and saves. Successful reinitialization selects
+the [direct force](CUDA_CARTESIAN_HYBRID.md#resistive-induction-and-ion-recoil).
+
 [Cartesian electron transport](CUDA_CARTESIAN_HYBRID.md#ohmic-electron-heating)
 uses schemas 39 and 40 for η = 0 and η > 0, or 41 and 42 with
 compensated coordinates. All four require the Fourier arithmetic tag.

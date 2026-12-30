@@ -70,8 +70,9 @@ It does not replace the public pressure test.
   found pressure carry cancellation even with a nonzero weighted sum,
   and accepted missing arithmetic tags. [The Hall probe](probe_hall.jl)
   showed a lost term in J × B. r774 records the failures. r779 covers
-  those three corrections. The separate weak species friction and
-  specialized D1 force failures in r774 still require their own fixes.
+  those three corrections. [Direct ion recoil](recoil/README.md)
+  covers the separate weak species friction and specialized D1 force
+  failures in r774. The original coarse heat discrepancies remain.
 
 ## Reproduction
 
