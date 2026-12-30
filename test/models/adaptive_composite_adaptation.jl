@@ -32,6 +32,20 @@ end
     @test_throws message step!(st, species, 0)
 end
 
+@testset "The saved drift and field determine the final kick" begin
+    st, species = model((:periodic, :periodic))
+    step!(st, species, 1 / 16)
+    @test !iszero(species[1].v[1][1])
+    # A reversal preserves speed, position, field and the work ledger.
+    flip(path...) = put(-, path..., :species, 1, :v, 1, 1)
+    message = "final kick differs from the saved velocity"
+    check_damage((st, species), message => flip(:current))
+    mesh = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),); periodic = true)
+    regrid!(st, species, mesh)
+    # Editing both records preserves the agreement of the two particle lists.
+    check_damage((st, species), message => flip(:current) ∘ flip(:history, :state))
+end
+
 @testset "Adaptation splits the cell of a charge and joins cells in a smooth field" begin
     # The mean field has the second difference 0.26 in the cell of the unit charge at (5/4, 5/4)
     # and at most 0.19 in the others.

@@ -79,3 +79,21 @@ following step and 41.607 to 22.872 MB in diagnostics. Build used
 The [initial two suites](r822adapt.txt) and [five profile suites](r822profiles.txt)
 passed 465 and 1,495 assertions. The [two suites after the retained
 tree check](r833adapt.txt) passed 471.
+
+## Endpoint velocity after a remesh or physical step
+
+With a stored drift, the saved half velocity, closing potential and
+prescribed second half of the field interval determine the spatial
+velocity. On a zero-field pair moving together, changing the sign of
+one final velocity preserves kinetic energy, charge and the entire
+drift. The next x position then becomes 16/64 instead of 18/64.
+Restore now repeats the final electric kick for each represented drift
+in current, retained and pre-transition states. It does not add a
+gather to ordinary stepping. A historical state without a drift has
+no half velocity to use. A 2D path likewise carries no third component.
+
+Run [kick.jl](kick.jl) or the [preceding topology probe](retained.jl)
+on its own with the Julia options above. The sign probe found
+[four failures](r835prior.txt) across both precisions. The revised
+reader passed [all 14 checks](r835after.txt) and the
+[seven related suites](r835adapt.txt) passed 1,971.

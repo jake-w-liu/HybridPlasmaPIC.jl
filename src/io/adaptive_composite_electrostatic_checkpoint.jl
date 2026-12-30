@@ -294,6 +294,33 @@ function _ace_prepare_payload(
     _ace_physical_values(st, state, source; flux, corners)
     return state
 end
+# A represented drift fixes the spatial velocity just before the final
+# kick. Its endpoint field and the prescribed interval determine the rest.
+function _ace_replay_final_kick(st, state::_AdaptiveCompositePhysical{D}) where {D}
+    report, path = state.step_report, state.transport
+    (report === nothing || path === nothing) && return nothing
+    raw = _acq_raw_potential(state.operator, state.phi)
+    positions = ntuple(d -> [ps.x[d] for ps in state.species], Val(D))
+    gather = _CompositeGather(state.mesh, raw, st.clouds, positions)
+    interval = _ace_harmonic_window(st.harmonic_field, report.step_before, report.dt)
+    uniform = map(_PreparedRational, _ace_harmonic_pad(interval.second))
+    half = _PreparedRational(_exact_rational(report.dt) / 2)
+    nearest = _boris_accuracy_mode()
+    for (s, ps) in enumerate(state.species)
+        factor = _PreparedRational(_boris_exact_factor(_validated_boris_factor(ps)))
+        for p in eachindex(ps.weight)
+            _acc_gather!(gather, ntuple(d -> ps.x[d][p], Val(D)))
+            # In 2D the out-of-plane component has no electric force.
+            before = ntuple(d -> d <= D ? path.half_velocity[s][d][p] : ps.v[d][p], Val(3))
+            after = _ace_half_kick(gather, before, factor, half, uniform, nearest)
+            all(d -> isequal(after[d], ps.v[d][p]), 1:D) || throw(
+                ArgumentError("adaptive composite final kick differs from the saved velocity"),
+            )
+        end
+    end
+    return nothing
+end
+
 function _ace_validate_history(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     history,
@@ -345,6 +372,7 @@ function _ace_validate_history(
     end
     previous = _ace_prepare_payload(st, history.state, history_flux; corners, material)
     _ace_step_report(st, previous, t, n, h, et, en; flux = history_flux, corners)
+    _ace_replay_final_kick(st, previous)
     _ace_species_equal(previous.species, current.species) || throw(
         ArgumentError(
             "adaptive composite retained ending particles differ from unchanged current particles",
@@ -432,6 +460,7 @@ function _ace_prepare_transition_before(
             throw(ArgumentError("adaptive composite initial transition contains transport"))
     else
         _ace_step_report(st, before_state, t, n, h, zero(T), 0; flux = old_flux, corners)
+        _ace_replay_final_kick(st, before_state)
         isequal(before_state.step_report.time_before, _fixed_step_replayed_time(h, n - 1)) ||
             throw(ArgumentError("adaptive composite saved pre-transition step starts off clock"))
     end
@@ -1010,6 +1039,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     # Incoming receipts must establish the previous topology independently
     # of any metadata retained by the destination's live stepper.
     _ace_phase_check(st, current, saved.history, phase; corners, previous_shape = nothing)
+    _ace_replay_final_kick(st, current)
     mode === :static_regrid && _ace_replay_static_regrid(st, phase, saved.regrid_witness)
     series_mode && _ace_replay_neumann_series(st, current, phase, saved.history)
     material_series && _ace_replay_material_series(st, current, phase, saved.history)

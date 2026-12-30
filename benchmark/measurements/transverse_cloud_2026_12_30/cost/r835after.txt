@@ -1,0 +1,3 @@
+Test Summary:                                                   | Pass  Total   Time
+A final kick cannot reverse a particle in a zero electric field |   14     14  49.7s
+exit = 0

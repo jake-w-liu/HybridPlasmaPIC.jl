@@ -1,0 +1,83 @@
+A final kick cannot reverse a particle in a zero electric field: Test Failed at <scratch>\r835kick.jl:32
+  Expression: load_checkpoint!(dest, particles, damaged)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r835kick.jl:32
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r835kick.jl:16
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r835kick.jl:16 [inlined]
+
+A final kick cannot reverse a particle in a zero electric field: Test Failed at <scratch>\r835kick.jl:33
+  Expression: iszero(dest.step) && ((particles[1]).v[1])[1] == T(1 / 4)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r835kick.jl:33
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r835kick.jl:16
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r835kick.jl:16 [inlined]
+(T = Float64, altered_position = 0.25, expected = 0.28125)
+
+A final kick cannot reverse a particle in a zero electric field: Test Failed at <scratch>\r835kick.jl:32
+  Expression: load_checkpoint!(dest, particles, damaged)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r835kick.jl:32
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r835kick.jl:16
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r835kick.jl:16 [inlined]
+
+A final kick cannot reverse a particle in a zero electric field: Test Failed at <scratch>\r835kick.jl:33
+  Expression: iszero(dest.step) && ((particles[1]).v[1])[1] == T(1 / 4)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r835kick.jl:33
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r835kick.jl:16
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r835kick.jl:16 [inlined]
+(T = Float32, altered_position = 0.25f0, expected = 0.28125f0)
+Test Summary:                                                   | Pass  Fail  Total   Time
+A final kick cannot reverse a particle in a zero electric field |   10     4     14  51.3s
+RNG of the outermost testset: Random.Xoshiro(0xbbc65381ae193ef1, 0x86ffd23a85b1c295, 0xad1a6c48d6da2d71, 0x477ccdb14d603610, 0xa6b387768f12e455)
+ERROR: LoadError: Some tests did not pass: 10 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r835kick.jl:15
+exit = 1

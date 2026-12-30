@@ -3156,6 +3156,11 @@ same-clock remesh must name the preceding physical tree even if
 another tree has the same counts. A public test went from eight
 failures to 17 passes. The two adaptive suites passed 471 checks.
 
+Flipping a saved velocity used to reverse a force-free particle on
+the next step without changing the energy. [Repeating the final
+electric kick](../benchmark/measurements/transverse_cloud_2026_12_30/cost/README.md#endpoint-velocity-after-a-remesh-or-physical-step)
+detects this in both precisions. Seven adaptive suites passed 1,971 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
