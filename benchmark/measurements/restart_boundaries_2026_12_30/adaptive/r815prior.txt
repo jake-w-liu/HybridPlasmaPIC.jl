@@ -1,0 +1,55 @@
+Test and failure excerpts (stacks and large values omitted)
+A cold solve and the first step constrain the work history: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: does not match original represented field
+  No exception thrown
+A cold solve and the first step constrain the work history: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.current.last_solve_report.iterations"])
+A cold solve and the first step constrain the work history: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: first step differs from its cumulative defects
+  No exception thrown
+A cold solve and the first step constrain the work history: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.field_defect", "value.1.kick_defect"])
+A cold solve and the first step constrain the work history: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: first step differs from its cumulative defects
+  No exception thrown
+A cold solve and the first step constrain the work history: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.field_defect", "value.1.kick_defect"])
+A cold solve and the first step constrain the work history: Test Failed at <scratch>\r814-src\test\models\focused_adaptive_composite_adaptation.jl:32
+  Expression: step!(st, species, 0)
+    Expected: first step differs from its cumulative defects
+  No exception thrown
+The first regrid accounts for all mesh work on a torus: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: differs from its signed mesh ledger
+  No exception thrown
+The first regrid accounts for all mesh work on a torus: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.last_regrid_report.field_before", "value.1.last_regrid_report.mesh_work"])
+The first regrid accounts for all mesh work on a torus: Test Failed at <scratch>\r814-src\test\models\focused_adaptive_composite_adaptation.jl:45
+  Expression: st.last_regrid_report.mesh_work == st.mesh_work
+   Evaluated: -15576890575604482961621502274559207//15576890575604482885591488987660288 == -76030013286898919//15576890575604482885591488987660288
+The first regrid accounts for all mesh work on a torus: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: differs from its signed mesh ledger
+  No exception thrown
+The first regrid accounts for all mesh work on a torus: Test Failed at <scratch>\r814-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.last_regrid_report.field_before", "value.1.last_regrid_report.mesh_work"])
+A material diagnostic owns its profiles: Test Failed at <scratch>\r814-src\test\models\focused_adaptive_yee_empic.jl:18
+  Expression: (diagnose(model)).constitutive == expected
+A material diagnostic owns its profiles: Test Failed at <scratch>\r814-src\test\models\focused_adaptive_yee_empic.jl:18
+  Expression: (diagnose(model)).constitutive == expected
+Test Summary:                                                | Pass  Fail  Total   Time
+Adaptive endpoint and diagnostic ownership                   |    3    14     17  49.9s
+  A cold solve and the first step constrain the work history |    1     7      8  28.8s
+  The first regrid accounts for all mesh work on a torus     |    2     5      7   1.2s
+  A material diagnostic owns its profiles                    |          2      2  19.7s
+RNG of the outermost testset: Random.Xoshiro(0xfe1e30a11a8fa1a5, 0xf08d351264226576, 0x5ad4baf768b262bd, 0x95fa36e6e682fffc, 0xafc4f6fda007bf9c)
+ERROR: LoadError: Some tests did not pass: 3 passed, 14 failed, 0 errored, 0 broken.
+exit = 1

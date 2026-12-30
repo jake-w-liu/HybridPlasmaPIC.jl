@@ -3092,6 +3092,12 @@ kinetic budget. Raw and archive continuation and atomic failure
 passed in both precisions. The registered ion and Raycon suites
 passed 820 checks.
 
+The [adaptive checks](../benchmark/measurements/restart_boundaries_2026_12_30/adaptive/README.md) reproduced altered
+first-step and first-regrid ledgers, a cold solve with a false
+iteration count and live multirate material profiles escaping through
+diagnostics. All 17 focused checks and 918 checks across the four
+registered files passed after the changes.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

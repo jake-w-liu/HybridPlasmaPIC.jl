@@ -1442,7 +1442,9 @@ function _ace_ready(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::Abstrac
         _ace_species_equal(species, state.species) ||
         throw(ArgumentError("adaptive composite physical/source values changed; call init!"))
     source = _ace_physical_values(st, state)
-    _ace_phase_check(st, state, st._history, _ace_phase(st); source)
+    phase = _ace_phase(st)
+    _ace_phase_check(st, state, st._history, phase; source)
+    _ace_checkpoint_chronology(phase, state, st._history)
     return source
 end
 function _ace_prepared(
@@ -2526,6 +2528,9 @@ function _ace_regrid_report_check(
         r.mesh_work == r.field_after - r.field_before &&
         r.kinetic_before == r.kinetic_after ||
         throw(ArgumentError("adaptive composite mesh-work receipt differs"))
+    if r.regrid == 1 && r.mesh_work != phase.mesh_work
+        throw(ArgumentError("adaptive composite first remesh differs from its signed mesh ledger"))
+    end
     _ace_selection_check(r.selection, T)
     if r.selection.kind === :multilevel_curvature
         r.selection.max_level >= maximum(first, state.mesh.addresses) &&

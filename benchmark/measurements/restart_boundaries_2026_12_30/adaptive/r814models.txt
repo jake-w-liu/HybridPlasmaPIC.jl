@@ -1,0 +1,58 @@
+[testset] depth=2 seconds=27.0 compile=26.9 name=A cold solve and the first step constrain the work history
+[testset] depth=2 seconds=11.0 compile=10.1 name=Adaptation splits the cell of a charge and joins cells in a smooth field
+[testset] depth=2 seconds=1.1 compile=1.0 name=The first regrid accounts for all mesh work on a torus
+[testset] depth=2 seconds=2.0 compile=1.9 name=Invalid options and particles are refused
+[testset] depth=2 seconds=5.2 compile=4.2 name=A failed operation changes nothing, and changes from outside are noticed
+[testset] depth=1 seconds=46.5 compile=44.3 name=models/adaptive_composite_adaptation.jl
+[testset] depth=2 seconds=5.6 compile=5.3 name=Exact motion between grounded and grounded walls
+[testset] depth=2 seconds=2.0 compile=1.7 name=Exact motion between grounded and periodic walls
+[testset] depth=2 seconds=1.1 compile=0.7 name=Exact motion between grounded and insulated walls
+[testset] depth=2 seconds=1.6 compile=1.2 name=Exact motion between periodic and periodic walls
+[testset] depth=2 seconds=1.2 compile=0.7 name=Exact motion between periodic and insulated walls
+[testset] depth=2 seconds=21.5 compile=21.2 name=Exact motion between insulated and insulated walls
+[testset] depth=2 seconds=3.6 compile=3.4 name=The walls and the material cannot change under a prescribed uniform field
+[testset] depth=1 seconds=36.9 compile=34.5 name=models/adaptive_composite_electrostatic.jl
+[testset] depth=2 seconds=28.3 compile=27.6 name=A marker follows the Boris path, macro step = nothing
+[testset] depth=2 seconds=1.4 compile=0.8 name=A marker follows the Boris path, macro step = 0.015625
+[testset] depth=2 seconds=2.9 compile=1.6 name=A material diagnostic owns its profiles
+[testset] depth=2 seconds=2.1 compile=0.9 name=Particles keep charge and current consistent, vacuum
+[testset] depth=2 seconds=1.4 compile=0.2 name=Particles keep charge and current consistent, diagonal medium
+[testset] depth=2 seconds=2.2 compile=1.3 name=A group of steps equals single steps, vacuum
+[testset] depth=2 seconds=1.2 compile=0.5 name=A group of steps equals single steps, layers
+[testset] depth=2 seconds=4.2 compile=1.9 name=A new mesh keeps particles, charge and energy, vacuum
+[testset] depth=2 seconds=2.2 compile=0.2 name=A new mesh keeps particles, charge and energy, layers
+[testset] depth=2 seconds=13.6 compile=6.6 name=The mesh follows the oscillation of the fields
+[testset] depth=2 seconds=3.5 compile=0.6 name=A refused call leaves the model as it is
+[testset] depth=2 seconds=2.1 compile=0.5 name=Invalid input
+[testset] depth=1 seconds=68.9 compile=43.8 name=models/adaptive_yee_empic.jl
+[testset] depth=2 seconds=1.8 compile=1.3 name=Restart, specular walls
+[testset] depth=2 seconds=1.4 compile=1.0 name=Restart, restitution walls
+[testset] depth=2 seconds=1.8 compile=1.1 name=Restart, thermal walls
+[testset] depth=2 seconds=2.0 compile=1.5 name=Restart, capture walls
+[testset] depth=2 seconds=1.5 compile=0.8 name=Restart, drifting walls
+[testset] depth=2 seconds=2.9 compile=2.2 name=Restart, open walls
+[testset] depth=2 seconds=3.6 compile=3.2 name=Restart, inflow walls
+[testset] depth=2 seconds=1.3 compile=0.9 name=Restart, pulsed walls
+[testset] depth=2 seconds=1.4 compile=0.8 name=Restart, patched walls
+[testset] depth=2 seconds=1.5 compile=1.0 name=Restart, heated walls
+[testset] depth=2 seconds=1.6 compile=0.9 name=Restart, shifted walls
+[testset] depth=2 seconds=1.6 compile=1.2 name=Restart, passive walls
+[testset] depth=2 seconds=1.4 compile=0.7 name=Restart, sheath walls
+[testset] depth=2 seconds=1.1 compile=0.7 name=Restart, finite walls
+[testset] depth=2 seconds=1.4 compile=0.8 name=Restart, rough walls
+[testset] depth=2 seconds=4.7 compile=0.5 name=Restart on a new mesh, no walls
+[testset] depth=2 seconds=2.2 compile=0.7 name=Restart on a new mesh, thermal
+[testset] depth=2 seconds=2.1 compile=0.6 name=Restart on a new mesh, open
+[testset] depth=2 seconds=4.7 compile=1.0 name=Restart on a new mesh, conducting
+[testset] depth=2 seconds=1.6 compile=0.5 name=Restart with two rates, no walls
+[testset] depth=2 seconds=15.3 compile=1.5 name=Restart with two rates, specular
+[testset] depth=2 seconds=15.5 compile=1.5 name=Restart with two rates, thermal
+[testset] depth=2 seconds=1.1 compile=0.3 name=Restart with two rates, sheath
+[testset] depth=2 seconds=1.4 compile=0.3 name=Restart with two rates, rough
+[testset] depth=2 seconds=1.1 compile=0.6 name=A record of another model
+[testset] depth=2 seconds=1.8 compile=0.5 name=Damaged records
+[testset] depth=1 seconds=79.7 compile=26.9 name=models/adaptive_yee_empic_restart.jl
+[testset] depth=0 seconds=232.4 compile=149.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  918    918  3m52.4s
+exit = 0

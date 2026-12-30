@@ -890,6 +890,16 @@ function _ace_checkpoint_chronology(phase, current, history)
     receipt !== nothing && isequal(receipt.time_before, previous) || throw(
         ArgumentError("adaptive composite checkpoint step start differs from the fixed clock"),
     )
+    if phase.step == 1
+        # Only completed physical steps add to these ledgers. Mesh and
+        # material changes retain the preceding physical receipt.
+        phase.field_defect == receipt.field_defect &&
+            phase.kick_defect == receipt.kick_defect &&
+            phase.trajectory_defect == receipt.trajectory_defect &&
+            phase.physical_defect == receipt.total_defect || throw(
+            ArgumentError("adaptive composite first step differs from its cumulative defects"),
+        )
+    end
     if history !== nothing
         isequal(
             _fixed_step_replayed_time(dt, history.epoch_start_step),

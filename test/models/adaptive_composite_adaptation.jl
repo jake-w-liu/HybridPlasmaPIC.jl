@@ -11,6 +11,27 @@ function damaged_mesh()
     return mesh
 end
 
+@testset "A cold solve and the first step constrain the work history" begin
+    st, species = model((:periodic, :periodic))
+    @test any(!iszero, st.phi)
+    check_damage(
+        (st, species),
+        "does not match original represented field" =>
+            put(0, :current, :last_solve_report, :iterations),
+    )
+    step!(st, species, 1 / 16)
+    # Opposite errors preserve the total defect and total energy balance.
+    shift = put(raise, :field_defect) ∘ put(lower, :kick_defect)
+    message = "first step differs from its cumulative defects"
+    check_damage((st, species), message => shift)
+    split = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),); periodic = true)
+    regrid!(st, species, split)
+    check_damage((st, species), message => shift)
+    st.field_defect += 1
+    st.kick_defect -= 1
+    @test_throws message step!(st, species, 0)
+end
+
 @testset "Adaptation splits the cell of a charge and joins cells in a smooth field" begin
     # The mean field has the second difference 0.26 in the cell of the unit charge at (5/4, 5/4)
     # and at most 0.19 in the others.
@@ -75,6 +96,22 @@ end
     @test st.regrid_count == 0
     operation = () -> adapt!(st, species; limits(10.0, 5.0, 0)...)
     check_rejected(operation, "below the existing deepest leaf", st, species)
+end
+
+@testset "The first regrid accounts for all mesh work on a torus" begin
+    st, species = model((:periodic, :periodic))
+    mesh = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),); periodic = true)
+    step!(st, species, 1 / 16)
+    regrid!(st, species, mesh)
+    @test format(st) == (1, :periodic_adaptive_composite_es)
+    # Preserve the local field difference and the global energy identity separately.
+    change =
+        put(raise, :last_regrid_report, :field_before) ∘ put(lower, :last_regrid_report, :mesh_work)
+    for _ = 1:2
+        @test st.last_regrid_report.mesh_work == st.mesh_work
+        check_damage((st, species), "differs from its signed mesh ledger" => change)
+        step!(st, species, 1 / 16)
+    end
 end
 
 @testset "Invalid options and particles are refused" begin
