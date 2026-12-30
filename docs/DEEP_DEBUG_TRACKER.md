@@ -3057,6 +3057,16 @@ readers now reject all 24 edits, including the synchronous and
 species-stride cases. Independent enumeration matched 5,650 replay
 decisions. The two registered test files passed 536 and 460 checks.
 
+### December 30. Source ownership, work and physical restart limits
+
+[Before and after runs](../benchmark/measurements/restart_boundaries_2026_12_30/README.md) cover open Hall
+streams (`f5fdf7d7`), paid controller trials and implied initial energy
+(`93dd9e17`, `78b55ff8`), the ordered species roster and publication
+(`c0e29772`, `8c878042`), current components and mean Ampère residual
+(`8c3f83c4`, `cb4ef10a`) and cumulative pressure work (`a483781b`).
+The last four-rank directional check passed 8,972 assertions across
+the four ranks. Each comparison records its own file and fixture scope.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

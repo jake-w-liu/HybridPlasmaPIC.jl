@@ -1,0 +1,313 @@
+Test and failure excerpts (stacks and large values omitted)
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: prior work counters differ
+  No exception thrown
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.coupled_phase.costs.trials", "value.1.coupled_phase.report.cost_before.trials", "value.1.coupled_phase.report.cost_after.trials"])
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: prior work counters differ
+  No exception thrown
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.coupled_phase.costs.force_evals", "value.1.coupled_phase.report.cost_before.force_evals", "value.1.coupled_phase.report.cost_after.force_evals"])
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: prior work counters differ
+  No exception thrown
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.coupled_phase.costs.deposits", "value.1.coupled_phase.report.cost_before.deposits", "value.1.coupled_phase.report.cost_after.deposits"])
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: prior trial counters differ
+  No exception thrown
+Prior work includes the preceding trial and its verification: Test Failed at <scratch>\r780-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.coupled_phase.costs.trials", "value.1.coupled_phase.report.cost_before.trials", "value.1.coupled_phase.report.cost_after.trials"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: clocks differ
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.previous.clock.last_sub_dt", "state.state.previous.clock.next_h"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: prior recommendation differs
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.previous.clock.last_sub_dt", "state.state.previous.clock.next_h"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: prior work counters differ
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.current.costs.fft_calls", "state.state.previous.clock.next_h", "state.state.previous.costs.fft_calls"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: clocks differ
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.previous.clock.last_sub_dt", "state.state.previous.clock.next_h"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: prior recommendation differs
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.previous.clock.last_sub_dt", "state.state.previous.clock.next_h"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: prior work counters differ
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.current.costs.fft_calls", "state.state.previous.clock.next_h", "state.state.previous.costs.fft_calls"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: prior work counters differ
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.current.costs.force_evals", "state.state.previous.costs.force_evals"])
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: prior work counters differ
+  No exception thrown
+The preceding NGP flight constrains its clocks and stage counts: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.current.costs.force_evals", "state.state.current.costs.deposits", "state.state.previous.costs.force_evals", "state.state.previous.costs.deposits"])
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: without mobile weight or charge motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.fields.J.2", "state.time", "state.step", "state.last_report.step", "state.last_report.time"])
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: without mobile weight or charge motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.fields.J.2", "state.fields.Jraw.3"])
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: without mobile weight or charge motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.fields.J.2", "state.fields.Jraw.2", "state.fields.Jraw.3"])
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\models\implicit_em.jl:1394
+  Expression: implicit_em_diagnostics(st)
+    Expected: without mobile weight or charge motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\models\implicit_em.jl:1395
+  Expression: step!(st, ps, 0)
+    Expected: without mobile weight or charge motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\models\implicit_em.jl:1396
+  Expression: step!(st, ps, 1 / 4)
+    Expected: without mobile weight or charge motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\models\implicit_em.jl:1397
+  Expression: st.step[] == 1 && (st.time[] == 1 / 4 && !(st.busy))
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\models\implicit_em.jl:1410
+  Expression: implicit_em_diagnostics(st)
+    Expected: without a Newton update
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r780-src\test\models\implicit_em.jl:1413
+  Expression: step!(st, ps, 0)
+    Expected: without a Newton update
+  No exception thrown
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: wrong face direction
+  No exception thrown
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: cold source momentum differs
+  No exception thrown
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.source.births[1].momentum.1", "state.source.births[2].momentum.1", "state.source.last_births[1].momentum.1", "state.source.last_births[2].momentum.1"])
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: cold source momentum differs
+  No exception thrown
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: wrong face direction
+  No exception thrown
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: species inventory does not balance
+  No exception thrown
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: wrong face direction
+  No exception thrown
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+Counterstreaming Hall ions keep their source and species on restart: Error During Test at <scratch>\r780-src\test\models\open_hall_hybrid.jl:612
+  Expression: H._open_hall_checkpoint_stream(single, 1, VAPOR) === nothing
+  UndefVarError: `_open_hall_checkpoint_stream` not defined in `HybridPlasmaPIC`
+Counterstreaming Hall ions keep their source and species on restart: Test Failed at <scratch>\r780-src\test\models\open_hall_hybrid.jl:613
+  Expression: H._open_hall_checkpoint_stream(edit(up, single, :kinetic), 1, VAPOR)
+    Expected: "excess energy"
+     Message: "UndefVarError: `_open_hall_checkpoint_stream` not defined in `HybridPlasmaPIC`\nSuggestion: check for spelling errors or missing imports."
+Test Summary:                                                                     | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                                                   | 5073    49      1   5123  5m21.5s
+  models/coupled_empic_restart.jl                                                 |  443     8           451  1m55.7s
+    One replay per coupled checkpoint operation                                   |   13                  13    30.8s
+    Coupled controller checks both interval precisions                            |    5                   5     4.9s
+    Documented format numbers                                                     |    3                   3     0.6s
+    A fixed plan transforms a translated impulse, Float32                         |   24                  24     1.6s
+    A fixed plan transforms a translated impulse, Float64                         |   24                  24     0.8s
+    A vacuum mode follows the transfer polynomial with fixed transforms           |    4                   4     3.5s
+    Fixed and native coupled histories cannot exchange plans                      |   29                  29     5.2s
+    Only continuous coupled proposals can select a fixed radix-2 grid             |    6                   6     0.1s
+    Stable projection has separate histories for each transform and pair          |   53                  53     3.6s
+    A discarded field cannot accelerate a tracer, Float32                         |   28                  28    13.0s
+    A discarded field cannot accelerate a tracer, Float64                         |   28                  28     8.3s
+    Reordering identical fixed charge cannot drive a tracer, Float32              |    3                   3     0.4s
+    Reordering identical fixed charge cannot drive a tracer, Float64              |    3                   3     0.4s
+    A neutral drift leaves E, B and J at zero, Float32                            |   28                  28     4.4s
+    A neutral drift leaves E, B and J at zero, Float64                            |   28                  28     0.7s
+    The iterated Maxwell pair replays its intermediate field rows                 |   10                  10     0.9s
+    A restart repeats the run                                                     |   10                  10    19.6s
+    Keep the selected populations through publication                             |    9                   9     3.3s
+    An accepted report starts with the initialized sources                        |   24                  24     0.7s
+    Prior work includes the preceding trial and its verification                  |   24     8            32     2.8s
+    Historical clocks include the earlier represented intervals                   |    8                   8     0.5s
+    A file from before the start or the first step                                |   12                  12     0.1s
+    Damaged files                                                                 |   67                  67     8.7s
+  models/empic_ngp_restart.jl                                                     |  376    16           392    41.9s
+    An operation locks the model, and a locked model refuses all of them          |   21                  21     9.6s
+    Planar NGP checkpoint budgets cover every native transform                    |   34                  34     3.8s
+    Each checkpoint schema continues its run and refuses damaged files            |  125                 125    16.7s
+    Replay cannot hide missing work from earlier smooth flights                   |   10                  10     0.7s
+    The preceding NGP flight constrains its clocks and stage counts               |    8    16            24     1.7s
+    A new macro cannot adopt a damaged boundary                                   |   20                  20     0.2s
+    A carried owner fixes the force at a stationary tie                           |   24                  24     3.4s
+    A carried owner fixes the force at a stationary tie                           |   24                  24     0.0s
+    A carried owner follows a leftward crossing at the seam                       |    5                   5     0.1s
+    Retiming cannot shift an already pending deadline                             |    4                   4     0.1s
+    A crossing can leave elapsed time below the requested duration                |   11                  11     0.4s
+    Retiming keeps an existing pending deadline                                   |    4                   4     0.1s
+    Retiming keeps an existing pending deadline                                   |    4                   4     0.1s
+    Altered models and invalid input are rejected                                 |   82                  82     4.5s
+  models/implicit_em.jl                                                           | 2609    12          2621  1m48.6s
+    Particle publication keeps the original population object                     |   34                  34    14.7s
+    A transverse offset cannot hide a Maxwell pulse in Float32                    |  156                 156    16.9s
+    A transverse offset cannot hide a Maxwell pulse in Float64                    |  156                 156    12.2s
+    Gauss detects an axial perturbation on a uniform field in Float32             |    5                   5     0.2s
+    Gauss detects an axial perturbation on a uniform field in Float64             |    5                   5     0.1s
+    A transverse field cannot hide a longitudinal pulse in Float32                |   20                  20     0.3s
+    A transverse field cannot hide a longitudinal pulse in Float64                |   20                  20     0.3s
+    A positive step preserves transverse trial data in Float32                    |   14                  14     4.0s
+    A positive step preserves transverse trial data in Float64                    |   14                  14     3.5s
+    Continuity keeps the largest exact row in Float32                             |    5                   5     0.1s
+    Continuity keeps the largest exact row in Float64                             |    5                   5     0.1s
+    Longitudinal projections retain the uniform mode in Float32                   |   96                  96     1.7s
+    Longitudinal projections retain the uniform mode in Float64                   |   96                  96     1.2s
+    Transverse vacuum field on an odd line or plane                               |   30                  30     0.6s
+    Curl of an axial field with a resolved transverse perturbation                |   30                  30     0.5s
+    The curl of a transverse impulse on axial planes in Float32                   |    5                   5     0.2s
+    The curl of a transverse impulse on axial planes in Float64                   |    5                   5     0.1s
+    Weak kicks in shifted three-plane streams                                     |   45                  45     0.5s
+    A vacuum correction resolves a stalled linear solve at a CIC knot             |   56                  56     0.7s
+    A first Maxwell update can mask both mobile responses                         |   16                  16     2.4s
+    The Armijo bound in Float32                                                   |    5                   5     0.0s
+    The Armijo bound in Float64                                                   |    5                   5     0.0s
+    A uniform field reverses while two Boris half kicks round away                |   25                  25     2.1s
+    A raw Maxwell step can round outside tolerance after projection               |   24                  24     1.1s
+    Longitudinal motion when one field spacing reaches tolerance                  |   40                  40     0.2s
+    A resolved axial kick can need the opposite current correction                |  152                 152     1.0s
+    Counterstreaming markers need independent axial corrections                   |  308                 308     4.2s
+    A projected axial miss can require an earlier beam correction                 |  128                 128     0.8s
+    Only opposite peaks qualify at two velocity spacings                          |    7                   7     0.1s
+    A balanced pair can resolve the two-spacing axial kick                        |  140                 140     0.8s
+    Longitudinal means are independent of BigFloat precision                      |    3                   3     0.1s
+    Transverse work on (3,) in Float32                                            |    3                   3     0.1s
+    Transverse work on (3, 5) in Float32                                          |    3                   3     0.1s
+    Transverse work on (3,) in Float64                                            |    3                   3     1.8s
+    Transverse work on (3, 5) in Float64                                          |    3                   3     0.1s
+    A constant transverse plane on prime-length axes in Float32                   |    2                   2     0.0s
+    A constant transverse plane on prime-length axes in Float64                   |    2                   2     0.0s
+    Tied final residuals in Float32                                               |   18                  18     3.5s
+    Tied final residuals in Float64                                               |   18                  18     3.1s
+    Raw and projected Maxwell residuals in Float32                                |   19                  19     0.8s
+    Raw and projected Maxwell residuals in Float64                                |   19                  19     0.8s
+    One step solves the midpoint equations and books all work                     |  131                 131     3.5s
+    The difference quotient is the derivative of the residual                     |    6                   6     0.3s
+    The line vacuum inverse keeps both axial inputs in Float32                    |    7                   7     0.1s
+    The line vacuum inverse keeps both axial inputs in Float64                    |    7                   7     0.1s
+    A weak transverse response is independent of the axial input in Float32       |    4                   4     0.1s
+    A weak transverse response is independent of the axial input in Float64       |    4                   4     0.1s
+    Transverse polarizations evolve independently in Float32                      |   15                  15     0.1s
+    Transverse polarizations evolve independently in Float64                      |   15                  15     0.0s
+    Axial inputs avoid mixing the fields in Float32                               |   26                  26     0.0s
+    Axial inputs avoid mixing the fields in Float64                               |   26                  26     0.0s
+    The inverse of the vacuum equations is exact for every wave                   |    4                   4     0.1s
+    Light that crosses many cells costs one Krylov vector for each iteration      |    1                   1     0.0s
+    The residual count allows a final restart only after a full GMRES pass        |    8                   8     0.0s
+    Zero Newton updates preserve spectral particle moments and resting sources    |   10    12            22     2.7s
+    Both restart formats continue the run, and damaged files are refused          |  107                 107     6.6s
+    A failed solve leaves the model unchanged                                     |   24                  24     0.6s
+    Nonfinite trial deposits reject a solve in Float32                            |   15                  15     0.4s
+    Nonfinite trial deposits reject a solve in Float64                            |   15                  15     0.3s
+    A rejected finite probe or line trial reports its actual residuals            |    8                   8     0.0s
+    Fields and charges may miss the constraints by a relative tolerance           |   15                  15     0.2s
+    A shrinking magnetic field must still pass its own divergence gate            |    4                   4     0.0s
+    Subunit magnetic amplitude can fix a nonzero opening energy                   |    4                   4     0.0s
+    Gauss uses the closing electric field and the original charge floor           |    4                   4     0.1s
+    Invalid arguments and damaged models are refused                              |   63                  63     0.6s
+    A cold neutral plasma has no self-acceleration                                |   64                  64     3.6s
+    Half and full periodic flights round independently                            |   20                  20     0.2s
+    Periodic endpoint and current keep the subcell phase in Float32               |    9                   9     0.1s
+    Periodic endpoint and current keep the subcell phase in Float64               |    9                   9     0.1s
+    A moving cold plasma completes 65536 periods in Float32                       |   10                  10     2.0s
+    A moving cold plasma completes 65536 periods in Float64                       |   10                  10     0.1s
+    Raw and archive restarts retain the periodic policy and signed work           |   55                  55     1.8s
+    Many identical markers cannot mask the field residual                         |   88                  88     0.1s
+    Component forcing is part of the spectral restart policy                      |   41                  41     1.6s
+    Separated Maxwell scales in Float32                                           |   20                  20     0.3s
+    Separated Maxwell scales in Float64                                           |   20                  20     0.2s
+  models/open_hall_hybrid.jl                                                      | 1645    13      1   1659    54.9s
+    A step follows the equations of the field, the ions and the sources           |   55                  55    17.9s
+    A step with waves across the domain follows the equations in the plane        |    8                   8     1.3s
+    A step in three dimensions and single precision repeats the planar one        |    1                   1    10.2s
+    Newborn ions that cross the whole domain leave it in the same step            |    4                   4     0.2s
+    A birth accepts random numbers that are zero                                  |    1                   1     0.0s
+    The entropy of the electrons is a sum of logarithms of odd numbers and of two |    2                   2     0.2s
+    The penalty at a face bounds the energy that an inflow brings                 |    5                   5     0.4s
+    The pressure of adiabatic electrons follows from the density                  |   13                  13     1.6s
+    With a normal field the Hall term moves no energy through either face         |   25                  25     0.5s
+    With a normal field a step follows the equations along x                      |   11                  11     1.4s
+    Without a seed the magnetic field joins both targets linearly                 |    7                   7     0.8s
+    Counterstreaming Hall ions keep their source and species on restart           |   10    13      1     24     3.4s
+    The first report accounts for every accumulated exchange                      |   19                  19     1.2s
+    The resistive opening state fixes charge, energy and boundary enthalpy        |   11                  11     3.2s
+    Both restart formats continue exactly, and damaged files are refused          |  174                 174     8.0s
+    A step that cannot be taken leaves the model unchanged                        |   21                  21     1.4s
+    Fields beyond the number range or without a projection are refused            |    4                   4     0.5s
+    Changes behind the back of the model are found                                |   30                  30     0.2s
+    Invalid arguments are refused                                                 |   36                  36     1.7s
+    The boundary penalty is its exact value rounded once                          | 1208                1208     0.1s
+ERROR: LoadError: Some tests did not pass: 5073 passed, 49 failed, 1 errored, 0 broken.
+exit = 1

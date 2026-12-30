@@ -1,0 +1,25 @@
+[testset] depth=2 seconds=9.4 compile=9.4 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=2 seconds=4.3 compile=4.3 name=Equal particle counts cannot exchange population ceilings
+[testset] depth=2 seconds=1.7 compile=1.7 name=Infeasible requests and altered plans are rejected
+[testset] depth=1 seconds=15.6 compile=15.4 name=models/empic_schedule_planning.jl
+[testset] depth=2 seconds=12.8 compile=12.6 name=Zero Newton updates constrain the previous periodic current
+[testset] depth=2 seconds=7.8 compile=7.5 name=Periodic tensor currents require an admissible mean and motion
+[testset] depth=2 seconds=7.0 compile=6.7 name=Periodic tensor currents require an admissible mean and motion
+[testset] depth=2 seconds=3.4 compile=3.2 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=10.3 compile=9.8 name=Periodic line Ampère uses the stored endpoint
+[testset] depth=2 seconds=2.3 compile=2.3 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=3.0 compile=2.9 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=6.8 compile=6.5 name=Live fields match the conditioned subcycle solution
+[testset] depth=2 seconds=8.3 compile=8.0 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=5.5 compile=5.0 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=3.2 compile=3.1 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=1.0 compile=0.5 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=3.8 compile=3.0 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=4.7 compile=2.0 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=4.2 compile=1.6 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=1.2 compile=0.6 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=88.8 compile=77.3 name=models/implicit_yee_em.jl
+[testset] depth=0 seconds=104.7 compile=93.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1125   1125  1m44.7s
+exit = 0

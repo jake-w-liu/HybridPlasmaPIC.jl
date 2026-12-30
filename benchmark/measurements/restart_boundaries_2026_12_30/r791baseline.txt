@@ -1,0 +1,73 @@
+Test and failure excerpts (stacks and large values omitted)
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:69
+  Expression: H._restore_checkpoint_state!(st, (; saved..., pressure_bath = damaged))
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:70
+  Expression: isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+   Evaluated: isempty(["value.1.pressure_bath.opening.1", "value.1.pressure_bath.energy.1"])
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:73
+  Expression: toroidal_annulus_diagnostics(st)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:74
+  Expression: H._checkpoint_state(st, ions)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:75
+  Expression: step!(st, ions, STEP)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:77
+  Expression: isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+   Evaluated: isempty(["value.1.time", "value.1.step", "value.1.last_report.time", "value.1.last_report.step"])
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:69
+  Expression: H._restore_checkpoint_state!(st, (; saved..., pressure_bath = damaged))
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:70
+  Expression: isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+   Evaluated: isempty(["value.1.pressure_bath.opening.2", "value.1.pressure_bath.energy.2"])
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:73
+  Expression: toroidal_annulus_diagnostics(st)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:74
+  Expression: H._checkpoint_state(st, ions)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:75
+  Expression: step!(st, ions, STEP)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:77
+  Expression: isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+   Evaluated: isempty(["value.1.time", "value.1.step", "value.1.last_report.time", "value.1.last_report.step"])
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:69
+  Expression: H._restore_checkpoint_state!(st, (; saved..., pressure_bath = damaged))
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:70
+  Expression: isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+   Evaluated: isempty(["value.1.pressure_bath.opening.1", "value.1.pressure_bath.opening.2", "value.1.pressure_bath.energy.1", "value.1.pressure_bath.energy.2"])
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:73
+  Expression: toroidal_annulus_diagnostics(st)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:74
+  Expression: H._checkpoint_state(st, ions)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:75
+  Expression: step!(st, ions, STEP)
+    Expected: pressure bath cumulative contact work differs
+  No exception thrown
+Finite pressure stores pay all thermal work without a prescribed face: Test Failed at <scratch>\r791-src\test\models\finite_wall.jl:77
+  Expression: isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+   Evaluated: isempty(["value.1.time", "value.1.step", "value.1.last_report.time", "value.1.last_report.step"])
+Test Summary:                                                             | Pass  Fail  Total   Time
+HybridPlasmaPIC                                                           |   12    18     30  35.8s
+  models/finite_wall.jl                                                   |   12    18     30  35.4s
+    Finite pressure stores pay all thermal work without a prescribed face |   12    18     30  35.2s
+ERROR: LoadError: Some tests did not pass: 12 passed, 18 failed, 0 errored, 0 broken.
+exit = 1

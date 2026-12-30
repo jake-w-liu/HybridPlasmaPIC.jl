@@ -1,0 +1,21 @@
+Source <scratch>\r780new-src\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2553   2553  2m33.0s
+peak=1473937408
+Source <scratch>\r780new-src\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2201   2201  2m32.9s
+peak=1435844608
+Source <scratch>\r780new-src\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2073   2073  2m32.9s
+peak=1412366336
+Source <scratch>\r780new-src\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_implicit_empic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2125   2125  2m32.9s
+peak=1473306624
+mpiexec exit = 0

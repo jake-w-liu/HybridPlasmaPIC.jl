@@ -1,0 +1,161 @@
+Test and failure excerpts (stacks and large values omitted)
+Keep the selected populations through publication: Error During Test at <scratch>\r789-src\test\models\coupled_empic_restart.jl:367
+  Got exception outside of a @test
+  ArgumentError: electromagnetic population membership/order changed; call init_empic!
+Earlier field work has a binary denominator: Test Failed at <scratch>\r789-src\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: cumulative work requires power-of-two denominators
+  No exception thrown
+Earlier field work has a binary denominator: Test Failed at <scratch>\r789-src\test\models\support\saved_states.jl:38
+  Expression: isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+   Evaluated: isempty(["value.1.coupled_phase.field_defect", "value.1.coupled_phase.particle_defect", "value.1.coupled_phase.report.defects_before.field", "value.1.coupled_phase.report.defects_before.particle"])
+Cumulative NGP work must admit a physical initial energy split: Test Failed at <scratch>\r789-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: measured energy or defect differs
+  No exception thrown
+Cumulative NGP work must admit a physical initial energy split: Test Failed at <scratch>\r789-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.state.current.work.field_defect", "state.state.current.work.particle_defect", "state.state.previous.work.field_defect", "state.state.previous.work.particle_defect"])
+Cumulative NGP work must admit a physical initial energy split: Test Failed at <scratch>\r789-src\test\models\empic_ngp_restart.jl:211
+  Expression: step!(st, 1 / 8)
+    Expected: cumulative work differs from its final energy
+  No exception thrown
+Cumulative NGP work must admit a physical initial energy split: Test Failed at <scratch>\r789-src\test\models\empic_ngp_restart.jl:212
+  Expression: st.state === bad && (st.inner.step[] == 2 && !(st.busy[]))
+Cumulative NGP work must admit a physical initial energy split: Error During Test at <scratch>\r789-src\test\models\empic_ngp_restart.jl:189
+  Got exception outside of a @test
+  ArgumentError: persistent NGP published state changed outside its phase owner
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r789-src\test\models\implicit_em.jl:1409
+  Expression: implicit_em_diagnostics(st)
+    Expected: without motion along its axis
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r789-src\test\models\implicit_em.jl:1409
+  Expression: implicit_em_diagnostics(st)
+    Expected: without motion along its axis
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r789-src\test\models\implicit_em.jl:1409
+  Expression: implicit_em_diagnostics(st)
+    Expected: without motion along its axis
+  No exception thrown
+Test Summary:                                                                  | Pass  Fail  Error  Total     Time
+HybridPlasmaPIC                                                                | 3462     9      2   3473  4m57.3s
+  models/coupled_empic_restart.jl                                              |  445     2      1    448  2m03.0s
+    One replay per coupled checkpoint operation                                |   13                  13    30.3s
+    Coupled controller checks both interval precisions                         |    5                   5     5.2s
+    Documented format numbers                                                  |    3                   3     0.8s
+    A fixed plan transforms a translated impulse, Float32                      |   24                  24     1.7s
+    A fixed plan transforms a translated impulse, Float64                      |   24                  24     0.9s
+    A vacuum mode follows the transfer polynomial with fixed transforms        |    4                   4     4.0s
+    Fixed and native coupled histories cannot exchange plans                   |   29                  29     6.4s
+    Only continuous coupled proposals can select a fixed radix-2 grid          |    6                   6     0.2s
+    Stable projection has separate histories for each transform and pair       |   53                  53     4.3s
+    A discarded field cannot accelerate a tracer, Float32                      |   28                  28    15.0s
+    A discarded field cannot accelerate a tracer, Float64                      |   28                  28     8.8s
+    Reordering identical fixed charge cannot drive a tracer, Float32           |    3                   3     0.4s
+    Reordering identical fixed charge cannot drive a tracer, Float64           |    3                   3     0.4s
+    A neutral drift leaves E, B and J at zero, Float32                         |   28                  28     4.2s
+    A neutral drift leaves E, B and J at zero, Float64                         |   28                  28     0.8s
+    The iterated Maxwell pair replays its intermediate field rows              |   10                  10     1.1s
+    A restart repeats the run                                                  |   10                  10    19.0s
+    Keep the selected populations through publication                          |    3            1      4     4.4s
+    An accepted report starts with the initialized sources                     |   24                  24     1.0s
+    Prior work includes the preceding trial and its verification               |   32                  32     2.6s
+    Historical clocks include the earlier represented intervals                |    8                   8     0.8s
+    Earlier field work has a binary denominator                                |          2             2     0.7s
+    A file from before the start or the first step                             |   12                  12     0.1s
+    Damaged files                                                              |   67                  67     9.7s
+  models/empic_ngp_restart.jl                                                  |  393     4      1    398    48.6s
+    An operation locks the model, and a locked model refuses all of them       |   21                  21    11.3s
+    Planar NGP checkpoint budgets cover every native transform                 |   34                  34     4.5s
+    Cumulative NGP work must admit a physical initial energy split             |    1     4      1      6     1.0s
+    Each checkpoint schema continues its run and refuses damaged files         |  125                 125    19.6s
+    Replay cannot hide missing work from earlier smooth flights                |   10                  10     0.4s
+    The preceding NGP flight constrains its clocks and stage counts            |   24                  24     1.8s
+    A new macro cannot adopt a damaged boundary                                |   20                  20     0.2s
+    A carried owner fixes the force at a stationary tie                        |   24                  24     3.8s
+    A carried owner fixes the force at a stationary tie                        |   24                  24     0.0s
+    A carried owner follows a leftward crossing at the seam                    |    5                   5     0.1s
+    Retiming cannot shift an already pending deadline                          |    4                   4     0.1s
+    A crossing can leave elapsed time below the requested duration             |   11                  11     0.6s
+    Retiming keeps an existing pending deadline                                |    4                   4     0.1s
+    Retiming keeps an existing pending deadline                                |    4                   4     0.1s
+    Altered models and invalid input are rejected                              |   82                  82     4.5s
+  models/implicit_em.jl                                                        | 2624     3          2627  2m05.3s
+    Particle publication keeps the original population object                  |   34                  34    14.1s
+    A transverse offset cannot hide a Maxwell pulse in Float32                 |  156                 156    18.2s
+    A transverse offset cannot hide a Maxwell pulse in Float64                 |  156                 156    13.3s
+    Gauss detects an axial perturbation on a uniform field in Float32          |    5                   5     0.2s
+    Gauss detects an axial perturbation on a uniform field in Float64          |    5                   5     0.1s
+    A transverse field cannot hide a longitudinal pulse in Float32             |   20                  20     0.4s
+    A transverse field cannot hide a longitudinal pulse in Float64             |   20                  20     0.4s
+    A positive step preserves transverse trial data in Float32                 |   14                  14     4.2s
+    A positive step preserves transverse trial data in Float64                 |   14                  14     3.6s
+    Continuity keeps the largest exact row in Float32                          |    5                   5     0.1s
+    Continuity keeps the largest exact row in Float64                          |    5                   5     0.1s
+    Longitudinal projections retain the uniform mode in Float32                |   96                  96     1.8s
+    Longitudinal projections retain the uniform mode in Float64                |   96                  96     1.1s
+    Transverse vacuum field on an odd line or plane                            |   30                  30     0.6s
+    Curl of an axial field with a resolved transverse perturbation             |   30                  30     0.5s
+    The curl of a transverse impulse on axial planes in Float32                |    5                   5     0.2s
+    The curl of a transverse impulse on axial planes in Float64                |    5                   5     0.1s
+    Weak kicks in shifted three-plane streams                                  |   45                  45     0.5s
+    A vacuum correction resolves a stalled linear solve at a CIC knot          |   56                  56     0.7s
+    A first Maxwell update can mask both mobile responses                      |   16                  16     2.4s
+    The Armijo bound in Float32                                                |    5                   5     0.0s
+    The Armijo bound in Float64                                                |    5                   5     0.0s
+    A uniform field reverses while two Boris half kicks round away             |   25                  25     2.2s
+    A raw Maxwell step can round outside tolerance after projection            |   24                  24     1.2s
+    Longitudinal motion when one field spacing reaches tolerance               |   40                  40     0.1s
+    A resolved axial kick can need the opposite current correction             |  152                 152     0.9s
+    Counterstreaming markers need independent axial corrections                |  308                 308     5.4s
+    A projected axial miss can require an earlier beam correction              |  128                 128     1.4s
+    Only opposite peaks qualify at two velocity spacings                       |    7                   7     0.1s
+    A balanced pair can resolve the two-spacing axial kick                     |  140                 140     1.3s
+    Longitudinal means are independent of BigFloat precision                   |    3                   3     0.1s
+    Transverse work on (3,) in Float32                                         |    3                   3     0.1s
+    Transverse work on (3, 5) in Float32                                       |    3                   3     0.1s
+    Transverse work on (3,) in Float64                                         |    3                   3     2.4s
+    Transverse work on (3, 5) in Float64                                       |    3                   3     0.1s
+    A constant transverse plane on prime-length axes in Float32                |    2                   2     0.0s
+    A constant transverse plane on prime-length axes in Float64                |    2                   2     0.0s
+    Tied final residuals in Float32                                            |   18                  18     4.2s
+    Tied final residuals in Float64                                            |   18                  18     3.8s
+    Raw and projected Maxwell residuals in Float32                             |   19                  19     1.0s
+    Raw and projected Maxwell residuals in Float64                             |   19                  19     1.0s
+    One step solves the midpoint equations and books all work                  |  131                 131     4.2s
+    The difference quotient is the derivative of the residual                  |    6                   6     0.3s
+    The line vacuum inverse keeps both axial inputs in Float32                 |    7                   7     0.1s
+    The line vacuum inverse keeps both axial inputs in Float64                 |    7                   7     0.1s
+    A weak transverse response is independent of the axial input in Float32    |    4                   4     0.1s
+    A weak transverse response is independent of the axial input in Float64    |    4                   4     0.1s
+    Transverse polarizations evolve independently in Float32                   |   15                  15     0.1s
+    Transverse polarizations evolve independently in Float64                   |   15                  15     0.0s
+    Axial inputs avoid mixing the fields in Float32                            |   26                  26     0.0s
+    Axial inputs avoid mixing the fields in Float64                            |   26                  26     0.0s
+    The inverse of the vacuum equations is exact for every wave                |    4                   4     0.1s
+    Light that crosses many cells costs one Krylov vector for each iteration   |    1                   1     0.0s
+    The residual count allows a final restart only after a full GMRES pass     |    8                   8     0.0s
+    Zero Newton updates preserve spectral particle moments and resting sources |   25     3            28     3.3s
+    Both restart formats continue the run, and damaged files are refused       |  107                 107    10.4s
+    A failed solve leaves the model unchanged                                  |   24                  24     0.9s
+    Nonfinite trial deposits reject a solve in Float32                         |   15                  15     0.4s
+    Nonfinite trial deposits reject a solve in Float64                         |   15                  15     0.5s
+    A rejected finite probe or line trial reports its actual residuals         |    8                   8     0.0s
+    Fields and charges may miss the constraints by a relative tolerance        |   15                  15     0.2s
+    A shrinking magnetic field must still pass its own divergence gate         |    4                   4     0.0s
+    Subunit magnetic amplitude can fix a nonzero opening energy                |    4                   4     0.0s
+    Gauss uses the closing electric field and the original charge floor        |    4                   4     0.1s
+    Invalid arguments and damaged models are refused                           |   63                  63     0.8s
+    A cold neutral plasma has no self-acceleration                             |   64                  64     4.3s
+    Half and full periodic flights round independently                         |   20                  20     0.2s
+    Periodic endpoint and current keep the subcell phase in Float32            |    9                   9     0.1s
+    Periodic endpoint and current keep the subcell phase in Float64            |    9                   9     0.1s
+    A moving cold plasma completes 65536 periods in Float32                    |   10                  10     2.3s
+    A moving cold plasma completes 65536 periods in Float64                    |   10                  10     0.1s
+    Raw and archive restarts retain the periodic policy and signed work        |   55                  55     3.3s
+    Many identical markers cannot mask the field residual                      |   88                  88     0.1s
+    Component forcing is part of the spectral restart policy                   |   41                  41     2.9s
+    Separated Maxwell scales in Float32                                        |   20                  20     0.3s
+    Separated Maxwell scales in Float64                                        |   20                  20     0.4s
+ERROR: LoadError: Some tests did not pass: 3462 passed, 9 failed, 2 errored, 0 broken.
+exit = 1

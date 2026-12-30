@@ -41,6 +41,8 @@ passed all 11 as well.
 [All 11 jobs at `82f41824`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52573446813) passed with the relativistic waterbag controls.
 [All 11 jobs at `790c6030`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52578262509) passed with the Raycon inventory bounds.
 [All 11 jobs at `7968c3f0`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52580640860) passed with the Float32 slab control.
+[All 11 jobs at `88c96f23`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52658650490) passed with the planar NGP replay budget.
+[All 11 jobs at `e2c18ead`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52660120764) passed with the implicit clock and replay measurements.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.

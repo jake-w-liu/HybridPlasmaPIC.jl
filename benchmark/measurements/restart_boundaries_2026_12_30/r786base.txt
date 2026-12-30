@@ -1,0 +1,197 @@
+Test and failure excerpts (stacks and large values omitted)
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:180
+  Expression: model(g, rows, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:180
+  Expression: model(g, rows, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:180
+  Expression: model(g, rows, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:173
+  Expression: model(g, changed, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:176
+  Expression: apply!(target, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:177
+  Expression: target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+Equal particle counts cannot exchange population ceilings: Test Failed at <scratch>\r786-src\test\models\empic_schedule_planning.jl:180
+  Expression: model(g, rows, plan)
+    Expected: roster or completed boundary changed
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: mean current violates the Ampère residual
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.current.3", "state.time", "state.step", "state.last_report.solve.step", "state.last_report.solve.time"])
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: current has no motion along its axis
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.current.3"])
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:136
+  Expression: implicit_yee_em_diagnostics(st)
+    Expected: mean current violates the Ampère residual
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:138
+  Expression: step!(st, ps, 0)
+    Expected: current has no motion along its axis
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:139
+  Expression: advance!(st, ps)
+    Expected: current has no motion along its axis
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:140
+  Expression: st.step[] == 1 && st.time[] == STEP
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:149
+  Expression: implicit_yee_em_diagnostics(st)
+    Expected: mean current violates the Ampère residual
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: mean current violates the Ampère residual
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.current.3", "state.time", "state.step", "state.last_report.step", "state.last_report.time"])
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: current has no motion along its axis
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.current.3"])
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:136
+  Expression: implicit_yee_em_diagnostics(st)
+    Expected: mean current violates the Ampère residual
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:138
+  Expression: step!(st, ps, 0)
+    Expected: current has no motion along its axis
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:139
+  Expression: advance!(st, ps)
+    Expected: current has no motion along its axis
+  No exception thrown
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:140
+  Expression: st.step[] == 1 && st.time[] == STEP
+Periodic tensor currents require an admissible mean and motion: Test Failed at <scratch>\r786-src\test\models\implicit_yee_em.jl:149
+  Expression: implicit_yee_em_diagnostics(st)
+    Expected: "mean current violates the Ampère residual"
+     Message: "ArgumentError: compatible Yee interval history differs from its report"
+Test Summary:                                                                          | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                                        | 1079    46   1125  1m52.2s
+  models/empic_schedule_planning.jl                                                    |  112    28    140    14.2s
+    A plan costs least among all divisions and the next step follows it                |   59           59     7.8s
+    Equal particle counts cannot exchange population ceilings                          |    8    28     36     4.4s
+    Infeasible requests and altered plans are rejected                                 |   45           45     1.9s
+  models/implicit_yee_em.jl                                                            |  967    18    985  1m37.7s
+    Zero Newton updates constrain the previous periodic current                        |   14           14    13.1s
+    Periodic tensor currents require an admissible mean and motion                     |    7     9     16     8.5s
+    Periodic tensor currents require an admissible mean and motion                     |    7     9     16     7.5s
+    Vacuum and tracers cannot carry a transverse current                               |   12           12     3.6s
+    Periodic line Ampère uses the stored endpoint                                      |   68           68    11.8s
+    The conditioned electric field must pass its own Gauss check                       |    7            7     2.4s
+    The conditioned electric field must pass its own Gauss check                       |    7            7     0.1s
+    Gauss still holds when a transverse wave loses its electric amplitude              |    5            5     3.1s
+    Exactly zero defects cannot certify an arbitrary opening charge scale              |   14           14     0.3s
+    Live fields match the conditioned subcycle solution                                |   16           16     6.8s
+    The completed interval agrees with the live velocities                             |   20           20     9.3s
+    Straight orbits on a line solve the midpoint equations                             |  164          164     6.4s
+    Relativistic substeps on a line solve the midpoint equations                       |  138          138     0.7s
+    Relativistic orbits in a plane solve the midpoint equations                        |   47           47     3.6s
+    Substeps in space solve the midpoint equations                                     |   74           74     0.9s
+    Trial points agree with exact numbers, which decide in case of doubt               |   54           54     4.2s
+    The inverse of the vacuum equations leaves one Krylov vector for each iteration    |   12           12     0.3s
+    Exact numbers enclose the Lorentz factor                                           |    9            9     0.0s
+    Restarts continue straight orbits, and damaged files are refused                   |   91           91     6.4s
+    The saved opening must allow every earlier half leg in Float32                     |    7            7     0.0s
+    The saved opening must allow every earlier half leg in Float64                     |    7            7     0.0s
+    Restarts continue substeps at their exact positions, and damaged files are refused |   58           58     4.9s
+    Each combination of options has its own file format                                |    9            9     0.2s
+    A failed solve leaves the model unchanged                                          |   36           36     1.5s
+    Invalid arguments are refused                                                      |   24           24     0.7s
+    Damaged models are refused                                                         |   52           52     0.4s
+    Subcycle coordinates retain the exact dyadic representation                        |    8            8     0.0s
+ERROR: LoadError: Some tests did not pass: 1079 passed, 46 failed, 0 errored, 0 broken.
+exit = 1
