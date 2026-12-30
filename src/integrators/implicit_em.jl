@@ -586,6 +586,28 @@ function _implicit_em_no_mobile_charge(species, mobile = nothing)
     end
     return true
 end
+# Flags 6:8 share the source agreement reduction. A nonzero field on
+# any pencil rules out a field-free interval. Otherwise a local maximum
+# must reach the recorded row on at least one rank and exceed it on none.
+const _IMPLICIT_EM_FIELD_PRESENT = 1 << 6
+const _IMPLICIT_EM_AMPERE_REACHED = 1 << 7
+const _IMPLICIT_EM_AMPERE_EXCEEDED = 1 << 8
+function _implicit_em_zero_field_flags(fields, report)
+    iszero(report.delta_field) || return _IMPLICIT_EM_FIELD_PRESENT
+    for a in (fields.E..., fields.B...)
+        any(!iszero, parent(a)) && return _IMPLICIT_EM_FIELD_PRESENT
+    end
+    # With zero opening and closing energies both fields and both curls
+    # vanish. Round h*|J|/scale once, as in the raw Ampère residual.
+    peak = maximum(a -> maximum(abs, parent(a)), fields.J)
+    h, scale = report.dt, report.scales[2]
+    row =
+        iszero(peak) ? zero(h) :
+        _implicit_pic_defect(zero(h), zero(h), h, -peak, scale, _boris_accuracy_mode())
+    row == report.electric_residual && return _IMPLICIT_EM_AMPERE_REACHED
+    return row > report.electric_residual ? _IMPLICIT_EM_AMPERE_EXCEEDED : 0
+end
+
 # Flags 0:2 mark directions with possible motion of weighted charges.
 # Flags 3:5 mark deposited current without that motion on this rank.
 # A remote marker can supply such a current. Combine flags before judging it.
@@ -595,7 +617,7 @@ function _implicit_em_source_flags(fields, species, mobile, report)
     end
     # The initial velocity iterate is the vector of opening velocities.
     # If Newton accepts it, each midpoint velocity equals the closing one.
-    flags = 0
+    flags = _implicit_em_zero_field_flags(fields, report)
     for (s, ps) in enumerate(species)
         mobile[s] && !iszero(ps.q) || continue
         for p in eachindex(ps.weight)
@@ -603,7 +625,7 @@ function _implicit_em_source_flags(fields, species, mobile, report)
             for c = 1:3
                 iszero(ps.v[c][p]) || (flags |= 1 << (c - 1))
             end
-            flags == 7 && return flags
+            (flags & 7) == 7 && return flags
         end
     end
     for c = 1:3
@@ -626,7 +648,7 @@ end
 function _implicit_em_source_history(st, fields, report, flags)
     motion = flags & 7
     if !iszero(motion)
-        iszero((flags >> 3) & ~motion) ||
+        iszero(((flags >> 3) & 7) & ~motion) ||
             throw(ArgumentError("implicit EM current without motion along its axis"))
         # In 1D or 2D, motion in the extra velocity components can
         # carry transverse current without changing any charge position.
@@ -636,17 +658,22 @@ function _implicit_em_source_history(st, fields, report, flags)
             fields.rho_n == fields.rho_np1 && all(c -> all(iszero, fields.J[c]), 1:D) ||
                 throw(ArgumentError("implicit EM source changed without spatial motion"))
         end
-        return nothing
+    else
+        consistent =
+            _implicit_em_static_sources(fields.rho_n, fields.rho_np1, fields.J, report) &&
+            all(a -> all(iszero, parent(a)), fields.Jraw) &&
+            iszero(report.delta_kinetic) &&
+            iszero(report.raw_work) &&
+            all(iszero, report.momentum_change)
+        _implicit_pic_all(st, consistent) || throw(
+            ArgumentError("implicit EM has source changes without mobile weight or charge motion"),
+        )
     end
-    consistent =
-        _implicit_em_static_sources(fields.rho_n, fields.rho_np1, fields.J, report) &&
-        all(a -> all(iszero, parent(a)), fields.Jraw) &&
-        iszero(report.delta_kinetic) &&
-        iszero(report.raw_work) &&
-        all(iszero, report.momentum_change)
-    _implicit_pic_all(st, consistent) || throw(
-        ArgumentError("implicit EM has source changes without mobile weight or charge motion"),
-    )
+    if iszero(report.newton_iterations) && iszero(flags & _IMPLICIT_EM_FIELD_PRESENT)
+        !iszero(flags & _IMPLICIT_EM_AMPERE_REACHED) &&
+            iszero(flags & _IMPLICIT_EM_AMPERE_EXCEEDED) ||
+            throw(ArgumentError("implicit EM current differs from the recorded Ampère residual"))
+    end
     return nothing
 end
 function _implicit_em_boundary(st::_AbstractImplicitEM)

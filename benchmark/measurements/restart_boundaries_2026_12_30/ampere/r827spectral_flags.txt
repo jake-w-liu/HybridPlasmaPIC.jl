@@ -1,0 +1,4 @@
+Direction reductions 65536
+Field reductions 65812
+Signed Ampere rows 56
+exit = 0

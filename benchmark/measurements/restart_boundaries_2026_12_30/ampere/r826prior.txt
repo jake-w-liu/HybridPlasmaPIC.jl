@@ -1,0 +1,22 @@
+(VERSION = v"1.13.6", RANKS = 1, package = "<scratch>\\r813-src\\src\\HybridPlasmaPIC.jl")
+(T = Float32, D = 1, shape = HybridPlasmaPIC.CIC(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 1, shape = HybridPlasmaPIC.TSC(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 1, shape = HybridPlasmaPIC.PCS(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 2, shape = HybridPlasmaPIC.CIC(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 2, shape = HybridPlasmaPIC.TSC(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 2, shape = HybridPlasmaPIC.PCS(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 3, shape = HybridPlasmaPIC.CIC(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 3, shape = HybridPlasmaPIC.TSC(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float32, D = 3, shape = HybridPlasmaPIC.PCS(), count = 1, PATCHED = false, reported = 0.0f0, actual = 0.25f0)
+(T = Float64, D = 1, shape = HybridPlasmaPIC.CIC(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 1, shape = HybridPlasmaPIC.TSC(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 1, shape = HybridPlasmaPIC.PCS(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 2, shape = HybridPlasmaPIC.CIC(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 2, shape = HybridPlasmaPIC.TSC(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 2, shape = HybridPlasmaPIC.PCS(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 3, shape = HybridPlasmaPIC.CIC(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 3, shape = HybridPlasmaPIC.TSC(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+(T = Float64, D = 3, shape = HybridPlasmaPIC.PCS(), count = 1, PATCHED = false, reported = 0.0, actual = 0.25)
+Test Summary:                                              | Pass  Total     Time
+A zero-field start limits the integrated corrected current |  198    198  1m36.3s
+exit = 0

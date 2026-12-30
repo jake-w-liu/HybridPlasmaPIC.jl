@@ -311,7 +311,11 @@ the initial Newton iterate, the particle moments cannot change. The same
 source check then applies when all weighted mobile charges are at rest
 across all pencils. A raw current component needs motion in that direction
 on at least one rank. The density agreement reduction also checks this
-condition. A recoverable rank-local failure leaves all ranks at the last published boundary.
+condition. When the initial iterate passes and both field energies
+vanish, the same reduction checks the [electric residual](IMPLICIT_EM.md#publication-and-persistence)
+using the duration of the last substep. At least one rank must reach
+the recorded maximum and none may exceed it. A recoverable rank-local
+failure leaves all ranks at the last published boundary.
 Process loss, fatal resource failures and MPI transport errors are outside
 that guarantee.
 

@@ -540,7 +540,13 @@ The longitudinal correction can mix the spatial components only.
 If the initial velocities pass without a Newton update and the weighted
 charges move only in the extra velocity components in 1D or 2D, the
 density stays unchanged and the corrected spatial current must vanish.
-These checks apply at live boundaries and on restore.
+
+If the initial Newton iterate passes and both endpoint field energies
+are zero, the midpoint curls vanish. The raw and projected Ampère rows
+then coincide. The maximum absolute corrected current times the step
+duration, divided by the electric scale and rounded once, must equal
+the reported electric residual. This also allows a real current on a
+short interval. The checks apply at live boundaries and on restore.
 
 The Maxwell endpoint check itself keeps the checkpoint schemas. Earlier reports
 contain only the raw Maxwell norms. Restore retains the saved report

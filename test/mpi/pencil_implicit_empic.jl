@@ -328,6 +328,35 @@ end
     @test_throws "without motion along its axis" step!(moving, rows, 0)
     RANK == 1 && (raw[1] = 0)
     @test step!(moving, rows, 0) === moving
+
+    # The y pencil on rank one has no charges. A z current there has
+    # zero divergence and zero work, but exceeds the recorded zero row.
+    rows = [ParticleSet{3,Float64}(Int(RANK == 0); q, m = 1) for q in (-1, 1)]
+    for row in rows, axis in row.v
+        fill!(axis, 0.5)
+    end
+    pair = distributed_implicit_empic(pencils(), rows; n_sub = 2, OPTIONS...)
+    init!(pair, rows)
+    step!(pair, rows, 1 / 4)
+    @test iszero(pair.last_report.newton_iterations) && iszero(pair.last_report.electric_residual)
+    intact = state(pair)
+    shared_directory() do dir
+        path = save_mpi_checkpoint(dir, pair)
+        bytes = read(path)
+        if RANK == 1
+            fill!(parent(pair.fields.J[3]), 1)
+            fill!(parent(pair.fields.Jraw[3]), 1)
+        end
+        message = "current differs from the recorded Ampère residual"
+        @test_throws message implicit_em_diagnostics(pair)
+        @test_throws message step!(pair, rows, 0)
+        @test_throws message step!(pair, rows, 1 / 4)
+        @test_throws message save_mpi_checkpoint(dir, pair)
+        @test read(path) == bytes && !pair.busy
+        @test load_mpi_checkpoint!(pair, dir) === pair
+        @test state(pair) == intact
+    end
+    @test step!(pair, rows, 1 / 4) === pair
 end
 
 @testset "The magnetic defect and the closing field maximum can live on different ranks" begin

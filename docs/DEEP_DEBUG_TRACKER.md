@@ -3126,6 +3126,12 @@ A separate calculation checked 24,576 histories and the three Julia
 files passed 4,764 assertions on four ranks after correcting the new
 fixed-step fixture on unaffected ranks.
 
+In [spectral implicit EM](../benchmark/measurements/restart_boundaries_2026_12_30/ampere/README.md#spectral-fields-and-pencils),
+initial iterates with zero endpoint fields now reproduce the reported
+electric residual from the corrected current. The four-rank regression
+edits a single empty pencil. The test file passed 9,008 checks in
+aggregate and both serial suites passed 3,707.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

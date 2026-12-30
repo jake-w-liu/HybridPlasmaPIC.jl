@@ -1410,6 +1410,18 @@ end
         field[1] = 0
         @test step!(st, ps, 0) === st
     end
+    # The short step accepts a nonzero transverse row on zero fields.
+    # Its maximum must still be reached after a restart or a live edit.
+    ampere = "current differs from the recorded Ampère residual"
+    original = copy(st.fields.J[2])
+    @test r.electric_residual == eps() * maximum(abs, original) > 0
+    for a in (st.fields.J[2], st.fields.Jraw[2])
+        fill!(a, 0)
+    end
+    @test_throws ampere implicit_em_diagnostics(st)
+    @test_throws ampere step!(st, ps, 0)
+    foreach(a -> copyto!(a, original), (st.fields.J[2], st.fields.Jraw[2]))
+    @test step!(st, ps, 0) === st
     # Uniform axial current has zero divergence, even though no
     # charged particle can have changed position on this interval.
     spatial = "without spatial motion"
@@ -1427,6 +1439,20 @@ end
             spatial => s -> (fill!(s.fields.J[1], 1); s),
             spatial => s -> (s.fields.rho_n[1] = eps(); s),
         ],
+    )
+    function balanced()
+        model, species = pair()
+        for row in species, axis in row.v
+            axis[1] = 0.5
+        end
+        return model, species
+    end
+    # All three direction bits are set. Equal opposite charges move
+    # together, so the field endpoints and the actual current are zero.
+    check_restart(
+        balanced,
+        (st, ps) -> step!(st, ps, 1 / 4);
+        refused = [ampere => s -> (s.fields.J[3][1] = s.fields.Jraw[3][1] = 1; s)],
     )
     z = zero(r.delta_kinetic)
     p = (z, big(1) // 2, z)
