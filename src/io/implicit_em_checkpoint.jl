@@ -34,8 +34,9 @@ function _implicit_em_checkpoint_physical!(
                 "unstepped implicit EM checkpoint requires zero current and equal charges",
             ),
         )
-    elseif _implicit_em_no_mobile_charge(species, st.work.mobile)
-        _implicit_em_static_history(st, fields, report)
+    else
+        flags = _implicit_em_source_flags(fields, species, st.work.mobile, report)
+        _implicit_em_source_history(st, fields, report, flags)
     end
     _implicit_em_boundary_constraints!(st, fields, species, report; checkpoint = true)
     return nothing

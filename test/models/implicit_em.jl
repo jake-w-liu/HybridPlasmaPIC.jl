@@ -1373,6 +1373,54 @@ end
     @test !allowed(typemax(Int), 1, typemax(Int); linear = typemax(Int))
 end
 
+@testset "Zero Newton updates preserve spectral particle moments and resting sources" begin
+    function pair(speed = 0.0)
+        species = [ParticleSet{1,Float64}(1; q, m = 1) for q in (-1, 1)]
+        species[1].v[2][1] = speed
+        st = ImplicitEMPICStepper(FourierGrid((5,), (5.0,)), CIC(), species)
+        return init!(st, species), species
+    end
+    message = "without mobile weight or charge motion"
+    refused = [
+        message => s -> (s.fields.J[2][1] = 1; s),
+        message => s -> (s.fields.Jraw[3][1] = 1; s),
+        message => s -> (s.fields.J[2][1] = s.fields.Jraw[2][1] = 1; s),
+    ]
+    check_restart(pair, (st, ps) -> step!(st, ps, 1 / 4); refused)
+    st, ps = pair()
+    step!(st, ps, 1 / 4)
+    @test iszero(st.last_report.newton_iterations) && iszero(st.last_report.electric_residual)
+    st.fields.J[2][1] = st.fields.Jraw[2][1] = 1
+    @test_throws message implicit_em_diagnostics(st)
+    @test_throws message step!(st, ps, 0)
+    @test_throws message step!(st, ps, 1 / 4)
+    @test st.step[] == 1 && st.time[] == 1 / 4 && !st.busy
+    st.fields.J[2][1] = st.fields.Jraw[2][1] = 0
+    @test step!(st, ps, 1 / 4) === st
+
+    # A short interval can accept the initial velocity with a real current.
+    st, ps = pair(0.5)
+    step!(st, ps, eps())
+    r = st.last_report
+    @test iszero(r.newton_iterations) && any(!iszero, st.fields.J[2])
+    @test step!(st, ps, 0) === st
+    for field in (st.fields.J[3], st.fields.Jraw[3], st.fields.Jraw[1])
+        field[1] = 1
+        @test_throws "without motion along its axis" implicit_em_diagnostics(st)
+        field[1] = 0
+        @test step!(st, ps, 0) === st
+    end
+    z = zero(r.delta_kinetic)
+    p = (z, big(1) // 2, z)
+    st.last_report = replaced(r; momentum_change = p)
+    @test_throws "without a Newton update" implicit_em_diagnostics(st)
+    dk = -big(1) // 8
+    st.last_report = replaced(r; delta_kinetic = dk, energy_change = dk, defects = (dk, z, z, z))
+    @test_throws "without a Newton update" step!(st, ps, 0)
+    st.last_report = r
+    @test step!(st, ps, 0) === st
+end
+
 @testset "Both restart formats continue the run, and damaged files are refused" begin
     edit(; changes...) = state -> merge(state, (; changes...))
     report(; changes...) =

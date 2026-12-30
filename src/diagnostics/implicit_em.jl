@@ -323,6 +323,10 @@ function _implicit_em_check_field_history(st, report, totals)
 end
 
 function _implicit_em_history_gate(st, report, defects, charge_floor, opening)
+    if iszero(report.newton_iterations)
+        iszero(report.delta_kinetic) && all(iszero, report.momentum_change) ||
+            throw(ArgumentError("implicit EM particle moments changed without a Newton update"))
+    end
     Q = _exact_rational
     tolerance = sum(Q, st.constraint_tolerances)
     # The particle charge floor is unchanged over the interval. A higher

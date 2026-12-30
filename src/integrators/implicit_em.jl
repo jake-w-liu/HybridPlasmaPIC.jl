@@ -586,13 +586,50 @@ function _implicit_em_no_mobile_charge(species, mobile = nothing)
     end
     return true
 end
+# Flags 0:2 mark directions with possible motion of weighted charges.
+# Flags 3:5 mark deposited current without that motion on this rank.
+# A remote marker can supply such a current. Combine flags before judging it.
+function _implicit_em_source_flags(fields, species, mobile, report)
+    if !iszero(report.newton_iterations)
+        return _implicit_em_no_mobile_charge(species, mobile) ? 0 : 7
+    end
+    # The initial velocity iterate is the vector of opening velocities.
+    # If Newton accepts it, each midpoint velocity equals the closing one.
+    flags = 0
+    for (s, ps) in enumerate(species)
+        mobile[s] && !iszero(ps.q) || continue
+        for p in eachindex(ps.weight)
+            iszero(ps.weight[p]) && continue
+            for c = 1:3
+                iszero(ps.v[c][p]) || (flags |= 1 << (c - 1))
+            end
+            flags == 7 && return flags
+        end
+    end
+    for c = 1:3
+        bit = 1 << (c - 1)
+        iszero(flags & bit) || continue
+        # The longitudinal correction can mix the spatial axes only.
+        if any(!iszero, parent(fields.Jraw[c])) ||
+           (c > ndims(fields.rho_n) && any(!iszero, parent(fields.J[c])))
+            flags |= bit << 3
+        end
+    end
+    return flags
+end
 function _implicit_em_static_sources(opening, closing, current, report)
     return parent(opening) == parent(closing) &&
            all(a -> all(iszero, parent(a)), current) &&
            iszero(report.particle_work) &&
            iszero(report.current_work)
 end
-function _implicit_em_static_history(st, fields, report)
+function _implicit_em_source_history(st, fields, report, flags)
+    motion = flags & 7
+    if !iszero(motion)
+        iszero((flags >> 3) & ~motion) ||
+            throw(ArgumentError("implicit EM current without motion along its axis"))
+        return nothing
+    end
     consistent =
         _implicit_em_static_sources(fields.rho_n, fields.rho_np1, fields.J, report) &&
         all(a -> all(iszero, parent(a)), fields.Jraw) &&
@@ -600,7 +637,7 @@ function _implicit_em_static_history(st, fields, report)
         iszero(report.raw_work) &&
         all(iszero, report.momentum_change)
     _implicit_pic_all(st, consistent) || throw(
-        ArgumentError("implicit EM has source changes without mobile weight of charged particles"),
+        ArgumentError("implicit EM has source changes without mobile weight or charge motion"),
     )
     return nothing
 end
@@ -615,9 +652,10 @@ function _implicit_em_boundary(st::_AbstractImplicitEM)
             isequal(fields.rho_n, fields.rho_np1) || throw(
             ArgumentError("unstepped implicit EM requires zero current and equal charge snapshots"),
         )
-    elseif st isa ImplicitEMPICStepper && _implicit_em_no_mobile_charge(st.owners, st.work.mobile)
+    elseif st isa ImplicitEMPICStepper
         # Distributed models make this decision collectively in _implicit_ready!.
-        _implicit_em_static_history(st, fields, st.last_report)
+        flags = _implicit_em_source_flags(fields, st.owners, st.work.mobile, st.last_report)
+        _implicit_em_source_history(st, fields, st.last_report, flags)
     end
     return nothing
 end

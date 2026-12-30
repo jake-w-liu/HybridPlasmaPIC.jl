@@ -292,6 +292,44 @@ end
     @test step!(probe, neutral, 0) === probe
 end
 
+@testset "A remote resting pair cannot source a current without a Newton update" begin
+    ps = [ParticleSet{3,Float64}(Int(RANK == 0); q, m = 1) for q in (-1, 1)]
+    st = distributed_implicit_empic(pencils(), ps; n_sub = 2, OPTIONS...)
+    init!(st, ps)
+    step!(st, ps, 1 / 4)
+    @test iszero(st.last_report.newton_iterations)
+    before = state(st)
+    shared_directory() do dir
+        path = save_mpi_checkpoint(dir, st)
+        intact = read(path)
+        RANK == 1 && (parent(st.fields.Jraw[3])[1] = 1)
+        message = "without mobile weight or charge motion"
+        @test_throws message implicit_em_diagnostics(st)
+        @test_throws message step!(st, ps, 0)
+        @test_throws message step!(st, ps, 1 / 4)
+        @test_throws message save_mpi_checkpoint(dir, st)
+        @test read(path) == intact && !st.busy
+        @test load_mpi_checkpoint!(st, dir) === st
+        @test state(st) == before
+    end
+    @test step!(st, ps, 1 / 4) === st
+
+    # One electron on one pencil can supply current on other pencils.
+    rows = [ParticleSet{3,Float64}(Int(RANK == 0); q, m = 1) for q in (-1, 1)]
+    RANK == 0 && (rows[1].v[2][1] = 1 / 2)
+    moving = distributed_implicit_empic(pencils(), rows; OPTIONS...)
+    init!(moving, rows)
+    step!(moving, rows, eps())
+    @test iszero(moving.last_report.newton_iterations)
+    @test MPI.Allreduce(maximum(abs, parent(moving.fields.Jraw[2])), max, COMM) > 0
+    @test step!(moving, rows, 0) === moving
+    raw = parent(moving.fields.Jraw[3])
+    RANK == 1 && (raw[1] = 1)
+    @test_throws "without motion along its axis" step!(moving, rows, 0)
+    RANK == 1 && (raw[1] = 0)
+    @test step!(moving, rows, 0) === moving
+end
+
 @testset "The magnetic defect and the closing field maximum can live on different ranks" begin
     tol = 1e-3
     empty = ParticleSet{3,Float64}[]

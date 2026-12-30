@@ -529,6 +529,16 @@ bound to be nonnegative in every direction. This checks proportional
 currents as well. Identical currents require identical grid work.
 Other histories can share these bounds.
 
+The initial Newton iterate uses the opening particle velocities. If it
+passes without an update, both kinetic energy and momentum must be
+unchanged. A nonzero current is still possible for a moving charge.
+In this case, if every weighted mobile charge is at rest, the
+two charge densities must agree and the raw and corrected currents
+and all three work terms must vanish. More generally, a raw current
+component must vanish when no weighted charge moved along its axis.
+The longitudinal correction can mix the spatial components only.
+These checks apply at live boundaries and on restore.
+
 The Maxwell endpoint check itself keeps the checkpoint schemas. Earlier reports
 contain only the raw Maxwell norms. Restore retains the saved report
 because the opening fields needed to repeat the check are absent. The

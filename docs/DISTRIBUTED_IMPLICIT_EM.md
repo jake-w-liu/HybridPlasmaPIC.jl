@@ -306,8 +306,12 @@ The zero-duration call validates without advancing the clock. If no rank
 owns a mobile marker with both nonzero weight and nonzero charge, each
 pencil must have unchanged charge and zero raw and corrected current.
 The decision uses the separate charge and weight factors, even when their
-product would underflow. A recoverable
-rank-local failure leaves all ranks at the last published boundary.
+product would underflow. If the last substep accepted
+the initial Newton iterate, the particle moments cannot change. The same
+source check then applies when all weighted mobile charges are at rest
+across all pencils. A raw current component needs motion in that direction
+on at least one rank. The density agreement reduction also checks this
+condition. A recoverable rank-local failure leaves all ranks at the last published boundary.
 Process loss, fatal resource failures and MPI transport errors are outside
 that guarantee.
 

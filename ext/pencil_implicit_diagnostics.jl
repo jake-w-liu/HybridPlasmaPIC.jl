@@ -128,18 +128,18 @@ function _implicit_ready!(st, f, species, report)
     # The routed density is rounded once from complete sums. Repartitioning
     # changes neither the rounding rule nor a nonzero stored charge.
     # Share the charge agreement reduction. A mismatch on any rank wins.
-    # A locally empty pencil can carry current from another rank, so enforce
-    # the static-source identity only if no rank has mobile charge.
+    # No local marker is needed to carry a remote deposit. Combine the
+    # directions of motion and current across pencils. A mismatch sets all bits.
     local_status = if st.work.density != parent(f.rho_np1)
         -1
-    elseif report !== nothing && HPIC._implicit_em_no_mobile_charge(species, st.work.mobile)
-        1
-    else
+    elseif report === nothing
         0
+    else
+        HPIC._implicit_em_source_flags(f, species, st.work.mobile, report)
     end
-    status = MPI.Allreduce(local_status, min, st.g.fft.comm)
+    status = MPI.Allreduce(local_status, MPI.BOR, st.g.fft.comm)
     status < 0 && throw(ArgumentError("distributed implicit EM charge differs from its particles"))
-    status > 0 && HPIC._implicit_em_static_history(st, f, report)
+    report === nothing || HPIC._implicit_em_source_history(st, f, report, status)
     constraints, reservoirs = _implicit_constraints!(st, f, charges, report, species)
     return constraints, charges.particle, reservoirs
 end
