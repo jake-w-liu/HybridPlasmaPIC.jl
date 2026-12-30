@@ -1,0 +1,9 @@
+Test and failure excerpts (stacks and large values omitted)
+Hall kick beneath pressure balance Float32 true: Error During Test at <scratch>\r758-src\benchmark\measurements\cuda_transport_2026_12_30\balanced.jl:24
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid per-particle Euler certificate rejected category 4 at index 1, component 0
+Test Summary:                                   | Pass  Error  Total   Time
+Hall kick beneath pressure balance Float32 true |    7      1      8  23.5s
+RNG of the outermost testset: Random.Xoshiro(0x3379f7e545c62644, 0x98002aa81c9826e6, 0x23fcbd92a7d0fec7, 0xf475c68fd7632769, 0x5ea299a9c659a8b8)
+ERROR: LoadError: Some tests did not pass: 7 passed, 0 failed, 1 errored, 0 broken.
+exit = 1

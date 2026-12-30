@@ -1,0 +1,254 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.4.1"
+pathof(HybridPlasmaPIC) = "<scratch>\\r750-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+
+Hall kick beneath pressure balance Float32 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57
+  Expression: f.E[1] == expected
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-6.8122433f-19, -0.0, 6.8122433f-19, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float32 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:60
+  Expression: first.Eforce[1] == expected
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-6.8122433f-19, -0.0, 6.8122433f-19, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:60 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float32 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64
+  Expression: ((only((cuda_hybrid_host_snapshot(st)).species)).v[1])[1:4] == (h / 2) .* expected
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-2.128826f-20, -0.0, 2.128826f-20, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float32 false: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57
+  Expression: f.E[1] == expected
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-3.4061217f-19, -0.0, 3.4061217f-19, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float32 false: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64
+  Expression: ((only((cuda_hybrid_host_snapshot(st)).species)).v[1])[1:4] == (h / 2) .* expected
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-1.064413f-20, -0.0, 1.064413f-20, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float64 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57
+  Expression: f.E[1] == expected
+   Evaluated: [0.0, 0.0, 0.0, 0.0] == [-5.908679067007362e-37, -0.0, 5.908679067007362e-37, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float64 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:60
+  Expression: first.Eforce[1] == expected
+   Evaluated: [0.0, 0.0, 0.0, 0.0] == [-5.908679067007362e-37, -0.0, 5.908679067007362e-37, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:60 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float64 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64
+  Expression: ((only((cuda_hybrid_host_snapshot(st)).species)).v[1])[1:4] == (h / 2) .* expected
+   Evaluated: [0.0, 0.0, 0.0, 0.0] == [-1.8464622084398007e-38, -0.0, 1.8464622084398007e-38, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float64 false: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57
+  Expression: f.E[1] == expected
+   Evaluated: [0.0, 0.0, 0.0, 0.0] == [-2.954339533503681e-37, -0.0, 2.954339533503681e-37, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:57 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall kick beneath pressure balance Float64 false: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64
+  Expression: ((only((cuda_hybrid_host_snapshot(st)).species)).v[1])[1:4] == (h / 2) .* expected
+   Evaluated: [0.0, 0.0, 0.0, 0.0] == [-9.232311042199004e-39, -0.0, 9.232311042199004e-39, -0.0]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:64 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall field beneath opposing Ohmic and motional terms Float32: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:95
+  Expression: s.fields.E[2] == -(k * A ^ 2) .* V
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-1.3624487f-18, -1.3624487f-18, 1.3624487f-18, 1.3624487f-18]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:95 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:70 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall field beneath opposing Ohmic and motional terms Float32: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:96
+  Expression: s.fields.E[3] == (k * A ^ 2) .* U
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[1.3624487f-18, -1.3624487f-18, -1.3624487f-18, 1.3624487f-18]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:96 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:70 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall field beneath opposing Ohmic and motional terms Float64: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:95
+  Expression: s.fields.E[2] == -(k * A ^ 2) .* V
+   Evaluated: [0.0, 0.0, 0.0, 0.0] == [-1.1817358134014725e-36, -1.1817358134014725e-36, 1.1817358134014725e-36, 1.1817358134014725e-36]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:95 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:70 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+
+Hall field beneath opposing Ohmic and motional terms Float64: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:96
+  Expression: s.fields.E[3] == (k * A ^ 2) .* U
+   Evaluated: [0.0, 0.0, 0.0, 0.0] == [1.1817358134014725e-36, -1.1817358134014725e-36, -1.1817358134014725e-36, 1.1817358134014725e-36]
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:96 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:70 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:25
+Test Summary:                                                  | Pass  Fail  Total   Time
+Hall balance                                                   |   28    14     42  59.5s
+  Hall kick beneath pressure balance Float32 true              |    5     3      8  31.1s
+  Hall kick beneath pressure balance Float32 false             |    5     2      7   2.6s
+  Hall kick beneath pressure balance Float64 true              |    5     3      8  22.1s
+  Hall kick beneath pressure balance Float64 false             |    5     2      7   3.5s
+  Hall field beneath opposing Ohmic and motional terms Float32 |    4     2      6   0.1s
+  Hall field beneath opposing Ohmic and motional terms Float64 |    4     2      6   0.0s
+RNG of the outermost testset: Random.Xoshiro(0x918b1d46e21f88f5, 0x9b8f000b0ccc58b6, 0x97a27a26219149e0, 0xf3b230e17b1791f2, 0x0443d6510e000215)
+ERROR: LoadError: Some tests did not pass: 28 passed, 14 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\hall.jl:21
+exit = 1

@@ -6,6 +6,10 @@ _cx_diffusive(c) = haskey(c, :dissipation)
 _cx_hyper(c) = _cx_diffusive(c) && !_ch_zero(c.etaH)
 
 _cx_mixture(c) = haskey(c, :charge_ratios)
+_cx_prescribed_recoil(c) = _cx_diffusive(c) && !_cx_transport(c) && !_cx_mixture(c)
+_cx_separate_force(c) = _cx_diffusive(c) && !_cx_mixture(c)
+_cx_recoil_configuration(st, c, legacy = st.legacy_recoil) =
+    _cx_prescribed_recoil(c) && !legacy ? (; c..., recoil = :direct_ideal) : c
 
 function _cx_diffusion(T, model, metadata, rows, h, NB, species_drag)
     mixed = length(rows) > 1 && !iszero(model.η)
@@ -59,14 +63,10 @@ function _cx_bound(st, h, r)
     return r
 end
 
-function _cx_frozen_rates(st, B, h)
+function _cx_frozen_rates(st, B, h, velocity = st.work.frozen_ui)
     _cx_diffusive(st.configuration) || return nothing
     peak(v) = Float64(maximum(a -> maximum(abs, a), v))
-    r = (
-        speed = peak(st.work.frozen_ui),
-        field = peak(B),
-        inverse_density = Float64(maximum(st.work.ninv)),
-    )
+    r = (speed = peak(velocity), field = peak(B), inverse_density = Float64(maximum(st.work.ninv)))
     return _cx_bound(st, h, r)
 end
 
@@ -112,9 +112,37 @@ function _cx_ion_field!(st, f, s; opening = false)
     _cx_diffusive(c) || return f.E
     drag = f.friction
     out = st.work.trial
+    if drag === nothing && !st.legacy_recoil
+        # A fresh endpoint just produced both fields in the same kernel.
+        !opening && return f.Eforce
+        s > 1 && return out
+        # Reconstruct the force directly. Subtracting eta*J from the
+        # rounded total electric field can erase the entire ideal force.
+        z = zero(st.dt)
+        _ch_launch!(
+            st,
+            "ideal ion force",
+            _ch_ohm!,
+            length(f.n),
+            st.work.E,
+            f.ui,
+            f.B,
+            f.J,
+            f.gradp,
+            f.ninv,
+            z,
+            z,
+            nothing,
+            nothing,
+            out,
+            Val(true),
+        )
+        _ch_launch!(st, "ideal force replay", _cye_replay_fields!, length(f.n), out, f.Eforce)
+        return out
+    end
+    s > 1 && drag === nothing && return out
     # Regenerate the opening Laplacian once, even for an empty first species.
     # A previous rejected trial may have overwritten that workspace.
-    s > 1 && drag === nothing && return out
     lap = opening && s == 1 ? _cx_current_laplacian!(st, f.J) : st.work.lap
     _ch_launch!(
         st,

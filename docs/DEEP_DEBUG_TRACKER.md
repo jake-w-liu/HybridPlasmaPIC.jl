@@ -3038,6 +3038,16 @@ integrations resolve that edge. The 29 annulus assertions and 98 comparisons
 passed with unchanged criteria. The new observations and the hosted rows
 come from the same seed.
 
+### December 30. Single-ion Cartesian Ohmic heating
+
+The [paired device tests](../benchmark/measurements/cuda_transport_2026_12_30/README.md) exposed loss of small
+pressure increments, weak Hall and resistive fields, and incomplete
+arithmetic tags. Both runtimes passed 579 registered checks after
+the changes. The independent lattice solution predicts the negative
+branch heat-order miss on 8 to 16 cells. The six original failures
+per release are retained. Weak mixed-species friction and the
+specialized D1 recoil path need additional work.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,10 @@
+Test and failure excerpts (stacks and large values omitted)
+  InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._ch_vector_values!(...)
+Accumulated Joule work: Error During Test at <scratch>\r724-src\benchmark\measurements\cuda_transport_2026_12_30\pulse.jl:12
+  Got exception outside of a @test
+  Reason: unsupported call to an unknown function (call to ijl_get_nth_field_checked)
+Test Summary:          | Error  Total   Time
+Accumulated Joule work |     1      1  26.7s
+RNG of the outermost testset: Random.Xoshiro(0x5c3bc35f22e4bbb9, 0x56b5d4f62a17d808, 0xc8649e48ff9b45ca, 0xa35707d908aac58d, 0xc1b5909ddbe0079e)
+ERROR: LoadError: Some tests did not pass: 0 passed, 0 failed, 1 errored, 0 broken.
+exit = 1

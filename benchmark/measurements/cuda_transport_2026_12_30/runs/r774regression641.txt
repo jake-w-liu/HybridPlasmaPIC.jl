@@ -1,0 +1,103 @@
+Test and failure excerpts (stacks and large values omitted)
+Small species friction beneath a common current Float32 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: 1.4901161f-8 == 1.1175871f-8
+Small species friction beneath a common current Float32 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: -1.4901161f-8 == -1.1175871f-8
+Small species friction beneath a common current Float32 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: -1.4901161f-8 == -1.1175871f-8
+Small species friction beneath a common current Float32 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: 1.4901161f-8 == 1.1175871f-8
+Small species friction beneath a common current Float32 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: 1.4901161f-8 == 1.1175871f-8
+Small species friction beneath a common current Float32 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: -1.4901161f-8 == -1.1175871f-8
+Small species friction beneath a common current Float32 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: -1.4901161f-8 == -1.1175871f-8
+Small species friction beneath a common current Float32 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: 1.4901161f-8 == 1.1175871f-8
+Small species friction beneath a common current Float64 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: 2.7755575615628914e-17 == 2.0816681711721685e-17
+Small species friction beneath a common current Float64 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: -2.7755575615628914e-17 == -2.0816681711721685e-17
+Small species friction beneath a common current Float64 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: -2.7755575615628914e-17 == -2.0816681711721685e-17
+Small species friction beneath a common current Float64 NGP() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: 2.7755575615628914e-17 == 2.0816681711721685e-17
+Small species friction beneath a common current Float64 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: 2.7755575615628914e-17 == 2.0816681711721685e-17
+Small species friction beneath a common current Float64 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: -2.7755575615628914e-17 == -2.0816681711721685e-17
+Small species friction beneath a common current Float64 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:60
+  Expression: ((settled.species[i]).v[3])[1] == target
+   Evaluated: -2.7755575615628914e-17 == -2.0816681711721685e-17
+Small species friction beneath a common current Float64 CIC() true: Test Failed at <temp>\hpic-audit281\regression.jl:61
+  Expression: ((settled.species[i]).v[3])[3] == -target
+   Evaluated: 2.7755575615628914e-17 == 2.0816681711721685e-17
+Weak transverse Hall kick in a one-ion resistive run CIC(): Test Failed at <temp>\hpic-audit281\regression.jl:77
+  Expression: (v[c])[1] == ((pi / 2) * d) / 4
+   Evaluated: 0.0 == 1.0899589056276974e-17
+Weak transverse Hall kick in a one-ion resistive run CIC(): Test Failed at <temp>\hpic-audit281\regression.jl:77
+  Expression: (v[c])[1] == ((pi / 2) * d) / 4
+   Evaluated: 0.0 == 1.0899589056276974e-17
+A direct-force record requires its original arithmetic tags Float32: Test Failed at <temp>\hpic-audit281\regression.jl:93
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+A direct-force record requires its original arithmetic tags Float32: Test Failed at <temp>\hpic-audit281\regression.jl:94
+  Expression: isequal(snap(st), legal)
+A direct-force record requires its original arithmetic tags Float32: Test Failed at <temp>\hpic-audit281\regression.jl:93
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+A direct-force record requires its original arithmetic tags Float32: Test Failed at <temp>\hpic-audit281\regression.jl:94
+  Expression: isequal(snap(st), legal)
+A direct-force record requires its original arithmetic tags Float64: Test Failed at <temp>\hpic-audit281\regression.jl:93
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+A direct-force record requires its original arithmetic tags Float64: Test Failed at <temp>\hpic-audit281\regression.jl:94
+  Expression: isequal(snap(st), legal)
+A direct-force record requires its original arithmetic tags Float64: Test Failed at <temp>\hpic-audit281\regression.jl:93
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+A direct-force record requires its original arithmetic tags Float64: Test Failed at <temp>\hpic-audit281\regression.jl:94
+  Expression: isequal(snap(st), legal)
+Nonzero cancellation in a pressure increment: Test Failed at <temp>\hpic-audit281\regression.jl:103
+  Expression: Array(p) == [nextfloat(1.5), prevfloat(1.5)]
+   Evaluated: [1.5, 1.5] == [1.5000000000000002, 1.4999999999999998]
+Nonzero cancellation in a pressure increment: Test Failed at <temp>\hpic-audit281\regression.jl:104
+  Expression: all(iszero, Array(low))
+   Evaluated: all(iszero, [1.1102230246251565e-16, -1.1102230246251565e-16])
+Test Summary:                                                         | Pass  Fail  Total     Time
+CUDA Cartesian and specialized D1 numerical controls                  |   88    28    116  1m11.0s
+  Small species friction beneath a common current Float32 NGP() false |   11           11    21.2s
+  Small species friction beneath a common current Float32 NGP() true  |    7     4     11     1.2s
+  Small species friction beneath a common current Float32 CIC() false |   11           11     2.3s
+  Small species friction beneath a common current Float32 CIC() true  |    7     4     11     0.0s
+  Small species friction beneath a common current Float64 NGP() false |   11           11    17.5s
+  Small species friction beneath a common current Float64 NGP() true  |    7     4     11     0.4s
+  Small species friction beneath a common current Float64 CIC() false |   11           11    10.7s
+  Small species friction beneath a common current Float64 CIC() true  |    7     4     11     0.0s
+  Weak transverse Hall kick in a one-ion resistive run NGP()          |    6            6     3.2s
+  Weak transverse Hall kick in a one-ion resistive run CIC()          |    4     2      6     2.6s
+  A direct-force record requires its original arithmetic tags Float32 |    3     4      7     6.7s
+  A direct-force record requires its original arithmetic tags Float64 |    3     4      7     4.3s
+  Nonzero cancellation in a pressure increment                        |          2      2     0.8s
+RNG of the outermost testset: Random.Xoshiro(0xfecf08df23e26cd9, 0x664a122bb5322810, 0xb2cfb87f4bab7208, 0x493a3e8357743502, 0xb0538f7621ff923f)
+ERROR: LoadError: Some tests did not pass: 88 passed, 28 failed, 0 errored, 0 broken.
+exit = 1

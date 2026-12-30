@@ -1,0 +1,42 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.4.1"
+pathof(HybridPlasmaPIC) = "<scratch>\\r736-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Array(p) = [1.0]
+Array(low) = [0.0]
+Test Summary:         | Pass  Total  Time
+Signed pressure carry |    2      2  2.4s
+(T = Float32, flow = 0, b = ComplexF32[0.9460533f0 + 0.14743146f0im, -0.14743146f0 + 0.9460533f0im, -0.9460533f0 - 0.14743146f0im, 0.14743146f0 - 0.9460533f0im], p = [0.018463056534528732, 0.018463056534528732, 0.018463056534528732, 0.018463056534528732], amp = 0.9507622203353705 + 0.14779290507012838im, heat = 0.018552128421222298, observed = 0.00472274549451519, gain = -0.009394839406013489)
+
+Magnetic mode beneath uniform flow Float32: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\weak.jl:89
+  Expression: observed < 64 * eps(T)
+   Evaluated: 0.00472274549451519 < 7.6293945f-6
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\weak.jl:89 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\weak.jl:2072
+
+Magnetic mode beneath uniform flow Float32: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\weak.jl:90
+  Expression: maximum(abs, p .- heat) < 64 * eps(T)
+   Evaluated: 8.907188669356539e-5 < 7.6293945f-6
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\weak.jl:0 [inlined]
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [4] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\weak.jl:2072
+(T = Float32, flow = 1, b = ComplexF32[1.0f0 + 0.0f0im, 0.0f0 + 1.0f0im, -1.0f0 + 0.0f0im, 0.0f0 - 1.0f0im], p = [0.01927657425403595, 0.01927657425403595, 0.01927657425403595, 0.01927657425403595], amp = 0.9507622203353705 + 0.14779290507012838im, heat = 0.018552128421222298, observed = 0.1557790157093393, gain = 0.0771062970161438)
+Test Summary:                              | Pass  Fail  Total   Time
+Magnetic mode beneath uniform flow Float32 |    6     2      8  28.9s
+RNG of the outermost testset: Random.Xoshiro(0x77d229633177b936, 0x55b66fae161b72d1, 0x5fde07675e451e12, 0xead10584af4a834d, 0xc402c413162d3f1e)
+ERROR: LoadError: Some tests did not pass: 6 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\weak.jl:64
+exit = 1

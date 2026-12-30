@@ -28,6 +28,14 @@ end
 @inline _CH._scalar_div(ops::_CHWordOps, a::_CHWord{T}, b::Int) where {T} =
     _CH._scalar_div(ops, a, _CH._first_order(T(b)))
 
+# Near underflow the sum of squares can vanish although every nonzero
+# component is normal. The largest component still bounds the Euclidean
+# norm from below. Retain all coefficient, error and range checks.
+@inline function _ch_motion_norm_lower(x)
+    lower = _CH._boris_norm_lower(x)
+    return iszero(lower) ? max(abs(x[1]), abs(x[2]), abs(x[3])) : lower
+end
+
 @inline function _ch_kick_certified(u, e, b, factor, dt, ::Val{:boris})
     v, parts = _CH._boris_kick_parts(u..., e..., b..., factor.qm, dt, _CUDARNOps())
     _CH._boris_kick_in_range(v, parts, u..., factor.qm, dt) || return false
@@ -36,7 +44,7 @@ end
     _CH._first_order_half_step(parts[1], normal, factor, dt) && parts[8] <= one(dt) || return false
     inputs = map(_CH._first_order, (u..., e..., b...))
     out, _ = _CH._boris_kick_parts(inputs..., qm, _CH._first_order(dt), _CHWordOps())
-    lower = max(_CH._boris_norm_lower(u), _CH._boris_norm_lower((parts[2], parts[3], parts[4])))
+    lower = max(_ch_motion_norm_lower(u), _ch_motion_norm_lower((parts[2], parts[3], parts[4])))
     return all(map((w, x) -> isequal(w.value, x), out, v)) && _CH._first_order_within(out, lower)
 end
 
@@ -51,7 +59,7 @@ end
     _CH._euler_kick_in_range(v, parts, u, h, factor.qm, hq) || return false
     inputs = map(_CH._first_order, (u..., e..., b...))
     out, _ = _CH._euler_kick_parts(inputs..., coefficient, mode, ops)
-    speed, electric, magnetic = map(_CH._boris_norm_lower, (u, e, b))
+    speed, electric, magnetic = map(_ch_motion_norm_lower, (u, e, b))
     lower = max(speed, abs(hq) * max(electric, speed * magnetic))
     return all(map((w, x) -> isequal(w.value, x), out, v)) && _CH._first_order_within(out, lower)
 end

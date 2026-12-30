@@ -1,0 +1,9 @@
+Test and failure excerpts (stacks and large values omitted)
+Accumulated Joule work: Error During Test at <scratch>\r729-src\benchmark\measurements\cuda_transport_2026_12_30\pulse.jl:12
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid payload has unsupported keys or record type
+Test Summary:          | Error  Total   Time
+Accumulated Joule work |     1      1  30.9s
+RNG of the outermost testset: Random.Xoshiro(0x4cfa479f30ebc55d, 0xe82309c487bd4d61, 0x1ef063e94429ea37, 0x796eff5193f2d7c6, 0xf21e53b6289926fd)
+ERROR: LoadError: Some tests did not pass: 0 passed, 0 failed, 1 errored, 0 broken.
+exit = 1

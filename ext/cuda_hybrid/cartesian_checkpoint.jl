@@ -46,10 +46,10 @@ function _cx_policy(st)
     return _cx_transverse_policy(st)
 end
 
-function _cx_replay!(st, f, h, policy)
+function _cx_replay!(st, f, h, policy, rates, legacy = st.legacy_recoil)
     w = st.work
     if f.opening !== nothing
-        _cx_replay_pressure!(st, f, h, policy)
+        _cx_replay_pressure!(st, f, h, policy, rates)
         copyto!(w.pe, f.pe)
     end
     if f.gyrotropic === nothing
@@ -58,7 +58,13 @@ function _cx_replay!(st, f, h, policy)
         _cx_cgl_replay!(st, f, h, policy)
         _cx_cgl_force!(st, w, f.n, f.B, policy)
     end
-    _cx_ohm!(st, w, f.B, f.ui, f.friction)
+    # A small predictor change can alter the force while the total E
+    # still rounds to the same resistive field.
+    force = legacy || f.Eforce === nothing ? nothing : w.trial
+    _cx_ohm!(st, w, f.B, f.ui, f.friction, force, legacy)
+    if force !== nothing
+        _ch_launch!(st, "ideal force replay", _cye_replay_fields!, length(f.n), force, f.Eforce)
+    end
     checks(g) = (g.pe, g.ninv, g.gradp..., g.E..., g.J..., _cx_cgl_pair(g.gyrotropic)...)
     _ch_launch!(
         st,
@@ -108,15 +114,33 @@ end
 function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T}
     c = st.configuration
     keys = _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
-    _cx_live(c) && (keys = (_CH_SNAPSHOT_KEYS..., :opening))
+    if _cx_live(c)
+        keys = (_CH_SNAPSHOT_KEYS..., :opening)
+        _cx_pressure_carry(c) && (keys = (keys..., :pressure_error, :Eforce))
+        _cx_diffusive(c) && (keys = (keys..., :last_dissipation))
+    end
+    direct =
+        _cx_prescribed_recoil(c) &&
+        s isa NamedTuple &&
+        get(s, :configuration, nothing) isa NamedTuple &&
+        haskey(s.configuration, :recoil)
+    direct && (keys = (keys..., :Eforce))
     _cx_cgl(c) && (keys = (_CH_SNAPSHOT_KEYS..., :gyrotropic))
     _cx_mixture(c) && (keys = _CH_FRICTION_SNAPSHOT_KEYS)
     _cx_compensated(c) && !_cx_cgl(c) && (keys = (keys..., :offsets))
     _ch_keys(s, keys)
-    configuration = _cx_ngp_configuration(
+    # The direct recoil rule postdates both arithmetic tags.
+    legacy = _ch_saved_fourier(s)
+    direct &&
+        (legacy || _cx_saved_ngp(st, s)) &&
+        throw(ArgumentError("Cartesian direct recoil requires its Fourier and particle policies"))
+    legacy &&
+        _cx_transport(c) &&
+        throw(ArgumentError("CUDA transport requires its Fourier checkpoint policy"))
+    configuration = _cx_recoil_configuration(
         st,
-        _ch_fft_configuration(st, _ch_saved_fourier(s)),
-        _cx_saved_ngp(st, s),
+        _cx_ngp_configuration(st, _ch_fft_configuration(st, legacy), _cx_saved_ngp(st, s)),
+        !haskey(s.configuration, :recoil),
     )
     s.integrator === (cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian) &&
         s.schema === _cx_schema(c) &&
@@ -165,13 +189,29 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T
     minimum(f.n) >= c.nfloor && minimum(f.ninv) > 0 && minimum(f.pe) >= 0 ||
         throw(ArgumentError("invalid CUDA hybrid density or pressure"))
     append!(arrays, fields)
+    if direct || _cx_pressure_carry(c)
+        s.Eforce isa NTuple{3,Array{T,D}} && all(a -> size(a) == c.n, s.Eforce) ||
+            throw(ArgumentError("invalid Cartesian ideal force"))
+        _ch_host_supported(s.Eforce)
+        append!(arrays, s.Eforce)
+    end
     _cx_cgl(c) && _cx_cgl_validate!(arrays, s, c, T, D)
     if _cx_compensated(c) && !_cx_cgl(c)
         _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.primed, Val(D))
     end
     if _cx_live(c)
         r = s.opening
-        _ch_keys(r, (:B, :pe, :n, :ui))
+        if _cx_pressure_carry(c)
+            _ch_keys(r, (:B, :pe, :n, :ui, :pressure_error))
+            r.pressure_error isa Array{Float64,D} &&
+                s.pressure_error isa Array{Float64,D} &&
+                size(s.pressure_error) == c.n ||
+                throw(ArgumentError("invalid Cartesian pressure accumulators"))
+            _ch_host_supported((s.pressure_error,))
+            push!(arrays, s.pressure_error)
+        else
+            _ch_keys(r, (:B, :pe, :n, :ui))
+        end
         r.B isa NTuple{3,Array{T,D}} &&
             r.ui isa NTuple{3,Array{T,D}} &&
             r.n isa Array{T,D} &&
@@ -180,6 +220,12 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}; cyclic = false) where {D,T
         all(a -> size(a) == c.n, opening) && minimum(r.n) >= c.nfloor && minimum(r.pe) >= 0 ||
             throw(ArgumentError("invalid opening moments or pressure"))
         _ch_host_supported(opening)
+        # The original pressure was loaded at grid precision. No integration
+        # has contributed low bits to the opening of the very first step.
+        if _cx_pressure_carry(c) && s.step <= 1
+            all(isequal(0.0), r.pressure_error) ||
+                throw(ArgumentError("invalid initial Cartesian pressure accumulator"))
+        end
         append!(arrays, opening)
     end
     if _cx_mixture(c)
@@ -228,13 +274,16 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species; cyclic_B = nothing)
         # CAM-CL permits a pending edit to public B. Its carried force
         # still belongs to the last published cyclic pair average.
         fields = cyclic ? (; st.fields..., B = cyclic_B) : st.fields
-        _cx_replay!(st, fields, st.last_dt, st.last_policy)
+        _cx_replay!(st, fields, st.last_dt, st.last_policy, st.last_dissipation)
         metadata = _cx_metadata(st)
         saved = (
             integrator = cyclic ? :cuda_camcl_cartesian_core : :cuda_hybrid_cartesian,
             schema = _cx_schema(st.configuration),
             policy = st.last_policy,
-            configuration = _cx_ngp_configuration(st, _ch_fft_configuration(st)),
+            configuration = _cx_recoil_configuration(
+                st,
+                _cx_ngp_configuration(st, _ch_fft_configuration(st)),
+            ),
             metadata = metadata,
             initialized = st.initialized,
             primed = st.primed,
@@ -253,11 +302,23 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species; cyclic_B = nothing)
             a = st.fields.opening
             opening = (B = map(Array, a.B), pe = Array(a.pe), n = Array(a.n), ui = map(Array, a.ui))
             saved = (; saved..., opening)
+            if haskey(a, :pressure_error)
+                opening = (; opening..., pressure_error = Array(a.pressure_error))
+                saved = (;
+                    saved...,
+                    opening,
+                    pressure_error = Array(st.fields.pressure_error),
+                    Eforce = map(Array, st.fields.Eforce),
+                )
+            end
         elseif _cx_cgl(st.configuration)
             saved = (; saved..., gyrotropic = _cx_cgl_host(st))
         end
         if _cx_diffusive(st.configuration)
             saved = (; saved..., last_dissipation = st.last_dissipation)
+        end
+        if _cx_prescribed_recoil(st.configuration) && !st.legacy_recoil
+            saved = (; saved..., Eforce = map(Array, st.fields.Eforce))
         end
         if _cx_mixture(st.configuration)
             r = st.fields.friction
@@ -325,9 +386,14 @@ function _cx_restore!(
         end
         if _cx_live(st.configuration)
             foreach(copyto!, _cx_opening_arrays(st.candidate.opening), _cx_opening_arrays(s.opening))
+            if haskey(st.candidate, :pressure_error)
+                copyto!(st.candidate.pressure_error, s.pressure_error)
+            end
         end
+        old = _cx_prescribed_recoil(st.configuration) && !haskey(s.configuration, :recoil)
+        haskey(s, :Eforce) && foreach(copyto!, st.candidate.Eforce, s.Eforce)
         fields = cyclic_B === nothing ? st.candidate : (; st.candidate..., B = cyclic_B)
-        _cx_replay!(st, fields, s.last_dt, s.policy)
+        _cx_replay!(st, fields, s.last_dt, s.policy, get(s, :last_dissipation, nothing), old)
         CUDA.synchronize(st.stream)
         (
             rows,
@@ -341,6 +407,7 @@ function _cx_restore!(
         )
     end
     st.rounded_ngp = _cx_saved_ngp(st, s)
+    st.legacy_recoil = _cx_prescribed_recoil(st.configuration) && !haskey(s.configuration, :recoil)
     st.fourier.legacy[] = legacy
     return _cx_commit!(st, prepared...)
 end

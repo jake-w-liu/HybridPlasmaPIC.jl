@@ -1,0 +1,43 @@
+Test and failure excerpts (stacks and large values omitted)
+Signed pressure carry h=1.0: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:45
+  Expression: Array(p) == [nextfloat(1.5), prevfloat(1.5)]
+   Evaluated: [1.5, 1.5] == [1.5000000000000002, 1.4999999999999998]
+Signed pressure carry h=0.015625: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:45
+  Expression: Array(p) == [nextfloat(1.5), prevfloat(1.5)]
+   Evaluated: [1.5, 1.5] == [1.5000000000000002, 1.4999999999999998]
+Reinitialize a pre-recoil record Float32: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:82
+  Expression: all(iszero, Array(receiver.fields.Eforce[2]))
+   Evaluated: all(iszero, Float32[0.25, 0.25, 0.25, 0.25])
+Reinitialize a pre-recoil record Float32: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:83
+  Expression: isequal(cuda_hybrid_host_snapshot(receiver), cold)
+  ArgumentError: CUDA hybrid ideal force replay rejected category 8 at index 1, component 2
+Reinitialize a pre-recoil record Float32: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:84
+  Expression: step!(receiver) === receiver
+  ArgumentError: CUDA hybrid ideal force replay rejected category 8 at index 1, component 2
+Reinitialize a pre-recoil record Float64: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:82
+  Expression: all(iszero, Array(receiver.fields.Eforce[2]))
+   Evaluated: all(iszero, [0.25, 0.25, 0.25, 0.25])
+Reinitialize a pre-recoil record Float64: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:83
+  Expression: isequal(cuda_hybrid_host_snapshot(receiver), cold)
+  ArgumentError: CUDA hybrid ideal force replay rejected category 8 at index 1, component 2
+Reinitialize a pre-recoil record Float64: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:84
+  Expression: step!(receiver) === receiver
+  ArgumentError: CUDA hybrid ideal force replay rejected category 8 at index 1, component 2
+Opening force replay with negative Laplacian Float32: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:132
+  Expression: isequal(map(Array, F), map(Array, opening))
+   Evaluated: isequal((Float32[-1.0], Float32[0.0], Float32[0.0]), (Float32[-1.0], Float32[-0.0], Float32[0.0]))
+Opening force replay with negative Laplacian Float64: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\residual.jl:132
+  Expression: isequal(map(Array, F), map(Array, opening))
+   Evaluated: isequal(([-1.0], [0.0], [0.0]), ([-1.0], [-0.0], [0.0]))
+Test Summary:                                          | Pass  Fail  Error  Total     Time
+Carry and force policy                                 |   14     6      4     24  1m02.6s
+  Signed pressure carry h=0.75                         |    2                   2    20.8s
+  Signed pressure carry h=1.0                          |    1     1             2     1.2s
+  Signed pressure carry h=0.015625                     |    1     1             2     0.0s
+  Reinitialize a pre-recoil record Float32             |    2     1      2      5    23.9s
+  Reinitialize a pre-recoil record Float64             |    2     1      2      5    15.7s
+  Opening force replay with negative Laplacian Float32 |    3     1             4     0.5s
+  Opening force replay with negative Laplacian Float64 |    3     1             4     0.4s
+RNG of the outermost testset: Random.Xoshiro(0x6045bf56b105b509, 0x4deb4f0ba8c10ba4, 0xb20d560cec682387, 0x4285efd2981359f4, 0x95f3e97c71d8ff44)
+ERROR: LoadError: Some tests did not pass: 14 passed, 6 failed, 4 errored, 0 broken.
+exit = 1

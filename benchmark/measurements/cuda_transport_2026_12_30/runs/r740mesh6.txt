@@ -1,0 +1,226 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r736-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(T = Float64, shape = CIC(), sign = -1, n = 8, err_b = 0.010571185843757087, err_v = 0.057014894193204504, err_p = 0.0010278975077335772, noise = 0.0)
+(T = Float64, shape = CIC(), sign = -1, n = 16, err_b = 0.002687652562435931, err_v = 0.014660310143808997, err_p = 0.0003011538229316102, noise = 0.0)
+(T = Float64, shape = CIC(), sign = -1, n = 32, err_b = 0.0006747350744692635, err_v = 0.003690879045136252, err_p = 7.789573295924335e-5, noise = 0.0)
+(T = Float64, shape = CIC(), sign = -1, key = :err_b, orders = (1.9757186674158964, 1.9939535865424387))
+(T = Float64, shape = CIC(), sign = -1, key = :err_v, orders = (1.9594232241115583, 1.989879260000316))
+(T = Float64, shape = CIC(), sign = -1, key = :err_p, orders = (1.771123941602382, 1.9508843666649))
+
+mesh Float64 CIC() -1: Test Failed at <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+  Expression: all((p->begin
+            #= <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#mesh##4#mesh##5"(), (1.771123941602382, 1.9508843666649))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(T::Type, shape::CIC, sign::Int64)
+     @ Main <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+   [3] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:183 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:179 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:178
+(T = Float64, shape = CIC(), sign = 1, n = 8, err_b = 0.021432228411275008, err_v = 0.026058732768304133, err_p = 0.006110725275144113, noise = 0.0)
+(T = Float64, shape = CIC(), sign = 1, n = 16, err_b = 0.005412608179362667, err_v = 0.0068413088286096504, err_p = 0.0016309710602886442, noise = 0.0)
+(T = Float64, shape = CIC(), sign = 1, n = 32, err_b = 0.0013565244322861698, err_v = 0.0017311410805956678, err_p = 0.0004147057062974246, noise = 0.0)
+(T = Float64, shape = CIC(), sign = 1, key = :err_b, orders = (1.9853860019791911, 1.996408922469734))
+(T = Float64, shape = CIC(), sign = 1, key = :err_v, orders = (1.929422665225467, 1.9825490542893742))
+(T = Float64, shape = CIC(), sign = 1, key = :err_p, orders = (1.9056124387586508, 1.975571379515488))
+(T = Float64, shape = TSC(), sign = -1, n = 8, err_b = 0.010172500158839701, err_v = 0.05489700846218321, err_p = 0.0009967810443911596, noise = 0.0)
+(T = Float64, shape = TSC(), sign = -1, n = 16, err_b = 0.002661893925951606, err_v = 0.01452032398004049, err_p = 0.0002983938360889838, noise = 0.0)
+(T = Float64, shape = TSC(), sign = -1, n = 32, err_b = 0.0006731113909312479, err_v = 0.003682006278522373, err_p = 7.77094481261287e-5, noise = 0.0)
+(T = Float64, shape = TSC(), sign = -1, key = :err_b, orders = (1.9341493155141969, 1.9835359058759234))
+(T = Float64, shape = TSC(), sign = -1, key = :err_v, orders = (1.9186538903082127, 1.9795096514875339))
+(T = Float64, shape = TSC(), sign = -1, key = :err_p, orders = (1.7400588989462815, 1.941055813002103))
+
+mesh Float64 TSC() -1: Test Failed at <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+  Expression: all((p->begin
+            #= <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#mesh##4#mesh##5"(), (1.7400588989462815, 1.941055813002103))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(T::Type, shape::TSC, sign::Int64)
+     @ Main <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+   [3] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:183 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:179 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:178
+(T = Float64, shape = TSC(), sign = 1, n = 8, err_b = 0.020617023337408804, err_v = 0.0251181275099185, err_p = 0.005895036038408241, noise = 0.0)
+(T = Float64, shape = TSC(), sign = 1, n = 16, err_b = 0.005360614946184943, err_v = 0.006776426839684391, err_p = 0.0016155928444177847, noise = 0.0)
+(T = Float64, shape = TSC(), sign = 1, n = 32, err_b = 0.001353258358600694, err_v = 0.0017269865756717186, err_p = 0.00041371275147195064, noise = 0.0)
+(T = Float64, shape = TSC(), sign = 1, key = :err_b, orders = (1.9433656381342912, 1.9859612107107514))
+(T = Float64, shape = TSC(), sign = 1, key = :err_v, orders = (1.8901322627111583, 1.972267882852197))
+(T = Float64, shape = TSC(), sign = 1, key = :err_p, orders = (1.8674369715662509, 1.9653623311843051))
+(T = Float64, shape = PCS(), sign = -1, n = 8, err_b = 0.013522622801490452, err_v = 0.07261040876718372, err_p = 0.0012396339952198687, noise = 1.1102230246251565e-16)
+(T = Float64, shape = PCS(), sign = -1, n = 16, err_b = 0.0035463222169773542, err_v = 0.019320986821002258, err_p = 0.0003917202110628182, noise = 1.1102230246251565e-16)
+(T = Float64, shape = PCS(), sign = -1, n = 32, err_b = 0.000897320196671039, err_v = 0.00490684499162486, err_p = 0.00010333830579045687, noise = 1.1102230246251565e-16)
+(T = Float64, shape = PCS(), sign = -1, key = :err_b, orders = (1.930979469117239, 1.9826288362113265))
+(T = Float64, shape = PCS(), sign = -1, key = :err_v, orders = (1.9100075928488651, 1.9773011796576565))
+(T = Float64, shape = PCS(), sign = -1, key = :err_p, orders = (1.6620187523384296, 1.9224484306208527))
+
+mesh Float64 PCS() -1: Test Failed at <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+  Expression: all((p->begin
+            #= <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#mesh##4#mesh##5"(), (1.6620187523384296, 1.9224484306208527))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(T::Type, shape::PCS, sign::Int64)
+     @ Main <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+   [3] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:183 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:179 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:178
+(T = Float64, shape = PCS(), sign = 1, n = 8, err_b = 0.027483618808624228, err_v = 0.03291537651229632, err_p = 0.007671471762266346, noise = 1.1102230246251565e-16)
+(T = Float64, shape = PCS(), sign = 1, n = 16, err_b = 0.0071471277169896635, err_v = 0.008996519192138936, err_p = 0.0021408471119887806, noise = 1.1102230246251565e-16)
+(T = Float64, shape = PCS(), sign = 1, n = 32, err_b = 0.0018043461424438096, err_v = 0.0023001746424082545, err_p = 0.0005506452990021726, noise = 1.1102230246251565e-16)
+(T = Float64, shape = PCS(), sign = 1, key = :err_b, orders = (1.943136504311151, 1.9858874399178752))
+(T = Float64, shape = PCS(), sign = 1, key = :err_v, orders = (1.871322873500475, 1.9676235189495959))
+(T = Float64, shape = PCS(), sign = 1, key = :err_p, orders = (1.8413216137911113, 1.9589865660579164))
+(T = Float32, shape = CIC(), sign = -1, n = 8, err_b = 0.010571262759245796, err_v = 0.0570148644259428, err_p = 0.0010357129012936726, noise = 0.0)
+(T = Float32, shape = CIC(), sign = -1, n = 16, err_b = 0.0026875180217371688, err_v = 0.014660636012962292, err_p = 0.00029928378728705235, noise = 0.0)
+(T = Float32, shape = CIC(), sign = -1, n = 32, err_b = 0.0006747913280775306, err_v = 0.003691121754524746, err_p = 7.073682087122003e-5, noise = 0.0)
+(T = Float32, shape = CIC(), sign = -1, key = :err_b, orders = (1.9758013857739885, 1.9937610906398673))
+(T = Float32, shape = CIC(), sign = -1, key = :err_v, orders = (1.9593904030384484, 1.9898164604421718))
+(T = Float32, shape = CIC(), sign = -1, key = :err_p, orders = (1.7910381118285386, 2.0809808412161233))
+
+mesh Float32 CIC() -1: Test Failed at <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+  Expression: all((p->begin
+            #= <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#mesh##4#mesh##5"(), (1.7910381118285386, 2.0809808412161233))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(T::Type, shape::CIC, sign::Int64)
+     @ Main <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+   [3] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:183 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:179 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:178
+(T = Float32, shape = CIC(), sign = 1, n = 8, err_b = 0.021432303774947873, err_v = 0.02605874956344051, err_p = 0.006122107634028429, noise = 0.0)
+(T = Float32, shape = CIC(), sign = 1, n = 16, err_b = 0.005412607282478739, err_v = 0.006841148164739836, err_p = 0.0016399917735651082, noise = 0.0)
+(T = Float32, shape = CIC(), sign = 1, n = 32, err_b = 0.0013565779027458701, err_v = 0.0017310041698499516, err_p = 0.0004130438564550198, noise = 0.0)
+(T = Float32, shape = CIC(), sign = 1, key = :err_b, orders = (1.9853913140802275, 1.996351817464023))
+(T = Float32, shape = CIC(), sign = 1, key = :err_v, orders = (1.9294574762486298, 1.9826292760258886))
+(T = Float32, shape = CIC(), sign = 1, key = :err_p, orders = (1.900339831309486, 1.9893216997375789))
+(T = Float32, shape = TSC(), sign = -1, n = 8, err_b = 0.010172473238715367, err_v = 0.05489677961235363, err_p = 0.0009849246865345496, noise = 0.0)
+(T = Float32, shape = TSC(), sign = -1, n = 16, err_b = 0.00266186491421409, err_v = 0.014520550770954068, err_p = 0.00029928378728705235, noise = 0.0)
+(T = Float32, shape = TSC(), sign = -1, n = 32, err_b = 0.0006731487820444389, err_v = 0.0036819069053687656, err_p = 7.073682087122003e-5, noise = 0.0)
+(T = Float32, shape = TSC(), sign = -1, key = :err_b, orders = (1.9341612215013804, 1.9834400429870795))
+(T = Float32, shape = TSC(), sign = -1, key = :err_v, orders = (1.9186253430387314, 1.9795711217846048))
+(T = Float32, shape = TSC(), sign = -1, key = :err_p, orders = (1.718499283650525, 2.0809808412161233))
+
+mesh Float32 TSC() -1: Test Failed at <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+  Expression: all((p->begin
+            #= <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#mesh##4#mesh##5"(), (1.718499283650525, 2.0809808412161233))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(T::Type, shape::TSC, sign::Int64)
+     @ Main <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+   [3] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:183 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:179 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:178
+(T = Float32, shape = TSC(), sign = 1, n = 8, err_b = 0.020616945623150886, err_v = 0.02511803619982649, err_p = 0.005896749853334771, noise = 0.0)
+(T = Float32, shape = TSC(), sign = 1, n = 16, err_b = 0.005360508187682915, err_v = 0.006776559142466449, err_p = 0.001614952020154714, noise = 0.0)
+(T = Float32, shape = TSC(), sign = 1, n = 32, err_b = 0.0013532892356298725, err_v = 0.0017268832143074342, err_p = 0.0004130438564550198, noise = 0.0)
+(T = Float32, shape = TSC(), sign = 1, key = :err_b, orders = (1.9433889320550344, 1.9858995613407786))
+(T = Float32, shape = TSC(), sign = 1, key = :err_v, orders = (1.890098851312212, 1.9723823986173505))
+(T = Float32, shape = TSC(), sign = 1, key = :err_p, orders = (1.8684286913100376, 1.9671244250671571))
+(T = Float32, shape = PCS(), sign = -1, n = 8, err_b = 0.013522687496155667, err_v = 0.07261020679610804, err_p = 0.0012388657603299436, noise = 0.0)
+(T = Float32, shape = PCS(), sign = -1, n = 16, err_b = 0.003546503131573754, err_v = 0.019320587378531602, err_p = 0.0004008602168052988, noise = 0.0)
+(T = Float32, shape = PCS(), sign = -1, n = 32, err_b = 0.0008973691935575903, err_v = 0.004906916132962933, err_p = 9.613092825078164e-5, noise = 0.0)
+(T = Float32, shape = PCS(), sign = -1, key = :err_b, orders = (1.9309127744232413, 1.9826236588523556))
+(T = Float32, shape = PCS(), sign = -1, key = :err_v, orders = (1.9100334064978879, 1.977250436443481))
+(T = Float32, shape = PCS(), sign = -1, key = :err_p, orders = (1.627848719890324, 2.06002667518353))
+
+mesh Float32 PCS() -1: Test Failed at <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+  Expression: all((p->begin
+            #= <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#mesh##4#mesh##5"(), (1.627848719890324, 2.06002667518353))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] mesh(T::Type, shape::PCS, sign::Int64)
+     @ Main <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:102
+   [3] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:183 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:179 [inlined]
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] top-level scope
+     @ <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:178
+(T = Float32, shape = PCS(), sign = 1, n = 8, err_b = 0.027483492906467604, err_v = 0.032915273752966163, err_p = 0.007674572345473751, noise = 0.0)
+(T = Float32, shape = PCS(), sign = 1, n = 16, err_b = 0.007147207011430801, err_v = 0.00899675846133749, err_p = 0.0021407868417733233, noise = 0.0)
+(T = Float32, shape = PCS(), sign = 1, n = 32, err_b = 0.0018043605193313326, err_v = 0.002300282455688902, err_p = 0.0005509047821110428, noise = 0.0)
+(T = Float32, shape = PCS(), sign = 1, key = :err_b, orders = (1.9431138893067865, 1.9858919507026083))
+(T = Float32, shape = PCS(), sign = 1, key = :err_v, orders = (1.8712800004578838, 1.9675942678993634))
+(T = Float32, shape = PCS(), sign = 1, key = :err_p, orders = (1.8419452069377722, 1.9582662623374512))
+Test Summary:                | Pass  Fail  Total     Time
+Resistive helical refinement |  282     6    288  2m25.5s
+  mesh Float64 CIC() -1      |   23     1     24    52.8s
+  mesh Float64 CIC() 1       |   24           24     6.0s
+  mesh Float64 TSC() -1      |   23     1     24    10.6s
+  mesh Float64 TSC() 1       |   24           24     6.4s
+  mesh Float64 PCS() -1      |   23     1     24     9.0s
+  mesh Float64 PCS() 1       |   24           24     4.7s
+  mesh Float32 CIC() -1      |   23     1     24    22.8s
+  mesh Float32 CIC() 1       |   24           24     5.6s
+  mesh Float32 TSC() -1      |   23     1     24     7.8s
+  mesh Float32 TSC() 1       |   24           24     5.4s
+  mesh Float32 PCS() -1      |   23     1     24     8.1s
+  mesh Float32 PCS() 1       |   24           24     6.3s
+RNG of the outermost testset: Xoshiro(0xb846e9280a206e51, 0x65a3ec7d6211671f, 0x5cd06cd2bb30cc19, 0x420f1e21e5a7458f, 0x87aea1ab1fdb8714)
+ERROR: LoadError: Some tests did not pass: 282 passed, 6 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r736-src\benchmark\measurements\cuda_transport_2026_12_30\refine.jl:177
+exit = 1

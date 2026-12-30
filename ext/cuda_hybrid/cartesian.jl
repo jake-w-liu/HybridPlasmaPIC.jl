@@ -9,6 +9,8 @@ const _CXModel = Union{
     _CH.HybridModel{_CH.ConductingElectrons{Float32}},
     _CH.HybridModel{_CH.ConductingElectrons{Float64}},
     _CH.HybridModel{_CH.FieldAlignedConductingElectrons{Float32}},
+    _CH.HybridModel{_CH.TransportElectrons{Float32}},
+    _CH.HybridModel{_CH.TransportElectrons{Float64}},
     _CH.HybridModel{_CH.EvolvingElectrons{Float32}},
     _CH.HybridModel{_CH.EvolvingElectrons{Float64}},
     _CH.HybridModel{_CH.IsothermalElectrons{Float32}},
@@ -35,6 +37,7 @@ mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
     const stream::CUDA.CuStream
     const busy::Threads.Atomic{Bool}
     rounded_ngp::Bool
+    legacy_recoil::Bool
     initialized::Bool
     primed::Bool
     time::T
@@ -68,7 +71,9 @@ end
 _cx_drag_arrays(w) = (w.field..., w.parts..., Iterators.flatten(w.slips)...)
 _cx_drag_storage(w) = w === nothing ? () : (w.total, _cx_drag_arrays(w)...)
 
-_cx_fields(T, n, config) = (
+_cx_fields(T, n, config) = (;
+    _cx_accumulator(n, config)...,
+    Eforce = _cx_separate_force(config) ? _cx_vectors(T, n) : nothing,
     opening = _cx_opening(T, n, config),
     gyrotropic = _cx_cgl_fields(T, n, config),
     friction = _cx_friction(T, n, config),
@@ -131,6 +136,12 @@ function _cx_closure(T, closure::_CH.PolytropicElectrons{<:_CXReal})
     return (pressure = (; policy = _CH_QUADRATIC_PRESSURE_POLICY, pe0, n0, gamma = T(2)),)
 end
 
+function _cx_closure(T, closure::_CH.TransportElectrons{<:_CXReal})
+    gamma = _cx_normal(T(closure.γ), "transport adiabatic index")
+    gamma > one(T) || throw(ArgumentError("CUDA adiabatic index must exceed one at grid precision"))
+    return (adiabatic = (; gamma, policy = :ohmic_electron_rk4),)
+end
+
 function _cx_closure(T, closure::_CH.EvolvingElectrons{<:_CXReal})
     gamma = _cx_normal(T(closure.γ), "adiabatic index")
     gamma > one(T) || throw(ArgumentError("CUDA adiabatic index must exceed one at grid precision"))
@@ -179,7 +190,11 @@ end
 # The optional Float32 chart stores the unresolved displacement and
 # uses it in the particle shape at the opening, midpoint and endpoint.
 _cx_compensated(c) = haskey(c, :particle_coordinates)
-_cx_schema(c) = _cx_closure_schema(c) + 19 * _cx_compensated(c)
+_cx_transport(c) = haskey(c, :adiabatic) && c.adiabatic.policy === :ohmic_electron_rk4
+function _cx_schema(c)
+    _cx_transport(c) && return 39 + _cx_diffusive(c) + 2 * _cx_compensated(c)
+    return _cx_closure_schema(c) + 19 * _cx_compensated(c)
+end
 
 function _cx_closure_schema(c)
     _cx_cgl(c) && return 14
@@ -257,6 +272,10 @@ function _cx_storage(st, species; rebind = false, extra = ())
     for a in (
         _ch_field_arrays(st.fields)...,
         _ch_field_arrays(st.candidate)...,
+        (st.fields.Eforce === nothing ? () : st.fields.Eforce)...,
+        (st.candidate.Eforce === nothing ? () : st.candidate.Eforce)...,
+        _cx_accumulator_arrays(st.fields)...,
+        _cx_accumulator_arrays(st.candidate)...,
         _cx_opening_arrays(st.fields.opening)...,
         _cx_opening_arrays(st.candidate.opening)...,
         _cx_cgl_arrays(st.fields.gyrotropic)...,
@@ -369,7 +388,13 @@ function _cx_stepper(
         _cx_conducting(closure) && heat_operator === :spectral ||
             throw(ArgumentError("Cartesian CUDA heat_operator requires :spectral or :paired_faces"))
     end
-    if _cx_live(closure)
+    if _cx_transport(closure)
+        iszero(model.ηH) ||
+            throw(ArgumentError("Cartesian CUDA transport requires zero hyperresistivity"))
+        iszero(model.η) ||
+            length(species) == 1 ||
+            throw(ArgumentError("Cartesian CUDA Ohmic transport requires one ion species"))
+    elseif _cx_live(closure)
         iszero(model.η) && iszero(model.ηH) ||
             throw(ArgumentError("Cartesian electron pressure evolution requires ideal Ohm"))
     elseif pe !== nothing
@@ -503,6 +528,7 @@ function _cx_stepper(
                 false,
                 false,
                 false,
+                false,
                 zero(T),
                 0,
                 zero(T),
@@ -573,7 +599,13 @@ end
 
 @inline _cx_absmax(x, y) = max(abs(x), abs(y))
 
-function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Operation}
+function _cx_spectral!(
+    st,
+    out,
+    field,
+    ::Val{Operation} = Val(:first);
+    source = nothing,
+) where {Operation}
     fft = st.fourier
     T = eltype(field[1])
     n = length(field[1])
@@ -584,7 +616,22 @@ function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Op
     fill!(st.status, Int64(0))
     scale = _ch_fft_decision!(st, first(inputs), field, safe, op)
     for j in eachindex(field)
-        _ch_centered_forward!(st, inputs[j], field[j], op, j)
+        if source === nothing
+            _ch_centered_forward!(st, inputs[j], field[j], op, j)
+        else
+            _ch_enqueue!(
+                st,
+                "transport curl",
+                _cx_curl_input!,
+                n,
+                inputs[j],
+                field[j],
+                scale,
+                j,
+                source,
+            )
+            LinearAlgebra.mul!(inputs[j], fft.forward, inputs[j])
+        end
     end
     _cx_derivatives!(st, out, inputs, scale, Val(Operation))
     _ch_status!(st.status, st.stream, "Cartesian derivative")
@@ -724,7 +771,15 @@ function _cx_pressure!(st, f, n)
     _cx_spectral!(st, f.gradp, (f.pe,))
 end
 
-function _cx_ohm!(st, f, B, u, drag = f.friction)
+function _cx_ohm!(
+    st,
+    f,
+    B,
+    u,
+    drag = f.friction,
+    force = get(f, :Eforce, nothing),
+    legacy = st.legacy_recoil,
+)
     _cx_spectral!(st, f.J, B)
     z = zero(st.dt)
     lap = _cx_current_laplacian!(st, f.J)
@@ -743,6 +798,8 @@ function _cx_ohm!(st, f, B, u, drag = f.friction)
         get(st.configuration, :etaH, z),
         lap,
         drag === nothing ? nothing : drag.field,
+        force,
+        Val(_cx_separate_force(st.configuration) && !legacy),
     )
 end
 
@@ -755,18 +812,22 @@ end
 function _cx_frozen_rhs!(st, out, B, velocity)
     w = st.work
     _cx_ohm!(st, w, B, velocity)
-    _cx_spectral!(st, out, w.E)
+    c = st.configuration
+    source =
+        _cx_prescribed_recoil(c) && !st.legacy_recoil ?
+        (velocity, B, w.J, w.gradp, w.ninv, c.eta, c.etaH, w.lap) : nothing
+    _cx_spectral!(st, out, w.E; source)
     _ch_launch!(st, "Faraday", _ch_negate!, length(w.pe), out)
 end
 
-function _cx_endpoint!(st, f, rows, positions, velocities)
+function _cx_endpoint!(st, f, rows, positions, velocities, legacy = st.legacy_recoil)
     _cx_moments!(st, f.n, f.ui, f.friction, rows, positions, velocities)
     if f.gyrotropic === nothing
         _cx_pressure!(st, f, f.n)
     else
         _cx_cgl_force!(st, f, f.n, f.B)
     end
-    _cx_ohm!(st, f, f.B, f.ui)
+    _cx_ohm!(st, f, f.B, f.ui, f.friction, f.Eforce, legacy)
     _cx_field_values(st, f)
 end
 
@@ -853,6 +914,17 @@ function _cx_boundary(st, species; cyclic = false, extra = ())
     _cx_storage(st, species; extra)
     _cx_values(st, species, st.motion)
     _cx_field_values(st, st.fields)
+    if haskey(st.fields, :pressure_error)
+        _ch_launch!(
+            st,
+            "pressure accumulator",
+            _cx_check_accumulator!,
+            length(st.fields.pe),
+            st.fields.pe,
+            st.fields.pressure_error,
+            !st.primed,
+        )
+    end
 end
 
 function _cx_commit!(
@@ -894,9 +966,10 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             f.opening === nothing || copyto!(f.pe, st.fields.pe)
             positions = map((ps, m) -> _cx_chart(st, ps.x, m, :accepted), rows, motion)
             _cx_ngp_scope(st, false) do
-                _cx_endpoint!(st, f, rows, positions, map(ps -> ps.v, rows))
+                _cx_endpoint!(st, f, rows, positions, map(ps -> ps.v, rows), false)
             end
             if f.opening !== nothing
+                haskey(f, :pressure_error) && fill!(f.pressure_error, 0.0)
                 foreach(copyto!, _cx_opening_arrays(f.opening), _cx_opening_arrays(f))
             elseif f.gyrotropic !== nothing
                 _cx_cgl_open!(f.gyrotropic.opening, f.B, f.n, f.ui)
@@ -905,6 +978,7 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             (rows, Tuple[_cx_binding(ps) for ps in rows], motion, zero(T), 0, zero(T))
         end
         st.rounded_ngp = false
+        st.legacy_recoil = false
         st.fourier.legacy[] = false
         return _cx_commit!(st, prepared...)
     finally
@@ -990,8 +1064,16 @@ function _CH.step!(
             else
                 foreach(copyto!, phase.B, st.fields.B)
                 copyto!(phase.pe, st.fields.pe)
-                _cx_evolve_pressure!(st, f.B, f.pe, phase, h)
-                nothing
+                haskey(phase, :pressure_error) &&
+                    copyto!(phase.pressure_error, st.fields.pressure_error)
+                _cx_evolve_pressure!(
+                    st,
+                    f.B,
+                    f.pe,
+                    phase,
+                    h;
+                    wide = get(f, :pressure_error, nothing),
+                )
             end
             _cx_finish!(st, rows, positions, velocities, time, step, h, rates)
         end

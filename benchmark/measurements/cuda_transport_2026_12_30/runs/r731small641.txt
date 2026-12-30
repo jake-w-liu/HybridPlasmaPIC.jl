@@ -1,0 +1,10 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r720-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+s.fields.pe = [1.0, 1.0, 1.0, 1.0]
+value = 1.0000000000000024
+T(value) = 1.0000000000000024
+Test Summary:          | Pass  Total   Time
+Accumulated Joule work |    4      4  30.5s
+exit = 0

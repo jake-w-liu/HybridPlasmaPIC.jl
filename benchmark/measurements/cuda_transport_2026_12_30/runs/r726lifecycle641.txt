@@ -1,0 +1,36 @@
+Test and failure excerpts (stacks and large values omitted)
+  InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._ch_vector_values!(...)
+  InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._ch_vector_values!(...)
+  InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._ch_vector_values!(...)
+  InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._ch_vector_values!(...)
+  InvalidIRError: compiling MethodInstance for HybridPlasmaPICCUDAExt._ch_vector_values!(...)
+Ohmic helical decay, heat, force and restart (8,) Float32: Error During Test at <scratch>\r724-src\test\device\cuda_cartesian_transport.jl:176
+  Got exception outside of a @test
+  Reason: unsupported call to an unknown function (call to ijl_get_nth_field_checked)
+Ohmic helical decay, heat, force and restart (8, 2) Float32: Error During Test at <scratch>\r724-src\test\device\cuda_cartesian_transport.jl:176
+  Got exception outside of a @test
+  Reason: unsupported call to an unknown function (call to ijl_get_nth_field_checked)
+Late pressure rejection and changed-count continuation Float32: Error During Test at <scratch>\r724-src\test\device\cuda_cartesian_transport.jl:187
+  Got exception outside of a @test
+  Reason: unsupported call to an unknown function (call to ijl_get_nth_field_checked)
+Balanced pressure retains the Ohmic field Float32: Error During Test at <scratch>\r724-src\test\device\cuda_cartesian_transport.jl:263
+  Got exception outside of a @test
+  Reason: unsupported call to an unknown function (call to ijl_get_nth_field_checked)
+Accumulated Joule work: Error During Test at <scratch>\r724-src\test\device\cuda_cartesian_transport.jl:303
+  Got exception outside of a @test
+  Reason: unsupported call to an unknown function (call to ijl_get_nth_field_checked)
+Test Summary:                                                      | Pass  Error  Total     Time
+HybridPlasmaPIC                                                    |   87      5     92  2m01.7s
+  device/cuda_cartesian_transport.jl                               |   87      5     92  2m01.4s
+    Ohmic helical decay, heat, force and restart (8,) Float32      |    5      1      6    18.7s
+    Ohmic helical decay, heat, force and restart (8, 2) Float32    |    5      1      6    12.9s
+    Ohmic helical decay, heat, force and restart (8, 2, 2) Float64 |   54            54    32.4s
+    Late pressure rejection and changed-count continuation Float32 |           1      1     1.1s
+    Late pressure rejection and changed-count continuation Float64 |   12            12    20.8s
+    Scaled Joule source Float32                                    |    2             2     0.5s
+    Scaled Joule source Float64                                    |    2             2     0.3s
+    Balanced pressure retains the Ohmic field Float32              |           1      1     2.9s
+    Balanced pressure retains the Ohmic field Float64              |    7             7    10.7s
+    Accumulated Joule work                                         |           1      1     8.9s
+ERROR: LoadError: Some tests did not pass: 87 passed, 0 failed, 5 errored, 0 broken.
+exit = 1

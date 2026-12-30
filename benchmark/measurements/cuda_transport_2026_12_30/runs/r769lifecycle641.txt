@@ -1,0 +1,23 @@
+[testset] depth=2 seconds=53.7 compile=36.7 name=Ohmic helical decay, heat, force and restart (8,) Float32
+[testset] depth=2 seconds=39.0 compile=27.3 name=Ohmic helical decay, heat, force and restart (8, 2) Float32
+[testset] depth=2 seconds=43.0 compile=29.8 name=Ohmic helical decay, heat, force and restart (8, 2, 2) Float64
+[testset] depth=2 seconds=5.3 compile=4.8 name=Late pressure rejection and changed-count continuation Float32
+[testset] depth=2 seconds=21.3 compile=12.9 name=Late pressure rejection and changed-count continuation Float64
+[testset] depth=2 seconds=2.5 compile=2.2 name=Balanced pressure retains the Ohmic field Float32
+[testset] depth=2 seconds=11.9 compile=8.0 name=Balanced pressure retains the Ohmic field Float64
+[testset] depth=2 seconds=1.5 compile=0.1 name=Accumulated Joule work Float32
+[testset] depth=2 seconds=1.4 compile=0.1 name=Accumulated Joule work Float64
+[testset] depth=2 seconds=1.9 compile=1.4 name=Finite kick beneath the resistive field Float32
+[testset] depth=2 seconds=6.7 compile=2.5 name=Finite kick beneath the resistive field Float64
+[testset] depth=3 seconds=2.9 compile=2.6 name=Reinitialize a pre-recoil record Float32
+[testset] depth=3 seconds=4.4 compile=3.2 name=Reinitialize a pre-recoil record Float64
+[testset] depth=2 seconds=9.2 compile=6.9 name=Carry and force policy
+[testset] depth=3 seconds=1.0 compile=0.7 name=Magnetic mode beneath uniform flow Float32
+[testset] depth=3 seconds=8.7 compile=6.8 name=Weak prescribed force Float32
+[testset] depth=3 seconds=10.1 compile=8.0 name=Weak prescribed force Float64
+[testset] depth=2 seconds=21.5 compile=16.3 name=Weak forces and constant transverse backgrounds
+[testset] depth=1 seconds=236.4 compile=155.5 name=device/cuda_cartesian_transport.jl
+[testset] depth=0 seconds=236.9 compile=156.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  439    439  3m56.9s
+exit = 0

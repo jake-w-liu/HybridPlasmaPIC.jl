@@ -1,0 +1,25 @@
+[testset] depth=2 seconds=53.5 compile=41.7 name=Ohmic helical decay, heat, force and restart (8,) Float32
+[testset] depth=2 seconds=27.5 compile=18.3 name=Ohmic helical decay, heat, force and restart (8, 2) Float32
+[testset] depth=2 seconds=31.3 compile=20.7 name=Ohmic helical decay, heat, force and restart (8, 2, 2) Float64
+[testset] depth=2 seconds=4.5 compile=4.0 name=Late pressure rejection and changed-count continuation Float32
+[testset] depth=2 seconds=15.4 compile=8.8 name=Late pressure rejection and changed-count continuation Float64
+[testset] depth=2 seconds=2.2 compile=2.0 name=Balanced pressure retains the Ohmic field Float32
+[testset] depth=2 seconds=8.7 compile=5.6 name=Balanced pressure retains the Ohmic field Float64
+[testset] depth=2 seconds=1.0 compile=0.1 name=Accumulated Joule work Float32
+[testset] depth=2 seconds=1.4 compile=0.1 name=Accumulated Joule work Float64
+[testset] depth=2 seconds=1.2 compile=0.8 name=Finite kick beneath the resistive field Float32
+[testset] depth=2 seconds=4.6 compile=1.4 name=Finite kick beneath the resistive field Float64
+[testset] depth=3 seconds=2.8 compile=2.5 name=Reinitialize a pre-recoil record Float32
+[testset] depth=3 seconds=3.4 compile=2.5 name=Reinitialize a pre-recoil record Float64
+[testset] depth=2 seconds=7.9 compile=5.7 name=Carry and force policy
+[testset] depth=3 seconds=1.1 compile=0.7 name=Transverse Hall balance Float32 0 true
+[testset] depth=3 seconds=1.1 compile=0.6 name=Transverse Hall balance Float64 0 true
+[testset] depth=2 seconds=3.2 compile=1.8 name=Hall balance
+[testset] depth=3 seconds=7.1 compile=5.5 name=Weak prescribed force Float32
+[testset] depth=3 seconds=7.7 compile=6.0 name=Weak prescribed force Float64
+[testset] depth=2 seconds=16.4 compile=12.5 name=Weak forces and constant transverse backgrounds
+[testset] depth=1 seconds=238.7 compile=150.7 name=device/cuda_cartesian_transport.jl
+[testset] depth=0 seconds=239.1 compile=151.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  579    579  3m59.1s
+exit = 0

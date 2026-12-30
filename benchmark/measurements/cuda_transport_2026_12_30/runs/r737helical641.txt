@@ -1,0 +1,44 @@
+VERSION = v"1.13.5"
+Threads.nthreads() = 1
+pathof(HybridPlasmaPIC) = "<scratch>\\r736-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(backend = "cuda", T = Float32, D = 1, sign = -1, h = 0.25, b_error = 0.004334554419056488, u_error = 0.006928577379870041, heat_error = 0.00454794980018336, drift = 0.00016536350341456174)
+(backend = "cuda", T = Float32, D = 1, sign = -1, h = 0.125, b_error = 0.0010773682819239447, u_error = 0.0016116862659139727, heat_error = 0.0011391258159665352, drift = 4.940879592107983e-5)
+(backend = "cuda", T = Float32, D = 1, sign = -1, h = 0.0625, b_error = 0.0002689033442533612, u_error = 0.00038815877705169626, heat_error = 0.0002817757193325221, drift = 1.2153072515452834e-5)
+(backend = "cuda", T = Float32, D = 1, sign = 1, h = 0.25, b_error = 0.004280876379821221, u_error = 0.0012678275970864745, heat_error = 0.004329936799951528, drift = 0.00018608745101234003)
+(backend = "cuda", T = Float32, D = 1, sign = 1, h = 0.125, b_error = 0.001064058571586344, u_error = 0.00028851745814158567, heat_error = 0.0010844495117440234, drift = 5.041177285458609e-5)
+(backend = "cuda", T = Float32, D = 1, sign = 1, h = 0.0625, b_error = 0.00026574051322500886, u_error = 6.876980590636424e-5, heat_error = 0.0002730776896920917, drift = 1.3171547894708091e-5)
+(backend = "cuda", T = Float32, D = 2, sign = -1, h = 0.25, b_error = 0.004334510190804774, u_error = 0.006928484260477887, heat_error = 0.00454794980018336, drift = 0.00016543404747648705)
+(backend = "cuda", T = Float32, D = 2, sign = -1, h = 0.125, b_error = 0.0010773528548788942, u_error = 0.0016116491835040897, heat_error = 0.0011391258159665352, drift = 4.9416218342202e-5)
+(backend = "cuda", T = Float32, D = 2, sign = -1, h = 0.0625, b_error = 0.0002689763490341636, u_error = 0.0003879870711847936, heat_error = 0.0002817757193325221, drift = 1.2162050699759952e-5)
+(backend = "cuda", T = Float32, D = 2, sign = 1, h = 0.25, b_error = 0.004280876379821221, u_error = 0.0012678126438446355, heat_error = 0.004329936799951528, drift = 0.00018610887148251543)
+(backend = "cuda", T = Float32, D = 2, sign = 1, h = 0.125, b_error = 0.0010640496221736618, u_error = 0.00028860736190736055, heat_error = 0.0010844495117440234, drift = 5.042537637667266e-5)
+(backend = "cuda", T = Float32, D = 2, sign = 1, h = 0.0625, b_error = 0.0002656362352764929, u_error = 6.876980590634908e-5, heat_error = 0.0002730776896920917, drift = 1.3181684531460292e-5)
+(backend = "cuda", T = Float32, D = 3, sign = -1, h = 0.25, b_error = 0.004334512294625431, u_error = 0.006928791972815646, heat_error = 0.00454794980018336, drift = 0.00016528686481909194)
+(backend = "cuda", T = Float32, D = 3, sign = -1, h = 0.125, b_error = 0.001077354925889296, u_error = 0.0016117285232123862, heat_error = 0.0011391258159665352, drift = 4.93645902275297e-5)
+(backend = "cuda", T = Float32, D = 3, sign = -1, h = 0.0625, b_error = 0.00026901849262522896, u_error = 0.0003880914489051187, heat_error = 0.0002817757193325221, drift = 1.2168778447896322e-5)
+(backend = "cuda", T = Float32, D = 3, sign = 1, h = 0.25, b_error = 0.004280894266975621, u_error = 0.0012678126438446355, heat_error = 0.004329936799951528, drift = 0.00018613425393565475)
+(backend = "cuda", T = Float32, D = 3, sign = 1, h = 0.125, b_error = 0.0010640198647878926, u_error = 0.00028860736190736055, heat_error = 0.0010844495117440234, drift = 5.0461966174975004e-5)
+(backend = "cuda", T = Float32, D = 3, sign = 1, h = 0.0625, b_error = 0.00026572574265930576, u_error = 6.882414844898937e-5, heat_error = 0.0002730776896920917, drift = 1.3184999754112248e-5)
+(backend = "cuda", T = Float64, D = 1, sign = -1, h = 0.25, b_error = 0.004334519255660283, u_error = 0.006928473010285323, heat_error = 0.004544964202086166, drift = 0.0001647765457352124)
+(backend = "cuda", T = Float64, D = 1, sign = -1, h = 0.125, b_error = 0.0010773140240916143, u_error = 0.0016115259033080353, heat_error = 0.0011378413449371072, drift = 4.9175657809708007e-5)
+(backend = "cuda", T = Float64, D = 1, sign = -1, h = 0.0625, b_error = 0.00026893676905378, u_error = 0.0003878497285267678, heat_error = 0.0002845590581940227, drift = 1.2787289804472302e-5)
+(backend = "cuda", T = Float64, D = 1, sign = 1, h = 0.25, b_error = 0.004280798420112754, u_error = 0.0012677980201973805, heat_error = 0.004329994123730585, drift = 0.00018609769268618237)
+(backend = "cuda", T = Float64, D = 1, sign = 1, h = 0.125, b_error = 0.0010639485941525018, u_error = 0.00028836816633004035, heat_error = 0.0010845510871202446, drift = 5.0532550743054294e-5)
+(backend = "cuda", T = Float64, D = 1, sign = 1, h = 0.0625, b_error = 0.000265599513800192, u_error = 6.881805071386426e-5, heat_error = 0.0002712636400132862, drift = 1.2880735237086327e-5)
+(backend = "cuda", T = Float64, D = 2, sign = -1, h = 0.25, b_error = 0.004334519255660283, u_error = 0.006928473010285411, heat_error = 0.004544964202086166, drift = 0.00016477654573510137)
+(backend = "cuda", T = Float64, D = 2, sign = -1, h = 0.125, b_error = 0.0010773140240916965, u_error = 0.0016115259033085425, heat_error = 0.0011378413449371072, drift = 4.917565780981903e-5)
+(backend = "cuda", T = Float64, D = 2, sign = -1, h = 0.0625, b_error = 0.00026893676905367665, u_error = 0.0003878497285267948, heat_error = 0.0002845590581940227, drift = 1.278728980436128e-5)
+(backend = "cuda", T = Float64, D = 2, sign = 1, h = 0.25, b_error = 0.004280798420112848, u_error = 0.0012677980201975048, heat_error = 0.004329994123706382, drift = 0.0001860976926838509)
+(backend = "cuda", T = Float64, D = 2, sign = 1, h = 0.125, b_error = 0.0010639485941525257, u_error = 0.00028836816633004035, heat_error = 0.0010845510871443365, drift = 5.053255074516372e-5)
+(backend = "cuda", T = Float64, D = 2, sign = 1, h = 0.0625, b_error = 0.00026559951380011453, u_error = 6.881805071357802e-5, heat_error = 0.0002712636400132862, drift = 1.2880735237086327e-5)
+(backend = "cuda", T = Float64, D = 3, sign = -1, h = 0.25, b_error = 0.00433451925566017, u_error = 0.006928473010285352, heat_error = 0.004544964202137236, drift = 0.00016477654574409417)
+(backend = "cuda", T = Float64, D = 3, sign = -1, h = 0.125, b_error = 0.0010773140240916065, u_error = 0.0016115259033083209, heat_error = 0.0011378413450521263, drift = 4.9175657830913266e-5)
+(backend = "cuda", T = Float64, D = 3, sign = -1, h = 0.0625, b_error = 0.00026893676905372256, u_error = 0.0003878497285267678, heat_error = 0.0002845590582067903, drift = 1.2787289806914792e-5)
+(backend = "cuda", T = Float64, D = 3, sign = 1, h = 0.25, b_error = 0.004280798420112832, u_error = 0.0012677980201975048, heat_error = 0.004329994123718484, drift = 0.00018609769268540521)
+(backend = "cuda", T = Float64, D = 3, sign = 1, h = 0.125, b_error = 0.0010639485941525018, u_error = 0.00028836816633012535, heat_error = 0.0010845510871806407, drift = 5.053255074916052e-5)
+(backend = "cuda", T = Float64, D = 3, sign = 1, h = 0.0625, b_error = 0.0002655995138002808, u_error = 6.881805071378982e-5, heat_error = 0.0002712636399649915, drift = 1.2880735232312368e-5)
+Test Summary:             | Pass  Total     Time
+Coupled helical transport |  312    312  2m27.5s
+exit = 0

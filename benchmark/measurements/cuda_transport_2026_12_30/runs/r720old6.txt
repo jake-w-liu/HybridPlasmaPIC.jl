@@ -1,0 +1,15 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r715-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.6.0"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(schema = 39, format = "raw", rejected = false)
+(schema = 39, format = "archive", rejected = false)
+(schema = 40, format = "raw", rejected = false)
+(schema = 40, format = "archive", rejected = false)
+(schema = 41, format = "raw", rejected = false)
+(schema = 41, format = "archive", rejected = false)
+(schema = 42, format = "raw", rejected = false)
+(schema = 42, format = "archive", rejected = false)
+Test Summary:                              | Pass  Total   Time
+Cold transport requires its Fourier policy |   24     24  47.3s
+exit = 0

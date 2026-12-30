@@ -1,0 +1,31 @@
+Test and failure excerpts (stacks and large values omitted)
+Ohmic helical decay, heat, force and restart (8,) Float32: Error During Test at <scratch>\r729-src\test\device\cuda_cartesian_transport.jl:193
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid payload has unsupported keys or record type
+Ohmic helical decay, heat, force and restart (8, 2) Float32: Error During Test at <scratch>\r729-src\test\device\cuda_cartesian_transport.jl:193
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid payload has unsupported keys or record type
+Late pressure rejection and changed-count continuation Float32: Error During Test at <scratch>\r729-src\test\device\cuda_cartesian_transport.jl:204
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid payload has unsupported keys or record type
+Balanced pressure retains the Ohmic field Float32: Error During Test at <scratch>\r729-src\test\device\cuda_cartesian_transport.jl:280
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid payload has unsupported keys or record type
+Accumulated Joule work: Error During Test at <scratch>\r729-src\test\device\cuda_cartesian_transport.jl:320
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid payload has unsupported keys or record type
+Test Summary:                                                      | Pass  Error  Total     Time
+HybridPlasmaPIC                                                    |   87      5     92  2m09.1s
+  device/cuda_cartesian_transport.jl                               |   87      5     92  2m08.7s
+    Ohmic helical decay, heat, force and restart (8,) Float32      |    5      1      6    22.5s
+    Ohmic helical decay, heat, force and restart (8, 2) Float32    |    5      1      6    15.5s
+    Ohmic helical decay, heat, force and restart (8, 2, 2) Float64 |   54            54    32.2s
+    Late pressure rejection and changed-count continuation Float32 |           1      1     0.9s
+    Late pressure rejection and changed-count continuation Float64 |   12            12    20.6s
+    Scaled Joule source Float32                                    |    2             2     0.5s
+    Scaled Joule source Float64                                    |    2             2     0.3s
+    Balanced pressure retains the Ohmic field Float32              |           1      1     3.0s
+    Balanced pressure retains the Ohmic field Float64              |    7             7    10.3s
+    Accumulated Joule work                                         |           1      1     9.8s
+ERROR: LoadError: Some tests did not pass: 87 passed, 0 failed, 5 errored, 0 broken.
+exit = 1

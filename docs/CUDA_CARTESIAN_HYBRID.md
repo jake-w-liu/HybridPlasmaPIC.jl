@@ -9,7 +9,8 @@ rounded-quotient rule during restore and continuation. This change
 does not alter the compensated coordinate policy.
 
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
-isothermal, polytropic, algebraic CGL, adiabatic and conducting paths use three velocities and Float32 or
+isothermal, polytropic, algebraic CGL, adiabatic, Ohmic heating and
+conducting paths use three velocities and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select
 `NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
 Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md) for its original closures,
@@ -108,7 +109,8 @@ replay check. Reinitialization starts at the public
 positions with zero remainders. Omitting the option preserves the
 original closure policy, including the drift correction for Float32 CGL.
 
-The option adds 19 to the Cartesian closure schema, giving 20–38.
+For schemas 1–19 the option adds 19, giving 20–38. For Ohmic heating
+it maps 39 and 40 to 41 and 42.
 Raw and archived snapshots store the accepted remainder arrays in
 `offsets`, or in `gyrotropic.offsets` for CGL. Each remainder must
 round back to the public coordinate on its periodic branch. The
@@ -289,6 +291,42 @@ substeps were 6.136 × 10⁻⁴, 3.684 × 10⁻⁵ and 2.444 × 10⁻⁶ on a
 on a 4×4×8 Float64 mesh with CUDA.jl 6.4.1. This is a test of
 fourth-order field evolution at prescribed moments. Separate particle
 trajectories at changed intervals compare against `HybridStepper`.
+
+## Ohmic electron heating
+
+For periodic Cartesian grids, use
+`HybridModel(TransportElectrons(T(3/2)); η = 1/4)` with the same `pe`
+input as for evolving adiabatic pressure. The example uses γ = 3/2.
+A positive η requires a single ion species. The closure requires zero
+hyperresistivity and electron inertia. It has no heat conduction.
+
+At each magnetic RK4 stage, use the stage current both to add ηJ to the
+electric field and to heat the electrons at the pressure rate
+(γ − 1)η |J|². The kernel scales the components before squaring so a
+representable heat source can survive overflow or underflow of |J|².
+The total field includes the pressure term before adding ηJ. For the
+ion kick and velocity prediction, evaluate the ideal force directly.
+Subtracting ηJ from a rounded total field could erase a small ion force.
+With η = 0 the update agrees with `EvolvingElectrons`.
+
+A positive η stores a Float64 pressure remainder on both sides of the
+step, including when the public arrays use Float32. Both words take part
+in the following update. The initial remainder must be positive zero.
+The ion force retains the individual motional and Hall contributions
+when large opposing terms would hide a much smaller acceleration.
+A split prescribed-pressure record carries `recoil = :direct_ideal`,
+the Fourier policy and the applicable native NGP policy. A historical
+record without the recoil tag continues with its original subtraction
+until reinitialization.
+
+Schemas 39 and 40 identify ideal and resistive transport, respectively.
+With compensated Float32 coordinates these become 41 and 42. All four
+require the derivative policy and native NGP records also require the
+physical midpoint tag. A positive η binds the magnetic stability bound
+to the saved opening density, velocity and magnetic field. Restore
+repeats the joint pressure and field integration and compares the rates
+and endpoint before replacing the destination. See the
+[helical decay, cancellation and restart controls](../benchmark/measurements/cuda_transport_2026_12_30/README.md).
 
 ## Spectral heat transport
 
@@ -572,7 +610,8 @@ for synchronized costs and transfer counts.
 
 ## Resistive induction and ion recoil
 
-Both coefficients default to zero. Set `η` and `ηH` on `HybridModel`.
+For the prescribed scalar closures both coefficients default to zero.
+Set `η` and `ηH` on `HybridModel`.
 For one ion species no extra keyword is needed. With positive η and
 several species pass `species_drag = :charge_weighted` to
 `cuda_hybrid_stepper`. The explicit choice preserves the earlier

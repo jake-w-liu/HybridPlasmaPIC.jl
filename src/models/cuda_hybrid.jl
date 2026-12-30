@@ -10,7 +10,10 @@ remainders through drifts, scatter and gather while retaining the
 Float32 particle and field arrays. For `PolytropicElectrons` supply
 `polytropic_power=:scaled` to use an exponent in (1, 3]. Without that
 keyword only the quadratic exponent is supported. Provide initial device pressure through
-`pe` for evolving scalar pressure or start cold. Cartesian spectral heat uses
+`pe` for evolving scalar pressure or start cold. On Cartesian grids
+`TransportElectrons` adds Ohmic heating at every magnetic stage for a
+single ion species with positive η and zero ηH. Its ideal limit uses
+the same update as `EvolvingElectrons`. Cartesian spectral heat uses
 ideal Ohm with `ConductingElectrons`, `FieldAlignedConductingElectrons`,
 `FluxLimitedConductingElectrons`, `FieldAlignedFluxLimitedConductingElectrons`
 or `FieldAlignedSpitzerConductingElectrons`. Harmonic caps include the

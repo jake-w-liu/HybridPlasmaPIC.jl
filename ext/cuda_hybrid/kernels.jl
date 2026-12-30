@@ -695,7 +695,78 @@ end
                      (lap[1][i], lap[2][i], lap[3][i])
 end
 
-function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
+@inline function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
+    return _ch_ohm!(
+        status,
+        E,
+        u,
+        B,
+        J,
+        gp,
+        ninv,
+        eta,
+        etaH,
+        lap,
+        friction,
+        nothing,
+        Val(false),
+        count,
+    )
+end
+
+# A weak Hall or Ohmic term can disappear before two larger terms
+# cancel. Sum the rounded products once more as an expansion when
+# either the force or the total field loses at least three bits.
+@inline function _cx_sum_terms(::Type{T}, terms) where {T}
+    total = 0.0
+    for term in terms
+        total = CUDA.add_rn(total, term)
+    end
+    return T(total)
+end
+
+@inline function _cx_ohm_sums(v::T, v1, v2, b1, b2, j1, j2, q, grad, ohmic, hyper) where {T}
+    m1, m2 = CUDA.mul_rn(v1, b2), CUDA.mul_rn(v2, b1)
+    h1, h2 = CUDA.mul_rn(j1, b2), CUDA.mul_rn(j2, b1)
+    cross, cross_tail = _cx_two_sum(h1, -h2)
+    hall = CUDA.mul_rn(cross, q)
+    pressure = CUDA.mul_rn(grad, q)
+    e = CUDA.sub_rn(CUDA.add_rn(v, ohmic), hyper)
+    peak = max(abs(m1), abs(m2), abs(hall), abs(pressure))
+    force_lost = abs(v) < CUDA.mul_rn(T(0.125), peak)
+    total_lost = abs(e) < CUDA.mul_rn(T(0.125), max(peak, abs(ohmic), abs(hyper)))
+    force_lost || total_lost || return v, e
+    pair = _cx_expand((-Float64(m1),), Float64(m2))
+    # Keep both products of J × B on the same footing as those of u × B.
+    # For n = 1, u = J and zero pressure the ideal field vanishes.
+    hall_pair = _cx_expand(_cx_expand(pair, Float64(hall)), Float64(CUDA.mul_rn(cross_tail, q)))
+    ideal = _cx_expand(hall_pair, -Float64(pressure))
+    force = force_lost ? _cx_sum_terms(T, ideal) : v
+    full = _cx_expand(_cx_expand(ideal, Float64(ohmic)), -Float64(hyper))
+    return force, _cx_sum_terms(T, full)
+end
+
+# The split field carries the full electric field for Faraday and a
+# separate ideal field for the ion push. Earlier policies keep their
+# original order of operations, including the species-specific drag.
+function _ch_ohm!(
+    status,
+    E,
+    u,
+    B,
+    J,
+    gp,
+    ninv,
+    eta,
+    etaH,
+    lap,
+    friction,
+    force,
+    ::Val{Split},
+    count,
+) where {Split}
+    coefficient = Split ? zero(eta) : eta
+    hyper_coefficient = Split ? zero(etaH) : etaH
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -715,10 +786,10 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 j[2],
                 j[3],
                 inv,
-                eta,
+                coefficient,
                 drag[1],
-                etaH,
-                lap_x,
+                hyper_coefficient,
+                Split ? zero(etaH) : lap_x,
                 gp[1][i],
                 _CUDARNOps(),
             )
@@ -730,10 +801,10 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 j[3],
                 j[1],
                 inv,
-                eta,
+                coefficient,
                 drag[2],
-                etaH,
-                lap_y,
+                hyper_coefficient,
+                Split ? zero(etaH) : lap_y,
                 length(gp) >= 2 ? gp[2][i] : nothing,
                 _CUDARNOps(),
             )
@@ -745,17 +816,41 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 j[1],
                 j[2],
                 inv,
-                eta,
+                coefficient,
                 drag[3],
-                etaH,
-                lap_z,
+                hyper_coefficient,
+                Split ? zero(etaH) : lap_z,
                 length(gp) == 3 ? gp[3][i] : nothing,
                 _CUDARNOps(),
             )
             for (c, r) in enumerate((r1, r2, r3))
                 r.needs_completion && _ch_flag!(status, 6, i, c)
-                _ch_supported(r.value) || _ch_flag!(status, 6, i, c)
-                E[c][i] = r.value
+                value = r.value
+                if Split
+                    a, d = c == 3 ? 1 : c + 1, c == 1 ? 3 : c - 1
+                    grad = c <= length(gp) ? gp[c][i] : zero(inv)
+                    l = (lap_x, lap_y, lap_z)[c]
+                    ohmic, hyper = CUDA.mul_rn(eta, j[c]), CUDA.mul_rn(etaH, l)
+                    ideal, value = _cx_ohm_sums(
+                        value,
+                        v[a],
+                        v[d],
+                        b[a],
+                        b[d],
+                        j[a],
+                        j[d],
+                        inv,
+                        grad,
+                        ohmic,
+                        hyper,
+                    )
+                    !_CH._ohm_product_needs_completion(eta, j[c], ohmic) &&
+                        !_CH._ohm_product_needs_completion(etaH, l, hyper) &&
+                        _ch_supported(ideal) || _ch_flag!(status, 6, i, c)
+                    force === nothing || (force[c][i] = ideal)
+                end
+                _ch_supported(value) || _ch_flag!(status, 6, i, c)
+                E[c][i] = value
             end
         end
     end

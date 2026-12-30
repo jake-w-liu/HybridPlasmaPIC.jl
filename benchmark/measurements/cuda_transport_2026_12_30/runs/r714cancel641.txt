@@ -1,0 +1,11 @@
+VERSION = v"1.13.5"
+pathof(HybridPlasmaPIC) = "<scratch>\\r708-src\\src\\HybridPlasmaPIC.jl"
+pkgversion(CUDA) = v"6.4.1"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(T = Float32, sign = -1, measured = 0.0f0, expected = -0.19634955f0, force = 0.0f0)
+(T = Float32, sign = 1, measured = 0.0f0, expected = 0.19634955f0, force = 0.0f0)
+(T = Float64, sign = -1, measured = 0.0, expected = -0.19634954084936207, force = 0.0)
+(T = Float64, sign = 1, measured = 0.0, expected = 0.19634954084936207, force = 0.0)
+Test Summary:                           | Pass  Total   Time
+Pressure cancellation preserves Ohmic E |   12     12  32.1s
+exit = 0

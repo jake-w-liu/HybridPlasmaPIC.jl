@@ -1,0 +1,13 @@
+VERSION = v"1.13.5"
+pkgversion(CUDA) = v"6.4.1"
+pathof(HybridPlasmaPIC) = "<scratch>\\r758-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+(id = "historical-Float32-2-false-0.25-0", action = :read, schema = 3, writer = (julia = "1.13.5", cuda = "6.6.0", cufft = "6.6.0", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(id = "historical-Float32-2-false-0-0.00390625", action = :read, schema = 3, writer = (julia = "1.13.5", cuda = "6.6.0", cufft = "6.6.0", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(id = "historical-Float32-2-false-0.25-0.00390625", action = :read, schema = 3, writer = (julia = "1.13.5", cuda = "6.6.0", cufft = "6.6.0", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(id = "historical-Float64-2-false-0.25-0", action = :read, schema = 3, writer = (julia = "1.13.5", cuda = "6.6.0", cufft = "6.6.0", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(id = "historical-Float64-2-false-0-0.00390625", action = :read, schema = 3, writer = (julia = "1.13.5", cuda = "6.6.0", cufft = "6.6.0", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+(id = "historical-Float64-2-false-0.25-0.00390625", action = :read, schema = 3, writer = (julia = "1.13.5", cuda = "6.6.0", cufft = "6.6.0", spectraloperators = "0.1.10", device_name = "NVIDIA RTX PRO 4000 Blackwell", device_capability = "12.0.0"))
+Test Summary:                       | Pass  Total     Time
+Cartesian migration historical read |   36     36  1m01.4s
+exit = 0

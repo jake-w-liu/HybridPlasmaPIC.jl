@@ -118,6 +118,12 @@ uses schemas 20–38. Raw and archived D1 and D3 TSC free streams passed
 [bidirectional continuation](../benchmark/measurements/cuda_sound_coordinates_2026_12_28/README.md#transport-and-restart)
 between CUDA.jl 6.4.1 and 6.6.0 with changed particle counts.
 
+[Cartesian electron transport](CUDA_CARTESIAN_HYBRID.md#ohmic-electron-heating)
+uses schemas 39 and 40 for η = 0 and η > 0, or 41 and 42 with
+compensated coordinates. All four require the Fourier arithmetic tag.
+Resistive records carry the frozen magnetic scales, which the reader
+checks against the opening field and moments before publication.
+
 The [Metal hybrid run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899558323/job/160459584274)
 at `b9bbe2ac` passed 1,427 checks including the two legacy shapes. It used
 Julia 1.13.5 and Metal.jl 1.13.0 on an Apple Paravirtual device.

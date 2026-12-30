@@ -1,0 +1,15 @@
+Test and failure excerpts (stacks and large values omitted)
+Hall kick beneath pressure balance Float32 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\balanced.jl:55
+  Expression: f.E[1] == expected
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-6.8122433f-19, -0.0, 6.8122433f-19, -0.0]
+Hall kick beneath pressure balance Float32 true: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\balanced.jl:58
+  Expression: first.Eforce[1] == expected
+   Evaluated: Float32[0.0, 0.0, 0.0, 0.0] == Float32[-6.8122433f-19, -0.0, 6.8122433f-19, -0.0]
+Hall kick beneath pressure balance Float32 true: Error During Test at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_transport_2026_12_30\balanced.jl:24
+  Got exception outside of a @test
+  ArgumentError: CUDA hybrid per-particle Euler certificate rejected category 4 at index 1, component 0
+Test Summary:                                   | Pass  Fail  Error  Total   Time
+Hall kick beneath pressure balance Float32 true |    5     2      1      8  33.2s
+RNG of the outermost testset: Random.Xoshiro(0xcad03eec4df32a42, 0xfc2fff7c3dc4775e, 0xbc3cc6c0d59eb368, 0x503a6ccdfd1578e4, 0x9e2918c71ef05fa0)
+ERROR: LoadError: Some tests did not pass: 5 passed, 2 failed, 1 errored, 0 broken.
+exit = 1

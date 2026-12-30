@@ -17,7 +17,8 @@ _cx_ngp_configuration(st, c, rounded = st.rounded_ngp) =
 function _cx_saved_ngp(st, s)
     s isa NamedTuple && haskey(s, :configuration) && s.configuration isa NamedTuple ||
         throw(ArgumentError("missing CUDA Cartesian checkpoint configuration"))
-    return _cx_native_ngp(st) && !haskey(s.configuration, :ngp)
+    # The transport schemas were introduced after the chart tag.
+    return _cx_native_ngp(st) && !_cx_transport(st.configuration) && !haskey(s.configuration, :ngp)
 end
 
 # The stepper is locked. Publish a new policy only after all checks have passed.

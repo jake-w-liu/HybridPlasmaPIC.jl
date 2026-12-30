@@ -1,0 +1,16 @@
+[testset] depth=2 seconds=40.4 compile=30.0 name=Ohmic helical decay, heat, force and restart (8,) Float32
+[testset] depth=2 seconds=31.5 compile=21.6 name=Ohmic helical decay, heat, force and restart (8, 2) Float32
+[testset] depth=2 seconds=38.2 compile=26.6 name=Ohmic helical decay, heat, force and restart (8, 2, 2) Float64
+[testset] depth=2 seconds=4.4 compile=3.7 name=Late pressure rejection and changed-count continuation Float32
+[testset] depth=2 seconds=18.9 compile=11.4 name=Late pressure rejection and changed-count continuation Float64
+[testset] depth=2 seconds=2.0 compile=1.8 name=Balanced pressure retains the Ohmic field Float32
+[testset] depth=2 seconds=11.7 compile=8.0 name=Balanced pressure retains the Ohmic field Float64
+[testset] depth=2 seconds=1.3 compile=0.1 name=Accumulated Joule work Float32
+[testset] depth=2 seconds=1.5 compile=0.1 name=Accumulated Joule work Float64
+[testset] depth=2 seconds=2.1 compile=1.6 name=Finite kick beneath the resistive field Float32
+[testset] depth=2 seconds=5.8 compile=2.3 name=Finite kick beneath the resistive field Float64
+[testset] depth=1 seconds=171.7 compile=111.4 name=device/cuda_cartesian_transport.jl
+[testset] depth=0 seconds=172.1 compile=111.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  281    281  2m52.1s
+exit = 0

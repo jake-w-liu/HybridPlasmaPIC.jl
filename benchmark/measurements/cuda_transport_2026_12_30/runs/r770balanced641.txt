@@ -1,0 +1,13 @@
+VERSION = v"1.13.6"
+pkgversion(CUDA) = v"6.4.1"
+pathof(HybridPlasmaPIC) = "<scratch>\\r768-src\\src\\HybridPlasmaPIC.jl"
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+Test Summary:                                   | Pass  Total   Time
+Hall kick beneath pressure balance Float32 true |    8      8  34.6s
+Test Summary:                                    | Pass  Total  Time
+Hall kick beneath pressure balance Float32 false |    7      7  2.7s
+Test Summary:                                   | Pass  Total   Time
+Hall kick beneath pressure balance Float64 true |    8      8  24.7s
+Test Summary:                                    | Pass  Total  Time
+Hall kick beneath pressure balance Float64 false |    7      7  3.0s
+exit = 0
