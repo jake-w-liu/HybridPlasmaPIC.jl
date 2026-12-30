@@ -1,0 +1,15 @@
+Independent 1 RMS [0.00021531 0.00081342 0.00054933 0.00060792] final raw and projection (np.float64(7.215543679154734e-05), np.float64(4.27758923629562e-08))
+Independent 2 RMS [0.00033633 0.00116943 0.00079596 0.00087953] final raw and projection (np.float64(1.5012881776493847e-06), np.float64(-1.6775851006609055e-07))
+Independent 3 RMS [0.00046144 0.00153323 0.00104355 0.00115315] final raw and projection (np.float64(1.5718946130803546e-06), np.float64(-1.6818244693087014e-07))
+r771cpu.txt 1 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0227225 30.0886946 0.0100956 0.0389415 0.0188448 9744419848.0 1821503488.0
+r772cuda6.txt 1 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0033681 0.0816467 0.000496 0.0448975 0.0260608 2299696.0 1811660800.0
+r772cuda641.txt 1 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0052366 0.1167467 0.0005919 0.0474917 0.0285719 4857120.0 1730437120.0
+r772pcs.txt 3 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.020297 13.8782582 0.0187579 0.0535554 0.023005 1298802736.0 1016082432.0
+r772tsc.txt 2 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0230102 25.4718912 0.0121505 0.0331015 0.0158862 9786755904.0 1868922880.0
+r778pcs6.txt 3 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0037234 0.2482457 0.0013073 0.0561122 0.0389911 2115536.0 1744736256.0
+r778pcs641.txt 3 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0035885 0.2809201 0.0014164 0.0585962 0.0399422 4302608.0 1732063232.0
+r778tsc6.txt 2 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.014784 0.2234986 0.0006424 0.0688566 0.0549243 2191240.0 1739939840.0
+r778tsc641.txt 2 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0032556 0.131851 0.0007587 0.0491514 0.0312724 4524328.0 1762353152.0
+r783cic2.txt 1 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.050698 26.5724895 0.0221467 0.059617 0.0362581 15581916535.0 1672314880.0
+r783cic4.txt 1 setup, solve, diagnostics, save, load, allocated B, peak RSS 0.0320358 19.1008382 0.0193391 0.0721967 0.021506 15904803169.0 1610776576.0
+exit = 0
