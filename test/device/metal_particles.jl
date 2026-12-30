@@ -326,3 +326,33 @@ end
         @test host(arrays(broken)) == start
     end
 end
+
+@testset "Reject a lost CIC displacement before writing any result" begin
+    h, m = 2.0f0^40, 2.0f0^100
+    g = FourierGrid((4,), (4h,))
+    ps = cloud(Val(1), 257)
+    values = zeros(Float32, 257)
+    values[end] = m
+    vals = private(values)
+    out = ntuple(c -> private(fill(-Float32(c), 257)), 3)
+    for (sign, node) in ((1, 2), (-1, 4))
+        plane = zeros(Float32, 4)
+        plane[node] = m
+        field = private(plane)
+        fields = (field, field, field)
+        ps.x[1][end] = sign * 2.0f0^-120
+        device = resident(ps)
+        watched = (arrays(device)..., vals, out..., field)
+        before = host(watched)
+        @test_throws "CIC" gather_scalar!(out[1], field, device, g, CIC())
+        @test_throws "CIC" gather_vector!(out, fields, device, g, CIC())
+        @test_throws "CIC" deposit_scalar!(field, device, vals, g, CIC())
+        @test isequal(host(watched), before)
+        ps.x[1][end] = sign * 2.0f0^-80
+        copyto!(only(device.x), only(ps.x))
+        gather_vector!(out, fields, device, g, CIC())
+        @test all(v -> last(v) == 2.0f0^-20, host(out))
+        deposit_scalar!(field, device, vals, g, CIC())
+        @test Array(field)[node] == 2.0f0^-20
+    end
+end

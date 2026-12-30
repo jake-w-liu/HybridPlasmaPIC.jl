@@ -169,7 +169,9 @@ gather use the same validated coordinates. NGP reduces the binary
 significands and counts half cells before subtracting a negative
 image from the period. Its UInt32 buffer preserves adjacent indices
 on axes wider than 2²⁴. CIC and TSC use Float32 coordinates and keep
-a signed seam offset when addition would lose a weight. Scratch
+a signed seam offset when addition would lose a weight. CIC rejects
+a nonzero reduced displacement whose coordinate rounds to zero,
+before writing any component of a gather or deposit. Scratch
 requires four bytes per particle per axis and a four-byte status word.
 The host reads only the status before allowing writes to public outputs.
 [Host arithmetic tests](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/images/r717host.txt) passed. The new chart still requires

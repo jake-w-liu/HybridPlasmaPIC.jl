@@ -3199,6 +3199,13 @@ covers default and explicit populations, restore and file preservation.
 Julia 1.13.6 parsed the changed files and JuliaFormatter converged.
 The required Apple GPU run remains open.
 
+For a standalone Metal CIC gather, a displacement of ±2⁻¹²⁰
+over a width of 2⁴⁰ rounds to a zero coordinate. A neighboring value
+of 2¹⁰⁰ would contribute 2⁻⁶⁰. The device preflight now signals loss
+of the coordinate before writing any component. The [shared arithmetic](../benchmark/measurements/cuda_waterbag_2026_12_30/midpoint/images/r861chart.txt)
+passed 1,756 Julia host checks. The [physical Metal test](../test/device/metal_particles.jl)
+remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

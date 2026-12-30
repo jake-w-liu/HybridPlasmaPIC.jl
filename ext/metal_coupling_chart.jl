@@ -84,7 +84,11 @@ end
     value = reinterpret(Float32, bits)
     if signbit(x) && !iszero(bits)
         primary = L - value
-        value = L - primary == value ? primary : origin - value
+        value = reinterpret(UInt32, L - primary) == bits ? primary : origin - value
     end
-    return value / dx
+    # A CIC weight that vanishes on division can still contribute a normal
+    # amount when multiplied by a large field or marker value.
+    s = value / dx
+    exact_zero = iszero(reinterpret(UInt32, value) & 0x7fffffff)
+    return s, exact_zero || !iszero(reinterpret(UInt32, s) & 0x7fffffff)
 end

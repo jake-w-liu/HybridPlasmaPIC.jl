@@ -1,0 +1,7 @@
+Test Summary:                                                     | Pass  Total  Time
+Metal NGP image and midpoint arithmetic against rational geometry | 1740   1740  0.3s
+Test Summary:                               | Pass  Total  Time
+Seam offsets used by the Metal spline chart |    6      6  0.0s
+Test Summary:                                      | Pass  Total  Time
+A CIC coordinate lost before a normal contribution |   10     10  0.0s
+exit = 0

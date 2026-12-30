@@ -350,7 +350,7 @@ end
 
 include("metal_coupling_chart.jl")
 
-function _metal_coupling_positions!(flag, count, coordinates, x, L, dx, origin)
+function _metal_coupling_positions!(flag, count, coordinates, x, L, dx, origin, cic)
     p = _mes_index()
     p <= count || return nothing
     @inbounds for d in eachindex(x)
@@ -363,8 +363,8 @@ function _metal_coupling_positions!(flag, count, coordinates, x, L, dx, origin)
             coordinates[d][p] = _metal_ngp_node(value, L[d], dx[d])
             continue
         end
-        s = _metal_spline_coordinate(value, L[d], dx[d], origin[d])
-        if !(-2147483648.0f0 < s < 4294967296.0f0)
+        s, resolved = _metal_spline_coordinate(value, L[d], dx[d], origin[d])
+        if (cic && !resolved) || !(-2147483648.0f0 < s < 4294967296.0f0)
             _mes_mark!(flag)
             return nothing
         end
@@ -392,10 +392,20 @@ function _metal_coupling_positions(ps, g, outputs, inputs, code)
     origin = ntuple(length(g.n)) do d
         Float32(fma(-Float64(g.n[d]), Float64(g.dx[d]), Float64(g.L[d])))
     end
-    _mes_launch!((; flag), _metal_coupling_positions!, count, coordinates, ps.x, g.L, g.dx, origin)
+    _mes_launch!(
+        (; flag),
+        _metal_coupling_positions!,
+        count,
+        coordinates,
+        ps.x,
+        g.L,
+        g.dx,
+        origin,
+        code == Int32(2),
+    )
     Metal.synchronize()
     iszero(only(Array(flag))) ||
-        throw(ArgumentError("Metal particle positions and cell coordinates must be finite"))
+        throw(ArgumentError("Metal positions must be finite and CIC coordinates must resolve"))
     return coordinates
 end
 

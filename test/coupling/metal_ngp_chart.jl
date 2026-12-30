@@ -38,9 +38,25 @@ end
 @testset "Seam offsets used by the Metal spline chart" begin
     L = 5.0f0
     for x in (-eps(Float32) / 8, prevfloat(-0.5f0), nextfloat(-0.5f0))
-        @test _metal_spline_coordinate(x, L, 1.0f0, 0.0f0) === x
+        @test _metal_spline_coordinate(x, L, 1.0f0, 0.0f0) === (x, true)
     end
-    @test _metal_spline_coordinate(-0.5f0, L, 1.0f0, 0.0f0) == 4.5f0
-    @test iszero(_metal_spline_coordinate(-L, L, 1.0f0, 0.0f0))
-    @test _metal_spline_coordinate(floatmax(Float32), L, 1.0f0, 0.0f0) == mod(floatmax(Float32), L)
+    @test _metal_spline_coordinate(-0.5f0, L, 1.0f0, 0.0f0) == (4.5f0, true)
+    @test _metal_spline_coordinate(-L, L, 1.0f0, 0.0f0) == (0.0f0, true)
+    far = floatmax(Float32)
+    @test _metal_spline_coordinate(far, L, 1.0f0, 0.0f0) == (mod(far, L), true)
+end
+
+@testset "A CIC coordinate lost before a normal contribution" begin
+    h, m = 2.0f0^40, 2.0f0^100
+    L = 4h
+    Q = Rational{BigInt}
+    for x in (2.0f0^-120, -2.0f0^-120)
+        @test abs(Q(x) / Q(h)) * Q(m) == Q(2.0f0^-60)
+        s, resolved = _metal_spline_coordinate(x, L, h, 0.0f0)
+        @test iszero(s) && !resolved
+    end
+    for x in (2.0f0^-80, -2.0f0^-80, L, -L, 0.0f0, -0.0f0)
+        s, resolved = _metal_spline_coordinate(x, L, h, 0.0f0)
+        @test resolved && Q(s) == rem(Q(x), Q(L)) / Q(h)
+    end
 end
