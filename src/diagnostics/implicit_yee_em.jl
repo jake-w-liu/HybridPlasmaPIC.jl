@@ -147,7 +147,36 @@ function _pyee_final_constraints(st; continuity = true)
     return values
 end
 
+# Each leg starts with the opening velocity. When that iterate passes,
+# a component with no motion of weighted charge cannot carry current.
+function _pyee_resting_component(species, c)
+    for ps in species
+        iszero(ps.q) && continue
+        for i in eachindex(ps.weight)
+            iszero(ps.weight[i]) || iszero(ps.v[c][i]) || return false
+        end
+    end
+    return true
+end
+
 function _pyee_check_static_sources(species, opening, closing, current, report)
+    if ndims(closing) > 1 && iszero(report.newton_iterations)
+        # All tensor meshes are periodic. Magnetic conditioning can change
+        # a local curl, but every component still sums to zero exactly.
+        # The raw electric iterate is the opening field at every edge.
+        h = _exact_rational(report.dt)
+        limit = report.exact_residuals[2] * _exact_rational(report.scales[2])
+        for c = 1:3
+            a = current[c]
+            h * abs(_exact_float_sum(a)) <= length(a) * limit ||
+                throw(ArgumentError("compatible Yee mean current violates the Ampère residual"))
+            _pyee_resting_component(species, c) &&
+                any(!iszero, a) &&
+                throw(ArgumentError("compatible Yee current has no motion along its axis"))
+        end
+        iszero(report.delta_kinetic) && all(iszero, report.momentum_change) ||
+            throw(ArgumentError("compatible Yee particle moments changed without a Newton update"))
+    end
     _implicit_em_no_mobile_charge(species) || return nothing
     # A neutral marker can exchange momentum with a reflecting wall. Only
     # the electric sources and their work must vanish for every such orbit.

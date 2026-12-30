@@ -108,6 +108,47 @@ space(; options...) = plasma(
     @test step!(st, species, 0) === st
 end
 
+@testset "Periodic tensor currents require an admissible mean and motion" for D in (2, 3)
+    function pair(speed = 0.0)
+        n = ntuple(_ -> 2, D)
+        g = YeeGrid(n, Float64.(n); boundaries = ntuple(_ -> :periodic, D))
+        species = [ParticleSet{D,Float64}(1; q, m = 1) for q in (-1, 1)]
+        species[1].v[3][1] = speed
+        motion = D == 2 ? :relativistic : :nonrelativistic
+        st = ImplicitYeeEMPICStepper(g, species; shape = cloud(1 / 4), kinematics = motion)
+        return init!(st, species), species
+    end
+    function shear!(a)
+        for i in CartesianIndices(a)
+            a[i] = isodd(i[1]) ? 1 : -1
+        end
+    end
+    mean_error = "mean current violates the Ampère residual"
+    motion_error = "current has no motion along its axis"
+    refused = [
+        mean_error => s -> (fill!(s.current[3], 1); s),
+        motion_error => s -> (shear!(s.current[3]); s),
+    ]
+    check_restart(pair, advance!; refused)
+    st, ps = pair()
+    advance!(st, ps)
+    fill!(st.J[3], 1)
+    @test_throws mean_error implicit_yee_em_diagnostics(st)
+    shear!(st.J[3])
+    @test_throws motion_error step!(st, ps, 0)
+    @test_throws motion_error advance!(st, ps)
+    @test st.step[] == 1 && st.time[] == STEP
+    fill!(st.J[3], 0)
+    @test advance!(st, ps) === st
+
+    # The original iteration can also carry a nonzero mean current.
+    st, ps = pair(0.5)
+    step!(st, ps, eps())
+    @test any(!iszero, st.J[3]) && step!(st, ps, 0) === st
+    fill!(st.J[3], 2)
+    @test_throws mean_error implicit_yee_em_diagnostics(st)
+end
+
 @testset "Vacuum and tracers cannot carry a transverse current" begin
     function source_free(empty)
         grid = YeeGrid((4,), (4.0,); boundaries = (:periodic,))

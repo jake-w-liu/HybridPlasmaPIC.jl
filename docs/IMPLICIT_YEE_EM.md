@@ -336,6 +336,16 @@ by its block scale. The check applies to diagnostics, advances and
 restores, including earlier reports. Continuity alone cannot detect a
 changed transverse current on a line.
 
+On a periodic tensor grid magnetic conditioning can change the
+curl locally. Its sum still vanishes exactly in each component. If the
+initial iterate passes without a Newton update, the raw electric field
+is the opening field. On a mesh of N cells the recorded current then
+satisfies `h |sum(Jc)| ≤ N scales[2] exact_residuals[2]` independently
+in each direction. Each particle also keeps its opening velocity over
+every leg. Kinetic energy and momentum cannot change, and a component
+with no motion of weighted charge must vanish at every edge. Live
+validation and restore check these conditions in both kinematic regimes.
+
 The shared bounded Newton / forward-difference Jv / restarted GMRES /
 backtracking solver uses `nonlinear_rtol = sqrt(eps(T))`,
 `nonlinear_atol = 64eps(T)`, `max_newton = 20`, `max_linear = 200`,
