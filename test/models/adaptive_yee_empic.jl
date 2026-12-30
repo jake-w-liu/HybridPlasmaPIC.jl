@@ -40,6 +40,17 @@ const MEDIA = (("vacuum", _ -> (;)), ("layers", layered))
     @test diagnose(model).electric == along(topology, E)
 end
 
+@testset "A material diagnostic owns its profiles" begin
+    for permittivity in (2, (2, 3, 4))
+        model = empic(pair(); multirate_dt = STEP / 16, permittivity, permeability = 3)
+        observed = diagnose(model).constitutive
+        expected = deepcopy(observed)
+        observed.permittivity[1] = 2 .* observed.permittivity[1]
+        observed.permeability[1] *= 2
+        @test diagnose(model).constitutive == expected
+    end
+end
+
 @testset "A marker falls freely with two rates" begin
     E, x, v = [3, 1, -2], [0.9, 0.7, 1.1], [16, -8, 4]
     electric = along(topology_of(; periodic = PERIODIC), E)

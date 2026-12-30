@@ -489,7 +489,8 @@ function _aep_multirate_diagnostics(model)
         )
     end
     constitutive = _amv_constitutive(field)
-    return constitutive === nothing ? diagnostic : merge(diagnostic, (; constitutive))
+    constitutive === nothing && return diagnostic
+    return merge(diagnostic, (constitutive = deepcopy(constitutive),))
 end
 
 function _aep_multirate_base(mode)
