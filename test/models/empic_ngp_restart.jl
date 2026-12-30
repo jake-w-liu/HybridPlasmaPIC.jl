@@ -186,6 +186,34 @@ end
     end
 end
 
+@testset "Cumulative NGP work must admit a physical initial energy split" begin
+    st = init!(calendar())
+    step!(st, 1 / 8)
+    step!(st, 1 / 8)
+    saved = H._checkpoint_state(st, st.species)
+    @test saved.state.current.initial_energy == 2
+    # Preserve the total defect and the last macro increment. An opposite
+    # shift in the two defects makes one of the initial energies negative.
+    shift(x) = x + 4
+    undo(x) = x - 4
+    change_work(f, key) = put(f, :current, :work, key) ∘ put(f, :previous, :work, key)
+    for change in (
+        change_work(shift, :particle_defect) ∘ change_work(undo, :field_defect),
+        change_work(undo, :particle_defect) ∘ change_work(shift, :field_defect),
+        change_work(x -> x + Q(1 // 3), :work_raw_transverse),
+    )
+        damaged = merge(saved, (state = change(saved.state),))
+        check_rejected(() -> restore(st, damaged), "measured energy or defect differs", st)
+        original = st.state
+        st.state = change(original)
+        bad = st.state
+        @test_throws "cumulative work differs from its final energy" step!(st, 1 / 8)
+        @test st.state === bad && st.inner.step[] == 2 && !st.busy[]
+        st.state = original
+    end
+    @test restore(st, saved) === st
+end
+
 @testset "Each checkpoint schema continues its run and refuses damaged files" begin
     @testset "schema $number" for (number, policy, fresh, advance!, refused) in SCHEMAS
         st = fresh()

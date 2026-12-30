@@ -1753,6 +1753,13 @@ function _ec_validate_phase(
         end
         energy_change == phase.field_defect + phase.particle_defect + phase.coupling_defect ||
             throw(ArgumentError("coupled cumulative measured-energy ledger differs"))
+        # Field and particle work use stored binary values and exact
+        # trapezoidal sums. Only the particle defect includes radiation,
+        # whose exact loss can have a nonbinary denominator.
+        all(
+            x -> ispow2(denominator(x)),
+            (phase.initial_energy, phase.field_defect, phase.coupling_defect),
+        ) || throw(ArgumentError("coupled cumulative work requires power-of-two denominators"))
         charges = _pic_collection_charges(es.g, es.n0, species)
         target = _empic_collection_charge_target(es, es.collection, charges)
         rho = similar(probe.rho_np1)

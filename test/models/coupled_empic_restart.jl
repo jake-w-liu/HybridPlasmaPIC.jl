@@ -510,6 +510,21 @@ end
     )
 end
 
+@testset "Earlier field work has a binary denominator" begin
+    run = marker()
+    step_empic!(run..., 1 / 16)
+    step_empic!(run..., 1 / 16)
+    phase(change, path...) = put(change, :coupled_phase, path...)
+    report(change, path...) = phase(change, :report, path...)
+    shift = x -> x + Q(1 // 3)
+    undo = x -> x - Q(1 // 3)
+    # Both the aggregate defect and the latest increment are unchanged.
+    change =
+        phase(shift, :field_defect) ∘ phase(undo, :particle_defect) ∘
+        report(shift, :defects_before, :field) ∘ report(undo, :defects_before, :particle)
+    check_damage(run, "cumulative work requires power-of-two denominators" => change)
+end
+
 @testset "A file from before the start or the first step" begin
     seeds = line(; start = false)
     saved = H._checkpoint_state(seeds...)

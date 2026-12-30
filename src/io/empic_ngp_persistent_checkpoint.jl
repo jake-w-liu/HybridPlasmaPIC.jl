@@ -95,11 +95,7 @@ function _planar_ngp_validate_boundary(
     stage = _ec_new_stage(inner)
     _ec_restore_fields!(stage, fields)
     kinetic, field = _ec_energy(stage, particles)
-    w = boundary.work
-    balanced =
-        w.total_defect == w.field_defect + w.particle_defect + w.coupling_defect &&
-        w.coupling_defect == w.particle_work - w.work_used &&
-        w.total_defect == kinetic + field - boundary.initial_energy
+    balanced = _planar_ngp_balanced(boundary, kinetic, field)
     # A seed saved on its own has no macro to replay. For an advanced
     # checkpoint, replay verifies the incoming owner charge and Gauss
     # constraint in the first attempt. Publication checks the outgoing

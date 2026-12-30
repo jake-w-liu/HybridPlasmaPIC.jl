@@ -414,6 +414,19 @@ function _planar_ngp_carried_calendar(st, earlier, current, report)
     return _ec_identical((; last, next), current.calendar)
 end
 
+# Smooth work and the jump impulse use stored binary values. The particle
+# equation also determines the initial kinetic energy separately from
+# the total, even after earlier macros have been discarded.
+function _planar_ngp_balanced(boundary, kinetic, field)
+    w = boundary.work
+    initial_kinetic = kinetic - w.particle_work - w.particle_defect
+    return 0 <= initial_kinetic <= boundary.initial_energy &&
+           all(x -> ispow2(denominator(x)), values(w)) &&
+           w.total_defect == w.field_defect + w.particle_defect + w.coupling_defect &&
+           w.coupling_defect == w.particle_work - w.work_used &&
+           w.total_defect == kinetic + field - boundary.initial_energy
+end
+
 # The current boundary becomes the next replay origin. Check the carried
 # totals and recommendation against the report before discarding it. This
 # requires no additional force, deposition or Fourier work.
@@ -444,6 +457,8 @@ function _planar_ngp_carried(st, state, control)
             current.localization,
             map(Base.checked_add, earlier.localization, report.localization),
         ) || throw(ArgumentError("persistent NGP carried history differs from its macro report"))
+    _planar_ngp_balanced(current, report.work.kinetic_after, report.work.field_after) ||
+        throw(ArgumentError("persistent NGP cumulative work differs from its final energy"))
     return nothing
 end
 
