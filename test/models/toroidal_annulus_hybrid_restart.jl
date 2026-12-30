@@ -65,6 +65,45 @@ end
     @test H._restore_checkpoint_state!(st, saved) === st
 end
 
+@testset "Finite pressure stores pay all thermal work without a prescribed face" begin
+    for contact in ((BATH, nothing), (nothing, BATH), (BATH, BATH))
+        mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS...)
+        ions = [ParticleSet{3,Float64}(30)]
+        load_toroidal_annulus_cold!(only(ions), mesh; number_density = 1)
+        beta0 = ntuple(_ -> zeros(mesh.n), 3)
+        st = ToroidalAnnulusHybridPIC(mesh, ions; beta0, pe0 = 0.0, pressure_reservoir = contact)
+        init!(st, ions)
+        for _ = 1:2
+            step!(st, ions, STEP)
+        end
+        d = toroidal_annulus_diagnostics(st)
+        @test iszero(d.cumulative_controller_work)
+        @test iszero(d.pressure_bath.cumulative_external_controller_work)
+        saved = H._checkpoint_state(st, ions)
+        before = contents(saved)
+        phase = saved.pressure_bath
+        shift = map(r -> r === nothing ? 0 : 1, contact)
+        damaged = change(phase; opening = phase.opening .+ shift, energy = phase.energy .+ shift)
+        message = "pressure bath cumulative contact work differs"
+        @test_throws message H._restore_checkpoint_state!(st, (; saved..., pressure_bath = damaged))
+        @test isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+        @test H._restore_checkpoint_state!(st, saved) === st
+        st.pressure_bath = damaged
+        @test_throws message toroidal_annulus_diagnostics(st)
+        @test_throws message H._checkpoint_state(st, ions)
+        @test_throws message step!(st, ions, STEP)
+        st.pressure_bath = phase
+        @test isempty(differences(contents(H._checkpoint_state(st, ions)), before))
+    end
+    # Prescribed pressure can supply the work that a finite side does not.
+    st, ions = advanced()
+    step!(st, ions, STEP)
+    d = toroidal_annulus_diagnostics(st)
+    @test !iszero(d.pressure_bath.cumulative_external_controller_work)
+    @test iszero(d.pressure_bath.combined_accounting_defect)
+    @test H._restore_checkpoint_state!(st, H._checkpoint_state(st, ions)) === st
+end
+
 @testset "Steps outside the scheme change nothing" begin
     st, ions = advanced()
     before, report = saved_state(st, ions), deepcopy(st.last_report)

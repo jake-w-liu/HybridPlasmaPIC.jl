@@ -125,17 +125,20 @@ function _tah_replay_bath_rk(st, opening, h, stages)
     return _tah_bath_rk_energy(st, opening, h, stages)
 end
 
-function _tah_pressure_bath_validate(st, phase, count, h, report)
+function _tah_pressure_bath_validate(st, phase, count, h, report, controller)
     if !_tah_has_pressure_bath(st)
         phase === nothing || throw(ArgumentError("unexpected annular pressure bath history"))
+        all(isnothing, st.pressure_reservoir) &&
+            !iszero(controller) &&
+            throw(ArgumentError("annular thermal work requires a pressure reservoir"))
         return nothing
     end
     phase isa _TAHPressureBathPhase ||
         throw(ArgumentError("annular pressure bath history has invalid storage"))
     _tah_validate_bath_energy(st, phase.opening)
     _tah_validate_bath_energy(st, phase.energy)
+    initial = map(_tah_initial_face_energy, st.pressure_reservoir)
     if count <= 1
-        initial = map(_tah_initial_face_energy, st.pressure_reservoir)
         phase.opening == initial || throw(
             ArgumentError(
                 "annular pressure bath initial energy differs from its capacity and temperature",
@@ -154,5 +157,12 @@ function _tah_pressure_bath_validate(st, phase, count, h, report)
     phase.energy == closing || throw(
         ArgumentError("annular pressure bath energy differs from recorded thermal contact work"),
     )
+    # With no prescribed face, every joule of controller work comes from
+    # these finite stores. Replaying only the last interval cannot detect
+    # the same shift in its opening and closing energies at zero inflow.
+    if all(x -> x === nothing || x isa _TAHPressureBath, st.pressure_reservoir)
+        sum(initial) - sum(phase.energy) == controller ||
+            throw(ArgumentError("annular pressure bath cumulative contact work differs"))
+    end
     return nothing
 end

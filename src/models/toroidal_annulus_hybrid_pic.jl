@@ -1239,7 +1239,7 @@ function _tah_phase(
             throw(ArgumentError("annular last interval cannot advance the recorded clock"))
         end
     end
-    _tah_pressure_bath_validate(st, pressure_bath, count, h, report)
+    _tah_pressure_bath_validate(st, pressure_bath, count, h, report, controller)
     _tah_material_history_valid(st, material_history, report, count, h)
     return nothing
 end
