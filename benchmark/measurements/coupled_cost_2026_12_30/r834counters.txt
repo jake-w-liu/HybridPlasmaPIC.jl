@@ -1,0 +1,18 @@
+reconstructed vacuum amplification, endpoint norms and exact clocks 40
+plane_cic 0.015625 32 64 4128 18560
+icn_plane_cic 0.03125 16 32 2080 9344
+plane_tsc 0.015625 32 64 4128 18560
+icn_plane_tsc 0.03125 16 32 2080 9344
+plane_pcs 0.03125 16 32 2080 9344
+icn_plane_pcs 0.03125 16 32 2080 9344
+line_ngp 0.0625 25 25 800 2234
+event_line_ngp 0.03125 22 22 704 1994
+counter matches line_ngp 4
+counter matches event_line_ngp 4
+counter matches plane_cic 4
+counter matches icn_plane_cic 4
+counter matches plane_tsc 4
+counter matches icn_plane_tsc 4
+counter matches plane_pcs 4
+counter matches icn_plane_pcs 4
+exit = 0

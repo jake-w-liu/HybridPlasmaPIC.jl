@@ -1,0 +1,3 @@
+profile	h_max	error_target	endpoint_error	reference_change	within_target	writer_wall_seconds	reader_wall_seconds	status
+line_ngp	0.0625	0.01	0.006187968243837172	2.3044920800221566e-13	True	53.81320420000702	27.02826360007748	passed
+event_line_ngp	0.03125	0.01	0.0036181415821238882	2.3044920800221566e-13	True	27.40732209989801	23.14211990009062	passed

@@ -1,0 +1,7 @@
+["<home>/.julia/juliaup/julia-1.13.6+0.x64.w64.mingw32/bin/julia.exe", "--startup-file=no", "--threads=1,0", "-O1", "--check-bounds=yes", "--heap-size-hint=1G", "--project=<scratch>\\r789newdep", "<scripts>\\operation.jl", "<checkout>", "<scratch>\\r789new-src", "<scratch>\\r796line\\event_line_ngp", "writer", "event_line_ngp", "0.03125", "3"]
+(VERSION = v"1.13.6", kernel = :NT, arch = :x86_64, cpu = "arrowlake-s", threads = 1, fftw = 1, blas = 1, fftw_version = v"1.10.0", source = "<scratch>\\r789new-src\\src\\HybridPlasmaPIC.jl", project = "<scratch>\\r789newdep\\Project.toml")
+(name = :event_line_ngp, r = 0, h = 0.03125, n = 22, declined = 0, events = 13, costs = (trials = 22, force_evals = 704, deposits = 1994, fft_calls = 1138, report_cells = 34029))
+(name = :event_line_ngp, r = 1, h = 0.03125, n = 22, declined = 0, events = 13, costs = (trials = 22, force_evals = 704, deposits = 1994, fft_calls = 1138, report_cells = 34029))
+(name = :event_line_ngp, r = 2, h = 0.03125, n = 22, declined = 0, events = 13, costs = (trials = 22, force_evals = 704, deposits = 1994, fft_calls = 1138, report_cells = 34029))
+(name = :event_line_ngp, r = 3, h = 0.03125, n = 22, declined = 0, events = 13, costs = (trials = 22, force_evals = 704, deposits = 1994, fft_calls = 1138, report_cells = 34029))
+(name = :event_line_ngp, phase = "writer", completed = 4, process_peak = 0x00000000364e2000)

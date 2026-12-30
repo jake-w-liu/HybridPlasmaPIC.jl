@@ -3132,6 +3132,12 @@ electric residual from the corrected current. The four-rank regression
 edits a single empty pencil. The test file passed 9,008 checks in
 aggregate and both serial suites passed 3,707.
 
+The [coupled cost study](../benchmark/measurements/coupled_cost_2026_12_30/README.md)
+checked eight profiles against independent RK4 endpoints, work counts
+and raw and archive continuations. The second Maxwell correction halved
+the number of intervals needed for the additional CIC and TSC screen.
+Both PCS policies used 16. All four original order misses remain.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -1,0 +1,7 @@
+["<home>/.julia/juliaup/julia-1.13.6+0.x64.w64.mingw32/bin/julia.exe", "--startup-file=no", "--threads=1,0", "-O1", "--check-bounds=yes", "--heap-size-hint=1G", "--project=<scratch>\\r789newdep", "<scripts>\\operation.jl", "<checkout>", "<scratch>\\r789new-src", "<scratch>\\r796planes\\plane_tsc", "writer", "plane_tsc", "0.015625", "3"]
+(VERSION = v"1.13.6", kernel = :NT, arch = :x86_64, cpu = "arrowlake-s", threads = 1, fftw = 1, blas = 1, fftw_version = v"1.10.0", source = "<scratch>\\r789new-src\\src\\HybridPlasmaPIC.jl", project = "<scratch>\\r789newdep\\Project.toml")
+(name = :plane_tsc, r = 0, h = 0.015625, n = 32, declined = 0, events = 32, costs = (trials = 64, force_evals = 4128, deposits = 18560, fft_calls = 4782, report_cells = 200174))
+(name = :plane_tsc, r = 1, h = 0.015625, n = 32, declined = 0, events = 32, costs = (trials = 64, force_evals = 4128, deposits = 18560, fft_calls = 4782, report_cells = 200174))
+(name = :plane_tsc, r = 2, h = 0.015625, n = 32, declined = 0, events = 32, costs = (trials = 64, force_evals = 4128, deposits = 18560, fft_calls = 4782, report_cells = 200174))
+(name = :plane_tsc, r = 3, h = 0.015625, n = 32, declined = 0, events = 32, costs = (trials = 64, force_evals = 4128, deposits = 18560, fft_calls = 4782, report_cells = 200174))
+(name = :plane_tsc, phase = "writer", completed = 4, process_peak = 0x0000000040f89000)
