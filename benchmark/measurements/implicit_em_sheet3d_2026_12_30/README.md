@@ -87,3 +87,15 @@ mpiexec -n 4 julia --startup-file=no --compiled-modules=existing --threads=1,0 -
 julia --startup-file=no --compiled-modules=existing --threads=1,0 -O2 sheet.jl cuda 1 1
 python -B sheet_verify.py r771cpu.txt r772tsc.txt r772pcs.txt r772cuda641.txt r772cuda6.txt r778tsc641.txt r778tsc6.txt r778pcs641.txt r778pcs6.txt r783cic2.txt r783cic4.txt
 ```
+
+## Second independent reduction
+
+The [standard-library calculation](sheet_audit.py) builds cardinal
+weights from truncated powers and evaluates Fourier derivatives and
+antiderivatives by direct trigonometric convolution. Running
+`python -B benchmark/measurements/implicit_em_sheet3d_2026_12_30/sheet_audit.py`
+at the repository root [reproduced the eleven original runs](r807oracle.txt).
+The 209 numerical rows cover all 16 steps and three warm endpoints
+per run. The reports contain 3,540 assertions summed over the serial,
+CUDA and individual MPI processes. A rank-local count includes checks
+of the shared solution and cannot be interpreted as independent trials.

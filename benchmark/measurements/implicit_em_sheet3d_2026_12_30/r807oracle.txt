@@ -1,0 +1,16 @@
+model 1 rms [0.00021530902893004888, 0.0008134249112269119, 0.0005493312662843741, 0.0006079157101614937] last (7.215543679109197e-05, 4.2775892164170117e-08)
+model 2 rms [0.0003363320534412693, 0.0011694301300571755, 0.0007959553952920439, 0.0008795287154116535] last (1.5012881788793037e-06, -1.6775851038415716e-07)
+model 3 rms [0.0004614439998194724, 0.001533230192915579, 0.0010435473459676037, 0.0011531490341045] last (1.5718946149712032e-06, -1.681824470889017e-07)
+r771cpu.txt assertions 244 solve 30.0886946 sum of measured phases 30.1757394
+r772cuda6.txt assertions 224 solve 0.0816467 sum of measured phases 0.2402184
+r772cuda641.txt assertions 224 solve 0.1167467 sum of measured phases 0.2020879
+r772pcs.txt assertions 244 solve 13.8782582 sum of measured phases 13.9824003
+r772tsc.txt assertions 244 solve 25.4718912 sum of measured phases 25.5555345
+r778pcs6.txt assertions 224 solve 0.2482457 sum of measured phases 0.35428839999999995
+r778pcs641.txt assertions 224 solve 0.2809201 sum of measured phases 0.3837599
+r778tsc6.txt assertions 224 solve 0.2234986 sum of measured phases 0.3644501
+r778tsc641.txt assertions 224 solve 0.131851 sum of measured phases 0.2148433
+r783cic2.txt assertions 488 solve 26.5724895 sum of measured phases 26.7759913
+r783cic4.txt assertions 976 solve 19.1008382 sum of measured phases 19.2333845
+verified rank-local assertions: 3540
+exit = 0
