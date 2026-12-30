@@ -1,0 +1,24 @@
+CUDA.name(CUDA.device()) = "NVIDIA RTX PRO 4000 Blackwell"
+pkgversion(CUDA) = v"6.6.0"
+(VERSION = v"1.13.5", source = "<scratch>\\r823-src\\src\\HybridPlasmaPIC.jl", RANKS = 1, N = (3, 5, 5), BOX = (1.5, 3.75, 5.0), DT = (0.1875, 0.125, 0.25), ATOL = 1.4210854715202004e-14, LIMIT = 1.8189894035458565e-12)
+(order = 1, count = 1, idx = 1, t = 0.1875, err = 1.3877787807814457e-15, werr = 1.355523766150002e-16, rawgap = 0.03272072889248806, projection = 1.8539257617109733e-5)
+(order = 1, count = 1, idx = 2, t = 0.3125, err = 1.4432899320127035e-15, werr = 1.7840546748248975e-16, rawgap = 0.027456892620513047, projection = 2.9306465571881795e-5)
+(order = 1, count = 1, idx = 3, t = 0.5625, err = 1.3877787807814457e-15, werr = 8.630249292984615e-17, rawgap = 0.04825297472967408, projection = 5.903372497993633e-5)
+(order = 1, count = 2, idx = 2, t = 0.1875, err = 3.885780586188048e-15, werr = 5.114723748700367e-17, rawgap = 0.021680322036428307, projection = 9.278965694210404e-7)
+(order = 1, count = 2, idx = 4, t = 0.3125, err = 3.774758283725532e-15, werr = 2.1128389836311268e-17, rawgap = 0.01419216309808706, projection = 1.950249346565363e-5)
+(order = 1, count = 2, idx = 6, t = 0.5625, err = 4.9960036108132044e-15, werr = 1.0104764247564901e-16, rawgap = 0.033044826310519256, projection = -5.005187688064943e-6)
+(order = 2, count = 1, idx = 1, t = 0.1875, err = 8.881784197001252e-16, werr = 2.4753690850559673e-16, rawgap = 0.0120041378401155, projection = 1.600294507440487e-6)
+(order = 2, count = 1, idx = 2, t = 0.3125, err = 9.43689570931383e-16, werr = 1.2358549513619144e-16, rawgap = 0.006533467814368466, projection = 3.1604833236791716e-6)
+(order = 2, count = 1, idx = 3, t = 0.5625, err = 6.38378239159465e-15, werr = 1.981921571303502e-16, rawgap = 0.014203875130411072, projection = 3.003566799305961e-6)
+(order = 2, count = 2, idx = 2, t = 0.1875, err = 1.4988010832439613e-15, werr = 2.6739136078923753e-16, rawgap = 0.0059454091640730716, projection = 1.2699203421110517e-6)
+(order = 2, count = 2, idx = 4, t = 0.3125, err = 1.7208456881689926e-15, werr = 7.846913223363838e-17, rawgap = 0.0030269397628125494, projection = 2.093943071273426e-6)
+(order = 2, count = 2, idx = 6, t = 0.5625, err = 6.38378239159465e-15, werr = 3.1181654480683108e-16, rawgap = 0.009957756112431295, projection = 2.5435397644144042e-6)
+(order = 3, count = 1, idx = 1, t = 0.1875, err = 7.771561172376096e-16, werr = 1.2026512598295458e-16, rawgap = 0.0039733615570230855, projection = -1.3040213005005748e-8)
+(order = 3, count = 1, idx = 2, t = 0.3125, err = 9.325873406851315e-15, werr = 1.8797355165467433e-16, rawgap = 0.003084328447686949, projection = 8.657075173550187e-7)
+(order = 3, count = 1, idx = 3, t = 0.5625, err = 8.881784197001252e-15, werr = 1.0842021724855044e-16, rawgap = 0.005405674934408172, projection = -4.2655692912823423e-7)
+(order = 3, count = 2, idx = 2, t = 0.1875, err = 7.216449660063518e-16, werr = 1.7473950888677314e-16, rawgap = 0.002265179393058754, projection = 2.2560573668309444e-7)
+(order = 3, count = 2, idx = 4, t = 0.3125, err = 8.881784197001252e-16, werr = 5.3478272157847506e-17, rawgap = 0.0015153180001248596, projection = 5.774451888498195e-7)
+(order = 3, count = 2, idx = 6, t = 0.5625, err = 4.551914400963142e-15, werr = 1.6696713456276768e-16, rawgap = 0.002914471183375163, projection = -1.5890058825381373e-7)
+Test Summary:                                         | Pass  Total     Time
+Three-axis moving charges and nonlinear Lorentz force |  409    409  1m09.8s
+exit = 0

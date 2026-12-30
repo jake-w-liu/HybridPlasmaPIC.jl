@@ -1,0 +1,28 @@
+(VERSION = v"1.13.6", source = "<scratch>\\r813-src\\src\\HybridPlasmaPIC.jl", RANKS = 4, N = (3, 5, 5), BOX = (1.5, 3.75, 5.0), DT = (0.1875, 0.125, 0.25), ATOL = 1.0e-12, LIMIT = 1.28e-10)
+(order = 1, count = 4, idx = 4, t = 0.1875, err = 4.629630012686903e-14, werr = 5.854691731421724e-17, rawgap = 0.012828397878699174, projection = 4.0032312200076e-6)
+(order = 1, count = 4, idx = 8, t = 0.3125, err = 1.7114087924596788e-13, werr = 4.716381094265615e-16, rawgap = 0.007333947021004357, projection = 1.1131281067480646e-5)
+(order = 1, count = 4, idx = 12, t = 0.5625, err = 1.733613252952182e-13, werr = 2.70833702686879e-15, rawgap = 0.016253513238681332, projection = -1.9294195120352596e-6)
+(order = 1, count = 8, idx = 8, t = 0.1875, err = 5.413447468072263e-13, werr = 1.2125988147621003e-15, rawgap = 0.006637697203101428, projection = 3.0598791088033304e-6)
+(order = 1, count = 8, idx = 16, t = 0.3125, err = 7.446265826160925e-13, werr = 1.0294780842688353e-14, rawgap = 0.003726492983774041, projection = 5.9193318893850664e-6)
+(order = 1, count = 8, idx = 24, t = 0.5625, err = 1.0043077480759166e-12, werr = 4.007211229506424e-15, rawgap = 0.00776087748912006, projection = -1.0063661569192483e-6)
+(order = 2, count = 4, idx = 4, t = 0.1875, err = 7.599476603559197e-13, werr = 4.427624174414835e-15, rawgap = 0.002907971770059769, projection = 7.34775867683431e-7)
+(order = 2, count = 4, idx = 8, t = 0.3125, err = 7.558953463160378e-13, werr = 1.941101359509423e-15, rawgap = 0.0014405383276983805, projection = 1.1349382117543732e-6)
+(order = 2, count = 4, idx = 12, t = 0.5625, err = 2.7640112421067897e-12, werr = 5.390588149467579e-14, rawgap = 0.005455361204134642, projection = 1.7505456313554341e-6)
+(order = 2, count = 8, idx = 8, t = 0.1875, err = 2.503552920529728e-14, werr = 9.940067161300775e-16, rawgap = 0.0014325642491509042, projection = 3.9290643673753036e-7)
+(order = 2, count = 8, idx = 16, t = 0.3125, err = 2.101235851981187e-13, werr = 3.558880078656512e-15, rawgap = 0.0006991670892990427, projection = 5.536758029977027e-7)
+(order = 2, count = 8, idx = 24, t = 0.5625, err = 1.5260015473472777e-13, werr = 1.0034291106353344e-15, rawgap = 0.002768022526594433, projection = 9.02166327225104e-7)
+(order = 3, count = 4, idx = 4, t = 0.1875, err = 2.473021787352536e-13, werr = 1.7339543700607002e-15, rawgap = 0.0011781329244805092, projection = 1.7853972092885225e-7)
+(order = 3, count = 4, idx = 8, t = 0.3125, err = 2.4213964167074664e-13, werr = 7.454296511652525e-16, rawgap = 0.0007396454051204668, projection = 3.1283778664223166e-7)
+(order = 3, count = 4, idx = 12, t = 0.5625, err = 1.1928236176572682e-12, werr = 1.8749108168791828e-14, rawgap = 0.001541996129947303, projection = -1.6610952072474913e-7)
+(order = 3, count = 8, idx = 8, t = 0.1875, err = 3.341701915182682e-13, werr = 4.260868798088881e-15, rawgap = 0.0005965813911584864, projection = 1.0528625691970137e-7)
+(order = 3, count = 8, idx = 16, t = 0.3125, err = 2.557329348285009e-13, werr = 1.687032132914601e-15, rawgap = 0.0003638580312889405, projection = 1.6057967892249678e-7)
+(order = 3, count = 8, idx = 24, t = 0.5625, err = 1.9551027463649007e-13, werr = 6.469434363221005e-16, rawgap = 0.0007889043202215859, projection = -1.111680335557242e-7)
+Test Summary:                                         | Pass  Total   Time
+Three-axis moving charges and nonlinear Lorentz force |  289    289  42.0s
+Test Summary:                                         | Pass  Total   Time
+Three-axis moving charges and nonlinear Lorentz force |  217    217  42.0s
+Test Summary:                                         | Pass  Total   Time
+Three-axis moving charges and nonlinear Lorentz force |  253    253  42.0s
+Test Summary:                                         | Pass  Total   Time
+Three-axis moving charges and nonlinear Lorentz force |  325    325  42.1s
+exit = 0

@@ -3167,6 +3167,12 @@ the opening tree and a gauge residual outside the recorded norm.
 The seven suites passed 1,976 assertions. The matched step still
 used 28.26 MB against the original 167.56 MB.
 
+The [three-dimensional implicit trajectory study](../benchmark/measurements/implicit_em_mixed_2026_12_30/README.md)
+resolved the raw and corrected currents separately, including work
+and restart across migrating pencil owners. Each CUDA build passed
+409 assertions at the two coarser resolutions and 409 more at the
+two finer resolutions. The coarse field orders remain below 1.8.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
