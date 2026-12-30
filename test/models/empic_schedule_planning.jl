@@ -151,6 +151,37 @@ choice(plan) = (plan.n_sub, plan.species_stride, plan.receipt.cost, plan.receipt
     @test (es.n_sub, Tuple(es.collection.schedule.stride)) == (6, (2, 3, 0))
 end
 
+@testset "Equal particle counts cannot exchange population ceilings" begin
+    for T in (Float32, Float64),
+        (model, apply!) in ((EMPIC, set_empic_schedule!), (EMPIC1D, set_empic1d_schedule!))
+
+        g = FourierGrid((4,), (T(4),))
+        fast = ParticleSet{1,T}(1; q = -1, m = 1)
+        slow = ParticleSet{1,T}(1; q = 1, m = 16)
+        rows = [fast, slow]
+        plan = plan_empic_schedule(
+            g,
+            rows,
+            one(T);
+            species_dt_max = (T(1 / 4), one(T)),
+            n_sub_candidates = (4,),
+        )
+        @test plan.species_stride == (1, 4)
+        # Copying the vector keeps the population identities and order.
+        @test model(g, copy(rows), plan).n_sub == 4
+        message = "roster or completed boundary changed"
+        for changed in (reverse(rows), deepcopy(rows))
+            @test_throws message model(g, changed, plan)
+            target = model(g, changed; species_stride = [1, 1])
+            init_empic!(target, changed)
+            @test_throws message apply!(target, plan)
+            @test target.n_sub == 1 && target.collection.schedule.stride == [1, 1]
+        end
+        fast.m = T(2)
+        @test_throws message model(g, rows, plan)
+    end
+end
+
 @testset "Infeasible requests and altered plans are rejected" begin
     species, longest, mobile = roster(1), (0.34, 0.5, 0.0), collect(MOBILE)
     ask(dt = 1; options...) =

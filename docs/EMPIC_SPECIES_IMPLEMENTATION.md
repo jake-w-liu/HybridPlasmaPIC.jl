@@ -148,7 +148,11 @@ phase at time zero. Planning from an initialized dividing collection uses
 its current roster and accepted timestep history. An uninitialized state
 accepts an explicit roster through `plan_empic_schedule(model, populations,
 dt; ...)` and the setter's `species` keyword. The setter verifies the
-precision, roster and completed boundary. Use the recorded `plan.dt` for
+precision, roster and completed boundary. A plan keeps weak references to
+the populations in order. A new vector of the original objects works.
+Replan after replacing or permuting populations or changing their charge,
+mass or count. This keeps each ceiling attached to its species even when
+two populations have equal counts. Use the recorded `plan.dt` for
 the planned step, and replan when the requested duration or phase changes.
 
 The receipt reports the represented field and species intervals, the

@@ -26,16 +26,31 @@ function _empic_planning_exact(name, value)
     return _exact_rational(value)
 end
 
-function _empic_planning_binding(g, species, mobile)
+function _empic_planning_binding(g, species, mobile, plan = nothing)
     _espic_validate_collection_type(species, g)
     mobile isa AbstractVector{Bool} && axes(mobile, 1) == Base.OneTo(length(species)) || throw(
         ArgumentError("EMPIC schedule planning needs one Boolean mobility flag per population"),
     )
+    # Ceilings follow the ordered populations. Equal marker counts do
+    # not distinguish a fast species from a slow one. A retained plan
+    # should not keep the particle arrays alive after a run.
+    rows = Tuple(species)
+    owners = if plan === nothing
+        map(WeakRef, rows)
+    else
+        saved = get(plan._binding, :owners, ())
+        length(saved) == length(rows) &&
+            all(pair -> pair[1] isa WeakRef && pair[1].value === pair[2], zip(saved, rows)) ||
+            throw(ArgumentError("EMPIC schedule plan roster or completed boundary changed; replan"))
+        saved
+    end
     return (
         n = g.n,
         lengths = g.L,
         mobile = Tuple(mobile),
-        populations = Tuple(nparticles(ps) for ps in species),
+        populations = map(nparticles, rows),
+        charge_mass = map(ps -> (ps.q, ps.m), rows),
+        owners = owners,
     )
 end
 
@@ -383,6 +398,8 @@ Select the least-cost feasible dividing schedule among the given fast step
 counts. Use zero ceilings for fixed populations. The grid form plans an
 opening step from time zero. The state form includes the accepted fast
 and species half levels and uses the bound populations when omitted.
+A plan refers to the ordered population objects and their charges and
+masses. Replan after replacing, reordering or changing the populations.
 Each candidate uses the actual represented division and smallest feasible
 number of kicks dividing its fast step count. The cost is a weighted count
 of scheduled work. A completed search or an infeasibility error leaves the
@@ -489,7 +506,7 @@ function _apply_empic_schedule_plan!(es, plan::EMPICSchedulePlan{T}, species) wh
         species = work.owners
     end
     work.initialized[] && _empic_collection_bound(work, species)
-    binding = _empic_planning_binding(es.g, species, work.mobile)
+    binding = _empic_planning_binding(es.g, species, work.mobile, plan)
     history = _empic_planning_history(es, work)
     strides = _empic_validate_planned_choice(plan, binding, history)
     return _set_empic_collection_schedule!(es, plan.n_sub, strides)
@@ -506,7 +523,7 @@ function _empic_construct_from_schedule(
     plan isa EMPICSchedulePlan{T} || throw(ArgumentError("EMPIC schedule plan precision differs"))
     all(name -> !haskey(kwargs, name), (:n_sub, :species_stride, :species_dt, :error_control)) ||
         throw(ArgumentError("use the EMPIC schedule plan as the constructor's schedule proposal"))
-    binding = _empic_planning_binding(g, species, mobile)
+    binding = _empic_planning_binding(g, species, mobile, plan)
     history = _empic_planning_opening(T, length(mobile))
     strides = _empic_validate_planned_choice(plan, binding, history)
     return constructor(g, species; mobile, n_sub = plan.n_sub, species_stride = strides, kwargs...)
