@@ -168,6 +168,7 @@ function _tah_replay_bath_rk(st, limits, opening, h, stages)
 end
 
 function _tah_pressure_bath_validate(st, metric, phase, count, h, report, controller)
+    initial = nothing
     if !_tah_has_pressure_bath(st)
         phase === nothing || throw(ArgumentError("unexpected annular pressure bath history"))
         all(isnothing, st.pressure_reservoir) &&
@@ -199,7 +200,7 @@ function _tah_pressure_bath_validate(st, metric, phase, count, h, report, contro
             closing = _tah_replay_bath_rk(st, limits, middle, half, report.stages[2])
         end
     end
-    phase === nothing && return nothing
+    initial === nothing && return nothing
     phase.energy == closing || throw(
         ArgumentError("annular pressure bath energy differs from recorded thermal contact work"),
     )

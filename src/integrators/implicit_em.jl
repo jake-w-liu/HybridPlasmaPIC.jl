@@ -645,7 +645,7 @@ function _implicit_em_static_sources(opening, closing, current, report)
            iszero(report.particle_work) &&
            iszero(report.current_work)
 end
-function _implicit_em_source_history(st, fields, report, flags)
+function _implicit_em_source_history(st, fields, report, flags::Integer)
     motion = flags & 7
     if !iszero(motion)
         iszero(((flags >> 3) & 7) & ~motion) ||
