@@ -1,0 +1,4 @@
+(VERSION = v"1.13.6", file = "<scratch>\\r806-src\\src\\HybridPlasmaPIC.jl")
+Test Summary:                           | Pass  Total   Time
+Zero Newton updates current and moments |  128    128  46.1s
+exit = 0

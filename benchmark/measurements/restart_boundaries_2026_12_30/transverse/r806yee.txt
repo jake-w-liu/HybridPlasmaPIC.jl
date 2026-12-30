@@ -1,0 +1,23 @@
+[testset] depth=2 seconds=14.2 compile=13.4 name=Zero Newton updates constrain the previous periodic current
+[testset] depth=2 seconds=3.0 compile=3.0 name=Periodic line subcycles preserve the initial motion
+[testset] depth=2 seconds=3.0 compile=3.0 name=Periodic line subcycles preserve the initial motion
+[testset] depth=2 seconds=7.2 compile=6.7 name=Periodic tensor currents require an admissible mean and motion
+[testset] depth=2 seconds=6.9 compile=6.5 name=Periodic tensor currents require an admissible mean and motion
+[testset] depth=2 seconds=3.5 compile=3.3 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=11.0 compile=10.5 name=Periodic line Ampère uses the stored endpoint
+[testset] depth=2 seconds=2.3 compile=2.3 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=2.9 compile=2.8 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=6.3 compile=6.0 name=Live fields match the conditioned subcycle solution
+[testset] depth=2 seconds=4.1 compile=3.8 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=5.8 compile=5.2 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=3.0 compile=2.9 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=1.0 compile=0.4 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=4.0 compile=3.2 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=5.7 compile=2.1 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=4.8 compile=1.8 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=1.4 compile=0.7 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=93.7 compile=80.0 name=models/implicit_yee_em.jl
+[testset] depth=0 seconds=94.1 compile=80.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1013   1013  1m34.1s
+exit = 0

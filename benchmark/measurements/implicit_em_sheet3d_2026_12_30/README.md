@@ -99,3 +99,47 @@ The 209 numerical rows cover all 16 steps and three warm endpoints
 per run. The reports contain 3,540 assertions summed over the serial,
 CUDA and individual MPI processes. A rank-local count includes checks
 of the shared solution and cannot be interpreted as independent trials.
+
+## Exact zero midpoints
+
+When the current floating-point mode preserves subnormals and uses
+nearest rounding, two finite inputs summing to zero have an exact zero
+sum. Their mean can return positive zero directly. This also handles
+two negative zeros consistently with the exact-rational reference.
+The slow path remains active with subnormal flushing and for nonzero
+sums too close to underflow. The [arithmetic tests](r804mean.txt)
+include both modes and zero-allocation calls.
+
+The [paired driver](midpoint.jl) used separate Julia 1.13.6 processes
+on one CPU thread with one BLAS thread, bounds checking and `-O1`.
+Both trees came from `a598e3c9` with the same collisional changes.
+Only `src/integrators/implicit_pic_nonlinear.jl` differed in the runtime
+sources. Run this driver and the accompanying sheet file against each
+tree in turn, using the same initially absent directory for the saved
+reference histories.
+
+```
+julia --startup-file=no --compiled-modules=existing --threads=1,0 -O1 --check-bounds=yes midpoint.jl cpu 1 0 save histories
+julia --startup-file=no --compiled-modules=existing --threads=1,0 -O1 --check-bounds=yes midpoint.jl cpu 1 0 check histories
+```
+
+Medians of three warm repetitions of all 16 advances follow. Each
+repetition started from a fresh plasma. Allocations are cumulative
+decimal MB. Concurrent jobs shared the machine during these runs.
+
+| Shape | Seconds before | Seconds after | MB before | MB after | Allocation reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CIC | 23.943 | 4.120 | 9744.42 | 103.02 | 98.94% |
+| TSC | 27.977 | 7.058 | 9786.76 | 102.69 | 98.95% |
+| PCS | 17.049 | 16.656 | 1298.80 | 1256.78 | 3.24% |
+
+The [original](r807prior.txt) and [revised](r807improved.txt) runs
+passed 885 and 936 assertions. The additional 51 checks compare
+the initial run of all three shapes at every step and again after
+continuation. Field arrays, deposited and corrected current, both
+charge densities, particles, clock and solver report agreed under
+`isequal`. Both raw and archived copies matched before and after the
+next step. Setup, diagnostics and both forms of I/O were timed
+separately. Their costs vary in both directions. The small difference
+in PCS time is insufficient to infer a repeatable speedup. This
+comparison covers the serial CPU implementation.

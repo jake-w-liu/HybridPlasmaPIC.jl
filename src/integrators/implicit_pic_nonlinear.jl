@@ -921,7 +921,12 @@ end
 
 function _implicit_pic_mean_value(a::T, b::T) where {T}
     total = a + b
-    # Halving such a sum is exact, so the mean is rounded once.
-    4 * floatmin(T) <= abs(total) <= floatmax(T) && _boris_accuracy_mode() && return total / 2
+    if _boris_accuracy_mode()
+        # Both operands are multiples of the least subnormal. A zero sum
+        # is exact and its rational mean is +0, even for two negative zeros.
+        iszero(total) && return zero(T)
+        # Halving such a sum is exact, so the mean is rounded once.
+        4 * floatmin(T) <= abs(total) <= floatmax(T) && return total / 2
+    end
     return _from_exact(T, (_exact_rational(a) + _exact_rational(b)) / 2)
 end

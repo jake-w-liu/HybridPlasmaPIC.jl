@@ -1,0 +1,60 @@
+(VERSION = v"1.13.6", file = "<scratch>\\r804-src\\src\\HybridPlasmaPIC.jl")
+
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:59
+  Expression: implicit_em_diagnostics(st)
+    Expected: "without a Newton update"
+     Message: "ArgumentError: implicit EM report must match actual completed clock/history"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:2
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:59 [inlined]
+
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:62
+  Expression: step!(st, ps, 0)
+    Expected: "without a Newton update"
+     Message: "ArgumentError: implicit EM population identity/order/storage changed"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:2
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:62 [inlined]
+
+Zero Newton updates preserve spectral particle moments and resting sources: Error During Test at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:64
+  Test threw exception
+  Expression: step!(st, ps, 0) === st
+  ArgumentError: implicit EM population identity/order/storage changed
+  Stacktrace:
+   [1] _implicit_em_binding(st::ImplicitEMPICStepper{1, Float64, FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, c::Float64, species_scalars::Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float64, nonlinear_atol::Float64, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float64, constraint_atol::Float64}, CIC}, species::Vector{ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}; values::Bool, counts::Bool, sources::Bool)
+     @ HybridPlasmaPIC <scratch>\r804-src\src\integrators\implicit_em.jl:506
+   [2] _implicit_em_binding
+     @ <scratch>\r804-src\src\integrators\implicit_em.jl:489 [inlined]
+   [3] step!(st::ImplicitEMPICStepper{1, Float64, FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, c::Float64, species_scalars::Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float64, nonlinear_atol::Float64, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float64, constraint_atol::Float64}, CIC}, species::Vector{ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, dt::Int64)
+     @ HybridPlasmaPIC <scratch>\r804-src\src\integrators\implicit_em.jl:1901
+   [4] top-level scope
+     @ <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:2
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] macro expansion
+     @ <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:64 [inlined]
+   [7] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+Test Summary:                                                                | Pass  Fail  Error  Total   Time
+Zero Newton updates current and moments                                      |  111     2      1    114  42.6s
+  Zero Newton updates preserve spectral particle moments and resting sources |   39     2      1     42  14.0s
+  Zero Newton updates constrain the previous periodic current                |   28                  28   9.4s
+  Periodic tensor currents require an admissible mean and motion             |   16                  16   8.4s
+  Periodic tensor currents require an admissible mean and motion             |   16                  16   7.2s
+  Vacuum and tracers cannot carry a transverse current                       |   12                  12   3.4s
+RNG of the outermost testset: Random.Xoshiro(0xa8363199288abee4, 0x277bb82700b00b6c, 0x194c01047bc1dcba, 0xba279bd1ed7cc0a3, 0xb43aa1e213cd753f)
+ERROR: LoadError: Some tests did not pass: 111 passed, 2 failed, 1 errored, 0 broken.
+in expression starting at <temp>\hpic-audit288\focused.jl:24
+exit = 1

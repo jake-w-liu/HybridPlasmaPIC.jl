@@ -3076,6 +3076,15 @@ than the volume-weighted capacity. The readers, writers, diagnostics
 and next step now check the retained wall rates and powers in each
 RK stage. The 304 focused checks and 905 registered checks passed.
 
+The [implicit restart review](../benchmark/measurements/restart_boundaries_2026_12_30/transverse/README.md) reproduced missing
+zero-update constraints and passed 128 focused checks after correcting
+the serial spectral and Yee paths and a captured test variable.
+The [paired midpoint comparison](../benchmark/measurements/implicit_em_sheet3d_2026_12_30/README.md#exact-zero-midpoints)
+checked signed zero and subnormal arithmetic, all 16 step histories,
+raw and archived restarts and continuation. Serial CIC and TSC solve
+allocations fell by over 98% on the 3D cold sheet. PCS fell by 3.24%.
+Distributed and device measurements for this change remain separate.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

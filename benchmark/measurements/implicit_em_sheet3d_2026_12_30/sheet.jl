@@ -311,40 +311,42 @@ function trial(order, rep, folder, refs, goal)
     end
 end
 
-record((;
-    VERSION,
-    REPO,
-    cpu = Sys.CPU_NAME,
-    BACKEND,
-    RANKS,
-    COUNT,
-    CELLS,
-    BOX,
-    load = P * RAILS,
-    DT,
-    SOLVES,
-    ATOL,
-    hardware_threads = Sys.CPU_THREADS,
-))
-@testset "Three-dimensional nonlinear cold sheet" begin
-    folder = tempfolder()
-    for order in (ORDER == 0 ? (1, 2, 3) : (ORDER,))
-        @testset "cardinal order $order" begin
-            record((; order, phase = :reference))
-            refs, goal = references(order)
-            st = setup(order)
-            record((; order, phase = :initial, peak = Sys.maxrss()))
-            for i = 1:MACROS
-                advance(st)
-                r = refs[i*COUNT]
-                metrics = check(st, diagnose(st), i, r.solution, r.prior, goal)
-                record((; order, i, metrics, peak = Sys.maxrss()))
-            end
-            for rep = 0:3
-                trial(order, rep, folder, refs, goal)
+if abspath(PROGRAM_FILE) == @__FILE__
+    record((;
+        VERSION,
+        REPO,
+        cpu = Sys.CPU_NAME,
+        BACKEND,
+        RANKS,
+        COUNT,
+        CELLS,
+        BOX,
+        load = P * RAILS,
+        DT,
+        SOLVES,
+        ATOL,
+        hardware_threads = Sys.CPU_THREADS,
+    ))
+    @testset "Three-dimensional nonlinear cold sheet" begin
+        folder = tempfolder()
+        for order in (ORDER == 0 ? (1, 2, 3) : (ORDER,))
+            @testset "cardinal order $order" begin
+                record((; order, phase = :reference))
+                refs, goal = references(order)
+                st = setup(order)
+                record((; order, phase = :initial, peak = Sys.maxrss()))
+                for i = 1:MACROS
+                    advance(st)
+                    r = refs[i*COUNT]
+                    metrics = check(st, diagnose(st), i, r.solution, r.prior, goal)
+                    record((; order, i, metrics, peak = Sys.maxrss()))
+                end
+                for rep = 0:3
+                    trial(order, rep, folder, refs, goal)
+                end
             end
         end
+        barrier()
     end
-    barrier()
 end
 end

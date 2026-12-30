@@ -1,0 +1,5 @@
+[testset] depth=1 seconds=1.8 compile=1.7 name=utils/bounded_double.jl
+[testset] depth=0 seconds=2.3 compile=2.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total  Time
+HybridPlasmaPIC | 4240   4240  2.3s
+exit = 0

@@ -1,5 +1,5 @@
 # Numbers of double-double precision that know a bound on their error.
-using HybridPlasmaPIC, Random, Test
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -85,6 +85,12 @@ end
         @test H._implicit_pic_mean_value(a, b) === T((Q(a) + Q(b)) / 2)
     end
     @test rounded(n -> n(floatmax(T)) * n(floatmax(T))) == Inf
+    # A zero midpoint is common in unperturbed transverse components.
+    @test H._implicit_pic_mean_value(-zero(T), -zero(T)) === zero(T)
+    @test H._implicit_pic_mean_value(tiny, -tiny) === zero(T)
+    @test allocations(H._implicit_pic_mean_value, zero(T), zero(T)) == 0
+    # Flushing a nonzero sum to zero must still use the exact result.
+    @test without_subnormals(() -> H._implicit_pic_mean_value(tiny, tiny)) === tiny
     @test H._implicit_pic_mean_value(floatmax(T), floatmax(T)) === floatmax(T)
 end
 

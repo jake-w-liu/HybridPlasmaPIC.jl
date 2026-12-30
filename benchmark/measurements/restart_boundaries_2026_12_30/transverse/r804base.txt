@@ -1,0 +1,79 @@
+Test and failure excerpts (stacks and large values omitted)
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:42
+  Expression: implicit_em_diagnostics(st)
+    Expected: without spatial motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:43
+  Expression: step!(st, ps, 0)
+    Expected: without spatial motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:44
+  Expression: step!(st, ps, 1 / 4)
+    Expected: without spatial motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:45
+  Expression: st.step[] == 1 && (st.time[] == eps() && !(st.busy))
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: without spatial motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.fields.J.1", "state.time", "state.step", "state.last_report.step", "state.last_report.time"])
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: without spatial motion
+  No exception thrown
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.fields.J.1", "state.fields.rho_n"])
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:59
+  Expression: implicit_em_diagnostics(st)
+    Expected: "without a Newton update"
+     Message: "ArgumentError: implicit EM report must match actual completed clock/history"
+Zero Newton updates preserve spectral particle moments and resting sources: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:62
+  Expression: step!(st, ps, 0)
+    Expected: "without a Newton update"
+     Message: "ArgumentError: implicit EM population identity/order/storage changed"
+Zero Newton updates preserve spectral particle moments and resting sources: Error During Test at <temp>\hpic-audit288\candidate\test\models\implicit_em.jl:64
+  Expression: step!(st, ps, 0) === st
+  ArgumentError: implicit EM population identity/order/storage changed
+Zero Newton updates constrain the previous periodic current: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_yee_em.jl:37
+  Expression: implicit_yee_em_diagnostics(st)
+    Expected: current has no motion along its axis
+  No exception thrown
+Zero Newton updates constrain the previous periodic current: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_yee_em.jl:38
+  Expression: step!(st, species, 0)
+    Expected: current has no motion along its axis
+  No exception thrown
+Zero Newton updates constrain the previous periodic current: Test Failed at <temp>\hpic-audit288\candidate\test\models\implicit_yee_em.jl:43
+  Expression: step!(st, species, eps())
+    Expected: particle moments changed without a Newton update
+  No exception thrown
+Zero Newton updates constrain the previous periodic current: Error During Test at <temp>\hpic-audit288\candidate\test\models\implicit_yee_em.jl:45
+  Expression: step!(st, species, 0) === st
+  ArgumentError: compatible Yee report must match completed clock/history
+Zero Newton updates constrain the previous periodic current: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: current has no motion along its axis
+  No exception thrown
+Zero Newton updates constrain the previous periodic current: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.current.3", "state.time", "state.step", "state.last_report.step", "state.last_report.time"])
+Zero Newton updates constrain the previous periodic current: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:239
+  Expression: operation()
+    Expected: particle moments changed without a Newton update
+  No exception thrown
+Zero Newton updates constrain the previous periodic current: Test Failed at <scratch>\r799new-src\test\support\TestSupport.jl:240
+  Expression: isempty(differences(saved_state(run...), before))
+   Evaluated: isempty(["state.current.3", "state.last_report.momentum_change.2"])
+Test Summary:                                                                | Pass  Fail  Error  Total   Time
+Zero Newton updates current and moments                                      |   95    17      2    114  51.4s
+  Zero Newton updates preserve spectral particle moments and resting sources |   31    10      1     42  17.7s
+  Zero Newton updates constrain the previous periodic current                |   20     7      1     28  11.9s
+  Periodic tensor currents require an admissible mean and motion             |   16                  16   9.5s
+  Periodic tensor currents require an admissible mean and motion             |   16                  16   8.0s
+  Vacuum and tracers cannot carry a transverse current                       |   12                  12   4.0s
+RNG of the outermost testset: Random.Xoshiro(0x090122901af55595, 0x4d145a245903b71d, 0xddc60360b5267585, 0x01ae2674cdc67053, 0x50df4f12502dd8ca)
+ERROR: LoadError: Some tests did not pass: 95 passed, 17 failed, 2 errored, 0 broken.
+exit = 1
