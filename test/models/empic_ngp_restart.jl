@@ -111,6 +111,81 @@ const SCHEMAS = (
     ),
 )
 
+struct CountedNGPPlan{P}
+    plan::P
+    calls::Base.RefValue{Int}
+end
+function Base.:*(p::CountedNGPPlan, a::AbstractArray)
+    p.calls[] += 1
+    return p.plan * a
+end
+
+@testset "Planar NGP checkpoint budgets cover every native transform" begin
+    calls = Ref(0)
+    g = grid()
+    f, b = CountedNGPPlan(g.plan, calls), CountedNGPPlan(g.iplan, calls)
+    cells = FourierGrid{1,Float64,typeof(f),typeof(b)}(
+        g.n,
+        g.L,
+        g.dx,
+        g.midx,
+        g.kfull,
+        g.ik,
+        g.kvec,
+        f,
+        b,
+        ntuple(_ -> zeros(ComplexF64, g.n), 4)...,
+    )
+    # Each projection checks E and B with 7 + 6 transforms. One flight
+    # has four projections and two derivative pairs at four calls each.
+    cap = 4 * 13 + 2 * 4
+    settings = (; control()..., max_fft_calls = cap, max_deposits = 5)
+    ps = particles([0], [0]; q = 0, weight = 0)
+    st = stepper([ps]; cells, error_control = settings)
+    st.inner.Ex .= (1, -1, 1, -1)
+    init!(st)
+    in_directory() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        for generation = 0:2
+            if generation > 0
+                calls[] = 0
+                step!(st, 1 / 8)
+                @test calls[] == cap
+                @test st.state.current.costs.fft_calls == cap * generation
+            end
+            for operation in (
+                () -> save_checkpoint(raw, st),
+                () -> archive_run(archive, st; rng_seed = 1),
+                () -> load_checkpoint!(st, raw),
+                () -> load_archive!(st, archive),
+            )
+                calls[] = 0
+                operation()
+                @test calls[] == (iszero(generation) ? 13 : cap)
+                @test st.inner.step[] == generation && !st.busy[]
+            end
+        end
+        saved = H._checkpoint_state(st, st.species)
+        # Rearranging a null field can conserve its energy while violating
+        # the opening Gauss constraint. It must still fail before publication.
+        damaged = deepcopy(saved)
+        x = damaged.state.previous.fields.Ex
+        x[1], x[2] = x[2], x[1]
+        calls[] = 0
+        @test_throws "field constraint differs" restore(st, damaged)
+        @test calls[] <= cap && st.inner.step[] == 2 && !st.busy[]
+        # Alter both charge copies together so equality alone cannot suffice.
+        for boundary in (:previous, :current)
+            damaged = deepcopy(saved)
+            fields = damaged.state[boundary].fields
+            fields.rho_n[1] = fields.rho_np1[1] = 1
+            calls[] = 0
+            @test_throws ArgumentError restore(st, damaged)
+            @test calls[] <= cap && st.inner.step[] == 2 && !st.busy[]
+        end
+    end
+end
+
 @testset "Each checkpoint schema continues its run and refuses damaged files" begin
     @testset "schema $number" for (number, policy, fresh, advance!, refused) in SCHEMAS
         st = fresh()

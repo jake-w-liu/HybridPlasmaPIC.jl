@@ -29,7 +29,12 @@ function _checkpoint_state(st::PlanarNGPEMPICStepper, species::AbstractVector)
     )
 end
 
-function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary, schedule) where {T}
+function _planar_ngp_validate_boundary(
+    st::PlanarNGPEMPICStepper{T},
+    boundary,
+    schedule;
+    opening = false,
+) where {T}
     settings = st.configuration
     nominal = schedule.proposal
     boundary_keys =
@@ -84,24 +89,38 @@ function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary, s
     end
     boundary.owners isa Vector{Vector{Int}} ||
         throw(ArgumentError("persistent NGP checkpoint requires canonical node owners"))
-    inventory = _empic1d_ngp_inventory(particles, boundary.owners, g, inner.n0)
-    charges = _pic_collection_charges(g, inner.n0, particles)
-    target = _empic_collection_charge_target(inner, _empic_collection(inner), charges)
-    rho = _empic1d_ngp_materialize(T, inventory.charge, target)
     fields = boundary.fields
-    isequal(fields.rho_n, rho) &&
-        isequal(fields.rho_np1, rho) &&
-        all(j -> isequal(j, first(fields.Jx)), fields.Jx) ||
+    isequal(fields.rho_n, fields.rho_np1) && all(j -> isequal(j, first(fields.Jx)), fields.Jx) ||
         throw(ArgumentError("persistent NGP checkpoint range charge or mean current differs"))
     stage = _ec_new_stage(inner)
     _ec_restore_fields!(stage, fields)
-    _planar_ngp_constraint!(stage, fields, settings.control, _ec_meter(settings.control))
     kinetic, field = _ec_energy(stage, particles)
     w = boundary.work
-    w.total_defect == w.field_defect + w.particle_defect + w.coupling_defect &&
+    balanced =
+        w.total_defect == w.field_defect + w.particle_defect + w.coupling_defect &&
         w.coupling_defect == w.particle_work - w.work_used &&
-        w.total_defect == kinetic + field - boundary.initial_energy ||
-        throw(ArgumentError("persistent NGP checkpoint measured energy or defect differs"))
+        w.total_defect == kinetic + field - boundary.initial_energy
+    # A seed saved on its own has no macro to replay. For an advanced
+    # checkpoint, replay verifies the incoming owner charge and Gauss
+    # constraint in the first attempt. Publication checks the outgoing
+    # constraint and exact equality binds both charge arrays and owners.
+    # Avoid two extra inventories and projections outside that budget.
+    seed = !opening && iszero(clock.step)
+    if seed || !balanced
+        # Diagnose bad fields before reporting an energy mismatch. This
+        # failure path always stops before any macro replay.
+        meter = _ec_meter(settings.control)
+        _empic1d_ngp_charge_visits!(meter, particles)
+        inventory = _empic1d_ngp_inventory(particles, boundary.owners, g, inner.n0)
+        charges = _pic_collection_charges(g, inner.n0, particles)
+        target = _empic_collection_charge_target(inner, _empic_collection(inner), charges)
+        rho = _empic1d_ngp_materialize(T, inventory.charge, target)
+        isequal(fields.rho_np1, rho) ||
+            throw(ArgumentError("persistent NGP checkpoint range charge or mean current differs"))
+        _planar_ngp_constraint!(stage, fields, settings.control, meter)
+        balanced ||
+            throw(ArgumentError("persistent NGP checkpoint measured energy or defect differs"))
+    end
     if !iszero(clock.step)
         clock.source_time > 0 && clock.elapsed > 0 ||
             throw(ArgumentError("persistent NGP advanced phase requires advancing exact clocks"))
@@ -158,8 +177,15 @@ function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
     previous isa NamedTuple && report isa NamedTuple ||
         throw(ArgumentError("persistent NGP checkpoint requires its previous macro boundary"))
     admission = _planar_ngp_historical_schedule(st, state)
-    particles = _planar_ngp_validate_boundary(st, previous, admission)
-    _planar_ngp_replay_completed(st, state, particles, admission)
+    particles = _planar_ngp_validate_boundary(st, previous, admission; opening = true)
+    try
+        _planar_ngp_replay_completed(st, state, particles, admission)
+    catch failure
+        failure isa _EMPICCoupledReject &&
+            failure.reason === :field_constraint &&
+            failure.stage === :origin || rethrow()
+        throw(ArgumentError("persistent NGP full-time field constraint differs"))
+    end
     return nothing
 end
 

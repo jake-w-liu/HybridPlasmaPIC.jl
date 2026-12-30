@@ -640,6 +640,12 @@ With horizon recovery, add four to the schema number. Schemas 5–8
 keep the four calendar policies above and require matching event growth
 at restore.
 
+For an advanced checkpoint, each save or restore uses one replay to
+validate the two boundaries. The first flight checks the incoming
+owner charge and fields. The publication check verifies the outgoing
+fields and the replay must match the saved state exactly. A standalone
+seed has its own metered inventory and constraint check.
+
 The destination needs matching counts, charge/mass, configuration and
 grid/operator bits; stale array values are overwritten. The format stores the
 current and previous boundary, exact clocks, owners, ledgers and the last
