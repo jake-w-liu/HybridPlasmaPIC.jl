@@ -1,0 +1,21 @@
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:54
+    Expected: impossible CUDA implicit EM first interval
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:55
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:59
+    Expected: impossible CUDA implicit EM first interval
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:60
+    Expected: impossible CUDA implicit EM first interval
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:61
+    Expected: "impossible CUDA implicit EM first interval"
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:54
+    Expected: impossible CUDA implicit EM first interval
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:55
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:59
+    Expected: impossible CUDA implicit EM first interval
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:60
+    Expected: impossible CUDA implicit EM first interval
+Substep bounds and clock preflight: Test Failed at <scratch>\r761-src\test\device\clock_witness.jl:61
+    Expected: "impossible CUDA implicit EM first interval"
+Test Summary:                      | Pass  Fail  Total   Time
+Substep bounds and clock preflight |   22    10     32  44.6s
+exit = 1

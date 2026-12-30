@@ -1,0 +1,21 @@
+launcher exit = 0
+
+r762clock-0.log
+Test Summary:     | Pass  Total   Time
+mpi/clock_witness |   46     46  48.2s
+peak=1204842496
+
+r762clock-1.log
+Test Summary:     | Pass  Total   Time
+mpi/clock_witness |   44     44  48.2s
+peak=1333932032
+
+r762clock-2.log
+Test Summary:     | Pass  Total   Time
+mpi/clock_witness |   44     44  48.2s
+peak=1326632960
+
+r762clock-3.log
+Test Summary:     | Pass  Total   Time
+mpi/clock_witness |   44     44  48.2s
+peak=1347641344

@@ -1,0 +1,42 @@
+{
+  "binary32": {
+    "first_full": [
+      1.5,
+      1.5000001192092896
+    ],
+    "reachable_openings": [
+      1.5,
+      1.500000238418579
+    ],
+    "last_full": 0.375,
+    "unreachable_opening": 1.5000001192092896,
+    "unreachable_closing": 1.8750001192092896,
+    "reachable_closings": [
+      1.875,
+      1.875000238418579
+    ],
+    "valid_cases": 1314,
+    "excluded_clocks": 312,
+    "maximum_search_probes": 32
+  },
+  "binary64": {
+    "first_full": [
+      1.5,
+      1.5000000000000002
+    ],
+    "reachable_openings": [
+      1.5,
+      1.5000000000000004
+    ],
+    "last_full": 0.375,
+    "unreachable_opening": 1.5000000000000002,
+    "unreachable_closing": 1.8750000000000002,
+    "reachable_closings": [
+      1.875,
+      1.8750000000000004
+    ],
+    "valid_cases": 1314,
+    "excluded_clocks": 312,
+    "maximum_search_probes": 64
+  }
+}

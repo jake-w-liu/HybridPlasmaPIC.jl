@@ -1,0 +1,121 @@
+metric	value	expected	limit	status	input
+box_pcs_step_order	2.0078679542743987	2	0.25	pass	sweeps
+box_pcs_tolerance_order	1.0003825071006172	1	0.25	pass	sweeps
+box_pcs_reference	3.0580504075216103e-09	0	0.05	pass	reported reference ratio only
+event_line_ngp_step_order	1.891308010130274	2	0.25	pass	sweeps
+event_line_ngp_tolerance_order	0.8734658762391734	1	0.25	pass	sweeps
+event_line_ngp_reference	7.141321200587732e-09	0	0.05	pass	reported reference ratio only
+icn_box_pcs_step_order	2.0098341006619638	2	0.25	pass	sweeps
+icn_box_pcs_tolerance_order	1.0019805463862883	1	0.25	pass	sweeps
+icn_box_pcs_reference	6.439114933389582e-09	0	0.05	pass	reported reference ratio only
+icn_line_cic_step_order	2.0054472910541916	2	0.25	pass	sweeps
+icn_line_cic_tolerance_order	1.0097324265577188	1	0.25	pass	sweeps
+icn_line_cic_reference	0.00023176076016777691	0	0.05	pass	reported reference ratio only
+icn_line_pcs_step_order	2.017796984547771	2	0.25	pass	sweeps
+icn_line_pcs_tolerance_order	1.0057658467235207	1	0.25	pass	sweeps
+icn_line_pcs_reference	1.6616729011329107e-08	0	0.05	pass	reported reference ratio only
+icn_line_tsc_step_order	2.0120173646309585	2	0.25	pass	sweeps
+icn_line_tsc_tolerance_order	1.0066773898674355	1	0.25	pass	sweeps
+icn_line_tsc_reference	4.313949960355263e-08	0	0.05	pass	reported reference ratio only
+icn_plane_cic_step_order	1.923087398570933	2	0.25	pass	sweeps
+icn_plane_cic_tolerance_order	1.0108721548979194	1	0.25	pass	sweeps
+icn_plane_cic_reference	0.00022234947027889752	0	0.05	pass	reported reference ratio only
+icn_plane_pcs_step_order	1.9458793387318531	2	0.25	pass	sweeps
+icn_plane_pcs_tolerance_order	0.9976768854887414	1	0.25	pass	sweeps
+icn_plane_pcs_reference	2.843519724291199e-08	0	0.05	pass	reported reference ratio only
+icn_plane_tsc_step_order	1.929579633644114	2	0.25	pass	sweeps
+icn_plane_tsc_tolerance_order	0.9966651000324371	1	0.25	pass	sweeps
+icn_plane_tsc_reference	4.8184998656978716e-08	0	0.05	pass	reported reference ratio only
+line_cic_step_order	2.0944901279768424	2	0.25	pass	sweeps
+line_cic_tolerance_order	1.0038458326012838	1	0.25	pass	sweeps
+line_cic_reference	9.072611484665763e-05	0	0.05	pass	reported reference ratio only
+line_ngp_step_order	1.6701617760431144	2	0.25	fail	sweeps
+line_ngp_tolerance_order	0.8670097431019376	1	0.25	pass	sweeps
+line_ngp_reference	9.848880655007942e-09	0	0.05	pass	reported reference ratio only
+line_pcs_step_order	2.0511867037682427	2	0.25	pass	sweeps
+line_pcs_tolerance_order	1.0027319655518792	1	0.25	pass	sweeps
+line_pcs_reference	6.232780115434271e-09	0	0.05	pass	reported reference ratio only
+line_tsc_step_order	2.0732816742251	2	0.25	pass	sweeps
+line_tsc_tolerance_order	1.0037495902102975	1	0.25	pass	sweeps
+line_tsc_reference	1.6288387466778213e-08	0	0.05	pass	reported reference ratio only
+plane_cic_step_order	2.3603226744444674	2	0.25	fail	sweeps
+plane_cic_tolerance_order	0.9753218961255359	1	0.25	pass	sweeps
+plane_cic_reference	0.00010599761225794724	0	0.05	pass	reported reference ratio only
+plane_pcs_step_order	2.2777634375027187	2	0.25	fail	sweeps
+plane_pcs_tolerance_order	1.0113050852455874	1	0.25	pass	sweeps
+plane_pcs_reference	1.3398211782267615e-08	0	0.05	pass	reported reference ratio only
+plane_tsc_step_order	2.327996266169912	2	0.25	fail	sweeps
+plane_tsc_tolerance_order	1.0064991068091564	1	0.25	pass	sweeps
+plane_tsc_reference	2.2963311202490487e-08	0	0.05	pass	reported reference ratio only
+box_pcs_accepted_error	0.006771264176450131	0	1	pass	intervals
+box_pcs_estimate	0.008597773417434975	0	0.5	pass	intervals
+box_pcs_effectivity_euler	8.214815019438179e-07	0	0.01	pass	smooth intervals
+box_pcs_effectivity_heun	6.344907059906919e-05	0	0.05	pass	smooth intervals
+icn_box_pcs_accepted_error	0.003172123949525485	0	1	pass	intervals
+icn_box_pcs_estimate	0.0036086623819437036	0	0.5	pass	intervals
+icn_box_pcs_effectivity_euler	8.13999066267275e-07	0	0.01	pass	smooth intervals
+icn_box_pcs_effectivity_heun	0.00011380977777113575	0	0.05	pass	smooth intervals
+icn_line_cic_accepted_error	0.013794274716929067	0	1	pass	intervals
+icn_line_cic_estimate	0.0049388036071868705	0	0.5	pass	intervals
+icn_line_cic_effectivity_euler	1.3906795989077635e-06	0	0.01	pass	smooth intervals
+icn_line_cic_effectivity_heun	0.00022928586940661457	0	0.05	pass	smooth intervals
+icn_line_pcs_accepted_error	0.0021071539163131092	0	1	pass	intervals
+icn_line_pcs_estimate	0.0053133111437209425	0	0.5	pass	intervals
+icn_line_pcs_effectivity_euler	1.0638248139133804e-06	0	0.01	pass	smooth intervals
+icn_line_pcs_effectivity_heun	0.0002416723477980196	0	0.05	pass	smooth intervals
+icn_line_tsc_accepted_error	0.0023059023487803643	0	1	pass	intervals
+icn_line_tsc_estimate	0.005216984668524343	0	0.5	pass	intervals
+icn_line_tsc_effectivity_euler	1.2276908135407322e-06	0	0.01	pass	smooth intervals
+icn_line_tsc_effectivity_heun	0.00029592814738265815	0	0.05	pass	smooth intervals
+icn_plane_cic_accepted_error	0.05819469066017291	0	1	pass	intervals
+icn_plane_cic_estimate	0.016160040430095144	0	0.5	pass	intervals
+icn_plane_cic_effectivity_euler	3.612533432731055e-06	0	0.01	pass	smooth intervals
+icn_plane_cic_effectivity_heun	0.000320678518132504	0	0.05	pass	smooth intervals
+icn_plane_pcs_accepted_error	0.007313198168731105	0	1	pass	intervals
+icn_plane_pcs_estimate	0.010044486826911208	0	0.5	pass	intervals
+icn_plane_pcs_effectivity_euler	2.6662997235863752e-06	0	0.01	pass	smooth intervals
+icn_plane_pcs_effectivity_heun	0.00027488357393505645	0	0.05	pass	smooth intervals
+icn_plane_tsc_accepted_error	0.009330080351674042	0	1	pass	intervals
+icn_plane_tsc_estimate	0.010897765399376987	0	0.5	pass	intervals
+icn_plane_tsc_effectivity_euler	2.9395567328119446e-06	0	0.01	pass	smooth intervals
+icn_plane_tsc_effectivity_heun	0.00028171703295472756	0	0.05	pass	smooth intervals
+line_cic_accepted_error	0.013792570804980642	0	1	pass	intervals
+line_cic_estimate	0.012476589762296611	0	0.5	pass	intervals
+line_cic_effectivity_euler	1.486464940805267e-06	0	0.01	pass	smooth intervals
+line_cic_effectivity_heun	0.00011366138977518634	0	0.05	pass	smooth intervals
+line_pcs_accepted_error	0.005184407938884306	0	1	pass	intervals
+line_pcs_estimate	0.010578600206814462	0	0.5	pass	intervals
+line_pcs_effectivity_euler	1.1455694509748132e-06	0	0.01	pass	smooth intervals
+line_pcs_effectivity_heun	9.810146609597882e-05	0	0.05	pass	smooth intervals
+line_tsc_accepted_error	0.005869721567933084	0	1	pass	intervals
+line_tsc_estimate	0.009785633093528728	0	0.5	pass	intervals
+line_tsc_effectivity_euler	1.315508317519998e-06	0	0.01	pass	smooth intervals
+line_tsc_effectivity_heun	0.00010172038376455679	0	0.05	pass	smooth intervals
+plane_cic_accepted_error	0.06013258729285553	0	1	pass	intervals
+plane_cic_estimate	0.020753133891121284	0	0.5	pass	intervals
+plane_cic_effectivity_euler	3.652225557348785e-06	0	0.01	pass	smooth intervals
+plane_cic_effectivity_heun	0.00016846538992606677	0	0.05	pass	smooth intervals
+plane_pcs_accepted_error	0.01452279737122808	0	1	pass	intervals
+plane_pcs_estimate	0.018010169423587203	0	0.5	pass	intervals
+plane_pcs_effectivity_euler	2.753439874554913e-06	0	0.01	pass	smooth intervals
+plane_pcs_effectivity_heun	0.00013016459569078925	0	0.05	pass	smooth intervals
+plane_tsc_accepted_error	0.018579664629896797	0	1	pass	intervals
+plane_tsc_estimate	0.021109591162522204	0	0.5	pass	intervals
+plane_tsc_effectivity_euler	2.8932232851956953e-06	0	0.01	pass	smooth intervals
+plane_tsc_effectivity_heun	0.000151312845825287	0	0.05	pass	smooth intervals
+plane_pcs_new_process	0.0	0	0	pass	stored continuation comparisons
+icn_line_tsc_new_process	0.0	0	0	pass	stored continuation comparisons
+icn_plane_pcs_new_process	0.0	0	0	pass	stored continuation comparisons
+icn_box_pcs_new_process	0.0	0	0	pass	stored continuation comparisons
+line_tsc_new_process	0.0	0	0	pass	stored continuation comparisons
+event_line_ngp_new_process	0.0	0	0	pass	stored continuation comparisons
+icn_line_cic_new_process	0.0	0	0	pass	stored continuation comparisons
+icn_plane_tsc_new_process	0.0	0	0	pass	stored continuation comparisons
+line_cic_new_process	0.0	0	0	pass	stored continuation comparisons
+icn_plane_cic_new_process	0.0	0	0	pass	stored continuation comparisons
+line_ngp_new_process	0.0	0	0	pass	stored continuation comparisons
+plane_tsc_new_process	0.0	0	0	pass	stored continuation comparisons
+line_pcs_new_process	0.0	0	0	pass	stored continuation comparisons
+icn_line_pcs_new_process	0.0	0	0	pass	stored continuation comparisons
+box_pcs_new_process	0.0	0	0	pass	stored continuation comparisons
+plane_cic_new_process	0.0	0	0	pass	stored continuation comparisons

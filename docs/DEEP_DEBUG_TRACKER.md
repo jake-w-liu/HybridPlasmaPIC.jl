@@ -3013,6 +3013,22 @@ and `ac5f96dd` bound the current after a zero-update solve.
 The line and plate tests passed 1,842 assertions and the separate
 two-preconditioner study passed 448 checks.
 
+### December 30. Implicit EM clock and planar NGP restart
+
+An independent [IEEE clock calculation](../benchmark/measurements/implicit_clock_2026_12_30/README.md)
+found an unreachable time between adjacent inputs for a three-way split.
+The former device implementation failed ten assertions in the focused
+test. The distributed run also failed on the edited boundary. The revised
+first-interval check passed the serial suite, both physical CUDA files and
+a four-rank pencil run. Longer arbitrary histories remain only partly constrained.
+
+A separate [planar NGP audit](../benchmark/measurements/planar_ngp_replay_2026_12_30/README.md)
+found that an edited owner at a tie can reverse a tracer force without
+changing charge. Pending deadlines could move and advanced checkpoint
+operations exceeded the transform budget by 26 calls. The same three
+files went from 792 passes and 54 failures to 846 passes. Independent
+reductions retained the four original Case 50 order failures.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

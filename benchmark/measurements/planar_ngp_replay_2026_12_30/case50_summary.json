@@ -1,0 +1,199 @@
+{
+  "decisions": 120,
+  "failed": {
+    "line_ngp_step_order": 1.6701617760431144,
+    "plane_cic_step_order": 2.3603226744444674,
+    "plane_pcs_step_order": 2.2777634375027187,
+    "plane_tsc_step_order": 2.327996266169912
+  },
+  "passed": 116,
+  "reproduced_from_component_tables": 104,
+  "reference_ratios_from_aggregate": 16,
+  "independent_fit_verdicts": 32,
+  "perturbation_intervals": {
+    "line_ngp": [
+      1.6645340637468986,
+      1.6758758846031614
+    ],
+    "plane_cic": [
+      2.3574517759671525,
+      2.3632166981497185
+    ],
+    "plane_pcs": [
+      2.2736973509000964,
+      2.2818760166608008
+    ],
+    "plane_tsc": [
+      2.3239315103375118,
+      2.332107517403978
+    ]
+  },
+  "intervals": 1895,
+  "crossing_intervals": 301,
+  "crossing_effectivity": {
+    "euler": {
+      "over_smooth": 0,
+      "worst": {
+        "name": "plane_cic",
+        "branch": "euler",
+        "interval": 99,
+        "count": 30,
+        "worst": 0.0003676456911288623,
+        "outside": 0
+      }
+    },
+    "heun": {
+      "over_smooth": 1,
+      "worst": {
+        "name": "icn_plane_cic",
+        "branch": "heun",
+        "interval": 70,
+        "count": 33,
+        "worst": 0.055212937441764386,
+        "outside": 1
+      }
+    }
+  },
+  "continuations": {
+    "replay.tsv": {
+      "state_equal": 32,
+      "encoding_equal": 6
+    },
+    "replay_repeat.tsv": {
+      "state_equal": 32,
+      "encoding_equal": 7
+    }
+  },
+  "vacuum_trajectories": 50,
+  "flights": 2592,
+  "max_gain_diff": 7.549516567451064e-15,
+  "min_charge_split": 0.0002413604796656088,
+  "ngp_cubic_orders": {
+    "line_ngp": 1.6232298093572783,
+    "event_line_ngp": 1.8236511078362707
+  },
+  "checked_cost_histories": 25,
+  "native": {
+    "planner-read.txt": {
+      "false": {
+        "continued": 40
+      },
+      "true": {
+        "rejected": 32,
+        "continued": 8
+      }
+    },
+    "planner-read2.txt": {
+      "false": {
+        "continued": 40
+      },
+      "true": {
+        "rejected": 32,
+        "continued": 8
+      }
+    }
+  },
+  "radix": {
+    "radix-check.txt": {
+      "continued": 40,
+      "refused": 0,
+      "unchanged": 0
+    },
+    "radix-generic-check.txt": {
+      "continued": 40,
+      "refused": 0,
+      "unchanged": 0
+    },
+    "radix-cross.txt": {
+      "continued": 72,
+      "refused": 8,
+      "unchanged": 8
+    }
+  },
+  "historical_tests": {
+    "cc299tests": 3527,
+    "cc299prior": 200,
+    "cc296writer": 580,
+    "cc296compare": 41
+  },
+  "paired_change_percent": {
+    "cc299warm": {
+      "raw_save_ms": [
+        -30.374992472003093,
+        -13.542839307452226
+      ],
+      "raw_save_bytes": [
+        -46.61632256914471,
+        -45.86445396565576
+      ],
+      "archive_save_ms": [
+        -25.016246597717828,
+        -8.390028626395862
+      ],
+      "archive_save_bytes": [
+        -46.28785457620946,
+        -45.57808006253256
+      ],
+      "raw_load_ms": [
+        2.3192610930773627,
+        23.899103526403653
+      ],
+      "raw_load_bytes": [
+        -19.057811716853166,
+        -18.143188699123147
+      ],
+      "archive_load_ms": [
+        -10.21911228540372,
+        11.518729455295972
+      ],
+      "archive_load_bytes": [
+        -18.980019107233083,
+        -18.059350071016556
+      ]
+    },
+    "cc314final": {
+      "raw_save_ms": [
+        -41.05548763959012,
+        -39.69836476466478
+      ],
+      "raw_save_bytes": [
+        -46.66125671699424,
+        -45.85188317803268
+      ],
+      "archive_save_ms": [
+        -49.288580727186535,
+        -31.242792385282048
+      ],
+      "archive_save_bytes": [
+        -46.31711722907791,
+        -45.55047663353417
+      ],
+      "raw_load_ms": [
+        -26.996811152938072,
+        -6.646953713161363
+      ],
+      "raw_load_bytes": [
+        -19.095064722875943,
+        -18.14258532929618
+      ],
+      "archive_load_ms": [
+        -27.404157912164585,
+        6.351963596710708
+      ],
+      "archive_load_bytes": [
+        -18.98505177713129,
+        -18.08957892289752
+      ]
+    }
+  },
+  "campaign": {
+    "study": "all_16",
+    "image_sum": "bounded",
+    "compile_min_scope": "default",
+    "seconds": "732.6201166",
+    "allocated_bytes": "206149072495",
+    "peak_rss_bytes": "5939535872",
+    "compile_seconds": "167.4885169",
+    "gc_seconds": "126.9248855"
+  }
+}

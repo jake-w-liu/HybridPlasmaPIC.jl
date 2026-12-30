@@ -1,0 +1,27 @@
+   Evaluated: 86 == 60
+   Evaluated: 86 == 60
+   Evaluated: 86 == 60
+   Evaluated: 86 == 60
+   Evaluated: 86 == 60
+   Evaluated: 86 == 60
+   Evaluated: 86 == 60
+   Evaluated: 86 == 60
+Test Summary:                                                            | Pass  Fail  Total     Time
+HybridPlasmaPIC                                                          |  792    54    846  1m24.3s
+  models/empic_ngp_localization.jl                                       |  296          296     9.2s
+  models/empic_ngp_persistent.jl                                         |  182          182    31.8s
+  models/empic_ngp_restart.jl                                            |  314    54    368    42.8s
+    An operation locks the model, and a locked model refuses all of them |   21           21     4.4s
+    Planar NGP checkpoint budgets cover every native transform           |   26     8     34     5.7s
+    Each checkpoint schema continues its run and refuses damaged files   |  125          125    17.1s
+    Replay cannot hide missing work from earlier smooth flights          |   10           10     0.8s
+    A new macro cannot adopt a damaged boundary                          |   20           20     0.1s
+    A carried owner fixes the force at a stationary tie                  |    4    20     24     7.0s
+    A carried owner fixes the force at a stationary tie                  |    4    20     24     0.2s
+    A carried owner follows a leftward crossing at the seam              |    2     3      5     0.1s
+    Retiming cannot shift an already pending deadline                    |    1     3      4     0.0s
+    A crossing can leave elapsed time below the requested duration       |   11           11     0.4s
+    Retiming keeps an existing pending deadline                          |    4            4     0.1s
+    Retiming keeps an existing pending deadline                          |    4            4     0.1s
+    Altered models and invalid input are rejected                        |   82           82     6.3s
+exit = 1

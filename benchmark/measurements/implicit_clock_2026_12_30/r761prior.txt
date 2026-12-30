@@ -1,0 +1,55 @@
+launcher exit = -3
+
+r761prior-0.log
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:73
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:74
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:75
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:78
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:81
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:87
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:88
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:73
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:74
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:75
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:78
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:81
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:87
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:88
+Test Summary:                                          | Pass  Fail  Total   Time
+mpi/clock_witness                                      |   32    14     46  48.7s
+  The common clock advances on each substep in Float32 |   16     7     23  31.1s
+  The common clock advances on each substep in Float64 |   16     7     23  17.2s
+
+r761prior-1.log
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:73
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:74
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:75
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:78
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:87
+    Expected: substep history
+The common clock advances on each substep in Float32: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:88
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:73
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:74
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:75
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:78
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:87
+    Expected: substep history
+The common clock advances on each substep in Float64: Test Failed at <scratch>\r761-src\test\mpi\clock_witness.jl:88
+Test Summary:                                          | Pass  Fail  Total   Time
+mpi/clock_witness                                      |   32    12     44  48.7s
+  The common clock advances on each substep in Float32 |   16     6     22  31.2s
+  The common clock advances on each substep in Float64 |   16     6     22  17.2s

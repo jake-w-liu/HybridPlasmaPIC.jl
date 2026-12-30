@@ -1,0 +1,21 @@
+launcher exit = 0
+
+r765suite-0.log
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2544   2544  3m03.3s
+peak=1427689472
+
+r765suite-1.log
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2192   2192  3m03.3s
+peak=1437949952
+
+r765suite-2.log
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2064   2064  3m03.3s
+peak=1424506880
+
+r765suite-3.log
+Test Summary:             | Pass  Total     Time
+mpi/pencil_implicit_empic | 2116   2116  3m03.3s
+peak=1509830656

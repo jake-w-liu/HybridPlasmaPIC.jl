@@ -1,0 +1,12 @@
+[testset] depth=2 seconds=30.7 compile=22.1 name=Neutral tracer on a small spline tail
+[testset] depth=2 seconds=19.7 compile=11.9 name=Neutral tracer on a small spline tail
+[testset] depth=2 seconds=13.2 compile=9.0 name=Cubic tail in stationary charge and in a neutral tracer
+[testset] depth=2 seconds=13.7 compile=8.0 name=Implicit neutral velocity signs on a second trial
+[testset] depth=2 seconds=5.0 compile=3.0 name=Implicit neutral velocity signs on a second trial
+[testset] depth=2 seconds=106.7 compile=85.3 name=Common implicit particle and Maxwell substeps
+[testset] depth=2 seconds=4.0 compile=3.6 name=Substep bounds and clock preflight
+[testset] depth=1 seconds=208.0 compile=148.0 name=device/cuda_implicit_em_substeps.jl
+[testset] depth=0 seconds=208.5 compile=148.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1807   1807  3m28.5s
+exit = 0

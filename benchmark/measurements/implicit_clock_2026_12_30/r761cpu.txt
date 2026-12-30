@@ -1,0 +1,11 @@
+[testset] depth=2 seconds=11.8 compile=11.8 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=3.0 compile=3.0 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=8.1 compile=8.1 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=2.9 compile=2.9 name=The supplied interval resolves the shortest Yee half leg
+[testset] depth=2 seconds=10.0 compile=10.0 name=Two resolved implicit intervals require two resolved half steps each
+[testset] depth=2 seconds=6.8 compile=6.7 name=Two resolved implicit intervals require two resolved half steps each
+[testset] depth=1 seconds=42.9 compile=42.7 name=integrators/implicit_clock.jl
+[testset] depth=0 seconds=43.2 compile=43.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  192    192  43.2s
+exit = 0
