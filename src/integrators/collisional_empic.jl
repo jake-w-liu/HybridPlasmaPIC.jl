@@ -453,8 +453,18 @@ function _validate_collisional_empic_history(st, time, count, full, fast, schedu
         )
     end
     valid || throw(ArgumentError("collisional EMPIC history does not match its timestep policy"))
-    # Both carried schemas start at zero with fixed dt. For variable integer
-    # endpoints only the first macro has a completely known clock history.
+    # Persistent and full-time calendars sum the requested durations exactly.
+    # Their rounded field clocks can differ from this sum.
+    if calendar && count > 1
+        phase = if schedule isa NamedTuple
+            get(schedule, :event_phase, get(schedule, :coupled_phase, nothing))
+        elseif schedule isa Union{_EMPICEventSchedule,_EMPICCoupledSchedule}
+            schedule.phase
+        end
+        phase !== nothing &&
+            phase.time - _exact_rational(full) <= (count - 1) * _exact_rational(st.dt) ||
+            throw(ArgumentError("collisional EMPIC earlier requests exceed the dt cap"))
+    end
     if count > 0 && !calendar && (count == 1 || st.collision_velocity_policy === :carried_fast_half)
         intervals = Base.checked_mul(count, st.n_sub)
         isequal(time, _fixed_step_replayed_time(fast, intervals)) ||
@@ -471,6 +481,13 @@ function _validate_collisional_empic_history(st, time, count, full, fast, schedu
         finish(t) = _fixed_step_replayed_time(fast, st.n_sub, t; saturate = true)
         low < time && finish(low) <= time <= finish(high) ||
             throw(ArgumentError("collisional EMPIC clock violates the fast-step bounds"))
+        # Rounding the first division and the subsequent additions can skip
+        # clocks inside those bounds, even when the latest macro alone fits.
+        if count == 2 && st.n_sub > 1
+            bounds = (2floatmin(typeof(time)), st.dt / st.n_sub)
+            _substep_first_clock(time, st.n_sub, bounds, full) ||
+                throw(ArgumentError("collisional EMPIC clock cannot follow its first macro"))
+        end
     end
     if count > 0 && _empic_collection(st.inner).schedule isa _EMPICSpeciesSchedule
         for (mobile, h) in zip(st.mobile_binding, schedule.last_species_dt)

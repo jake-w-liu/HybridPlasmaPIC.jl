@@ -1,0 +1,20 @@
+[testset] depth=2 seconds=2.5 compile=2.5 name=Persistent collision kicks round the signed interval only at output
+[testset] depth=2 seconds=9.0 compile=8.9 name=Every step follows the documented stages, carried
+[testset] depth=2 seconds=10.3 compile=10.3 name=Every step follows the documented stages, subcycled
+[testset] depth=2 seconds=3.1 compile=3.1 name=Every step follows the documented stages, integer
+[testset] depth=2 seconds=5.0 compile=4.9 name=Every step follows the documented stages, events
+[testset] depth=2 seconds=20.9 compile=20.6 name=Every step follows the documented stages, coupled
+[testset] depth=2 seconds=6.8 compile=6.6 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=7.5 compile=6.4 name=Without collisions the electromagnetic model remains, two_sided
+[testset] depth=2 seconds=1.7 compile=1.3 name=Retry after the opening half collision, two_sided
+[testset] depth=2 seconds=14.2 compile=6.7 name=Restart
+[testset] depth=2 seconds=20.7 compile=19.9 name=Full-time Coulomb replays the recorded weight policy
+[testset] depth=2 seconds=1.8 compile=1.8 name=Refused models
+[testset] depth=2 seconds=1.3 compile=0.2 name=Refused steps
+[testset] depth=2 seconds=1.0 compile=0.3 name=The exact source calendar limits earlier collision intervals
+[testset] depth=2 seconds=1.3 compile=1.3 name=The first subdivided macro can skip a represented clock
+[testset] depth=1 seconds=111.8 compile=98.0 name=integrators/collisional_empic.jl
+[testset] depth=0 seconds=112.2 compile=98.4 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  536    536  1m52.2s
+exit = 0

@@ -1,0 +1,12 @@
+(version = v"1.13.6", mode = "after", threads = 1)
+(name = :synchronous, mode = "raw", refused = true, preserved = true)
+(name = :synchronous, mode = "archive", refused = true, preserved = true)
+(name = :dividing, mode = "raw", refused = true, preserved = true)
+(name = :dividing, mode = "archive", refused = true, preserved = true)
+(name = :persistent, mode = "raw", refused = true, preserved = true)
+(name = :persistent, mode = "archive", refused = true, preserved = true)
+(name = :full, mode = "raw", refused = true, preserved = true)
+(name = :full, mode = "archive", refused = true, preserved = true)
+Test Summary:                     | Pass  Total   Time
+Clock acceptance and continuation |   38     38  49.5s
+exit = 0

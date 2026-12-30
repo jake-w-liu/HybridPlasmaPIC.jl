@@ -553,6 +553,37 @@ end
     @test isempty(differences(saved_state(st, species), before))
 end
 
+@testset "The exact source calendar limits earlier collision intervals" begin
+    for name in (:events, :event_halves, :coupled, :two_sided)
+        run = started(name)
+        step!(run..., CAP / 2)
+        saved = H._checkpoint_state(run...)
+        target = start(name; dt = CAP / 2)
+        before = saved_state(target...)
+        @test_throws "earlier requests exceed the dt cap" H._restore_checkpoint_state!(
+            target...,
+            merge(saved, (dt = CAP / 2,)),
+        )
+        @test isempty(differences(saved_state(target...), before))
+        H._restore_checkpoint_state!(run..., saved)
+        @test first(run).source_count == 2
+    end
+end
+
+@testset "The first subdivided macro can skip a represented clock" begin
+    for fields in ((; n_sub = 3), (; n_sub = 3, species_stride = [1, 3]))
+        run = start(:integer; fields)
+        step!(run..., 3 / 32)
+        step!(run..., 3 / 128)
+        # The next larger first request advances the closing clock by two ulps.
+        @test first(run).source_time == 15 / 128
+        shift = put(nextfloat, :source_time) ∘ put(nextfloat, :inner, :time)
+        check_damage(run, "clock cannot follow its first macro" => shift)
+        H._restore_checkpoint_state!(run..., H._checkpoint_state(run...))
+        @test first(run).source_count == 2
+    end
+end
+
 @testset "The variable clock obeys the cap on every earlier fast step" begin
     for fields in ((;), CASES.integer[4])
         run = started(:integer; fields)

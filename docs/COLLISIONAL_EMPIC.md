@@ -223,6 +223,11 @@ retain only the most recent variable duration. Restore bounds earlier
 fast steps by their minimum resolved increment and the configured cap
 divided by the field subdivision. It then applies the known final
 increments at both bounds using the same rounded clock additions.
+With two completed macros and multiple substeps, it also checks that
+some admissible first request reaches the final clock after both sets
+of rounded additions. For persistent and full-time calendars the
+exact sum of earlier requests cannot exceed their count times the
+fixed cap. This bound cannot recover every earlier duration.
 A saved mobile interval must
 equal that duration divided by a valid number of kicks, even if the next
 stride has changed. Work must be zero when every nonzero logarithm touches

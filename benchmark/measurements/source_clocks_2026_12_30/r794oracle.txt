@@ -1,0 +1,3 @@
+Test Summary:                                 | Pass  Total  Time
+Independent first and combined substep clocks | 5650   5650  0.1s
+exit = 0
