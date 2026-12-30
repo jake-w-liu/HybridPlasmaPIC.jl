@@ -44,3 +44,21 @@ python -B oracle.py
 julia --startup-file=no --threads=1,0 --compiled-modules=existing -O1 --check-bounds=yes oracle.jl
 julia --startup-file=no --threads=1,0 --compiled-modules=existing -O1 --check-bounds=yes clocks.jl after
 ```
+
+## Pair supply
+
+[pairs.jl](pairs.jl) uses the largest represented rate strictly below
+2560/63. The three macro requests are 3/32, 3/128 and 3/512. The
+unaltered final time is 63/512, just before the fifth pair. Changing
+the recorded opening and closing of the second macro by one unit in
+the last place leaves its last three additions consistent, yet the
+new opening is unreachable from zero. The next macro then creates an
+extra pair. The same effect occurs in Float32 and Float64.
+
+The [old readers](r794old.txt) admitted all 16 edits across shared and
+per-species namespaces, schemas 1 and 2 and raw and archive formats.
+The [updated readers](r794new.txt) rejected every edit, preserved the
+destination and retained the correct four births. The two runs passed
+116 and 132 assertions with the respective before and after expectations.
+The [registered test](r794tests.txt) passed 460 checks. Run the same
+Julia command as for the collision driver, substituting `pairs.jl`.

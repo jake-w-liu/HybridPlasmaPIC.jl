@@ -1,0 +1,20 @@
+(version = v"1.13.6", mode = "before", threads = 1)
+(T = Float32, namespace = :shared, schema = 1, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float32, namespace = :shared, schema = 1, mode = "archive", refused = false, preserved = false, born = 5)
+(T = Float32, namespace = :shared, schema = 2, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float32, namespace = :shared, schema = 2, mode = "archive", refused = false, preserved = false, born = 5)
+(T = Float32, namespace = :per_species, schema = 1, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float32, namespace = :per_species, schema = 1, mode = "archive", refused = false, preserved = false, born = 5)
+(T = Float32, namespace = :per_species, schema = 2, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float32, namespace = :per_species, schema = 2, mode = "archive", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :shared, schema = 1, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :shared, schema = 1, mode = "archive", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :shared, schema = 2, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :shared, schema = 2, mode = "archive", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :per_species, schema = 1, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :per_species, schema = 1, mode = "archive", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :per_species, schema = 2, mode = "raw", refused = false, preserved = false, born = 5)
+(T = Float64, namespace = :per_species, schema = 2, mode = "archive", refused = false, preserved = false, born = 5)
+Test Summary:                            | Pass  Total   Time
+Pair supply and unreachable first clocks |  116    116  27.0s
+exit = 0

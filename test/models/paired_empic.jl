@@ -370,6 +370,35 @@ end
     end
 end
 
+@testset "The first pair supply interval must reach the opening of the second" begin
+    for T in (Float32, Float64)
+        # After three intervals the represented rate is just below the fifth
+        # deadline. Moving both ends of interval two up one ulp adds a pair.
+        rate = T === Float32 ? T(0x1.45145p5) : T(0x1.4514514514514p5)
+        a, b, c = T(3 / 32), T(3 / 128), T(3 / 512)
+        @test Q(rate) * Q(a + b + c) < 5 <= Q(rate) * Q(nextfloat(a + b + c))
+        species = [ParticleSet{1,T}(0; q, m = 1) for q in (-1, 1)]
+        st = PairedEMPICStepper(
+            FourierGrid((4,), (T(2),)),
+            species;
+            pair_rate = rate,
+            pair_capacity = 8,
+            pair_weight = 1,
+            n_sub = 3,
+            c = 1,
+        )
+        step!(init!(st), a)
+        @test st.born == 3
+        step!(st, b)
+        @test st.born == 4
+        altered = put(nextfloat, :last_birth, :opening_time) ∘ put(nextfloat, :inner, :time)
+        message = "paired EMPIC opening cannot follow the first macro"
+        check_damage((st, species), message => altered)
+        step!(st, c)
+        @test st.born == 4
+    end
+end
+
 @testset "Restart, rejected steps and invalid input" begin
     # Two fine steps of length 2floatmin() form the earliest possible
     # opening of the next batch. The much larger last step hides that time.

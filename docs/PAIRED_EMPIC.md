@@ -91,7 +91,11 @@ per-step limit. The opening time must allow all earlier fast additions
 from zero, each at least `2floatmin(T)` and strictly advancing the clock.
 This [lower bound](../benchmark/measurements/reaction_order_2026_12_27/README.md)
 applies even when a large final step rounds away the opening time.
-The individual durations of earlier batches are absent.
+At the second step the stored opening must also be reachable from zero
+by dividing a single represented request into the fixed number of fast
+steps and adding each fast duration in grid precision. Rounding can skip
+a clock value even between adjacent requests. Earlier individual durations
+are absent in longer histories.
 
 ## Restart and qualification
 

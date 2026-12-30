@@ -1,0 +1,10 @@
+[testset] depth=2 seconds=6.9 compile=6.9 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=10.9 compile=10.3 name=A large pair cannot erase the existing transverse current
+[testset] depth=2 seconds=7.9 compile=7.9 name=Reordering colocated rows cannot drive a neutral plasma
+[testset] depth=2 seconds=1.9 compile=0.4 name=The accepted fields survive even a step with no newborns
+[testset] depth=2 seconds=3.2 compile=1.0 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=33.0 compile=28.2 name=models/paired_empic.jl
+[testset] depth=0 seconds=33.4 compile=28.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  460    460  33.4s
+exit = 0

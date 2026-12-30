@@ -3048,6 +3048,15 @@ branch heat-order miss on 8 to 16 cells. The six original failures
 per release are retained. Weak mixed-species friction and the
 specialized D1 recoil path need additional work.
 
+### December 30. Recovery of subdivided source clocks
+
+At `31a26636`, a [clock skipped by adjacent requests](../benchmark/measurements/source_clocks_2026_12_30/README.md)
+could admit a fifth pair. A separate exact calendar could admit a
+first interval longer than its cap. Both archive and checkpoint
+readers now reject all 24 edits, including the synchronous and
+species-stride cases. Independent enumeration matched 5,650 replay
+decisions. The two registered test files passed 536 and 460 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -504,6 +504,13 @@ function _paired_empic_batch_start(st, inner, born, report)
             _validated_step_clock(opened, inner.step - 1, fast, inner.n_sub),
             (inner.time, inner.step),
         ) || throw(ArgumentError("paired EMPIC checkpoint latest fast-clock transition differs"))
+    # At step two the recorded opening is the result of one subdivided
+    # request from zero. Even adjacent requests can skip a clock value.
+    if inner.step == 2 && inner.n_sub > 1
+        T = typeof(opened)
+        _substep_first_clock(opened, inner.n_sub, (2floatmin(T), floatmax(T))) ||
+            throw(ArgumentError("paired EMPIC opening cannot follow the first macro"))
+    end
     start = _paired_empic_due(st, opened)
     # The opening count must fit the earlier macro steps. The default
     # per-step limit is typemax(Int), so multiply in a wider integer type.
